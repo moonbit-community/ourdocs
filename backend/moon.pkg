@@ -1,0 +1,10 @@
+import {
+  "moonbitstack/moondb",
+  "moonbitstack/moonsqlite",
+  "moonbitlang/x/bcrypt",
+  "moonbitlang/x/crypto",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+}
+
+supported_targets = "native"

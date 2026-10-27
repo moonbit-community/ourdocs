@@ -1,0 +1,195 @@
+///|
+fn private_headers() -> Map[String, String] {
+  { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }
+}
+
+///|
+fn current_user(
+  db : @store.Store,
+  req : @moonback.Request,
+) -> @store.User? raise {
+  db.current_user(req.cookie().get("ourdocs_session").unwrap_or(""))
+}
+
+///|
+async fn main {
+  let db = @store.Store::open(
+    @env.get_env_var("OURDOCS_DB").unwrap_or("../.preview/ourdocs.sqlite"),
+  )
+  defer db.close()
+  let port = @string.parse_uint(
+    @env.get_env_var("OURDOCS_PORT").unwrap_or("4500"),
+  )
+  guard port > 0 && port <= 65535 else {
+    fail("OURDOCS_PORT must be between 1 and 65535")
+  }
+  let app = @moonback.App(ctx => {
+    ctx.add_middleware(
+      @moonback.Middleware(next => {
+        (req, res) => {
+          next(req, res) catch {
+            error => {
+              println("Request failed: \{error}")
+              res.send_json(
+                {
+                  "message": "The service is temporarily unavailable. Please try again.",
+                },
+                status=500,
+                headers=private_headers(),
+              )
+            }
+          }
+        }
+      }),
+    )
+    ctx.get("/api/health", (_req, res) => {
+      res.send_json({ "status": "ok" }, headers=private_headers())
+    })
+    ctx.post("/api/login", (req, res) => {
+      // A non-simple header prevents cross-origin form/fetch session mutations.
+      guard req.headers.get("X-Ourdocs-Request") == Some("1") else {
+        res.send_json(
+          {
+            "message": "Invalid request source. Reload the page and try again.",
+          },
+          status=403,
+          headers=private_headers(),
+        )
+        return
+      }
+      let body = req.body.json() catch {
+        _ => {
+          res.send_json(
+            { "message": "Invalid sign-in request." },
+            status=400,
+            headers=private_headers(),
+          )
+          return
+        }
+      }
+      guard body
+        is { "username": String(username), "password": String(password), .. } &&
+        username.length() <= 100 &&
+        password.length() <= 100 else {
+        res.send_json(
+          { "message": "Enter a username and password." },
+          status=400,
+          headers=private_headers(),
+        )
+        return
+      }
+      guard db.login(username, password) is Some((user, token)) else {
+        res.send_json(
+          { "message": "Incorrect username or password." },
+          status=401,
+          headers=private_headers(),
+        )
+        return
+      }
+      if req.cookie().get("ourdocs_session") is Some(old) {
+        db.logout(old)
+      }
+      let headers = private_headers()
+      headers["Set-Cookie"] = "ourdocs_session=\{token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800"
+      res.send_json(user.to_json(), headers~)
+    })
+    ctx.post("/api/logout", (req, res) => {
+      guard req.headers.get("X-Ourdocs-Request") == Some("1") else {
+        res.send_json(
+          {
+            "message": "Invalid request source. Reload the page and try again.",
+          },
+          status=403,
+          headers=private_headers(),
+        )
+        return
+      }
+      if req.cookie().get("ourdocs_session") is Some(token) {
+        db.logout(token)
+      }
+      let headers = private_headers()
+      headers["Set-Cookie"] = "ourdocs_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
+      res.send_void(status=204, headers~)
+    })
+    ctx.get("/api/me", (req, res) => {
+      match current_user(db, req) {
+        Some(user) => res.send_json(user.to_json(), headers=private_headers())
+        None =>
+          res.send_json(
+            { "message": "Sign in to continue." },
+            status=401,
+            headers=private_headers(),
+          )
+      }
+    })
+    ctx.get("/api/spaces/:id/documents", (req, res) => {
+      guard current_user(db, req) is Some(user) else {
+        res.send_json(
+          { "message": "Sign in to continue." },
+          status=401,
+          headers=private_headers(),
+        )
+        return
+      }
+      guard db.space(user, req.params["id"].to_owned()) is Some(space) else {
+        res.send_json(
+          { "message": "Space not found or access denied." },
+          status=404,
+          headers=private_headers(),
+        )
+        return
+      }
+      res.send_json(
+        {
+          "space": space.to_json(),
+          "documents": Json(db.documents(user, space.id)),
+        },
+        headers=private_headers(),
+      )
+    })
+    ctx.get("/api/documents/:id", (req, res) => {
+      guard current_user(db, req) is Some(user) else {
+        res.send_json(
+          { "message": "Sign in to continue." },
+          status=401,
+          headers=private_headers(),
+        )
+        return
+      }
+      guard db.document(user, req.params["id"].to_owned())
+        is Some((document, blocks)) else {
+        res.send_json(
+          { "message": "Document not found or access denied." },
+          status=404,
+          headers=private_headers(),
+        )
+        return
+      }
+      res.send_json(
+        { "document": document.to_json(), "blocks": Json(blocks) },
+        headers=private_headers(),
+      )
+    })
+    // Never serve the SPA as a successful response to a missing API endpoint.
+    ctx.get("/api/*path", (_req, res) => {
+      res.send_json(
+        { "message": "API endpoint not found." },
+        status=404,
+        headers=private_headers(),
+      )
+    })
+    let assets = @static.new(
+      root=@env.get_env_var("OURDOCS_ASSETS").unwrap_or("../.preview/public"),
+      history_fallback=Some("/index.html"),
+    )
+    let serve_assets = assets.apply((_req, res) => {
+      res.send_text("Not found", status=404)
+    })
+    ctx.get("/", serve_assets)
+    ctx.get("/*path", serve_assets)
+  })
+  defer app.close()
+  let server = @moonback.listen(host="127.0.0.1", port=port.to_uint16())
+  println("Ourdocs: http://127.0.0.1:\{port}")
+  app.serve(server)
+}
