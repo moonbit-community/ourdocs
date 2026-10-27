@@ -1,0 +1,39 @@
+///|
+fn main {
+  @rabbita.new(() => {
+    let path = router_component()
+    let (language, locale) = locale_component()
+    let (session, emit) = session_component()
+    session.switch_by(
+      state => {
+        if state.checking {
+          language.view(language => loading_view(language, true))
+        } else if state.user is Some(user) {
+          authenticated_component(user, session, emit, path, language, locale)
+        } else if state.error == "network" || state.error == "server" {
+          language.view(language => {
+            failure_view(language, state.error, emit(RetrySession))
+          })
+        } else {
+          login_component(
+            language,
+            locale,
+            session.map(state => state.error),
+            emit.map(user => Authenticated(user)),
+          )
+        }
+      },
+      by=state => {
+        if state.checking {
+          "checking"
+        } else if state.user is Some(user) {
+          "user:\{user.id}"
+        } else if state.error == "network" || state.error == "server" {
+          "failure"
+        } else {
+          "login"
+        }
+      },
+    )
+  }).mount("app")
+}

@@ -1,0 +1,43 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ourdocs/frontend/main"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type Block derive(Eq, @json.FromJson)
+
+type Document derive(Eq, @json.FromJson)
+
+type DocumentData derive(Eq, @json.FromJson)
+
+type LoadState[T] derive(Eq)
+
+type LoginModel derive(Eq)
+
+type LoginMsg
+
+type ResourceMsg
+
+type Response derive(Eq, @json.FromJson)
+
+type RouteMsg
+
+type SessionMsg
+
+type SessionState derive(Eq)
+
+type Space derive(Eq, @json.FromJson)
+
+type SpaceData derive(Eq, @json.FromJson)
+
+type User derive(Eq, @json.FromJson)
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,119 @@
+///|
+using @html {
+  div,
+  span,
+  p,
+  h1,
+  h2,
+  a,
+  button,
+  input,
+  label,
+  form,
+  header,
+  footer,
+  aside,
+  nav,
+  main_,
+  article,
+  section,
+  table,
+  thead,
+  tbody,
+  tr,
+  th,
+  td,
+  text,
+  nothing,
+  type Attrs,
+}
+
+///|
+fn icon(name : String) -> @html.Html {
+  let d = match name {
+    "document" =>
+      "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 13h8 M8 17h5"
+    "home" => "m3 10 9-7 9 7 M5 9v11h14V9 M9 20v-7h6v7"
+    "folder" =>
+      "M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"
+    "arrow" => "m9 5 7 7-7 7"
+    "back" => "m12 5-7 7 7 7 M5 12h15"
+    "lock" => "M7 11V7a5 5 0 0 1 10 0v4 M5 11h14v10H5z M12 15v2"
+    "logout" => "M9 5H4v14h5 M13 8l4 4-4 4 M8 12h13"
+    "globe" =>
+      "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M3 12h18 M12 3c5 5 5 13 0 18 M12 3c-5 5-5 13 0 18"
+    _ => "M12 8v5 M12 17h.01 M12 3 2 21h20z"
+  }
+  span(
+    class="icon",
+    attrs=Attrs::build().aria_hidden("true"),
+    @svg.svg(
+      width=20,
+      height=20,
+      view_box="0 0 24 24",
+      attrs=@svg.Attrs::build()
+        .fill("none")
+        .stroke("currentColor")
+        .stroke_width("1.6")
+        .stroke_linecap("round")
+        .stroke_linejoin("round"),
+      [@svg.path(d~)],
+    ),
+  )
+}
+
+///|
+fn brand() -> @html.Html {
+  a(class="brand", href="/", [
+    span(class="brand-mark", icon("document")),
+    span("ourdocs"),
+  ])
+}
+
+///|
+fn error_banner(language : String, error : String) -> @html.Html {
+  if error.is_empty() {
+    nothing
+  } else {
+    div(class="error-banner", attrs=Attrs::build().role("alert"), [
+      icon("alert"),
+      p(@i18n.text(language, "error.\{error}")),
+    ])
+  }
+}
+
+///|
+fn loading_view(language : String, full_page : Bool) -> @html.Html {
+  let status = div(class="loading-state", attrs=Attrs::build().role("status"), [
+    span(class="spinner", nothing),
+    p(@i18n.text(language, "loading.workspace")),
+  ])
+  if full_page {
+    div(class="loading-page", [brand(), status])
+  } else {
+    status
+  }
+}
+
+///|
+fn failure_view(
+  language : String,
+  error : String,
+  retry : @rabbita.Cmd,
+) -> @html.Html {
+  div(class="empty-state failure-state", [
+    icon("alert"),
+    h1(@i18n.text(language, "error.title")),
+    p(@i18n.text(language, "error.\{error}")),
+    a(
+      class="primary-button",
+      href="/",
+      @i18n.text(language, "navigation.backToWorkspace"),
+    ),
+    button(
+      class="text-button",
+      on_click=retry,
+      @i18n.text(language, "action.retry"),
+    ),
+  ])
+}
