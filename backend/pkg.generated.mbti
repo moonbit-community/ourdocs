@@ -1,0 +1,61 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ourdocs/backend"
+
+import {
+  "moonbitstack/moonsqlite",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub(all) struct Block {
+  id : String
+  kind : String
+  position : Int32
+  content : String
+} derive(ToJson)
+pub fn Block::to_json(Self) -> Json
+
+pub(all) struct Document {
+  id : String
+  space_id : String
+  title : String
+  summary : String
+  author : String
+  updated_at : String
+} derive(ToJson)
+pub fn Document::to_json(Self) -> Json
+
+pub(all) struct Space {
+  id : String
+  name : String
+  description : String
+} derive(ToJson)
+pub fn Space::to_json(Self) -> Json
+
+pub struct Store {
+  db : @moonsqlite.SqliteDriver
+}
+pub fn Store::close(Self) -> Unit
+pub fn Store::current_user(Self, String) -> User? raise
+pub fn Store::document(Self, User, String) -> (Document, Array[Block])? raise
+pub fn Store::documents(Self, User, String) -> Array[Document] raise
+pub fn Store::login(Self, String, String) -> (User, String)? raise
+pub fn Store::logout(Self, String) -> Unit raise
+pub fn Store::open(String) -> Self raise
+pub fn Store::seed(Self) -> Unit raise
+pub fn Store::space(Self, User, String) -> Space? raise
+
+pub(all) struct User {
+  id : String
+  username : String
+  display_name : String
+  main_space_id : String
+} derive(ToJson)
+pub fn User::to_json(Self) -> Json
+
+// Type aliases
+
+// Traits

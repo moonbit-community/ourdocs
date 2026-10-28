@@ -1,0 +1,60 @@
+///|
+enum RouteMsg {
+  Navigate(@url.UrlRequest)
+  Changed(@url.Url)
+}
+
+///|
+fn router_component() -> @rabbita.Val[String] {
+  let (path, _) = @rabbita.create_state_with_init(
+    init=_ => (pathname(), @rabbita.none),
+    update=(path, msg, _) => {
+      match msg {
+        Navigate(Internal(url)) =>
+          if "/\{url.path}" == path {
+            (path, @rabbita.none)
+          } else {
+            (path, @nav.push_url(url.to_string()))
+          }
+        Navigate(External(url)) => (path, @nav.load(url))
+        Changed(url) =>
+          if "/\{url.path}" == path {
+            (path, @rabbita.none)
+          } else {
+            ("/\{url.path}", @nav.scroll_to_top(behavior=Instant))
+          }
+      }
+    },
+    subscriptions=(_, emit) => {
+      @sub.batch([
+        @sub.on_url_request(emit.map(url => Navigate(url))),
+        @sub.on_url_changed(emit.map(url => Changed(url))),
+      ])
+    },
+  )
+  path
+}
+
+///|
+fn document_id(path : String) -> String? {
+  if path.has_prefix("/documents/") && path.length() > 11 {
+    Some(path[11:].to_owned())
+  } else {
+    None
+  }
+}
+
+///|
+fn main_space_url(user : User) -> String {
+  "/spaces/\{encoded(user.main_space_id)}"
+}
+
+///|
+fn enter_workspace(user : User) -> @rabbita.Cmd {
+  let path = pathname()
+  if path == "/" || path == "/login" {
+    @nav.replace_url(main_space_url(user))
+  } else {
+    @rabbita.none
+  }
+}

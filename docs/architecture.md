@@ -1,0 +1,48 @@
+# First milestone architecture
+
+## Data model
+
+`users` join `spaces` through `space_members`. Every user has a designated main space; a deferred composite foreign key guarantees that the user is a member of it. Both users and memberships are inserted in one seed transaction.
+
+`documents` belong to a space and have an author, title, summary, and UTC update timestamp. `blocks` belong to a document and have an independent string ID, a constrained `paragraph` kind, a nonnegative position unique within the document, and plain-text content. The seed inserts blocks in reverse order so reads must use their position.
+
+The repository methods operate through the moondb contract implemented by moonsqlite. SQL binds values as parameters. Space and document queries join `space_members` using the authenticated user ID. Unauthorized and absent resources both return 404.
+
+The initial migration is mirrored in `backend/schema.mbt` so the native executable can initialize SQLite without depending on its current working directory. A new schema version should be introduced explicitly when the model changes.
+
+## HTTP API
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| GET | `/api/health` | Public readiness response |
+| POST | `/api/login` | Validate `{username, password}` and issue an opaque session cookie |
+| POST | `/api/logout` | Revoke the current session and clear its cookie |
+| GET | `/api/me` | Return the signed-in user or 401 |
+| GET | `/api/spaces/:id/documents` | Return space metadata and its flat document list for a member |
+| GET | `/api/documents/:id` | Return document metadata and ordered paragraph blocks for a member |
+
+Mutation requests require `X-Ourdocs-Request: 1`. The server does not enable CORS, so cross-origin forms cannot supply the header and cross-origin browser fetches cannot pass preflight. Private responses use `Cache-Control: no-store`. Login errors are generic. API messages are English; the frontend maps status codes into localized UI messages.
+
+Each sign-in generates a cryptographically random 256-bit token. Only its SHA-256 digest is stored with a seven-day expiry; the raw token lives in an HttpOnly, SameSite=Lax cookie. A new sign-in revokes the browser's previous token. Signing out deletes the session. Session state survives backend restarts because it is persisted in SQLite.
+
+The cookie omits Secure for the HTTP loopback preview. Production transport, rate limiting, account provisioning, and deployment configuration are outside this local milestone.
+
+## Browser routes and localization
+
+`/login` and `/` restore the session and enter its main space. `/spaces/:id` lists an accessible space. `/documents/:id` preserves a direct link across sign-in and reload. The server supplies the SPA entry point for these routes.
+
+Rabbita renders semantic forms, document tables, links, and paragraph elements. Content is passed as text, never interpreted as HTML. The application is read-only. Navigation uses real links intercepted by Rabbita. Same-origin links use `nav.push_url`; the router subscribes to URL changes, including browser Back and Forward. External links use full navigation. Direct entry and explicit refresh still restore the persisted session.
+
+English is the initial UI language. The language controls update the current view immediately, set the HTML language attribute, and store the preference in `localStorage`. Chinese translations cover navigation, sign-in, loading, errors, empty states, and document chrome. Document content and account names keep their stored values. Views reference namespaced keys from `frontend/i18n/`; separate locale catalogs contain translated templates. A single locale registry drives the language controls and supplies BCP 47 tags to date formatting and `Intl.PluralRules`. Named parameters allow translators to reorder dynamic content. Missing translations fall back to English. See [Localization](i18n.md) for the extension workflow.
+
+## Component state and lifetime
+
+The root composes reactive `Val[Html]` components instead of one application-wide model. Session state owns only identity, restoration, and logout; the router owns the current URL. The locale component owns its persisted preference, and the login component owns its credentials, pending state, and localized errors. Credentials are disposed on successful sign-in.
+
+An authenticated workspace owns its space metadata and document-list resource. Its sidebar stays mounted during document navigation. A `Val.switch_by` branch creates a separate reader resource for each active document route; leaving the route disposes that reader and its state. Late responses from a disposed reader cannot replace the active document. Workspace and reader loading, errors, and retries belong to their respective resources. Language is passed as a reactive input so locale changes preserve component state.
+
+The root `moon.work` includes both modules. Builds, checks, tests, and formatting run from the repository root and honor each module's preferred target. Preview assets and executables come from the workspace `_build/` paths.
+
+## Deliberately deferred
+
+Registration, password recovery, space/document creation, invitations, role management, space switching, document trees, search, pagination, editing, rich block types, and CRDT synchronization.

@@ -1,0 +1,8 @@
+import {
+  "ourdocs/backend" @store,
+  "moonbitlang/core/env",
+}
+
+pkgtype(kind: "executable")
+
+supported_targets = "native"

@@ -1,0 +1,23 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ourdocs/frontend/i18n"
+
+// Values
+pub fn locale(String) -> Locale
+
+pub let locales : Array[Locale]
+
+pub fn text(String, String, params? : Map[String, String], count? : Int32) -> String
+
+// Errors
+
+// Types and methods
+pub(all) struct Locale {
+  id : String
+  tag : String
+  label : String
+  messages : Map[String, String]
+}
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,247 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-27T18:12:38.019308+00:00",
+  "title": "Design System: Ourdocs",
+  "extensions": {
+    "colorMeta": {
+      "text": {
+        "displayName": "Ink",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0128 258.37)",
+          "oklch(26% 0.0128 258.37)",
+          "oklch(38% 0.0128 258.37)",
+          "oklch(49% 0.0128 258.37)",
+          "oklch(61% 0.0128 258.37)",
+          "oklch(72% 0.0128 258.37)",
+          "oklch(84% 0.0128 258.37)",
+          "oklch(95% 0.0128 258.37)"
+        ]
+      },
+      "muted": {
+        "displayName": "Slate",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0160 258.37)",
+          "oklch(26% 0.0160 258.37)",
+          "oklch(38% 0.0160 258.37)",
+          "oklch(49% 0.0160 258.37)",
+          "oklch(61% 0.0160 258.37)",
+          "oklch(72% 0.0160 258.37)",
+          "oklch(84% 0.0160 258.37)",
+          "oklch(95% 0.0160 258.37)"
+        ]
+      },
+      "accent": {
+        "displayName": "Action Blue",
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.2045 263.37)",
+          "oklch(26% 0.2045 263.37)",
+          "oklch(38% 0.2045 263.37)",
+          "oklch(49% 0.2045 263.37)",
+          "oklch(61% 0.2045 263.37)",
+          "oklch(72% 0.2045 263.37)",
+          "oklch(84% 0.2045 263.37)",
+          "oklch(95% 0.2045 263.37)"
+        ]
+      },
+      "accent-hover": {
+        "displayName": "Deep Action Blue",
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.1791 263.19)",
+          "oklch(26% 0.1791 263.19)",
+          "oklch(38% 0.1791 263.19)",
+          "oklch(49% 0.1791 263.19)",
+          "oklch(61% 0.1791 263.19)",
+          "oklch(72% 0.1791 263.19)",
+          "oklch(84% 0.1791 263.19)",
+          "oklch(95% 0.1791 263.19)"
+        ]
+      },
+      "selected": {
+        "displayName": "Selection Blue",
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0212 268.43)",
+          "oklch(26% 0.0212 268.43)",
+          "oklch(38% 0.0212 268.43)",
+          "oklch(49% 0.0212 268.43)",
+          "oklch(61% 0.0212 268.43)",
+          "oklch(72% 0.0212 268.43)",
+          "oklch(84% 0.0212 268.43)",
+          "oklch(95% 0.0212 268.43)"
+        ]
+      },
+      "sidebar": {
+        "displayName": "Navigation Gray",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0029 264.54)",
+          "oklch(26% 0.0029 264.54)",
+          "oklch(38% 0.0029 264.54)",
+          "oklch(49% 0.0029 264.54)",
+          "oklch(61% 0.0029 264.54)",
+          "oklch(72% 0.0029 264.54)",
+          "oklch(84% 0.0029 264.54)",
+          "oklch(95% 0.0029 264.54)"
+        ]
+      },
+      "border": {
+        "displayName": "Divider Gray",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0087 264.52)",
+          "oklch(26% 0.0087 264.52)",
+          "oklch(38% 0.0087 264.52)",
+          "oklch(49% 0.0087 264.52)",
+          "oklch(61% 0.0087 264.52)",
+          "oklch(72% 0.0087 264.52)",
+          "oklch(84% 0.0087 264.52)",
+          "oklch(95% 0.0087 264.52)"
+        ]
+      },
+      "paper": {
+        "displayName": "Paper",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0000 89.88)",
+          "oklch(26% 0.0000 89.88)",
+          "oklch(38% 0.0000 89.88)",
+          "oklch(49% 0.0000 89.88)",
+          "oklch(61% 0.0000 89.88)",
+          "oklch(72% 0.0000 89.88)",
+          "oklch(84% 0.0000 89.88)",
+          "oklch(95% 0.0000 89.88)"
+        ]
+      },
+      "error": {
+        "displayName": "Error Red",
+        "role": "error",
+        "tonalRamp": [
+          "oklch(15% 0.1669 23.95)",
+          "oklch(26% 0.1669 23.95)",
+          "oklch(38% 0.1669 23.95)",
+          "oklch(49% 0.1669 23.95)",
+          "oklch(61% 0.1669 23.95)",
+          "oklch(72% 0.1669 23.95)",
+          "oklch(84% 0.1669 23.95)",
+          "oklch(95% 0.1669 23.95)"
+        ]
+      }
+    },
+    "shadows": [
+      {
+        "name": "preview-paper",
+        "value": "0 6px 24px #2548810a",
+        "purpose": "Faint depth inside the sign-in illustration only."
+      }
+    ],
+    "motion": [
+      {
+        "name": "control-feedback",
+        "value": ".15s",
+        "purpose": "Background and border feedback; disabled for reduced motion."
+      },
+      {
+        "name": "loading-spinner",
+        "value": "spin .8s linear infinite",
+        "purpose": "Loading feedback; disabled for reduced motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "content-tight",
+        "value": "1100px"
+      },
+      {
+        "name": "compact",
+        "value": "800px"
+      },
+      {
+        "name": "mobile",
+        "value": "600px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main action with hover, keyboard focus, and busy states.",
+      "html": "<button class=\"ds-primary\">Sign in</button>",
+      "css": ".ds-primary{font-family:-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif;font-size:14px;line-height:1.5;}.ds-primary{ display: inline-flex; justify-content: center; align-items: center; background: var(--accent); color: white; min-height: 40px; padding: 10px 20px; border: 0; border-radius: 6px; font-weight: 550; transition: background .15s; }.ds-primary:hover{ background: var(--accent-hover); }.ds-primary:focus-visible{outline:3px solid #83a7ff;outline-offset:3px;}.ds-primary:disabled{cursor:wait;opacity:.65}@media(prefers-reduced-motion:reduce){.ds-primary{transition:none}}"
+    },
+    {
+      "name": "Text Button",
+      "kind": "button",
+      "refersTo": "button-text",
+      "description": "Lower emphasis retry action.",
+      "html": "<button class=\"ds-text\">Try again</button>",
+      "css": ".ds-text{font-family:-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif;font-size:14px;line-height:1.5;}.ds-text{ border: 0; background: transparent; color: var(--accent); padding: 7px 14px; border-radius: 4px; }.ds-text:hover{ background: var(--selected); }.ds-text:focus-visible{outline:3px solid #83a7ff;outline-offset:3px;}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Sign-in field with visible label and readable placeholder.",
+      "html": "<label class=\"ds-label\" for=\"ds-username\">Username</label><input class=\"ds-input\" id=\"ds-username\" placeholder=\"Enter your username\" autocomplete=\"username\">",
+      "css": ".ds-input{font-family:-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif;font-size:14px;line-height:1.5;}.ds-input{ width: 100%; height: 44px; border: 1px solid #c5cbd4; border-radius: 6px; padding: 0 12px; color: var(--text); background: white; transition: border-color .15s; }.ds-input:hover{ border-color: #8c96a6; }.ds-input:focus{ border-color: var(--accent); }.ds-input::placeholder{ color: var(--muted); font-size: 13px; }.ds-label{font-family:-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif;font-size:14px;line-height:1.5;display:block;font-size:13px;font-weight:550;margin:20px 0 8px}.ds-input{caret-color:var(--accent);max-width:100%}.ds-input:focus-visible{outline:3px solid #83a7ff;outline-offset:3px;}@media(prefers-reduced-motion:reduce){.ds-input{transition:none}}"
+    },
+    {
+      "name": "Selected Navigation",
+      "kind": "nav",
+      "refersTo": "navigation-selected",
+      "description": "Selected workspace destination.",
+      "html": "<nav><a class=\"ds-nav ds-selected\" href=\"#workspace\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m3 10 9-7 9 7 M5 9v11h14V9 M9 20v-7h6v7\"/></svg>All documents</a></nav>",
+      "css": ".ds-nav{font-family:-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif;font-size:14px;line-height:1.5;}.ds-nav{ display: flex; gap: 10px; align-items: center; border-radius: 6px; min-height: 39px; padding: 9px 12px; color: #464c56; font-size: 13px; }.ds-nav:hover{ background: #edf0f5; }.ds-nav.ds-selected{ background: var(--selected); color: var(--accent); font-weight: 550; }.ds-nav{text-decoration:none}.ds-nav:focus-visible{outline:3px solid #83a7ff;outline-offset:3px;}"
+    },
+    {
+      "name": "Read-only Badge",
+      "kind": "chip",
+      "description": "Quiet read-only status indicator.",
+      "html": "<span class=\"ds-badge\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 11V7a5 5 0 0 1 10 0v4 M5 11h14v10H5z M12 15v2\"/></svg>Read-only</span>",
+      "css": ".ds-badge{font-family:-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif;font-size:14px;line-height:1.5;}.ds-badge{ display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); background: #f5f6f8; padding: 4px 8px; border-radius: 4px; white-space: nowrap; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Shared knowledge, quietly organized",
+    "overview": "Ourdocs follows the user-selected Feishu Docs direction: light utility surfaces, precise gray chrome, blue interaction states, and a calm reading area. The workspace favors compact navigation and scanning; the reader gives document text more room. Platform UI typography supports English and Chinese.",
+    "keyCharacteristics": [
+      "White content surfaces and pale gray navigation.",
+      "Compact utilities and metadata, spacious reading text.",
+      "Blue identifies actions and selection; borders organize surfaces.",
+      "Responsive navigation preserves a route back from the reader."
+    ],
+    "rules": [
+      {
+        "name": "The Action Blue Rule",
+        "body": "Use blue for actionable elements and selected locations; keep ordinary prose in the text neutral.",
+        "section": "colors"
+      },
+      {
+        "name": "The Operate and Read Rule",
+        "body": "Keep workspace utilities compact and document paragraphs spacious.",
+        "section": "typography"
+      },
+      {
+        "name": "The Quiet Surface Rule",
+        "body": "Use tonal separation and thin borders for application structure. Reserve the soft shadow for the sign-in illustration.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do preserve the platform font stack and English/Chinese language switch.",
+      "Do show visible keyboard focus and distinguish hover, selection, loading, and errors.",
+      "Do keep document names as links in a semantic table and reading blocks as text paragraphs.",
+      "Do retain a visible workspace back link when mobile navigation replaces the sidebar."
+    ],
+    "donts": [
+      "Don't add controls for capabilities the application does not implement.",
+      "Don't replace the outlined SVG icon family with text glyphs.",
+      "Don't use muted metadata styling for document body text."
+    ]
+  }
+}

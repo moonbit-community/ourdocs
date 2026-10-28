@@ -1,0 +1,80 @@
+# ourdocs
+
+A block-based shared document app built with MoonBit. This first milestone supports sign-in, a user's main shared space, a document list, and read-only paragraph documents. The interface defaults to English and can switch to Chinese; the preference persists across reloads.
+
+## Stack
+
+- Frontend: MoonBit JavaScript target and Rabbita 0.17.0
+- Backend: MoonBit native target and MoonBack 0.8.9
+- Database interface: moondb 0.1.8, with moonsqlite 0.3.0 for local SQLite storage
+- Password hashing: moonbitlang/x/bcrypt, cost 12, randomly salted
+
+Editing and bobzhang/yrs collaboration are reserved for a later milestone.
+
+## Local preview
+
+Install the MoonBit toolchain (tested with `moon 0.1.20261023`), a native C toolchain, and Node.js 22 or newer. No external database or npm installation is required to run the preview. The first build downloads MoonBit dependencies.
+
+```sh
+node scripts/preview.mjs
+```
+
+Open `http://127.0.0.1:4500`. The runner builds the frontend and native backend, imports sample data into `.preview/ourdocs.sqlite` if it is empty, and serves both the UI and API from one local origin. Ctrl+C stops the server. Restarting preserves the data and existing sessions.
+
+| Username | Password | Main space |
+| --- | --- | --- |
+| `alice` | `Ourdocs123!` | Product & Design |
+| `charlie` | `Ourdocs123!` | Product & Design |
+| `bob` | `Ourdocs123!` | Engineering |
+
+These credentials appear on the sign-in page. Accounts and documents are synthetic preview fixtures. English and Chinese interface choices do not translate user-authored document content.
+
+```sh
+node scripts/preview.mjs --reset   # Replace the local preview database with fresh fixtures.
+node scripts/preview.mjs --prepare # Build and seed without starting the server.
+OURDOCS_PORT=4600 node scripts/preview.mjs
+OURDOCS_DB=/path/to/preview.sqlite node scripts/preview.mjs
+```
+
+`--reset` deletes the configured preview SQLite database, including sessions. Stop an active runner first. The runner refuses concurrent invocations in the same checkout. The server binds to `127.0.0.1`. This command is intended for local evaluation.
+
+## Development checks
+
+The root `moon.work` includes `backend` and `frontend`. Root commands select each module’s preferred target (native and JavaScript respectively), share dependency resolution, and place outputs under the root `_build/` directory.
+
+```sh
+moon check
+moon test
+moon fmt --check
+```
+
+Frontend catalog tests check translation coverage, named placeholders, locale fallback, and plural rules, including a language with additional plural categories. Native tests use an in-memory SQLite database and cover membership, shared access, isolation, ordered blocks, password verification, import idempotency, session revocation and expiry, and main-space foreign key consistency.
+
+For browser acceptance tests, start the local preview in another terminal, then run:
+
+```sh
+npm ci
+npx playwright install chromium
+npm run test:browser
+```
+
+To use an installed Chrome instead of downloading Chromium:
+
+```sh
+PLAYWRIGHT_CHANNEL=chrome npm run test:browser
+```
+
+The browser script exercises real HTTP and UI flows, language switching and persistence, localized errors, direct document links, SPA navigation and history, overlapping document requests, page reloads, logout, access isolation, and desktop/mobile overflow. Screenshots are saved locally under the ignored `.preview/screenshots/` directory; `OURDOCS_SCREENSHOTS` overrides the output directory. Keep captures out of version control and upload them as MR attachments for review. `OURDOCS_URL` changes the target preview URL.
+
+## Layout
+
+- `backend/`: typed repository, initial schema, test fixture import, native server, and tests
+- `frontend/i18n/`: keyed language catalogs, locale registry, interpolation, and plural rules
+- `frontend/main/`: scoped Rabbita session, router, login, locale, workspace, and reader components, plus browser bindings
+- `frontend/public/`: static entry point, style tokens, and favicon
+- `scripts/preview.mjs`: build, seed, run, and shutdown lifecycle
+- `scripts/browser-test.mjs`: browser/API acceptance checks and screenshot capture
+- `docs/architecture.md`: entities, endpoints, and access rules
+- `docs/i18n.md`: translation keys, named parameters, and adding a language
+
+Repository documentation, comments, and MR descriptions use English. UI strings support English and Chinese.

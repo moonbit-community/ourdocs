@@ -1,0 +1,158 @@
+---
+name: Ourdocs
+description: Shared knowledge, quietly organized.
+colors:
+  text: '#1f2329'
+  muted: '#646a73'
+  accent: '#245bdb'
+  accent-hover: '#1746b2'
+  selected: '#eaf0ff'
+  sidebar: '#f7f8fa'
+  border: '#e4e7ed'
+  paper: '#fff'
+  error: '#a9262c'
+typography:
+  body:
+    fontFamily: '-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif'
+    fontSize: '14px'
+    fontWeight: 400
+    lineHeight: 1.5
+  reading:
+    fontSize: '16px'
+    fontWeight: 400
+    lineHeight: 1.9
+  title:
+    fontSize: '30px'
+    fontWeight: 650
+    lineHeight: 1.35
+    letterSpacing: '-.025em'
+  reader-title:
+    fontSize: '32px'
+    fontWeight: 650
+    lineHeight: 1.35
+    letterSpacing: '-.025em'
+  label:
+    fontSize: '13px'
+    fontWeight: 550
+rounded:
+  small: '4px'
+  control: '6px'
+spacing:
+  compact: '8px'
+  control: '12px'
+  gutter: '20px'
+  section: '24px'
+  wide: '32px'
+components:
+  button-primary:
+    backgroundColor: '{colors.accent}'
+    textColor: '{colors.paper}'
+    rounded: '{rounded.control}'
+    padding: '10px 20px'
+  button-primary-hover:
+    backgroundColor: '{colors.accent-hover}'
+  button-text:
+    textColor: '{colors.accent}'
+    rounded: '{rounded.small}'
+    padding: '7px 14px'
+  input:
+    backgroundColor: '{colors.paper}'
+    textColor: '{colors.text}'
+    rounded: '{rounded.control}'
+    height: '44px'
+    padding: '0 12px'
+  navigation-selected:
+    backgroundColor: '{colors.selected}'
+    textColor: '{colors.accent}'
+    rounded: '{rounded.control}'
+    padding: '9px 12px'
+---
+
+# Design System: Ourdocs
+
+## Overview
+
+**Creative North Star: "Shared knowledge, quietly organized"**
+
+Ourdocs follows the user-selected Feishu Docs direction: light utility surfaces, precise gray chrome, blue interaction states, and a calm reading area. The workspace favors compact navigation and scanning; the reader gives document text more room. Platform UI typography supports English and Chinese.
+
+**Key Characteristics:**
+- White content surfaces and pale gray navigation.
+- Compact utilities and metadata, spacious reading text.
+- Blue identifies actions and selection; borders organize surfaces.
+- Responsive navigation preserves a route back from the reader.
+
+## Colors
+
+### Primary
+
+Action Blue (`accent`) marks primary controls, links on hover, document icons, and selected navigation. Its darker hover companion supplies feedback; pale selection blue fills active navigation and icon tiles.
+
+**The Action Blue Rule.** Use blue for actionable elements and selected locations; keep ordinary prose in the text neutral.
+
+### Neutral
+
+Ink (`text`) carries headings and content. Slate (`muted`) carries descriptions, metadata, and placeholders. White (`paper`) is the content surface; pale gray (`sidebar`) separates navigation. The border neutral divides tables, headers, and account areas. The purple workspace avatar is an identity accent, not a second action color.
+
+Error red (`error`) appears with a pale red banner and an alert icon. Failure messages remain readable as text rather than relying on color alone.
+
+## Typography
+
+Use the platform UI stack in `body`, including the existing Chinese fallbacks. Code samples use the platform monospace stack. There is no separate display family.
+
+Compact utility text (10–14px) supports section labels (15px), workspace titles, and reader titles. Reading paragraphs use the `reading` role with a maximum measure of 72ch. Workspace and reader titles both reduce to 27px on mobile; paragraph leading reduces slightly to 1.85.
+
+**The Operate and Read Rule.** Keep workspace utilities compact and document paragraphs spacious.
+
+## Layout
+
+The desktop application uses a 248px sticky sidebar and a 64px top bar. Workspace content has a maximum width of 1400px; the centered reader has a maximum width of 760px.
+
+At 1100px, content gutters tighten. At 800px, the sidebar narrows to 204px, owner metadata hides, and sign-in becomes a single centered form without the introductory panel. At 600px, navigation becomes a compact horizontal header, the top bar becomes 54px tall, and the table hides date and arrow columns. The reader retains its workspace back link.
+
+Desktop sign-in uses an introduction and preview illustration beside a form capped at 380px. Preserve the same controls and language switch when the layout collapses.
+
+## Elevation & Depth
+
+Application structure is flat: white content, gray navigation, subtle hover fills, and thin borders. The sign-in illustration alone uses a faint soft paper shadow.
+
+**The Quiet Surface Rule.** Use tonal separation and thin borders for application structure. Reserve the soft shadow for the sign-in illustration.
+
+## Shapes
+
+Controls and navigation use softly rounded rectangles (`control`); language and text buttons use the smaller corner token. Identity avatars may be circular or softly rounded squares. Icons share an outlined 24×24 SVG coordinate system with rounded caps and joins; rendered dimensions vary by context.
+
+## Components
+
+### Buttons
+
+Primary buttons use Action Blue, white text, and medium label weight. Hover darkens the fill. Text buttons use blue text with a pale selected hover fill; icon buttons use neutral text and a gray hover fill. Busy buttons are disabled, use a waiting cursor, and reduce opacity.
+
+### Inputs / Fields
+
+Fields use white fill, a thin gray stroke, the control corner, and readable muted placeholders. Hover strengthens the stroke; focus changes the border to blue. Labels remain above their fields. Buttons, links, and inputs share a visible blue keyboard outline with an offset.
+
+### Navigation
+
+Rows combine outlined icons and compact labels. Selection changes both text and fill; document names truncate in the sidebar. The language switch uses a stronger blue active label and exposes its pressed state. Icon-only sign-out retains an accessible name.
+
+### Document List and Reader
+
+The list is a semantic table with linked titles, muted summaries and metadata, thin row dividers, and a pale row hover state. The title link carries the action. The reader uses a centered article with wrapping titles, compact metadata, spacious plain-text paragraphs, and a quiet read-only footer.
+
+### Feedback
+
+Errors use a text banner and alert icon. Empty states use an icon, heading, and explanation. Loading combines a status message and spinner. Reduced-motion preferences disable animation and transitions.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** preserve the platform font stack and English/Chinese language switch.
+- **Do** show visible keyboard focus and distinguish hover, selection, loading, and errors.
+- **Do** keep document names as links in a semantic table and reading blocks as text paragraphs.
+- **Do** retain a visible workspace back link when mobile navigation replaces the sidebar.
+
+### Don't:
+- **Don't** add controls for capabilities the application does not implement.
+- **Don't** replace the outlined SVG icon family with text glyphs.
+- **Don't** use muted metadata styling for document body text.

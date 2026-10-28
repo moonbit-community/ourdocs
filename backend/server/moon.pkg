@@ -1,0 +1,12 @@
+import {
+  "ourdocs/backend" @store,
+  "moonbitlang/moonback",
+  "moonbitlang/async",
+  "moonbitlang/moonback/middlewares/unstable_static" @static,
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}
+
+pkgtype(kind: "executable")
+
+supported_targets = "native"
