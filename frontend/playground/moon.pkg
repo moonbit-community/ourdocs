@@ -1,0 +1,14 @@
+import {
+  "ourdocs/blocks/core",
+  "ourdocs/blocks/collab",
+  "ourdocs/blocks/browser",
+  "ourdocs/frontend/i18n",
+  "moonbit-community/rabbita",
+  "moonbit-community/rabbita/html",
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/sub",
+}
+
+pkgtype(kind: "executable")
+
+supported_targets = "js"
