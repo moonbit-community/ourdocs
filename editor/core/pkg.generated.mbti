@@ -1,0 +1,167 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ourdocs/blocks/core"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn safe_link(String) -> Bool
+
+// Errors
+
+// Types and methods
+pub(all) enum Block {
+  Text(String, TextKind, Array[Run])
+  Quote(String, Array[Block])
+} derive(Eq, ToJson, @debug.Debug, @json.FromJson)
+pub fn Block::equal(Self, Self) -> Bool
+pub fn Block::from_json(Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Block::not_equal(Self, Self) -> Bool
+pub fn Block::paragraph(String, String) -> Self
+pub fn Block::to_json(Self) -> Json
+pub fn Block::to_repr(Self) -> @debug.Repr
+
+pub(all) enum Command {
+  Select(Int32, Int32)
+  Replace(Int32, Int32, String)
+  Insert(String)
+  Backspace
+  DeleteForward
+  SetKind(TextKind)
+  ToggleMark(Mark)
+  RemoveLink
+  ToggleQuote
+  Undo
+  Redo
+  BeginComposition
+  EndComposition
+  SetReadOnly(Bool)
+} derive(Eq, @debug.Debug)
+pub fn Command::equal(Self, Self) -> Bool
+pub fn Command::not_equal(Self, Self) -> Bool
+pub fn Command::to_repr(Self) -> @debug.Repr
+
+pub(all) struct Document {
+  blocks : Array[Block]
+} derive(Eq, ToJson, @debug.Debug, @json.FromJson)
+pub fn Document::copy(Self) -> Self
+pub fn Document::empty() -> Self
+pub fn Document::equal(Self, Self) -> Bool
+pub fn Document::from_json(Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Document::leaves(Self) -> Array[Leaf]
+pub fn Document::not_equal(Self, Self) -> Bool
+pub fn Document::offset_of(Self, Point) -> Int32
+pub fn Document::plain_text(Self) -> String
+pub fn Document::point_at(Self, Int32) -> Point
+pub fn Document::quote_paths(Self) -> Map[String, Array[String]]
+pub fn Document::to_json(Self) -> Json
+pub fn Document::to_repr(Self) -> @debug.Repr
+pub fn Document::validate(Self) -> String?
+
+pub(all) struct Leaf {
+  id : String
+  kind : TextKind
+  runs : Array[Run]
+  start : Int32
+  text : String
+} derive(Eq, @debug.Debug)
+pub fn Leaf::equal(Self, Self) -> Bool
+pub fn Leaf::not_equal(Self, Self) -> Bool
+pub fn Leaf::to_repr(Self) -> @debug.Repr
+
+pub(all) enum Mark {
+  Bold
+  Italic
+  Code
+  Link(String)
+} derive(Eq, ToJson, @debug.Debug, @json.FromJson)
+pub fn Mark::equal(Self, Self) -> Bool
+pub fn Mark::from_json(Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Mark::not_equal(Self, Self) -> Bool
+pub fn Mark::to_json(Self) -> Json
+pub fn Mark::to_repr(Self) -> @debug.Repr
+
+pub(all) enum Operation {
+  ReplaceRange(Point, Point, String, Array[Mark], Array[String])
+  SetBlockKind(String, TextKind)
+  FormatRange(Point, Point, Mark, Bool)
+  SetQuotePath(String, Array[String])
+} derive(Eq, @debug.Debug)
+pub fn Operation::equal(Self, Self) -> Bool
+pub fn Operation::not_equal(Self, Self) -> Bool
+pub fn Operation::to_repr(Self) -> @debug.Repr
+
+pub(all) struct Point {
+  block : String
+  offset : Int32
+} derive(Eq, ToJson, @debug.Debug, @json.FromJson)
+pub fn Point::equal(Self, Self) -> Bool
+pub fn Point::from_json(Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Point::not_equal(Self, Self) -> Bool
+pub fn Point::to_json(Self) -> Json
+pub fn Point::to_repr(Self) -> @debug.Repr
+
+pub(all) struct Run {
+  text : String
+  marks : Array[Mark]
+} derive(Eq, ToJson, @debug.Debug, @json.FromJson)
+pub fn Run::equal(Self, Self) -> Bool
+pub fn Run::from_json(Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Run::not_equal(Self, Self) -> Bool
+pub fn Run::to_json(Self) -> Json
+pub fn Run::to_repr(Self) -> @debug.Repr
+
+pub(all) struct Selection {
+  anchor : Point
+  focus : Point
+} derive(Eq, ToJson, @debug.Debug, @json.FromJson)
+pub fn Selection::equal(Self, Self) -> Bool
+pub fn Selection::from_json(Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Selection::not_equal(Self, Self) -> Bool
+pub fn Selection::to_json(Self) -> Json
+pub fn Selection::to_repr(Self) -> @debug.Repr
+
+pub(all) struct Snapshot {
+  document : Document
+  selection : Selection
+  marks : Array[Mark]
+} derive(Eq, ToJson, @debug.Debug, @json.FromJson)
+pub fn Snapshot::equal(Self, Self) -> Bool
+pub fn Snapshot::from_json(Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Snapshot::not_equal(Self, Self) -> Bool
+pub fn Snapshot::to_json(Self) -> Json
+pub fn Snapshot::to_repr(Self) -> @debug.Repr
+
+pub struct State {
+  current : Snapshot
+  operations : Array[Operation]
+  composing : Bool
+  next_id : Int32
+  prefix : String
+  read_only : Bool
+} derive(Eq)
+pub fn State::apply(Self, Command) -> Self
+pub fn State::equal(Self, Self) -> Bool
+pub fn State::is_composing(Self) -> Bool
+pub fn State::is_read_only(Self) -> Bool
+pub fn State::new(Document, read_only? : Bool, prefix? : String) -> Result[Self, String]
+pub fn State::not_equal(Self, Self) -> Bool
+pub fn State::operations(Self) -> Array[Operation]
+pub fn State::refresh(Self, Document, Selection) -> Self
+pub fn State::snapshot(Self) -> Snapshot
+
+pub(all) enum TextKind {
+  Paragraph
+  Heading(Int32)
+} derive(Eq, ToJson, @debug.Debug, @json.FromJson)
+pub fn TextKind::equal(Self, Self) -> Bool
+pub fn TextKind::from_json(Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn TextKind::not_equal(Self, Self) -> Bool
+pub fn TextKind::to_json(Self) -> Json
+pub fn TextKind::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,59 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ourdocs/blocks/collab"
+
+import {
+  "bobzhang/yrs",
+  "ourdocs/blocks/core",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Anchors {
+  anchor : @yrs.StickyIndex
+  focus : @yrs.StickyIndex
+}
+
+pub struct Session {
+  store : Store
+  mut state : @core.State
+  pending : Array[Bytes]
+  listeners : Map[String, () -> Unit]
+  mut disposed : Bool
+}
+pub fn Session::clear_history(Self) -> Result[Unit, String]
+pub fn Session::destroy(Self) -> Unit
+pub fn Session::diff(Self, Bytes) -> Result[Bytes, String]
+pub fn Session::dispatch(Self, @core.Command) -> Unit
+pub fn Session::export_update(Self) -> Bytes
+pub fn Session::join(client_id~ : UInt64, Bytes, read_only? : Bool) -> Result[Self, String]
+pub fn Session::new(client_id~ : UInt64, initial~ : @core.Document, read_only? : Bool) -> Result[Self, String]
+pub fn Session::observe(Self, String, () -> Unit) -> Unit
+pub fn Session::observe_updates(Self, String, (Bytes) -> Unit) -> Unit
+pub fn Session::receive(Self, Bytes) -> Result[Unit, String]
+pub fn Session::state_vector(Self) -> Bytes
+pub fn Session::unobserve(Self, String) -> Unit
+pub fn Session::unobserve_updates(Self, String) -> Unit
+pub fn Session::view(Self) -> View
+
+pub struct Store {
+  doc : @yrs.Doc
+  text : @yrs.Text
+  undo : @yrs.UndoManager[Anchors?]
+}
+
+pub(all) struct View {
+  snapshot : @core.Snapshot
+  read_only : Bool
+  composing : Bool
+  can_undo : Bool
+  can_redo : Bool
+} derive(Eq)
+pub fn View::equal(Self, Self) -> Bool
+pub fn View::not_equal(Self, Self) -> Bool
+
+// Type aliases
+
+// Traits
