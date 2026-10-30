@@ -9,7 +9,7 @@ A block-based shared document app built with MoonBit. This first milestone suppo
 - Database interface: moondb 0.1.8, with moonsqlite 0.3.0 for local SQLite storage
 - Password hashing: moonbitlang/x/bcrypt, cost 12, randomly salted
 
-Editing and bobzhang/yrs collaboration are reserved for a later milestone.
+A standalone `ourdocs/blocks` editor now provides rich text, a tree document model, and bobzhang/yrs 0.1.1 collaboration. Its local playground is separate from the signed-in application, which remains read-only. See [Blocks editor](docs/editor.md) for architecture and integration contracts.
 
 ## Local preview
 
@@ -38,9 +38,19 @@ OURDOCS_DB=/path/to/preview.sqlite node scripts/preview.mjs
 
 `--reset` deletes the configured preview SQLite database, including sessions. Stop an active runner first. The runner refuses concurrent invocations in the same checkout. The server binds to `127.0.0.1`. This command is intended for local evaluation.
 
+## Editor playground
+
+```sh
+npm run preview:editor
+```
+
+Open `http://127.0.0.1:4501` in a desktop Chrome/Edge build with EditContext and CSS Custom Highlights. Alice and Bob have separate selections and undo histories. Pause sync, edit both copies, and resume to merge concurrent changes. The playground is in memory and resets on reload; it needs no database or sign-in. Its responsive layout also supports narrow screens, without implying mobile input-method support.
+
+With the playground running, `PLAYWRIGHT_CHANNEL=chrome npm run test:editor:browser` runs browser acceptance checks. Set `OURDOCS_EDITOR_CAPTURE=1` to capture desktop/mobile screenshots under ignored `.preview/editor-screenshots/`. See [Blocks editor](docs/editor.md) for the full test and compatibility contract.
+
 ## Development checks
 
-The root `moon.work` includes `backend` and `frontend`. Root commands select each module’s preferred target (native and JavaScript respectively), share dependency resolution, and place outputs under the root `_build/` directory.
+The root `moon.work` includes `backend`, `frontend`, and `editor`. Root commands select each module’s preferred target (native for the backend and JavaScript for the frontend/editor), share dependency resolution, and place outputs under the root `_build/` directory.
 
 ```sh
 moon check
@@ -71,10 +81,15 @@ The browser script exercises real HTTP and UI flows, language switching and pers
 - `backend/`: typed repository, initial schema, test fixture import, native server, and tests
 - `frontend/i18n/`: keyed language catalogs, locale registry, interpolation, and plural rules
 - `frontend/main/`: scoped Rabbita session, router, login, locale, workspace, and reader components, plus browser bindings
-- `frontend/public/`: static entry point, style tokens, and favicon
+- `frontend/public/`: static entry points, style tokens, and favicon
+- `editor/`: independent tree model, yrs adapter, Rabbita browser component, theme, and tests
+- `frontend/playground/`: two-replica editor preview and localized formatting controls
+- `scripts/editor-preview.mjs`: standalone editor build and local server
+- `scripts/editor-browser-test.mjs`: EditContext and collaboration acceptance checks
 - `scripts/preview.mjs`: build, seed, run, and shutdown lifecycle
 - `scripts/browser-test.mjs`: browser/API acceptance checks and screenshot capture
 - `docs/architecture.md`: entities, endpoints, and access rules
 - `docs/i18n.md`: translation keys, named parameters, and adding a language
+- `docs/editor.md`: editor domain, public API, shared schema, input, history, and ownership
 
 Repository documentation, comments, and MR descriptions use English. UI strings support English and Chinese.
