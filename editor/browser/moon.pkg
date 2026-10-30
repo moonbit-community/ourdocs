@@ -1,0 +1,11 @@
+import {
+  "ourdocs/blocks/core",
+  "ourdocs/blocks/collab",
+  "moonbit-community/rabbita",
+  "moonbit-community/rabbita/html",
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/sub",
+  "moonbitlang/core/json",
+}
+
+supported_targets = "js"
