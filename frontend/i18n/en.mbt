@@ -69,7 +69,7 @@ let en_messages : Map[String, String] = {
   "editor.remove": "Unmount Bob's editor",
   "editor.restore": "Mount Bob's editor",
   "editor.unmounted": "Bob's editor is unmounted. Its document continues to sync.",
-  "editor.unsupported": "Editing requires a desktop browser with EditContext and CSS Custom Highlights. Open this playground in a current Chrome or Edge.",
+  "editor.unsupported": "Editing requires CSS Custom Highlights and native EditContext or the bundled compatibility layer. Please update your desktop browser.",
   "editor.toolbar": "Formatting",
   "editor.paragraph": "Paragraph",
   "editor.heading1": "Heading 1",

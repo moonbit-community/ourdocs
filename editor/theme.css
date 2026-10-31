@@ -1,6 +1,6 @@
 /* The library styles only its own rendering and input layers. */
 .blocks-editor { position: relative; color: var(--blocks-ink, #1f2329); background: var(--blocks-paper, #fff); }
-.blocks-surface { min-height: 420px; padding: 36px; outline: none; cursor: text; user-select: none; overflow-wrap: anywhere; font: 16px/1.85 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+.blocks-surface { min-height: 420px; padding: 36px; outline: none; cursor: text; user-select: none; white-space: break-spaces; overflow-wrap: anywhere; font: 16px/1.85 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
 .blocks-surface:focus-visible { outline: 2px solid var(--blocks-accent, #245bdb); outline-offset: -2px; }
 .blocks-surface p { margin: 0 0 20px; min-height: 1.85em; }
 .blocks-surface h1, .blocks-surface h2, .blocks-surface h3 { line-height: 1.35; font-weight: 650; letter-spacing: -.025em; margin: 26px 0 16px; }

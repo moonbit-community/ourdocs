@@ -44,7 +44,7 @@ OURDOCS_DB=/path/to/preview.sqlite node scripts/preview.mjs
 npm run preview:editor
 ```
 
-Open `http://127.0.0.1:4501` in a desktop Chrome/Edge build with EditContext and CSS Custom Highlights. Alice and Bob have separate selections and undo histories. Pause sync, edit both copies, and resume to merge concurrent changes. The playground is in memory and resets on reload; it needs no database or sign-in. Its responsive layout also supports narrow screens, without implying mobile input-method support.
+Open `http://127.0.0.1:4501` in a desktop browser with CSS Custom Highlights. Native EditContext is preferred; Safari/Firefox use the bundled editor-scoped textarea compatibility adapter. Alice and Bob have separate selections and undo histories. Pause sync, edit both copies, and resume to merge concurrent changes. The playground is in memory and resets on reload; it needs no database or sign-in. Its responsive layout also supports narrow screens, without implying mobile input-method support.
 
 With the playground running, `PLAYWRIGHT_CHANNEL=chrome npm run test:editor:browser` runs browser acceptance checks. Set `OURDOCS_EDITOR_CAPTURE=1` to capture desktop/mobile screenshots under ignored `.preview/editor-screenshots/`. See [Blocks editor](docs/editor.md) for the full test and compatibility contract.
 

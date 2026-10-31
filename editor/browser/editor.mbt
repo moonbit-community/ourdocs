@@ -75,17 +75,26 @@ fn load_binding(
 ) -> @sub.RunningSub? {
   guard payload is InputBinding(id, session, initial, emit) else { return None }
   let mut tagger = emit
-  let bridge = register(id, initial, raw => {
-    try {
-      let event : BrowserEvent = @json.from_json(@json.parse(raw))
-      // EditContext and rapid key events need the new logical selection before
-      // the next animation frame. Rabbita renders the committed session later.
-      apply_input(session, event)
-      sync_bridge(id, wire(session.view()))
-    } catch {
-      _ => ()
-    }
-  })
+  let bridge = register(
+    id,
+    initial,
+    raw => {
+      try {
+        let event : BrowserEvent = @json.from_json(@json.parse(raw))
+        // EditContext and rapid key events need the new logical selection before
+        // the next animation frame. Rabbita renders the committed session later.
+        apply_input(session, event)
+        // Establish composition ownership before the first text update without
+        // writing the old projection into the browser-owned IME buffer.
+        if event.kind != "compositionstart" {
+          sync_bridge(id, wire(session.view()))
+        }
+      } catch {
+        _ => ()
+      }
+    },
+    input_context(),
+  )
   session.observe(id, () => scheduler.add(tagger(Refresh)))
   Some({
     unload: _ => {
@@ -142,7 +151,12 @@ pub fn create(
     init=_ => (initial, @rabbita.none),
     update=(previous, msg, _) => {
       match msg {
-        Dispatch(command) => session.dispatch(command)
+        Dispatch(command) => {
+          if command is SetReadOnly(_) {
+            finish_bridge(id)
+          }
+          session.dispatch(command)
+        }
         Refresh => ()
       }
       let updated = session.view()

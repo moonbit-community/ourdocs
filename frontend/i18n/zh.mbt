@@ -68,7 +68,7 @@ let zh_messages : Map[String, String] = {
   "editor.remove": "卸载 Bob 的编辑器",
   "editor.restore": "挂载 Bob 的编辑器",
   "editor.unmounted": "Bob 的编辑器已卸载。文档仍继续同步。",
-  "editor.unsupported": "编辑需要支持 EditContext 和 CSS 自定义高亮的桌面浏览器。请使用新版 Chrome 或 Edge 打开此演示。",
+  "editor.unsupported": "编辑需要 CSS 自定义高亮，以及原生 EditContext 或内置兼容层。请更新桌面浏览器。",
   "editor.toolbar": "格式工具栏",
   "editor.paragraph": "正文",
   "editor.heading1": "一级标题",

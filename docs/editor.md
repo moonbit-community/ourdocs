@@ -18,7 +18,7 @@ Write in either editor, select text to format it, and pause delivery to make con
 | --- | --- |
 | `ourdocs/blocks/core` | Serializable domain tree, validation, selection, and pure command planning; no DOM, Rabbita, or yrs dependency |
 | `ourdocs/blocks/collab` | Committed yrs state, domain operations, projection, relative selection anchors, local undo, and binary update exchange |
-| `ourdocs/blocks/browser` | Scoped Rabbita rendering, global EditContext routing, DOM geometry, Custom Highlights, clipboard, keyboard, and composition |
+| `ourdocs/blocks/browser` | Scoped Rabbita rendering, global input-context routing, DOM geometry, Custom Highlights, clipboard, keyboard, and composition |
 | `frontend/playground` | Local transport simulator, localized toolbars, read-only controls, and document inspection |
 
 Commands pass through the core planner to produce semantic operations. The adapter applies those operations in a yrs transaction, then refreshes the domain projection from the committed shared state. Remote updates follow the same projection path. The domain tree is the interface used by commands, rendering, callbacks, and serialization; it contains no shared-type handles. Callers dispatch commands instead of modifying a returned projection and writing a second document back to yrs.
@@ -67,13 +67,13 @@ One mounted component should own a session's local selection. Separate editor in
 
 ## Input and selection
 
-The browser adapter owns one EditContext singleton per browser `Document`, shared by every mounted blocks component. The focused writable component attaches it; focus changes synchronize its text and selection. Ordinary form inputs keep their own browser input behavior. There is no hidden textarea or editable DOM subtree. Text events update the session synchronously before the next input event, while Rabbita renders the committed state afterward.
+The browser adapter owns one input context per browser `Document`, shared by every mounted blocks component. Native EditContext is preferred. Where it is unavailable, `editor/browser/input_context.mbt` supplies an editor-scoped compatibility adapter with one real textarea, moved into the focused component's shadow root. A slot keeps the Rabbita-rendered document visible. Ordinary form inputs retain their native behavior; no browser prototypes or global EditContext constructor are patched. Read-only components have no input attachment, and unmounting the owner releases the shared textarea.
 
-`CSS.highlights` paints the active editor's noncollapsed selection and IME underlines. A positioned DOM caret handles collapsed selections. The adapter calculates control, selection, and requested character bounds from DOM ranges for IME placement. Pointer dragging, word/block selection, keyboard selection, Home/End, vertical movement, and plain-text clipboard events update the logical selection. Resizing and scrolling schedule new geometry.
+The compatibility adapter reads the textarea's actual value on `input` and emits a minimal replacement range. It never appends `compositionupdate.data` as a new insertion, and does not rewrite the textarea value or selection while the browser owns a composition. Composition start captures the original replacement range; commit replaces that range with the final text, cancellation restores the original text, and the same gesture's trailing input event is consumed without reverting queued remote changes. Fresh keydown and composition gestures remain independent, including consecutive identical Chinese characters. Focus handoff and disposal finish the active composition before releasing its input. This implements the editor's required contract, not the complete public EditContext API. The fallback textarea disables soft wrapping and matches the focused glyph's font and caret height. Its viewport exposes the active logical buffer row, anchored to the focused caret rather than the first rectangle of a selected preedit clause. Geometry updates wait for matching rendered text and follow scroll/resize without modifying the composition value or selection; the operating system chooses candidate-window placement near screen edges.
 
-Composition events group one IME commit into one undo item. Incoming update bytes wait in that session while it composes, then import on composition end. Relative anchors resolve the selection against the merged text. Blurring, making an editor read-only, or unmounting its binding also finishes the composition lifecycle. Applications should finish composition before issuing unrelated programmatic document commands.
+Selection and composition ranges use CSS Custom Highlights, with a positioned DOM caret. Selection and composition highlights use render-bound StaticRanges, rebuilt from logical offsets after DOM mutations. Input and selection changes clear stale highlights synchronously; painting waits for DOM text to match the committed projection. While composition owns input, its clause selection is not painted as an ordinary blue selection. These rules prevent transient whole-line highlights between input and render frames. Text events update the session synchronously before the next input event; Rabbita renders the committed projection later. Remote imports queue while composition owns the buffer and drain at completion. Composition changes form one local undo item. Hosts should avoid unrelated programmatic document edits during composition. The document surface uses `white-space: break-spaces` so leading, repeated, trailing, and formatted whitespace retain visible width while wrapping.
 
-The current editing target is desktop Chrome/Edge with both EditContext and CSS Custom Highlights available. Feature detection renders a localized unsupported-browser message otherwise. Responsive screenshots verify layout at narrow widths; they do not certify mobile keyboards, touch editing, every OS input method, screen-reader editing, bidirectional text, or vertical writing. The browser suite exercises Chinese composition through Chrome's actual input/composition pipeline, not a full operating-system IME application.
+Editing requires CSS Custom Highlights and is exercised on desktop Chromium, Firefox and WebKit. Feature detection renders a localized unsupported-browser message when highlights are unavailable. The suite uses Chromium's actual composition pipeline and recorded DOM composition/input orderings for the compatibility adapter on all three engines. WebKit automation does not certify Safari's operating-system IME integration; actual Safari Chinese input remains a manual acceptance step. Narrow screenshots verify layout, not mobile keyboards, touch editing, every OS input method, screen-reader editing, bidirectional text, or vertical writing.
 
 ## Shared schema v1
 
@@ -113,12 +113,16 @@ For browser acceptance, start `npm run preview:editor` separately, then run:
 
 ```sh
 npm ci
-npx playwright install chromium
+npx playwright install chromium firefox webkit
 npm run test:editor:browser
 # Or use an installed browser:
 PLAYWRIGHT_CHANNEL=chrome npm run test:editor:browser
+# Exercise the compatibility path even in Chromium:
+PLAYWRIGHT_CHANNEL=chrome OURDOCS_EDITOR_POLYFILL=1 npm run test:editor:browser
+OURDOCS_EDITOR_BROWSER=firefox npm run test:editor:browser
+OURDOCS_EDITOR_BROWSER=webkit npm run test:editor:browser
 ```
 
 `OURDOCS_EDITOR_URL` changes the test URL. `OURDOCS_EDITOR_CAPTURE=1` enables desktop/mobile captures; `OURDOCS_EDITOR_SCREENSHOTS` changes their directory. Captures default to `.preview/editor-screenshots/`, are excluded from version control, and belong in uploaded MR attachments for review.
 
-Core and adapter tests cover tree edits, run boundaries, safe links, snapshot isolation, local undo, relative selections, duplicate/reordered delivery, state-vector recovery, concurrent text/format/structure changes, IME update queues, history cleanup, and deterministic mixed-edit convergence. Browser tests cover actual EditContext input, singleton focus routing, selection highlights, caret geometry, toolbar and form focus, clipboard, read-only updates, lifecycle, localization, unsupported-browser behavior, and Chinese composition with remote delivery.
+Core and adapter tests cover tree edits, run boundaries, safe links, snapshot isolation, local undo, relative selections, duplicate/reordered delivery, state-vector recovery, concurrent text/format/structure changes, IME update queues, history cleanup, and deterministic mixed-edit convergence. Browser tests cover native and compatibility input, singleton focus routing, selection highlights, caret geometry, toolbar/form focus, clipboard, repeated whitespace, read-only updates, lifecycle, localization, unsupported-browser behavior, and Chinese composition with remote delivery. Compatibility regressions include long pinyin, both final-input/compositionend orderings, insertFromComposition, canceled replacements, back-to-back identical commits, undo/redo, queued remote updates and owner unmount during composition.
