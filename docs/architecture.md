@@ -41,8 +41,10 @@ The root composes reactive `Val[Html]` components instead of one application-wid
 
 An authenticated workspace owns its space metadata and document-list resource. Its sidebar stays mounted during document navigation. A `Val.switch_by` branch creates a separate reader resource for each active document route; leaving the route disposes that reader and its state. Late responses from a disposed reader cannot replace the active document. Workspace and reader loading, errors, and retries belong to their respective resources. Language is passed as a reactive input so locale changes preserve component state.
 
-The root `moon.work` includes both modules. Builds, checks, tests, and formatting run from the repository root and honor each module's preferred target. Preview assets and executables come from the workspace `_build/` paths.
+The root `moon.work` includes the backend, frontend, and standalone editor modules. Builds, checks, tests, and formatting run from the repository root and honor each module's preferred target. Preview assets and executables come from the workspace `_build/` paths.
 
 ## Deliberately deferred
 
-Registration, password recovery, space/document creation, invitations, role management, space switching, document trees, search, pagination, editing, rich block types, and CRDT synchronization.
+Registration, password recovery, space/document creation, invitations, role management, space switching, document trees, search, pagination, and business integration of editing and CRDT synchronization.
+
+The separate `ourdocs/blocks` module and its local playground implement tree-based rich-text editing with a yrs adapter. They do not change the authenticated API, database block schema, or reader. See [Standalone blocks editor](editor.md) for that component boundary.

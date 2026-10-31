@@ -1,0 +1,484 @@
+///|
+// Browser-only bridge: input, hit testing, geometry, and selection painting.
+extern "js" fn register(
+  id : String,
+  initial : String,
+  callback : (String) -> Unit,
+  input_context : InputContext,
+) -> Bridge =
+  #|(id, initial, callback, inputContext) => {
+  #|  const key = Symbol.for('ourdocs.blocks.input.v1');
+  #|  if (!document[key]) {
+  #|    const selectionName = 'ourdocs-blocks-selection';
+  #|    const imeName = 'ourdocs-blocks-ime';
+  #|    const manager = { entries: new Map(), active: null, attached: null, context: null, composing: false, owner: null };
+  #|    const available = () => typeof Highlight === 'function' && !!globalThis.CSS?.highlights;
+  #|    const send = (entry, kind, values = {}) => {
+  #|      if (entry && !entry.disposed) entry.callback(JSON.stringify({ kind, start: 0, end: 0, text: '', anchor: 0, focus: 0, ...values }));
+  #|    };
+  #|    const leaves = entry => [...entry.element.querySelectorAll('[data-block-id]')];
+  #|    const leafElement = (entry, id) => leaves(entry).find(element => element.dataset.blockId === id);
+  #|    const location = (entry, offset) => {
+  #|      offset = Math.max(0, Math.min(offset, entry.state.text.length));
+  #|      let leaf = entry.state.leaves.at(-1);
+  #|      for (const next of entry.state.leaves) { if (offset <= next.start + next.text.length) { leaf = next; break; } }
+  #|      const element = leafElement(entry, leaf.id);
+  #|      if (!element) return null;
+  #|      let remaining = Math.max(0, Math.min(offset - leaf.start, leaf.text.length));
+  #|      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  #|      let node;
+  #|      let last;
+  #|      while ((node = walker.nextNode())) {
+  #|        last = node;
+  #|        if (remaining <= node.length) return { node, offset: remaining };
+  #|        remaining -= node.length;
+  #|      }
+  #|      return last ? { node: last, offset: last.length } : { node: element, offset: 0 };
+  #|    };
+  #|    const range = (entry, start, end = start) => {
+  #|      const a = location(entry, start);
+  #|      const b = location(entry, end);
+  #|      if (!a || !b) return null;
+  #|      const result = document.createRange();
+  #|      result.setStart(a.node, a.offset);
+  #|      result.setEnd(b.node, b.offset);
+  #|      return result;
+  #|    };
+  #|    const clearHighlights = () => {
+  #|      CSS.highlights.delete(selectionName);
+  #|      CSS.highlights.delete(imeName);
+  #|    };
+  #|    const highlightRange = (entry, start, end) => {
+  #|      const current = range(entry, start, end);
+  #|      // Registered ranges describe this render only. Live Range endpoints
+  #|      // can expand to surrounding text while the renderer replaces nodes.
+  #|      return current && new StaticRange({
+  #|        startContainer: current.startContainer, startOffset: current.startOffset,
+  #|        endContainer: current.endContainer, endOffset: current.endOffset,
+  #|      });
+  #|    };
+  #|    const caretRect = (entry, offset) => {
+  #|      const position = location(entry, offset);
+  #|      const collapsed = range(entry, offset)?.getClientRects()[0];
+  #|      if (collapsed?.height) return new DOMRect(collapsed.x, collapsed.y, 1, collapsed.height);
+  #|      const previous = offset > 0 ? range(entry, offset - 1, offset)?.getClientRects() : null;
+  #|      const next = range(entry, offset, Math.min(offset + 1, entry.state.text.length))?.getClientRects();
+  #|      const rect = next?.[0] || previous?.[previous.length - 1];
+  #|      if (rect?.height) return new DOMRect(next?.[0] ? rect.left : rect.right, rect.top, 1, rect.height);
+  #|      const element = position?.node.nodeType === Node.TEXT_NODE ? position.node.parentElement : position?.node;
+  #|      const block = element?.closest('[data-block-id]') || entry.element;
+  #|      const bounds = block.getBoundingClientRect();
+  #|      const styles = getComputedStyle(block);
+  #|      const height = parseFloat(styles.lineHeight) || parseFloat(styles.fontSize) * 1.6;
+  #|      return new DOMRect(bounds.left, bounds.top, 1, height);
+  #|    };
+  #|    const matchesRender = entry => {
+  #|      const rendered = leaves(entry);
+  #|      return rendered.length === entry.state.leaves.length && rendered.every((element, index) => element.dataset.blockId === entry.state.leaves[index].id && element.textContent === entry.state.leaves[index].text);
+  #|    };
+  #|    const bounds = entry => {
+  #|      if (manager.active !== entry || !manager.context || entry.state.readOnly) return;
+  #|      const { anchor, focus } = entry.state;
+  #|      manager.context.updateControlBounds(entry.element.getBoundingClientRect());
+  #|      if (manager.context.updateCaretBounds) {
+  #|        // A selected IME clause can span visual lines. Anchor the textarea to
+  #|        // its focused end, not the first rectangle of the clause selection.
+  #|        if (!matchesRender(entry)) return;
+  #|        const position = location(entry, focus);
+  #|        const element = position.node.nodeType === Node.TEXT_NODE ? position.node.parentElement : position.node;
+  #|        manager.context.updateCaretBounds(caretRect(entry, focus), getComputedStyle(element), focus);
+  #|        return;
+  #|      }
+  #|      const rects = range(entry, Math.min(anchor, focus), Math.max(anchor, focus))?.getClientRects();
+  #|      manager.context.updateSelectionBounds(rects?.[0] || caretRect(entry, focus));
+  #|    };
+  #|    const paint = entry => {
+  #|      if (!entry.element || entry.disposed) return;
+  #|      const caret = entry.element.parentElement.querySelector('[data-blocks-caret]');
+  #|      if (manager.active !== entry) { if (caret) caret.hidden = true; return; }
+  #|      const { anchor, focus } = entry.state;
+  #|      clearHighlights();
+  #|      if (!matchesRender(entry)) {
+  #|        // Model input is synchronous; Rabbita may render on a later frame.
+  #|        // Mutation observation will repaint after the matching DOM arrives.
+  #|        if (caret) caret.hidden = true;
+  #|        return;
+  #|      }
+  #|      if (anchor !== focus && !manager.composing) {
+  #|        const selected = highlightRange(entry, Math.min(anchor, focus), Math.max(anchor, focus));
+  #|        if (selected) CSS.highlights.set(selectionName, new Highlight(selected));
+  #|      }
+  #|      if (caret) {
+  #|        const visible = anchor === focus && document.activeElement === entry.element && document.hasFocus() && !entry.state.readOnly;
+  #|        caret.hidden = !visible;
+  #|        if (visible) {
+  #|          const rect = caretRect(entry, focus);
+  #|          const parent = entry.element.parentElement.getBoundingClientRect();
+  #|          caret.style.left = `${rect.left - parent.left}px`;
+  #|          caret.style.top = `${rect.top - parent.top}px`;
+  #|          caret.style.height = `${rect.height}px`;
+  #|        }
+  #|      }
+  #|      CSS.highlights.delete(imeName);
+  #|      const composingRanges = entry.formats.map(format => highlightRange(entry, format.rangeStart, format.rangeEnd)).filter(Boolean);
+  #|      if (composingRanges.length) CSS.highlights.set(imeName, new Highlight(...composingRanges));
+  #|      bounds(entry);
+  #|    };
+  #|    const schedule = entry => {
+  #|      if (entry.frame) return;
+  #|      entry.frame = requestAnimationFrame(() => { entry.frame = 0; paint(entry); });
+  #|    };
+  #|    const updateContext = entry => {
+  #|      if (manager.active !== entry || entry.state.readOnly || !manager.context) return;
+  #|      const context = manager.context;
+  #|      if (context.text !== entry.state.text) {
+  #|        let start = 0;
+  #|        while (start < context.text.length && start < entry.state.text.length && context.text[start] === entry.state.text[start]) start++;
+  #|        let end = context.text.length;
+  #|        let newEnd = entry.state.text.length;
+  #|        while (end > start && newEnd > start && context.text[end - 1] === entry.state.text[newEnd - 1]) { end--; newEnd--; }
+  #|        context.updateText(start, end, entry.state.text.slice(start, newEnd));
+  #|      }
+  #|      const start = Math.min(entry.state.anchor, entry.state.focus);
+  #|      const end = Math.max(entry.state.anchor, entry.state.focus);
+  #|      if (context.selectionStart !== start || context.selectionEnd !== end) context.updateSelection(start, end);
+  #|      bounds(entry);
+  #|    };
+  #|    const finishComposition = entry => {
+  #|      if (manager.composing && manager.owner === entry) {
+  #|        manager.context.finishComposition?.();
+  #|        if (!manager.composing) return;
+  #|        manager.composing = false;
+  #|        manager.owner = null;
+  #|        entry.formats = [];
+  #|        send(entry, 'compositionend');
+  #|        CSS.highlights.delete(imeName);
+  #|      }
+  #|    };
+  #|    const attachContext = entry => {
+  #|      if (manager.context.attach) manager.context.attach(entry.element);
+  #|      else entry.element.editContext = manager.context;
+  #|    };
+  #|    const detachContext = entry => {
+  #|      if (manager.context.detach) manager.context.detach(entry.element);
+  #|      else entry.element.editContext = null;
+  #|    };
+  #|    const activate = entry => {
+  #|      if (manager.active === entry) {
+  #|        updateContext(entry);
+  #|        if (!entry.state.readOnly) manager.context.focus?.();
+  #|        schedule(entry);
+  #|        return;
+  #|      }
+  #|      const previous = manager.attached;
+  #|      if (previous) finishComposition(previous);
+  #|      manager.active = entry;
+  #|      manager.attached = null;
+  #|      if (previous) {
+  #|        detachContext(previous);
+  #|        const caret = previous.element.parentElement.querySelector('[data-blocks-caret]');
+  #|        if (caret) caret.hidden = true;
+  #|      }
+  #|      CSS.highlights.delete(selectionName);
+  #|      CSS.highlights.delete(imeName);
+  #|      if (!entry.state.readOnly) {
+  #|        manager.attached = entry;
+  #|        attachContext(entry);
+  #|        updateContext(entry);
+  #|      }
+  #|      schedule(entry);
+  #|    };
+  #|    const offsetAt = (entry, x, y) => {
+  #|      let position;
+  #|      if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); if (p) position = { node: p.offsetNode, offset: p.offset }; }
+  #|      else { const p = document.caretRangeFromPoint(x, y); if (p) position = { node: p.startContainer, offset: p.startOffset }; }
+  #|      const element = position?.node.nodeType === Node.TEXT_NODE ? position.node.parentElement : position?.node;
+  #|      const block = element?.closest('[data-block-id]');
+  #|      if (block && entry.element.contains(block)) {
+  #|        const leaf = entry.state.leaves.find(leaf => leaf.id === block.dataset.blockId);
+  #|        const prefix = document.createRange();
+  #|        prefix.setStart(block, 0);
+  #|        prefix.setEnd(position.node, position.offset);
+  #|        return Math.min(leaf.start + prefix.toString().length, leaf.start + leaf.text.length);
+  #|      }
+  #|      const blocks = leaves(entry);
+  #|      let closest = blocks[0];
+  #|      let distance = Infinity;
+  #|      for (const candidate of blocks) {
+  #|        const rect = candidate.getBoundingClientRect();
+  #|        const d = y < rect.top ? rect.top - y : y > rect.bottom ? y - rect.bottom : 0;
+  #|        if (d < distance) { closest = candidate; distance = d; }
+  #|      }
+  #|      const leaf = entry.state.leaves.find(leaf => leaf.id === closest?.dataset.blockId);
+  #|      if (!leaf) return 0;
+  #|      const rect = closest.getBoundingClientRect();
+  #|      return leaf.start + (y > rect.bottom || x > rect.right ? leaf.text.length : 0);
+  #|    };
+  #|    const segments = (text, granularity) => [...new Intl.Segmenter(undefined, { granularity }).segment(text)];
+  #|    const step = (entry, offset, direction, word = false) => {
+  #|      const text = entry.state.text;
+  #|      const positions = segments(text, word ? 'word' : 'grapheme');
+  #|      if (direction < 0) {
+  #|        const before = positions.filter(part => part.index < offset && (!word || part.isWordLike));
+  #|        return before.at(-1)?.index ?? 0;
+  #|      }
+  #|      const next = positions.find(part => part.index >= offset && (!word || part.isWordLike));
+  #|      return next ? next.index + next.segment.length : text.length;
+  #|    };
+  #|    const select = (entry, anchor, focus) => {
+  #|      entry.preferredX = null;
+  #|      send(entry, 'select', { anchor, focus });
+  #|    };
+  #|    const keydown = (entry, event) => {
+  #|      if (manager.active === entry && !entry.state.readOnly) manager.context.focus?.();
+  #|      if (event.isComposing || manager.composing) return;
+  #|      const modifier = event.metaKey || event.ctrlKey;
+  #|      const { anchor, focus, text, readOnly } = entry.state;
+  #|      const start = Math.min(anchor, focus), end = Math.max(anchor, focus);
+  #|      let command = null;
+  #|      if (modifier && !event.altKey) {
+  #|        const key = event.key.toLowerCase();
+  #|        if (key === 'a') { event.preventDefault(); select(entry, 0, text.length); return; }
+  #|        if (key === 'b') command = 'bold';
+  #|        if (key === 'i') command = 'italic';
+  #|        if (key === '`') command = 'code';
+  #|        if (key === 'z') command = event.shiftKey ? 'redo' : 'undo';
+  #|        if (key === 'y') command = 'redo';
+  #|      }
+  #|      if (command) { event.preventDefault(); if (!readOnly) send(entry, command); return; }
+  #|      if (event.key === 'Enter') { event.preventDefault(); if (!readOnly) send(entry, 'enter'); return; }
+  #|      if (event.key === 'Backspace' || event.key === 'Delete') {
+  #|        event.preventDefault();
+  #|        if (!readOnly) {
+  #|          const backwards = event.key === 'Backspace';
+  #|          const from = start !== end ? start : backwards ? step(entry, focus, -1, modifier || event.altKey) : focus;
+  #|          const to = start !== end ? end : backwards ? focus : step(entry, focus, 1, modifier || event.altKey);
+  #|          send(entry, 'replace', { start: from, end: to, text: '' });
+  #|        }
+  #|        return;
+  #|      }
+  #|      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+  #|        event.preventDefault();
+  #|        let next = focus;
+  #|        let verticalX = null;
+  #|        const backwards = event.key === 'ArrowLeft';
+  #|        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+  #|          next = !event.shiftKey && start !== end ? backwards ? start : end : step(entry, focus, backwards ? -1 : 1, modifier || event.altKey);
+  #|        } else if ((event.key === 'Home' || event.key === 'End') && modifier) {
+  #|          next = event.key === 'Home' ? 0 : text.length;
+  #|        } else {
+  #|          const rect = caretRect(entry, focus);
+  #|          const line = entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length) || entry.state.leaves.at(-1);
+  #|          if (event.key === 'Home' || event.key === 'End') {
+  #|            const block = leafElement(entry, line.id).getBoundingClientRect();
+  #|            next = offsetAt(entry, event.key === 'Home' ? block.left : block.right, rect.top + rect.height / 2);
+  #|          } else {
+  #|            verticalX = entry.preferredX ?? rect.left;
+  #|            const y = event.key === 'ArrowUp' ? rect.top - rect.height / 2 : rect.bottom + rect.height / 2;
+  #|            next = offsetAt(entry, verticalX, y);
+  #|            if (next === focus) next = event.key === 'ArrowUp' ? 0 : text.length;
+  #|          }
+  #|        }
+  #|        select(entry, event.shiftKey ? anchor : next, next);
+  #|        entry.preferredX = verticalX;
+  #|      }
+  #|    };
+  #|    if (available()) {
+  #|      manager.context = inputContext;
+  #|      const context = manager.context;
+  #|      context.addEventListener('textupdate', event => {
+  #|        const entry = manager.composing ? manager.owner : manager.active;
+  #|        if (!entry || entry.state.readOnly) return;
+  #|        clearHighlights();
+  #|        send(entry, 'text', { start: event.updateRangeStart, end: event.updateRangeEnd, text: event.text, anchor: event.selectionStart, focus: event.selectionEnd });
+  #|      });
+  #|      context.addEventListener('command', event => { if (manager.active && !manager.active.state.readOnly) send(manager.active, event.command); });
+  #|      context.addEventListener('compositionstart', () => {
+  #|        manager.owner = manager.active;
+  #|        manager.composing = true;
+  #|        clearHighlights();
+  #|        if (manager.owner) manager.owner.formats = [];
+  #|        send(manager.owner, 'compositionstart');
+  #|        if (manager.owner) schedule(manager.owner);
+  #|      });
+  #|      context.addEventListener('compositionend', () => finishComposition(manager.owner));
+  #|      context.addEventListener('characterboundsupdate', event => {
+  #|        const entry = manager.owner || manager.active;
+  #|        if (!entry) return;
+  #|        const rectangles = [];
+  #|        for (let i = event.rangeStart; i < event.rangeEnd; i++) {
+  #|          const rect = range(entry, i, Math.min(i + 1, entry.state.text.length))?.getClientRects()[0] || caretRect(entry, i);
+  #|          rectangles.push(new DOMRect(rect.x, rect.y, rect.width, rect.height));
+  #|        }
+  #|        context.updateCharacterBounds(event.rangeStart, rectangles);
+  #|      });
+  #|      context.addEventListener('textformatupdate', event => {
+  #|        const entry = manager.owner || manager.active;
+  #|        if (!entry) return;
+  #|        // Live DOM Ranges can expand when Rabbita replaces a text node.
+  #|        // Retain offsets and rebuild after rendering instead of highlighting
+  #|        // stale nodes (which WebKit may underline across the entire line).
+  #|        entry.formats = event.getTextFormats().map(format => ({ rangeStart: format.rangeStart, rangeEnd: format.rangeEnd }));
+  #|        schedule(entry);
+  #|      });
+  #|    }
+  #|    manager.register = (id, initial, callback) => {
+  #|      const entry = { id, state: JSON.parse(initial), callback, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, formats: [] };
+  #|      manager.entries.set(id, entry);
+  #|      if (!available()) return entry;
+  #|      const attach = () => {
+  #|        if (entry.disposed) return;
+  #|        const element = document.getElementById(id);
+  #|        if (!element) { entry.attach = requestAnimationFrame(attach); return; }
+  #|        entry.element = element;
+  #|        const abort = new AbortController();
+  #|        const options = { signal: abort.signal };
+  #|        element.addEventListener('focus', () => activate(entry), options);
+  #|        element.addEventListener('blur', () => {
+  #|          // Focus retargets to the shadow host; wait for the new focus target.
+  #|          setTimeout(() => {
+  #|            if (document.activeElement === element || manager.context.ownsFocus?.(element)) return;
+  #|            finishComposition(entry);
+  #|            if (manager.active === entry) {
+  #|              manager.active = null;
+  #|              CSS.highlights.delete(selectionName);
+  #|              CSS.highlights.delete(imeName);
+  #|            }
+  #|            if (manager.attached === entry) { detachContext(entry); manager.attached = null; }
+  #|            const caret = element.parentElement?.querySelector('[data-blocks-caret]');
+  #|            if (caret) caret.hidden = true;
+  #|          }, 0);
+  #|        }, options);
+  #|        element.addEventListener('keydown', event => keydown(entry, event), options);
+  #|        // Shadow input paragraph events bubble through the editor host;
+  #|        // hardware Enter is already handled and canceled by keydown.
+  #|        element.addEventListener('beforeinput', event => {
+  #|          if (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') {
+  #|            event.preventDefault();
+  #|            if (!entry.state.readOnly && !manager.composing) send(entry, 'enter');
+  #|          }
+  #|        }, options);
+  #|        element.addEventListener('click', event => { if (event.target.closest('a')) event.preventDefault(); }, options);
+  #|        element.addEventListener('copy', event => {
+  #|          const { anchor, focus, text } = entry.state;
+  #|          event.clipboardData.setData('text/plain', text.slice(Math.min(anchor, focus), Math.max(anchor, focus)));
+  #|          event.preventDefault();
+  #|        }, options);
+  #|        element.addEventListener('cut', event => {
+  #|          const { anchor, focus, text } = entry.state;
+  #|          event.clipboardData.setData('text/plain', text.slice(Math.min(anchor, focus), Math.max(anchor, focus)));
+  #|          event.preventDefault();
+  #|          if (!entry.state.readOnly) send(entry, 'replace', { start: Math.min(anchor, focus), end: Math.max(anchor, focus) });
+  #|        }, options);
+  #|        element.addEventListener('paste', event => {
+  #|          event.preventDefault();
+  #|          if (!entry.state.readOnly) send(entry, 'replace', { start: Math.min(entry.state.anchor, entry.state.focus), end: Math.max(entry.state.anchor, entry.state.focus), text: event.clipboardData.getData('text/plain') });
+  #|        }, options);
+  #|        let drag = null;
+  #|        element.addEventListener('pointerdown', event => {
+  #|          if (event.button !== 0) return;
+  #|          event.preventDefault();
+  #|          element.focus({ preventScroll: true });
+  #|          activate(entry);
+  #|          const offset = offsetAt(entry, event.clientX, event.clientY);
+  #|          let anchor = event.shiftKey ? entry.state.anchor : offset;
+  #|          let focus = offset;
+  #|          if (event.detail === 2) {
+  #|            const word = segments(entry.state.text, 'word').find(part => part.index <= offset && part.index + part.segment.length > offset);
+  #|            if (word) { anchor = word.index; focus = word.index + word.segment.length; }
+  #|          } else if (event.detail >= 3) {
+  #|            const leaf = entry.state.leaves.find(leaf => offset <= leaf.start + leaf.text.length) || entry.state.leaves.at(-1);
+  #|            anchor = leaf.start; focus = leaf.start + leaf.text.length;
+  #|          }
+  #|          drag = { anchor, id: event.pointerId };
+  #|          element.setPointerCapture(event.pointerId);
+  #|          select(entry, anchor, focus);
+  #|        }, options);
+  #|        element.addEventListener('pointermove', event => {
+  #|          if (!drag || event.pointerId !== drag.id) return;
+  #|          select(entry, drag.anchor, offsetAt(entry, event.clientX, event.clientY));
+  #|          if (event.clientY < 30 || event.clientY > innerHeight - 30) window.scrollBy(0, event.clientY < 30 ? -18 : 18);
+  #|        }, options);
+  #|        for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) element.addEventListener(name, () => { drag = null; }, options);
+  #|        const resize = new ResizeObserver(() => schedule(entry));
+  #|        resize.observe(element);
+  #|        const mutation = new MutationObserver(() => { if (manager.active === entry) clearHighlights(); schedule(entry); });
+  #|        mutation.observe(element, { childList: true, subtree: true, characterData: true });
+  #|        window.addEventListener('scroll', () => schedule(entry), { ...options, capture: true });
+  #|        window.addEventListener('resize', () => schedule(entry), options);
+  #|        window.addEventListener('blur', () => schedule(entry), options);
+  #|        window.addEventListener('focus', () => schedule(entry), options);
+  #|        const toolbar = element.closest('[data-editor-panel]')?.querySelector('[data-editor-toolbar]');
+  #|        toolbar?.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); }, options);
+  #|        entry.cleanup = () => { abort.abort(); resize.disconnect(); mutation.disconnect(); };
+  #|        schedule(entry);
+  #|      };
+  #|      entry.attach = requestAnimationFrame(attach);
+  #|      return entry;
+  #|    };
+  #|    manager.sync = (id, raw) => {
+  #|      const entry = manager.entries.get(id);
+  #|      if (!entry || entry.disposed) return;
+  #|      const wasReadonly = entry.state.readOnly;
+  #|      const next = JSON.parse(raw);
+  #|      if (manager.active === entry && (entry.state.text !== next.text || entry.state.anchor !== next.anchor || entry.state.focus !== next.focus)) clearHighlights();
+  #|      entry.state = next;
+  #|      if (!entry.element) return;
+  #|      if (manager.active === entry && wasReadonly !== entry.state.readOnly) {
+  #|        finishComposition(entry);
+  #|        if (entry.state.readOnly) { detachContext(entry); manager.attached = null; }
+  #|        else { manager.attached = entry; attachContext(entry); }
+  #|      }
+  #|      updateContext(entry);
+  #|      schedule(entry);
+  #|    };
+  #|    manager.finish = id => { const entry = manager.entries.get(id); if (entry) finishComposition(entry); };
+  #|    manager.focus = id => { const entry = manager.entries.get(id); if (!entry?.element) return; entry.element.focus({ preventScroll: true }); activate(entry); };
+  #|    manager.dispose = entry => {
+  #|      if (entry.disposed) return;
+  #|      finishComposition(entry);
+  #|      if (manager.active === entry) {
+  #|        if (entry.element) detachContext(entry);
+  #|        manager.active = null;
+  #|        CSS.highlights.delete(selectionName);
+  #|        CSS.highlights.delete(imeName);
+  #|      }
+  #|      if (manager.attached === entry) {
+  #|        if (entry.element) detachContext(entry);
+  #|        manager.attached = null;
+  #|      }
+  #|      entry.disposed = true;
+  #|      entry.callback = () => {};
+  #|      entry.cleanup?.();
+  #|      cancelAnimationFrame(entry.attach);
+  #|      cancelAnimationFrame(entry.frame);
+  #|      manager.entries.delete(entry.id);
+  #|    };
+  #|    document[key] = manager;
+  #|  }
+  #|  return document[key].register(id, initial, callback);
+  #|}
+
+///|
+extern "js" fn sync_bridge(id : String, raw : String) -> Unit =
+  #|(id, raw) => document[Symbol.for('ourdocs.blocks.input.v1')]?.sync(id, raw)
+
+///|
+extern "js" fn finish_bridge(id : String) -> Unit =
+  #|(id) => document[Symbol.for('ourdocs.blocks.input.v1')]?.finish(id)
+
+///|
+extern "js" fn focus_bridge(id : String) -> Unit =
+  #|(id) => document[Symbol.for('ourdocs.blocks.input.v1')]?.focus(id)
+
+///|
+extern "js" fn dispose(bridge : Bridge) -> Unit =
+  #|(bridge) => document[Symbol.for('ourdocs.blocks.input.v1')]?.dispose(bridge)
+
+///|
+pub extern "js" fn supported() -> Bool =
+  #|() => typeof Highlight === 'function' && !!globalThis.CSS?.highlights
+
+///|
+extern "js" fn next_editor_id() -> String =
+  #|() => { const k = Symbol.for('ourdocs.blocks.id'); document[k] = (document[k] || 0) + 1; return `blocks-editor-${document[k]}`; }

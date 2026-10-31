@@ -1,0 +1,31 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ourdocs/blocks/browser"
+
+import {
+  "moonbit-community/rabbita",
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/html",
+  "ourdocs/blocks/collab",
+  "ourdocs/blocks/core",
+}
+
+// Values
+pub fn create(@collab.Session, label~ : @rabbita.Val[String], unsupported~ : @rabbita.Val[String], on_change? : @cmd.Emit[@core.Document]) -> Editor
+
+pub fn supported() -> Bool
+
+// Errors
+
+// Types and methods
+pub(all) struct Editor {
+  view : @rabbita.Val[@html.Html]
+  state : @rabbita.Val[@collab.View]
+  dispatch : @cmd.Emit[@core.Command]
+  read : () -> @core.Snapshot
+  focus : @cmd.Cmd
+}
+pub fn Editor::command(Self, @core.Command) -> @cmd.Cmd
+
+// Type aliases
+
+// Traits

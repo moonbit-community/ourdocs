@@ -1,0 +1,163 @@
+///|
+fn make() -> State {
+  State::new({
+    blocks: [
+      Block::paragraph("a", "Hello"),
+      Quote("q", [
+        Text("b", Heading(2), [{ text: "world", marks: [Bold], }]),
+        Block::paragraph("c", "last"),
+      ]),
+    ],
+  }).unwrap()
+}
+
+///|
+test "schema validation and normalization protect block identities and links" {
+  assert_true(State::new({ blocks: [], }) is Err(_))
+  assert_true(State::new({ blocks: [Quote("q", [])], }) is Err(_))
+  assert_true(
+    State::new({
+      blocks: [Block::paragraph("a", ""), Block::paragraph("a", "")],
+    })
+    is Err(_),
+  )
+  assert_true(State::new({ blocks: [Text("a", Heading(4), [])], }) is Err(_))
+  assert_true(
+    State::new({ blocks: [Block::paragraph("a", "two\nlines")], }) is Err(_),
+  )
+  assert_false(safe_link("javascript:alert(1)"))
+  assert_true(safe_link("https://example.com"))
+  let state = make()
+  assert_eq(state.current.document.plain_text(), "Hello\nworld\nlast")
+  assert_eq(state.current.document.point_at(7), { block: "b", offset: 1, })
+  assert_eq(state.current.document.offset_of({ block: "c", offset: 99, }), 16)
+}
+
+///|
+test "cross-container replacement preserves start identity, suffix marks, and valid tree" {
+  let state = make().apply(Replace(3, 8, "!\nnew"))
+  assert_eq(state.current.document.plain_text(), "Hel!\nnewrld\nlast")
+  assert_eq(state.current.document.leaves()[0].id, "a")
+  assert_eq(state.current.document.leaves()[1].runs.last().unwrap().marks, [
+    Bold,
+  ])
+  assert_eq(state.current.selection.focus.offset, 3)
+  assert_eq(state.current.document.validate(), None)
+  assert_eq(state.operations.length(), 1)
+  assert_true(state.operations[0] is ReplaceRange(_, _, _, _, _))
+}
+
+///|
+test "split and merge keep marks and create unique IDs across edits" {
+  let state = make().apply(Select(8, 8)).apply(Insert("\n"))
+  assert_eq(state.current.document.plain_text(), "Hello\nwo\nrld\nlast")
+  assert_eq(state.current.document.leaves()[1].id, "b")
+  assert_eq(state.current.document.leaves()[2].kind, Paragraph)
+  assert_eq(state.current.document.leaves()[2].runs[0].marks, [Bold])
+  assert_eq(state.apply(Backspace).current.document, make().current.document)
+  let next = state.apply(Undo).apply(Insert("\n"))
+  assert_true(
+    state.current.document.leaves()[2].id !=
+    next.current.document.leaves()[3].id,
+  )
+  assert_true(next.operations[0] is ReplaceRange(_, _, _, _, _))
+}
+
+///|
+test "mark transactions split runs, normalize adjacent text, and preserve selection direction" {
+  let state = make().apply(Select(4, 1)).apply(ToggleMark(Italic))
+  assert_eq(state.current.document.leaves()[0].runs.length(), 3)
+  assert_eq(state.current.document.leaves()[0].runs[1], {
+    text: "ell",
+    marks: [Italic],
+  })
+  assert_eq(state.current.selection.anchor.offset, 4)
+  assert_eq(
+    state.apply(ToggleMark(Italic)).current.document,
+    make().current.document,
+  )
+  let link = state.apply(ToggleMark(Link("https://example.com")))
+  assert_eq(link.apply(RemoveLink).current.document, state.current.document)
+  assert_eq(
+    state.apply(ToggleMark(Link("javascript:x"))).current,
+    state.current,
+  )
+  let typing = make()
+    .apply(Select(5, 5))
+    .apply(ToggleMark(Code))
+    .apply(Insert("!"))
+  assert_eq(typing.current.document.leaves()[0].runs.last().unwrap().marks, [
+    Code,
+  ])
+}
+
+///|
+test "quote commands wrap siblings, unwrap containers, and exit empty quotes" {
+  let original = State::new({
+    blocks: [Block::paragraph("a", "one"), Block::paragraph("b", "two")],
+  }).unwrap()
+  let quoted = original.apply(Select(0, 7)).apply(ToggleQuote)
+  assert_true(
+    quoted.current.document.blocks[0] is Quote(_, children) &&
+    children.length() == 2,
+  )
+  assert_eq(
+    quoted.apply(ToggleQuote).current.document,
+    original.current.document,
+  )
+  let empty = State::new({ blocks: [Quote("q", [Block::paragraph("a", "")])], }).unwrap()
+  assert_eq(empty.apply(Insert("\n")).current.document.blocks, [
+    Block::paragraph("a", ""),
+  ])
+}
+
+///|
+test "IME composition state and read-only mutation guards stay local" {
+  let state = State::new(Document::empty()).unwrap()
+  let composing = state
+    .apply(BeginComposition)
+    .apply(Replace(0, 0, "n"))
+    .apply(Replace(0, 1, "ni"))
+    .apply(Replace(0, 2, "你"))
+  assert_true(composing.is_composing())
+  let committed = composing.apply(EndComposition)
+  assert_false(committed.is_composing())
+  assert_true(committed.operations.is_empty())
+  assert_eq(committed.current.document.plain_text(), "你")
+  let read_only_state = committed.apply(SetReadOnly(true))
+  for command in [Insert("!"), Backspace, ToggleMark(Bold), ToggleQuote, Undo] {
+    assert_eq(read_only_state.apply(command).current, read_only_state.current)
+  }
+}
+
+///|
+test "UTF-16 positions preserve surrogate pairs and external snapshots cannot mutate the editing state" {
+  let original = State::new({ blocks: [Block::paragraph("a", "a🚀b")], }).unwrap()
+  assert_eq(original.current.document.point_at(2).offset, 1)
+  assert_eq(
+    original.apply(Select(3, 3)).apply(Backspace).current.document.plain_text(),
+    "ab",
+  )
+  assert_eq(
+    original.apply(Select(1, 1)).apply(DeleteForward).current.document.plain_text(),
+    "ab",
+  )
+  let snapshot = original.snapshot()
+  snapshot.document.blocks.clear()
+  assert_eq(original.current.document.plain_text(), "a🚀b")
+  let second = State::new(Document::empty())
+    .unwrap()
+    .apply(Insert("independent"))
+  assert_true(original.operations.is_empty())
+  assert_eq(second.current.document.plain_text(), "independent")
+}
+
+///|
+test "multi-line paste normalizes line endings and full deletion leaves one valid paragraph" {
+  let state = make().apply(Select(0, 16)).apply(Insert("a\r\nb\rc"))
+  assert_eq(state.current.document.plain_text(), "a\nb\nc")
+  let empty = state.apply(Select(0, 99)).apply(Insert(""))
+  assert_eq(empty.current.document.plain_text(), "")
+  assert_eq(empty.current.document.leaves().length(), 1)
+  assert_eq(empty.current.document.validate(), None)
+}

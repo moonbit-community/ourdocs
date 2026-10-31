@@ -1,0 +1,260 @@
+///|
+pub(all) enum TextKind {
+  Paragraph
+  Heading(Int32)
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
+pub(all) enum Mark {
+  Bold
+  Italic
+  Code
+  Link(String)
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
+pub(all) struct Run {
+  text : String
+  marks : Array[Mark]
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
+pub(all) enum Block {
+  Text(String, TextKind, Array[Run])
+  Quote(String, Array[Block])
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
+pub(all) struct Document {
+  blocks : Array[Block]
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
+pub(all) struct Point {
+  block : String
+  offset : Int32
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
+pub(all) struct Selection {
+  anchor : Point
+  focus : Point
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
+pub(all) struct Snapshot {
+  document : Document
+  selection : Selection
+  marks : Array[Mark]
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
+pub(all) struct Leaf {
+  id : String
+  kind : TextKind
+  runs : Array[Run]
+  start : Int32
+  text : String
+} derive(Eq, Debug)
+
+///|
+/// Storage-neutral mutations emitted by the command planner. UTF-16 points
+/// refer to the document at the start of this transaction.
+pub(all) enum Operation {
+  ReplaceRange(Point, Point, String, Array[Mark], Array[String])
+  SetBlockKind(String, TextKind)
+  FormatRange(Point, Point, Mark, Bool)
+  SetQuotePath(String, Array[String])
+} derive(Eq, Debug)
+
+///|
+/// A short-lived editing projection, not an independent persistence authority.
+/// The storage adapter commits `operations` and supplies the next projection.
+pub struct State {
+  current : Snapshot
+  operations : Array[Operation]
+  composing : Bool
+  next_id : Int32
+  prefix : String
+  read_only : Bool
+} derive(Eq)
+
+///|
+pub(all) enum Command {
+  Select(Int32, Int32)
+  Replace(Int32, Int32, String)
+  Insert(String)
+  Backspace
+  DeleteForward
+  SetKind(TextKind)
+  ToggleMark(Mark)
+  RemoveLink
+  ToggleQuote
+  Undo
+  Redo
+  BeginComposition
+  EndComposition
+  SetReadOnly(Bool)
+} derive(Eq, Debug)
+
+///|
+pub fn Document::empty() -> Document {
+  { blocks: [Text("b0", Paragraph, [])], }
+}
+
+///|
+pub fn Block::paragraph(id : String, text : String) -> Block {
+  Text(id, Paragraph, if text.is_empty() { [] } else { [{ text, marks: [], }] })
+}
+
+///|
+pub fn State::snapshot(self : State) -> Snapshot {
+  {
+    ..self.current,
+    document: self.current.document.copy(),
+    marks: self.current.marks.copy(),
+  }
+}
+
+///|
+pub fn State::operations(self : State) -> Array[Operation] {
+  self.operations.copy()
+}
+
+///|
+pub fn State::is_read_only(self : State) -> Bool {
+  self.read_only
+}
+
+///|
+pub fn State::is_composing(self : State) -> Bool {
+  self.composing
+}
+
+///|
+/// Refresh from the committed store; only local selection and typing marks are
+/// carried forward. Selection recovery is supplied by the adapter's anchors.
+pub fn State::refresh(
+  self : State,
+  document : Document,
+  selection : Selection,
+) -> State {
+  { ..self, current: { ..self.current, document, selection, }, operations: [], }
+}
+
+///|
+pub extend Operation with Eq::{equal, not_equal}
+
+///|
+pub extend Operation with @debug.Debug::{to_repr}
+
+///|
+pub extend TextKind with Eq::{equal, not_equal}
+
+///|
+pub extend Mark with Eq::{equal, not_equal}
+
+///|
+pub extend Run with Eq::{equal, not_equal}
+
+///|
+pub extend Block with Eq::{equal, not_equal}
+
+///|
+pub extend Document with Eq::{equal, not_equal}
+
+///|
+pub extend Point with Eq::{equal, not_equal}
+
+///|
+pub extend Selection with Eq::{equal, not_equal}
+
+///|
+pub extend Snapshot with Eq::{equal, not_equal}
+
+///|
+pub extend Leaf with Eq::{equal, not_equal}
+
+///|
+pub extend State with Eq::{equal, not_equal}
+
+///|
+pub extend Command with Eq::{equal, not_equal}
+
+///|
+pub extend TextKind with ToJson::{to_json}
+
+///|
+pub extend TextKind with @json.FromJson::{from_json}
+
+///|
+pub extend Mark with ToJson::{to_json}
+
+///|
+pub extend Mark with @json.FromJson::{from_json}
+
+///|
+pub extend Run with ToJson::{to_json}
+
+///|
+pub extend Run with @json.FromJson::{from_json}
+
+///|
+pub extend Block with ToJson::{to_json}
+
+///|
+pub extend Block with @json.FromJson::{from_json}
+
+///|
+pub extend Document with ToJson::{to_json}
+
+///|
+pub extend Document with @json.FromJson::{from_json}
+
+///|
+pub extend Point with ToJson::{to_json}
+
+///|
+pub extend Point with @json.FromJson::{from_json}
+
+///|
+pub extend Selection with ToJson::{to_json}
+
+///|
+pub extend Selection with @json.FromJson::{from_json}
+
+///|
+pub extend Snapshot with ToJson::{to_json}
+
+///|
+pub extend Snapshot with @json.FromJson::{from_json}
+
+///|
+pub extend TextKind with @debug.Debug::{to_repr}
+
+///|
+pub extend Mark with @debug.Debug::{to_repr}
+
+///|
+pub extend Run with @debug.Debug::{to_repr}
+
+///|
+pub extend Block with @debug.Debug::{to_repr}
+
+///|
+pub extend Document with @debug.Debug::{to_repr}
+
+///|
+pub extend Point with @debug.Debug::{to_repr}
+
+///|
+pub extend Selection with @debug.Debug::{to_repr}
+
+///|
+pub extend Snapshot with @debug.Debug::{to_repr}
+
+///|
+pub extend Leaf with @debug.Debug::{to_repr}
+
+///|
+pub extend Command with @debug.Debug::{to_repr}

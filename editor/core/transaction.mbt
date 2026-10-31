@@ -1,0 +1,504 @@
+///|
+fn selected_bounds(snapshot : Snapshot) -> (Int32, Int32) {
+  let a = snapshot.document.offset_of(snapshot.selection.anchor)
+  let b = snapshot.document.offset_of(snapshot.selection.focus)
+  (a.min(b), a.max(b))
+}
+
+///|
+fn select(snapshot : Snapshot, anchor : Int32, focus : Int32) -> Snapshot {
+  let selection = {
+    anchor: snapshot.document.point_at(anchor),
+    focus: snapshot.document.point_at(focus),
+  }
+  {
+    ..snapshot,
+    selection,
+    marks: marks_at(snapshot.document, selection.focus),
+  }
+}
+
+///|
+fn record(
+  state : State,
+  snapshot : Snapshot,
+  next_id : Int32,
+  operations : Array[Operation],
+) -> State {
+  { ..state, current: snapshot, next_id, operations, }
+}
+
+///|
+fn fresh_id(doc : Document, next : Int32, prefix : String) -> (String, Int32) {
+  let ids : Set[String] = Set([])
+  fn walk(blocks : Array[Block]) {
+    for block in blocks {
+      match block {
+        Text(id, _, _) => ids.add(id)
+        Quote(id, children) => {
+          ids.add(id)
+          walk(children)
+        }
+      }
+    }
+  }
+  walk(doc.blocks)
+  let mut n = next
+  while ids.contains("\{prefix}:\{n}") {
+    n = n + 1
+  }
+  ("\{prefix}:\{n}", n + 1)
+}
+
+///|
+fn replace_blocks(
+  blocks : Array[Block],
+  anchor : String,
+  removed : Set[String],
+  replacements : Array[Block],
+) -> Array[Block] {
+  let result : Array[Block] = []
+  for block in blocks {
+    match block {
+      Text(id, _, _) =>
+        if id == anchor {
+          result.append(replacements)
+        } else if !removed.contains(id) {
+          result.push(block)
+        }
+      Quote(id, children) => {
+        let children = replace_blocks(children, anchor, removed, replacements)
+        if !children.is_empty() {
+          result.push(Quote(id, children))
+        }
+      }
+    }
+  }
+  result
+}
+
+///|
+fn replace_text(
+  state : State,
+  start : Int32,
+  end : Int32,
+  value : String,
+) -> State {
+  let doc = state.current.document
+  let left = doc.point_at(start.min(end))
+  let right = doc.point_at(start.max(end))
+  let start = doc.offset_of(left)
+  let end = doc.offset_of(right)
+  if start == end && value.is_empty() {
+    return state
+  }
+  let leaves = doc.leaves()
+  let first = leaves.filter(leaf => leaf.id == left.block)[0]
+  let last = leaves.filter(leaf => leaf.id == right.block)[0]
+  let removed : Set[String] = Set([])
+  for leaf in leaves {
+    if leaf.start >= first.start && leaf.start <= last.start {
+      removed.add(leaf.id)
+    }
+  }
+  let parts = value
+    .replace(old="\r\n", new="\n")
+    .replace(old="\r", new="\n")
+    .split("\n")
+    .to_array()
+  let inserted = parts.map(part => part.to_owned()).join("\n")
+  let replacements : Array[Block] = []
+  let mut next_id = state.next_id
+  for index, part in parts {
+    let (id, next) = if index == 0 {
+      (first.id, next_id)
+    } else {
+      fresh_id(doc, next_id, state.prefix)
+    }
+    next_id = next
+    let runs : Array[Run] = if index == 0 {
+      slice_runs(first.runs, 0, left.offset)
+    } else {
+      []
+    }
+    if !part.is_empty() {
+      runs.push({ text: part.to_owned(), marks: state.current.marks.copy(), })
+    }
+    if index == parts.length() - 1 {
+      runs.append(slice_runs(last.runs, right.offset, last.text.length()))
+    }
+    replacements.push(
+      Text(
+        id,
+        if index == 0 {
+          first.kind
+        } else {
+          Paragraph
+        },
+        normalize_runs(runs),
+      ),
+    )
+  }
+  let document = {
+    blocks: replace_blocks(doc.blocks, first.id, removed, replacements),
+  }
+  let point = document.point_at(start + inserted.length())
+  record(
+    state,
+    { ..state.current, document, selection: { anchor: point, focus: point, }, },
+    next_id,
+    [
+      ReplaceRange(
+        left,
+        right,
+        inserted,
+        state.current.marks.copy(),
+        replacements.filter_map(block => {
+          match block {
+            Text(id, _, _) if id != first.id => Some(id)
+            _ => None
+          }
+        }),
+      ),
+    ],
+  )
+}
+
+///|
+fn selected_ids(snapshot : Snapshot) -> Set[String] {
+  let (start, end) = selected_bounds(snapshot)
+  let ids : Set[String] = Set([])
+  for leaf in snapshot.document.leaves() {
+    if start == end {
+      if leaf.id == snapshot.selection.focus.block {
+        ids.add(leaf.id)
+      }
+    } else if leaf.start < end && leaf.start + leaf.text.length() >= start {
+      ids.add(leaf.id)
+    }
+  }
+  ids
+}
+
+///|
+fn set_kind(
+  blocks : Array[Block],
+  ids : Set[String],
+  kind : TextKind,
+) -> Array[Block] {
+  blocks.map(block => {
+    match block {
+      Text(id, previous, runs) =>
+        Text(id, if ids.contains(id) { kind } else { previous }, runs)
+      Quote(id, children) => Quote(id, set_kind(children, ids, kind))
+    }
+  })
+}
+
+///|
+fn same_mark(a : Mark, b : Mark) -> Bool {
+  match (a, b) {
+    (Link(_), Link(_)) => true
+    _ => a == b
+  }
+}
+
+///|
+fn update_marks(marks : Array[Mark], mark : Mark, remove : Bool) -> Array[Mark] {
+  let result = marks.filter(existing => !same_mark(existing, mark))
+  if !remove {
+    result.push(mark)
+  }
+  normalize_marks(result)
+}
+
+///|
+fn format(state : State, mark : Mark, force_remove : Bool) -> State {
+  let (start, end) = selected_bounds(state.current)
+  if mark is Link(url) && !safe_link(url) && !force_remove {
+    return state
+  }
+  if start == end {
+    let remove = force_remove || state.current.marks.contains(mark)
+    return {
+      ..state,
+      current: {
+        ..state.current,
+        marks: update_marks(state.current.marks, mark, remove),
+      },
+    }
+  }
+  let mut all = true
+  for leaf in state.current.document.leaves() {
+    for
+      run in slice_runs(
+        leaf.runs,
+        (start - leaf.start).max(0),
+        (end - leaf.start).max(0),
+      ) {
+      if !run.marks.contains(mark) {
+        all = false
+      }
+    }
+  }
+  let remove = force_remove || all
+  let mut offset = 0
+  fn walk(blocks : Array[Block]) -> Array[Block] {
+    blocks.map(block => {
+      match block {
+        Quote(id, children) => Quote(id, walk(children))
+        Text(id, kind, runs) => {
+          let length = runs.map(run => run.text).join("").length()
+          let left = (start - offset).max(0).min(length)
+          let right = (end - offset).max(0).min(length)
+          offset = offset + length + 1
+          if right <= left {
+            block
+          } else {
+            let result = slice_runs(runs, 0, left)
+            result.append(
+              slice_runs(runs, left, right).map(run => {
+                ..run,
+                marks: update_marks(run.marks, mark, remove),
+              }),
+            )
+            result.append(slice_runs(runs, right, length))
+            Text(id, kind, normalize_runs(result))
+          }
+        }
+      }
+    })
+  }
+  let document = { blocks: walk(state.current.document.blocks), }
+  record(
+    state,
+    {
+      ..state.current,
+      document,
+      marks: update_marks(state.current.marks, mark, remove),
+    },
+    state.next_id,
+    [
+      FormatRange(
+        state.current.document.point_at(start),
+        state.current.document.point_at(end),
+        mark,
+        !remove,
+      ),
+    ],
+  )
+}
+
+///|
+fn toggle_quote(state : State) -> State {
+  let ids = selected_ids(state.current)
+  let doc = state.current.document
+  let mut common : String? = None
+  fn find(blocks : Array[Block]) {
+    for block in blocks {
+      if block is Quote(id, children) {
+        let leaves = Document::{ blocks: children, }.leaves()
+        if ids.iter().all(selected => leaves.any(leaf => leaf.id == selected)) {
+          common = Some(id)
+          find(children)
+        }
+      }
+    }
+  }
+  find(doc.blocks)
+  let mut next_id = state.next_id
+  fn walk(blocks : Array[Block]) -> Array[Block] {
+    let result : Array[Block] = []
+    let group : Array[Block] = []
+    fn flush() {
+      if group.is_empty() {
+        return
+      }
+      let (id, next) = fresh_id(doc, next_id, state.prefix)
+      next_id = next
+      result.push(Quote(id, group.copy()))
+      group.clear()
+    }
+    for block in blocks {
+      match block {
+        Text(id, _, _) if common is None && ids.contains(id) =>
+          group.push(block)
+        Quote(id, children) => {
+          flush()
+          if common == Some(id) {
+            result.append(children)
+          } else {
+            result.push(
+              Quote(
+                id,
+                if common is Some(_) {
+                  walk(children)
+                } else {
+                  children
+                },
+              ),
+            )
+          }
+        }
+        _ => {
+          flush()
+          result.push(block)
+        }
+      }
+    }
+    flush()
+    result
+  }
+  let document = { blocks: walk(doc.blocks), }
+  if document.validate() is Some(_) {
+    return state
+  }
+  record(
+    state,
+    { ..state.current, document, },
+    next_id,
+    path_operations(doc, document),
+  )
+}
+
+///|
+fn exit_empty_quote(state : State) -> State? {
+  let point = state.current.selection.focus
+  let leaf = state.current.document
+    .leaves()
+    .filter(leaf => leaf.id == point.block)[0]
+  if !leaf.text.is_empty() {
+    return None
+  }
+  let mut changed = false
+  fn walk(blocks : Array[Block]) -> Array[Block] {
+    let result : Array[Block] = []
+    for block in blocks {
+      match block {
+        Quote(id, children) =>
+          if children.last() is Some(Text(last, _, _)) && last == point.block {
+            let rest = children.copy()
+            rest.pop() |> ignore
+            if !rest.is_empty() {
+              result.push(Quote(id, rest))
+            }
+            result.push(Text(point.block, Paragraph, []))
+            changed = true
+          } else {
+            result.push(Quote(id, walk(children)))
+          }
+        _ => result.push(block)
+      }
+    }
+    result
+  }
+  let document = { blocks: walk(state.current.document.blocks), }
+  if changed {
+    let operations = path_operations(state.current.document, document)
+    if leaf.kind != Paragraph {
+      operations.push(SetBlockKind(leaf.id, Paragraph))
+    }
+    Some(
+      record(state, { ..state.current, document, }, state.next_id, operations),
+    )
+  } else {
+    None
+  }
+}
+
+///|
+pub fn State::apply(self : State, command : Command) -> State {
+  let self = { ..self, operations: [], }
+  match command {
+    Select(anchor, focus) =>
+      { ..self, current: select(self.current, anchor, focus), }
+    SetReadOnly(value) => { ..self, read_only: value, composing: false, }
+    _ if self.read_only => self
+    BeginComposition => { ..self, composing: true, }
+    EndComposition => { ..self, composing: false, }
+    Undo | Redo => self // History belongs to the collaboration adapter.
+    Replace(start, end, text) => replace_text(self, start, end, text)
+    Insert(text) => {
+      let (start, end) = selected_bounds(self.current)
+      if text == "\n" && start == end {
+        if exit_empty_quote(self) is Some(next) {
+          return next
+        }
+        let leaf = self.current.document
+          .leaves()
+          .filter(leaf => leaf.id == self.current.selection.focus.block)[0]
+        if leaf.text.is_empty() && leaf.kind != Paragraph {
+          return self.apply(SetKind(Paragraph))
+        }
+      }
+      replace_text(self, start, end, text)
+    }
+    Backspace | DeleteForward => {
+      let (start, end) = selected_bounds(self.current)
+      if start != end {
+        return replace_text(self, start, end, "")
+      }
+      let text = self.current.document.plain_text()
+      if command == Backspace {
+        if start == 0 {
+          return self
+        }
+        let previous = boundary(text, start - 1)
+        replace_text(self, previous, start, "")
+      } else {
+        if end == text.length() {
+          return self
+        }
+        let next = if boundary(text, end + 1) == end {
+          end + 2
+        } else {
+          end + 1
+        }
+        replace_text(self, end, next, "")
+      }
+    }
+    SetKind(kind) => {
+      if kind is Heading(level) && (level < 1 || level > 3) {
+        return self
+      }
+      let document = {
+        blocks: set_kind(
+          self.current.document.blocks,
+          selected_ids(self.current),
+          kind,
+        ),
+      }
+      record(
+        self,
+        { ..self.current, document, },
+        self.next_id,
+        document
+        .leaves()
+        .filter_map(leaf => {
+          if self.current.document
+            .leaves()
+            .any(old => old.id == leaf.id && old.kind != leaf.kind) {
+            Some(SetBlockKind(leaf.id, leaf.kind))
+          } else {
+            None
+          }
+        }),
+      )
+    }
+    ToggleMark(mark) => format(self, mark, false)
+    RemoveLink => format(self, Link(""), true)
+    ToggleQuote => toggle_quote(self)
+  }
+}
+
+///|
+fn path_operations(before : Document, after : Document) -> Array[Operation] {
+  let old = before.quote_paths()
+  let result : Array[Operation] = []
+  for id, path in after.quote_paths() {
+    if old.get(id) != Some(path) {
+      result.push(SetQuotePath(id, path))
+    }
+  }
+  result
+}
