@@ -1,5 +1,6 @@
 ///|
-enum ResourceMsg {
+enum ResourceMsg[T] {
+  Modify((T) -> T)
   Refresh
   Resolved(Response)
 }
@@ -9,7 +10,7 @@ fn[T : Eq + @json.FromJson] resource_component(
   path : String,
   expired : @rabbita.Cmd,
   loaded~ : (T) -> @rabbita.Cmd = _ => @rabbita.none,
-) -> (@rabbita.Val[LoadState[T]], @rabbita.Emit[ResourceMsg]) {
+) -> (@rabbita.Val[LoadState[T]], @rabbita.Emit[ResourceMsg[T]]) {
   @rabbita.create_state_with_init(
     init=emit => {
       (
@@ -22,8 +23,16 @@ fn[T : Eq + @json.FromJson] resource_component(
         ),
       )
     },
-    update=(_, msg, emit) => {
+    update=(state, msg, emit) => {
       match msg {
+        Modify(f) =>
+          (
+            match state {
+              Ready(data) => Ready(f(data))
+              _ => state
+            },
+            @rabbita.none,
+          )
         Refresh =>
           (
             Pending,

@@ -9,7 +9,7 @@ const engine = process.env.OURDOCS_EDITOR_BROWSER || 'chromium';
 const browserType = { chromium, firefox, webkit }[engine];
 assert.ok(browserType, 'OURDOCS_EDITOR_BROWSER must be chromium, firefox, or webkit');
 const forcePolyfill = process.env.OURDOCS_EDITOR_POLYFILL === '1';
-const browser = await browserType.launch({ headless: true, ...(engine === 'chromium' && process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}) });
+const browser = await browserType.launch({ headless: true, ...(engine === 'chromium' && process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}), ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH } : {}) });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
 if (forcePolyfill) await context.addInitScript(() => { Object.defineProperty(window, 'EditContext', { value: undefined, writable: true, configurable: true }); });
 const page = await context.newPage();
@@ -218,11 +218,62 @@ try {
     const rect = index => { const range = document.createRange(); range.setStart(node, index); range.collapse(true); const r = range.getBoundingClientRect(); return { x: r.x, y: r.y + r.height / 2 }; };
     return [rect(0), rect(7)];
   });
+  await surface(left).evaluate(element => {
+    window.__dragSamples = [];
+    const sample = event => {
+      if (!(event.buttons & 1)) return;
+      const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
+      if (entry.state.anchor === entry.state.focus) return;
+      const highlight = CSS.highlights.get('ourdocs-blocks-selection');
+      window.__dragSamples.push({ present: !!highlight?.size, same: !window.__dragHighlight || highlight === window.__dragHighlight });
+      window.__dragHighlight ||= highlight;
+    };
+    // Bubble after the editor's handler and sample rendered frames as well.
+    window.addEventListener('pointermove', sample);
+    window.__stopDragSampling = () => window.removeEventListener('pointermove', sample);
+  });
   await page.mouse.move(endpoints[0].x + 1, endpoints[0].y);
   await page.mouse.down();
-  await page.mouse.move(endpoints[1].x + 1, endpoints[1].y, { steps: 8 });
+  await page.evaluate(() => { window.__dragSamples = []; window.__dragHighlight = null; });
+  for (let step = 1; step <= 12; step++) {
+    await page.mouse.move(endpoints[0].x + 1 + (endpoints[1].x - endpoints[0].x) * step / 12, endpoints[0].y);
+    await frames();
+    await page.evaluate(() => {
+      const h = CSS.highlights.get('ourdocs-blocks-selection');
+      const state = document[Symbol.for('ourdocs.blocks.input.v1')].active.state;
+      if (state.anchor !== state.focus) window.__dragSamples.push({ present: !!h?.size, same: h === window.__dragHighlight });
+    });
+  }
   await page.mouse.up();
   await eventually(async () => await highlighted('ourdocs-blocks-selection') === 'Pointer', 'pointer hit testing creates a logical text selection');
+  const dragSamples = await page.evaluate(() => { window.__stopDragSampling(); return window.__dragSamples; });
+  check(dragSamples.length >= 12 && dragSamples.every(sample => sample.present), 'drag selection never has an empty highlight between pointer events and rendered frames');
+  check(dragSamples.every(sample => sample.same), `drag updates retain one registered Highlight instead of clearing and recreating it: ${JSON.stringify(dragSamples)}`);
+
+  const inside = await surface(left).evaluate(element => {
+    const node = element.querySelector('[data-block-id]').firstChild;
+    const range = document.createRange(); range.setStart(node, 3); range.collapse(true);
+    const rect = range.getBoundingClientRect();
+    return { x: rect.x + 1, y: rect.y + rect.height / 2 };
+  });
+  await page.evaluate(() => { window.__retiredHighlight = CSS.highlights.get('ourdocs-blocks-selection'); });
+  await page.mouse.click(inside.x, inside.y);
+  await frames();
+  const collapsed = await surface(left).evaluate(element => {
+    const manager = document[Symbol.for('ourdocs.blocks.input.v1')];
+    const state = manager.entries.get(element.id).state;
+    return { anchor: state.anchor, focus: state.focus,
+      highlighted: CSS.highlights.has('ourdocs-blocks-selection'),
+      caret: !element.parentElement.querySelector('[data-blocks-caret]').hidden,
+      native: window.getSelection()?.toString(),
+      context: [manager.context.selectionStart, manager.context.selectionEnd],
+    };
+  });
+  check(collapsed.anchor === 3 && collapsed.focus === 3, `click inside a selection collapses the logical range: ${JSON.stringify(collapsed)}`);
+  check(collapsed.caret && !collapsed.highlighted && !collapsed.native, `collapsed selection shows only a caret: ${JSON.stringify(collapsed)}`);
+  check(await page.evaluate(() => window.__retiredHighlight.size === 0), 'retired highlight ranges are cleared before unregistering so Safari invalidates old painted fragments');
+  await page.keyboard.insertText('X');
+  await eventually(async () => await text(left) === 'PoiXnter selection crosses blocks', 'typing after collapsing inserts at the clicked position without replacing the old selection');
 
   await replace(left, 'Hello');
   await synced();

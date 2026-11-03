@@ -41,6 +41,10 @@ pub fn Store::open(path : String) -> Store raise {
   let db = @moonsqlite.SqliteDriver::open(path)
   errdefer db.close()
   db.exec_script("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;")
+  if db.query("PRAGMA user_version", [])[0].int(0) > 2 {
+    fail("Database schema is newer than this server supports.")
+  }
+  db.exec_script("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;")
   db.exec_script(schema)
   { db, }
 }
@@ -183,29 +187,42 @@ pub fn Store::documents(
 }
 
 ///|
-pub fn Store::document(
+pub fn Store::document_metadata(
   self : Store,
   user : User,
   id : String,
-) -> (Document, Array[Block])? raise {
+) -> Document? raise {
   let rows = self.db.query(
     "SELECT d.*, u.display_name AS author FROM documents d JOIN users u ON u.id = d.author_id JOIN space_members m ON m.space_id = d.space_id WHERE d.id = ? AND m.user_id = ?",
     [Text(id), Text(user.id)],
   )
   guard rows.length() == 1 else { return None }
-  let document = row_document(rows[0])
-  let blocks = self.db
-    .query(
-      "SELECT id, kind, position, content FROM blocks WHERE document_id = ? ORDER BY position ASC, id ASC",
-      [Text(id)],
-    )
-    .map(r => {
-      id: r.text_by("id"),
-      kind: r.text_by("kind"),
-      position: r.int_by("position"),
-      content: r.text_by("content"),
-    })
-  Some((document, blocks))
+  Some(row_document(rows[0]))
+}
+
+///|
+pub fn Store::document(
+  self : Store,
+  user : User,
+  id : String,
+) -> (Document, Array[Block])? raise {
+  guard self.document_metadata(user, id) is Some(document) else { return None }
+  Some((document, self.legacy_blocks(id)))
+}
+
+///|
+fn Store::legacy_blocks(self : Store, id : String) -> Array[Block] raise {
+  self.db
+  .query(
+    "SELECT id, kind, position, content FROM blocks WHERE document_id = ? ORDER BY position ASC, id ASC",
+    [Text(id)],
+  )
+  .map(r => {
+    id: r.text_by("id"),
+    kind: r.text_by("kind"),
+    position: r.int_by("position"),
+    content: r.text_by("content"),
+  })
 }
 
 ///|

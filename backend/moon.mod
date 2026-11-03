@@ -5,6 +5,7 @@ version = "0.1.0"
 preferred_target = "native"
 
 import {
+  "ourdocs/blocks@0.1.0",
   "moonbitlang/async@0.22.5",
   "moonbitlang/moonback@0.8.9",
   "moonbitlang/x@0.5.5",

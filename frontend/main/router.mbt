@@ -13,15 +13,20 @@ fn router_component() -> @rabbita.Val[String] {
         Navigate(Internal(url)) =>
           if "/\{url.path}" == path {
             (path, @rabbita.none)
+          } else if navigation_allowed() {
+            ("/\{url.path}", @nav.push_url(url.to_string()))
           } else {
-            (path, @nav.push_url(url.to_string()))
+            (path, @rabbita.none)
           }
+        // Full navigations use beforeunload; keep dirty ownership until disposal.
         Navigate(External(url)) => (path, @nav.load(url))
         Changed(url) =>
           if "/\{url.path}" == path {
             (path, @rabbita.none)
-          } else {
+          } else if navigation_allowed() {
             ("/\{url.path}", @nav.scroll_to_top(behavior=Instant))
+          } else {
+            (path, @nav.push_url(path))
           }
       }
     },

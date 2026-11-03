@@ -1,6 +1,6 @@
 # ourdocs
 
-A block-based shared document app built with MoonBit. This first milestone supports sign-in, a user's main shared space, a document list, and read-only paragraph documents. The interface defaults to English and can switch to Chinese; the preference persists across reloads.
+A block-based shared document app built with MoonBit. It supports sign-in, shared-space document browsing, and rich-text body editing with durable CRDT state. The interface defaults to English and can switch to Chinese; the preference persists across reloads.
 
 ## Stack
 
@@ -9,7 +9,7 @@ A block-based shared document app built with MoonBit. This first milestone suppo
 - Database interface: moondb 0.1.8, with moonsqlite 0.3.0 for local SQLite storage
 - Password hashing: moonbitlang/x/bcrypt, cost 12, randomly salted
 
-A standalone `ourdocs/blocks` editor now provides rich text, a tree document model, and bobzhang/yrs 0.1.1 collaboration. Its local playground is separate from the signed-in application, which remains read-only. See [Blocks editor](docs/editor.md) for architecture and integration contracts.
+A standalone `ourdocs/blocks` editor now provides rich text, a tree document model, and bobzhang/yrs 0.1.1 collaboration. The signed-in application uses the editor with authenticated database persistence; the local playground demonstrates in-memory replica exchange. See [Blocks editor](docs/editor.md) for architecture and integration contracts.
 
 ## Local preview
 
@@ -93,3 +93,9 @@ The browser script exercises real HTTP and UI flows, language switching and pers
 - `docs/editor.md`: editor domain, public API, shared schema, input, history, and ownership
 
 Repository documentation, comments, and MR descriptions use English. UI strings support English and Chinese.
+
+## Document editing
+
+Space members can edit document bodies, format text, and undo their own changes. Updates save automatically to a versioned CRDT BLOB in SQLite; saving from a stale tab merges accepted changes before retrying. Saving status and recoverable errors appear beside the document toolbar. There is no real-time network provider yet. See [Document persistence](docs/document-persistence.md) for storage, migration and API details.
+
+Run `npm run test:persistence:browser` for isolated on-disk persistence acceptance, including a server restart and two-user save conflicts. Browser binaries must be installed for Playwright; use `PLAYWRIGHT_CHANNEL=chrome` to use an installed Chrome.

@@ -4,7 +4,7 @@
 
 **Mode: Operate.** This standalone surface lets developers and reviewers try the blocks editor: write and format a document, pause delivery, make concurrent edits in Alice and Bob, then resume to observe the merge. Each replica retains its own selection and undo history. The intended action is hands-on editing and comparison of the replicas.
 
-The direction contract in `frontend/public/playground.html` inherits [Ourdocs’ visual system](../DESIGN.md): Feishu-inspired utility chrome, platform fonts, blue interaction states, pale gray workspace, thin separators, and white document surfaces. This is a local extension of that world; the signed-in application remains read-only. [Editor integration documentation](editor.md) owns API and schema details.
+The direction contract in `frontend/public/playground.html` inherits [Ourdocs’ visual system](../DESIGN.md): Feishu-inspired utility chrome, platform fonts, blue interaction states, pale gray workspace, thin separators, and white document surfaces. This is a local extension of that world; the signed-in application adds authenticated database persistence separately. [Editor integration documentation](editor.md) owns API and schema details.
 
 ## Layout and hierarchy
 

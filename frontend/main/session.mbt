@@ -64,6 +64,7 @@ fn session_component() -> (
             )
           }
         Logout if state.busy => (state, @rabbita.none)
+        Logout if !navigation_allowed() => (state, @rabbita.none)
         Logout =>
           (
             { ..state, busy: true, error: "", },

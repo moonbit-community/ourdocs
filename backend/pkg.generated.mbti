@@ -28,6 +28,22 @@ pub(all) struct Document {
 } derive(ToJson)
 pub fn Document::to_json(Self) -> Json
 
+pub(all) struct DocumentState {
+  state : String
+  schema_version : Int32
+  revision : Int32
+  updated_at : String
+} derive(ToJson)
+pub fn DocumentState::to_json(Self) -> Json
+
+pub(all) enum SaveResult {
+  Saved(DocumentState)
+  Conflict(DocumentState)
+  Missing
+  Invalid
+  TooLarge
+}
+
 pub(all) struct Space {
   id : String
   name : String
@@ -41,10 +57,13 @@ pub struct Store {
 pub fn Store::close(Self) -> Unit
 pub fn Store::current_user(Self, String) -> User? raise
 pub fn Store::document(Self, User, String) -> (Document, Array[Block])? raise
+pub fn Store::document_metadata(Self, User, String) -> Document? raise
+pub fn Store::document_state(Self, User, String) -> DocumentState? raise
 pub fn Store::documents(Self, User, String) -> Array[Document] raise
 pub fn Store::login(Self, String, String) -> (User, String)? raise
 pub fn Store::logout(Self, String) -> Unit raise
 pub fn Store::open(String) -> Self raise
+pub fn Store::save_document_state(Self, User, String, String, Int32, Int32) -> SaveResult raise
 pub fn Store::seed(Self) -> Unit raise
 pub fn Store::space(Self, User, String) -> Space? raise
 

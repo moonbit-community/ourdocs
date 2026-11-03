@@ -52,7 +52,7 @@ pub fn Store::seed(self : Store) -> Unit raise {
           "A useful document is a starting point. It helps us frame a problem before we begin, capture our thinking along the way, and keep what we learn when the work is done.",
           "This space includes sample notes on product direction, design principles, and our weekly conversation. Return to your workspace to browse all documents and find a place to start.",
           "Every paragraph has a place of its own. As our documents grow, these small pieces of writing will carry more conversations and connect our shared knowledge.",
-          "You are exploring a read-only preview. All accounts and documents are sample data, so feel free to look around. Editing and real-time collaboration will arrive in a later version.",
+          "You are exploring a local preview. All accounts and documents are sample data. Edit this document to try automatic saving; real-time network collaboration will arrive in a later version.",
           "Here is to giving good ideas somewhere to grow.",
         ],
       ),

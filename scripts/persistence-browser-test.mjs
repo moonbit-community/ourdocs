@@ -1,0 +1,332 @@
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, copyFile, writeFile } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
+import { chromium, firefox, webkit, request } from 'playwright';
+
+// An isolated on-disk database and owned server allow a real restart assertion.
+const root = resolve(import.meta.dirname, '..');
+const directory = await mkdtemp(join(root, '.preview/persistence-'));
+const assets = join(directory, 'public');
+await mkdir(assets);
+for (const file of ['index.html', 'styles.css', 'favicon.svg']) await copyFile(join(root, 'frontend/public', file), join(assets, file));
+await copyFile(join(root, 'editor/theme.css'), join(assets, 'editor.css'));
+await copyFile(join(root, '_build/js/release/build/ourdocs/frontend/main/main.js'), join(assets, 'app.js'));
+const port = Number(process.env.OURDOCS_PERSISTENCE_PORT || 4502);
+const baseURL = `http://127.0.0.1:${port}`;
+const env = { ...process.env, OURDOCS_DB: join(directory, 'data.sqlite'), OURDOCS_ASSETS: assets, OURDOCS_PORT: String(port) };
+const seed = spawnSync(join(root, '_build/native/release/build/ourdocs/backend/seed/seed.exe'), [], { env, encoding: 'utf8' });
+assert.equal(seed.status, 0, seed.stderr);
+// Reproduce a version-1 database without losing the preexisting users/paragraphs.
+const legacy = spawnSync('sqlite3', [env.OURDOCS_DB, 'DROP TABLE document_states; PRAGMA user_version = 1;'], { encoding: 'utf8' });
+assert.equal(legacy.status, 0, legacy.stderr);
+let server;
+let serverLog = '';
+const start = async () => {
+  server = spawn(join(root, '_build/native/release/build/ourdocs/backend/server/server.exe'), [], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  server.stdout.on('data', value => { serverLog += value; });
+  server.stderr.on('data', value => { serverLog += value; });
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (server.exitCode !== null) throw new Error(`Server exited: ${serverLog}`);
+    try { if ((await fetch(`${baseURL}/api/health`)).ok) return; } catch {}
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  throw new Error(`Server did not start: ${serverLog}`);
+};
+const stop = async () => { if (server && server.exitCode === null) { const exited = once(server, 'exit'); server.kill('SIGTERM'); await exited; } };
+const engine = process.env.OURDOCS_BROWSER || 'chromium';
+const browser = await ({ chromium, firefox, webkit }[engine]).launch({ headless: true, ...(engine === 'chromium' && process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}), ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH } : {}) });
+let assertions = 0;
+const check = (value, message) => { assert.ok(value, message); assertions++; };
+const headers = { 'X-Ourdocs-Request': '1' };
+const api = await request.newContext({ baseURL, extraHTTPHeaders: headers });
+const contexts = [];
+const errors = [];
+const surface = page => page.locator('.blocks-surface');
+const status = page => page.locator('[data-save-status]');
+async function saved(page) { await page.locator('[data-save-status="saved"]').waitFor(); }
+async function hasText(page, text) { await page.waitForFunction(text => document.querySelector('.blocks-surface')?.textContent.includes(text), text); }
+async function insert(page, text) {
+  await surface(page).click();
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.insertText(text);
+  await hasText(page, text);
+}
+async function open(username = 'alice') {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
+  contexts.push(context);
+  if (process.env.OURDOCS_FORCE_FALLBACK === '1') await context.addInitScript(() => Object.defineProperty(window, 'EditContext', { value: undefined, configurable: true }));
+  const page = await context.newPage();
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(`${baseURL}/documents/welcome`);
+  await page.getByLabel('Username', { exact: true }).fill(username);
+  await page.getByLabel('Password', { exact: true }).fill('Ourdocs123!');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await surface(page).waitFor();
+  await saved(page);
+  return page;
+}
+
+try {
+  await start();
+  check((await api.get('/api/documents/welcome')).status() === 401, 'anonymous load rejected');
+  check((await api.put('/api/documents/welcome/state', { data: {} })).status() === 401, 'anonymous save rejected');
+  await api.post('/api/login', { data: { username: 'alice', password: 'Ourdocs123!' } });
+  const initial = (await (await api.get('/api/documents/welcome')).json()).content;
+  check(initial.schema_version === 1 && initial.revision === 1 && initial.state.length > 0, 'GET bootstraps canonical state');
+  check((await (await api.get('/api/documents/welcome')).json()).content.state === initial.state, 'repeated GET preserves identical CRDT identity');
+  for (const invalid of [{ ...initial, schema_version: 9 }, { ...initial, state: '!bad' }, { ...initial, state: 'AAAA' }, { ...initial, revision: 0 }]) {
+    check((await api.put('/api/documents/welcome/state', { data: invalid })).status() === 400, 'malformed/unsupported state rejected');
+  }
+  const noHeader = await request.newContext({ baseURL, storageState: await api.storageState() });
+  check((await noHeader.put('/api/documents/welcome/state', { data: initial })).status() === 403, 'save requires same-origin request header');
+  await noHeader.dispose();
+  check((await api.put('/api/documents/architecture/state', { data: initial })).status() === 404, 'non-member cannot write');
+  check((await api.put('/api/documents/welcome/state', { data: { ...initial, state: 'A'.repeat(2800001) } })).status() === 413, 'oversized stream rejected');
+  check((await (await api.get('/api/documents/welcome')).json()).content.revision === 1, 'invalid requests leave durable revision untouched');
+
+  const a = await open();
+  check(await a.locator('[data-block-id]').count() === 6, 'legacy paragraphs preserved');
+  // Selection changes must repaint in the integrated editor even though the
+  // persistence observer deliberately ignores selection-only transactions.
+  async function clickWithinSelection(reverse, multiline, contextMenu = false) {
+    const endpoints = await surface(a).evaluate((element, multiline) => {
+      const blocks = [...element.querySelectorAll('[data-block-id]')];
+      const point = (block, offset) => {
+        const node = block.firstChild;
+        const range = document.createRange(); range.setStart(node, offset); range.collapse(true);
+        const rect = range.getBoundingClientRect();
+        return { x: rect.x + 1, y: rect.y + rect.height / 2 };
+      };
+      return [point(blocks[0], 1), point(multiline ? blocks[1] : blocks[0], 16), point(blocks[0], 6)];
+    }, multiline);
+    const from = endpoints[reverse ? 1 : 0], to = endpoints[reverse ? 0 : 1];
+    await a.mouse.move(from.x, from.y); await a.mouse.down();
+    await a.mouse.move(to.x, to.y, { steps: 8 }); await a.mouse.up();
+    await a.waitForFunction(() => CSS.highlights.has('ourdocs-blocks-selection'));
+    await a.evaluate(() => { window.__retiredHighlight = CSS.highlights.get('ourdocs-blocks-selection'); });
+    if (contextMenu) {
+      await a.mouse.click(endpoints[2].x, endpoints[2].y, { button: 'right' });
+      // Safari's native menu creates a DOM selection over the rendered text,
+      // separate from the editor and the shadow textarea's selection. Headless
+      // WebKit does not open that OS menu, so reproduce its DOM side effect.
+      await surface(a).evaluate((element, multiline) => {
+        const blocks = [...element.querySelectorAll('[data-block-id]')];
+        const range = document.createRange();
+        range.setStart(blocks[0].firstChild, 1);
+        range.setEnd((multiline ? blocks[1] : blocks[0]).firstChild, 16);
+        const selection = document.getSelection(); selection.removeAllRanges(); selection.addRange(range);
+      }, multiline);
+    }
+    await a.mouse.click(endpoints[2].x, endpoints[2].y);
+    await a.waitForFunction(() => {
+      const manager = document[Symbol.for('ourdocs.blocks.input.v1')];
+      const entry = manager.active;
+      return entry.state.anchor === entry.state.focus && !CSS.highlights.has('ourdocs-blocks-selection') &&
+        !entry.element.parentElement.querySelector('[data-blocks-caret]').hidden;
+    });
+    check(await a.evaluate(() => window.__retiredHighlight.size === 0), 'integrated selection collapse invalidates the retired highlight ranges');
+    const state = await surface(a).evaluate(element => {
+      const manager = document[Symbol.for('ourdocs.blocks.input.v1')];
+      const state = manager.entries.get(element.id).state;
+      return { anchor: state.anchor, focus: state.focus, native: window.getSelection()?.toString(),
+        start: manager.context.selectionStart, end: manager.context.selectionEnd };
+    });
+    check(state.anchor === 6 && state.focus === 6 && state.start === 6 && state.end === 6 && !state.native,
+      `integrated ${contextMenu ? 'context-menu ' : ''}${reverse ? 'backward' : 'forward'} ${multiline ? 'multiblock' : 'single-line'} selection collapses at the click without residual selection`);
+  }
+  const revisionBeforeSelection = (await (await api.get('/api/documents/welcome')).json()).content.revision;
+  await clickWithinSelection(false, false);
+  await clickWithinSelection(true, false);
+  await clickWithinSelection(false, true);
+  await clickWithinSelection(true, true);
+  await clickWithinSelection(false, false, true);
+  await clickWithinSelection(true, false, true);
+  await clickWithinSelection(false, true, true);
+  await clickWithinSelection(true, true, true);
+  await new Promise(resolve => setTimeout(resolve, 900));
+  check((await (await api.get('/api/documents/welcome')).json()).content.revision === revisionBeforeSelection,
+    'selection-only changes repaint without triggering persistence');
+  await insert(a, 'Saved  中文 🚀 ');
+  await saved(a);
+  const first = (await (await api.get('/api/documents/welcome')).json()).content;
+  check(first.revision > 1, 'autosave acknowledged only after server revision advances');
+  await a.reload();
+  await hasText(a, 'Saved  中文 🚀 ');
+  await saved(a);
+  check(true, 'reload restores text and repeated whitespace');
+  await stop();
+  await start();
+  await a.reload();
+  await hasText(a, 'Saved  中文 🚀 ');
+  await saved(a);
+  check(true, 'server restart restores on-disk CRDT state and session');
+
+  const b = await open('charlie');
+  await insert(a, 'First tab ');
+  await saved(a);
+  await insert(b, 'Second tab ');
+  await saved(b);
+  await hasText(b, 'First tab ');
+  await hasText(b, 'Second tab ');
+  check(true, 'stale tab merges remote changes before retrying save');
+  await b.keyboard.press('ControlOrMeta+z');
+  await b.waitForFunction(() => !document.querySelector('.blocks-surface').textContent.includes('Second tab '));
+  await saved(b);
+  check((await surface(b).textContent()).includes('First tab '), 'undo preserves the other tab edit');
+  await a.reload();
+  await hasText(a, 'First tab ');
+  await saved(a);
+  check(!(await surface(a).textContent()).includes('Second tab '), 'merged undo persists');
+
+  // Hold a response after the server commits, then edit again before it arrives.
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let signal;
+  const started = new Promise(resolve => { signal = resolve; });
+  await a.route('**/api/documents/welcome/state', async route => {
+    const response = await route.fetch(); signal(); await gate; await route.fulfill({ response });
+  });
+  await insert(a, 'In flight one ');
+  await started;
+  await insert(a, 'In flight two ');
+  check(await status(a).getAttribute('data-save-status') === 'saving', 'new edits do not prematurely clear saving');
+  release();
+  await saved(a);
+  await a.unroute('**/api/documents/welcome/state');
+  await a.reload();
+  await hasText(a, 'In flight one ');
+  await hasText(a, 'In flight two ');
+  await saved(a);
+  check(true, 'edits made during save get a second durable save');
+
+  await a.route('**/api/documents/welcome/state', route => route.abort());
+  await insert(a, 'Retry content ');
+  await a.locator('[data-save-status="error"]').waitFor();
+  check((await surface(a).textContent()).includes('Retry content '), 'network failure preserves local edits');
+  a.once('dialog', dialog => dialog.dismiss());
+  await a.getByRole('link', { name: 'Design principles: let the content lead', exact: true }).click();
+  check(new URL(a.url()).pathname === '/documents/welcome', 'canceling navigation retains unsaved editor');
+  a.once('dialog', dialog => dialog.dismiss());
+  await a.getByRole('button', { name: 'Sign out', exact: true }).click();
+  check(await surface(a).count() === 1, 'canceling sign-out retains unsaved editor');
+  // Confirming sign-out is not evidence that an asynchronous logout succeeded.
+  await a.route('**/api/logout', route => route.abort());
+  a.once('dialog', dialog => dialog.accept());
+  await a.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await a.getByRole('alert').waitFor();
+  check(await a.evaluate(() => [...window[Symbol.for('ourdocs.unsaved')].values()].some(Boolean)),
+    'failed confirmed sign-out retains the unsaved-work guard');
+  a.once('dialog', dialog => dialog.dismiss());
+  await a.getByRole('link', { name: 'Design principles: let the content lead', exact: true }).click();
+  check(new URL(a.url()).pathname === '/documents/welcome', 'failed sign-out still warns before discarding edits');
+  await a.unroute('**/api/logout');
+  await a.getByRole('button', { name: '中文', exact: true }).click();
+  await a.getByText('保存失败，修改仍保留在当前页面。请重试保存。').waitFor();
+  check((await surface(a).textContent()).includes('Retry content '), 'locale switch retains unsaved content');
+  await a.unroute('**/api/documents/welcome/state');
+  await a.getByRole('button', { name: '重试保存', exact: true }).click();
+  await saved(a);
+  await a.getByRole('button', { name: 'English', exact: true }).click();
+  await a.reload();
+  await hasText(a, 'Retry content ');
+  await saved(a);
+  check(true, 'explicit retry persists failed save');
+
+  // A response landing inside a new composition must wait for its completion.
+  let releaseIme;
+  let notifyIme;
+  const imeGate = new Promise(resolve => { releaseIme = resolve; });
+  const imeStarted = new Promise(resolve => { notifyIme = resolve; });
+  await a.route('**/api/documents/welcome/state', async route => {
+    const response = await route.fetch(); notifyIme(); await imeGate; await route.fulfill({ response });
+  });
+  await insert(a, 'Before IME ');
+  await imeStarted;
+  // Native IME through CDP, plus adapter event ordering in Firefox/WebKit below.
+  if (engine === 'chromium' && process.env.OURDOCS_FORCE_FALLBACK !== '1') {
+    const cdp = await a.context().newCDPSession(a);
+    await surface(a).click();
+    await a.keyboard.press('ControlOrMeta+Home');
+    const before = (await (await api.get('/api/documents/welcome')).json()).content.revision;
+    await cdp.send('Input.imeSetComposition', { text: 'zhongwen', selectionStart: 8, selectionEnd: 8 });
+    releaseIme();
+    await new Promise(resolve => setTimeout(resolve, 1100));
+    check((await (await api.get('/api/documents/welcome')).json()).content.revision === before, 'active pinyin is not persisted');
+    await cdp.send('Input.insertText', { text: '中文输入' });
+    await saved(a);
+    await a.reload();
+    await hasText(a, '中文输入');
+    check(!(await surface(a).textContent()).includes('zhongwen'), 'only finalized IME text survives reload');
+    await cdp.detach();
+  }
+  if (engine !== 'chromium' || process.env.OURDOCS_FORCE_FALLBACK === '1') {
+    await surface(a).click();
+    await a.keyboard.press('ControlOrMeta+Home');
+    const before = (await (await api.get('/api/documents/welcome')).json()).content.revision;
+    await surface(a).evaluate(element => {
+      const input = element.shadowRoot.querySelector('textarea');
+      window.__imeBase = { value: input.value, start: input.selectionStart, end: input.selectionEnd };
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, composed: true, data: '' }));
+      for (const preedit of ['zh', 'zhongwen', 'zhongwen'.repeat(8)]) {
+        const base = window.__imeBase;
+        input.value = base.value.slice(0, base.start) + preedit + base.value.slice(base.end);
+        input.setSelectionRange(base.start + preedit.length, base.start + preedit.length);
+        input.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertCompositionText', isComposing: true, data: preedit }));
+      }
+    });
+    releaseIme();
+    await new Promise(resolve => setTimeout(resolve, 1100));
+    check((await (await api.get('/api/documents/welcome')).json()).content.revision === before, 'compatibility IME preedit is not persisted');
+    await surface(a).evaluate(element => {
+      const input = element.shadowRoot.querySelector('textarea');
+      const base = window.__imeBase;
+      input.value = base.value.slice(0, base.start) + '中文输入' + base.value.slice(base.end);
+      input.setSelectionRange(base.start + 4, base.start + 4);
+      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, composed: true, data: '中文输入' }));
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertFromComposition', isComposing: false, data: '中文输入' }));
+    });
+    await saved(a);
+    await a.reload();
+    await hasText(a, '中文输入');
+    check(!(await surface(a).textContent()).includes('zhongwen'), 'compatibility IME persists only the final Chinese text');
+  }
+  await a.unroute('**/api/documents/welcome/state');
+  // Rich structure and inline marks must round-trip, not just plain text.
+  await surface(a).click();
+  await a.keyboard.press('ControlOrMeta+Home');
+  await a.keyboard.press('ControlOrMeta+Shift+ArrowRight');
+  await a.getByRole('button', { name: 'Bold', exact: true }).click();
+  await a.getByRole('combobox', { name: 'Paragraph', exact: true }).selectOption('2');
+  await a.getByRole('button', { name: 'Block quote', exact: true }).click();
+  await saved(a);
+  await a.reload();
+  await saved(a);
+  check(await surface(a).locator('blockquote h2').count() > 0 && await surface(a).locator('strong').count() > 0, 'headings, quotes and inline marks survive reload');
+  if (engine === 'chromium' && process.env.OURDOCS_FORCE_FALLBACK !== '1') {
+    const smoke = spawnSync(process.execPath, ['scripts/browser-test.mjs'], { cwd: root, env: { ...process.env, OURDOCS_URL: baseURL, OURDOCS_SCREENSHOTS: join(directory, 'smoke') }, encoding: 'utf8', timeout: 120000 });
+    check(smoke.status === 0, `existing authenticated workspace acceptance: ${smoke.stdout} ${smoke.stderr}`);
+    console.log(smoke.stdout.trim());
+  }
+  await a.goto(`${baseURL}/documents/design-principles`);
+  await surface(a).waitFor();
+  await saved(a);
+  await a.getByRole('button', { name: '中文', exact: true }).click();
+  await saved(a);
+  await a.screenshot({ path: join(directory, 'desktop.png'), fullPage: true, animations: 'disabled' });
+  await a.setViewportSize({ width: 390, height: 844 });
+  check(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'narrow editor has no horizontal overflow');
+  await a.screenshot({ path: join(directory, 'mobile.png'), fullPage: true, animations: 'disabled' });
+  const blob = spawnSync('sqlite3', [env.OURDOCS_DB, 'SELECT typeof(state), revision, length(state), schema_version FROM document_states WHERE document_id = \'welcome\';'], { encoding: 'utf8' });
+  check(blob.status === 0 && blob.stdout.startsWith('blob|'), 'SQLite stores raw binary, not base64 text');
+  await writeFile(join(directory, 'database-proof.txt'), blob.stdout);
+  check(errors.length === 0, `no uncaught browser errors: ${errors.join(', ')}`);
+  console.log(`Persistence acceptance passed (${assertions} assertions; ${engine}). Evidence: ${directory}`);
+} finally {
+  for (const context of contexts) await context.close();
+  await api.dispose();
+  await browser.close();
+  await stop();
+  await writeFile(join(directory, 'server.log'), serverLog);
+}

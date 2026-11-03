@@ -156,8 +156,9 @@ async fn main {
         )
         return
       }
-      guard db.document(user, req.params["id"].to_owned())
-        is Some((document, blocks)) else {
+      let id = req.params["id"].to_owned()
+      guard db.document_metadata(user, id) is Some(document) &&
+        db.document_state(user, id) is Some(content) else {
         res.send_json(
           { "message": "Document not found or access denied." },
           status=404,
@@ -166,9 +167,97 @@ async fn main {
         return
       }
       res.send_json(
-        { "document": document.to_json(), "blocks": Json(blocks) },
+        { "document": document.to_json(), "content": content.to_json() },
         headers=private_headers(),
       )
+    })
+    ctx.add_route(Put, "/api/documents/:id/state", (req, res) => {
+      guard req.headers.get("X-Ourdocs-Request") == Some("1") else {
+        res.send_json(
+          { "message": "Invalid request source." },
+          status=403,
+          headers=private_headers(),
+        )
+        return
+      }
+      guard current_user(db, req) is Some(user) else {
+        res.send_json(
+          { "message": "Sign in to continue." },
+          status=401,
+          headers=private_headers(),
+        )
+        return
+      }
+      let id = req.params["id"].to_owned()
+      guard db.document_metadata(user, id) is Some(_) else {
+        res.send_json(
+          { "message": "Document not found or access denied." },
+          status=404,
+          headers=private_headers(),
+        )
+        return
+      }
+      // Bound the stream even when Content-Length is missing or untrusted.
+      let input = req.body.reader()
+      let body = @buffer.Buffer()
+      while input.read_some(max_len=65536) is Some(chunk) {
+        if body.length() + chunk.length() > 2800000 {
+          res.send_json(
+            { "message": "Document state is too large." },
+            status=413,
+            headers=private_headers(),
+          )
+          return
+        }
+        body.write_bytes(chunk[:])
+      }
+      let request : SaveRequest = @json.from_json(
+        @json.parse(@utf8.decode(body.to_bytes())),
+      ) catch {
+        _ => {
+          res.send_json(
+            { "message": "Invalid document state." },
+            status=400,
+            headers=private_headers(),
+          )
+          return
+        }
+      }
+      match
+        db.save_document_state(
+          user,
+          id,
+          request.state,
+          request.schema_version,
+          request.revision,
+        ) {
+        Saved(content) =>
+          res.send_json(content.to_json(), headers=private_headers())
+        Conflict(content) =>
+          res.send_json(
+            content.to_json(),
+            status=409,
+            headers=private_headers(),
+          )
+        Missing =>
+          res.send_json(
+            { "message": "Document not found or access denied." },
+            status=404,
+            headers=private_headers(),
+          )
+        Invalid =>
+          res.send_json(
+            { "message": "Invalid or incompatible document state." },
+            status=400,
+            headers=private_headers(),
+          )
+        TooLarge =>
+          res.send_json(
+            { "message": "Document state is too large." },
+            status=413,
+            headers=private_headers(),
+          )
+      }
     })
     // Never serve the SPA as a successful response to a missing API endpoint.
     ctx.get("/api/*path", (_req, res) => {
@@ -193,3 +282,10 @@ async fn main {
   println("Ourdocs: http://127.0.0.1:\{port}")
   app.serve(server)
 }
+
+///|
+priv struct SaveRequest {
+  state : String
+  schema_version : Int32
+  revision : Int32
+} derive(@json.FromJson)

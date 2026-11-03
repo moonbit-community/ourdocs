@@ -47,8 +47,8 @@ try {
   check(docs.headers()['cache-control'] === 'no-store', 'private data is not cached');
   check((await api.get('/api/spaces/engineering/documents')).status() === 404, 'other space cannot be listed');
   check((await api.get('/api/documents/architecture')).status() === 404, 'other space document cannot be read');
-  const blocks = (await (await api.get('/api/documents/welcome')).json()).blocks;
-  check(blocks.length === 6 && blocks.every((block, index) => block.position === index && block.id === `welcome-p${index}`), 'blocks are returned in explicit order');
+  const content = (await (await api.get('/api/documents/welcome')).json()).content;
+  check(content.schema_version === 1 && content.revision > 0 && content.state.length > 0, 'document returns versioned CRDT state');
   check((await api.get('/api/missing')).status() === 404, 'missing API returns 404 instead of SPA');
   await api.post('/api/logout');
   check((await api.get('/api/me')).status() === 401, 'sign out revokes identity');
@@ -149,12 +149,12 @@ try {
   await page.getByRole('link', { name: 'Welcome to our shared space', exact: false }).last().click();
   await page.getByRole('heading', { name: 'Welcome to our shared space', exact: true }).waitFor();
   check(await page.locator('[data-block-id]').count() === 6, 'reader renders all paragraph blocks');
-  check(await page.locator('[contenteditable=true]').count() === 0, 'reader is read-only');
+  check(await page.locator('.blocks-surface').getAttribute('aria-readonly') === 'false', 'document editor is writable');
   await page.reload();
   await page.getByRole('heading', { name: 'Welcome to our shared space', exact: true }).waitFor();
   await capture(page, 'document-en');
   await page.getByRole('button', { name: '中文', exact: true }).click();
-  await page.getByText('你正在阅读一篇只读文档。').waitFor();
+  await page.getByText('修改会自动保存。保存时会合并其他标签页的修改，暂未接入实时协作。').waitFor();
   await capture(page, 'document-zh');
   await page.getByRole('button', { name: 'English', exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });

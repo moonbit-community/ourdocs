@@ -8,10 +8,9 @@ import {
 // Values
 
 // Errors
+type DocumentLifetime
 
 // Types and methods
-type Block derive(Eq, @json.FromJson)
-
 type Document derive(Eq, @json.FromJson)
 
 type DocumentData derive(Eq, @json.FromJson)
@@ -22,11 +21,15 @@ type LoginModel derive(Eq)
 
 type LoginMsg
 
-type ResourceMsg
+type ResourceMsg[T]
 
 type Response derive(Eq, @json.FromJson)
 
 type RouteMsg
+
+type SaveMsg
+
+type SaveState derive(Eq)
 
 type SessionMsg
 
@@ -35,6 +38,8 @@ type SessionState derive(Eq)
 type Space derive(Eq, @json.FromJson)
 
 type SpaceData derive(Eq, @json.FromJson)
+
+type StoredState derive(Eq, @json.FromJson)
 
 type User derive(Eq, @json.FromJson)
 

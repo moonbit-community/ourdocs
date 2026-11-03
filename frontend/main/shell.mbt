@@ -45,7 +45,27 @@ fn workspace_component(
   let content = path.switch_by(
     current => {
       if document_id(current) is Some(id) {
-        reader_component(id, language, emit(Expired), select_space)
+        reader_component(
+          id,
+          language,
+          emit(Expired),
+          select_space,
+          refresh.map(update => {
+            Modify(data => {
+              let (id, updated_at) = update
+              {
+                ..data,
+                documents: data.documents.map(doc => {
+                  if doc.id == id {
+                    { ..doc, updated_at, }
+                  } else {
+                    doc
+                  }
+                }),
+              }
+            })
+          }),
+        )
       } else if current == "/" ||
         current == "/login" ||
         current.has_prefix("/spaces/") {
@@ -127,12 +147,6 @@ fn workspace_header(
         nothing
       },
     ]),
-    div(class="topbar-actions", [
-      span(class="read-only-badge", [
-        icon("lock"),
-        text(@i18n.text(language, "reader.badge")),
-      ]),
-      locale,
-    ]),
+    div(class="topbar-actions", [locale]),
   ])
 }

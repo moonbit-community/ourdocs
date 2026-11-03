@@ -19,7 +19,8 @@ The initial migration is mirrored in `backend/schema.mbt` so the native executab
 | POST | `/api/logout` | Revoke the current session and clear its cookie |
 | GET | `/api/me` | Return the signed-in user or 401 |
 | GET | `/api/spaces/:id/documents` | Return space metadata and its flat document list for a member |
-| GET | `/api/documents/:id` | Return document metadata and ordered paragraph blocks for a member |
+| GET | `/api/documents/:id` | Return document metadata and canonical versioned CRDT state for a member |
+| PUT | `/api/documents/:id/state` | Commit a member’s CRDT state using revision compare-and-swap |
 
 Mutation requests require `X-Ourdocs-Request: 1`. The server does not enable CORS, so cross-origin forms cannot supply the header and cross-origin browser fetches cannot pass preflight. Private responses use `Cache-Control: no-store`. Login errors are generic. API messages are English; the frontend maps status codes into localized UI messages.
 
@@ -31,7 +32,7 @@ The cookie omits Secure for the HTTP loopback preview. Production transport, rat
 
 `/login` and `/` restore the session and enter its main space. `/spaces/:id` lists an accessible space. `/documents/:id` preserves a direct link across sign-in and reload. The server supplies the SPA entry point for these routes.
 
-Rabbita renders semantic forms, document tables, links, and paragraph elements. Content is passed as text, never interpreted as HTML. The application is read-only. Navigation uses real links intercepted by Rabbita. Same-origin links use `nav.push_url`; the router subscribes to URL changes, including browser Back and Forward. External links use full navigation. Direct entry and explicit refresh still restore the persisted session.
+Rabbita renders semantic forms, document tables, links, and paragraph elements. Content is passed as text, never interpreted as HTML. The document page mounts the blocks editor and persists versioned CRDT state; see [Document editing and persistence](document-persistence.md). Navigation uses real links intercepted by Rabbita. Same-origin links use `nav.push_url`; the router subscribes to URL changes, including browser Back and Forward. External links use full navigation. Direct entry and explicit refresh still restore the persisted session.
 
 English is the initial UI language. The language controls update the current view immediately, set the HTML language attribute, and store the preference in `localStorage`. Chinese translations cover navigation, sign-in, loading, errors, empty states, and document chrome. Document content and account names keep their stored values. Views reference namespaced keys from `frontend/i18n/`; separate locale catalogs contain translated templates. A single locale registry drives the language controls and supplies BCP 47 tags to date formatting and `Intl.PluralRules`. Named parameters allow translators to reorder dynamic content. Missing translations fall back to English. See [Localization](i18n.md) for the extension workflow.
 
@@ -45,6 +46,8 @@ The root `moon.work` includes the backend, frontend, and standalone editor modul
 
 ## Deliberately deferred
 
-Registration, password recovery, space/document creation, invitations, role management, space switching, document trees, search, pagination, and business integration of editing and CRDT synchronization.
+Registration, password recovery, space/document creation, invitations, role management, space switching, document trees, search, pagination, and real-time CRDT synchronization.
 
-The separate `ourdocs/blocks` module and its local playground implement tree-based rich-text editing with a yrs adapter. They do not change the authenticated API, database block schema, or reader. See [Standalone blocks editor](editor.md) for that component boundary.
+The separate `ourdocs/blocks` module and its local playground implement tree-based rich-text editing with a yrs adapter. The authenticated document page now composes this editor and persists its CRDT state in a separate table. See [Standalone blocks editor](editor.md) for that component boundary.
+
+The additive version 2 database table stores full CRDT binary state as a BLOB. Legacy paragraphs initialize it once; later reads and writes use the CRDT authority. See [Document persistence](document-persistence.md) for migration, authorization, save confirmation, conflict merging, and deployment contracts.

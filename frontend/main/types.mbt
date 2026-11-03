@@ -24,14 +24,6 @@ struct Document {
 } derive(Eq, @json.FromJson)
 
 ///|
-struct Block {
-  id : String
-  kind : String
-  position : Int32
-  content : String
-} derive(Eq, @json.FromJson)
-
-///|
 struct SpaceData {
   space : Space
   documents : Array[Document]
@@ -40,7 +32,7 @@ struct SpaceData {
 ///|
 struct DocumentData {
   document : Document
-  blocks : Array[Block]
+  content : StoredState
 } derive(Eq, @json.FromJson)
 
 ///|
@@ -55,3 +47,11 @@ enum LoadState[T] {
   Ready(T)
   Unavailable(String)
 } derive(Eq)
+
+///|
+struct StoredState {
+  state : String
+  schema_version : Int32
+  revision : Int32
+  updated_at : String
+} derive(Eq, @json.FromJson)

@@ -110,9 +110,13 @@ fn load_binding(
 }
 
 ///|
-fn synchronize(id : String, state : @collab.View) -> @rabbita.Cmd {
-  let value = wire(state)
-  @cmd.custom_cmd(_ => sync_bridge(id, value), kind=@cmd.after_render)
+fn synchronize(id : String, session : @collab.Session) -> @rabbita.Cmd {
+  // Pointer input updates the session synchronously. An older render command
+  // must not restore its captured caret over a newer in-progress drag.
+  @cmd.custom_cmd(
+    _ => sync_bridge(id, wire(session.view())),
+    kind=@cmd.after_render,
+  )
 }
 
 ///|
@@ -167,7 +171,7 @@ pub fn create(
       } else {
         @rabbita.none
       }
-      (updated, @rabbita.batch([synchronize(id, updated), notification]))
+      (updated, @rabbita.batch([synchronize(id, session), notification]))
     },
     subscriptions=(state, emit) => {
       @sub.custom_sub(
