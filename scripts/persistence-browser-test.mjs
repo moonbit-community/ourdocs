@@ -45,7 +45,10 @@ const contexts = [];
 const errors = [];
 const surface = page => page.locator('.blocks-surface');
 const status = page => page.locator('[data-save-status]');
-async function saved(page) { await page.locator('[data-save-status="saved"]').waitFor(); }
+async function saved(page) {
+  await page.locator('[data-connection-status="connected"]').waitFor();
+  await page.locator('[data-save-status="saved"]').waitFor();
+}
 async function hasText(page, text) { await page.waitForFunction(text => document.querySelector('.blocks-surface')?.textContent.includes(text), text); }
 async function insert(page, text) {
   await surface(page).click();
@@ -57,6 +60,30 @@ async function open(username = 'alice') {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
   contexts.push(context);
   if (process.env.OURDOCS_FORCE_FALLBACK === '1') await context.addInitScript(() => Object.defineProperty(window, 'EditContext', { value: undefined, configurable: true }));
+  await context.addInitScript(() => {
+    const Native = window.WebSocket;
+    window.__holdAcks = false;
+    window.__heldAcks = [];
+    window.__failSync = false;
+    window.__sockets = [];
+    window.WebSocket = class extends Native {
+      constructor(...args) {
+        super(...args);
+        window.__sockets.push(this);
+        this.addEventListener('open', () => {
+          // Drive the provider's existing policy-error path without invalidating
+          // the session used by the independent logout regression below.
+          if (window.__failSync) this.dispatchEvent(new CloseEvent('close', { code: 1008, reason: 'access' }));
+        });
+        this.addEventListener('message', event => {
+          if (window.__holdAcks && new Uint8Array(event.data)[3] === 3) {
+            event.stopImmediatePropagation();
+            window.__heldAcks.push([this, event.data]);
+          }
+        });
+      }
+    };
+  });
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(`${baseURL}/documents/welcome`);
@@ -64,6 +91,7 @@ async function open(username = 'alice') {
   await page.getByLabel('Password', { exact: true }).fill('Ourdocs123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await surface(page).waitFor();
+  await page.locator('[data-connection-status="connected"]').waitFor();
   await saved(page);
   return page;
 }
@@ -180,31 +208,32 @@ try {
   await saved(a);
   check(!(await surface(a).textContent()).includes('Second tab '), 'merged undo persists');
 
-  // Hold a response after the server commits, then edit again before it arrives.
-  let release;
-  const gate = new Promise(resolve => { release = resolve; });
-  let signal;
-  const started = new Promise(resolve => { signal = resolve; });
-  await a.route('**/api/documents/welcome/state', async route => {
-    const response = await route.fetch(); signal(); await gate; await route.fulfill({ response });
-  });
+  // Hold a durable acknowledgment, then edit again before it arrives.
+  await a.evaluate(() => { window.__holdAcks = true; });
   await insert(a, 'In flight one ');
-  await started;
+  await a.waitForFunction(() => window.__heldAcks.length > 0);
   await insert(a, 'In flight two ');
   check(await status(a).getAttribute('data-save-status') === 'saving', 'new edits do not prematurely clear saving');
-  release();
+  await a.evaluate(() => {
+    window.__holdAcks = false;
+    for (const [socket, data] of window.__heldAcks.splice(0)) socket.dispatchEvent(new MessageEvent('message', { data }));
+  });
   await saved(a);
-  await a.unroute('**/api/documents/welcome/state');
   await a.reload();
   await hasText(a, 'In flight one ');
   await hasText(a, 'In flight two ');
   await saved(a);
   check(true, 'edits made during save get a second durable save');
 
-  await a.route('**/api/documents/welcome/state', route => route.abort());
+  await a.evaluate(() => {
+    window.__failSync = true;
+    for (const socket of window.__sockets.filter(socket => socket.readyState === WebSocket.OPEN)) {
+      socket.dispatchEvent(new CloseEvent('close', { code: 1008, reason: 'access' }));
+    }
+  });
   await insert(a, 'Retry content ');
   await a.locator('[data-save-status="error"]').waitFor();
-  check((await surface(a).textContent()).includes('Retry content '), 'network failure preserves local edits');
+  check((await surface(a).textContent()).includes('Retry content '), 'connection policy error preserves local edits');
   a.once('dialog', dialog => dialog.dismiss());
   await a.getByRole('link', { name: 'Design principles: let the content lead', exact: true }).click();
   check(new URL(a.url()).pathname === '/documents/welcome', 'canceling navigation retains unsaved editor');
@@ -223,9 +252,9 @@ try {
   check(new URL(a.url()).pathname === '/documents/welcome', 'failed sign-out still warns before discarding edits');
   await a.unroute('**/api/logout');
   await a.getByRole('button', { name: '中文', exact: true }).click();
-  await a.getByText('保存失败，修改仍保留在当前页面。请重试保存。').waitFor();
+  await a.getByText('文档已不存在或你已失去访问权限。修改尚未保存。').waitFor();
   check((await surface(a).textContent()).includes('Retry content '), 'locale switch retains unsaved content');
-  await a.unroute('**/api/documents/welcome/state');
+  await a.evaluate(() => { window.__failSync = false; });
   await a.getByRole('button', { name: '重试保存', exact: true }).click();
   await saved(a);
   await a.getByRole('button', { name: 'English', exact: true }).click();
@@ -234,16 +263,14 @@ try {
   await saved(a);
   check(true, 'explicit retry persists failed save');
 
-  // A response landing inside a new composition must wait for its completion.
-  let releaseIme;
-  let notifyIme;
-  const imeGate = new Promise(resolve => { releaseIme = resolve; });
-  const imeStarted = new Promise(resolve => { notifyIme = resolve; });
-  await a.route('**/api/documents/welcome/state', async route => {
-    const response = await route.fetch(); notifyIme(); await imeGate; await route.fulfill({ response });
-  });
+  // An acknowledgment landing inside composition must wait for completion.
+  await a.evaluate(() => { window.__holdAcks = true; });
   await insert(a, 'Before IME ');
-  await imeStarted;
+  await a.waitForFunction(() => window.__heldAcks.length > 0);
+  const releaseIme = () => a.evaluate(() => {
+    window.__holdAcks = false;
+    for (const [socket, data] of window.__heldAcks.splice(0)) socket.dispatchEvent(new MessageEvent('message', { data }));
+  });
   // Native IME through CDP, plus adapter event ordering in Firefox/WebKit below.
   if (engine === 'chromium' && process.env.OURDOCS_FORCE_FALLBACK !== '1') {
     const cdp = await a.context().newCDPSession(a);
@@ -251,7 +278,7 @@ try {
     await a.keyboard.press('ControlOrMeta+Home');
     const before = (await (await api.get('/api/documents/welcome')).json()).content.revision;
     await cdp.send('Input.imeSetComposition', { text: 'zhongwen', selectionStart: 8, selectionEnd: 8 });
-    releaseIme();
+    await releaseIme();
     await new Promise(resolve => setTimeout(resolve, 1100));
     check((await (await api.get('/api/documents/welcome')).json()).content.revision === before, 'active pinyin is not persisted');
     await cdp.send('Input.insertText', { text: '中文输入' });
@@ -276,7 +303,7 @@ try {
         input.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertCompositionText', isComposing: true, data: preedit }));
       }
     });
-    releaseIme();
+    await releaseIme();
     await new Promise(resolve => setTimeout(resolve, 1100));
     check((await (await api.get('/api/documents/welcome')).json()).content.revision === before, 'compatibility IME preedit is not persisted');
     await surface(a).evaluate(element => {
@@ -292,7 +319,7 @@ try {
     await hasText(a, '中文输入');
     check(!(await surface(a).textContent()).includes('zhongwen'), 'compatibility IME persists only the final Chinese text');
   }
-  await a.unroute('**/api/documents/welcome/state');
+
   // Rich structure and inline marks must round-trip, not just plain text.
   await surface(a).click();
   await a.keyboard.press('ControlOrMeta+Home');
@@ -300,10 +327,12 @@ try {
   await a.getByRole('button', { name: 'Bold', exact: true }).click();
   await a.getByRole('combobox', { name: 'Paragraph', exact: true }).selectOption('2');
   await a.getByRole('button', { name: 'Block quote', exact: true }).click();
+  await surface(a).locator('blockquote h2 strong').waitFor();
   await saved(a);
   await a.reload();
+  await surface(a).locator('blockquote h2 strong').waitFor();
   await saved(a);
-  check(await surface(a).locator('blockquote h2').count() > 0 && await surface(a).locator('strong').count() > 0, 'headings, quotes and inline marks survive reload');
+  check(true, 'headings, quotes and inline marks survive reload');
   if (engine === 'chromium' && process.env.OURDOCS_FORCE_FALLBACK !== '1') {
     const smoke = spawnSync(process.execPath, ['scripts/browser-test.mjs'], { cwd: root, env: { ...process.env, OURDOCS_URL: baseURL, OURDOCS_SCREENSHOTS: join(directory, 'smoke') }, encoding: 'utf8', timeout: 120000 });
     check(smoke.status === 0, `existing authenticated workspace acceptance: ${smoke.stdout} ${smoke.stderr}`);
@@ -324,7 +353,10 @@ try {
   check(errors.length === 0, `no uncaught browser errors: ${errors.join(', ')}`);
   console.log(`Persistence acceptance passed (${assertions} assertions; ${engine}). Evidence: ${directory}`);
 } finally {
-  for (const context of contexts) await context.close();
+  for (const context of contexts) {
+    for (const page of context.pages()) page.on('dialog', dialog => dialog.accept());
+    await context.close();
+  }
   await api.dispose();
   await browser.close();
   await stop();

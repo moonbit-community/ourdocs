@@ -1,6 +1,6 @@
 # Standalone blocks editor
 
-The `ourdocs/blocks` workspace module provides a tree document model, a yrs collaboration adapter, and a Rabbita browser component. The playground uses two independent replicas of one document. The signed-in workspace integrates the editor with authenticated, versioned database persistence. See [Document persistence](document-persistence.md) for its storage and HTTP contracts. The playground remains an independent, in-memory demonstration.
+The `ourdocs/blocks` workspace module provides a tree document model, a yrs collaboration adapter, and a Rabbita browser component. The playground uses two independent replicas of one document. The signed-in workspace integrates the editor with authenticated WebSocket collaboration and versioned database persistence. The pure `sync` package defines the shared binary envelope; the frontend owns the network provider. See [Document persistence](document-persistence.md) for storage and transport contracts. The playground remains an independent, in-memory demonstration.
 
 ## Run the playground
 

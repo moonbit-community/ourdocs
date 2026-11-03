@@ -54,6 +54,7 @@ pub fn Space::to_json(Self) -> Json
 pub struct Store {
   db : @moonsqlite.SqliteDriver
 }
+pub fn Store::apply_document_update(Self, User, String, Bytes) -> SaveResult raise
 pub fn Store::close(Self) -> Unit
 pub fn Store::current_user(Self, String) -> User? raise
 pub fn Store::document(Self, User, String) -> (Document, Array[Block])? raise

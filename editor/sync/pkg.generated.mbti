@@ -1,0 +1,41 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ourdocs/blocks/sync"
+
+// Values
+pub fn decode(Bytes) -> Result[Packet, String]
+
+pub fn encode(Packet) -> Bytes
+
+pub let max_packet : Int32
+
+pub fn packet(Kind, sequence? : Int32, revision? : Int32, updated_at? : String, vector? : Bytes, update? : Bytes) -> Packet
+
+// Errors
+
+// Types and methods
+pub(all) enum Kind {
+  Hello
+  Sync
+  Update
+  Ack
+  Broadcast
+  Ping
+  Pong
+} derive(Eq)
+pub fn Kind::equal(Self, Self) -> Bool
+pub fn Kind::not_equal(Self, Self) -> Bool
+
+pub(all) struct Packet {
+  kind : Kind
+  sequence : Int32
+  revision : Int32
+  updated_at : String
+  vector : Bytes
+  update : Bytes
+} derive(Eq)
+pub fn Packet::equal(Self, Self) -> Bool
+pub fn Packet::not_equal(Self, Self) -> Bool
+
+// Type aliases
+
+// Traits

@@ -1,6 +1,6 @@
-# Document editing and persistence
+# Document editing, persistence and live collaboration
 
-The authenticated `/documents/:id` page mounts the same MoonBit/Rabbita blocks editor as the playground. Space members can edit the document body, format text, and undo their local edits. Titles and summaries remain metadata; document creation and real-time network collaboration are outside this increment.
+The authenticated `/documents/:id` page mounts the same MoonBit/Rabbita blocks editor as the playground. Space members can edit the document body, format text, and undo their own edits while other open copies receive incremental WebSocket updates. Titles and summaries remain metadata; document creation is outside this increment.
 
 ## Storage and migration
 
@@ -13,41 +13,62 @@ Schema version 2 adds `document_states`:
 | `document_id` | Primary key and cascading foreign key to `documents.id` |
 | `state` | Raw BLOB containing a full yrs v1 update, including CRDT identities |
 | `schema_version` | Editor document schema, currently 1 |
-| `revision` | Server-controlled compare-and-swap counter, independent of CRDT state vectors |
-| `updated_at` | Timestamp of the last committed save |
+| `revision` | Server-controlled commit counter, independent of CRDT state vectors |
+| `updated_at` | Timestamp of the last committed change |
 
-Startup installs the additive table for an existing database and refuses database versions newer than the server supports. On first authorized access, the server converts ordered legacy `blocks` into a single canonical CRDT document, preserving paragraph IDs and text. A unique insert chooses the winning state if initialization races. Every later access returns those same identities. The legacy rows remain for migration provenance but are no longer a writable source of document content. Initialization preserves the original document timestamp.
+Startup installs the additive table for an existing database and refuses newer unsupported database versions. First authorized access converts ordered legacy `blocks` into one canonical CRDT document, preserving paragraph IDs, text and the original timestamp. A unique insert chooses the winner if initialization races. Later reads return those same identities; legacy rows remain only for migration provenance.
 
-A save imports both submitted and existing state into a disposable yrs session. It never reconstructs CRDT state from a plain-text or JSON projection. Accepted changes and document metadata commit in one transaction; the HTTP success response is sent after commit. Deleting the document cascades to its stored state.
+HTTP snapshots and WebSocket deltas enter one store method. It imports existing state into a disposable yrs session, integrates the incoming update, rejects missing causal dependencies or invalid document projections, and commits the merged BLOB and metadata in one transaction. The server acknowledges and broadcasts only after commit. Duplicate updates return the current state without advancing the revision. Checkpoints retain CRDT identities; they are never rebuilt from a plain-text or JSON projection. Deleting a document cascades to its stored state.
 
 ## HTTP contract
 
-All endpoints require the existing authenticated session. Reads and writes verify space membership through backend queries; unauthorized and absent document IDs both return 404. Every space member currently has write access because this product has no viewer/editor role distinction. The header `X-Ourdocs-Request: 1` is required for mutations, matching the existing session endpoints. Responses use `Cache-Control: no-store`.
+All private endpoints require the existing authenticated session. Reads and writes verify space membership through backend queries; unauthorized and absent document IDs both return 404. Every space member currently has write access because this product has no viewer/editor role distinction. HTTP mutations require `X-Ourdocs-Request: 1`. Responses use `Cache-Control: no-store`.
 
-- `GET /api/documents/:id` returns `{ document, content }`. `content` contains `state`, `schema_version`, `revision`, and `updated_at`. The previous `blocks` response is replaced by this versioned state.
-- `PUT /api/documents/:id/state` accepts `{ state, schema_version, revision }`. Binary bytes are base64 only in the JSON transport; they are decoded before storage.
-- A successful save returns the committed `content`, including an incremented revision.
-- An outdated revision returns HTTP 409 with the current `content`. It never overwrites the newer state. The browser imports that state and retries its merged full update.
-- Malformed binary, invalid document projections, and unsupported schemas return 400. The bounded request stream is limited to 2,800,000 bytes and decoded/merged state to 2 MiB; oversized states return 413. Authentication failure returns 401.
+- `GET /api/documents/:id` returns `{ document, content }`. Content contains base64 `state`, `schema_version`, `revision`, and `updated_at`.
+- `PUT /api/documents/:id/state` accepts `{ state, schema_version, revision }` for snapshot clients. The server decodes base64 before storage and preserves existing CRDT identities when merging.
+- A changed save returns committed content with an incremented revision. A duplicate save retains the revision.
+- An outdated revision returns HTTP 409 with current content. The client can import it and retry its merged state. Accepted HTTP changes also notify active WebSocket peers.
+- Malformed binary, missing dependencies, invalid projections, and unsupported schemas return 400. The bounded request stream is limited to 2,800,000 bytes and decoded/merged state to 2 MiB; oversized states return 413. Authentication failure returns 401.
 
-This is a same-schema editor protocol, not a general-purpose untrusted CRDT ingestion service. Payload bounds and decoding/projection checks do not constitute a sandbox for every possible adversarial CRDT structure. Production deployment still needs ordinary request-rate and resource controls.
+## WebSocket contract
 
-## Browser save lifecycle
+`GET /api/documents/:id/sync` upgrades an authenticated member connection. The exact `Origin` must match `OURDOCS_ORIGIN`, which defaults to `http://127.0.0.1:${OURDOCS_PORT}` (port 4500 by default). Configure the public origin when using a reverse proxy; it must forward WebSocket upgrades. Cookie authentication alone does not authorize a cross-origin connection. Authentication and membership are rechecked for inbound messages, before outbound data, and every five seconds while idle.
 
-The document component owns a fresh replica ID, one editor session, and a scoped save subscription. It subscribes to committed state changes, debounces automatic saves by 650 ms, and permits at most one request in flight. `Save now` bypasses the debounce. The UI distinguishes unsaved, saving, saved, and recoverable error states in English and Chinese. Navigation, browser unload, and sign-out warn before discarding unsaved changes. Accepting that warning deliberately discards local changes; a request already submitted to the server may still commit.
+The pure `ourdocs/blocks/sync` package implements a custom binary protocol, separate from y-websocket. Every envelope contains:
 
-Edits made during an in-flight save remain dirty and trigger a subsequent save. An acknowledgment is tied to the captured outbound state, not byte equality against a newly decoded server replica: undo retention and garbage collection can encode equivalent CRDT states differently. The browser imports the returned state to retain merged remote content, while preserving its local selection and undo history. Three consecutive revision conflicts pause automatic retries and expose an explicit retry action.
+| Field | Encoding |
+| --- | --- |
+| Magic/version | Bytes `OD`, followed by version 1 |
+| Kind | One byte: Hello 0, Sync 1, Update 2, Ack 3, Broadcast 4, Ping 5, Pong 6 |
+| Sequence, revision, vector length, timestamp length | Four nonnegative 32-bit big-endian integers |
+| Vector, timestamp, update | Length-delimited vector, UTF-8 timestamp, remaining yrs v1 update bytes |
 
-Active composition is never saved. Responses arriving while composition owns the input buffer wait until composition finishes. Failed requests retain the editor and its undo history for explicit retry; a save-time 401 leaves the page open so the user can sign in in another tab without discarding work. Unsaved content is held in this page's memory, not an offline browser database, so force-closing the browser can lose unacknowledged changes.
+The envelope is limited to 2,163,000 bytes, the vector to 65,536 bytes and the timestamp to 128 UTF-8 bytes. Text frames, incompatible envelopes, malformed vectors and invalid updates close the connection. Close codes distinguish protocol errors (1002), text frames (1003), invalid payloads (1007), lost access (1008) and excessive size (1009).
 
-On route disposal, subscriptions, input bindings, session history, and navigation-guard ownership are released. Late responses cannot update a new route. Acknowledged timestamps update the active page and the cached workspace document metadata without reloading the sidebar.
+A client sends Hello with its state vector. The server queues Sync with the missing update, durable vector, revision and timestamp before making the peer eligible for broadcasts. The client imports Sync and submits its outstanding delta. Updates use increasing per-connection sequence numbers; the matching Ack includes the committed revision and any state missing from the sender. Broadcasts never acknowledge the recipient's local work. Diffs include deletions even when insertion vectors do not advance. Ping/Pong messages maintain idle connections.
 
-## Evolution
+Rooms hold peers and the last broadcast vector, not a second mutable CRDT authority. One bounded queue serializes writes per peer. There are at most 64 queued messages or 4,326,000 queued bytes, 64 peers per document and 1,024 peers per server. Slow peers disconnect and recover through a new handshake. Empty rooms are removed; server restarts recover from SQLite.
 
-A full-state BLOB is the current durable authority. An incremental update log and periodic merged checkpoints can be added behind the storage interface when network collaboration or write volume requires them. Checkpointing must retain CRDT identities; a fresh CRDT rebuilt from visible text cannot replace a checkpoint while older replicas may reconnect. No update journal, version-history browser, awareness, WebSocket transport, or offline outbox is implemented here.
+## Browser lifecycle
+
+Each document component owns one fresh replica ID, editor session and live provider. A 100 ms tick drains incoming packets and flushes committed edits, with at most one Update awaiting Ack. `Save now` flushes immediately when ready; otherwise it reconnects. There is no competing HTTP autosave path. Connection status and saved/unsaved/saving/error status are localized in English and Chinese.
+
+The provider tracks local edit generations. Only a matching durable Ack acknowledges the generation captured for that send; edits made afterward remain dirty and trigger another update. Imports retain relative selection and local undo history. An initial Sync or a remote Broadcast cannot prematurely clear dirty work. Deletion-only edits are sent and persisted.
+
+Transient disconnects retain local content and retry with bounded exponential backoff. Reconnection exchanges state vectors and resends unacknowledged changes. Invalid payload, size and access errors pause automatic retries and expose explicit retry. The browser WebSocket API does not expose HTTP handshake failure status; a rejected upgrade therefore remains a reconnecting state. A connection that loses access after upgrade reports the policy error. The provider sends application heartbeats every five seconds and reconnects after fifteen seconds without received traffic.
+
+Incoming data and acknowledgments wait while composition owns the input buffer; preedit is never sent. Navigation, browser unload and sign-out warn before discarding unacknowledged edits. Accepting a warning deliberately discards local changes; an update already submitted may still commit. Unacknowledged content lives only in page memory, so force-closing the browser can lose it. There is no durable browser offline outbox.
+
+Disposal closes the socket, invalidates late callbacks, removes transport observers and navigation-guard ownership, and destroys the session. Acknowledged timestamps update document metadata without reloading the sidebar.
+
+## Deployment boundaries
+
+Run one native server process for live rooms and its local SQLite database. Independent server processes do not share broadcast state. A full merged BLOB is still written on every changed update; there is no incremental journal, periodic checkpoint worker, awareness or version-history UI. Payload limits and projection validation do not sandbox every adversarial CRDT structure. Production deployment needs ordinary request-rate and resource controls.
 
 ## Verification
 
-Run `moon check`, `moon fmt --check`, and `moon test`. `npm run test:persistence:browser` builds production artifacts and runs an isolated native server against a new on-disk database. It checks authenticated loads/writes, initialization identity, malformed and oversized requests, reload and server-restart recovery, two-user revision conflicts, local undo after merging, typing during a save, save failure and retry, navigation guards, IME completion, rich-text restoration, localization, and narrow overflow. It also verifies SQLite stores a BLOB. The native Chromium run includes the existing workspace acceptance suite.
+Run `moon check`, `moon fmt --check`, and `moon test`. Run `npm run test:persistence:browser` for production-build HTTP validation, migration, on-disk reload/restart, local undo, edits during an acknowledgment, save retry, failed sign-out guards, IME, formatting, localization, raw SQLite BLOB storage and the workspace suite.
 
-Use `OURDOCS_BROWSER=firefox` or `webkit` for compatibility engines, `OURDOCS_FORCE_FALLBACK=1` to force the compatibility adapter in Chromium, and `OURDOCS_PERSISTENCE_PORT` to select another test port. `PLAYWRIGHT_CHANNEL` and `PLAYWRIGHT_EXECUTABLE_PATH` select installed browser builds. Test databases, logs and screenshots stay under an ignored `.preview/persistence-*` directory. Browser automation does not certify every operating-system IME or mobile keyboard.
+Run `npm run test:realtime:browser` for two authenticated peers, incremental binary updates, handshake ordering, durable acknowledgment, concurrent offline edits and reconnect, deletion-only undo, formatting, composition deferral, server restart, legacy HTTP compatibility, malformed protocol rejection, anonymous/non-member access, session revocation and route disposal.
+
+Use `OURDOCS_BROWSER=firefox` or `webkit` for compatibility engines, `OURDOCS_FORCE_FALLBACK=1` for Chromium's compatibility input, and `OURDOCS_PERSISTENCE_PORT` or `OURDOCS_REALTIME_PORT` for separate ports. `PLAYWRIGHT_CHANNEL` and `PLAYWRIGHT_EXECUTABLE_PATH` select installed browser builds. Test databases, logs and captures stay under ignored `.preview/persistence-*` and `.preview/realtime-*` directories; visual review uses uploaded MR attachments. Browser automation does not certify every operating-system IME or mobile keyboard.

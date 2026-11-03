@@ -1,4 +1,5 @@
 import {
+  "ourdocs/blocks/sync",
   "ourdocs/frontend/editor_ui",
   "moonbitlang/core/encoding/base64",
   "moonbit-community/rabbita/cmd",

@@ -10,12 +10,12 @@ At narrow widths the incumbent sidebar collapses into a header. Formatting actio
 
 ## Feedback and behavior
 
-A polite status region distinguishes unsaved changes, saving, saved, and save errors. A visible save/retry button appears next to it and disables during a request or composition. A failed request retains the editor; a save-time expired session explains how to sign in in another tab before retrying. Navigation and sign-out request confirmation before discarding unsaved work. Locale changes preserve content, selection, undo history and outstanding work.
+A connection label distinguishes connecting, catching up, live sync and reconnecting. A polite status region separately distinguishes unsaved changes, saving, saved, and save errors. A visible save/retry button appears next to it and disables during an outstanding acknowledgment or composition. Transport failures retain the editor and reconnect automatically; policy or invalid-state errors expose explicit retry. Navigation and sign-out request confirmation before discarding unsaved work. Locale changes preserve content, selection, undo history and outstanding work.
 
 See [Document persistence](document-persistence.md) for authentication, version conflicts, storage and lifecycle details. The playground and authenticated editor share one formatting component in `frontend/editor_ui/`.
 
 ## Verification evidence
 
-The production-build persistence acceptance suite covers reload and native-server restart recovery, stale-tab merges, local undo, typing during a save, IME ownership, failure/retry, localization and narrow overflow. The existing workspace suite still covers navigation, route disposal and session boundaries. Required desktop and narrow full-page captures were inspected together under ignored `.preview/persistence-*` directories.
+The production-build persistence acceptance suite covers reload and native-server restart recovery, two-user merges, local undo, typing during an acknowledgment, IME ownership, failure/retry, localization and narrow overflow. The existing workspace suite still covers navigation, route disposal and session boundaries. The realtime suite adds incremental delivery, handshake ordering, disconnect/reconnect, session revocation and malformed protocol traffic. Browser evidence stays under ignored `.preview/persistence-*` and `.preview/realtime-*` directories and is uploaded as MR attachments for review.
 
 The UI finish review was performed in-thread after delegated review attempts returned acknowledgments instead of findings. Its disposition was **ship** for this local extension, with no material findings in the captured default layouts. This is not independent design approval or a claim to have certified OS-level IME, mobile keyboards or screen-reader editing.

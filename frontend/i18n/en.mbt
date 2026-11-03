@@ -106,6 +106,10 @@ let en_messages : Map[String, String] = {
   "save.tooLarge": "This document exceeds the 2 MiB storage limit. Reduce its size, then retry saving.",
   "save.invalid": "The document state could not be saved. Keep this page open and try again.",
   "save.conflict": "This document keeps changing in another tab. Your edits are preserved here. Retry saving to merge.",
-  "save.note": "Changes save automatically. Other tabs merge when you save; live collaboration is not connected yet.",
+  "save.note": "Changes save automatically. Edits sync live with other open copies of this document.",
   "save.leave": "Your changes have not been saved. Leave and discard unsaved changes?",
+  "sync.connecting": "Connecting…",
+  "sync.syncing": "Catching up…",
+  "sync.connected": "Live sync",
+  "sync.offline": "Disconnected · Reconnecting",
 }

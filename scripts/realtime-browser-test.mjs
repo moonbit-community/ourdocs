@@ -1,0 +1,313 @@
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, copyFile, writeFile } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
+import { chromium, firefox, webkit, request } from 'playwright';
+
+// An isolated on-disk database and owned server allow a real restart assertion.
+const root = resolve(import.meta.dirname, '..');
+const directory = await mkdtemp(join(root, '.preview/realtime-'));
+const assets = join(directory, 'public');
+await mkdir(assets);
+for (const file of ['index.html', 'styles.css', 'favicon.svg']) await copyFile(join(root, 'frontend/public', file), join(assets, file));
+await copyFile(join(root, 'editor/theme.css'), join(assets, 'editor.css'));
+await copyFile(join(root, '_build/js/release/build/ourdocs/frontend/main/main.js'), join(assets, 'app.js'));
+const port = Number(process.env.OURDOCS_REALTIME_PORT || 4503);
+const baseURL = `http://127.0.0.1:${port}`;
+const env = { ...process.env, OURDOCS_DB: join(directory, 'data.sqlite'), OURDOCS_ASSETS: assets, OURDOCS_PORT: String(port) };
+const seed = spawnSync(join(root, '_build/native/release/build/ourdocs/backend/seed/seed.exe'), [], { env, encoding: 'utf8' });
+assert.equal(seed.status, 0, seed.stderr);
+// Reproduce a version-1 database without losing the preexisting users/paragraphs.
+const legacy = spawnSync('sqlite3', [env.OURDOCS_DB, 'DROP TABLE document_states; PRAGMA user_version = 1;'], { encoding: 'utf8' });
+assert.equal(legacy.status, 0, legacy.stderr);
+let server;
+let serverLog = '';
+const start = async () => {
+  server = spawn(join(root, '_build/native/release/build/ourdocs/backend/server/server.exe'), [], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  server.stdout.on('data', value => { serverLog += value; });
+  server.stderr.on('data', value => { serverLog += value; });
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (server.exitCode !== null) throw new Error(`Server exited: ${serverLog}`);
+    try { if ((await fetch(`${baseURL}/api/health`)).ok) return; } catch {}
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  throw new Error(`Server did not start: ${serverLog}`);
+};
+const stop = async () => { if (server && server.exitCode === null) { const exited = once(server, 'exit'); server.kill('SIGTERM'); await exited; } };
+const engine = process.env.OURDOCS_BROWSER || 'chromium';
+const browser = await ({ chromium, firefox, webkit }[engine]).launch({ headless: true, ...(engine === 'chromium' && process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}), ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH } : {}) });
+let assertions = 0;
+const check = (value, message) => { assert.ok(value, message); assertions++; };
+const headers = { 'X-Ourdocs-Request': '1' };
+const api = await request.newContext({ baseURL, extraHTTPHeaders: headers });
+const contexts = [];
+const errors = [];
+const surface = page => page.locator('.blocks-surface');
+const status = page => page.locator('[data-save-status]');
+async function saved(page) {
+  await page.locator('[data-connection-status="connected"]').waitFor();
+  await page.locator('[data-save-status="saved"]').waitFor();
+}
+async function hasText(page, text) { await page.waitForFunction(text => document.querySelector('.blocks-surface')?.textContent.includes(text), text); }
+async function insert(page, text) {
+  await surface(page).click();
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.insertText(text);
+  await hasText(page, text);
+}
+async function open(username = 'alice') {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
+  contexts.push(context);
+  if (process.env.OURDOCS_FORCE_FALLBACK === '1') await context.addInitScript(() => Object.defineProperty(window, 'EditContext', { value: undefined, configurable: true }));
+  await context.addInitScript(() => {
+    const Native = window.WebSocket;
+    window.__sockets = [];
+    window.__wire = [];
+    window.__heldFrames = [];
+    window.__holdFrames = false;
+    window.__holdUpdates = false;
+    window.WebSocket = class extends Native {
+      constructor(...args) {
+        super(...args);
+        window.__sockets.push(this);
+        this.addEventListener('close', event => window.__wire.push({ close: event.code, reason: event.reason }));
+        this.addEventListener('message', event => {
+          const bytes = new Uint8Array(event.data);
+          window.__wire.push({ direction: 'in', kind: bytes[3], size: bytes.length });
+          if (window.__holdFrames) { event.stopImmediatePropagation(); window.__heldFrames.push([this, event.data]); }
+        });
+      }
+      send(data) {
+        const bytes = new Uint8Array(data);
+        window.__wire.push({ direction: 'out', kind: bytes[3], size: bytes.length });
+        if (window.__holdUpdates && bytes[3] === 2) { window.__heldUpdate = data; return; }
+        super.send(data);
+      }
+    };
+  });
+  const page = await context.newPage();
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(`${baseURL}/documents/welcome`);
+  await page.getByLabel('Username', { exact: true }).fill(username);
+  await page.getByLabel('Password', { exact: true }).fill('Ourdocs123!');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await surface(page).waitFor();
+  await page.locator('[data-connection-status="connected"]').waitFor();
+  await saved(page);
+  return page;
+}
+
+async function converged(a, b) {
+  await a.waitForFunction(() => document.querySelector('[data-save-status]')?.dataset.saveStatus === 'saved');
+  await b.waitForFunction(() => document.querySelector('[data-save-status]')?.dataset.saveStatus === 'saved');
+  for (let i = 0; i < 100; i++) {
+    if (await surface(a).textContent() === await surface(b).textContent()) return;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(await surface(a).textContent(), await surface(b).textContent(), 'replicas must converge');
+}
+function packet(kind, { sequence = 0, revision = 0, vector = [], update = [] } = {}) {
+  const bytes = new Uint8Array(20 + vector.length + update.length);
+  bytes.set([79, 68, 1, kind]);
+  const view = new DataView(bytes.buffer);
+  [sequence, revision, vector.length, 0].forEach((value, i) => view.setUint32(4 + i * 4, value));
+  bytes.set(vector, 20); bytes.set(update, 20 + vector.length);
+  return [...bytes];
+}
+async function rawSocket(page, path, bytes, text = false) {
+  return page.evaluate(({ path, bytes, text }) => new Promise(resolve => {
+    const socket = new WebSocket(new URL(path, location.href).href.replace(/^http/, 'ws'));
+    socket.binaryType = 'arraybuffer';
+    socket.onopen = () => socket.send(text ? 'bad-text' : new Uint8Array(bytes));
+    socket.onclose = event => resolve({ code: event.code, reason: event.reason });
+    socket.onerror = () => {};
+  }), { path, bytes, text });
+}
+
+try {
+  await start();
+  const a = await open();
+  const b = await open('charlie');
+  check(true, 'two authenticated users join the same durable document');
+  let httpSaves = 0;
+  a.on('request', req => { if (req.method() === 'PUT') httpSaves++; });
+  const wireBefore = await a.evaluate(() => window.__wire.length);
+  await insert(a, 'Realtime  中文 🚀 ');
+  await hasText(b, 'Realtime  中文 🚀 ');
+  await converged(a, b);
+  check(true, 'text reaches the other user without reload or explicit save');
+  const wire = await a.evaluate(n => window.__wire.slice(n), wireBefore);
+  const full = (await (await a.request.get(`${baseURL}/api/documents/welcome`)).json()).content;
+  check(wire.some(value => value.direction === 'out' && value.kind === 2 && value.size < Buffer.from(full.state, 'base64').length), 'normal edits send binary incremental updates smaller than the full document');
+  check(httpSaves === 0, 'live editing has one WebSocket persistence path, not competing HTTP autosaves');
+
+  // A socket is not ready for incremental broadcasts until its initial sync.
+  await a.evaluate(() => new Promise((resolve, reject) => {
+    const socket = new WebSocket(new URL('/api/documents/welcome/sync', location.href).href.replace(/^http/, 'ws'));
+    socket.binaryType = 'arraybuffer';
+    window.__joining = { socket, kinds: [] };
+    socket.onmessage = event => window.__joining.kinds.push(new Uint8Array(event.data)[3]);
+    socket.onopen = resolve;
+    socket.onerror = reject;
+  }));
+  await insert(a, 'Before handshake ');
+  await saved(a);
+  await new Promise(resolve => setTimeout(resolve, 150));
+  check(await a.evaluate(() => window.__joining.kinds.length) === 0, 'new peer receives no broadcasts before its initial state-vector handshake');
+  await a.evaluate(bytes => window.__joining.socket.send(new Uint8Array(bytes)), packet(0, { vector: [0] }));
+  await a.waitForFunction(() => window.__joining.kinds.length > 0);
+  check(await a.evaluate(() => window.__joining.kinds[0]) === 1, 'initial sync precedes every broadcast for a joining peer');
+  await a.evaluate(() => new Promise(resolve => {
+    window.__joining.socket.onclose = resolve;
+    window.__joining.socket.close();
+  }));
+
+  // A held acknowledgment proves UI confirmation is not based on broadcast alone.
+  await a.evaluate(() => { window.__holdFrames = true; });
+  await insert(a, 'Awaiting ack ');
+  await hasText(b, 'Awaiting ack ');
+  check(await status(a).getAttribute('data-save-status') !== 'saved', 'sender remains unsaved until the durable acknowledgment is delivered');
+  await insert(a, 'Typed during ack ');
+  await a.evaluate(() => {
+    window.__holdFrames = false;
+    for (const [socket, data] of window.__heldFrames.splice(0)) socket.dispatchEvent(new MessageEvent('message', { data }));
+  });
+  await hasText(b, 'Typed during ack ');
+  await converged(a, b);
+  check(true, 'edits made during an in-flight save receive a subsequent durable acknowledgment');
+
+  // Disconnect one side, edit both independently, then reconnect automatically.
+  await a.context().setOffline(true);
+  await a.evaluate(() => window.__sockets.filter(s => s.readyState < 2).forEach(s => s.close()));
+  await insert(a, 'Offline local ');
+  await insert(b, 'Remote online ');
+  await saved(b);
+  check(!(await surface(b).textContent()).includes('Offline local '), 'disconnected local edits are not spuriously broadcast');
+  a.once('dialog', dialog => dialog.dismiss());
+  await a.getByRole('link', { name: 'Design principles: let the content lead', exact: true }).click();
+  check(new URL(a.url()).pathname === '/documents/welcome', 'offline dirty work remains protected from navigation');
+  await a.context().setOffline(false);
+  await a.locator('[data-connection-status="connected"]').waitFor();
+  await hasText(a, 'Remote online ');
+  await hasText(b, 'Offline local ');
+  await converged(a, b);
+  check(true, 'state-vector handshake merges both disconnected and online edits');
+
+  // Undo ownership is local even after remote updates and reconnect.
+  await surface(a).click(); await a.keyboard.press('ControlOrMeta+z');
+  await a.waitForFunction(() => !document.querySelector('.blocks-surface').textContent.includes('Offline local '));
+  await converged(a, b);
+  check((await surface(a).textContent()).includes('Remote online '), 'local undo preserves the other user edit');
+  check(!(await surface(b).textContent()).includes('Offline local '), 'deletion-only update propagates and persists');
+
+  // Real-time formatting and structural edits are shared through the same stream.
+  await surface(a).click(); await a.keyboard.press('ControlOrMeta+Home'); await a.keyboard.press('ControlOrMeta+Shift+ArrowRight');
+  await a.getByRole('button', { name: 'Bold', exact: true }).click();
+  await a.getByRole('combobox', { name: 'Paragraph', exact: true }).selectOption('2');
+  await a.getByRole('button', { name: 'Block quote', exact: true }).click();
+  await b.locator('.blocks-surface blockquote h2 strong').waitFor();
+  await converged(a, b);
+  check(true, 'inline formatting, heading and quote structure propagate live');
+
+  // Remote writes wait while local IME owns its buffer; preedit is never sent.
+  await surface(a).click(); await a.keyboard.press('ControlOrMeta+Home');
+  if (engine === 'chromium' && process.env.OURDOCS_FORCE_FALLBACK !== '1') {
+    const cdp = await a.context().newCDPSession(a);
+    await cdp.send('Input.imeSetComposition', { text: 'zhongwen', selectionStart: 8, selectionEnd: 8 });
+    await insert(b, 'During IME '); await saved(b);
+    await new Promise(resolve => setTimeout(resolve, 400));
+    check(!(await surface(a).textContent()).includes('During IME '), 'remote update is deferred during native composition');
+    check(!(await surface(b).textContent()).includes('zhongwen'), 'native preedit is not broadcast');
+    await cdp.send('Input.insertText', { text: '协同中文' });
+    await cdp.detach();
+  } else {
+    await surface(a).evaluate(element => {
+      const input = element.shadowRoot.querySelector('textarea');
+      window.__imeBase = { value: input.value, start: input.selectionStart, end: input.selectionEnd };
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, composed: true, data: '' }));
+      for (const preedit of ['zh', 'zhongwen'.repeat(8)]) {
+        const base = window.__imeBase;
+        input.value = base.value.slice(0, base.start) + preedit + base.value.slice(base.end);
+        input.setSelectionRange(base.start + preedit.length, base.start + preedit.length);
+        input.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertCompositionText', isComposing: true, data: preedit }));
+      }
+    });
+    await insert(b, 'During IME '); await saved(b);
+    await new Promise(resolve => setTimeout(resolve, 400));
+    check(!(await surface(a).textContent()).includes('During IME '), 'remote update is deferred during compatibility composition');
+    check(!(await surface(b).textContent()).includes('zhongwen'), 'compatibility preedit is not broadcast');
+    await surface(a).evaluate(element => {
+      const input = element.shadowRoot.querySelector('textarea'), base = window.__imeBase;
+      input.value = base.value.slice(0, base.start) + '协同中文' + base.value.slice(base.end);
+      input.setSelectionRange(base.start + 4, base.start + 4);
+      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, composed: true, data: '协同中文' }));
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertFromComposition', data: '协同中文' }));
+    });
+  }
+  await hasText(a, 'During IME '); await hasText(b, '协同中文'); await converged(a, b);
+  check(!(await surface(a).textContent()).includes('zhongwen'), 'only committed Chinese and queued remote changes survive composition');
+
+  // Old HTTP clients share durable authority and notify active live clients.
+  const prior = (await (await a.request.get(`${baseURL}/api/documents/welcome`)).json()).content;
+  const response = await a.request.put(`${baseURL}/api/documents/welcome/state`, { headers, data: prior });
+  check(response.status() === 200, 'HTTP snapshots remain supported through the same commit path');
+  const stale = await a.request.put(`${baseURL}/api/documents/welcome/state`, { headers, data: { ...prior, revision: 1 } });
+  check(stale.status() === 409, 'legacy snapshot saves retain revision conflict protection');
+
+  const beforeRestart = await surface(a).textContent();
+  await stop();
+  await insert(a, 'Server down ');
+  await start();
+  await a.locator('[data-connection-status="connected"]').waitFor();
+  await b.locator('[data-connection-status="connected"]').waitFor();
+  await hasText(b, 'Server down '); await converged(a, b);
+  check((await surface(a).textContent()).includes(beforeRestart.slice(-30)), 'server restart and reconnect preserve durable history plus unacknowledged local edits');
+  await a.reload(); await hasText(a, 'Server down '); await saved(a);
+  check(true, 'fresh page restores the same durable merged document');
+
+  // Protocol rejection happens without modifying stored state.
+  const unchanged = (await (await a.request.get(`${baseURL}/api/documents/welcome`)).json()).content.revision;
+  check((await rawSocket(a, '/api/documents/welcome/sync', [], true)).code === 1003, 'text frames rejected');
+  check((await rawSocket(a, '/api/documents/welcome/sync', [79, 68, 9])).code === 1002, 'incompatible protocol rejected');
+  check((await rawSocket(a, '/api/documents/welcome/sync', packet(0, { vector: [255] }))).code === 1007, 'malformed state vector rejected');
+  check((await rawSocket(a, '/api/documents/architecture/sync', packet(0, { vector: [0] }))).code === 1006, 'unauthorized document handshake rejected');
+  const anonymous = await browser.newContext();
+  const anonPage = await anonymous.newPage(); await anonPage.goto(baseURL);
+  check((await rawSocket(anonPage, '/api/documents/welcome/sync', packet(0, { vector: [0] }))).code === 1006, 'anonymous handshake rejected');
+  await anonymous.close();
+  check((await (await a.request.get(`${baseURL}/api/documents/welcome`)).json()).content.revision === unchanged, 'rejected protocol traffic cannot mutate durable state');
+
+  // A revoked session cannot keep reading room broadcasts.
+  await b.request.post(`${baseURL}/api/logout`, { headers });
+  await insert(a, 'After revoke '); await saved(a);
+  await b.locator('[data-save-status="error"]').waitFor();
+  check(!(await surface(b).textContent()).includes('After revoke '), 'session revocation stops broadcasts before disclosing new content');
+  await insert(b, 'Revoked local ');
+  await new Promise(resolve => setTimeout(resolve, 200));
+  check(!(await surface(a).textContent()).includes('Revoked local '), 'revoked client cannot write');
+
+  await a.getByRole('button', { name: '中文', exact: true }).click();
+  await a.getByText('实时同步', { exact: true }).waitFor();
+  await a.goto(`${baseURL}/documents/design-principles`);
+  await surface(a).waitFor(); await saved(a);
+  await a.screenshot({ path: join(directory, 'desktop.png'), fullPage: true, animations: 'disabled' });
+  await a.setViewportSize({ width: 390, height: 844 });
+  check(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'narrow live editor has no horizontal overflow');
+  await a.screenshot({ path: join(directory, 'mobile.png'), fullPage: true, animations: 'disabled' });
+  check(await a.evaluate(() => window.__sockets.filter(s => s.readyState === WebSocket.OPEN).length) === 1, 'route disposal closes the previous document socket');
+  check(errors.length === 0, `no browser exceptions: ${errors.join(', ')}`);
+  console.log(`Realtime collaboration acceptance passed (${assertions} assertions; ${engine}). Evidence: ${directory}`);
+} catch (error) {
+  for (const context of contexts) for (const page of context.pages()) {
+    console.log(await page.evaluate(() => ({ text: document.querySelector('.document-savebar')?.textContent, wire: window.__wire?.slice(-20), online: navigator.onLine })));
+  }
+  throw error;
+} finally {
+  for (const context of contexts) {
+    for (const page of context.pages()) page.on('dialog', dialog => dialog.accept());
+    await context.close();
+  }
+  await api.dispose(); await browser.close(); await stop();
+  await writeFile(join(directory, 'server.log'), serverLog);
+}
