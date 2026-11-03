@@ -1,4 +1,7 @@
 import {
+  "moonbitlang/core/encoding/base64",
+  "ourdocs/blocks/core",
+  "ourdocs/blocks/collab",
   "moonbitstack/moondb",
   "moonbitstack/moonsqlite",
   "moonbitlang/x/bcrypt",

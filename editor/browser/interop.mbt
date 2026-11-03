@@ -44,9 +44,28 @@ extern "js" fn register(
   #|      result.setEnd(b.node, b.offset);
   #|      return result;
   #|    };
+  #|    const clearHighlight = name => {
+  #|      // Mutate the registered Highlight before removing it: WebKit needs
+  #|      // range-removal invalidation as well as the registry update.
+  #|      CSS.highlights.get(name)?.clear();
+  #|      CSS.highlights.delete(name);
+  #|    };
   #|    const clearHighlights = () => {
-  #|      CSS.highlights.delete(selectionName);
-  #|      CSS.highlights.delete(imeName);
+  #|      clearHighlight(selectionName);
+  #|      clearHighlight(imeName);
+  #|    };
+  #|    const replaceHighlight = (name, ranges) => {
+  #|      if (!ranges.length) { clearHighlight(name); return; }
+  #|      const current = CSS.highlights.get(name);
+  #|      if (!current) { CSS.highlights.set(name, new Highlight(...ranges)); return; }
+  #|      const previous = [...current];
+  #|      const sameRange = (a, b) => a.startContainer === b.startContainer && a.startOffset === b.startOffset && a.endContainer === b.endContainer && a.endOffset === b.endOffset;
+  #|      if (previous.length === ranges.length && previous.every((range, i) => sameRange(range, ranges[i]))) return;
+  #|      // Keep the registered Highlight nonempty throughout drag updates.
+  #|      // Add the new render-bound ranges before retiring the previous ones;
+  #|      // clear() is reserved for actually removing a selection or preedit.
+  #|      for (const range of ranges) current.add(range);
+  #|      for (const range of previous) current.delete(range);
   #|    };
   #|    const highlightRange = (entry, start, end) => {
   #|      const current = range(entry, start, end);
@@ -97,8 +116,8 @@ extern "js" fn register(
   #|      const caret = entry.element.parentElement.querySelector('[data-blocks-caret]');
   #|      if (manager.active !== entry) { if (caret) caret.hidden = true; return; }
   #|      const { anchor, focus } = entry.state;
-  #|      clearHighlights();
   #|      if (!matchesRender(entry)) {
+  #|        clearHighlights();
   #|        // Model input is synchronous; Rabbita may render on a later frame.
   #|        // Mutation observation will repaint after the matching DOM arrives.
   #|        if (caret) caret.hidden = true;
@@ -106,7 +125,9 @@ extern "js" fn register(
   #|      }
   #|      if (anchor !== focus && !manager.composing) {
   #|        const selected = highlightRange(entry, Math.min(anchor, focus), Math.max(anchor, focus));
-  #|        if (selected) CSS.highlights.set(selectionName, new Highlight(selected));
+  #|        replaceHighlight(selectionName, selected ? [selected] : []);
+  #|      } else {
+  #|        clearHighlight(selectionName);
   #|      }
   #|      if (caret) {
   #|        const visible = anchor === focus && document.activeElement === entry.element && document.hasFocus() && !entry.state.readOnly;
@@ -119,9 +140,8 @@ extern "js" fn register(
   #|          caret.style.height = `${rect.height}px`;
   #|        }
   #|      }
-  #|      CSS.highlights.delete(imeName);
   #|      const composingRanges = entry.formats.map(format => highlightRange(entry, format.rangeStart, format.rangeEnd)).filter(Boolean);
-  #|      if (composingRanges.length) CSS.highlights.set(imeName, new Highlight(...composingRanges));
+  #|      replaceHighlight(imeName, composingRanges);
   #|      bounds(entry);
   #|    };
   #|    const schedule = entry => {
@@ -152,7 +172,7 @@ extern "js" fn register(
   #|        manager.owner = null;
   #|        entry.formats = [];
   #|        send(entry, 'compositionend');
-  #|        CSS.highlights.delete(imeName);
+  #|        clearHighlight(imeName);
   #|      }
   #|    };
   #|    const attachContext = entry => {
@@ -179,8 +199,8 @@ extern "js" fn register(
   #|        const caret = previous.element.parentElement.querySelector('[data-blocks-caret]');
   #|        if (caret) caret.hidden = true;
   #|      }
-  #|      CSS.highlights.delete(selectionName);
-  #|      CSS.highlights.delete(imeName);
+  #|      clearHighlight(selectionName);
+  #|      clearHighlight(imeName);
   #|      if (!entry.state.readOnly) {
   #|        manager.attached = entry;
   #|        attachContext(entry);
@@ -227,6 +247,12 @@ extern "js" fn register(
   #|    };
   #|    const select = (entry, anchor, focus) => {
   #|      entry.preferredX = null;
+  #|      // Safari's context menu can select rendered DOM text independently of
+  #|      // our logical selection and the shadow textarea. Retire that native
+  #|      // range when returning to editor navigation; custom highlights alone
+  #|      // do not remove it. Leave selections in unrelated controls untouched.
+  #|      const native = entry.element.ownerDocument.getSelection();
+  #|      if (native && (entry.element.contains(native.anchorNode) || entry.element.contains(native.focusNode))) native.removeAllRanges();
   #|      send(entry, 'select', { anchor, focus });
   #|    };
   #|    const keydown = (entry, event) => {
@@ -341,8 +367,8 @@ extern "js" fn register(
   #|            finishComposition(entry);
   #|            if (manager.active === entry) {
   #|              manager.active = null;
-  #|              CSS.highlights.delete(selectionName);
-  #|              CSS.highlights.delete(imeName);
+  #|              clearHighlight(selectionName);
+  #|              clearHighlight(imeName);
   #|            }
   #|            if (manager.attached === entry) { detachContext(entry); manager.attached = null; }
   #|            const caret = element.parentElement?.querySelector('[data-blocks-caret]');
@@ -402,7 +428,13 @@ extern "js" fn register(
   #|        for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) element.addEventListener(name, () => { drag = null; }, options);
   #|        const resize = new ResizeObserver(() => schedule(entry));
   #|        resize.observe(element);
-  #|        const mutation = new MutationObserver(() => { if (manager.active === entry) clearHighlights(); schedule(entry); });
+  #|        const mutation = new MutationObserver(() => {
+  #|          // Selection-dependent views may replace equivalent DOM nodes. Rebind
+  #|          // their StaticRanges before the next paint without emptying a live
+  #|          // drag selection; unmatched text still follows paint's stale guard.
+  #|          if (manager.active === entry) paint(entry);
+  #|          else schedule(entry);
+  #|        });
   #|        mutation.observe(element, { childList: true, subtree: true, characterData: true });
   #|        window.addEventListener('scroll', () => schedule(entry), { ...options, capture: true });
   #|        window.addEventListener('resize', () => schedule(entry), options);
@@ -421,7 +453,8 @@ extern "js" fn register(
   #|      if (!entry || entry.disposed) return;
   #|      const wasReadonly = entry.state.readOnly;
   #|      const next = JSON.parse(raw);
-  #|      if (manager.active === entry && (entry.state.text !== next.text || entry.state.anchor !== next.anchor || entry.state.focus !== next.focus)) clearHighlights();
+  #|      const selectionChanged = entry.state.anchor !== next.anchor || entry.state.focus !== next.focus;
+  #|      if (manager.active === entry && (entry.state.text !== next.text || selectionChanged && (next.anchor === next.focus || manager.composing))) clearHighlights();
   #|      entry.state = next;
   #|      if (!entry.element) return;
   #|      if (manager.active === entry && wasReadonly !== entry.state.readOnly) {
@@ -430,7 +463,10 @@ extern "js" fn register(
   #|        else { manager.attached = entry; attachContext(entry); }
   #|      }
   #|      updateContext(entry);
-  #|      schedule(entry);
+  #|      // Selection-only input already targets the current DOM. Replace its
+  #|      // ranges now rather than leaving the old range until a later frame.
+  #|      if (manager.active === entry && selectionChanged && matchesRender(entry)) paint(entry);
+  #|      else schedule(entry);
   #|    };
   #|    manager.finish = id => { const entry = manager.entries.get(id); if (entry) finishComposition(entry); };
   #|    manager.focus = id => { const entry = manager.entries.get(id); if (!entry?.element) return; entry.element.focus({ preventScroll: true }); activate(entry); };
@@ -440,8 +476,8 @@ extern "js" fn register(
   #|      if (manager.active === entry) {
   #|        if (entry.element) detachContext(entry);
   #|        manager.active = null;
-  #|        CSS.highlights.delete(selectionName);
-  #|        CSS.highlights.delete(imeName);
+  #|        clearHighlight(selectionName);
+  #|        clearHighlight(imeName);
   #|      }
   #|      if (manager.attached === entry) {
   #|        if (entry.element) detachContext(entry);

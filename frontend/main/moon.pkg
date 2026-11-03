@@ -1,4 +1,9 @@
 import {
+  "ourdocs/frontend/editor_ui",
+  "moonbitlang/core/encoding/base64",
+  "moonbit-community/rabbita/cmd",
+  "ourdocs/blocks/browser",
+  "ourdocs/blocks/collab",
   "ourdocs/frontend/i18n",
   "moonbit-community/rabbita",
   "moonbit-community/rabbita/html",

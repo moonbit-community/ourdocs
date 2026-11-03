@@ -240,3 +240,32 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* Operate within the existing paper: metadata, durable-save status, tools, prose. */
+.document-savebar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 28px; min-height: 38px; font-size: 12px; color: var(--muted); }
+.document-savebar [data-save-status="error"] { color: var(--error); }
+.document-savebar .text-button { flex-shrink: 0; min-height: 36px; }
+.document-editing { margin-top: 12px; }
+.document-editing .panel-controls { border-block: 1px solid var(--border); padding: 10px 0; }
+.document-editing .format-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.document-editing .format-toolbar select { max-width: 140px; min-height: 34px; border: 1px solid var(--border); border-radius: 4px; background: var(--paper, #fff); padding: 4px 8px; color: var(--text); font: inherit; }
+.document-editing .tool { min-height: 34px; padding: 5px 10px; border: 0; border-radius: 4px; background: transparent; color: var(--text); }
+.document-editing .tool:hover { background: #f5f6f8; }
+.document-editing .tool[aria-pressed="true"] { color: var(--accent); background: var(--selected); }
+.document-editing .tool code { font-size: 12px; }
+.document-editing .tool:disabled, .document-savebar button:disabled { opacity: .5; cursor: default; }
+.document-editing .link-form { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; }
+.document-editing .link-form label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.document-editing .link-form input { flex: 1 1 180px; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: 4px; font: inherit; font-size: 12px; }
+.document-editing .link-form .text-button { padding: 7px 10px; font-size: 12px; }
+.document-editing .blocks-surface { padding: 28px 0 0; min-height: 360px; line-height: 1.9; }
+.document-editing .blocks-surface h1 { font-size: 30px; }
+.document-editing .blocks-surface:focus-visible { outline-offset: 6px; }
+.document-editing .blocks-unsupported { margin-top: 24px; padding: 20px; }
+.document-editing .field-error { color: var(--error); font-size: 12px; margin-top: 8px; }
+@media (max-width: 600px) {
+  .document-savebar { align-items: flex-start; gap: 8px; margin-top: 20px; }
+  .document-savebar > span { padding-top: 8px; }
+  .document-editing .blocks-surface { min-height: 320px; padding-top: 24px; }
+  .document-editing .blocks-surface h1 { font-size: 27px; }
+}

@@ -138,7 +138,7 @@ Rows combine outlined icons and compact labels. Selection changes both text and 
 
 ### Document List and Reader
 
-The list is a semantic table with linked titles, muted summaries and metadata, thin row dividers, and a pale row hover state. The title link carries the action. The reader uses a centered article with wrapping titles, compact metadata, spacious plain-text paragraphs, and a quiet read-only footer.
+The list is a semantic table with linked titles, muted summaries and metadata, thin row dividers, and a pale row hover state. The title link carries the action. The document page uses a centered article with wrapping titles, compact metadata and spacious prose. Its authenticated editor adds a quiet save-status row, explicit save/retry action and a shared wrapping formatting toolbar before the body. Saving, unsaved and saved states use muted status text; recoverable failures use the existing error treatment. See [Document editor](docs/document-editor.md) for the surface contract.
 
 ### Feedback
 
