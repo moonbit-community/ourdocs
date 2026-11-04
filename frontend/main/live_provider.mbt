@@ -39,6 +39,8 @@ struct LiveProvider {
   mut retries : Int32
   incoming : Array[@sync.Packet]
   mut incoming_size : Int32
+  mut incoming_presence : @sync.Packet?
+  mut incoming_presence_size : Int32
   mut self_id : Int32
   mut last_presence : @sync.Cursor?
   mut presence_at : Double
@@ -83,6 +85,8 @@ fn LiveProvider::new(
     retries: 0,
     incoming: [],
     incoming_size: 0,
+    incoming_presence: None,
+    incoming_presence_size: 0,
     self_id: 0,
     last_presence: None,
     presence_at: 0.0,
@@ -112,6 +116,8 @@ fn LiveProvider::disconnect(self : LiveProvider, error~ : String = "") -> Unit {
   self.pending_sequence = 0
   self.incoming.clear()
   self.incoming_size = 0
+  self.incoming_presence = None
+  self.incoming_presence_size = 0
   self.retries += 1
   let delay = (500 * (1 << self.retries.min(5))).min(10000)
   self.retry_at = clock_ms() + delay.to_double()
@@ -164,13 +170,10 @@ fn LiveProvider::connect(self : LiveProvider) -> Unit {
           match @sync.decode(bytes) {
             Err(_) => self.disconnect(error="save.invalid")
             Ok(packet) =>
-              if self.incoming_size + bytes.length() > 4326000 ||
-                self.incoming.length() >= 64 {
-                self.disconnect()
-              } else {
-                self.incoming.push(packet)
-                self.incoming_size += bytes.length()
+              if self.enqueue_incoming(packet, bytes.length()) {
                 self.drain()
+              } else {
+                self.disconnect()
               }
           }
         }
@@ -201,8 +204,15 @@ fn LiveProvider::drain(self : LiveProvider) -> Unit {
     return
   }
   let packets = self.incoming.copy()
+  // Full presence snapshots replace each other while IME owns the buffer.
+  // Import all causal content first, then resolve only the latest roster.
+  if self.incoming_presence is Some(presence) {
+    packets.push(presence)
+  }
   self.incoming.clear()
   self.incoming_size = 0
+  self.incoming_presence = None
+  self.incoming_presence_size = 0
   for packet in packets {
     match packet.kind {
       Sync | Ack | Broadcast => {
@@ -370,6 +380,9 @@ fn LiveProvider::destroy(self : LiveProvider) -> Unit {
   self.session.unobserve_updates(self.key)
   self.session.set_remote_selections([])
   self.incoming.clear()
+  self.incoming_presence = None
+  self.incoming_presence_size = 0
+  self.incoming_size = 0
   remove_unsaved(self.key)
   self.session.destroy()
   self.notify = () => ()
@@ -423,5 +436,35 @@ fn LiveProvider::flush_presence(self : LiveProvider, now : Double) -> Unit {
   self.presence_at = now
   if self.send(@sync.packet(Awareness, update=@sync.encode_cursor(cursor))) {
     self.last_presence = Some(cursor)
+  }
+}
+
+///|
+fn LiveProvider::enqueue_incoming(
+  self : LiveProvider,
+  packet : @sync.Packet,
+  size : Int32,
+) -> Bool {
+  match packet.kind {
+    // Receipt already updates last_received; heartbeats need no deferred work.
+    Pong => true
+    Presence => {
+      let pending_size = self.incoming_size - self.incoming_presence_size + size
+      if pending_size > 4326000 {
+        return false
+      }
+      self.incoming_presence = Some(packet)
+      self.incoming_presence_size = size
+      self.incoming_size = pending_size
+      true
+    }
+    _ => {
+      if self.incoming.length() >= 64 || self.incoming_size + size > 4326000 {
+        return false
+      }
+      self.incoming.push(packet)
+      self.incoming_size += size
+      true
+    }
   }
 }

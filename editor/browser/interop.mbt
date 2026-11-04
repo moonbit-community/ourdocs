@@ -47,8 +47,9 @@ extern "js" fn register(
   #|    const clearHighlight = name => {
   #|      // Mutate the registered Highlight before removing it: WebKit needs
   #|      // range-removal invalidation as well as the registry update.
-  #|      CSS.highlights.get(name)?.clear();
-  #|      CSS.highlights.delete(name);
+  #|      const highlights = globalThis.CSS?.highlights;
+  #|      highlights?.get(name)?.clear();
+  #|      highlights?.delete(name);
   #|    };
   #|    const clearHighlights = () => {
   #|      clearHighlight(selectionName);

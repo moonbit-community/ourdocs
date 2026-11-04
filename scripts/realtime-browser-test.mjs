@@ -74,6 +74,7 @@ async function open(username = 'alice') {
         this.addEventListener('close', event => window.__wire.push({ close: event.code, reason: event.reason }));
         this.addEventListener('message', event => {
           const bytes = new Uint8Array(event.data);
+          if (bytes[3] === 8) window.__lastPresence = event.data;
           window.__wire.push({ direction: 'in', kind: bytes[3], size: bytes.length });
           if (window.__holdFrames) { event.stopImmediatePropagation(); window.__heldFrames.push([this, event.data]); }
         });
@@ -96,6 +97,22 @@ async function open(username = 'alice') {
   await page.locator('[data-connection-status="connected"]').waitFor();
   await saved(page);
   return page;
+}
+
+async function floodPresenceDuringComposition(page) {
+  const retained = await page.evaluate(() => {
+    const socket = window.__sockets.find(socket => socket.readyState === WebSocket.OPEN);
+    if (!socket || !window.__lastPresence) return false;
+    const pong = new Uint8Array(20); pong.set([79, 68, 1, 6]);
+    // Server snapshots replace each other; this deterministic burst models a
+    // busy room without imposing a wall-clock IME delay on the test.
+    for (let i = 0; i < 100; i++) {
+      socket.dispatchEvent(new MessageEvent('message', { data: window.__lastPresence }));
+      socket.dispatchEvent(new MessageEvent('message', { data: pong.buffer }));
+    }
+    return socket.onmessage !== null && socket.readyState === WebSocket.OPEN;
+  });
+  check(retained, 'presence/heartbeat bursts during IME do not exhaust the causal-content inbox or disconnect');
 }
 
 async function converged(a, b) {
@@ -273,6 +290,7 @@ try {
     check(!(await surface(a).textContent()).includes('During IME '), 'remote update is deferred during native composition');
     check(!(await surface(b).textContent()).includes('zhongwen'), 'native preedit is not broadcast');
     check(await a.evaluate(() => ![...CSS.highlights.keys()].some(name => name.startsWith('ourdocs-peer-'))), 'remote Custom Highlights are suspended during native IME');
+    await floodPresenceDuringComposition(a);
     await cdp.send('Input.insertText', { text: '协同中文' });
     await cdp.detach();
   } else {
@@ -292,6 +310,7 @@ try {
     check(!(await surface(a).textContent()).includes('During IME '), 'remote update is deferred during compatibility composition');
     check(!(await surface(b).textContent()).includes('zhongwen'), 'compatibility preedit is not broadcast');
     check(await a.evaluate(() => ![...CSS.highlights.keys()].some(name => name.startsWith('ourdocs-peer-'))), 'remote Custom Highlights are suspended during compatibility IME');
+    await floodPresenceDuringComposition(a);
     await surface(a).evaluate(element => {
       const input = element.shadowRoot.querySelector('textarea'), base = window.__imeBase;
       input.value = base.value.slice(0, base.start) + '协同中文' + base.value.slice(base.end);
@@ -373,6 +392,21 @@ try {
   await a.screenshot({ path: join(directory, 'mobile.png'), fullPage: true, animations: 'disabled' });
   check(await a.evaluate(() => window.__sockets.filter(s => s.readyState === WebSocket.OPEN).length) === 1, 'route disposal closes the previous document socket');
   check(await a.evaluate(() => [...CSS.highlights.keys()].filter(name => name.startsWith('ourdocs-peer-')).length) === 0, 'navigation retires remote selection Highlight registrations');
+  // Unsupported browsers still own a session subscription and must be able
+  // to dispose it even though register() never attached the input/peer layers.
+  const unsupported = await browser.newContext({ storageState: await a.context().storageState() });
+  contexts.push(unsupported);
+  await unsupported.addInitScript(() => Object.defineProperty(CSS, 'highlights', { value: undefined, configurable: true }));
+  const unsupportedPage = await unsupported.newPage();
+  const unsupportedErrors = [];
+  unsupportedPage.on('pageerror', error => unsupportedErrors.push(error.message));
+  await unsupportedPage.goto(`${baseURL}/documents/welcome`);
+  await unsupportedPage.locator('.blocks-unsupported').waitFor();
+  await unsupportedPage.getByRole('link', { name: 'Design principles: let the content lead', exact: true }).click();
+  await unsupportedPage.getByRole('heading', { name: 'Design principles: let the content lead', exact: true }).waitFor();
+  await unsupportedPage.locator('.blocks-unsupported').waitFor();
+  check(await unsupportedPage.evaluate(() => document[Symbol.for('ourdocs.blocks.input.v1')].entries.size) === 1 && unsupportedErrors.length === 0,
+    `unsupported-browser navigation disposes its old binding without a Highlight registry: ${unsupportedErrors.join(', ')}`);
   check(errors.length === 0, `no browser exceptions: ${errors.join(', ')}`);
   console.log(`Realtime collaboration acceptance passed (${assertions} assertions; ${engine}). Evidence: ${directory}`);
 } catch (error) {
