@@ -21,6 +21,11 @@ struct Peer {
   socket : @websocket.Conn
   mut queued_bytes : Int32
   mut ready : Bool
+  mut awareness : Bool
+  mut cursor : @sync.Cursor
+  mut presence_queued : Bool
+  mut presence_budget : Int32
+  mut idle_seconds : Int32
   mut closed : Bool
 }
 
@@ -28,6 +33,7 @@ struct Peer {
 enum Outbound {
   Data(Bytes)
   Denied
+  RefreshPresence
 }
 
 ///|
@@ -209,12 +215,20 @@ async fn Rooms::serve(
       socket,
       queued_bytes: 0,
       ready: false,
+      awareness: false,
+      cursor: { anchor: "", focus: "", },
+      presence_queued: false,
+      presence_budget: 10,
+      idle_seconds: 0,
       closed: false,
     }
     room.peers[peer.id] = peer
     defer {
       room.peers.remove(peer.id) |> ignore
       peer.stop()
+      self.refresh_presence(db, id) catch {
+        _ => ()
+      }
       if room.peers.is_empty() {
         self.rooms.remove(id) |> ignore
       }
@@ -234,6 +248,20 @@ async fn Rooms::serve(
               }
               @async.with_timeout(10000, () => socket.send_binary(bytes[:]))
             }
+            RefreshPresence => {
+              peer.presence_queued = false
+              if peer.closed {
+                continue
+              }
+              if authorized(db, peer, id) is None {
+                peer.deny()
+                continue
+              }
+              let packet = self.roster(db, id, peer.id)
+              @async.with_timeout(10000, () => {
+                socket.send_binary(@sync.encode(packet)[:])
+              })
+            }
             Denied => {
               @async.with_timeout(1000, () => {
                 socket.send_close(code=PolicyViolation, reason="access")
@@ -245,10 +273,19 @@ async fn Rooms::serve(
         }
       })
       group.spawn_bg(() => {
+        let mut checks = 0
         while true {
-          @async.sleep(5000)
-          if authorized(db, peer, id) is None {
+          @async.sleep(1000)
+          checks += 1
+          peer.presence_budget = 10
+          peer.idle_seconds += 1
+          if peer.idle_seconds >= 30 {
+            peer.stop()
+            return
+          }
+          if checks % 5 == 0 && authorized(db, peer, id) is None {
             peer.deny()
+            self.refresh_presence(db, id)
             return
           }
         }
@@ -281,6 +318,7 @@ async fn Rooms::serve(
             break
           }
         }
+        peer.idle_seconds = 0
         match packet.kind {
           Hello if !hello && packet.update.is_empty() => {
             let content = db.document_state(user, id).unwrap()
@@ -308,6 +346,41 @@ async fn Rooms::serve(
             )
             // The initial sync must precede deltas that depend on its state.
             peer.ready = true
+            peer.awareness = packet.updated_at == "awareness-v1"
+            if peer.awareness {
+              self.refresh_presence(db, id)
+            }
+          }
+          Awareness if hello && peer.awareness => {
+            if packet.sequence != 0 ||
+              packet.revision != 0 ||
+              !packet.vector.is_empty() ||
+              !packet.updated_at.is_empty() {
+              socket.send_close(code=ProtocolError, reason="invalid-presence")
+              break
+            }
+            let cursor = match @sync.decode_cursor(packet.update) {
+              Ok(cursor) => cursor
+              Err(_) => {
+                socket.send_close(
+                  code=InvalidFramePayload,
+                  reason="invalid-presence",
+                )
+                break
+              }
+            }
+            if !valid_cursor(cursor) {
+              socket.send_close(
+                code=InvalidFramePayload,
+                reason="invalid-presence",
+              )
+              break
+            }
+            if peer.presence_budget > 0 && peer.cursor != cursor {
+              peer.presence_budget -= 1
+              peer.cursor = cursor
+              self.refresh_presence(db, id)
+            }
           }
           Update if hello && packet.sequence == last_sequence + 1 => {
             let current = state_session(db.document_state(user, id).unwrap())
@@ -380,4 +453,72 @@ async fn Rooms::serve(
   } catch {
     _ => ()
   }
+}
+
+///|
+fn valid_cursor(cursor : @sync.Cursor) -> Bool {
+  if cursor.anchor.is_empty() && cursor.focus.is_empty() {
+    return true
+  }
+  try
+    @collab.valid_selection_anchor(@base64.decode(cursor.anchor)) &&
+    @collab.valid_selection_anchor(@base64.decode(cursor.focus))
+  catch {
+    _ => false
+  }
+}
+
+///|
+fn Rooms::refresh_presence(
+  self : Rooms,
+  db : @store.Store,
+  id : String,
+) -> Unit raise {
+  guard self.rooms.get(id) is Some(room) else { return }
+  for _, peer in room.peers.copy() {
+    if authorized(db, peer, id) is None {
+      peer.deny()
+    }
+    if peer.ready && peer.awareness && !peer.closed && !peer.presence_queued {
+      peer.presence_queued = true
+      if !(peer.queue.try_put(RefreshPresence) catch { _ => false }) {
+        peer.stop()
+      }
+    }
+  }
+}
+
+///|
+fn Rooms::roster(
+  self : Rooms,
+  db : @store.Store,
+  id : String,
+  recipient : Int32,
+) -> @sync.Packet raise {
+  let members : Array[@sync.Member] = []
+  if self.rooms.get(id) is Some(room) {
+    for _, peer in room.peers.copy() {
+      if !peer.closed && peer.ready && peer.awareness {
+        if authorized(db, peer, id) is Some(user) {
+          let mut color = 0
+          for ch in user.id {
+            color = (color * 31 + ch.to_int()) % 6
+          }
+          members.push({
+            peer_id: peer.id,
+            user_id: user.id,
+            name: user.display_name[:user.display_name.length().min(120)].to_owned(),
+            color,
+            cursor: peer.cursor,
+          })
+        } else {
+          peer.deny()
+        }
+      }
+    }
+  }
+  @sync.packet(
+    Presence,
+    update=@sync.encode_roster({ self_id: recipient, members, }),
+  )
 }

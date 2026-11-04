@@ -3,10 +3,12 @@ package "ourdocs/blocks/collab"
 
 import {
   "bobzhang/yrs",
+  "moonbitlang/core/json",
   "ourdocs/blocks/core",
 }
 
 // Values
+pub fn valid_selection_anchor(Bytes) -> Bool
 
 // Errors
 
@@ -16,11 +18,36 @@ pub struct Anchors {
   focus : @yrs.StickyIndex
 }
 
+#derive(Eq, @json.ToJson)
+pub(all) struct RemoteCursor {
+  id : Int32
+  name : String
+  color : Int32
+  anchor : Int32
+  focus : Int32
+}
+pub fn RemoteCursor::equal(Self, Self) -> Bool
+pub fn RemoteCursor::not_equal(Self, Self) -> Bool
+pub fn RemoteCursor::to_json(Self) -> @json.Json
+
+#derive(Eq)
+pub(all) struct RemoteSelection {
+  id : Int32
+  name : String
+  color : Int32
+  anchor : Bytes
+  focus : Bytes
+}
+pub fn RemoteSelection::equal(Self, Self) -> Bool
+pub fn RemoteSelection::not_equal(Self, Self) -> Bool
+
 pub struct Session {
   store : Store
   mut state : @core.State
   pending : Array[Bytes]
   listeners : Map[String, () -> Unit]
+  mut peers : Array[RemoteSelection]
+  mut focused : Bool
   mut disposed : Bool
 }
 pub fn Session::clear_history(Self) -> Result[Unit, String]
@@ -29,11 +56,16 @@ pub fn Session::diff(Self, Bytes) -> Result[Bytes, String]
 pub fn Session::dispatch(Self, @core.Command) -> Unit
 pub fn Session::export_update(Self) -> Bytes
 pub fn Session::has_pending_updates(Self) -> Bool
+pub fn Session::is_focused(Self) -> Bool
 pub fn Session::join(client_id~ : UInt64, Bytes, read_only? : Bool) -> Result[Self, String]
 pub fn Session::new(client_id~ : UInt64, initial~ : @core.Document, read_only? : Bool) -> Result[Self, String]
 pub fn Session::observe(Self, String, () -> Unit) -> Unit
 pub fn Session::observe_updates(Self, String, (Bytes) -> Unit) -> Unit
 pub fn Session::receive(Self, Bytes) -> Result[Unit, String]
+pub fn Session::resolve_selection(Self, Bytes, Bytes) -> @core.Selection?
+pub fn Session::selection_anchors(Self) -> (Bytes, Bytes)
+pub fn Session::set_focused(Self, Bool) -> Unit
+pub fn Session::set_remote_selections(Self, Array[RemoteSelection]) -> Unit
 pub fn Session::state_vector(Self) -> Bytes
 pub fn Session::unobserve(Self, String) -> Unit
 pub fn Session::unobserve_updates(Self, String) -> Unit
@@ -52,6 +84,7 @@ pub(all) struct View {
   composing : Bool
   can_undo : Bool
   can_redo : Bool
+  peers : Array[RemoteCursor]
 }
 pub fn View::equal(Self, Self) -> Bool
 pub fn View::not_equal(Self, Self) -> Bool

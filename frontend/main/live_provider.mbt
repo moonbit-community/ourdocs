@@ -8,6 +8,7 @@ struct LiveView {
   error : String
   revision : Int32
   updated_at : String
+  members : Array[@sync.Member]
 }
 
 ///|
@@ -38,6 +39,11 @@ struct LiveProvider {
   mut retries : Int32
   incoming : Array[@sync.Packet]
   mut incoming_size : Int32
+  mut incoming_presence : @sync.Packet?
+  mut incoming_presence_size : Int32
+  mut self_id : Int32
+  mut last_presence : @sync.Cursor?
+  mut presence_at : Double
   mut notify : () -> Unit
 }
 
@@ -59,6 +65,7 @@ fn LiveProvider::new(
       error: "",
       revision: initial.revision,
       updated_at: initial.updated_at,
+      members: [],
     },
     socket: None,
     epoch: 0,
@@ -78,6 +85,11 @@ fn LiveProvider::new(
     retries: 0,
     incoming: [],
     incoming_size: 0,
+    incoming_presence: None,
+    incoming_presence_size: 0,
+    self_id: 0,
+    last_presence: None,
+    presence_at: 0.0,
     notify: () => (),
   }
 }
@@ -97,14 +109,19 @@ fn LiveProvider::disconnect(self : LiveProvider, error~ : String = "") -> Unit {
     socket_close(socket)
   }
   self.socket = None
+  self.self_id = 0
+  self.last_presence = None
+  self.session.set_remote_selections([])
   self.ready = false
   self.pending_sequence = 0
   self.incoming.clear()
   self.incoming_size = 0
+  self.incoming_presence = None
+  self.incoming_presence_size = 0
   self.retries += 1
   let delay = (500 * (1 << self.retries.min(5))).min(10000)
   self.retry_at = clock_ms() + delay.to_double()
-  self.view = { ..self.view, connection: "offline", error, }
+  self.view = { ..self.view, connection: "offline", error, members: [], }
   self.publish()
 }
 
@@ -140,20 +157,23 @@ fn LiveProvider::connect(self : LiveProvider) -> Unit {
       }
       match kind {
         "open" =>
-          self.send(@sync.packet(Hello, vector=self.session.state_vector()))
+          self.send(
+            @sync.packet(
+              Hello,
+              updated_at="awareness-v1",
+              vector=self.session.state_vector(),
+            ),
+          )
           |> ignore
         "message" => {
           self.last_received = clock_ms()
           match @sync.decode(bytes) {
             Err(_) => self.disconnect(error="save.invalid")
             Ok(packet) =>
-              if self.incoming_size + bytes.length() > 4326000 ||
-                self.incoming.length() >= 64 {
-                self.disconnect()
-              } else {
-                self.incoming.push(packet)
-                self.incoming_size += bytes.length()
+              if self.enqueue_incoming(packet, bytes.length()) {
                 self.drain()
+              } else {
+                self.disconnect()
               }
           }
         }
@@ -184,8 +204,15 @@ fn LiveProvider::drain(self : LiveProvider) -> Unit {
     return
   }
   let packets = self.incoming.copy()
+  // Full presence snapshots replace each other while IME owns the buffer.
+  // Import all causal content first, then resolve only the latest roster.
+  if self.incoming_presence is Some(presence) {
+    packets.push(presence)
+  }
   self.incoming.clear()
   self.incoming_size = 0
+  self.incoming_presence = None
+  self.incoming_presence_size = 0
   for packet in packets {
     match packet.kind {
       Sync | Ack | Broadcast => {
@@ -226,6 +253,33 @@ fn LiveProvider::drain(self : LiveProvider) -> Unit {
           self.view = { ..self.view, connection: "connected", error: "", }
         }
       }
+      Presence =>
+        match @sync.decode_roster(packet.update) {
+          Err(_) => {
+            self.disconnect(error="save.invalid")
+            return
+          }
+          Ok(roster) => {
+            self.self_id = roster.self_id
+            self.view = { ..self.view, members: roster.members, }
+            let peers : Array[@collab.RemoteSelection] = []
+            for entry in roster.members {
+              if entry.peer_id != self.self_id &&
+                !entry.cursor.anchor.is_empty() {
+                peers.push({
+                  id: entry.peer_id,
+                  name: entry.name,
+                  color: entry.color,
+                  anchor: @base64.decode(entry.cursor.anchor),
+                  focus: @base64.decode(entry.cursor.focus),
+                }) catch {
+                  _ => ()
+                }
+              }
+            }
+            self.session.set_remote_selections(peers)
+          }
+        }
       Pong => ()
       _ => {
         self.disconnect(error="save.invalid")
@@ -285,6 +339,7 @@ fn LiveProvider::tick(self : LiveProvider) -> Unit {
   }
   self.drain()
   self.flush()
+  self.flush_presence(now)
   if self.ready && now - self.last_ping >= 5000.0 {
     self.last_ping = now
     self.send(@sync.packet(Ping)) |> ignore
@@ -323,7 +378,11 @@ fn LiveProvider::destroy(self : LiveProvider) -> Unit {
   }
   self.socket = None
   self.session.unobserve_updates(self.key)
+  self.session.set_remote_selections([])
   self.incoming.clear()
+  self.incoming_presence = None
+  self.incoming_presence_size = 0
+  self.incoming_size = 0
   remove_unsaved(self.key)
   self.session.destroy()
   self.notify = () => ()
@@ -354,3 +413,58 @@ extern "js" fn socket_send(socket : Socket, bytes : Bytes) -> Bool =
 ///|
 extern "js" fn socket_close(socket : Socket) -> Unit =
   #|(socket) => { socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null; socket.close(); }
+
+///|
+fn LiveProvider::flush_presence(self : LiveProvider, now : Double) -> Unit {
+  if !self.ready ||
+    self.self_id == 0 ||
+    self.pending_sequence != 0 ||
+    self.session.view().composing ||
+    self.generation != self.acknowledged ||
+    now - self.presence_at < 150.0 {
+    return
+  }
+  let cursor : @sync.Cursor = if self.session.is_focused() {
+    let (anchor, focus) = self.session.selection_anchors()
+    { anchor: @base64.encode(anchor[:]), focus: @base64.encode(focus[:]), }
+  } else {
+    { anchor: "", focus: "", }
+  }
+  if self.last_presence == Some(cursor) {
+    return
+  }
+  self.presence_at = now
+  if self.send(@sync.packet(Awareness, update=@sync.encode_cursor(cursor))) {
+    self.last_presence = Some(cursor)
+  }
+}
+
+///|
+fn LiveProvider::enqueue_incoming(
+  self : LiveProvider,
+  packet : @sync.Packet,
+  size : Int32,
+) -> Bool {
+  match packet.kind {
+    // Receipt already updates last_received; heartbeats need no deferred work.
+    Pong => true
+    Presence => {
+      let pending_size = self.incoming_size - self.incoming_presence_size + size
+      if pending_size > 4326000 {
+        return false
+      }
+      self.incoming_presence = Some(packet)
+      self.incoming_presence_size = size
+      self.incoming_size = pending_size
+      true
+    }
+    _ => {
+      if self.incoming.length() >= 64 || self.incoming_size + size > 4326000 {
+        return false
+      }
+      self.incoming.push(packet)
+      self.incoming_size += size
+      true
+    }
+  }
+}

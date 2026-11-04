@@ -26,6 +26,7 @@ priv struct Wire {
   readOnly : Bool
   composing : Bool
   leaves : Array[WireLeaf]
+  peers : Array[@collab.RemoteCursor]
 }
 
 ///|
@@ -52,6 +53,7 @@ fn wire(state : @collab.View) -> String {
     text: snapshot.document.plain_text(),
     anchor: snapshot.document.offset_of(snapshot.selection.anchor),
     focus: snapshot.document.offset_of(snapshot.selection.focus),
+    peers: state.peers,
     readOnly: state.read_only,
     composing: state.composing,
     leaves: snapshot.document
@@ -91,6 +93,8 @@ fn load_binding(
         // writing the old projection into the browser-owned IME buffer.
         if event.kind != "compositionstart" {
           sync_bridge(id, wire(session.view()))
+        } else {
+          suspend_peer_bridge(id)
         }
       } catch {
         _ => ()
@@ -125,6 +129,8 @@ fn synchronize(id : String, session : @collab.Session) -> @rabbita.Cmd {
 ///|
 fn apply_input(session : @collab.Session, event : BrowserEvent) -> Unit {
   match event.kind {
+    "focus" => session.set_focused(true)
+    "blur" => session.set_focused(false)
     "select" => session.dispatch(Select(event.anchor, event.focus))
     "text" => {
       session.dispatch(Replace(event.start, event.end, event.text))

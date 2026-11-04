@@ -47,8 +47,13 @@ The root `moon.work` includes the backend, frontend, and standalone editor modul
 
 ## Deliberately deferred
 
-Registration, password recovery, space/document creation, invitations, role management, space switching, document trees, search, pagination, awareness, and a durable browser offline outbox.
+Registration, password recovery, space/document creation, invitations, role management, space switching, document trees, search, pagination, and a durable browser offline outbox.
 
 The separate `ourdocs/blocks` module and its local playground implement tree-based rich-text editing with a yrs adapter. The authenticated document page now composes this editor and persists its CRDT state in a separate table. See [Standalone blocks editor](editor.md) for that component boundary.
 
 The additive version 2 database table stores full CRDT binary state as a BLOB. Legacy paragraphs initialize it once; later HTTP snapshots and WebSocket deltas enter the same durable authority. The browser uses one live provider instead of competing HTTP autosaves. Rooms track connections and a broadcast vector; committed SQLite state remains authoritative. See [Document persistence](document-persistence.md) for migration, authorization, save confirmation, conflict merging, and deployment contracts.
+
+
+## Ephemeral document awareness
+
+Authenticated WebSocket peers opt into awareness through their initial Hello. Room state identifies each connection independently and stamps every identity from the live authenticated user. Rosters are filtered by current session/membership authorization before transmission, coalesced per connection and removed on disposal or heartbeat timeout. No awareness value reaches the document store, SQLite BLOB, document revision or undo history. See [Awareness contract](awareness.md) for bounds, relative positions, IME and Custom Highlights ownership.

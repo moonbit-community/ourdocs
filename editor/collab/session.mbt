@@ -7,6 +7,7 @@ pub(all) struct View {
   composing : Bool
   can_undo : Bool
   can_redo : Bool
+  peers : Array[RemoteCursor]
 }
 
 ///|
@@ -15,6 +16,8 @@ pub struct Session {
   mut state : @core.State
   pending : Array[Bytes]
   listeners : Map[String, () -> Unit]
+  mut peers : Array[RemoteSelection]
+  mut focused : Bool
   mut disposed : Bool
 }
 
@@ -67,13 +70,22 @@ fn make_session(store : Store, client_id : UInt64, read_only : Bool) -> Session 
     read_only~,
     prefix=client_id.to_string(),
   ).unwrap()
-  { store, state, pending: [], listeners: Map([]), disposed: false, }
+  {
+    store,
+    state,
+    pending: [],
+    listeners: Map([]),
+    peers: [],
+    focused: false,
+    disposed: false,
+  }
 }
 
 ///|
 pub fn Session::view(self : Session) -> View {
   {
     snapshot: self.state.snapshot(),
+    peers: self.remote_cursors(),
     read_only: self.state.is_read_only(),
     composing: self.state.is_composing(),
     can_undo: !self.state.is_read_only() &&
@@ -222,6 +234,7 @@ pub fn Session::destroy(self : Session) -> Unit {
     return
   }
   self.disposed = true
+  self.peers.clear()
   self.listeners.clear()
   self.pending.clear()
   self.store.destroy()

@@ -12,6 +12,8 @@ pub(all) enum Kind {
   Broadcast
   Ping
   Pong
+  Awareness
+  Presence
 }
 
 ///|
@@ -50,6 +52,8 @@ pub fn encode(value : Packet) -> Bytes {
       Broadcast => b'\x04'
       Ping => b'\x05'
       Pong => b'\x06'
+      Awareness => b'\x07'
+      Presence => b'\x08'
     },
   )
   for
@@ -84,6 +88,8 @@ pub fn decode(bytes : Bytes) -> Result[Packet, String] {
     4 => Broadcast
     5 => Ping
     6 => Pong
+    7 => Awareness
+    8 => Presence
     _ => return Err("Unknown collaboration message")
   }
   fn number(offset : Int32) -> Int32 {

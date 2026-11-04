@@ -1,10 +1,22 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "ourdocs/blocks/sync"
 
+import {
+  "moonbitlang/core/json",
+}
+
 // Values
 pub fn decode(Bytes) -> Result[Packet, String]
 
+pub fn decode_cursor(Bytes) -> Result[Cursor, String]
+
+pub fn decode_roster(Bytes) -> Result[Roster, String]
+
 pub fn encode(Packet) -> Bytes
+
+pub fn encode_cursor(Cursor) -> Bytes
+
+pub fn encode_roster(Roster) -> Bytes
 
 pub let max_packet : Int32
 
@@ -13,6 +25,16 @@ pub fn packet(Kind, sequence? : Int32, revision? : Int32, updated_at? : String, 
 // Errors
 
 // Types and methods
+#derive(Eq, @json.FromJson, @json.ToJson)
+pub(all) struct Cursor {
+  anchor : String
+  focus : String
+}
+pub fn Cursor::equal(Self, Self) -> Bool
+pub fn Cursor::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Cursor::not_equal(Self, Self) -> Bool
+pub fn Cursor::to_json(Self) -> @json.Json
+
 #derive(Eq)
 pub(all) enum Kind {
   Hello
@@ -22,9 +44,24 @@ pub(all) enum Kind {
   Broadcast
   Ping
   Pong
+  Awareness
+  Presence
 }
 pub fn Kind::equal(Self, Self) -> Bool
 pub fn Kind::not_equal(Self, Self) -> Bool
+
+#derive(Eq, @json.FromJson, @json.ToJson)
+pub(all) struct Member {
+  peer_id : Int32
+  user_id : String
+  name : String
+  color : Int32
+  cursor : Cursor
+}
+pub fn Member::equal(Self, Self) -> Bool
+pub fn Member::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Member::not_equal(Self, Self) -> Bool
+pub fn Member::to_json(Self) -> @json.Json
 
 #derive(Eq)
 pub(all) struct Packet {
@@ -37,6 +74,16 @@ pub(all) struct Packet {
 }
 pub fn Packet::equal(Self, Self) -> Bool
 pub fn Packet::not_equal(Self, Self) -> Bool
+
+#derive(Eq, @json.FromJson, @json.ToJson)
+pub(all) struct Roster {
+  self_id : Int32
+  members : Array[Member]
+}
+pub fn Roster::equal(Self, Self) -> Bool
+pub fn Roster::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Roster::not_equal(Self, Self) -> Bool
+pub fn Roster::to_json(Self) -> @json.Json
 
 // Type aliases
 

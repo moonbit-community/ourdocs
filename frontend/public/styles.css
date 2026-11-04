@@ -273,3 +273,17 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .document-savebar .connection-status { margin-right: auto; }
 .document-savebar [data-connection-status="connected"] { color: var(--accent); }
 @media (max-width: 600px) { .document-savebar { flex-wrap: wrap; } .document-savebar .connection-status { flex-basis: 100%; } }
+
+.document-presence { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin: 0 0 18px; min-height: 28px; font-size: 12px; color: var(--muted); }
+.presence-members { display: flex; flex-wrap: wrap; gap: 8px 12px; min-width: 0; }
+.presence-person { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.presence-avatar { display: inline-grid; place-items: center; width: 24px; height: 24px; flex: 0 0 auto; border-radius: 50%; background: var(--peer-fill); color: var(--peer-ink); font-weight: 600; }
+.presence-name { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.presence-windows { color: var(--muted); font-size: 10px; }
+.presence-color-0 { --peer-ink: #a33e37; --peer-fill: #f5d8d4; }
+.presence-color-1 { --peer-ink: #286b57; --peer-fill: #d5ece2; }
+.presence-color-2 { --peer-ink: #8054a3; --peer-fill: #e9ddf5; }
+.presence-color-3 { --peer-ink: #92611f; --peer-fill: #f2e4c6; }
+.presence-color-4 { --peer-ink: #216d88; --peer-fill: #d3eaf3; }
+.presence-color-5 { --peer-ink: #ae426a; --peer-fill: #f3dce6; }
+@media (max-width: 600px) { .document-presence { align-items: flex-start; } .presence-summary { flex-basis: 100%; } .presence-name { max-width: 110px; } }
