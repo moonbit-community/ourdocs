@@ -111,4 +111,11 @@ let zh_messages : Map[String, String] = {
   "sync.syncing": "正在补齐更新…",
   "sync.connected": "实时同步",
   "sync.offline": "连接已断开 · 正在重连",
+  "presence.label": "此文档的在线成员",
+  "presence.connecting": "正在连接协作者…",
+  "presence.offline": "连接断开，暂无法显示在线成员",
+  "presence.count.other": "{count} 人在线",
+  "presence.you": "{name}（你）",
+  "presence.windows.other": "{name} · {count} 个窗口",
+  "presence.more.other": "另有 {count} 人",
 }

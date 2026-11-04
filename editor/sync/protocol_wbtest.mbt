@@ -1,6 +1,17 @@
 ///|
 test "binary envelopes round trip and reject incompatible or truncated data" {
-  for kind in [Hello, Sync, Update, Ack, Broadcast, Ping, Pong] {
+  for
+    kind in [
+      Hello,
+      Sync,
+      Update,
+      Ack,
+      Broadcast,
+      Ping,
+      Pong,
+      Awareness,
+      Presence,
+    ] {
     let value = packet(
       kind,
       sequence=17,
@@ -26,4 +37,32 @@ test "binary envelopes round trip and reject incompatible or truncated data" {
   bad[12] = b'\x7f'
   assert_true(decode(Bytes::from_array(bad)) is Err(_))
   assert_true(decode(Bytes::make(max_packet + 1, b'\x00')) is Err(_))
+}
+
+///|
+test "presence payloads bound ephemeral state without accepting duplicate peers" {
+  let cursor : Cursor = { anchor: "AA==", focus: "AQ==", }
+  assert_true(decode_cursor(encode_cursor(cursor)).unwrap() == cursor)
+  assert_true(decode_cursor(b"bad-json") is Err(_))
+  assert_true(
+    decode_cursor(encode_cursor({ anchor: "", focus: "AQ==", })) is Err(_),
+  )
+  assert_true(decode_cursor(Bytes::make(1025, b'\x00')) is Err(_))
+  let entry : Member = {
+    peer_id: 1,
+    user_id: "alice",
+    name: "Alice",
+    color: 2,
+    cursor,
+  }
+  let roster : Roster = { self_id: 1, members: [entry], }
+  assert_true(decode_roster(encode_roster(roster)).unwrap() == roster)
+  assert_true(
+    decode_roster(encode_roster({ self_id: 1, members: [entry, entry], }))
+    is Err(_),
+  )
+  assert_true(
+    decode_roster(encode_roster({ self_id: 0, members: [], })) is Err(_),
+  )
+  assert_true(decode_roster(Bytes::make(131073, b'\x00')) is Err(_))
 }

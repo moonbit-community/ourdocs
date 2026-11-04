@@ -107,12 +107,13 @@ async function converged(a, b) {
   }
   assert.equal(await surface(a).textContent(), await surface(b).textContent(), 'replicas must converge');
 }
-function packet(kind, { sequence = 0, revision = 0, vector = [], update = [] } = {}) {
-  const bytes = new Uint8Array(20 + vector.length + update.length);
+function packet(kind, { sequence = 0, revision = 0, vector = [], update = [], updatedAt = "" } = {}) {
+  const time = [...Buffer.from(updatedAt)];
+  const bytes = new Uint8Array(20 + vector.length + time.length + update.length);
   bytes.set([79, 68, 1, kind]);
   const view = new DataView(bytes.buffer);
-  [sequence, revision, vector.length, 0].forEach((value, i) => view.setUint32(4 + i * 4, value));
-  bytes.set(vector, 20); bytes.set(update, 20 + vector.length);
+  [sequence, revision, vector.length, time.length].forEach((value, i) => view.setUint32(4 + i * 4, value));
+  bytes.set(vector, 20); bytes.set(time, 20 + vector.length); bytes.set(update, 20 + vector.length + time.length);
   return [...bytes];
 }
 async function rawSocket(page, path, bytes, text = false) {
@@ -130,6 +131,55 @@ try {
   const a = await open();
   const b = await open('charlie');
   check(true, 'two authenticated users join the same durable document');
+  const roster = page => page.locator('[data-presence-count]');
+  await a.locator('[data-presence-count="2"]').waitFor();
+  await b.locator('[data-presence-count="2"]').waitFor();
+  check(await a.locator('[data-presence-user="charlie"]').count() === 1, 'authenticated peer name appears in online members');
+  const presenceRevision = (await (await a.request.get(`${baseURL}/api/documents/welcome`)).json()).content.revision;
+  await surface(a).click(); await a.keyboard.press('ControlOrMeta+Home'); await a.keyboard.press('Shift+ArrowRight');
+  await b.waitForFunction(() => [...CSS.highlights.keys()].some(name => name.startsWith('ourdocs-peer-') && CSS.highlights.get(name).size > 0));
+  await b.locator('[data-peer-id]').waitFor();
+  check(await b.locator('.blocks-peer-label').textContent() === 'Alice Lin', 'remote selection uses Custom Highlights and a server-authenticated name');
+  await a.keyboard.press('Shift+ArrowRight');
+  await b.waitForFunction(() => document.querySelector('[data-peer-id]')?.dataset.peerFocus === '2');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  check((await (await a.request.get(`${baseURL}/api/documents/welcome`)).json()).content.revision === presenceRevision, 'moving remote selections never increments durable revision');
+  check(await status(a).getAttribute('data-save-status') === 'saved', 'presence never marks a document dirty');
+
+  // Two connections from one user remain separate peers but one visible person.
+  const extra = await a.context().newPage();
+  await extra.goto(`${baseURL}/documents/welcome`); await saved(extra);
+  await b.locator('[data-presence-user="alice"][data-presence-windows="2"]').waitFor();
+  check(await roster(b).getAttribute('data-presence-count') === '2', 'multiple tabs count as one online member');
+  await extra.close();
+  await b.locator('[data-presence-user="alice"][data-presence-windows="1"]').waitFor();
+  check(true, 'leaving a tab removes only that peer connection');
+
+  // A second authenticated connection cannot nominate its identity or remain
+  // online forever without the application heartbeat.
+  await a.evaluate(({ hello, spoof }) => new Promise((resolve, reject) => {
+    const socket = new WebSocket(new URL('/api/documents/welcome/sync', location.href).href.replace(/^http/, 'ws'));
+    socket.binaryType = 'arraybuffer';
+    window.__idlePeer = { socket, roster: null, closed: false };
+    socket.onopen = () => socket.send(new Uint8Array(hello));
+    socket.onerror = reject;
+    socket.onclose = () => { window.__idlePeer.closed = true; };
+    socket.onmessage = event => {
+      const bytes = new Uint8Array(event.data);
+      if (bytes[3] === 8) {
+        window.__idlePeer.roster = JSON.parse(new TextDecoder().decode(bytes.slice(20)));
+        socket.send(new Uint8Array(spoof));
+        resolve();
+      }
+    };
+  }), { hello: packet(0, { vector: [0], updatedAt: 'awareness-v1' }),
+    spoof: packet(7, { update: [...Buffer.from(JSON.stringify({ anchor: '', focus: '', user_id: 'bob', name: 'Spoofed person' }))] }) });
+  await b.locator('[data-presence-user="alice"][data-presence-windows="2"]').waitFor();
+  check(await a.evaluate(() => window.__idlePeer.roster.members.every(person => person.user_id !== 'bob' && person.name !== 'Spoofed person')), 'server authenticates identities instead of trusting presence fields');
+  // Stop responding to future rosters: this connection deliberately sends no ping.
+  await a.evaluate(() => { window.__idlePeer.socket.onmessage = () => {}; });
+
+  // Presence changes from a stale joining replica must wait for initial Sync.
   let httpSaves = 0;
   a.on('request', req => { if (req.method() === 'PUT') httpSaves++; });
   const wireBefore = await a.evaluate(() => window.__wire.length);
@@ -187,12 +237,15 @@ try {
   a.once('dialog', dialog => dialog.dismiss());
   await a.getByRole('link', { name: 'Design principles: let the content lead', exact: true }).click();
   check(new URL(a.url()).pathname === '/documents/welcome', 'offline dirty work remains protected from navigation');
+  await b.locator('[data-presence-count="1"]').waitFor();
+  check(true, 'disconnect removes stale online members');
   await a.context().setOffline(false);
   await a.locator('[data-connection-status="connected"]').waitFor();
   await hasText(a, 'Remote online ');
   await hasText(b, 'Offline local ');
   await converged(a, b);
-  check(true, 'state-vector handshake merges both disconnected and online edits');
+  await a.locator('[data-presence-count="2"]').waitFor();
+  check(true, 'state-vector handshake merges disconnected edits and restores online members');
 
   // Undo ownership is local even after remote updates and reconnect.
   await surface(a).click(); await a.keyboard.press('ControlOrMeta+z');
@@ -219,6 +272,7 @@ try {
     await new Promise(resolve => setTimeout(resolve, 400));
     check(!(await surface(a).textContent()).includes('During IME '), 'remote update is deferred during native composition');
     check(!(await surface(b).textContent()).includes('zhongwen'), 'native preedit is not broadcast');
+    check(await a.evaluate(() => ![...CSS.highlights.keys()].some(name => name.startsWith('ourdocs-peer-'))), 'remote Custom Highlights are suspended during native IME');
     await cdp.send('Input.insertText', { text: '协同中文' });
     await cdp.detach();
   } else {
@@ -237,6 +291,7 @@ try {
     await new Promise(resolve => setTimeout(resolve, 400));
     check(!(await surface(a).textContent()).includes('During IME '), 'remote update is deferred during compatibility composition');
     check(!(await surface(b).textContent()).includes('zhongwen'), 'compatibility preedit is not broadcast');
+    check(await a.evaluate(() => ![...CSS.highlights.keys()].some(name => name.startsWith('ourdocs-peer-'))), 'remote Custom Highlights are suspended during compatibility IME');
     await surface(a).evaluate(element => {
       const input = element.shadowRoot.querySelector('textarea'), base = window.__imeBase;
       input.value = base.value.slice(0, base.start) + '协同中文' + base.value.slice(base.end);
@@ -255,6 +310,16 @@ try {
   const stale = await a.request.put(`${baseURL}/api/documents/welcome/state`, { headers, data: { ...prior, revision: 1 } });
   check(stale.status() === 409, 'legacy snapshot saves retain revision conflict protection');
 
+  await a.waitForFunction(() => window.__idlePeer.closed, undefined, { timeout: 40000 });
+  await b.locator('[data-presence-user="alice"][data-presence-windows="1"]').waitFor();
+  check(true, 'a silent peer expires without relying on graceful socket cleanup');
+  await surface(b).click(); await b.keyboard.press('ControlOrMeta+Home'); await b.keyboard.press('Shift+ArrowRight');
+  await a.waitForFunction(() => [...CSS.highlights.keys()].some(name => name.startsWith('ourdocs-peer-') && CSS.highlights.get(name).size > 0));
+  await a.screenshot({ path: join(directory, 'awareness-desktop.png'), fullPage: true, animations: 'disabled' });
+  await a.setViewportSize({ width: 390, height: 844 });
+  check(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'online members and remote cursors fit the narrow layout');
+  await a.screenshot({ path: join(directory, 'awareness-mobile.png'), fullPage: false, animations: 'disabled' });
+  await a.setViewportSize({ width: 1440, height: 1000 });
   const beforeRestart = await surface(a).textContent();
   await stop();
   await insert(a, 'Server down ');
@@ -268,6 +333,15 @@ try {
 
   // Protocol rejection happens without modifying stored state.
   const unchanged = (await (await a.request.get(`${baseURL}/api/documents/welcome`)).json()).content.revision;
+  const rejectedPresence = await a.evaluate(({ hello, bad }) => new Promise(resolve => {
+    const socket = new WebSocket(new URL('/api/documents/welcome/sync', location.href).href.replace(/^http/, 'ws'));
+    socket.binaryType = 'arraybuffer';
+    socket.onopen = () => socket.send(new Uint8Array(hello));
+    socket.onmessage = event => { if (new Uint8Array(event.data)[3] === 1) socket.send(new Uint8Array(bad)); };
+    socket.onclose = event => resolve(event.code);
+  }), { hello: packet(0, { vector: [0], updatedAt: 'awareness-v1' }),
+    bad: packet(7, { update: [...Buffer.from(JSON.stringify({ anchor: '!!!!', focus: '!!!!' }))] }) });
+  check(rejectedPresence === 1007, 'malformed relative cursor anchors close only the offending peer');
   check((await rawSocket(a, '/api/documents/welcome/sync', [], true)).code === 1003, 'text frames rejected');
   check((await rawSocket(a, '/api/documents/welcome/sync', [79, 68, 9])).code === 1002, 'incompatible protocol rejected');
   check((await rawSocket(a, '/api/documents/welcome/sync', packet(0, { vector: [255] }))).code === 1007, 'malformed state vector rejected');
@@ -282,6 +356,8 @@ try {
   await b.request.post(`${baseURL}/api/logout`, { headers });
   await insert(a, 'After revoke '); await saved(a);
   await b.locator('[data-save-status="error"]').waitFor();
+  await a.locator('[data-presence-count="1"]').waitFor();
+  check(await b.locator('[data-presence-user]').count() === 0, 'revocation clears the roster and removes the unauthorized peer');
   check(!(await surface(b).textContent()).includes('After revoke '), 'session revocation stops broadcasts before disclosing new content');
   await insert(b, 'Revoked local ');
   await new Promise(resolve => setTimeout(resolve, 200));
@@ -296,6 +372,7 @@ try {
   check(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'narrow live editor has no horizontal overflow');
   await a.screenshot({ path: join(directory, 'mobile.png'), fullPage: true, animations: 'disabled' });
   check(await a.evaluate(() => window.__sockets.filter(s => s.readyState === WebSocket.OPEN).length) === 1, 'route disposal closes the previous document socket');
+  check(await a.evaluate(() => [...CSS.highlights.keys()].filter(name => name.startsWith('ourdocs-peer-')).length) === 0, 'navigation retires remote selection Highlight registrations');
   check(errors.length === 0, `no browser exceptions: ${errors.join(', ')}`);
   console.log(`Realtime collaboration acceptance passed (${assertions} assertions; ${engine}). Evidence: ${directory}`);
 } catch (error) {

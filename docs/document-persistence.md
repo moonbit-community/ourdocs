@@ -39,7 +39,7 @@ The pure `ourdocs/blocks/sync` package implements a custom binary protocol, sepa
 | Field | Encoding |
 | --- | --- |
 | Magic/version | Bytes `OD`, followed by version 1 |
-| Kind | One byte: Hello 0, Sync 1, Update 2, Ack 3, Broadcast 4, Ping 5, Pong 6 |
+| Kind | One byte: Hello 0, Sync 1, Update 2, Ack 3, Broadcast 4, Ping 5, Pong 6, Awareness 7, Presence 8 |
 | Sequence, revision, vector length, timestamp length | Four nonnegative 32-bit big-endian integers |
 | Vector, timestamp, update | Length-delimited vector, UTF-8 timestamp, remaining yrs v1 update bytes |
 
@@ -57,13 +57,13 @@ The provider tracks local edit generations. Only a matching durable Ack acknowle
 
 Transient disconnects retain local content and retry with bounded exponential backoff. Reconnection exchanges state vectors and resends unacknowledged changes. Invalid payload, size and access errors pause automatic retries and expose explicit retry. The browser WebSocket API does not expose HTTP handshake failure status; a rejected upgrade therefore remains a reconnecting state. A connection that loses access after upgrade reports the policy error. The provider sends application heartbeats every five seconds and reconnects after fifteen seconds without received traffic.
 
-Incoming data and acknowledgments wait while composition owns the input buffer; preedit is never sent. Navigation, browser unload and sign-out warn before discarding unacknowledged edits. Accepting a warning deliberately discards local changes; an update already submitted may still commit. Unacknowledged content lives only in page memory, so force-closing the browser can lose it. There is no durable browser offline outbox.
+Incoming data, awareness snapshots and acknowledgments wait while composition owns the input buffer; preedit is never sent. Navigation, browser unload and sign-out warn before discarding unacknowledged edits. Accepting a warning deliberately discards local changes; an update already submitted may still commit. Unacknowledged content lives only in page memory, so force-closing the browser can lose it. There is no durable browser offline outbox.
 
 Disposal closes the socket, invalidates late callbacks, removes transport observers and navigation-guard ownership, and destroys the session. Acknowledged timestamps update document metadata without reloading the sidebar.
 
 ## Deployment boundaries
 
-Run one native server process for live rooms and its local SQLite database. Independent server processes do not share broadcast state. A full merged BLOB is still written on every changed update; there is no incremental journal, periodic checkpoint worker, awareness or version-history UI. Payload limits and projection validation do not sandbox every adversarial CRDT structure. Production deployment needs ordinary request-rate and resource controls.
+Run one native server process for live rooms and its local SQLite database. Independent server processes do not share broadcast state. A full merged BLOB is still written on every changed update; there is no incremental journal, periodic checkpoint worker or version-history UI. Online members and remote relative selections are ephemeral room state; see [Awareness](awareness.md). Payload limits and projection validation do not sandbox every adversarial CRDT structure. Production deployment needs ordinary request-rate and resource controls.
 
 ## Verification
 
@@ -72,3 +72,5 @@ Run `moon check`, `moon fmt --check`, and `moon test`. Run `npm run test:persist
 Run `npm run test:realtime:browser` for two authenticated peers, incremental binary updates, handshake ordering, durable acknowledgment, concurrent offline edits and reconnect, deletion-only undo, formatting, composition deferral, server restart, legacy HTTP compatibility, malformed protocol rejection, anonymous/non-member access, session revocation and route disposal.
 
 Use `OURDOCS_BROWSER=firefox` or `webkit` for compatibility engines, `OURDOCS_FORCE_FALLBACK=1` for Chromium's compatibility input, and `OURDOCS_PERSISTENCE_PORT` or `OURDOCS_REALTIME_PORT` for separate ports. `PLAYWRIGHT_CHANNEL` and `PLAYWRIGHT_EXECUTABLE_PATH` select installed browser builds. Test databases, logs and captures stay under ignored `.preview/persistence-*` and `.preview/realtime-*` directories; visual review uses uploaded MR attachments. Browser automation does not certify every operating-system IME or mobile keyboard.
+
+Awareness is negotiated with Hello timestamp `awareness-v1`. Only opted-in clients receive Presence frames; legacy clients continue receiving document traffic. Awareness never uses the document commit path or Ack sequence. The full [awareness contract](awareness.md) defines member identity, expiry, relative cursor encoding and Custom Highlights rendering.

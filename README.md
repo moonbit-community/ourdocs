@@ -96,7 +96,7 @@ Repository documentation, comments, and MR descriptions use English. UI strings 
 
 ## Document editing
 
-Space members can edit document bodies, format text, and undo their own changes. A WebSocket provider exchanges incremental CRDT updates between authenticated document copies and acknowledges edits after committing the merged BLOB to SQLite. Reconnecting copies recover server changes and resend unacknowledged local edits. Connection, saving status and recoverable errors appear beside the document toolbar. See [Document persistence](docs/document-persistence.md) for storage, migration, transport and API details.
+Space members can edit document bodies, format text, and undo their own changes. A WebSocket provider exchanges incremental CRDT updates between authenticated document copies and acknowledges edits after committing the merged BLOB to SQLite. Reconnecting copies recover server changes and resend unacknowledged local edits. Connection, saving status and recoverable errors appear beside the document toolbar. Online members, named remote carets and colored Custom Highlights selections show who is present and where they are editing; multiple tabs count as one person. See [Document persistence](docs/document-persistence.md) for storage, migration, transport and API details.
 
 Run `npm run test:persistence:browser` for isolated on-disk persistence and workspace acceptance. Run `npm run test:realtime:browser` for two-user live edits, reconnect, acknowledgment, local undo, IME and access-revocation checks. Both suites restart an isolated native server. Browser binaries must be installed for Playwright; use `PLAYWRIGHT_CHANNEL=chrome` to use an installed Chrome.
 

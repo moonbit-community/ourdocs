@@ -177,6 +177,7 @@ fn document_editor_component(
           ),
         ]),
         status,
+        presence_view(saved, language, provider.self_id),
         body,
         footer(class="document-footer", @i18n.text(language, "save.note")),
       ]),

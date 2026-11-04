@@ -111,8 +111,52 @@ extern "js" fn register(
   #|      const rects = range(entry, Math.min(anchor, focus), Math.max(anchor, focus))?.getClientRects();
   #|      manager.context.updateSelectionBounds(rects?.[0] || caretRect(entry, focus));
   #|    };
+  #|    const peerColors = ['#a33e37', '#286b57', '#8054a3', '#92611f', '#216d88', '#ae426a'];
+  #|    const peerFills = ['#f5d8d4', '#d5ece2', '#e9ddf5', '#f2e4c6', '#d3eaf3', '#f3dce6'];
+  #|    const clearPeers = entry => {
+  #|      for (let i = 0; i < 6; i++) clearHighlight(`ourdocs-peer-${entry.id}-${i}`);
+  #|      entry.peerLayer?.replaceChildren();
+  #|    };
+  #|    const paintPeers = entry => {
+  #|      if (!entry.peerLayer || !matchesRender(entry) || entry.suspendPeers || entry.state.composing) { clearPeers(entry); return; }
+  #|      const ranges = Array.from({length: 6}, () => []);
+  #|      const parent = entry.element.parentElement.getBoundingClientRect();
+  #|      const markers = [];
+  #|      for (const peer of entry.state.peers || []) {
+  #|        const color = peer.color;
+  #|        if (!Number.isInteger(color) || color < 0 || color >= 6) continue;
+  #|        if (peer.anchor !== peer.focus) {
+  #|          const selected = highlightRange(entry, Math.min(peer.anchor, peer.focus), Math.max(peer.anchor, peer.focus));
+  #|          if (selected) ranges[color].push(selected);
+  #|        }
+  #|        const rect = caretRect(entry, peer.focus);
+  #|        const caret = document.createElement('span');
+  #|        caret.className = 'blocks-peer-caret';
+  #|        caret.dataset.peerId = String(peer.id);
+  #|        caret.dataset.peerAnchor = String(peer.anchor);
+  #|        caret.dataset.peerFocus = String(peer.focus);
+  #|        caret.style.color = peerColors[color];
+  #|        caret.style.left = `${rect.left - parent.left}px`;
+  #|        caret.style.top = `${rect.top - parent.top}px`;
+  #|        caret.style.height = `${rect.height}px`;
+  #|        const label = document.createElement('span');
+  #|        label.className = 'blocks-peer-label';
+  #|        label.style.backgroundColor = peerColors[color];
+  #|        label.textContent = peer.name;
+  #|        caret.append(label);
+  #|        markers.push(caret);
+  #|      }
+  #|      for (let i = 0; i < 6; i++) {
+  #|        const name = `ourdocs-peer-${entry.id}-${i}`;
+  #|        replaceHighlight(name, ranges[i]);
+  #|        const highlight = CSS.highlights.get(name);
+  #|        if (highlight) highlight.priority = -1;
+  #|      }
+  #|      entry.peerLayer.replaceChildren(...markers);
+  #|    };
   #|    const paint = entry => {
   #|      if (!entry.element || entry.disposed) return;
+  #|      paintPeers(entry);
   #|      const caret = entry.element.parentElement.querySelector('[data-blocks-caret]');
   #|      if (manager.active !== entry) { if (caret) caret.hidden = true; return; }
   #|      const { anchor, focus } = entry.state;
@@ -357,14 +401,22 @@ extern "js" fn register(
   #|        const element = document.getElementById(id);
   #|        if (!element) { entry.attach = requestAnimationFrame(attach); return; }
   #|        entry.element = element;
+  #|        entry.peerLayer = document.createElement('div');
+  #|        entry.peerLayer.className = 'blocks-peer-layer';
+  #|        entry.peerLayer.setAttribute('aria-hidden', 'true');
+  #|        element.parentElement.append(entry.peerLayer);
+  #|        entry.peerStyle = document.createElement('style');
+  #|        entry.peerStyle.textContent = peerFills.map((fill, i) => `::highlight(ourdocs-peer-${entry.id}-${i}) { background-color: ${fill}; }`).join('\n');
+  #|        document.head.append(entry.peerStyle);
   #|        const abort = new AbortController();
   #|        const options = { signal: abort.signal };
-  #|        element.addEventListener('focus', () => activate(entry), options);
+  #|        element.addEventListener('focus', () => { activate(entry); send(entry, 'focus'); }, options);
   #|        element.addEventListener('blur', () => {
   #|          // Focus retargets to the shadow host; wait for the new focus target.
   #|          setTimeout(() => {
   #|            if (document.activeElement === element || manager.context.ownsFocus?.(element)) return;
   #|            finishComposition(entry);
+  #|            send(entry, 'blur');
   #|            if (manager.active === entry) {
   #|              manager.active = null;
   #|              clearHighlight(selectionName);
@@ -438,8 +490,9 @@ extern "js" fn register(
   #|        mutation.observe(element, { childList: true, subtree: true, characterData: true });
   #|        window.addEventListener('scroll', () => schedule(entry), { ...options, capture: true });
   #|        window.addEventListener('resize', () => schedule(entry), options);
-  #|        window.addEventListener('blur', () => schedule(entry), options);
-  #|        window.addEventListener('focus', () => schedule(entry), options);
+  #|        window.addEventListener('blur', () => { send(entry, 'blur'); schedule(entry); }, options);
+  #|        window.addEventListener('focus', () => { if (document.activeElement === element) send(entry, 'focus'); schedule(entry); }, options);
+  #|        document.addEventListener('visibilitychange', () => { send(entry, document.hidden || document.activeElement !== element ? 'blur' : 'focus'); }, options);
   #|        const toolbar = element.closest('[data-editor-panel]')?.querySelector('[data-editor-toolbar]');
   #|        toolbar?.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); }, options);
   #|        entry.cleanup = () => { abort.abort(); resize.disconnect(); mutation.disconnect(); };
@@ -456,6 +509,7 @@ extern "js" fn register(
   #|      const selectionChanged = entry.state.anchor !== next.anchor || entry.state.focus !== next.focus;
   #|      if (manager.active === entry && (entry.state.text !== next.text || selectionChanged && (next.anchor === next.focus || manager.composing))) clearHighlights();
   #|      entry.state = next;
+  #|      entry.suspendPeers = next.composing;
   #|      if (!entry.element) return;
   #|      if (manager.active === entry && wasReadonly !== entry.state.readOnly) {
   #|        finishComposition(entry);
@@ -468,6 +522,7 @@ extern "js" fn register(
   #|      if (manager.active === entry && selectionChanged && matchesRender(entry)) paint(entry);
   #|      else schedule(entry);
   #|    };
+  #|    manager.suspendPeers = id => { const entry = manager.entries.get(id); if (entry) { entry.suspendPeers = true; clearPeers(entry); } };
   #|    manager.finish = id => { const entry = manager.entries.get(id); if (entry) finishComposition(entry); };
   #|    manager.focus = id => { const entry = manager.entries.get(id); if (!entry?.element) return; entry.element.focus({ preventScroll: true }); activate(entry); };
   #|    manager.dispose = entry => {
@@ -485,6 +540,9 @@ extern "js" fn register(
   #|      }
   #|      entry.disposed = true;
   #|      entry.callback = () => {};
+  #|      clearPeers(entry);
+  #|      entry.peerLayer?.remove();
+  #|      entry.peerStyle?.remove();
   #|      entry.cleanup?.();
   #|      cancelAnimationFrame(entry.attach);
   #|      cancelAnimationFrame(entry.frame);
@@ -518,3 +576,7 @@ pub extern "js" fn supported() -> Bool =
 ///|
 extern "js" fn next_editor_id() -> String =
   #|() => { const k = Symbol.for('ourdocs.blocks.id'); document[k] = (document[k] || 0) + 1; return `blocks-editor-${document[k]}`; }
+
+///|
+extern "js" fn suspend_peer_bridge(id : String) -> Unit =
+  #|(id) => document[Symbol.for('ourdocs.blocks.input.v1')]?.suspendPeers(id)
