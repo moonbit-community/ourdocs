@@ -81,3 +81,11 @@ For a manual application rollback, pause CD, wait until `ourdocs-cd.service` is 
 ## Local verification
 
 `node --test scripts/deploy-test.mjs` exercises the real Bash controller with isolated Git/build/service boundaries: successful switch, failed-build preservation/backoff/retry, failed-health rollback, stale-build suppression, pause, history rewrite and initial-install failure. `bash -n deploy/deploy.sh deploy/install.sh` checks shell syntax. The real Linux build and a public HTTPS/WebSocket smoke test complete deployment acceptance.
+
+## Provisioned environment and initial acceptance
+
+The provisioned source repository is `/var/lib/docker/volumes/moonhub-prod-20261028-120038-oeokqh_data/_data/repos/compiler/ourdocs.git`. If MoonHub's data volume is moved, update `/etc/ourdocs/deploy.env` and reinstall the path unit before resuming CD. The A record currently points to `35.93.227.190`; update it if the instance's public address changes.
+
+The initial main release `14ea62bd78b2e963645bf5626ca5d525d43097ca` was deployed through `ourdocs-cd.service`. Its public HTTPS health/version checks passed, and `ourdocs.service`, `ourdocs-cd.path` and `ourdocs-cd.timer` are enabled. The existing MoonHub login and runner controller remained healthy. The independent BuildKit resource limits are 2 CPU and 4 GiB.
+
+Public Chromium acceptance verified HTTPS redirection, Secure/HttpOnly session cookies, two authenticated users exchanging WebSocket edits, durable reload, undo propagation and removal of the test edit, plus desktop/narrow rendering without browser exceptions. The TLS certificate uses the existing certbot account and automatic renewal. A follow-up main update is used to verify the automatic trigger and preservation of existing sessions/document state across deployment.
