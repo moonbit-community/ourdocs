@@ -1,12 +1,13 @@
 ///|
 /// Local UI state. No shared handles escape into the domain document or view.
+#derive(Eq)
 pub(all) struct View {
   snapshot : @core.Snapshot
   read_only : Bool
   composing : Bool
   can_undo : Bool
   can_redo : Bool
-} derive(Eq)
+}
 
 ///|
 pub struct Session {

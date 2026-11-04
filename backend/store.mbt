@@ -4,21 +4,24 @@ pub struct Store {
 }
 
 ///|
+#derive(ToJson)
 pub(all) struct User {
   id : String
   username : String
   display_name : String
   main_space_id : String
-} derive(ToJson)
+}
 
 ///|
+#derive(ToJson)
 pub(all) struct Space {
   id : String
   name : String
   description : String
-} derive(ToJson)
+}
 
 ///|
+#derive(ToJson)
 pub(all) struct Document {
   id : String
   space_id : String
@@ -26,15 +29,16 @@ pub(all) struct Document {
   summary : String
   author : String
   updated_at : String
-} derive(ToJson)
+}
 
 ///|
+#derive(ToJson)
 pub(all) struct Block {
   id : String
   kind : String
   position : Int32
   content : String
-} derive(ToJson)
+}
 
 ///|
 pub fn Store::open(path : String) -> Store raise {

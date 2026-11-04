@@ -3,6 +3,7 @@
 pub let max_packet : Int32 = 2163000
 
 ///|
+#derive(Eq)
 pub(all) enum Kind {
   Hello
   Sync
@@ -11,9 +12,10 @@ pub(all) enum Kind {
   Broadcast
   Ping
   Pong
-} derive(Eq)
+}
 
 ///|
+#derive(Eq)
 pub(all) struct Packet {
   kind : Kind
   sequence : Int32
@@ -21,7 +23,7 @@ pub(all) struct Packet {
   updated_at : String
   vector : Bytes
   update : Bytes
-} derive(Eq)
+}
 
 ///|
 pub fn packet(

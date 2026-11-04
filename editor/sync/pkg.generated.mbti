@@ -13,6 +13,7 @@ pub fn packet(Kind, sequence? : Int32, revision? : Int32, updated_at? : String, 
 // Errors
 
 // Types and methods
+#derive(Eq)
 pub(all) enum Kind {
   Hello
   Sync
@@ -21,10 +22,11 @@ pub(all) enum Kind {
   Broadcast
   Ping
   Pong
-} derive(Eq)
+}
 pub fn Kind::equal(Self, Self) -> Bool
 pub fn Kind::not_equal(Self, Self) -> Bool
 
+#derive(Eq)
 pub(all) struct Packet {
   kind : Kind
   sequence : Int32
@@ -32,7 +34,7 @@ pub(all) struct Packet {
   updated_at : String
   vector : Bytes
   update : Bytes
-} derive(Eq)
+}
 pub fn Packet::equal(Self, Self) -> Bool
 pub fn Packet::not_equal(Self, Self) -> Bool
 

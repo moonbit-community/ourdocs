@@ -10,13 +10,15 @@ pub(all) struct Editor {
 }
 
 ///|
+#derive(ToJson)
 priv struct WireLeaf {
   id : String
   start : Int32
   text : String
-} derive(ToJson)
+}
 
 ///|
+#derive(ToJson)
 priv struct Wire {
   text : String
   anchor : Int32
@@ -24,9 +26,10 @@ priv struct Wire {
   readOnly : Bool
   composing : Bool
   leaves : Array[WireLeaf]
-} derive(ToJson)
+}
 
 ///|
+#derive(FromJson)
 priv struct BrowserEvent {
   kind : String
   start : Int32
@@ -34,7 +37,7 @@ priv struct BrowserEvent {
   text : String
   anchor : Int32
   focus : Int32
-} derive(FromJson)
+}
 
 ///|
 priv enum Msg {

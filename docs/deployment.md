@@ -19,7 +19,7 @@ The release export contains executable binaries, public assets, `REVISION` and `
 
 ## Runtime and data
 
-`ourdocs.service` runs as the non-login `ourdocs` user, listens only on `127.0.0.1:4500`, and reads `/etc/ourdocs/runtime.env`. Nginx terminates TLS, redirects HTTP and forwards WebSocket upgrades. The exact `OURDOCS_ORIGIN=https://ourdocs-dev.mooncakes.io` permits those browser connections. The service can write only its state directory; release files remain root-owned.
+`ourdocs.service` runs as the non-login `ourdocs` user, listens only on `127.0.0.1:4500`, and reads `/etc/ourdocs/runtime.env`. Nginx terminates TLS, redirects HTTP and forwards WebSocket upgrades. The configured HTTPS origin also marks session cookies Secure. The exact `OURDOCS_ORIGIN=https://ourdocs-dev.mooncakes.io` permits those browser connections. The service can write only its state directory; release files remain root-owned.
 
 | Path | Purpose |
 | --- | --- |

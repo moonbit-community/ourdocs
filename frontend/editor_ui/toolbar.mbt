@@ -1,8 +1,9 @@
 ///|
+#derive(Eq)
 priv struct LinkForm {
   address : String
   invalid : Bool
-} derive(Eq)
+}
 
 ///|
 priv enum LinkMsg {

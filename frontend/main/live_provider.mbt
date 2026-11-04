@@ -1,5 +1,6 @@
 ///|
 /// Mutable provider owns transport state; the Rabbita value is a small view.
+#derive(Eq)
 struct LiveView {
   connection : String
   dirty : Bool
@@ -7,7 +8,7 @@ struct LiveView {
   error : String
   revision : Int32
   updated_at : String
-} derive(Eq)
+}
 
 ///|
 #external

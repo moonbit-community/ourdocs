@@ -1,11 +1,12 @@
 ///|
 /// Wire encoding is base64; SQLite retains the original CRDT bytes as a BLOB.
+#derive(ToJson)
 pub(all) struct DocumentState {
   state : String
   schema_version : Int32
   revision : Int32
   updated_at : String
-} derive(ToJson)
+}
 
 ///|
 pub(all) enum SaveResult {

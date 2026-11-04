@@ -1,19 +1,22 @@
 ///|
+#derive(Eq, @json.FromJson)
 struct User {
   id : String
   username : String
   display_name : String
   main_space_id : String
-} derive(Eq, @json.FromJson)
+}
 
 ///|
+#derive(Eq, @json.FromJson)
 struct Space {
   id : String
   name : String
   description : String
-} derive(Eq, @json.FromJson)
+}
 
 ///|
+#derive(Eq, @json.FromJson)
 struct Document {
   id : String
   space_id : String
@@ -21,37 +24,42 @@ struct Document {
   summary : String
   author : String
   updated_at : String
-} derive(Eq, @json.FromJson)
+}
 
 ///|
+#derive(Eq, @json.FromJson)
 struct SpaceData {
   space : Space
   documents : Array[Document]
-} derive(Eq, @json.FromJson)
+}
 
 ///|
+#derive(Eq, @json.FromJson)
 struct DocumentData {
   document : Document
   content : StoredState
-} derive(Eq, @json.FromJson)
+}
 
 ///|
+#derive(Eq, @json.FromJson)
 struct Response {
   status : Int32
   data : Json
-} derive(Eq, @json.FromJson)
+}
 
 ///|
+#derive(Eq)
 enum LoadState[T] {
   Pending
   Ready(T)
   Unavailable(String)
-} derive(Eq)
+}
 
 ///|
+#derive(Eq, @json.FromJson)
 struct StoredState {
   state : String
   schema_version : Int32
   revision : Int32
   updated_at : String
-} derive(Eq, @json.FromJson)
+}
