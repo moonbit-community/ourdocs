@@ -38,7 +38,11 @@ if ! docker buildx inspect ourdocs-cd >/dev/null 2>&1; then
   docker buildx create --name ourdocs-cd --driver docker-container \
     --driver-opt memory=4g --driver-opt cpu-period=100000 --driver-opt cpu-quota=200000
 fi
-systemd-analyze verify /etc/systemd/system/ourdocs.service /etc/systemd/system/ourdocs-cd.service /etc/systemd/system/ourdocs-cd.timer /etc/systemd/system/ourdocs-cd.path
+# The runtime executables do not exist until the first successful build.
+systemd-analyze verify /etc/systemd/system/ourdocs-cd.service /etc/systemd/system/ourdocs-cd.timer /etc/systemd/system/ourdocs-cd.path
+if [ -x /srv/ourdocs/current/server.exe ]; then
+  systemd-analyze verify /etc/systemd/system/ourdocs.service
+fi
 systemctl daemon-reload
 systemctl enable ourdocs.service
 printf 'Installed. Enable ourdocs-cd.path and ourdocs-cd.timer after the initial verified deployment.\n'
