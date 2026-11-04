@@ -1,3 +1,4 @@
+import { chooseBlockType } from './editor-test-actions.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -153,6 +154,7 @@ try {
   await frames();
   await frames();
   check(await surface(left).locator('code em strong').textContent() === 'Alpha', 'overlapping inline formats are rendered semantically');
+  await left.getByRole('button', { name: 'Link address', exact: true }).click();
   await left.getByRole('textbox', { name: 'Link address', exact: true }).fill('javascript:alert(1)');
   await frames();
   await left.getByRole('button', { name: 'Apply link', exact: true }).click();
@@ -165,15 +167,16 @@ try {
   await frames();
   await frames();
   check(await surface(left).locator('a').getAttribute('href') === 'https://example.com/docs', 'safe links preserve the editor selection through input focus');
+  await page.keyboard.press('ControlOrMeta+k');
   await left.getByRole('button', { name: 'Remove link', exact: true }).click();
   await frames();
   await frames();
   check(await surface(left).locator('a').count() === 0, 'link removal preserves the other marks');
-  await left.getByRole('combobox', { name: 'Paragraph', exact: true }).selectOption('2');
+  await chooseBlockType(left, 'heading2');
   await frames();
   await frames();
   check(await surface(left).locator('h2').first().textContent() === 'Alpha beta', 'block type changes retain text and inline formats');
-  await left.getByRole('button', { name: 'Block quote', exact: true }).click();
+  await chooseBlockType(left, 'quote');
   await frames();
   await frames();
   check(await surface(left).locator('blockquote h2').count() === 1, 'block quotes are tree containers');
@@ -348,7 +351,7 @@ try {
     // Synthetic events exercise the actual textarea adapter on every engine.
     await replace(left, 'Candidate heading');
     await select(left, 0);
-    await left.getByRole('combobox', { name: 'Paragraph', exact: true }).selectOption('1');
+    await chooseBlockType(left, 'heading1');
     await select(left, 10);
     await frames();
     const headingAnchor = await surface(left).evaluate(element => {
@@ -359,7 +362,7 @@ try {
     check(headingAnchor.inputSize === headingAnchor.textSize, 'IME anchor matches the active heading font size rather than a fixed 16px input');
     check(headingAnchor.wrap === 'off', 'hidden IME buffer does not wrap its entire document into one-character rows');
     checkInputAnchor(await inputAnchor(left), 'heading candidate anchor');
-    await left.getByRole('combobox', { name: 'Paragraph', exact: true }).selectOption('0');
+    await chooseBlockType(left, 'paragraph');
     await replace(left, Array.from({ length: 18 }, (_, index) => 'Candidate row ' + index).join(String.fromCharCode(10)));
     await select(left, (await text(left)).length);
     await surface(left).locator('[data-block-id]').last().scrollIntoViewIfNeeded();

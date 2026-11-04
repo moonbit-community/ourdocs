@@ -75,6 +75,8 @@ pub(all) enum Operation {
   SetBlockKind(String, TextKind)
   FormatRange(Point, Point, Mark, Bool)
   SetQuotePath(String, Array[String])
+  RemoveTextBlock(String)
+  DuplicateTextBlock(String, String)
 }
 
 ///|
@@ -102,6 +104,8 @@ pub(all) enum Command {
   ToggleMark(Mark)
   RemoveLink
   ToggleQuote
+  DeleteBlock(String)
+  DuplicateBlock(String)
   Undo
   Redo
   BeginComposition

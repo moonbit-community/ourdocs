@@ -1,0 +1,35 @@
+///|
+fn glyph(name : String) -> @html.Html {
+  let path = match name {
+    "plus" => "M12 5v14 M5 12h14"
+    "handle" => "M9 5h.01 M15 5h.01 M9 12h.01 M15 12h.01 M9 19h.01 M15 19h.01"
+    "paragraph" => "M5 6h14 M12 6v14 M8 20h8"
+    "heading1" => "M4 5v14 M14 5v14 M4 12h10 M18 8l2-2v13"
+    "heading2" => "M3 5v14 M12 5v14 M3 12h9 M16 8c0-4 6-4 6 0 0 3-6 4-6 8h6"
+    "heading3" => "M3 5v14 M12 5v14 M3 12h9 M16 6h5l-3 5c5-1 5 7-1 7"
+    "quote" =>
+      "M5 7h5v6H5v-6 M14 7h5v6h-5v-6 M10 13c0 4-2 5-4 5 M19 13c0 4-2 5-4 5"
+    "link" =>
+      "M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2 M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"
+    "copy" => "M9 9h11v11H9z M5 15H3V3h12v2"
+    "delete" => "M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7"
+    "close" => "m6 6 12 12 M18 6 6 18"
+    _ => "m8 10 4 4 4-4"
+  }
+  @html.span(
+    class="editor-glyph",
+    attrs=@html.Attrs::build().aria_hidden("true"),
+    @svg.svg(
+      view_box="0 0 24 24",
+      width=18,
+      height=18,
+      attrs=@svg.Attrs::build()
+        .fill("none")
+        .stroke("currentColor")
+        .stroke_width("1.6")
+        .stroke_linecap("round")
+        .stroke_linejoin("round"),
+      [@svg.path(d=path)],
+    ),
+  )
+}

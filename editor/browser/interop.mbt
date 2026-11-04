@@ -511,6 +511,7 @@ extern "js" fn register(
   #|      if (manager.active === entry && (entry.state.text !== next.text || selectionChanged && (next.anchor === next.focus || manager.composing))) clearHighlights();
   #|      entry.state = next;
   #|      entry.suspendPeers = next.composing;
+  #|      if(next.readOnly || next.composing){entry.element?.removeAttribute('aria-controls');entry.element?.removeAttribute('aria-expanded');entry.element?.removeAttribute('aria-activedescendant');}
   #|      if (!entry.element) return;
   #|      if (manager.active === entry && wasReadonly !== entry.state.readOnly) {
   #|        finishComposition(entry);
@@ -522,6 +523,13 @@ extern "js" fn register(
   #|      // ranges now rather than leaving the old range until a later frame.
   #|      if (manager.active === entry && selectionChanged && matchesRender(entry)) paint(entry);
   #|      else schedule(entry);
+  #|    };
+  #|    manager.geometry = id => {
+  #|      const entry = manager.entries.get(id);
+  #|      if (!entry?.element || entry.disposed || !matchesRender(entry)) return null;
+  #|      const {anchor, focus} = entry.state;
+  #|      const rect = anchor === focus ? caretRect(entry, focus) : range(entry, Math.min(anchor,focus), Math.max(anchor,focus))?.getBoundingClientRect();
+  #|      return rect && {left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom};
   #|    };
   #|    manager.suspendPeers = id => { const entry = manager.entries.get(id); if (entry) { entry.suspendPeers = true; clearPeers(entry); } };
   #|    manager.finish = id => { const entry = manager.entries.get(id); if (entry) finishComposition(entry); };

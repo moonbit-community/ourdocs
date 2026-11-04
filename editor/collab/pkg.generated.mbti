@@ -48,12 +48,14 @@ pub struct Session {
   listeners : Map[String, () -> Unit]
   mut peers : Array[RemoteSelection]
   mut focused : Bool
+  mut grouping : Bool
   mut disposed : Bool
 }
 pub fn Session::clear_history(Self) -> Result[Unit, String]
 pub fn Session::destroy(Self) -> Unit
 pub fn Session::diff(Self, Bytes) -> Result[Bytes, String]
 pub fn Session::dispatch(Self, @core.Command) -> Unit
+pub fn Session::dispatch_group(Self, Array[@core.Command]) -> Unit
 pub fn Session::export_update(Self) -> Bytes
 pub fn Session::has_pending_updates(Self) -> Bool
 pub fn Session::is_focused(Self) -> Bool
@@ -64,6 +66,7 @@ pub fn Session::observe_updates(Self, String, (Bytes) -> Unit) -> Unit
 pub fn Session::receive(Self, Bytes) -> Result[Unit, String]
 pub fn Session::resolve_selection(Self, Bytes, Bytes) -> @core.Selection?
 pub fn Session::selection_anchors(Self) -> (Bytes, Bytes)
+pub fn Session::selection_range_anchors(Self, start? : Int32, end? : Int32) -> (Bytes, Bytes)
 pub fn Session::set_focused(Self, Bool) -> Unit
 pub fn Session::set_remote_selections(Self, Array[RemoteSelection]) -> Unit
 pub fn Session::state_vector(Self) -> Bytes

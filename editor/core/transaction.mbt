@@ -488,6 +488,8 @@ pub fn State::apply(self : State, command : Command) -> State {
     ToggleMark(mark) => format(self, mark, false)
     RemoveLink => format(self, Link(""), true)
     ToggleQuote => toggle_quote(self)
+    DeleteBlock(id) => delete_block(self, id)
+    DuplicateBlock(id) => duplicate_block(self, id)
   }
 }
 

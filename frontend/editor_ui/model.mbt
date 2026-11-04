@@ -1,0 +1,220 @@
+///|
+#derive(Eq, FromJson)
+priv struct AnchorRect {
+  left : Double
+  top : Double
+  right : Double
+  bottom : Double
+}
+
+///|
+#derive(Eq)
+priv enum Surface {
+  Closed
+  Selection
+  Slash(String, String, Int32, Int32)
+  BlockMenu(String)
+  LinkEditor(Bytes, Bytes)
+}
+
+///|
+#derive(Eq)
+priv struct Chrome {
+  surface : Surface
+  anchor : AnchorRect
+  hovered : String
+  hover_rect : AnchorRect
+  selected : Int32
+  address : String
+  invalid : Bool
+  dismissed : String
+}
+
+///|
+priv enum ChromeMsg {
+  Tick
+  Event(String)
+  Action(String)
+  Address(String)
+  Close
+}
+
+///|
+priv struct Choice {
+  id : String
+  label : String
+  detail : String
+  icon : String
+}
+
+///|
+fn block_choices(language : String, query~ : String = "") -> Array[Choice] {
+  let items = [
+    (
+      "paragraph", "editor.paragraph", "editor.paragraphHint", "paragraph", "text paragraph 正文 文本",
+    ),
+    (
+      "heading1", "editor.heading1", "editor.heading1Hint", "heading1", "h1 heading title 一级 标题",
+    ),
+    (
+      "heading2", "editor.heading2", "editor.heading2Hint", "heading2", "h2 heading 二级 标题",
+    ),
+    (
+      "heading3", "editor.heading3", "editor.heading3Hint", "heading3", "h3 heading 三级 标题",
+    ),
+    ("quote", "editor.quote", "editor.quoteHint", "quote", "quote 引用"),
+  ]
+  let query = query.to_lower()
+  items
+  .iter()
+  .filter_map(item => {
+    let (id, key, hint, icon, search) = item
+    let label = @i18n.text(language, key)
+    if query.is_empty() ||
+      label.to_lower().has_prefix(query) ||
+      search.split(" ").any(word => word.has_prefix(query)) {
+      Some(Choice::{ id, label, detail: @i18n.text(language, hint), icon, })
+    } else {
+      None
+    }
+  })
+  .to_array()
+}
+
+///|
+fn active_leaf(snapshot : @core.Snapshot) -> @core.Leaf {
+  snapshot.document
+  .leaves()
+  .filter(leaf => leaf.id == snapshot.selection.focus.block)[0]
+}
+
+///|
+fn slash_state(snapshot : @core.Snapshot) -> Surface {
+  if snapshot.selection.anchor != snapshot.selection.focus {
+    return Closed
+  }
+  let leaf = active_leaf(snapshot)
+  let prefix = leaf.text[:snapshot.selection.focus.offset].to_owned()
+  if prefix.has_prefix("/") && !prefix.contains(" ") && prefix.length() <= 40 {
+    Slash(
+      leaf.id,
+      prefix[1:].to_owned(),
+      leaf.start,
+      leaf.start + prefix.length(),
+    )
+  } else {
+    Closed
+  }
+}
+
+///|
+fn selection_key(snapshot : @core.Snapshot) -> String {
+  "\{snapshot.selection.anchor.block}:\{snapshot.selection.anchor.offset}:\{snapshot.selection.focus.block}:\{snapshot.selection.focus.offset}:\{snapshot.document.plain_text().length()}"
+}
+
+///|
+fn type_commands(
+  snapshot : @core.Snapshot,
+  block : String,
+  choice : String,
+) -> Array[@core.Command] {
+  guard snapshot.document.leaves().iter().find_first(leaf => leaf.id == block)
+    is Some(leaf) else {
+    return []
+  }
+  let commands : Array[@core.Command] = [Select(leaf.start, leaf.start)]
+  let quoted = !snapshot.document.quote_paths()[block].is_empty()
+  if choice == "quote" {
+    if !quoted {
+      commands.push(ToggleQuote)
+    }
+  } else {
+    if quoted {
+      commands.push(ToggleQuote)
+    }
+    commands.push(
+      SetKind(
+        match choice {
+          "heading1" => Heading(1)
+          "heading2" => Heading(2)
+          "heading3" => Heading(3)
+          _ => Paragraph
+        },
+      ),
+    )
+  }
+  commands
+}
+
+///|
+fn menu_items(chrome : Chrome, language : String) -> Array[Choice] {
+  match chrome.surface {
+    Slash(_, query, _, _) => block_choices(language, query~)
+    BlockMenu(_) => {
+      let items = block_choices(language)
+      items.append([
+        {
+          id: "insert",
+          label: @i18n.text(language, "editor.insertBelow"),
+          detail: "",
+          icon: "plus",
+        },
+        {
+          id: "duplicate",
+          label: @i18n.text(language, "editor.duplicateBlock"),
+          detail: "",
+          icon: "copy",
+        },
+        {
+          id: "delete",
+          label: @i18n.text(language, "editor.deleteBlock"),
+          detail: "",
+          icon: "delete",
+        },
+      ])
+      items
+    }
+    _ => []
+  }
+}
+
+///|
+fn link_range(snapshot : @core.Snapshot) -> (Int32, Int32) {
+  let start = snapshot.document.offset_of(snapshot.selection.anchor)
+  let end = snapshot.document.offset_of(snapshot.selection.focus)
+  if start != end {
+    return (start, end)
+  }
+  let leaf = active_leaf(snapshot)
+  let spans : Array[(Int32, Int32, String)] = []
+  let mut at = leaf.start
+  for run in leaf.runs {
+    let next = at + run.text.length()
+    let link = run.marks
+      .iter()
+      .filter_map(mark => {
+        match mark {
+          Link(url) => Some(url)
+          _ => None
+        }
+      })
+      .next()
+    if link is Some(url) {
+      if spans.last() is Some((left, right, previous)) &&
+        right == at &&
+        previous == url {
+        spans.pop() |> ignore
+        spans.push((left, next, url))
+      } else {
+        spans.push((at, next, url))
+      }
+    }
+    at = next
+  }
+  for (left, right, _) in spans {
+    if start >= left && start <= right {
+      return (left, right)
+    }
+  }
+  (start, end)
+}

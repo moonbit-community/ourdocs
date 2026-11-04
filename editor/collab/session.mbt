@@ -18,6 +18,7 @@ pub struct Session {
   listeners : Map[String, () -> Unit]
   mut peers : Array[RemoteSelection]
   mut focused : Bool
+  mut grouping : Bool
   mut disposed : Bool
 }
 
@@ -77,6 +78,7 @@ fn make_session(store : Store, client_id : UInt64, read_only : Bool) -> Session 
     listeners: Map([]),
     peers: [],
     focused: false,
+    grouping: false,
     disposed: false,
   }
 }
@@ -128,7 +130,7 @@ pub fn Session::dispatch(self : Session, command : @core.Command) -> Unit {
       self.store.commit(
         next.operations(),
         previous.selection,
-        composing=self.state.is_composing(),
+        composing=self.state.is_composing() || self.grouping,
       )
       next.refresh(self.store.document(), next.snapshot().selection)
     }
@@ -247,4 +249,31 @@ pub extend View with Eq::{equal, not_equal}
 /// Missing causal dependencies must not be acknowledged as durably integrated.
 pub fn Session::has_pending_updates(self : Session) -> Bool {
   self.store.doc.has_pending_updates() || self.store.doc.has_missing_updates()
+}
+
+///|
+/// A local UI action may issue several domain commands as one undo unit.
+/// Transport updates still preserve every original CRDT operation/identity.
+pub fn Session::dispatch_group(
+  self : Session,
+  commands : Array[@core.Command],
+) -> Unit {
+  if self.disposed || self.state.is_read_only() || self.state.is_composing() {
+    return
+  }
+  if commands.any(command => {
+      match command {
+        Undo | Redo | BeginComposition | EndComposition | SetReadOnly(_) => true
+        _ => false
+      }
+    }) {
+    return
+  }
+  self.store.end_composition()
+  self.grouping = true
+  for command in commands {
+    self.dispatch(command)
+  }
+  self.grouping = false
+  self.store.end_composition()
 }

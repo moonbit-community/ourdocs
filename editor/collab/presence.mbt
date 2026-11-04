@@ -122,3 +122,33 @@ pub extend RemoteCursor with Eq::{equal, not_equal}
 
 ///|
 pub extend RemoteCursor with ToJson::{to_json}
+
+///|
+/// UI forms capture the selected text rather than absorbing insertions at its
+/// leading boundary. Awareness/local caret anchoring keeps its own association.
+pub fn Session::selection_range_anchors(
+  self : Session,
+  start? : Int32,
+  end? : Int32,
+) -> (Bytes, Bytes) {
+  let document = self.state.snapshot().document
+  let current = self.state.snapshot().selection
+  let a = start.unwrap_or(document.offset_of(current.anchor))
+  let b = end.unwrap_or(document.offset_of(current.focus))
+  let selection : @core.Selection = {
+    anchor: document.point_at(a),
+    focus: document.point_at(b),
+  }
+  let start = if a <= b { selection.anchor } else { selection.focus }
+  let end = if a <= b { selection.focus } else { selection.anchor }
+  let anchor = self.store.text
+    .sticky_index(raw_offset(self.store, start), assoc=After)
+    .unwrap()
+  let focus = self.store.text
+    .sticky_index(
+      raw_offset(self.store, end),
+      assoc=if a == b { After } else { Before },
+    )
+    .unwrap()
+  (anchor.encode_v1(), focus.encode_v1())
+}

@@ -1,3 +1,4 @@
+import { chooseBlockType } from './editor-test-actions.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -274,8 +275,8 @@ try {
   // Real-time formatting and structural edits are shared through the same stream.
   await surface(a).click(); await a.keyboard.press('ControlOrMeta+Home'); await a.keyboard.press('ControlOrMeta+Shift+ArrowRight');
   await a.getByRole('button', { name: 'Bold', exact: true }).click();
-  await a.getByRole('combobox', { name: 'Paragraph', exact: true }).selectOption('2');
-  await a.getByRole('button', { name: 'Block quote', exact: true }).click();
+  await chooseBlockType(a, 'heading2');
+  await chooseBlockType(a, 'quote');
   await b.locator('.blocks-surface blockquote h2 strong').waitFor();
   await converged(a, b);
   check(true, 'inline formatting, heading and quote structure propagate live');

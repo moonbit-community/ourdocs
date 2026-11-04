@@ -1,0 +1,14 @@
+// Browser acceptance helpers exercise the same contextual controls as a writer.
+export async function chooseBlockType(scope, command) {
+  const surface=scope.locator('.blocks-surface');
+  const block=await surface.evaluate(element=>{
+    const state=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id).state;
+    return state.leaves.find(leaf=>state.focus<=leaf.start+leaf.text.length)?.id||state.leaves.at(-1).id;
+  });
+  await surface.locator('[data-block-id]').evaluateAll((elements,block)=>{
+    const el=elements.find(el=>el.dataset.blockId===block);el?.scrollIntoView({block:'nearest'});
+  },block);
+  await surface.locator(`[data-block-id=${JSON.stringify(block)}]`).hover();
+  await scope.getByRole('button',{name:'Block actions',exact:true}).click();
+  await scope.locator(`[data-command-menu] [data-command-id=${JSON.stringify(command)}]`).click();
+}

@@ -1,0 +1,127 @@
+///|
+fn execute_action(
+  editor : @browser.Editor,
+  state : Chrome,
+  action : String,
+) -> (Chrome, @rabbita.Cmd) {
+  let snapshot = (editor.read)()
+  let close : Chrome = {
+    ..state,
+    surface: Closed,
+    dismissed: "",
+    invalid: false,
+  }
+  if is_composing(editor.id) {
+    return (close, @rabbita.none)
+  }
+  if action == "link" {
+    let (start, end) = link_range(snapshot)
+    let (anchor, focus) = (editor.capture)(start, end)
+    let address = snapshot.marks
+      .iter()
+      .filter_map(mark => {
+        match mark {
+          Link(url) => Some(url)
+          _ => None
+        }
+      })
+      .next()
+      .unwrap_or("")
+    return (
+      { ..state, surface: LinkEditor(anchor, focus), address, invalid: false, },
+      @cmd.custom_cmd(
+        _ => {
+          place_surface(editor.id)
+          focus_link(editor.id)
+        },
+        kind=@cmd.after_render,
+      ),
+    )
+  }
+  if action == "apply-link" || action == "remove-link" {
+    guard state.surface is LinkEditor(anchor, focus) else {
+      return (state, @rabbita.none)
+    }
+    if action == "apply-link" && !@core.safe_link(state.address) {
+      return ({ ..state, invalid: true, }, @rabbita.none)
+    }
+    guard (editor.resolve)(anchor, focus) is Some((start, end)) else {
+      return (close, editor.focus)
+    }
+    let commands : Array[@core.Command] = [Select(start, end), RemoveLink]
+    if action == "apply-link" {
+      commands.push(ToggleMark(Link(state.address)))
+    }
+    return (close, editor.commands(commands))
+  }
+
+  if action == "block" || action == "turn" {
+    let block = if action == "turn" || state.hovered.is_empty() {
+      snapshot.selection.focus.block
+    } else {
+      state.hovered
+    }
+    let bounds = decode_bounds(block_bounds(editor.id, block))
+    return (
+      {
+        ..state,
+        surface: BlockMenu(block),
+        anchor: if action == "turn" {
+          state.anchor
+        } else {
+          bounds.unwrap_or(state.hover_rect)
+        },
+        selected: 0,
+      },
+      @cmd.custom_cmd(_ => place_surface(editor.id), kind=@cmd.after_render),
+    )
+  }
+
+  let block = match state.surface {
+    Slash(id, _, _, _) | BlockMenu(id) => id
+    _ =>
+      if state.hovered.is_empty() {
+        snapshot.selection.focus.block
+      } else {
+        state.hovered
+      }
+  }
+  let leaves = snapshot.document.leaves()
+  guard leaves.iter().find_first(leaf => leaf.id == block) is Some(leaf) else {
+    return (close, @rabbita.none)
+  }
+  if action == "insert" {
+    let at = leaf.start + leaf.text.length()
+    return (
+      close,
+      editor.commands([Select(at, at), Insert("\n"), SetKind(Paragraph)]),
+    )
+  }
+  if action == "duplicate" {
+    return (close, editor.commands([DuplicateBlock(block)]))
+  }
+  if action == "delete" {
+    return (close, editor.commands([DeleteBlock(block)]))
+  }
+  if ["paragraph", "heading1", "heading2", "heading3", "quote"].contains(action) {
+    let commands : Array[@core.Command] = []
+    if state.surface is Slash(id, query, start, end) {
+      if snapshot.selection.focus.block != id ||
+        slash_state(snapshot) != Slash(id, query, start, end) {
+        return (close, editor.focus)
+      }
+      commands.push(Replace(start, end, ""))
+    }
+    commands.append(type_commands(snapshot, block, action))
+    return (close, editor.commands(commands))
+  }
+  let command : @core.Command? = match action {
+    "bold" => Some(ToggleMark(Bold))
+    "italic" => Some(ToggleMark(Italic))
+    "code" => Some(ToggleMark(Code))
+    "undo" => Some(Undo)
+    "redo" => Some(Redo)
+    _ => None
+  }
+  (state, command.map(cmd => editor.command(cmd)).unwrap_or(@rabbita.none))
+}
