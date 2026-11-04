@@ -1,10 +1,11 @@
 ///|
+#derive(Eq)
 struct LoginModel {
   username : String
   password : String
   busy : Bool
   error : String
-} derive(Eq)
+}
 
 ///|
 enum LoginMsg {

@@ -1,75 +1,86 @@
 ///|
+#derive(Eq, Debug, ToJson, FromJson)
 pub(all) enum TextKind {
   Paragraph
   Heading(Int32)
-} derive(Eq, Debug, ToJson, FromJson)
+}
 
 ///|
+#derive(Eq, Debug, ToJson, FromJson)
 pub(all) enum Mark {
   Bold
   Italic
   Code
   Link(String)
-} derive(Eq, Debug, ToJson, FromJson)
+}
 
 ///|
+#derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct Run {
   text : String
   marks : Array[Mark]
-} derive(Eq, Debug, ToJson, FromJson)
+}
 
 ///|
+#derive(Eq, Debug, ToJson, FromJson)
 pub(all) enum Block {
   Text(String, TextKind, Array[Run])
   Quote(String, Array[Block])
-} derive(Eq, Debug, ToJson, FromJson)
+}
 
 ///|
+#derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct Document {
   blocks : Array[Block]
-} derive(Eq, Debug, ToJson, FromJson)
+}
 
 ///|
+#derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct Point {
   block : String
   offset : Int32
-} derive(Eq, Debug, ToJson, FromJson)
+}
 
 ///|
+#derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct Selection {
   anchor : Point
   focus : Point
-} derive(Eq, Debug, ToJson, FromJson)
+}
 
 ///|
+#derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct Snapshot {
   document : Document
   selection : Selection
   marks : Array[Mark]
-} derive(Eq, Debug, ToJson, FromJson)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Leaf {
   id : String
   kind : TextKind
   runs : Array[Run]
   start : Int32
   text : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// Storage-neutral mutations emitted by the command planner. UTF-16 points
 /// refer to the document at the start of this transaction.
+#derive(Eq, Debug)
 pub(all) enum Operation {
   ReplaceRange(Point, Point, String, Array[Mark], Array[String])
   SetBlockKind(String, TextKind)
   FormatRange(Point, Point, Mark, Bool)
   SetQuotePath(String, Array[String])
-} derive(Eq, Debug)
+}
 
 ///|
 /// A short-lived editing projection, not an independent persistence authority.
 /// The storage adapter commits `operations` and supplies the next projection.
+#derive(Eq)
 pub struct State {
   current : Snapshot
   operations : Array[Operation]
@@ -77,9 +88,10 @@ pub struct State {
   next_id : Int32
   prefix : String
   read_only : Bool
-} derive(Eq)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Command {
   Select(Int32, Int32)
   Replace(Int32, Int32, String)
@@ -95,7 +107,7 @@ pub(all) enum Command {
   BeginComposition
   EndComposition
   SetReadOnly(Bool)
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn Document::empty() -> Document {

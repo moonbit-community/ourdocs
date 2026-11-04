@@ -27,6 +27,12 @@ async fn main {
   let origin = @env.get_env_var("OURDOCS_ORIGIN").unwrap_or(
     "http://127.0.0.1:\{port}",
   )
+  // The configured public origin controls cookie transport behind TLS proxies.
+  let secure_cookie = if origin.has_prefix("https://") {
+    "; Secure"
+  } else {
+    ""
+  }
   let app = @moonback.App(ctx => {
     ctx.add_middleware(
       @moonback.Middleware(next => {
@@ -94,7 +100,7 @@ async fn main {
         db.logout(old)
       }
       let headers = private_headers()
-      headers["Set-Cookie"] = "ourdocs_session=\{token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800"
+      headers["Set-Cookie"] = "ourdocs_session=\{token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800\{secure_cookie}"
       res.send_json(user.to_json(), headers~)
     })
     ctx.post("/api/logout", (req, res) => {
@@ -112,7 +118,7 @@ async fn main {
         db.logout(token)
       }
       let headers = private_headers()
-      headers["Set-Cookie"] = "ourdocs_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
+      headers["Set-Cookie"] = "ourdocs_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0\{secure_cookie}"
       res.send_void(status=204, headers~)
     })
     ctx.get("/api/me", (req, res) => {
@@ -293,8 +299,9 @@ async fn main {
 }
 
 ///|
+#derive(@json.FromJson)
 priv struct SaveRequest {
   state : String
   schema_version : Int32
   revision : Int32
-} derive(@json.FromJson)
+}

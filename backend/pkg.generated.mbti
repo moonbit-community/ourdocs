@@ -2,6 +2,7 @@
 package "ourdocs/backend"
 
 import {
+  "moonbitlang/core/json",
   "moonbitstack/moonsqlite",
 }
 
@@ -10,14 +11,16 @@ import {
 // Errors
 
 // Types and methods
+#derive(@json.ToJson)
 pub(all) struct Block {
   id : String
   kind : String
   position : Int32
   content : String
-} derive(ToJson)
-pub fn Block::to_json(Self) -> Json
+}
+pub fn Block::to_json(Self) -> @json.Json
 
+#derive(@json.ToJson)
 pub(all) struct Document {
   id : String
   space_id : String
@@ -25,16 +28,17 @@ pub(all) struct Document {
   summary : String
   author : String
   updated_at : String
-} derive(ToJson)
-pub fn Document::to_json(Self) -> Json
+}
+pub fn Document::to_json(Self) -> @json.Json
 
+#derive(@json.ToJson)
 pub(all) struct DocumentState {
   state : String
   schema_version : Int32
   revision : Int32
   updated_at : String
-} derive(ToJson)
-pub fn DocumentState::to_json(Self) -> Json
+}
+pub fn DocumentState::to_json(Self) -> @json.Json
 
 pub(all) enum SaveResult {
   Saved(DocumentState)
@@ -44,12 +48,13 @@ pub(all) enum SaveResult {
   TooLarge
 }
 
+#derive(@json.ToJson)
 pub(all) struct Space {
   id : String
   name : String
   description : String
-} derive(ToJson)
-pub fn Space::to_json(Self) -> Json
+}
+pub fn Space::to_json(Self) -> @json.Json
 
 pub struct Store {
   db : @moonsqlite.SqliteDriver
@@ -68,13 +73,14 @@ pub fn Store::save_document_state(Self, User, String, String, Int32, Int32) -> S
 pub fn Store::seed(Self) -> Unit raise
 pub fn Store::space(Self, User, String) -> Space? raise
 
+#derive(@json.ToJson)
 pub(all) struct User {
   id : String
   username : String
   display_name : String
   main_space_id : String
-} derive(ToJson)
-pub fn User::to_json(Self) -> Json
+}
+pub fn User::to_json(Self) -> @json.Json
 
 // Type aliases
 

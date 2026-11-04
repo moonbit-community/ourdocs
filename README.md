@@ -13,7 +13,7 @@ A standalone `ourdocs/blocks` editor now provides rich text, a tree document mod
 
 ## Local preview
 
-Install the MoonBit toolchain (tested with `moon 0.1.20261023`), a native C toolchain, and Node.js 22 or newer. No external database or npm installation is required to run the preview. The first build downloads MoonBit dependencies.
+Install the MoonBit toolchain (tested with `moon 0.1.20261102`), a native C toolchain, and Node.js 22 or newer. No external database or npm installation is required to run the preview. The first build downloads MoonBit dependencies.
 
 ```sh
 node scripts/preview.mjs
@@ -99,3 +99,7 @@ Repository documentation, comments, and MR descriptions use English. UI strings 
 Space members can edit document bodies, format text, and undo their own changes. A WebSocket provider exchanges incremental CRDT updates between authenticated document copies and acknowledges edits after committing the merged BLOB to SQLite. Reconnecting copies recover server changes and resend unacknowledged local edits. Connection, saving status and recoverable errors appear beside the document toolbar. See [Document persistence](docs/document-persistence.md) for storage, migration, transport and API details.
 
 Run `npm run test:persistence:browser` for isolated on-disk persistence and workspace acceptance. Run `npm run test:realtime:browser` for two-user live edits, reconnect, acknowledgment, local undo, IME and access-revocation checks. Both suites restart an isolated native server. Browser binaries must be installed for Playwright; use `PLAYWRIGHT_CHANNEL=chrome` to use an installed Chrome.
+
+## Deployment
+
+The development deployment is `https://ourdocs-dev.mooncakes.io` on `moonhub-web`. A host CD controller watches the MoonHub repository's `main` ref, runs checks/tests in an isolated Linux build, and switches a non-root systemd service only after a successful build. A 30-second timer recovers missed ref events. The SQLite database lives outside releases and is backed up before each switch. See [Continuous deployment](docs/deployment.md) for installation, logs, retries, rollback and persistent data.

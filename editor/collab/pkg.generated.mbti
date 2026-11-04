@@ -45,13 +45,14 @@ pub struct Store {
   undo : @yrs.UndoManager[Anchors?]
 }
 
+#derive(Eq)
 pub(all) struct View {
   snapshot : @core.Snapshot
   read_only : Bool
   composing : Bool
   can_undo : Bool
   can_redo : Bool
-} derive(Eq)
+}
 pub fn View::equal(Self, Self) -> Bool
 pub fn View::not_equal(Self, Self) -> Bool
 

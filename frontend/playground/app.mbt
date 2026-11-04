@@ -1,9 +1,10 @@
 ///|
+#derive(Eq)
 priv struct Transport {
   paused : Bool
   pending : Int32
   mounted : Bool
-} derive(Eq)
+}
 
 ///|
 priv enum TransportMsg {

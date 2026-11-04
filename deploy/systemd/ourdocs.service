@@ -1,0 +1,26 @@
+[Unit]
+Description=Ourdocs document application
+After=network.target
+
+[Service]
+Type=simple
+User=ourdocs
+Group=ourdocs
+WorkingDirectory=/srv/ourdocs/current
+EnvironmentFile=/etc/ourdocs/runtime.env
+ExecStartPre=/srv/ourdocs/current/seed.exe
+ExecStart=/srv/ourdocs/current/server.exe
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=30s
+StateDirectory=ourdocs
+StateDirectoryMode=0750
+UMask=0027
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/ourdocs
+
+[Install]
+WantedBy=multi-user.target

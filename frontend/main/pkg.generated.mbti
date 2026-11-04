@@ -11,39 +11,50 @@ import {
 type LiveBinding
 
 // Types and methods
-type Document derive(Eq, @json.FromJson)
+#derive(Eq, @json.FromJson)
+type Document
 
-type DocumentData derive(Eq, @json.FromJson)
+#derive(Eq, @json.FromJson)
+type DocumentData
 
 type LiveMsg
 
 type LiveProvider
 
-type LiveView derive(Eq)
+#derive(Eq)
+type LiveView
 
-type LoadState[T] derive(Eq)
+#derive(Eq)
+type LoadState[T]
 
-type LoginModel derive(Eq)
+#derive(Eq)
+type LoginModel
 
 type LoginMsg
 
 type ResourceMsg[T]
 
-type Response derive(Eq, @json.FromJson)
+#derive(Eq, @json.FromJson)
+type Response
 
 type RouteMsg
 
 type SessionMsg
 
-type SessionState derive(Eq)
+#derive(Eq)
+type SessionState
 
-type Space derive(Eq, @json.FromJson)
+#derive(Eq, @json.FromJson)
+type Space
 
-type SpaceData derive(Eq, @json.FromJson)
+#derive(Eq, @json.FromJson)
+type SpaceData
 
-type StoredState derive(Eq, @json.FromJson)
+#derive(Eq, @json.FromJson)
+type StoredState
 
-type User derive(Eq, @json.FromJson)
+#derive(Eq, @json.FromJson)
+type User
 
 // Type aliases
 

@@ -1,0 +1,11 @@
+[Unit]
+Description=Recover missed Ourdocs branch deployment events
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=30s
+AccuracySec=1s
+Unit=ourdocs-cd.service
+
+[Install]
+WantedBy=timers.target

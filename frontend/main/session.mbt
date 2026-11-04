@@ -1,10 +1,11 @@
 ///|
+#derive(Eq)
 struct SessionState {
   user : User?
   checking : Bool
   busy : Bool
   error : String
-} derive(Eq)
+}
 
 ///|
 enum SessionMsg {
