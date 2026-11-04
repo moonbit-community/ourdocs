@@ -1,0 +1,16 @@
+.git
+.agents
+.codex
+.preview
+.impeccable
+**/.mooncakes
+**/_build
+**/target
+**/node_modules
+**/*.sqlite
+**/*.sqlite-*
+**/*.db
+**/*.db-*
+**/.env
+**/.env.*
+.DS_Store

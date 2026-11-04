@@ -1,0 +1,38 @@
+# syntax=docker/dockerfile:1
+FROM node:24-bookworm-slim AS build
+ARG MOONBIT_VERSION=0.10.19+bee578715
+ENV MOON_HOME=/opt/moon
+ENV PATH=/opt/moon/bin:$PATH
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential ca-certificates curl git libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+RUN curl --fail --silent --show-error --location --connect-timeout 30 --max-time 120 --retry 2 \
+      https://cli.moonbitlang.com/install/unix.sh --output /tmp/install-moonbit.sh \
+    && bash /tmp/install-moonbit.sh "$MOONBIT_VERSION" \
+    && rm /tmp/install-moonbit.sh \
+    && moon version --all
+WORKDIR /workspace
+COPY moon.work ./
+COPY backend/moon.mod backend/moon.mod
+COPY frontend/moon.mod frontend/moon.mod
+COPY editor/moon.mod editor/moon.mod
+RUN moon update
+COPY . .
+RUN moon check \
+    && moon fmt --check \
+    && moon test --strip -j 2 \
+    && moon test editor/core editor/collab editor/sync --target native --strip -j 2 \
+    && node --test scripts/deploy-test.mjs \
+    && moon build --release --strip -j 2
+ARG OURDOCS_REVISION
+RUN test -n "$OURDOCS_REVISION" \
+    && mkdir -p /out/public \
+    && install -m 755 _build/native/release/build/ourdocs/backend/server/server.exe /out/server.exe \
+    && install -m 755 _build/native/release/build/ourdocs/backend/seed/seed.exe /out/seed.exe \
+    && cp frontend/public/index.html frontend/public/styles.css frontend/public/favicon.svg /out/public/ \
+    && cp editor/theme.css /out/public/editor.css \
+    && cp _build/js/release/build/ourdocs/frontend/main/main.js /out/public/app.js \
+    && printf '%s\n' "$OURDOCS_REVISION" > /out/REVISION \
+    && printf '{"revision":"%s"}\n' "$OURDOCS_REVISION" > /out/public/version.json
+FROM scratch AS release
+COPY --from=build /out/ /

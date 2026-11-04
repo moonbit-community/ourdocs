@@ -6,3 +6,5 @@ node_modules/
 .preview/
 .impeccable/review/
 /docs/screenshots/
+
+/deploy/*.env
