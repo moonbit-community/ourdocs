@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1
-FROM node:24-bookworm-slim AS build
+FROM node:24-bookworm-slim@sha256:c86ecead9e55a5210ac1727de38a4ca840bf03dcaf34dc9749addbf383b1920c AS build
 ARG MOONBIT_VERSION=0.10.19+bee578715
 ENV MOON_HOME=/opt/moon
 ENV PATH=/opt/moon/bin:$PATH
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential ca-certificates curl git libssl-dev \
+    && apt-get install -y --no-install-recommends build-essential ca-certificates curl git libssl-dev python3 \
     && rm -rf /var/lib/apt/lists/*
 RUN curl --fail --silent --show-error --location --connect-timeout 30 --max-time 120 --retry 2 \
       https://cli.moonbitlang.com/install/unix.sh --output /tmp/install-moonbit.sh \
