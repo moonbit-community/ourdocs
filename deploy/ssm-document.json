@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "2.2",
+  "description": "Deploy one pinned compiler/ourdocs main revision on moonhub-web",
+  "parameters": {
+    "revision": {
+      "type": "String",
+      "description": "Full lowercase SHA captured by the MoonHub pipeline",
+      "allowedPattern": "^[0-9a-f]{40}$",
+      "interpolationType": "ENV_VAR"
+    }
+  },
+  "mainSteps": [
+    {
+      "action": "aws:runShellScript",
+      "name": "deployOurdocs",
+      "inputs": {
+        "timeoutSeconds": "2700",
+        "runCommand": ["/usr/local/sbin/ourdocs-pipeline-deploy \"$SSM_revision\""]
+      }
+    }
+  ]
+}

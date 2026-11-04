@@ -65,7 +65,7 @@ case " $* " in *version.json*) printf '{"revision":"${nextSha}"}' ;; *) printf '
   const env = { ...process.env, PATH: bin + ':' + process.env.PATH, OURDOCS_DEPLOY_CONFIG: config,
     TEST_EVENTS: events, TEST_BUILT: join(dir, 'built'), TEST_SUPERSEDED: options.superseded ? '1' : '0',
     TEST_BUILD_FAIL: options.buildFail ? '1' : '0', TEST_HEALTH_FAIL: options.healthFail ? '1' : '0' };
-  return { root, state, dir, config, run: action => spawnSync('bash', [controller, action || 'check'], { env, encoding: 'utf8' }),
+  return { root, state, dir, config, run: (...args) => spawnSync('bash', [controller, ...(args.length ? args : ['check'])], { env, encoding: 'utf8' }),
     events: () => existsSync(events) ? readFileSync(events, 'utf8') : '', current: () => readlinkSync(join(root, 'current')) };
 }
 
@@ -129,4 +129,21 @@ test('release switches create a consistent restricted SQLite backup', t => {
   r = spawnSync('python3', ['-c', 'import glob,sqlite3,sys; files=glob.glob(sys.argv[1]+"/backups/*.sqlite"); assert len(files)==1; db=sqlite3.connect(files[0]); assert db.execute("SELECT value FROM edits").fetchone()==("preserved",); print(files[0])', f.root], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(statSync(r.stdout.trim()).mode & 0o777, 0o600);
+});
+
+test('pipeline deploys only its pinned current main commit and retries explicitly', t => {
+  const f = fixture(t);
+  const stale = f.run('revision', oldSha);
+  assert.equal(stale.status, 0);
+  assert.match(stale.stdout, /OURDOCS_DEPLOY_SUPERSEDED:/);
+  assert.equal(f.events(), '');
+  assert.equal(f.run('revision', '$(id)').status, 2);
+  writeFileSync(join(f.state, 'paused'), '');
+  assert.equal(f.run('revision', nextSha).status, 1);
+  rmSync(join(f.state, 'paused'));
+  writeFileSync(join(f.state, 'failed'), nextSha + ' ' + Math.floor(Date.now() / 1000));
+  const result = f.run('revision', nextSha);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, new RegExp('OURDOCS_DEPLOY_OK:' + nextSha));
+  assert.equal(f.current(), join(f.root, 'releases', nextSha));
 });

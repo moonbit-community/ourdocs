@@ -22,7 +22,7 @@ RUN moon check \
     && moon fmt --check \
     && moon test --strip -j 2 \
     && moon test editor/core editor/collab editor/sync --target native --strip -j 2 \
-    && node --test scripts/deploy-test.mjs \
+    && node --test scripts/deploy-test.mjs scripts/deploy-pipeline-test.mjs \
     && moon build --release --strip -j 2
 ARG OURDOCS_REVISION
 RUN test -n "$OURDOCS_REVISION" \
