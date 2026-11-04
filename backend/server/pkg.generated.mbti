@@ -6,6 +6,13 @@ package "ourdocs/backend/server"
 // Errors
 
 // Types and methods
+type Outbound
+
+type Peer
+
+type Room
+
+type Rooms
 
 // Type aliases
 

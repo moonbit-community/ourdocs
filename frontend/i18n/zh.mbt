@@ -105,6 +105,10 @@ let zh_messages : Map[String, String] = {
   "save.tooLarge": "文档超出 2 MiB 存储限制。请减少内容后重试保存。",
   "save.invalid": "文档状态无法保存。请保留此页面并重试。",
   "save.conflict": "另一标签页仍在修改此文档。你的修改保留在此页面，重试保存即可继续合并。",
-  "save.note": "修改会自动保存。保存时会合并其他标签页的修改，暂未接入实时协作。",
+  "save.note": "修改会自动保存，并实时同步到此文档的其他已打开副本。",
   "save.leave": "修改尚未保存。离开将丢弃未保存的修改，是否继续？",
+  "sync.connecting": "正在连接…",
+  "sync.syncing": "正在补齐更新…",
+  "sync.connected": "实时同步",
+  "sync.offline": "连接已断开 · 正在重连",
 }

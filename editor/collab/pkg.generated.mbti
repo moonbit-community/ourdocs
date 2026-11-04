@@ -28,6 +28,7 @@ pub fn Session::destroy(Self) -> Unit
 pub fn Session::diff(Self, Bytes) -> Result[Bytes, String]
 pub fn Session::dispatch(Self, @core.Command) -> Unit
 pub fn Session::export_update(Self) -> Bytes
+pub fn Session::has_pending_updates(Self) -> Bool
 pub fn Session::join(client_id~ : UInt64, Bytes, read_only? : Bool) -> Result[Self, String]
 pub fn Session::new(client_id~ : UInt64, initial~ : @core.Document, read_only? : Bool) -> Result[Self, String]
 pub fn Session::observe(Self, String, () -> Unit) -> Unit

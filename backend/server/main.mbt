@@ -23,6 +23,10 @@ async fn main {
   guard port > 0 && port <= 65535 else {
     fail("OURDOCS_PORT must be between 1 and 65535")
   }
+  let rooms = Rooms::new()
+  let origin = @env.get_env_var("OURDOCS_ORIGIN").unwrap_or(
+    "http://127.0.0.1:\{port}",
+  )
   let app = @moonback.App(ctx => {
     ctx.add_middleware(
       @moonback.Middleware(next => {
@@ -147,6 +151,9 @@ async fn main {
         headers=private_headers(),
       )
     })
+    ctx.get("/api/documents/:id/sync", (req, res) => {
+      rooms.serve(db, req, res, origin)
+    })
     ctx.get("/api/documents/:id", (req, res) => {
       guard current_user(db, req) is Some(user) else {
         res.send_json(
@@ -231,8 +238,10 @@ async fn main {
           request.schema_version,
           request.revision,
         ) {
-        Saved(content) =>
+        Saved(content) => {
+          rooms.publish(db, id, content)
           res.send_json(content.to_json(), headers=private_headers())
+        }
         Conflict(content) =>
           res.send_json(
             content.to_json(),

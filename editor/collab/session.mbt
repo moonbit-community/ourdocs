@@ -228,3 +228,9 @@ pub fn Session::destroy(self : Session) -> Unit {
 
 ///|
 pub extend View with Eq::{equal, not_equal}
+
+///|
+/// Missing causal dependencies must not be acknowledged as durably integrated.
+pub fn Session::has_pending_updates(self : Session) -> Bool {
+  self.store.doc.has_pending_updates() || self.store.doc.has_missing_updates()
+}

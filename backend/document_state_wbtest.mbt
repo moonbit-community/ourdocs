@@ -178,3 +178,67 @@ test "state authorization and invalid saves do not mutate durable content" {
   )
   assert_true(store.db.query("PRAGMA foreign_key_check", []).is_empty())
 }
+
+///|
+test "incremental writes share snapshot authority and duplicate delivery is idempotent" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed()
+  let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
+  let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
+  let (bob, _) = store.login("bob", "Ourdocs123!").unwrap()
+  let initial = store.document_state(alice, "welcome").unwrap()
+  let a = test_state_session(initial, 301UL)
+  let b = test_state_session(initial, 302UL)
+  defer a.destroy()
+  defer b.destroy()
+  let vector = a.state_vector()
+  a.dispatch(Insert("Realtime 中文 "))
+  let delta = a.diff(vector).unwrap()
+  assert_true(delta.length() < a.export_update().length())
+  let first = match store.apply_document_update(alice, "welcome", delta) {
+    Saved(content) => content
+    _ => fail("Delta must integrate into existing document")
+  }
+  let duplicate = match store.apply_document_update(alice, "welcome", delta) {
+    Saved(content) => content
+    _ => fail("Duplicate must be safe")
+  }
+  assert_eq(first.revision, duplicate.revision)
+  assert_eq(first.state, duplicate.state)
+  b.dispatch(Insert("HTTP "))
+  let snapshot = match
+    store.save_document_state(
+      charlie,
+      "welcome",
+      @base64.encode(b.export_update()[:]),
+      1,
+      first.revision,
+    ) {
+    Saved(content) => content
+    _ => fail("HTTP merges with the same authority")
+  }
+  let restored = test_state_session(snapshot, 303UL)
+  defer restored.destroy()
+  assert_true(
+    restored.view().snapshot.document.plain_text().contains("Realtime 中文 "),
+  )
+  assert_true(restored.view().snapshot.document.plain_text().contains("HTTP "))
+  // A deletion can change the document without advancing its insertion vector.
+  let before_delete = a.state_vector()
+  a.dispatch(Select(0, 3))
+  a.dispatch(Backspace)
+  assert_eq(a.state_vector(), before_delete)
+  let deletion = a.diff(before_delete).unwrap()
+  let deleted = match store.apply_document_update(alice, "welcome", deletion) {
+    Saved(content) => content
+    _ => fail("Deletion-only state must persist")
+  }
+  assert_true(deleted.revision > snapshot.revision)
+  assert_true(store.apply_document_update(bob, "welcome", delta) is Missing)
+  assert_true(store.apply_document_update(alice, "welcome", b"\xff") is Invalid)
+  assert_eq(
+    store.document_state(alice, "welcome").unwrap().state,
+    deleted.state,
+  )
+}

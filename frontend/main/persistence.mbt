@@ -1,52 +1,27 @@
 ///|
-struct SaveState {
-  updated_at : String
-  revision : Int32
-  acknowledged : Bytes
-  observed : Bytes
-  in_flight : Bytes?
-  busy : Bool
-  error : String
-  changed_at : Double
-  conflicts : Int32
-  deferred : Response?
-} derive(Eq)
-
-///|
-enum SaveMsg {
-  ContentChanged
-  SaveTick
-  SaveNow
-  SavedResponse(Response)
+enum LiveMsg {
+  RefreshLive
+  LiveTick
+  RetryLive
 }
 
 ///|
-suberror DocumentLifetime {
-  DocumentLifetime(String, @collab.Session, @rabbita.Emit[SaveMsg])
+suberror LiveBinding {
+  LiveBinding(LiveProvider, @rabbita.Emit[LiveMsg])
 }
 
 ///|
-fn load_document_lifetime(
+fn load_live_binding(
   payload : Error,
   scheduler : &@cmd.Scheduler,
 ) -> @sub.RunningSub? {
-  guard payload is DocumentLifetime(key, session, emit) else { return None }
+  guard payload is LiveBinding(provider, emit) else { return None }
   let mut tagger = emit
-  set_unsaved(key, false)
-  session.observe_updates(key, _ => {
-    // Updates can arrive inside a yrs transaction: schedule export afterward.
-    // Guard navigation synchronously, before the next render or save tick.
-    set_unsaved(key, true)
-    scheduler.add(tagger(ContentChanged))
-  })
+  provider.start(() => scheduler.add(tagger(RefreshLive)))
   Some({
-    unload: _ => {
-      session.unobserve_updates(key)
-      remove_unsaved(key)
-      session.destroy()
-    },
+    unload: _ => provider.destroy(),
     update_tagger: payload => {
-      if payload is DocumentLifetime(_, _, updated) {
+      if payload is LiveBinding(_, updated) {
         tagger = updated
       }
     },
@@ -79,158 +54,38 @@ fn document_editor_component(
       })
   }
   let key = "document:\{data.document.id}:\{replica}"
-  let baseline = session.export_update()
+  let provider = LiveProvider::new(session, key, data.document.id, data.content)
   let (saved, emit) = @rabbita.create_state_with_init(
-    init=_ => {
-      (
-        {
-          updated_at: data.content.updated_at,
-          revision: data.content.revision,
-          acknowledged: baseline,
-          observed: baseline,
-          in_flight: None,
-          busy: false,
-          error: "",
-          changed_at: clock_ms(),
-          conflicts: 0,
-          deferred: None,
-        },
-        @rabbita.none,
-      )
-    },
-    update=(state, message, emit) => {
+    init=_ => (provider.view, @rabbita.none),
+    update=(previous, message, _) => {
       match message {
-        ContentChanged => {
-          let current = session.export_update()
-          if current == state.observed {
-            (state, @rabbita.none)
+        LiveTick => provider.tick()
+        RetryLive =>
+          if provider.ready {
+            provider.flush()
           } else {
-            (
-              { ..state, observed: current, changed_at: clock_ms(), },
-              @rabbita.none,
-            )
+            provider.retry()
           }
-        }
-        SaveTick if !session.view().composing &&
-          state.deferred is Some(response) =>
-          ({ ..state, deferred: None, }, emit(SavedResponse(response)))
-        SaveTick if !state.busy &&
-          state.observed != state.acknowledged &&
-          state.error.is_empty() &&
-          !session.view().composing &&
-          clock_ms() - state.changed_at >= 650.0 => (state, emit(SaveNow))
-        SaveTick => (state, @rabbita.none)
-        SaveNow => {
-          let bytes = session.export_update()
-          if state.busy ||
-            session.view().composing ||
-            bytes == state.acknowledged {
-            (state, @rabbita.none)
-          } else {
-            (
-              { ..state, in_flight: Some(bytes), busy: true, error: "", },
-              request(
-                "/api/documents/\{encoded(data.document.id)}/state",
-                "PUT",
-                {
-                  "state": @base64.encode(bytes[:]),
-                  "schema_version": 1,
-                  "revision": state.revision,
-                },
-                emit.map(response => SavedResponse(response)),
-              ),
-            )
-          }
-        }
-        SavedResponse(response) =>
-          // Never import or acknowledge over the browser-owned IME buffer.
-          if session.view().composing {
-            ({ ..state, deferred: Some(response), }, @rabbita.none)
-          } else if response.status == 200 || response.status == 409 {
-            try {
-              let content : StoredState = @json.from_json(response.data)
-              if content.schema_version != 1 ||
-                content.revision < state.revision {
-                fail("Invalid save response")
-              }
-              let bytes = @base64.decode(content.state)
-              let canonical = @collab.Session::join(
-                client_id=client_id(),
-                bytes,
-              ).unwrap()
-              canonical.destroy()
-              // Undo retention and server garbage collection can encode equivalent
-              // CRDT states differently. Acknowledge the captured request, not
-              // byte equality with a newly decoded server replica.
-              let no_new_edits = state.in_flight ==
-                Some(session.export_update())
-              session.receive(bytes).unwrap()
-              let current = session.export_update()
-              let conflicts = if response.status == 409 {
-                state.conflicts + 1
-              } else {
-                0
-              }
-              let acknowledged = if response.status == 200 && no_new_edits {
-                current
-              } else {
-                state.acknowledged
-              }
-              let dirty = current != acknowledged
-              set_unsaved(key, dirty)
-              (
-                {
-                  ..state,
-                  updated_at: content.updated_at,
-                  revision: content.revision,
-                  acknowledged,
-                  observed: current,
-                  in_flight: None,
-                  busy: false,
-                  error: if conflicts >= 3 {
-                    "save.conflict"
-                  } else {
-                    ""
-                  },
-                  conflicts,
-                  changed_at: clock_ms() - 650.0,
-                },
-                @rabbita.batch([
-                  on_saved((data.document.id, content.updated_at)),
-                  if dirty && conflicts < 3 {
-                    @cmd.delay(emit(SaveNow), 100)
-                  } else {
-                    @rabbita.none
-                  },
-                ]),
-              )
-            } catch {
-              _ =>
-                (
-                  { ..state, busy: false, error: "save.invalid", },
-                  @rabbita.none,
-                )
-            }
-          } else {
-            let error = match response.status {
-              401 => "save.session"
-              404 => "save.access"
-              413 => "save.tooLarge"
-              400 => "save.invalid"
-              _ => "save.failed"
-            }
-            ({ ..state, busy: false, error, }, @rabbita.none)
-          }
+        RefreshLive => ()
       }
+      let current = provider.view
+      (
+        current,
+        if current.updated_at != previous.updated_at {
+          on_saved((data.document.id, current.updated_at))
+        } else {
+          @rabbita.none
+        },
+      )
     },
     subscriptions=(_, emit) => {
       @sub.batch([
-        @sub.every(250, emit(SaveTick)),
+        @sub.every(100, emit(LiveTick)),
         @sub.custom_sub(
           key,
           Local,
-          DocumentLifetime(key, session, emit),
-          @sub.SubLoader(load_document_lifetime),
+          LiveBinding(provider, emit),
+          @sub.SubLoader(load_live_binding),
         ),
       ])
     },
@@ -247,8 +102,13 @@ fn document_editor_component(
     div(class="document-editing", [toolbar, view])
   })
   let status = saved.view3(language, editor.state, (saved, language, view) => {
-    let dirty = saved.observed != saved.acknowledged
+    let dirty = saved.dirty
     div(class="document-savebar", [
+      span(
+        class="connection-status",
+        attrs=Attrs::build().data_set("connection-status", saved.connection),
+        @i18n.text(language, "sync." + saved.connection),
+      ),
       span(
         attrs=Attrs::build()
           .role("status")
@@ -282,8 +142,8 @@ fn document_editor_component(
         class="text-button",
         disabled=saved.busy ||
           view.composing ||
-          (!dirty && saved.error.is_empty()),
-        on_click=emit(SaveNow),
+          (!dirty && saved.connection == "connected" && saved.error.is_empty()),
+        on_click=emit(RetryLive),
         @i18n.text(
           language,
           if saved.error.is_empty() {

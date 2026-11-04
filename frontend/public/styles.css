@@ -269,3 +269,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
   .document-editing .blocks-surface { min-height: 320px; padding-top: 24px; }
   .document-editing .blocks-surface h1 { font-size: 27px; }
 }
+
+.document-savebar .connection-status { margin-right: auto; }
+.document-savebar [data-connection-status="connected"] { color: var(--accent); }
+@media (max-width: 600px) { .document-savebar { flex-wrap: wrap; } .document-savebar .connection-status { flex-basis: 100%; } }

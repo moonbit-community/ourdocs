@@ -98,23 +98,39 @@ pub fn Store::save_document_state(
   schema_version : Int32,
   revision : Int32,
 ) -> SaveResult raise {
-  // Check membership before looking up or decoding private document state.
-  guard self.document_metadata(user, id) is Some(_) else { return Missing }
   if state.length() > 2796204 {
     return TooLarge
   }
+  let bytes = @base64.decode(state) catch { _ => return Invalid }
   if schema_version != 1 || revision < 1 {
     return Invalid
   }
-  let bytes = @base64.decode(state) catch { _ => return Invalid }
+  self.commit_document_update(user, id, bytes, Some(revision))
+}
+
+///|
+/// Both HTTP snapshots and WebSocket deltas enter this durable authority.
+pub fn Store::apply_document_update(
+  self : Store,
+  user : User,
+  id : String,
+  update : Bytes,
+) -> SaveResult raise {
+  self.commit_document_update(user, id, update, None)
+}
+
+///|
+fn Store::commit_document_update(
+  self : Store,
+  user : User,
+  id : String,
+  bytes : Bytes,
+  expected : Int32?,
+) -> SaveResult raise {
+  guard self.document_metadata(user, id) is Some(_) else { return Missing }
   if bytes.length() > 2097152 {
     return TooLarge
   }
-  let incoming = match @collab.Session::join(client_id=fresh_client(), bytes) {
-    Ok(session) => session
-    Err(_) => return Invalid
-  }
-  defer incoming.destroy()
   self.db.begin()
   let mut committed = false
   defer (if !committed { self.db.rollback() catch { _ => () } })
@@ -126,12 +142,18 @@ pub fn Store::save_document_state(
     return Missing
   }
   let current = state_from_row(rows[0])
-  if current.revision != revision {
+  if expected is Some(revision) && current.revision != revision {
     return Conflict(current)
   }
-  // Preserve all existing CRDT identities even if a client submits only a diff.
   let existing = rows[0].blob_by("state")
-  if incoming.receive(existing) is Err(_) ||
+  let incoming = match
+    @collab.Session::join(client_id=fresh_client(), existing) {
+    Ok(session) => session
+    Err(_) => return Invalid
+  }
+  defer incoming.destroy()
+  if incoming.receive(bytes) is Err(_) ||
+    incoming.has_pending_updates() ||
     incoming.view().snapshot.document.validate() is Some(_) {
     return Invalid
   }
@@ -139,6 +161,13 @@ pub fn Store::save_document_state(
   if merged.length() > 2097152 {
     return TooLarge
   }
+  // Duplicate/reconnect updates need acknowledgment, not another revision.
+  if merged == existing {
+    self.db.commit()
+    committed = true
+    return Saved(current)
+  }
+  let revision = current.revision
   let result = self.db.execute(
     "UPDATE document_states SET state = ?, revision = revision + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE document_id = ? AND revision = ?",
     [@moondb.Blob(merged), @moondb.Text(id), @moondb.Int(revision)],

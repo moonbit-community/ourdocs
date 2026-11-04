@@ -21,6 +21,7 @@ The initial migration is mirrored in `backend/schema.mbt` so the native executab
 | GET | `/api/spaces/:id/documents` | Return space metadata and its flat document list for a member |
 | GET | `/api/documents/:id` | Return document metadata and canonical versioned CRDT state for a member |
 | PUT | `/api/documents/:id/state` | Commit a member’s CRDT state using revision compare-and-swap |
+| GET | `/api/documents/:id/sync` | Upgrade a member’s same-origin connection to incremental WebSocket collaboration |
 
 Mutation requests require `X-Ourdocs-Request: 1`. The server does not enable CORS, so cross-origin forms cannot supply the header and cross-origin browser fetches cannot pass preflight. Private responses use `Cache-Control: no-store`. Login errors are generic. API messages are English; the frontend maps status codes into localized UI messages.
 
@@ -46,8 +47,8 @@ The root `moon.work` includes the backend, frontend, and standalone editor modul
 
 ## Deliberately deferred
 
-Registration, password recovery, space/document creation, invitations, role management, space switching, document trees, search, pagination, and real-time CRDT synchronization.
+Registration, password recovery, space/document creation, invitations, role management, space switching, document trees, search, pagination, awareness, and a durable browser offline outbox.
 
 The separate `ourdocs/blocks` module and its local playground implement tree-based rich-text editing with a yrs adapter. The authenticated document page now composes this editor and persists its CRDT state in a separate table. See [Standalone blocks editor](editor.md) for that component boundary.
 
-The additive version 2 database table stores full CRDT binary state as a BLOB. Legacy paragraphs initialize it once; later reads and writes use the CRDT authority. See [Document persistence](document-persistence.md) for migration, authorization, save confirmation, conflict merging, and deployment contracts.
+The additive version 2 database table stores full CRDT binary state as a BLOB. Legacy paragraphs initialize it once; later HTTP snapshots and WebSocket deltas enter the same durable authority. The browser uses one live provider instead of competing HTTP autosaves. Rooms track connections and a broadcast vector; committed SQLite state remains authoritative. See [Document persistence](document-persistence.md) for migration, authorization, save confirmation, conflict merging, and deployment contracts.

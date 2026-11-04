@@ -154,7 +154,7 @@ try {
   await page.getByRole('heading', { name: 'Welcome to our shared space', exact: true }).waitFor();
   await capture(page, 'document-en');
   await page.getByRole('button', { name: '中文', exact: true }).click();
-  await page.getByText('修改会自动保存。保存时会合并其他标签页的修改，暂未接入实时协作。').waitFor();
+  await page.getByText('修改会自动保存，并实时同步到此文档的其他已打开副本。').waitFor();
   await capture(page, 'document-zh');
   await page.getByRole('button', { name: 'English', exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });

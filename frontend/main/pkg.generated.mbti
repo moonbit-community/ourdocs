@@ -8,12 +8,18 @@ import {
 // Values
 
 // Errors
-type DocumentLifetime
+type LiveBinding
 
 // Types and methods
 type Document derive(Eq, @json.FromJson)
 
 type DocumentData derive(Eq, @json.FromJson)
+
+type LiveMsg
+
+type LiveProvider
+
+type LiveView derive(Eq)
 
 type LoadState[T] derive(Eq)
 
@@ -26,10 +32,6 @@ type ResourceMsg[T]
 type Response derive(Eq, @json.FromJson)
 
 type RouteMsg
-
-type SaveMsg
-
-type SaveState derive(Eq)
 
 type SessionMsg
 
