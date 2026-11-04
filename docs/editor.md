@@ -1,6 +1,6 @@
 # Standalone blocks editor
 
-The `ourdocs/blocks` workspace module provides a tree document model, a yrs collaboration adapter, and a Rabbita browser component. The playground uses two independent replicas of one document. The signed-in workspace integrates the editor with authenticated WebSocket collaboration and versioned database persistence. The pure `sync` package defines the shared binary envelope; the frontend owns the network provider. See [Document persistence](document-persistence.md) for storage and transport contracts. The playground remains an independent, in-memory demonstration.
+The `ourdocs/blocks` workspace module provides a tree document model, a yrs collaboration adapter, and a Rabbita browser component. The playground uses two independent replicas of one document. The signed-in workspace integrates the editor with authenticated WebSocket collaboration and versioned database persistence. The pure `sync` package defines the shared binary envelope; the frontend owns the network provider. See [Document persistence](document-persistence.md) for storage and transport contracts. `frontend/editor_ui` composes the contextual block/slash menus, selection toolbar and link form through one reusable `view` entry point; see [Editor interactions](document-editor.md). The playground remains an independent, in-memory demonstration.
 
 ## Run the playground
 
@@ -126,3 +126,12 @@ OURDOCS_EDITOR_BROWSER=webkit npm run test:editor:browser
 `OURDOCS_EDITOR_URL` changes the test URL. `OURDOCS_EDITOR_CAPTURE=1` enables desktop/mobile captures; `OURDOCS_EDITOR_SCREENSHOTS` changes their directory. Captures default to `.preview/editor-screenshots/`, are excluded from version control, and belong in uploaded MR attachments for review.
 
 Core and adapter tests cover tree edits, run boundaries, safe links, snapshot isolation, local undo, relative selections, duplicate/reordered delivery, state-vector recovery, concurrent text/format/structure changes, IME update queues, history cleanup, and deterministic mixed-edit convergence. Browser tests cover native and compatibility input, singleton focus routing, selection highlights, caret geometry, toolbar/form focus, clipboard, repeated whitespace, read-only updates, lifecycle, localization, unsupported-browser behavior, and Chinese composition with remote delivery. Compatibility regressions include long pinyin, both final-input/compositionend orderings, insertFromComposition, canceled replacements, back-to-back identical commits, undo/redo, queued remote updates and owner unmount during composition.
+
+
+## Component commands and contextual chrome
+
+`Session::dispatch_group` issues a bounded UI command sequence as one local undo unit; no state snapshot replaces CRDT history. `DeleteBlock(id)` removes the requested text leaf while retaining neighboring identities and prunes empty quote containers. Deleting the sole leaf leaves an empty paragraph. `DuplicateBlock(id)` creates a fresh ID with copied rich runs, kind and quote ancestry. Both have pure-domain projections and corresponding CRDT operations, and converge/undo through the existing adapter.
+
+`browser.Editor` exposes its scoped DOM ID, command group emission, relative range capture/resolve and read-only viewport selection geometry. Range capture for a link form differs from caret awareness: inward boundary associations keep concurrent boundary insertions outside the selected text. The browser package still renders the document and owns input/Custom Highlights, while `frontend/editor_ui` owns localized editing controls. `editor_ui.view` composes shell/chrome/document/hint; `chrome` is available for hosts with a custom shell.
+
+The component files are separated into controller/lifecycle, pure model and search, geometry/focus interop, reusable command menu, block rail, selection toolbar, link popover, icons and shell. UI operations emit core commands and never reach into the transport or database. The new browser interaction suite runs with native Chromium, forced compatibility Chromium and WebKit; existing selection/IME/persistence/realtime suites operate the same contextual controls via shared test helpers.

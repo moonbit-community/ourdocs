@@ -97,10 +97,8 @@ fn document_editor_component(
       @i18n.text(language, "editor.unsupported")
     }),
   )
-  let toolbar = @editor_ui.toolbar(editor, language)
-  let body = editor.view.view2(toolbar, (view, toolbar) => {
-    div(class="document-editing", [toolbar, view])
-  })
+  let component = @editor_ui.view(editor, language)
+  let body = component.view(view => div(class="document-editing", [view]))
   let status = saved.view3(language, editor.state, (saved, language, view) => {
     let dirty = saved.dirty
     div(class="document-savebar", [

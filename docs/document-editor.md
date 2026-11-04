@@ -4,9 +4,9 @@
 
 This is an Operate extension of the established Ourdocs paper, not a replacement visual identity. The user opens an existing space document, edits its body, and understands whether changes have reached durable storage. The sidebar, workspace back link, title, author metadata and language controls retain their incumbent roles.
 
-The desktop composition places a quiet save-status row after metadata, then the shared formatting/link toolbar, then the document body. Prose stays on the same centered paper with the platform font stack and 16px reading text. Blue continues to identify actions and text selections. Save failures use the existing error color and actionable text. No new imagery or decorative motion is introduced.
+The desktop composition places quiet save and online-member rows after metadata, followed directly by the document body. Formatting appears in a floating toolbar only for a noncollapsed local selection; block controls appear in the margin on hover. Prose stays on the same centered paper with the platform font stack and 16px reading text. Blue continues to identify actions and text selections. Save failures use the existing error color and actionable text. No new imagery or decorative motion is introduced.
 
-At narrow widths the incumbent sidebar collapses into a header. Formatting actions wrap; the link field and actions remain available. The document body retains its measure and avoids horizontal scrolling. Browser focus and composition remain owned by the existing editor adapter.
+At narrow widths the incumbent sidebar collapses into a header. Floating menus and the link form clamp to the viewport; the document stays unobstructed until an action needs controls. The document body retains its measure and avoids horizontal scrolling. Browser focus and composition remain owned by the existing editor adapter.
 
 ## Feedback and behavior
 
@@ -27,3 +27,17 @@ The presence row sits between save status and the formatting toolbar. It reports
 Six muted identity colors pair an avatar with that person's remote caret and selection; color supplements the visible name. Peer selections use CSS Custom Highlights with lower priority than the local selection. Caret lines and short name tags use a pointer-transparent layer outside the text surface. Rendering waits for the matching document projection, clips to the editor boundary and clears during local composition; it never moves local focus or selection. Each mounted editor owns and disposes its peer highlight names and style registration.
 
 This extends the existing paper and platform typography. The mechanical design detector was run once over the changed UI. Its whole-file findings were palette/type/radius advisories and preexisting font declarations, with no blocking finding; the presence palette and compact utility typography are intentional identity/utility treatments. Desktop and narrow browser captures are stored under ignored `.preview/realtime-*` and uploaded as MR evidence.
+
+
+## Contextual block editing
+
+The authenticated page and independent two-replica playground both compose `editor_ui.view(editor, language)`. The component owns a block rail, slash/type menu, selection toolbar and isolated link popover. Each mounted editor has its own state/subscription; no login, transport, persistence or route logic enters these controls. The shell includes a localized writing hint. Browser interop supplies viewport geometry, input routing and focus, while command selection/search/lifecycle stays in MoonBit.
+
+A collapsed block prefix beginning with `/` opens type choices filtered by English/Chinese names and aliases. Arrow keys navigate, Enter/Tab confirms, and Escape closes without deleting the literal text. A typed space ends slash search. Hovering a block reveals Insert below and Block actions. Alt+F10 opens block actions without a mouse. The menu converts paragraph/heading/quote type, duplicates rich text and links, or deletes that block without taking a neighboring block's CRDT identity. Plus inserts a fresh paragraph after the target. Drag sorting is outside this increment.
+
+Selecting text shows type, bold, italic, inline code and link actions. Clicking a formatting button preserves the editor's Custom Highlights selection. Ctrl/Cmd+K opens the link form and transfers focus to its input. The form captures relative selection anchors with inward boundary associations, so concurrent text inserted at the start/end stays outside the intended link range. Unsafe URLs show a localized error; apply/remove return focus to the editor. Escape and outside focus/click dismiss the overlay. Type conversion, slash-trigger removal, duplication and deletion produce a single local undo item per action.
+
+Composition takes priority over menu key routing. Editing chrome closes for IME or read-only state; native EditContext and the compatibility textarea retain input ownership. Scoped browser listeners and the periodic geometry refresh are disposed with the component. Fixed-position panels avoid clipping by document/scroll containers and reposition within viewport edges. Menu options expose listbox/option and active-descendant state, cleared when closed or unmounted. Online presence and remote Custom Highlights remain independently owned.
+
+
+The final local interaction acceptance passed 26 assertions each in native Chromium, forced compatibility Chromium and WebKit. Existing editor acceptance passed 74 Chromium and 164 WebKit assertions. Persistence/workspace acceptance passed 52 and 53 assertions, and realtime/awareness acceptance passed 48. These cover the implemented first increment; block drag sorting, additional list/table/code-block document types, and native mobile keyboard certification remain outside scope.

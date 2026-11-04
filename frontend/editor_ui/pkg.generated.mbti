@@ -8,7 +8,9 @@ import {
 }
 
 // Values
-pub fn toolbar(@browser.Editor, @rabbita.Val[String]) -> @rabbita.Val[@html.Html]
+pub fn chrome(@browser.Editor, @rabbita.Val[String]) -> @rabbita.Val[@html.Html]
+
+pub fn view(@browser.Editor, @rabbita.Val[String]) -> @rabbita.Val[@html.Html]
 
 // Errors
 

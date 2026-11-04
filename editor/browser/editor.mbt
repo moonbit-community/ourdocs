@@ -2,6 +2,10 @@
 /// One component owns one document, selection, and history. Only its input
 /// connection is shared with other mounted editors in the same browser document.
 pub(all) struct Editor {
+  id : String
+  group : @rabbita.Emit[Array[@core.Command]]
+  capture : (Int32, Int32) -> (Bytes, Bytes)
+  resolve : (Bytes, Bytes) -> (Int32, Int32)?
   view : @rabbita.Val[@html.Html]
   state : @rabbita.Val[@collab.View]
   dispatch : @rabbita.Emit[@core.Command]
@@ -43,6 +47,7 @@ priv struct BrowserEvent {
 ///|
 priv enum Msg {
   Dispatch(@core.Command)
+  Group(Array[@core.Command])
   Refresh
 }
 
@@ -170,6 +175,7 @@ pub fn create(
           }
           session.dispatch(command)
         }
+        Group(commands) => session.dispatch_group(commands)
         Refresh => ()
       }
       let updated = session.view()
@@ -225,6 +231,20 @@ pub fn create(
     }
   })
   {
+    id,
+    group: emit.map(commands => Group(commands)),
+    capture: (start, end) => session.selection_range_anchors(start~, end~),
+    resolve: (anchor, focus) => {
+      session
+      .resolve_selection(anchor, focus)
+      .map(selection => {
+        let document = session.view().snapshot.document
+        (
+          document.offset_of(selection.anchor),
+          document.offset_of(selection.focus),
+        )
+      })
+    },
     view,
     state,
     dispatch: emit.map(command => Dispatch(command)),
@@ -289,3 +309,16 @@ fn render_blocks(blocks : Array[@core.Block]) -> Array[@html.Html] {
 
 ///|
 extend Wire with ToJson::{to_json}
+
+///|
+pub fn Editor::commands(
+  self : Editor,
+  commands : Array[@core.Command],
+) -> @rabbita.Cmd {
+  @rabbita.batch([(self.group)(commands), self.focus])
+}
+
+///|
+/// Read-only viewport geometry for component-owned menus and toolbars.
+pub extern "js" fn selection_bounds(id : String) -> String =
+  #|(id) => JSON.stringify(document[Symbol.for('ourdocs.blocks.input.v1')]?.geometry(id) || null)

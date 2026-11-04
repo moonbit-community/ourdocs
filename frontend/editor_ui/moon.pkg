@@ -1,4 +1,8 @@
 import {
+  "ourdocs/blocks/collab",
+  "moonbit-community/rabbita/svg",
+  "moonbit-community/rabbita/sub",
+  "moonbitlang/core/json",
   "ourdocs/blocks/core",
   "ourdocs/blocks/browser",
   "ourdocs/frontend/i18n",

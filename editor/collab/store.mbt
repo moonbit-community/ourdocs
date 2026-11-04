@@ -325,6 +325,35 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
         }
       }
     }
+    RemoveTextBlock(id) =>
+      for item in entries(store) {
+        if item.id == id {
+          store.text.remove_range(
+            item.marker,
+            1 + item.runs.map(run => run.text).join("").length(),
+          )
+          break
+        }
+      }
+    DuplicateTextBlock(source, id) =>
+      for item in entries(store) {
+        if item.id == source {
+          let mut at = item.marker +
+            1 +
+            item.runs.map(run => run.text).join("").length()
+          put_marker(store.text, at, id, item.kind, item.path)
+          at += 1
+          for run in item.runs {
+            store.text.insert_with_attributes(
+              at,
+              run.text,
+              inline_attributes(run.marks),
+            )
+            at += run.text.length()
+          }
+          break
+        }
+      }
     SetBlockKind(id, kind) =>
       for item in entries(store) {
         if item.id == id {

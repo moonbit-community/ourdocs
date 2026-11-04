@@ -11,10 +11,7 @@ fn editor_panel(
       @i18n.text(language, "editor.unsupported")
     }),
   )
-  let toolbar = @editor_ui.toolbar(editor, language)
-  let body = editor.view.view2(toolbar, (view, toolbar) => {
-    @html.div([toolbar, view])
-  })
+  let body = @editor_ui.view(editor, language)
   editor.state.view3(language, body, (state, language, body) => {
     @html.section(
       class="editor-panel",
