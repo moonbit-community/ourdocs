@@ -1,0 +1,36 @@
+name: Deploy Ourdocs
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Check and deploy moonhub-web
+    runs-on: [self-hosted, linux, moonhub-build]
+    timeout-minutes: 70
+    steps:
+      - uses: moonhub/checkout@v1
+      - uses: moonhub/setup-moonbit@v1
+        with:
+          version: 0.10.19+bee578715
+      - name: Check MoonBit and formatting
+        run: |
+          moon check
+          moon fmt --check
+      - name: Test workspace and native editor
+        timeout-minutes: 10
+        run: |
+          moon test --strip -j 2
+          moon test editor/core editor/collab editor/sync --target native --strip -j 2
+      - name: Test deployment controller and pipeline client
+        run: node --test scripts/deploy-test.mjs scripts/deploy-pipeline-test.mjs
+      - name: Build and deploy the pinned main revision through SSM
+        timeout-minutes: 50
+        env:
+          OURDOCS_REVISION: ${{ github.sha }}
+          OURDOCS_EVENT: ${{ github.event_name }}
+          OURDOCS_REPOSITORY: ${{ github.repository }}
+          OURDOCS_AWS_CREDENTIALS: ${{ secrets.OURDOCS_DEPLOY_AWS }}
+        run: node scripts/deploy-pipeline.mjs

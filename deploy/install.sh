@@ -21,28 +21,17 @@ if [ ! -f /etc/ourdocs/runtime.env ]; then
   install -m 600 "$root/runtime.env.example" /etc/ourdocs/runtime.env
 fi
 install -m 755 "$root/deploy.sh" /usr/local/sbin/ourdocs-deploy
-install -m 644 "$root/systemd/ourdocs.service" "$root/systemd/ourdocs-cd.service" "$root/systemd/ourdocs-cd.timer" /etc/systemd/system/
-cat > /etc/systemd/system/ourdocs-cd.path <<UNIT
-[Unit]
-Description=Watch the Ourdocs main branch for deployment
-
-[Path]
-PathChanged=$repository/refs/heads/main
-PathChanged=$repository/packed-refs
-Unit=ourdocs-cd.service
-
-[Install]
-WantedBy=multi-user.target
-UNIT
+install -m 755 "$root/ssm-deploy.sh" /usr/local/sbin/ourdocs-pipeline-deploy
+install -d -m 700 /var/log/ourdocs
+install -m 644 "$root/systemd/ourdocs.service" /etc/systemd/system/
 if ! docker buildx inspect ourdocs-cd >/dev/null 2>&1; then
   docker buildx create --name ourdocs-cd --driver docker-container \
     --driver-opt memory=4g --driver-opt cpu-period=100000 --driver-opt cpu-quota=200000
 fi
 # The runtime executables do not exist until the first successful build.
-systemd-analyze verify /etc/systemd/system/ourdocs-cd.service /etc/systemd/system/ourdocs-cd.timer /etc/systemd/system/ourdocs-cd.path
 if [ -x /srv/ourdocs/current/server.exe ]; then
   systemd-analyze verify /etc/systemd/system/ourdocs.service
 fi
 systemctl daemon-reload
 systemctl enable ourdocs.service
-printf 'Installed. Enable ourdocs-cd.path and ourdocs-cd.timer after the initial verified deployment.\n'
+printf 'Installed. Deployment is invoked by the MoonHub workflow through the Ourdocs-Deploy SSM document.\n'

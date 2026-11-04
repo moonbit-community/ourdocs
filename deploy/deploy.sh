@@ -8,19 +8,32 @@ branch=${OURDOCS_BRANCH:-main}
 builder=${OURDOCS_BUILDER:-ourdocs-cd}
 health_url=${OURDOCS_HEALTH_URL:-http://127.0.0.1:4500}
 action=${1:-check}
-[[ "$action" == check || "$action" == retry ]] || { printf 'Usage: ourdocs-deploy [check|retry]\n' >&2; exit 2; }
+[[ "$action" == check || "$action" == retry || "$action" == revision ]] || { printf 'Usage: ourdocs-deploy [check|retry|revision SHA]\n' >&2; exit 2; }
+if [ "$action" = revision ]; then
+  [[ $# = 2 && $2 =~ ^[0-9a-f]{40}$ ]] || { printf 'Expected a full commit SHA.\n' >&2; exit 2; }
+fi
 mkdir -p "$OURDOCS_STATE" "$OURDOCS_ROOT/releases" "$OURDOCS_ROOT/backups"
 exec 9>"$OURDOCS_STATE/deploy.lock"
-flock -n 9 || exit 0
-[ ! -f "$OURDOCS_STATE/paused" ] || exit 0
+if [ "$action" = revision ]; then
+  flock -w 2400 9 || { printf 'Timed out waiting for the deployment lock.\n' >&2; exit 1; }
+  [ ! -f "$OURDOCS_STATE/paused" ] || { printf 'Deployment is paused.\n' >&2; exit 1; }
+else
+  flock -n 9 || exit 0
+  [ ! -f "$OURDOCS_STATE/paused" ] || exit 0
+fi
 source_git() { git -c safe.directory="$OURDOCS_SOURCE_REPOSITORY" --git-dir="$OURDOCS_SOURCE_REPOSITORY" "$@"; }
 revision=$(source_git rev-parse --verify "refs/heads/$branch^{commit}")
 [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || exit 1
-current=$(readlink -f "$OURDOCS_ROOT/current" 2>/dev/null || true)
-if [ -n "$current" ] && [ -f "$current/REVISION" ] && [ "$(cat "$current/REVISION")" = "$revision" ]; then
+if [ "$action" = revision ] && [ "$2" != "$revision" ]; then
+  printf 'OURDOCS_DEPLOY_SUPERSEDED:%s\n' "$2"
   exit 0
 fi
-if [ "$action" != retry ] && [ -f "$OURDOCS_STATE/failed" ]; then
+current=$(readlink -f "$OURDOCS_ROOT/current" 2>/dev/null || true)
+if [ -n "$current" ] && [ -f "$current/REVISION" ] && [ "$(cat "$current/REVISION")" = "$revision" ]; then
+  printf 'OURDOCS_DEPLOY_OK:%s (already deployed)\n' "$revision"
+  exit 0
+fi
+if [ "$action" = check ] && [ -f "$OURDOCS_STATE/failed" ]; then
   read -r failed_revision failed_at < "$OURDOCS_STATE/failed"
   if [ "$failed_revision" = "$revision" ] && (( $(date +%s) - failed_at < ${OURDOCS_RETRY_SECONDS:-600} )); then
     exit 0

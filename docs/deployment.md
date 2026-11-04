@@ -1,91 +1,82 @@
-# Continuous deployment on moonhub-web
+# MoonHub workflow deployment on moonhub-web
 
-The application is served at `https://ourdocs-dev.mooncakes.io`. MoonHub is the source of truth. Its default branch is **main**, not master. The deployment does not need GitHub mirroring, a CI access key, an administrative SSH listener, or a second copy of the production database.
+The development site is `https://ourdocs-dev.mooncakes.io`. `.github/workflows/deploy.yml` is the deployment entry point. A main push or successful MR merge creates a visible **Deploy Ourdocs** run in **Pipelines**. `workflow_dispatch` supports manual retry on main. The repository's default branch is main, not master.
 
-## Trigger and build
+## Execution and logs
 
-The root-owned `ourdocs-cd.path` watches the bare repository's loose `refs/heads/main` and `packed-refs`. A managed push or MR merge updates that ref and starts `ourdocs-cd.service`. `ourdocs-cd.timer` checks again 30 seconds after the previous deployment check finishes, including after a reboot or a missed filesystem event. Other branches are not deployed. Any authorized main update is eligible, independently of the pushing account's pipeline-execution role.
+MoonHub's **Pipelines → Settings → Run push workflows** setting must be enabled. Only eligible owner/admin pushes trigger execution under MoonHub's existing policy. The workflow uses the existing Runner provider with labels `self-hosted,linux,moonhub-build` and a fixed MoonBit version. Its steps show checkout, toolchain setup, checks/formatting, workspace/native editor tests, deployment-controller/client tests, and the SSM deployment in the pipeline UI.
 
-The installed `/usr/local/sbin/ourdocs-deploy` reads `/etc/ourdocs/deploy.env`, takes an exclusive lock and archives the exact main commit. It never modifies MoonHub's bare repository. The main commit is checked again after the build; a superseded build is skipped so a queued older commit cannot replace the latest one. Rewritten history is rejected. No-change checks do not rebuild or restart the application. Failed commits retry after ten minutes or an operator retry; a new main commit is eligible immediately.
+The final step receives the immutable `${{ github.sha }}` and a repository secret scoped to main and `.github/workflows/deploy.yml`. `scripts/deploy-pipeline.mjs` signs AWS SSM requests with Node's standard library, submits **Ourdocs-Deploy version 1** on instance `i-0deb710f732cea73c` in `us-west-2`, reports the command ID/progress, prints the deployment log tail and requires an exact revision health marker before succeeding. It does not resubmit an ambiguous SendCommand request. Rerun a failed run after inspecting its existing SSM command.
 
-The dedicated `ourdocs-cd` BuildKit container is limited to 2 CPU and 4 GiB. It receives only the source snapshot, with no Docker socket, host credentials or application database. Its cache is separate from MoonHub's build. It stops after each deployment attempt while retaining its cache. `deploy/Dockerfile` pins the MoonBit toolchain and executes:
+The root-owned `/usr/local/sbin/ourdocs-pipeline-deploy` invokes `/usr/local/sbin/ourdocs-deploy revision SHA`. Full output is saved under `/var/log/ourdocs/deploy-SHA.*`; the last 16 KB, including success or rollback markers, appears in the pipeline log to stay within SSM's output bound. Cancellation of a pipeline does not undo a command already submitted to SSM. The host lock serializes in-flight deployment commands; inspect the recorded command before retrying.
 
-- `moon check`, `moon fmt --check`, and workspace tests.
-- Native editor core, collaboration and sync tests.
-- Deployment-controller behavioral tests.
-- A release build of the JavaScript frontend and native server/seeder.
+The previous `ourdocs-cd.path` and `ourdocs-cd.timer` are disabled and removed during migration. No independent host polling or ref watcher deploys main. A commit without a successful deployment workflow does not automatically update the site.
 
-The release export contains executable binaries, public assets, `REVISION` and `/version.json`. Node.js and the compiler are build tools; the running product is the MoonBit native server plus compiled MoonBit frontend. Updating the host controller, systemd units or nginx configuration requires an explicit operator installation; repository pushes update application artifacts only.
+## Host build and activation
 
-## Runtime and data
+The installed controller reads `/etc/ourdocs/deploy.env` and the local MoonHub bare repository. It accepts only a full lowercase SHA equal to main's current tip. A queued stale run reports `OURDOCS_DEPLOY_SUPERSEDED:SHA` and exits without deploying. It checks main again after the build, rejects rewritten history and takes an exclusive deployment lock. Explicit pipeline retries bypass the old periodic-check failure backoff. A pause marker fails a pipeline visibly instead of silently skipping it.
 
-`ourdocs.service` runs as the non-login `ourdocs` user, listens only on `127.0.0.1:4500`, and reads `/etc/ourdocs/runtime.env`. Nginx terminates TLS, redirects HTTP and forwards WebSocket upgrades. The configured HTTPS origin also marks session cookies Secure. The exact `OURDOCS_ORIGIN=https://ourdocs-dev.mooncakes.io` permits those browser connections. The service can write only its state directory; release files remain root-owned.
+A dedicated `ourdocs-cd` BuildKit container is limited to 2 CPU and 4 GiB, with separate cache and no application data, host credentials or Docker socket mounted into the build. `deploy/Dockerfile` pins the compiler and build image, runs check/format, 25 JavaScript and 6 backend native tests, 21 native editor tests, deployment regressions and the release build. The builder stops after an attempt while retaining its cache. The Runner checks remain separately visible in the pipeline before host deployment begins.
+
+The release contains MoonBit native server/seeder executables, compiled frontend assets, `REVISION` and `/version.json`. Before activation, SQLite's online backup API creates a root-private consistent backup. The controller atomically changes `current`, restarts only `ourdocs.service`, and checks `/api/health` and the exact revision. Build failure preserves the running release; failed restart/health restores the previous symlink. Automatic rollback keeps the live database, so migrations must remain compatible with the retained binary.
+
+## Credentials and authorization
+
+The dedicated AWS IAM user `ourdocs-moonhub-deploy` has no console login. `deploy/pipeline-iam-policy.json` permits only SendCommand with the **Ourdocs-Deploy** document on **moonhub-web**, plus GetCommandInvocation (AWS does not support a per-command resource for that action). It cannot invoke arbitrary shell documents, change IAM or access application data. `deploy/ssm-document.json` accepts only a full SHA and invokes a fixed root-owned wrapper using SSM environment interpolation.
+
+The **OURDOCS_DEPLOY_AWS** repository secret contains JSON with `accessKeyId` and `secretAccessKey`. Optional `sessionToken` is supported by the client. Its policy permits exactly branch `main` and workflow `.github/workflows/deploy.yml`; feature branches and MR checks cannot receive it. Never commit the JSON or print it. Rotate by creating a new dedicated key, saving the replacement secret with its current version, verifying a successful deployment, then deactivating/deleting the old key. Keep only deliberate active credentials. MoonHub masks issued secret values in pipeline logs; avoid transformed credential output.
+
+The workflow has no personal AWS keys, no GitHub mirror and no management SSH access. Port 22 remains MoonHub's Git transport. Main code may build application artifacts, but installing or modifying the host controller, SSM document, nginx or systemd units remains an operator action through SSM.
+
+## Runtime and persistence
+
+`ourdocs.service` runs as non-login user `ourdocs`, listens on `127.0.0.1:4500`, and reads `/etc/ourdocs/runtime.env`. Nginx handles TLS, HTTP redirection and WebSocket upgrades. `OURDOCS_ORIGIN=https://ourdocs-dev.mooncakes.io` allows that exact browser origin and marks session cookies Secure. Only the state directory is writable to the service. The development seed imports advertised synthetic accounts only into an empty database; deployments never reset existing passwords, sessions or documents.
 
 | Path | Purpose |
 | --- | --- |
-| `/srv/ourdocs/releases/<full SHA>` | Immutable binaries and assets |
-| `/srv/ourdocs/current` | Atomic symlink to the active release |
-| `/var/lib/ourdocs/ourdocs.sqlite` | Persistent SQLite database, including sessions and CRDT state |
-| `/srv/ourdocs/backups/<timestamp>-<SHA>.sqlite` | Root-private SQLite backup made before a release switch |
-| `/var/lib/ourdocs-cd` | Deployment lock, failure backoff and optional pause marker |
-| `/etc/ourdocs` | Root-private operator and runtime settings |
-| `/srv/ourdocs/acme` | ACME webroot; certbot manages certificate renewal |
+| `/srv/ourdocs/releases/<SHA>` | Immutable artifacts |
+| `/srv/ourdocs/current` | Active release symlink |
+| `/var/lib/ourdocs/ourdocs.sqlite` | Persistent database and sessions |
+| `/srv/ourdocs/backups/<timestamp>-<SHA>.sqlite` | Restricted online database backup |
+| `/var/lib/ourdocs-cd` | Deployment lock, failure record and pause marker |
+| `/etc/ourdocs` | Root-private deployment/runtime settings |
+| `/var/log/ourdocs/deploy-SHA.*` | Complete SSM build/deployment logs |
+| `/srv/ourdocs/acme` | Certbot webroot; renewal reloads nginx |
 
-The seeder imports the repository's synthetic accounts and sample documents only into an empty database. It never resets an existing database or its passwords. This is a development environment with the same sample sign-in accounts advertised by the preview UI; do not treat its sample credentials as private user authentication. Subsequent deployments and restarts retain documents and sessions.
+Run one application process with local SQLite for live rooms. Retain recovery releases/backups deliberately and prune only verified obsolete files. No account-wide Docker prune or MoonHub volume/provider modifications are part of deployment.
 
-Build failure leaves the existing service untouched. Before switching, the controller uses SQLite's online backup API, then atomically replaces `current`, restarts only `ourdocs.service`, and checks both `/api/health` and the exact `/version.json` revision. Failed restart/health restores the old symlink and restarts that release. It does not replace the live database during an automatic rollback. Schema changes must therefore remain backward compatible with the retained release; restoring a database backup is an explicit offline operation and can discard later writes.
+## Provisioning and migration
 
-Keep one application process for live rooms and local SQLite. Releases and backups are deliberately retained for recovery; inspect disk usage and prune only verified obsolete releases/backups. No account-wide Docker prune, MoonHub volume changes or controller changes are part of this deployment.
-
-## Installation
-
-Manage `moonhub-web` through AWS SSM, not SSH (port 22 is MoonHub's Git transport). The instance is `i-0deb710f732cea73c` in `us-west-2`. Host requirements are Docker Engine with Buildx, Git, curl, Python 3, Bash, flock, nginx, certbot and the native runtime libraries (glibc, libgcc, OpenSSL 3).
-
-On the host, extract a reviewed deployment checkout, then run:
+Manage moonhub-web through AWS SSM in account `242126390740`, region `us-west-2`. Requirements are Docker/Buildx, Git, curl, Python 3, Bash, flock, nginx, certbot and native runtime libraries. From a reviewed source snapshot:
 
 ```sh
 sudo bash deploy/install.sh /absolute/path/to/compiler/ourdocs.git
 ```
 
-The installer creates its own service user, release/state directories, restricted BuildKit builder and root-owned units/controller. It preserves existing operator/runtime settings. Set `OURDOCS_SOURCE_REPOSITORY` to the real local bare repository path from MoonHub's `/data/repos/compiler/ourdocs.git` mount. Never edit refs or MoonHub's database directly.
+The installer preserves existing runtime/operator settings and installs root-owned controller/wrapper and application unit. Provision `Ourdocs-Deploy` from `deploy/ssm-document.json` and the dedicated IAM identity from `deploy/pipeline-iam-policy.json`. Store its key JSON through the MoonHub secret CLI with `--branch main --workflow .github/workflows/deploy.yml`, then enable Run push workflows. Verify provider labels/scope before the first run.
 
-Create the DNS A record for `ourdocs-dev.mooncakes.io` pointing at the host. Install an HTTP-only ACME server block before obtaining the certificate using the existing certbot account. Then install `deploy/nginx.conf`, run `nginx -t`, and reload nginx. The existing certificate-renewal hook reloads nginx after renewal. These files are separate from MoonHub's vhost.
+During migration, stop/disable the legacy path and timer and wait for the old `ourdocs-cd.service` to be inactive. Remove those obsolete units, reload systemd and run the workflow. Do not enable the old triggers again: they bypass pipeline checks and visibility. The application continues serving its existing release while migration and the first workflow run are pending.
 
-After the deployment files are present on main:
+The current source path is `/var/lib/docker/volumes/moonhub-prod-20261028-120038-oeokqh_data/_data/repos/compiler/ourdocs.git`. If MoonHub's volume moves, update `/etc/ourdocs/deploy.env`. The A record points at `35.93.227.190`; update it if the instance address changes. Certbot renews the dedicated HTTPS certificate automatically.
 
-```sh
-sudo /usr/local/sbin/ourdocs-deploy retry
-curl --fail http://127.0.0.1:4500/api/health
-curl --fail https://ourdocs-dev.mooncakes.io/version.json
-sudo systemctl enable --now ourdocs-cd.path ourdocs-cd.timer
-```
+## Retry, pause and recovery
 
-Verify a real main update activates the service and produces `OURDOCS_DEPLOY_OK:<full SHA>` with that SHA returned by the public endpoint. Provisioning a timer or a successful build alone is not end-to-end acceptance.
+Use MoonHub **Pipelines** to inspect the failed step and rerun the workflow. CLI equivalents are `moonhub ci list`, `ci view RUN`, `ci logs RUN --attempt ATTEMPT --after 0`, and `ci rerun RUN`, each with `--repo compiler/ourdocs`. A manual dispatch uses `ci run --branch main --workflow .github/workflows/deploy.yml`. The pipeline reports its SSM command ID; inspect an existing command before retrying after cancellation or a network failure.
 
-## Logs, pause and retry
-
-Run these in an SSM session:
+Operator diagnostics through SSM:
 
 ```sh
-systemctl status ourdocs.service ourdocs-cd.path ourdocs-cd.timer --no-pager
-journalctl -u ourdocs-cd.service -n 150 --no-pager
+systemctl status ourdocs.service --no-pager
 journalctl -u ourdocs.service -n 100 --no-pager
+ls -lt /var/log/ourdocs/
 cat /srv/ourdocs/current/REVISION
 curl --fail https://ourdocs-dev.mooncakes.io/version.json
 ```
 
-To pause new deployments, create `/var/lib/ourdocs-cd/paused`; this does not stop an attempt already running. Remove that marker and start `ourdocs-cd.service` to resume. Retry a failed commit immediately with `/usr/local/sbin/ourdocs-deploy retry`; it uses the same lock. A rewrite of main still requires operator investigation.
+Create `/var/lib/ourdocs-cd/paused` to reject future deployment commands; it does not cancel an already-running command. Remove it to resume and rerun through Pipelines. An operator can invoke `/usr/local/sbin/ourdocs-deploy revision FULL_MAIN_SHA` for emergency recovery; normal releases always use the workflow.
 
-For a manual application rollback, pause CD, wait until `ourdocs-cd.service` is inactive, select a retained compatible release, atomically update `current` and restart `ourdocs.service`. Check health and the public version. Keep CD paused until main contains the recovery change or the old version will be deployed forward again. For a database restore, stop the application first, preserve the current database and WAL, restore a deliberately selected backup, restore ownership and verify integrity before starting. Do not copy a live WAL-backed main file as a backup.
+For a manual compatible-binary rollback, pause CD, wait for active SSM commands to finish, atomically select a retained release and restart the application. Keep deployments paused until main has the recovery fix. For database restoration, stop the application, preserve the current DB/WAL and restore a deliberately selected consistent backup with correct ownership. Restoring data may discard subsequent writes; do not copy a live WAL-backed main file as a backup.
 
-## Local verification
+## Verification
 
-`node --test scripts/deploy-test.mjs` exercises the real Bash controller with isolated Git/build/service boundaries: successful switch, failed-build preservation/backoff/retry, failed-health rollback, stale-build suppression, pause, history rewrite and initial-install failure. `bash -n deploy/deploy.sh deploy/install.sh` checks shell syntax. The real Linux build and a public HTTPS/WebSocket smoke test complete deployment acceptance.
-
-## Provisioned environment and initial acceptance
-
-The provisioned source repository is `/var/lib/docker/volumes/moonhub-prod-20261028-120038-oeokqh_data/_data/repos/compiler/ourdocs.git`. If MoonHub's data volume is moved, update `/etc/ourdocs/deploy.env` and reinstall the path unit before resuming CD. The A record currently points to `35.93.227.190`; update it if the instance's public address changes.
-
-The initial main release `14ea62bd78b2e963645bf5626ca5d525d43097ca` was deployed through `ourdocs-cd.service`. Its public HTTPS health/version checks passed, and `ourdocs.service`, `ourdocs-cd.path` and `ourdocs-cd.timer` are enabled. The existing MoonHub login and runner controller remained healthy. The independent BuildKit resource limits are 2 CPU and 4 GiB.
-
-Public Chromium acceptance verified HTTPS redirection, Secure/HttpOnly session cookies, two authenticated users exchanging WebSocket edits, durable reload, undo propagation and removal of the test edit, plus desktop/narrow rendering without browser exceptions. The TLS certificate uses the existing certbot account and automatic renewal. A follow-up main update is used to verify the automatic trigger and preservation of existing sessions/document state across deployment.
+`npm run test:deploy` runs the real Bash controller against isolated build/service boundaries plus the pipeline client tests. Coverage includes pinned-revision gating, superseded builds, lock/pause behavior, failure propagation, retry/backoff, health rollback, SQLite integrity/mode, SSM signing/polling, redaction, command confirmation and no blind command resubmission. `bash -n deploy/deploy.sh deploy/install.sh deploy/ssm-deploy.sh` validates shell syntax. End-to-end acceptance requires a visible successful main **push** run, matching public revision, healthy HTTPS/WebSocket behavior and preserved database/session state. A provisioned workflow alone is not acceptance.
