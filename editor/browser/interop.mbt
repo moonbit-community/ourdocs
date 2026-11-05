@@ -77,7 +77,7 @@ extern "js" fn register(
   #|        endContainer: current.endContainer, endOffset: current.endOffset,
   #|      });
   #|    };
-  #|    const caretRect = (entry, offset) => {
+  #|    const caretRect = (entry, offset, affinity = entry.caretAffinity) => {
   #|      const position = location(entry, offset);
   #|      const element = position?.node.nodeType === Node.TEXT_NODE ? position.node.parentElement : position?.node;
   #|      const block = element?.closest('[data-block-id]') || entry.element;
@@ -89,8 +89,12 @@ extern "js" fn register(
   #|      };
   #|      // An empty leaf's BR may expose no collapsed Range rectangle. Its
   #|      // newline spans the previous leaf, whose last glyph is not this caret.
-  #|      if (!block.textContent) return blockCaret();
-  #|      const collapsed = range(entry, offset)?.getClientRects()[0];
+  #|      if (!block.textContent) {
+  #|        const placeholder = block.querySelector('br')?.getBoundingClientRect();
+  #|        return placeholder?.height ? new DOMRect(placeholder.left, placeholder.top, 1, placeholder.height) : blockCaret();
+  #|      }
+  #|      const rects = range(entry, offset)?.getClientRects();
+  #|      const collapsed = affinity?.offset === offset && affinity.after ? rects?.[rects.length - 1] : rects?.[0];
   #|      if (collapsed?.height) return new DOMRect(collapsed.x, collapsed.y, 1, collapsed.height);
   #|      const previous = offset > 0 ? range(entry, offset - 1, offset)?.getClientRects() : null;
   #|      const next = range(entry, offset, Math.min(offset + 1, entry.state.text.length))?.getClientRects();
@@ -136,7 +140,7 @@ extern "js" fn register(
   #|          const selected = highlightRange(entry, Math.min(peer.anchor, peer.focus), Math.max(peer.anchor, peer.focus));
   #|          if (selected) ranges[color].push(selected);
   #|        }
-  #|        const rect = caretRect(entry, peer.focus);
+  #|        const rect = caretRect(entry, peer.focus, null);
   #|        const caret = document.createElement('span');
   #|        caret.className = 'blocks-peer-caret';
   #|        caret.dataset.peerId = String(peer.id);
@@ -285,6 +289,47 @@ extern "js" fn register(
   #|      const rect = closest.getBoundingClientRect();
   #|      return leaf.start + (y > rect.bottom || x > rect.right ? leaf.text.length : 0);
   #|    };
+  #|    const visualRows = (entry, leaf) => {
+  #|      const block = leafElement(entry, leaf.id), content = document.createRange();
+  #|      content.selectNodeContents(block);
+  #|      const rows = [];
+  #|      for (const rect of [...content.getClientRects()].filter(rect => rect.height > 0).sort((a, b) => a.top - b.top)) {
+  #|        const row = rows.find(row => Math.min(row.bottom, rect.bottom) - Math.max(row.top, rect.top) > Math.min(row.bottom - row.top, rect.height) / 2);
+  #|        if (row) {
+  #|          row.top = Math.min(row.top, rect.top); row.bottom = Math.max(row.bottom, rect.bottom);
+  #|          row.left = Math.min(row.left, rect.left); row.right = Math.max(row.right, rect.right);
+  #|        } else rows.push({top:rect.top, bottom:rect.bottom, left:rect.left, right:rect.right});
+  #|      }
+  #|      return rows.length ? rows : [caretRect(entry, leaf.start)];
+  #|    };
+  #|    const verticalTarget = (entry, focus, x, direction) => {
+  #|      let index = entry.state.leaves.findIndex(leaf => focus <= leaf.start + leaf.text.length);
+  #|      let leaf = entry.state.leaves[index];
+  #|      let rows = visualRows(entry, leaf);
+  #|      const caret = caretRect(entry, focus), center = (caret.top + caret.bottom) / 2;
+  #|      let current = 0;
+  #|      for (let i = 1; i < rows.length; i++) {
+  #|        if (Math.abs((rows[i].top + rows[i].bottom) / 2 - center) < Math.abs((rows[current].top + rows[current].bottom) / 2 - center)) current = i;
+  #|      }
+  #|      let next = current + direction;
+  #|      if (next < 0 || next >= rows.length) {
+  #|        index += direction;
+  #|        if (index < 0) return {offset:0, affinity:null};
+  #|        if (index >= entry.state.leaves.length) return {offset:entry.state.text.length, affinity:null};
+  #|        leaf = entry.state.leaves[index]; rows = visualRows(entry, leaf);
+  #|        next = direction < 0 ? rows.length - 1 : 0;
+  #|      }
+  #|      if (!leaf.text.length) return {offset:leaf.start, affinity:null};
+  #|      // Hit an actual adjacent visual row, never the margin between blocks.
+  #|      const row = rows[next];
+  #|      const offset = Math.max(leaf.start, Math.min(leaf.start + leaf.text.length, offsetAt(entry, Math.max(row.left, Math.min(x, row.right)), (row.top + row.bottom) / 2)));
+  #|      // A soft-wrap boundary has two caret rectangles for one offset. Retain
+  #|      // the chosen visual side locally without changing the shared selection.
+  #|      const rects = range(entry, offset)?.getClientRects();
+  #|      const distance = rect => Math.abs((rect.top + rect.bottom) / 2 - (row.top + row.bottom) / 2);
+  #|      const after = rects?.length > 1 && distance(rects[rects.length - 1]) < distance(rects[0]);
+  #|      return {offset, affinity:{offset, after}};
+  #|    };
   #|    const segments = (text, granularity) => [...new Intl.Segmenter(undefined, { granularity }).segment(text)];
   #|    const step = (entry, offset, direction, word = false) => {
   #|      const text = entry.state.text;
@@ -296,8 +341,9 @@ extern "js" fn register(
   #|      const next = positions.find(part => part.index >= offset && (!word || part.isWordLike));
   #|      return next ? next.index + next.segment.length : text.length;
   #|    };
-  #|    const select = (entry, anchor, focus) => {
+  #|    const select = (entry, anchor, focus, affinity = null) => {
   #|      entry.preferredX = null;
+  #|      entry.caretAffinity = affinity;
   #|      // Safari's context menu can select rendered DOM text independently of
   #|      // our logical selection and the shadow textarea. Retire that native
   #|      // range when returning to editor navigation; custom highlights alone
@@ -338,6 +384,7 @@ extern "js" fn register(
   #|        event.preventDefault();
   #|        let next = focus;
   #|        let verticalX = null;
+  #|        let affinity = null;
   #|        const backwards = event.key === 'ArrowLeft';
   #|        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
   #|          next = !event.shiftKey && start !== end ? backwards ? start : end : step(entry, focus, backwards ? -1 : 1, modifier || event.altKey);
@@ -351,12 +398,11 @@ extern "js" fn register(
   #|            next = offsetAt(entry, event.key === 'Home' ? block.left : block.right, rect.top + rect.height / 2);
   #|          } else {
   #|            verticalX = entry.preferredX ?? rect.left;
-  #|            const y = event.key === 'ArrowUp' ? rect.top - rect.height / 2 : rect.bottom + rect.height / 2;
-  #|            next = offsetAt(entry, verticalX, y);
-  #|            if (next === focus) next = event.key === 'ArrowUp' ? 0 : text.length;
+  #|            const target = verticalTarget(entry, focus, verticalX, event.key === 'ArrowUp' ? -1 : 1);
+  #|            next = target.offset; affinity = target.affinity;
   #|          }
   #|        }
-  #|        select(entry, event.shiftKey ? anchor : next, next);
+  #|        select(entry, event.shiftKey ? anchor : next, next, affinity);
   #|        entry.preferredX = verticalX;
   #|      }
   #|    };
@@ -400,7 +446,7 @@ extern "js" fn register(
   #|      });
   #|    }
   #|    manager.register = (id, initial, callback) => {
-  #|      const entry = { id, state: JSON.parse(initial), callback, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, formats: [] };
+  #|      const entry = { id, state: JSON.parse(initial), callback, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [] };
   #|      manager.entries.set(id, entry);
   #|      if (!available()) return entry;
   #|      const attach = () => {
@@ -513,6 +559,7 @@ extern "js" fn register(
   #|      if (!entry || entry.disposed) return;
   #|      const wasReadonly = entry.state.readOnly;
   #|      const next = JSON.parse(raw);
+  #|      if (entry.state.text !== next.text) { entry.caretAffinity = null; entry.preferredX = null; }
   #|      const selectionChanged = entry.state.anchor !== next.anchor || entry.state.focus !== next.focus;
   #|      if (manager.active === entry && (entry.state.text !== next.text || selectionChanged && (next.anchor === next.focus || manager.composing))) clearHighlights();
   #|      entry.state = next;

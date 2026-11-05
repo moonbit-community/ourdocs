@@ -123,6 +123,8 @@ OURDOCS_EDITOR_BROWSER=firefox npm run test:editor:browser
 OURDOCS_EDITOR_BROWSER=webkit npm run test:editor:browser
 ```
 
+`npm run test:editor:navigation` verifies vertical movement across paragraph margins, wrapped rows, empty lines and short lines; Shift selection and preferred horizontal positions; and matching caret heights in empty/populated paragraphs and headings. It accepts the same browser and compatibility switches as the main editor suite above.
+
 `OURDOCS_EDITOR_URL` changes the test URL. `OURDOCS_EDITOR_CAPTURE=1` enables desktop/mobile captures; `OURDOCS_EDITOR_SCREENSHOTS` changes their directory. Captures default to `.preview/editor-screenshots/`, are excluded from version control, and belong in uploaded MR attachments for review.
 
 Core and adapter tests cover tree edits, run boundaries, safe links, snapshot isolation, local undo, relative selections, duplicate/reordered delivery, state-vector recovery, concurrent text/format/structure changes, IME update queues, history cleanup, and deterministic mixed-edit convergence. Browser tests cover native and compatibility input, singleton focus routing, selection highlights, caret geometry, toolbar/form focus, clipboard, repeated whitespace, read-only updates, lifecycle, localization, unsupported-browser behavior, and Chinese composition with remote delivery. Compatibility regressions include long pinyin, both final-input/compositionend orderings, insertFromComposition, canceled replacements, back-to-back identical commits, undo/redo, queued remote updates and owner unmount during composition.
