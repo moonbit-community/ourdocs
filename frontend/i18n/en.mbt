@@ -1,5 +1,6 @@
 ///|
 let en_messages : Map[String, String] = {
+  "editor.dragBlock": "Drag to move, click for block actions",
   "action.retry": "Try again",
   "auth.description": "Sign in to your shared workspace.",
   "auth.intro.description": "Keep your team's ideas, decisions, and everyday knowledge together.",
@@ -138,4 +139,6 @@ let en_messages : Map[String, String] = {
   "editor.heading3Hint": "A small section heading",
   "editor.quoteHint": "Set a passage apart",
   "editor.writingHint": "Type / for blocks · Select text to format",
+  "editor.moveUp": "Move block up",
+  "editor.moveDown": "Move block down",
 }

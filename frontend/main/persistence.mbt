@@ -35,7 +35,7 @@ fn document_editor_component(
   on_saved : @rabbita.Emit[(String, String)],
 ) -> @rabbita.Val[@html.Html] {
   let initial = try {
-    if data.content.schema_version != 1 {
+    if data.content.schema_version != 1 && data.content.schema_version != 2 {
       fail("Incompatible document schema")
     }
     @base64.decode(data.content.state)

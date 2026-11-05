@@ -340,6 +340,38 @@ try {
   check(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'online members and remote cursors fit the narrow layout');
   await a.screenshot({ path: join(directory, 'awareness-mobile.png'), fullPage: false, animations: 'disabled' });
   await a.setViewportSize({ width: 1440, height: 1000 });
+  // Hold an old client open across the first move. It must never receive an
+  // update whose logical ordering it cannot project.
+  const beforeSort = (await (await a.request.get(`${baseURL}/api/documents/welcome`)).json()).content;
+  await a.evaluate(hello => new Promise(resolve => {
+    const socket = new WebSocket(new URL('/api/documents/welcome/sync', location.href).href.replace(/^http/, 'ws'));
+    window.__legacyOrderPeer = { closed: false, broadcasts: 0 };
+    socket.binaryType = 'arraybuffer';
+    socket.onopen = () => socket.send(new Uint8Array(hello));
+    socket.onmessage = event => {
+      const kind = new Uint8Array(event.data)[3];
+      if (kind === 1) resolve();
+      if (kind === 4) window.__legacyOrderPeer.broadcasts++;
+    };
+    socket.onclose = () => { window.__legacyOrderPeer.closed = true; };
+  }), packet(0, { vector: [0], updatedAt: 'awareness-v1' }));
+  const order = await surface(a).locator('[data-block-id]').evaluateAll(elements => elements.map(e => e.dataset.blockId));
+  const source = order.at(-1), expectedOrder = [...order];
+  [expectedOrder[order.length - 2], expectedOrder[order.length - 1]] = [source, order.at(-2)];
+  await surface(a).locator('[data-block-id]').last().hover();
+  await a.locator('[data-drag-handle]').focus(); await a.keyboard.press('Alt+Shift+ArrowUp');
+  await a.waitForFunction(id => [...document.querySelectorAll('.blocks-surface [data-block-id]')].at(-2)?.dataset.blockId === id, source);
+  await saved(a); await converged(a, b);
+  const orderOf = page => surface(page).locator('[data-block-id]').evaluateAll(elements => elements.map(e => e.dataset.blockId));
+  check(JSON.stringify(await orderOf(b)) === JSON.stringify(expectedOrder), 'block sorting broadcasts stable IDs in the same order');
+  await a.waitForFunction(() => window.__legacyOrderPeer.closed);
+  check(await a.evaluate(() => window.__legacyOrderPeer.broadcasts) === 0, 'an old connected peer is removed before receiving sorted content');
+  const ordered = (await (await a.request.get(`${baseURL}/api/documents/welcome`)).json()).content;
+  check(ordered.schema_version === 2, 'the first move upgrades the durable editor schema');
+  check((await rawSocket(a, '/api/documents/welcome/sync', packet(0, { vector: [0], updatedAt: 'awareness-v1' }))).code === 1002, 'old handshakes must reload before opening a sorted document');
+  check((await a.request.put(`${baseURL}/api/documents/welcome/state`, { headers, data: { ...beforeSort, revision: ordered.revision } })).status() === 400, 'old snapshot clients cannot write a sorted document');
+  const dbVersion = spawnSync('sqlite3', [env.OURDOCS_DB, 'PRAGMA user_version;'], { encoding: 'utf8' });
+  check(dbVersion.status === 0 && dbVersion.stdout.trim() === '3', 'the first sorted save activates the version-three database transaction');
   const beforeRestart = await surface(a).textContent();
   await stop();
   await insert(a, 'Server down ');
@@ -350,6 +382,33 @@ try {
   check((await surface(a).textContent()).includes(beforeRestart.slice(-30)), 'server restart and reconnect preserve durable history plus unacknowledged local edits');
   await a.reload(); await hasText(a, 'Server down '); await saved(a);
   check(true, 'fresh page restores the same durable merged document');
+  check(JSON.stringify(await orderOf(a)) === JSON.stringify(expectedOrder), 'block order survives server restart and page reload');
+
+  // Model a cached new page talking to a pre-sorting server: Sync arrives
+  // without a capability confirmation, so no client update may be sent.
+  const legacyServerContext = await browser.newContext({ storageState: await a.context().storageState() });
+  contexts.push(legacyServerContext);
+  await legacyServerContext.addInitScript(() => {
+    const Native = WebSocket;
+    window.__unconfirmedUpdates = 0;
+    window.WebSocket = class extends Native {
+      constructor(...args) {
+        super(...args);
+        this.addEventListener('message', event => {
+          if (new Uint8Array(event.data)[3] === 0) event.stopImmediatePropagation();
+        });
+      }
+      send(data) {
+        if (new Uint8Array(data)[3] === 2) window.__unconfirmedUpdates++;
+        super.send(data);
+      }
+    };
+  });
+  const unconfirmedPage = await legacyServerContext.newPage();
+  await unconfirmedPage.goto(`${baseURL}/documents/welcome`);
+  await unconfirmedPage.locator('[data-save-status="error"]').waitFor();
+  check(await unconfirmedPage.evaluate(() => window.__unconfirmedUpdates) === 0, 'new clients require server order confirmation before writing');
+  await legacyServerContext.close();
 
   // Protocol rejection happens without modifying stored state.
   const unchanged = (await (await a.request.get(`${baseURL}/api/documents/welcome`)).json()).content.revision;
@@ -359,7 +418,7 @@ try {
     socket.onopen = () => socket.send(new Uint8Array(hello));
     socket.onmessage = event => { if (new Uint8Array(event.data)[3] === 1) socket.send(new Uint8Array(bad)); };
     socket.onclose = event => resolve(event.code);
-  }), { hello: packet(0, { vector: [0], updatedAt: 'awareness-v1' }),
+  }), { hello: packet(0, { vector: [0], updatedAt: 'awareness-v1;block-order-v1' }),
     bad: packet(7, { update: [...Buffer.from(JSON.stringify({ anchor: '!!!!', focus: '!!!!' }))] }) });
   check(rejectedPresence === 1007, 'malformed relative cursor anchors close only the offending peer');
   check((await rawSocket(a, '/api/documents/welcome/sync', [], true)).code === 1003, 'text frames rejected');

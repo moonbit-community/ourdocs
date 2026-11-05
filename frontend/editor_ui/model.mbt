@@ -154,6 +154,18 @@ fn menu_items(chrome : Chrome, language : String) -> Array[Choice] {
       let items = block_choices(language)
       items.append([
         {
+          id: "move-up",
+          label: @i18n.text(language, "editor.moveUp"),
+          detail: "Alt+Shift+↑",
+          icon: "up",
+        },
+        {
+          id: "move-down",
+          label: @i18n.text(language, "editor.moveDown"),
+          detail: "Alt+Shift+↓",
+          icon: "down",
+        },
+        {
           id: "insert",
           label: @i18n.text(language, "editor.insertBelow"),
           detail: "",

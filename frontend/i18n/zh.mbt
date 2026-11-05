@@ -1,5 +1,6 @@
 ///|
 let zh_messages : Map[String, String] = {
+  "editor.dragBlock": "拖动调整顺序，点击打开块操作",
   "action.retry": "重试",
   "auth.description": "登录，进入你的共享空间。",
   "auth.intro.description": "让团队的想法、决策与日常知识，\n在同一个地方连接。",
@@ -134,4 +135,6 @@ let zh_messages : Map[String, String] = {
   "editor.heading3Hint": "小号章节标题",
   "editor.quoteHint": "突出显示一段引用",
   "editor.writingHint": "输入 / 添加块 · 选中文字设置格式",
+  "editor.moveUp": "上移块",
+  "editor.moveDown": "下移块",
 }

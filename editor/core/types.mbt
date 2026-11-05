@@ -77,6 +77,7 @@ pub(all) enum Operation {
   SetQuotePath(String, Array[String])
   RemoveTextBlock(String)
   DuplicateTextBlock(String, String)
+  MoveTextBlock(String, String, Bool)
 }
 
 ///|
@@ -106,6 +107,7 @@ pub(all) enum Command {
   ToggleQuote
   DeleteBlock(String)
   DuplicateBlock(String)
+  MoveBlock(String, String, Bool)
   Undo
   Redo
   BeginComposition

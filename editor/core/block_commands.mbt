@@ -83,3 +83,74 @@ fn duplicate_block(state : State, id : String) -> State {
     DuplicateTextBlock(id, next_id),
   ])
 }
+
+///|
+/// A text leaf adopts the destination leaf's quote ancestry. Container dragging
+/// is deliberately distinct; this command never moves an entire quote subtree.
+fn move_block(
+  state : State,
+  id : String,
+  target : String,
+  after : Bool,
+) -> State {
+  if id == target {
+    return state
+  }
+  let doc = state.current.document
+  let leaves = doc.leaves()
+  guard leaves.any(leaf => leaf.id == id) &&
+    leaves.any(leaf => leaf.id == target) else {
+    return state
+  }
+  let mut moved : Block? = None
+  fn remove(blocks : Array[Block]) -> Array[Block] {
+    blocks
+    .iter()
+    .filter_map(block => {
+      match block {
+        Text(key, _, _) if key == id => {
+          moved = Some(block)
+          None
+        }
+        Quote(key, children) => {
+          let rest = remove(children)
+          if rest.is_empty() {
+            None
+          } else {
+            Some(Quote(key, rest))
+          }
+        }
+        _ => Some(block)
+      }
+    })
+    .to_array()
+  }
+  let rest = remove(doc.blocks)
+  guard moved is Some(moved) else { return state }
+  fn insert(blocks : Array[Block]) -> Array[Block] {
+    let out = []
+    for block in blocks {
+      match block {
+        Text(key, _, _) if key == target => {
+          if !after {
+            out.push(moved)
+          }
+          out.push(block)
+          if after {
+            out.push(moved)
+          }
+        }
+        Quote(key, children) => out.push(Quote(key, insert(children)))
+        _ => out.push(block)
+      }
+    }
+    out
+  }
+  let document : Document = { blocks: insert(rest), }
+  if document == doc {
+    return state
+  }
+  let operations : Array[Operation] = [MoveTextBlock(id, target, after)]
+  operations.append(path_operations(doc, document))
+  record(state, { ..state.current, document, }, state.next_id, operations)
+}

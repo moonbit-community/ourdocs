@@ -103,10 +103,10 @@ pub fn Store::save_document_state(
     return TooLarge
   }
   let bytes = @base64.decode(state) catch { _ => return Invalid }
-  if schema_version != 1 || revision < 1 {
+  if (schema_version != 1 && schema_version != 2) || revision < 1 {
     return Invalid
   }
-  self.commit_document_update(user, id, bytes, Some(revision))
+  self.commit_document_update(user, id, bytes, Some(revision), schema_version)
 }
 
 ///|
@@ -116,8 +116,9 @@ pub fn Store::apply_document_update(
   user : User,
   id : String,
   update : Bytes,
+  supported_schema~ : Int32 = 2,
 ) -> SaveResult raise {
-  self.commit_document_update(user, id, update, None)
+  self.commit_document_update(user, id, update, None, supported_schema)
 }
 
 ///|
@@ -127,6 +128,7 @@ fn Store::commit_document_update(
   id : String,
   bytes : Bytes,
   expected : Int32?,
+  supported_schema : Int32,
 ) -> SaveResult raise {
   guard self.document_metadata(user, id) is Some(_) else { return Missing }
   if bytes.length() > 2097152 {
@@ -143,6 +145,9 @@ fn Store::commit_document_update(
     return Missing
   }
   let current = state_from_row(rows[0])
+  if supported_schema < current.schema_version {
+    return Invalid
+  }
   if expected is Some(revision) && current.revision != revision {
     return Conflict(current)
   }
@@ -168,10 +173,30 @@ fn Store::commit_document_update(
     committed = true
     return Saved(current)
   }
+  let schema_version = if incoming.has_block_order() {
+    2
+  } else {
+    current.schema_version
+  }
+  if supported_schema < schema_version {
+    return Invalid
+  }
+  // Migrate only when the first order-capable state is accepted, inside this
+  // same transaction. Startup/health failures can still use the previous v2
+  // binary without restoring a backup or losing accepted writes.
+  if schema_version == 2 &&
+    self.db.query("PRAGMA user_version", [])[0].int(0) < 3 {
+    self.db.exec_script(order_migration)
+  }
   let revision = current.revision
   let result = self.db.execute(
-    "UPDATE document_states SET state = ?, revision = revision + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE document_id = ? AND revision = ?",
-    [@moondb.Blob(merged), @moondb.Text(id), @moondb.Int(revision)],
+    "UPDATE document_states SET state = ?, schema_version = ?, revision = revision + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE document_id = ? AND revision = ?",
+    [
+      @moondb.Blob(merged),
+      @moondb.Int(schema_version),
+      @moondb.Text(id),
+      @moondb.Int(revision),
+    ],
   )
   if result.rows_affected != 1L {
     return Conflict(current)

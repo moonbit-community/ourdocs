@@ -490,6 +490,8 @@ pub fn State::apply(self : State, command : Command) -> State {
     ToggleQuote => toggle_quote(self)
     DeleteBlock(id) => delete_block(self, id)
     DuplicateBlock(id) => duplicate_block(self, id)
+    MoveBlock(_, _, _) if self.composing => self
+    MoveBlock(id, target, after) => move_block(self, id, target, after)
   }
 }
 

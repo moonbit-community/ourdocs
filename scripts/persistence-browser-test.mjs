@@ -128,15 +128,32 @@ try {
         const rect = range.getBoundingClientRect();
         return { x: rect.x + 1, y: rect.y + rect.height / 2 };
       };
-      return [point(blocks[0], 1), point(multiline ? blocks[1] : blocks[0], 16), point(blocks[0], 6)];
+      return [point(blocks[0], 1), point(multiline ? blocks[1] : blocks[0], 16)];
     }, multiline);
     const from = endpoints[reverse ? 1 : 0], to = endpoints[reverse ? 0 : 1];
     await a.mouse.move(from.x, from.y); await a.mouse.down();
     await a.mouse.move(to.x, to.y, { steps: 8 }); await a.mouse.up();
     await a.waitForFunction(() => CSS.highlights.has('ourdocs-blocks-selection'));
+    await a.locator('[data-floating-panel="selection"]').waitFor({ state: 'visible' });
     await a.evaluate(() => { window.__retiredHighlight = CSS.highlights.get('ourdocs-blocks-selection'); });
+    // Choose a real text hit after the floating toolbar has been placed. A
+    // coordinate captured before selection can become covered by that toolbar.
+    const collapse = await surface(a).evaluate(element => {
+      const state = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id).state;
+      const block = element.querySelector('[data-block-id]');
+      const node = block.firstChild;
+      const start = Math.min(state.anchor, state.focus);
+      const end = Math.min(Math.max(state.anchor, state.focus), node.length);
+      for (let offset = start + 1; offset < end; offset++) {
+        const range = document.createRange(); range.setStart(node, offset); range.collapse(true);
+        const rect = range.getBoundingClientRect();
+        const x = rect.x + 1, y = rect.y + rect.height / 2;
+        if (block.contains(document.elementFromPoint(x, y))) return { x, y, offset };
+      }
+      throw new Error('No uncovered text position inside the selection.');
+    });
     if (contextMenu) {
-      await a.mouse.click(endpoints[2].x, endpoints[2].y, { button: 'right' });
+      await a.mouse.click(collapse.x, collapse.y, { button: 'right' });
       // Safari's native menu creates a DOM selection over the rendered text,
       // separate from the editor and the shadow textarea's selection. Headless
       // WebKit does not open that OS menu, so reproduce its DOM side effect.
@@ -148,11 +165,11 @@ try {
         const selection = document.getSelection(); selection.removeAllRanges(); selection.addRange(range);
       }, multiline);
     }
-    await a.mouse.click(endpoints[2].x, endpoints[2].y);
+    await a.mouse.click(collapse.x, collapse.y);
     await a.waitForFunction(() => {
       const manager = document[Symbol.for('ourdocs.blocks.input.v1')];
       const entry = manager.active;
-      return entry.state.anchor === entry.state.focus && !CSS.highlights.has('ourdocs-blocks-selection') &&
+      return entry && entry.state.anchor === entry.state.focus && !CSS.highlights.has('ourdocs-blocks-selection') &&
         !entry.element.parentElement.querySelector('[data-blocks-caret]').hidden;
     });
     check(await a.evaluate(() => window.__retiredHighlight.size === 0), 'integrated selection collapse invalidates the retired highlight ranges');
@@ -162,7 +179,7 @@ try {
       return { anchor: state.anchor, focus: state.focus, native: window.getSelection()?.toString(),
         start: manager.context.selectionStart, end: manager.context.selectionEnd };
     });
-    check(state.anchor === 6 && state.focus === 6 && state.start === 6 && state.end === 6 && !state.native,
+    check(state.anchor === collapse.offset && state.focus === collapse.offset && state.start === collapse.offset && state.end === collapse.offset && !state.native,
       `integrated ${contextMenu ? 'context-menu ' : ''}${reverse ? 'backward' : 'forward'} ${multiline ? 'multiblock' : 'single-line'} selection collapses at the click without residual selection`);
   }
   const revisionBeforeSelection = (await (await api.get('/api/documents/welcome')).json()).content.revision;

@@ -90,6 +90,19 @@ fn execute_action(
   guard leaves.iter().find_first(leaf => leaf.id == block) is Some(leaf) else {
     return (close, @rabbita.none)
   }
+  if action == "move-up" || action == "move-down" {
+    let index = leaves.filter(entry => entry.start < leaf.start).length()
+    let target = if action == "move-up" { index - 1 } else { index + 1 }
+    if target < 0 || target >= leaves.length() {
+      return (close, editor.focus)
+    }
+    return (
+      close,
+      editor.commands([
+        MoveBlock(block, leaves[target].id, action == "move-down"),
+      ]),
+    )
+  }
   if action == "insert" {
     let at = leaf.start + leaf.text.length()
     return (

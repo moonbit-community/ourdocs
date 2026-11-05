@@ -45,11 +45,17 @@ pub fn Store::open(path : String) -> Store raise {
   let db = @moonsqlite.SqliteDriver::open(path)
   errdefer db.close()
   db.exec_script("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;")
-  if db.query("PRAGMA user_version", [])[0].int(0) > 2 {
+  let version = db.query("PRAGMA user_version", [])[0].int(0)
+  if version > 3 {
     fail("Database schema is newer than this server supports.")
   }
   db.exec_script("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;")
   db.exec_script(schema)
+  // Opening a release must not migrate an existing database irreversibly.
+  // Order support is activated transactionally by the first sorted save.
+  if version < 2 {
+    db.exec_script("PRAGMA user_version = 2;")
+  }
   { db, }
 }
 
