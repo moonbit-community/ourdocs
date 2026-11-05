@@ -12,6 +12,7 @@
     "test:editor:browser": "node scripts/editor-browser-test.mjs",
     "test:editor:interactions": "node scripts/editor-interactions-browser-test.mjs",
     "test:editor:navigation": "node scripts/editor-navigation-browser-test.mjs",
+    "test:editor:floating": "node scripts/editor-floating-browser-test.mjs",
     "test:editor:sorting": "node scripts/editor-sorting-browser-test.mjs",
     "test:persistence:browser": "moon build --release && node scripts/persistence-browser-test.mjs",
     "test:realtime:browser": "moon build --release && node scripts/realtime-browser-test.mjs",

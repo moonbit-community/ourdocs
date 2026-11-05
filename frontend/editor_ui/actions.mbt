@@ -61,18 +61,8 @@ fn execute_action(
     } else {
       state.hovered
     }
-    let bounds = decode_bounds(block_bounds(editor.id, block))
     return (
-      {
-        ..state,
-        surface: BlockMenu(block),
-        anchor: if action == "turn" {
-          state.anchor
-        } else {
-          bounds.unwrap_or(state.hover_rect)
-        },
-        selected: 0,
-      },
+      { ..state, surface: BlockMenu(block), selected: 0, },
       @cmd.custom_cmd(_ => place_surface(editor.id), kind=@cmd.after_render),
     )
   }

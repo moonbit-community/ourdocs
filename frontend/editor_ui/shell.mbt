@@ -16,8 +16,8 @@ pub fn view(
       class="editor-composition",
       attrs=@html.Attrs::build().data_set("editor-ui", editor.id),
       [
-        controls,
         document,
+        controls,
         if state.read_only {
           @html.nothing
         } else {

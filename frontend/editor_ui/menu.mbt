@@ -7,7 +7,14 @@ fn command_menu(
   let items = menu_items(state, language)
   @html.div(
     class="editor-floating editor-command-menu",
-    attrs=panel_attrs(state, "menu")
+    attrs=panel_attrs("menu")
+      .data_set(
+        "anchor-block",
+        match state.surface {
+          BlockMenu(block) => block
+          _ => ""
+        },
+      )
       .data_set("command-menu", "")
       .role("listbox")
       .aria_label(@i18n.text(language, "editor.blockTypes")),

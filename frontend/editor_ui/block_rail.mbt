@@ -10,10 +10,7 @@ fn block_rail(
   }
   @html.div(
     class="editor-block-rail",
-    attrs=@html.Attrs::build()
-      .data_set("block-rail", state.hovered)
-      .data_set("left", state.hover_rect.left.to_string())
-      .data_set("top", state.hover_rect.top.to_string()),
+    attrs=@html.Attrs::build().data_set("block-rail", state.hovered),
     [
       @html.button(
         class="editor-rail-button",
