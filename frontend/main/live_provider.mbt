@@ -32,6 +32,7 @@ struct LiveProvider {
   mut pending_sequence : Int32
   mut vector : Bytes
   mut ready : Bool
+  mut supports_order : Bool
   mut needs_send : Bool
   mut last_received : Double
   mut last_ping : Double
@@ -78,6 +79,7 @@ fn LiveProvider::new(
     pending_sequence: 0,
     vector: b"",
     ready: false,
+    supports_order: false,
     needs_send: false,
     last_received: 0.0,
     last_ping: 0.0,
@@ -113,6 +115,7 @@ fn LiveProvider::disconnect(self : LiveProvider, error~ : String = "") -> Unit {
   self.last_presence = None
   self.session.set_remote_selections([])
   self.ready = false
+  self.supports_order = false
   self.pending_sequence = 0
   self.incoming.clear()
   self.incoming_size = 0
@@ -160,7 +163,7 @@ fn LiveProvider::connect(self : LiveProvider) -> Unit {
           self.send(
             @sync.packet(
               Hello,
-              updated_at="awareness-v1",
+              updated_at="awareness-v1;block-order-v1",
               vector=self.session.state_vector(),
             ),
           )
@@ -215,8 +218,24 @@ fn LiveProvider::drain(self : LiveProvider) -> Unit {
   self.incoming_presence_size = 0
   for packet in packets {
     match packet.kind {
+      Hello => {
+        if self.supports_order ||
+          packet.updated_at != "awareness-v1;block-order-v1" ||
+          packet.sequence != 0 ||
+          packet.revision != 0 ||
+          !packet.vector.is_empty() ||
+          !packet.update.is_empty() {
+          self.disconnect(error="save.invalid")
+          return
+        }
+        self.supports_order = true
+      }
       Sync | Ack | Broadcast => {
-        if packet.revision < 1 || packet.vector.is_empty() {
+        // A cached new page must not write order metadata to an older server
+        // that would persist it as schema 1 and expose it to legacy readers.
+        if !self.supports_order ||
+          packet.revision < 1 ||
+          packet.vector.is_empty() {
           self.disconnect(error="save.invalid")
           return
         }

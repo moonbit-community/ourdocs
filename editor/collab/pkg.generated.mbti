@@ -57,6 +57,7 @@ pub fn Session::diff(Self, Bytes) -> Result[Bytes, String]
 pub fn Session::dispatch(Self, @core.Command) -> Unit
 pub fn Session::dispatch_group(Self, Array[@core.Command]) -> Unit
 pub fn Session::export_update(Self) -> Bytes
+pub fn Session::has_block_order(Self) -> Bool
 pub fn Session::has_pending_updates(Self) -> Bool
 pub fn Session::is_focused(Self) -> Bool
 pub fn Session::join(client_id~ : UInt64, Bytes, read_only? : Bool) -> Result[Self, String]
@@ -77,6 +78,7 @@ pub fn Session::view(Self) -> View
 pub struct Store {
   doc : @yrs.Doc
   text : @yrs.Text
+  order : @yrs.ArrayRef
   undo : @yrs.UndoManager[Anchors?]
 }
 

@@ -4,7 +4,7 @@ Awareness is temporary room state for authenticated connections to one document.
 
 ## Protocol and identity
 
-Ourdocs extends its custom v1 envelope with Awareness (kind 7) and Presence (kind 8). A client advertises support by setting the initial Hello timestamp field to `awareness-v1`. The server queues document Sync before enabling the peer and sends presence only to aware clients. Clients without the capability retain the old content protocol and are not included as aware members. This is a custom protocol, not y-websocket or Yjs awareness wire compatibility.
+Ourdocs extends its custom v1 envelope with Awareness (kind 7) and Presence (kind 8). A client advertises support by setting the initial Hello timestamp field to `awareness-v1`, or `awareness-v1;block-order-v1` for [sorting-capable clients](block-sorting.md). The server confirms sorting capabilities with a Hello reply before Sync for those clients. The server queues document Sync before enabling the peer and sends presence only to aware clients. Clients without the capability retain the old content protocol for unsorted documents and are not included as aware members. This is a custom protocol, not y-websocket or Yjs awareness wire compatibility.
 
 Client Awareness payloads are UTF-8 JSON `{ anchor, focus }`. Both fields are empty when the editor is unfocused, or both contain base64-encoded yrs v1 StickyIndex values. Only this connection's cursor can be changed. Client-supplied identity/name/color fields are ignored. Empty strings hide a cursor without removing the connected person.
 

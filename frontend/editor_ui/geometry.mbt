@@ -15,8 +15,12 @@ fn load_chrome(
   guard payload is ChromeBinding(id, emit) else { return None }
   let mut tagger = emit
   let bridge = attach_chrome(id, raw => scheduler.add(tagger(Event(raw))))
+  let drag = attach_drag(id, raw => scheduler.add(tagger(Event(raw))))
   Some({
-    unload: _ => detach_chrome(bridge),
+    unload: _ => {
+      detach_drag(drag)
+      detach_chrome(bridge)
+    },
     update_tagger: payload => {
       if payload is ChromeBinding(_, next) {
         tagger = next
@@ -34,7 +38,7 @@ extern "js" fn attach_chrome(
   #|  const abort = new AbortController(), options = {signal:abort.signal};
   #|  const surface = () => document.getElementById(id);
   #|  const root = () => document.querySelector(`[data-editor-chrome="${id}"]`);
-  #|  const emit = (kind, extra={}) => callback(JSON.stringify({kind, block:'', left:0, top:0, right:0, bottom:0, ...extra}));
+  #|  const emit = (kind, extra={}) => callback(JSON.stringify({kind, block:'', target:'',after:false,left:0, top:0, right:0, bottom:0, ...extra}));
   #|  let hovered = null;
   #|  const inside = target => surface()?.contains(target) || root()?.contains(target);
   #|  const keys = event => {
@@ -43,8 +47,10 @@ extern "js" fn attach_chrome(
   #|    if (event.isComposing || input?.entries.get(id)?.state.composing || input?.composing && input?.owner?.id===id) return;
   #|    const owner = inside(event.target);
   #|    if (!owner) return;
+  #|    if (document.documentElement.classList.contains('editor-is-dragging'))return;
   #|    if (surface()?.contains(event.target) && (event.key==='Backspace'||event.key==='Delete'||event.key.length===1)) emit('changed');
   #|    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); event.stopImmediatePropagation(); emit('link'); return; }
+  #|    if ((surface()?.contains(event.target)||event.target.closest?.('[data-drag-handle]'))&&event.altKey&&event.shiftKey&&['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit(event.key==='ArrowUp'?'moveup':'movedown',{block:event.target.closest?.('[data-block-rail]')?.dataset.blockRail||''});return;}
   #|    if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); emit('escape'); return; }
   #|    if (menu && ['ArrowUp','ArrowDown','Enter','Tab','Home','End'].includes(event.key)) {
   #|      event.preventDefault(); event.stopImmediatePropagation(); emit(event.key);
@@ -104,7 +110,7 @@ extern "js" fn place_surface(id : String) -> Unit =
   #|    panel.style.visibility='visible';
   #|  }
   #|  const rail=root?.querySelector('[data-block-rail]');
-  #|  if(rail){rail.style.left=`${Math.max(4,Number(rail.dataset.left)-58)}px`;rail.style.top=`${Number(rail.dataset.top)}px`;}
+  #|  if(rail){const left=Number(rail.dataset.left),compact=left<62;rail.dataset.compact=String(compact);rail.style.left=`${Math.max(0,left-(compact?28:58))}px`;rail.style.top=`${Number(rail.dataset.top)}px`;}
   #|  const menu=root?.querySelector('[data-command-menu]'), element=document.getElementById(id);
   #|  if(menu){menu.id=`${id}-commands`;let i=0;for(const option of menu.querySelectorAll('[role=option]'))option.id=`${id}-option-${i++}`;element?.setAttribute('aria-controls',menu.id);element?.setAttribute('aria-expanded','true');const active=menu.querySelector('[aria-selected="true"]');if(active)element?.setAttribute('aria-activedescendant',active.id);active?.scrollIntoView({block:'nearest'});}
   #|  else{element?.removeAttribute('aria-controls');element?.removeAttribute('aria-activedescendant');element?.removeAttribute('aria-expanded');}
@@ -114,6 +120,8 @@ extern "js" fn place_surface(id : String) -> Unit =
 #derive(FromJson)
 priv struct ChromeEvent {
   kind : String
+  target : String
+  after : Bool
   block : String
   left : Double
   top : Double

@@ -1,6 +1,8 @@
 ///|
 fn glyph(name : String) -> @html.Html {
   let path = match name {
+    "up" => "m6 14 6-6 6 6"
+    "down" => "m6 10 6 6 6-6"
     "plus" => "M12 5v14 M5 12h14"
     "handle" => "M9 5h.01 M15 5h.01 M9 12h.01 M15 12h.01 M9 19h.01 M15 19h.01"
     "paragraph" => "M5 6h14 M12 6v14 M8 20h8"

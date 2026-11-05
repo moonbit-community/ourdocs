@@ -138,6 +138,34 @@ fn update_chrome(
         _ => return (state, @rabbita.none)
       }
       match event.kind {
+        "dragstart" =>
+          (
+            { ..state, surface: Closed, dismissed: selection_key(snapshot), },
+            position,
+          )
+        "dragcancel" => ({ ..state, surface: Closed, }, editor.focus)
+        "drop" =>
+          (
+            { ..state, surface: Closed, hovered: event.block, },
+            editor.commands([MoveBlock(event.block, event.target, event.after)]),
+          )
+        "moveup" | "movedown" =>
+          execute_action(
+            editor,
+            {
+              ..state,
+              hovered: if event.block.is_empty() {
+                snapshot.selection.focus.block
+              } else {
+                event.block
+              },
+            },
+            if event.kind == "moveup" {
+              "move-up"
+            } else {
+              "move-down"
+            },
+          )
         "hover" =>
           (
             {

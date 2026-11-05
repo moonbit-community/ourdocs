@@ -21,6 +21,7 @@ struct Peer {
   socket : @websocket.Conn
   mut queued_bytes : Int32
   mut ready : Bool
+  mut supports_order : Bool
   mut awareness : Bool
   mut cursor : @sync.Cursor
   mut presence_queued : Bool
@@ -131,6 +132,8 @@ fn Rooms::publish(
   for _, peer in room.peers.copy() {
     if authorized(db, peer, id) is None {
       peer.deny()
+    } else if content.schema_version > 1 && !peer.supports_order {
+      peer.stop()
     } else if peer.ready && peer.id != except {
       peer.enqueue(
         @sync.packet(
@@ -215,6 +218,7 @@ async fn Rooms::serve(
       socket,
       queued_bytes: 0,
       ready: false,
+      supports_order: false,
       awareness: false,
       cursor: { anchor: "", focus: "", },
       presence_queued: false,
@@ -334,7 +338,18 @@ async fn Rooms::serve(
                 break
               }
             }
+            peer.supports_order = packet.updated_at ==
+              "awareness-v1;block-order-v1"
+            if content.schema_version > 1 && !peer.supports_order {
+              socket.send_close(code=ProtocolError, reason="reload-required")
+              break
+            }
             hello = true
+            if peer.supports_order {
+              peer.enqueue(
+                @sync.packet(Hello, updated_at="awareness-v1;block-order-v1"),
+              )
+            }
             peer.enqueue(
               @sync.packet(
                 Sync,
@@ -346,7 +361,8 @@ async fn Rooms::serve(
             )
             // The initial sync must precede deltas that depend on its state.
             peer.ready = true
-            peer.awareness = packet.updated_at == "awareness-v1"
+            peer.awareness = packet.updated_at == "awareness-v1" ||
+              peer.supports_order
             if peer.awareness {
               self.refresh_presence(db, id)
             }
@@ -383,6 +399,11 @@ async fn Rooms::serve(
             }
           }
           Update if hello && packet.sequence == last_sequence + 1 => {
+            if !peer.supports_order &&
+              db.document_state(user, id).unwrap().schema_version > 1 {
+              socket.send_close(code=ProtocolError, reason="reload-required")
+              break
+            }
             let current = state_session(db.document_state(user, id).unwrap())
             let valid_vector = current.diff(packet.vector) is Ok(_)
             current.destroy()
@@ -396,7 +417,13 @@ async fn Rooms::serve(
             last_sequence = packet.sequence
             // Capture the server diff against the sender's known state; include
             // deletions even when the insertion state vector has not advanced.
-            match db.apply_document_update(user, id, packet.update) {
+            match
+              db.apply_document_update(
+                user,
+                id,
+                packet.update,
+                supported_schema=if peer.supports_order { 2 } else { 1 },
+              ) {
               Saved(content) => {
                 let session = state_session(content)
                 defer session.destroy()

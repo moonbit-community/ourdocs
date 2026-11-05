@@ -7,6 +7,146 @@ fn test_state_session(
 }
 
 ///|
+test "sorted states upgrade monotonically and reject clients without order support" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed()
+  let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
+  let initial = store.document_state(alice, "welcome").unwrap()
+  let a = test_state_session(initial, 401UL)
+  defer a.destroy()
+  let leaves = a.view().snapshot.document.leaves()
+  a.dispatch(MoveBlock(leaves[2].id, leaves[0].id, false))
+  let bytes = @base64.encode(a.export_update()[:])
+  assert_true(
+    store.apply_document_update(
+      alice,
+      "welcome",
+      a.export_update(),
+      supported_schema=1,
+    )
+    is Invalid,
+  )
+  assert_true(
+    store.save_document_state(alice, "welcome", bytes, 1, 1) is Invalid,
+  )
+  assert_eq(store.document_state(alice, "welcome").unwrap().revision, 1)
+  assert_eq(store.db.query("PRAGMA user_version", [])[0].int(0), 2)
+  let saved = match store.save_document_state(alice, "welcome", bytes, 2, 1) {
+    Saved(content) => content
+    _ => fail("Order-capable snapshots must persist")
+  }
+  assert_eq(saved.schema_version, 2)
+  assert_eq(store.db.query("PRAGMA user_version", [])[0].int(0), 3)
+  let restored = test_state_session(saved, 402UL)
+  defer restored.destroy()
+  assert_eq(restored.view().snapshot.document, a.view().snapshot.document)
+  assert_true(
+    store.save_document_state(
+      alice,
+      "welcome",
+      initial.state,
+      1,
+      saved.revision,
+    )
+    is Invalid,
+  )
+  a.dispatch(Undo)
+  let undone = match
+    store.apply_document_update(alice, "welcome", a.export_update()) {
+    Saved(content) => content
+    _ => fail("Undo must persist through the same authority")
+  }
+  assert_eq(undone.schema_version, 2)
+  let restored = test_state_session(undone, 403UL)
+  defer restored.destroy()
+  assert_eq(
+    restored.view().snapshot.document.leaves().map(l => l.id),
+    leaves.map(l => l.id),
+  )
+}
+
+///|
+test "failed sorted commit rolls back database activation and canonical state together" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed()
+  let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
+  let initial = store.document_state(alice, "welcome").unwrap()
+  let session = test_state_session(initial, 404UL)
+  defer session.destroy()
+  let leaves = session.view().snapshot.document.leaves()
+  session.dispatch(MoveBlock(leaves[2].id, leaves[0].id, false))
+  store.db.exec_script(
+    "CREATE TRIGGER fail_sorted_save BEFORE UPDATE ON documents BEGIN SELECT RAISE(ABORT, 'injected save failure'); END;",
+  )
+  let failed = try {
+    store.apply_document_update(alice, "welcome", session.export_update())
+    |> ignore
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(failed)
+  assert_eq(store.db.query("PRAGMA user_version", [])[0].int(0), 2)
+  let unchanged = store.document_state(alice, "welcome").unwrap()
+  assert_eq(unchanged.state, initial.state)
+  assert_eq(unchanged.revision, initial.revision)
+  assert_eq(unchanged.schema_version, 1)
+  assert_true(
+    store.db
+    .query("SELECT name FROM sqlite_master WHERE name = 'document_states_v2'", [])
+    .is_empty(),
+  )
+  store.db.exec_script("DROP TRIGGER fail_sorted_save;")
+  assert_true(
+    store.apply_document_update(alice, "welcome", session.export_update())
+    is Saved(_),
+  )
+  assert_eq(store.db.query("PRAGMA user_version", [])[0].int(0), 3)
+}
+
+///|
+test "version two table migration preserves canonical bytes revisions and sessions" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed()
+  let (alice, token) = store.login("alice", "Ourdocs123!").unwrap()
+  let initial = store.document_state(alice, "welcome").unwrap()
+  // Recreate the deployed v2 constraint before running the actual migration.
+  let legacy =
+    #|ALTER TABLE document_states RENAME TO saved_states;
+    #|CREATE TABLE document_states (
+    #| document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+    #| state BLOB NOT NULL,
+    #| schema_version INTEGER NOT NULL CHECK (schema_version = 1),
+    #| revision INTEGER NOT NULL CHECK (revision > 0),
+    #| updated_at TEXT NOT NULL
+    #|);
+    #|INSERT INTO document_states SELECT * FROM saved_states;
+    #|DROP TABLE saved_states;
+    #|PRAGMA user_version = 2;
+  store.db.exec_script(legacy)
+  store.db.begin()
+  store.db.exec_script(order_migration)
+  store.db.commit()
+  assert_eq(store.db.query("PRAGMA user_version", [])[0].int(0), 3)
+  let restored = store.document_state(alice, "welcome").unwrap()
+  assert_eq(restored.state, initial.state)
+  assert_eq(restored.revision, initial.revision)
+  assert_eq(restored.updated_at, initial.updated_at)
+  assert_true(store.current_user(token) is Some(_))
+  store.db.execute("UPDATE document_states SET schema_version = 2", [])
+  |> ignore
+  assert_true(store.db.query("PRAGMA foreign_key_check", []).is_empty())
+  store.db.execute("DELETE FROM documents WHERE id = 'welcome'", []) |> ignore
+  assert_eq(
+    store.db.query("SELECT count(*) FROM document_states", [])[0].int(0),
+    0,
+  )
+}
+
+///|
 test "document state bootstraps once, retains block identities and stores bytes" {
   let store = Store::open(":memory:")
   defer store.close()
@@ -153,7 +293,7 @@ test "state authorization and invalid saves do not mutate durable content" {
     store.save_document_state(alice, "missing", initial.state, 1, 1) is Missing,
   )
   assert_true(
-    store.save_document_state(alice, "welcome", initial.state, 2, 1) is Invalid,
+    store.save_document_state(alice, "welcome", initial.state, 9, 1) is Invalid,
   )
   assert_true(
     store.save_document_state(alice, "welcome", "!not base64", 1, 1) is Invalid,

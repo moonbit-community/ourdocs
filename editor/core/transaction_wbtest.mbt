@@ -12,6 +12,47 @@ fn make() -> State {
 }
 
 ///|
+test "block movement preserves rich leaves and selection while adopting target ancestry" {
+  let original = make().apply(Select(7, 9))
+  let moved = original.apply(MoveBlock("b", "a", false))
+  assert_eq(moved.current.document.leaves().map(leaf => leaf.id), [
+    "b", "a", "c",
+  ])
+  assert_eq(
+    moved.current.document.leaves()[0].runs,
+    original.current.document.leaves()[1].runs,
+  )
+  assert_eq(moved.current.document.quote_paths()["b"], [])
+  assert_eq(moved.current.selection, original.current.selection)
+  assert_eq(moved.current.document.validate(), None)
+  assert_true(moved.operations[0] is MoveTextBlock("b", "a", false))
+  let quoted = moved.apply(MoveBlock("b", "c", true))
+  assert_eq(quoted.current.document.quote_paths()["b"], ["q"])
+  assert_eq(quoted.current.document.validate(), None)
+}
+
+///|
+test "invalid adjacent read-only and composing moves emit no shared operations" {
+  let state = make()
+  for
+    command in [
+      MoveBlock("a", "a", false),
+      MoveBlock("missing", "a", true),
+      MoveBlock("a", "missing", false),
+      MoveBlock("b", "c", false),
+    ] {
+    let next = state.apply(command)
+    assert_eq(next.current, state.current)
+    assert_true(next.operations.is_empty())
+  }
+  for guarded in [state.apply(SetReadOnly(true)), state.apply(BeginComposition)] {
+    let next = guarded.apply(MoveBlock("c", "a", false))
+    assert_eq(next.current, guarded.current)
+    assert_true(next.operations.is_empty())
+  }
+}
+
+///|
 test "schema validation and normalization protect block identities and links" {
   assert_true(State::new({ blocks: [], }) is Err(_))
   assert_true(State::new({ blocks: [Quote("q", [])], }) is Err(_))

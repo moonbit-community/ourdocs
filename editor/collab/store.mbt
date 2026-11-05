@@ -6,12 +6,21 @@ pub struct Anchors {
 }
 
 ///|
+priv struct Piece {
+  id : String
+  marker : Int32
+  runs : Array[@core.Run]
+}
+
+///|
 priv struct Entry {
   id : String
   kind : @core.TextKind
   path : Array[String]
   runs : Array[@core.Run]
   marker : Int32
+  parent : String?
+  pieces : Array[Piece]
 }
 
 ///|
@@ -20,6 +29,7 @@ priv struct Entry {
 pub struct Store {
   doc : @yrs.Doc
   text : @yrs.Text
+  order : @yrs.ArrayRef
   undo : @yrs.UndoManager[Anchors?]
 }
 
@@ -40,6 +50,7 @@ fn marker_attributes(
 ) -> Array[(String, @yrs.Any)] {
   [
     ("block-kind", kind_value(kind)),
+    ("merge-parent", Null),
     (
       "quote-path",
       @yrs.Array(
@@ -62,6 +73,7 @@ fn inline_attributes(marks : Array[@core.Mark]) -> Array[(String, @yrs.Any)] {
     ("link", Null),
     ("block-kind", Null),
     ("quote-path", Null),
+    ("merge-parent", Null),
   ]
   for mark in marks {
     attrs.push(
@@ -112,9 +124,11 @@ fn entries(store : Store) -> Array[Entry] {
         }
         if !id.is_empty() {
           let mut kind : @core.TextKind = Paragraph
+          let mut parent : String? = None
           let mut path : Array[String] = []
           for (key, value) in chunk.attributes {
             match (key, value) {
+              ("merge-parent", String(id)) => parent = Some(id)
               ("block-kind", Integer(level)) if level >= 1L && level <= 3L =>
                 kind = Heading(level.to_int())
               ("quote-path", Array(values)) =>
@@ -130,12 +144,23 @@ fn entries(store : Store) -> Array[Entry] {
               _ => ()
             }
           }
-          output.push({ id, kind, path, runs: [], marker: offset, })
+          output.push({
+            id,
+            kind,
+            path,
+            runs: [],
+            marker: offset,
+            parent,
+            pieces: [],
+          })
         }
         offset = offset + 1
       }
       _ => offset = offset + 1
     }
+  }
+  for item in output {
+    item.pieces.push({ id: item.id, marker: item.marker, runs: item.runs, })
   }
   output
 }
@@ -145,7 +170,7 @@ fn entries(store : Store) -> Array[Entry] {
 /// derived IDs. Projection repairs never write back to shared state, so peers
 /// cannot race by emitting conflicting normalization operations.
 fn Store::document(self : Store) -> @core.Document {
-  let items = entries(self)
+  let items = ordered_entries(self)
   if items.is_empty() {
     return @core.Document::empty()
   }
@@ -185,13 +210,18 @@ fn Store::document(self : Store) -> @core.Document {
 
 ///|
 fn raw_offset(store : Store, point : @core.Point) -> Int32 {
-  for item in entries(store) {
+  for item in ordered_entries(store) {
     if item.id == point.block {
-      return item.marker +
-        1 +
-        point.offset
-        .max(0)
-        .min(item.runs.map(run => run.text).join("").length())
+      let mut remaining = point.offset.max(0)
+      for piece in item.pieces {
+        let length = piece.runs.map(run => run.text).join("").length()
+        if remaining <= length {
+          return piece.marker + 1 + remaining
+        }
+        remaining -= length
+      }
+      let last = item.pieces.last().unwrap()
+      return last.marker + 1 + last.runs.map(run => run.text).join("").length()
     }
   }
   store.text.length()
@@ -199,20 +229,32 @@ fn raw_offset(store : Store, point : @core.Point) -> Int32 {
 
 ///|
 fn domain_point(store : Store, raw : Int32) -> @core.Point {
-  let items = entries(store)
-  if items.is_empty() {
+  let physical = entries(store)
+  if physical.is_empty() {
     return store.document().point_at(0)
   }
-  let mut item = items[0]
-  for next in items {
-    if next.marker < raw {
-      item = next
+  let mut current = physical[0]
+  for item in physical {
+    if item.marker < raw {
+      current = item
     } else {
       break
     }
   }
-  let text = item.runs.map(run => run.text).join("")
-  { block: item.id, offset: (raw - item.marker - 1).max(0).min(text.length()), }
+  for item in ordered_entries(store) {
+    let mut offset = 0
+    for piece in item.pieces {
+      let length = piece.runs.map(run => run.text).join("").length()
+      if piece.id == current.id {
+        return {
+          block: item.id,
+          offset: offset + (raw - piece.marker - 1).max(0).min(length),
+        }
+      }
+      offset += length
+    }
+  }
+  store.document().point_at(0)
 }
 
 ///|
@@ -293,65 +335,48 @@ fn Store::new(
     capture_timeout_millis=1UL,
     tracked_origins=[b"editor"],
   )
+  let order = doc.get_or_insert_array("ourdocs.block-order.v1")
   undo.expand_scope(Text(text))
-  Ok({ doc, text, undo, })
+  undo.expand_scope(Array(order))
+  Ok({ doc, text, order, undo, })
 }
 
 ///|
 fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
   match operation {
-    ReplaceRange(left, right, value, marks, ids) => {
-      let first = entries(store).filter(item => item.id == left.block)[0]
-      let start = raw_offset(store, left)
-      let end = raw_offset(store, right)
-      if end > start {
-        store.text.remove_range(start, end - start)
-      }
-      let parts = value.split("\n").to_array()
-      let mut cursor = start
-      for index, part in parts {
-        if index > 0 {
-          put_marker(store.text, cursor, ids[index - 1], Paragraph, first.path)
-          cursor = cursor + 1
-        }
-        let text = part.to_owned()
-        if !text.is_empty() {
-          store.text.insert_with_attributes(
-            cursor,
-            text,
-            inline_attributes(marks),
-          )
-          cursor = cursor + text.length()
-        }
-      }
-    }
+    ReplaceRange(left, right, value, marks, ids) =>
+      replace_ordered_range(store, left, right, value, marks, ids)
+    MoveTextBlock(id, target, after) => record_move(store, id, target, after)
     RemoveTextBlock(id) =>
-      for item in entries(store) {
-        if item.id == id {
-          store.text.remove_range(
-            item.marker,
-            1 + item.runs.map(run => run.text).join("").length(),
-          )
-          break
+      if ordered_entries(store).iter().find_first(item => item.id == id)
+        is Some(item) {
+        let ranges = item.pieces.map(piece => {
+          (piece.marker, 1 + piece.runs.map(run => run.text).join("").length())
+        })
+        ranges.sort_by((a, b) => b.0.compare(a.0))
+        for (at, length) in ranges {
+          store.text.remove_range(at, length)
         }
       }
     DuplicateTextBlock(source, id) =>
-      for item in entries(store) {
-        if item.id == source {
-          let mut at = item.marker +
-            1 +
-            item.runs.map(run => run.text).join("").length()
-          put_marker(store.text, at, id, item.kind, item.path)
-          at += 1
-          for run in item.runs {
-            store.text.insert_with_attributes(
-              at,
-              run.text,
-              inline_attributes(run.marks),
-            )
-            at += run.text.length()
-          }
-          break
+      if ordered_entries(store).iter().find_first(item => item.id == source)
+        is Some(item) {
+        let mut at = raw_offset(store, {
+          block: source,
+          offset: item.runs.map(run => run.text).join("").length(),
+        })
+        put_marker(store.text, at, id, item.kind, item.path)
+        at += 1
+        for run in item.runs {
+          store.text.insert_with_attributes(
+            at,
+            run.text,
+            inline_attributes(run.marks),
+          )
+          at += run.text.length()
+        }
+        if uses_ordered_ranges(store) {
+          record_move(store, id, source, true)
         }
       }
     SetBlockKind(id, kind) =>
@@ -374,21 +399,16 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
         }
       }
     FormatRange(left, right, mark, enabled) => {
-      let start = raw_offset(store, left)
-      let end = raw_offset(store, right)
+      let spans = raw_spans(store, left, right)
       let (key, value) = match mark {
         Bold => ("bold", @yrs.Bool(true))
         Italic => ("italic", Bool(true))
         Code => ("code", Bool(true))
         Link(url) => ("link", String(url))
       }
-      for item in entries(store) {
-        let from = start.max(item.marker + 1)
-        let to = end.min(
-          item.marker + 1 + item.runs.map(run => run.text).join("").length(),
-        )
+      for (item, from, to) in spans {
         if to > from {
-          store.text.format(from, to - from, [
+          store.text.format(item.marker + 1 + from, to - from, [
             (key, if enabled { value } else { Null }),
           ])
         }

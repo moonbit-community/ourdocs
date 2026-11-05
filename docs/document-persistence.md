@@ -12,11 +12,13 @@ Schema version 2 adds `document_states`:
 | --- | --- |
 | `document_id` | Primary key and cascading foreign key to `documents.id` |
 | `state` | Raw BLOB containing a full yrs v1 update, including CRDT identities |
-| `schema_version` | Editor document schema, currently 1 |
+| `schema_version` | Editor document schema: 1 for original documents, 2 after block sorting |
 | `revision` | Server-controlled commit counter, independent of CRDT state vectors |
 | `updated_at` | Timestamp of the last committed change |
 
 Startup installs the additive table for an existing database and refuses newer unsupported database versions. First authorized access converts ordered legacy `blocks` into one canonical CRDT document, preserving paragraph IDs, text and the original timestamp. A unique insert chooses the winner if initialization races. Later reads return those same identities; legacy rows remain only for migration provenance.
+
+The first accepted sorted state activates database version 3 and broadens the editor-schema constraint inside the same save transaction. Ordinary startup does not upgrade an existing version-2 database. Sorted documents require order-capable clients and a version-3-capable recovery binary; see [block sorting](block-sorting.md) for protocol and rollback boundaries.
 
 HTTP snapshots and WebSocket deltas enter one store method. It imports existing state into a disposable yrs session, integrates the incoming update, rejects missing causal dependencies or invalid document projections, and commits the merged BLOB and metadata in one transaction. The server acknowledges and broadcasts only after commit. Duplicate updates return the current state without advancing the revision. Checkpoints retain CRDT identities; they are never rebuilt from a plain-text or JSON projection. Deleting a document cascades to its stored state.
 
@@ -45,7 +47,7 @@ The pure `ourdocs/blocks/sync` package implements a custom binary protocol, sepa
 
 The envelope is limited to 2,163,000 bytes, the vector to 65,536 bytes and the timestamp to 128 UTF-8 bytes. Text frames, incompatible envelopes, malformed vectors and invalid updates close the connection. Close codes distinguish protocol errors (1002), text frames (1003), invalid payloads (1007), lost access (1008) and excessive size (1009).
 
-A client sends Hello with its state vector. The server queues Sync with the missing update, durable vector, revision and timestamp before making the peer eligible for broadcasts. The client imports Sync and submits its outstanding delta. Updates use increasing per-connection sequence numbers; the matching Ack includes the committed revision and any state missing from the sender. Broadcasts never acknowledge the recipient's local work. Diffs include deletions even when insertion vectors do not advance. Ping/Pong messages maintain idle connections.
+A client sends Hello with its state vector. Sorting-capable clients advertise `awareness-v1;block-order-v1` and require a matching server Hello confirmation before exchanging content; legacy clients use the original handshake on unsorted documents. The server queues Sync with the missing update, durable vector, revision and timestamp before making the peer eligible for broadcasts. The client imports Sync and submits its outstanding delta. Updates use increasing per-connection sequence numbers; the matching Ack includes the committed revision and any state missing from the sender. Broadcasts never acknowledge the recipient's local work. Diffs include deletions even when insertion vectors do not advance. Ping/Pong messages maintain idle connections.
 
 Rooms hold peers and the last broadcast vector, not a second mutable CRDT authority. One bounded queue serializes writes per peer. There are at most 64 queued messages or 4,326,000 queued bytes, 64 peers per document and 1,024 peers per server. Slow peers disconnect and recover through a new handshake. Empty rooms are removed; server restarts recover from SQLite.
 
@@ -73,4 +75,4 @@ Run `npm run test:realtime:browser` for two authenticated peers, incremental bin
 
 Use `OURDOCS_BROWSER=firefox` or `webkit` for compatibility engines, `OURDOCS_FORCE_FALLBACK=1` for Chromium's compatibility input, and `OURDOCS_PERSISTENCE_PORT` or `OURDOCS_REALTIME_PORT` for separate ports. `PLAYWRIGHT_CHANNEL` and `PLAYWRIGHT_EXECUTABLE_PATH` select installed browser builds. Test databases, logs and captures stay under ignored `.preview/persistence-*` and `.preview/realtime-*` directories; visual review uses uploaded MR attachments. Browser automation does not certify every operating-system IME or mobile keyboard.
 
-Awareness is negotiated with Hello timestamp `awareness-v1`. Only opted-in clients receive Presence frames; legacy clients continue receiving document traffic. Awareness never uses the document commit path or Ack sequence. The full [awareness contract](awareness.md) defines member identity, expiry, relative cursor encoding and Custom Highlights rendering.
+Awareness is negotiated with Hello timestamp `awareness-v1` or the combined `awareness-v1;block-order-v1` capability. Only opted-in clients receive Presence frames. Legacy clients can receive schema-1 document traffic; sorted schema-2 documents require the combined capability. Awareness never uses the document commit path or Ack sequence. The full [awareness contract](awareness.md) defines member identity, expiry, relative cursor encoding and Custom Highlights rendering.
