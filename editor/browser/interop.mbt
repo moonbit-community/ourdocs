@@ -79,18 +79,24 @@ extern "js" fn register(
   #|    };
   #|    const caretRect = (entry, offset) => {
   #|      const position = location(entry, offset);
+  #|      const element = position?.node.nodeType === Node.TEXT_NODE ? position.node.parentElement : position?.node;
+  #|      const block = element?.closest('[data-block-id]') || entry.element;
+  #|      const blockCaret = () => {
+  #|        const bounds = block.getBoundingClientRect();
+  #|        const styles = getComputedStyle(block);
+  #|        const height = parseFloat(styles.lineHeight) || parseFloat(styles.fontSize) * 1.6;
+  #|        return new DOMRect(bounds.left, bounds.top, 1, height);
+  #|      };
+  #|      // An empty leaf's BR may expose no collapsed Range rectangle. Its
+  #|      // newline spans the previous leaf, whose last glyph is not this caret.
+  #|      if (!block.textContent) return blockCaret();
   #|      const collapsed = range(entry, offset)?.getClientRects()[0];
   #|      if (collapsed?.height) return new DOMRect(collapsed.x, collapsed.y, 1, collapsed.height);
   #|      const previous = offset > 0 ? range(entry, offset - 1, offset)?.getClientRects() : null;
   #|      const next = range(entry, offset, Math.min(offset + 1, entry.state.text.length))?.getClientRects();
   #|      const rect = next?.[0] || previous?.[previous.length - 1];
   #|      if (rect?.height) return new DOMRect(next?.[0] ? rect.left : rect.right, rect.top, 1, rect.height);
-  #|      const element = position?.node.nodeType === Node.TEXT_NODE ? position.node.parentElement : position?.node;
-  #|      const block = element?.closest('[data-block-id]') || entry.element;
-  #|      const bounds = block.getBoundingClientRect();
-  #|      const styles = getComputedStyle(block);
-  #|      const height = parseFloat(styles.lineHeight) || parseFloat(styles.fontSize) * 1.6;
-  #|      return new DOMRect(bounds.left, bounds.top, 1, height);
+  #|      return blockCaret();
   #|    };
   #|    const matchesRender = entry => {
   #|      const rendered = leaves(entry);

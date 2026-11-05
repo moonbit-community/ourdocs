@@ -21,6 +21,36 @@ async function blockMenu(panel){await surface(panel).locator('[data-block-id]').
 try{
  await page.goto(target);await surface(left).waitFor();
  check(await left.locator('.format-toolbar,.link-form').count()===0,'no permanent formatting bar or link form');
+ await replace(left, 'Last paragraph.');
+ await page.keyboard.press('ControlOrMeta+End');
+ await page.keyboard.press('Enter');
+ const trailing = surface(left).locator('[data-block-id]').last();
+ await page.waitForFunction(() => document.querySelector('[data-editor-panel="editor.left"] .blocks-surface [data-block-id]:last-child')?.textContent === '');
+ await frames();
+ const emptyGeometry = await trailing.evaluate(block => {
+   const rect = element => element.getBoundingClientRect().toJSON();
+   return { block: rect(block), caret: rect(block.closest('.blocks-editor').querySelector('[data-blocks-caret]')) };
+ });
+ check(Math.abs(emptyGeometry.caret.left - emptyGeometry.block.left) < 1.1 &&
+   emptyGeometry.caret.top >= emptyGeometry.block.top - 1 && emptyGeometry.caret.bottom <= emptyGeometry.block.bottom + 1,
+   `trailing empty paragraph keeps its caret on its own line: ${JSON.stringify(emptyGeometry)}`);
+ await trailing.hover();
+ const trailingId = await trailing.getAttribute('data-block-id');
+ const rail = left.locator(`[data-block-rail=${JSON.stringify(trailingId)}]`);
+ await rail.waitFor();
+ await frames();
+ const railBox = await rail.boundingBox();
+ check(Math.abs(railBox.y - emptyGeometry.block.top) < 1.1, 'empty-block controls align with the actual last line');
+ await page.mouse.move(emptyGeometry.block.left - 3, emptyGeometry.block.top + 5);
+ await frames();
+ check(await rail.count() === 1, 'moving through the block gutter keeps its controls reachable');
+ await page.mouse.move(emptyGeometry.block.left + 40, emptyGeometry.block.bottom + 35);
+ await left.locator('[data-block-rail]').waitFor({state:'hidden'});
+ check(await left.locator('[data-block-rail]').count() === 0, 'unused editor space below the last block has no handle');
+ await trailing.hover(); await rail.waitFor();
+ await page.mouse.move(emptyGeometry.block.left - 3, emptyGeometry.block.bottom + 35);
+ await left.locator('[data-block-rail]').waitFor({state:'hidden'});
+ check(await left.locator('[data-block-rail]').count() === 0, 'the gutter below the final line has no phantom handle');
  await replace(left,'Shared words, clearly written.');await select(left,0,12);await left.getByRole('toolbar').waitFor();const selectionBox=await left.getByRole('toolbar').boundingBox();const surfaceBox=await surface(left).boundingBox();check(selectionBox.x>=surfaceBox.x-10&&selectionBox.y>surfaceBox.y-65,'floating toolbar is anchored to the document selection');await page.screenshot({path:output+'/selection-toolbar.png',fullPage:true});
  await replace(left,'/h2');await menu(left);check(await left.getByRole('option').count()===1,'slash filters block types');
  await page.keyboard.press('Enter');await surface(left).locator('h2').waitFor();check(await surface(left).textContent()==='','slash trigger is removed on conversion');
