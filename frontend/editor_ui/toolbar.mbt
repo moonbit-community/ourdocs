@@ -1,6 +1,5 @@
 ///|
 fn selection_toolbar(
-  state : Chrome,
   language : String,
   view : @collab.View,
   emit : @rabbita.Emit[ChromeMsg],
@@ -9,7 +8,7 @@ fn selection_toolbar(
   let leaf = active_leaf(view.snapshot)
   @html.div(
     class="editor-floating editor-selection-toolbar",
-    attrs=panel_attrs(state, "selection")
+    attrs=panel_attrs("selection")
       .role("toolbar")
       .aria_label(@i18n.text(language, "editor.toolbar")),
     [

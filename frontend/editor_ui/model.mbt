@@ -1,13 +1,4 @@
 ///|
-#derive(Eq, FromJson)
-priv struct AnchorRect {
-  left : Double
-  top : Double
-  right : Double
-  bottom : Double
-}
-
-///|
 #derive(Eq)
 priv enum Surface {
   Closed
@@ -21,9 +12,7 @@ priv enum Surface {
 #derive(Eq)
 priv struct Chrome {
   surface : Surface
-  anchor : AnchorRect
   hovered : String
-  hover_rect : AnchorRect
   selected : Int32
   address : String
   invalid : Bool

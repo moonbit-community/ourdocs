@@ -27,8 +27,14 @@
 .blocks-peer-caret { position: absolute; width: 2px; background: currentColor; pointer-events: none; }
 .blocks-peer-label { position: absolute; left: 0; bottom: 100%; padding: 1px 5px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: white; border-radius: 3px 3px 3px 0; font: 11px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
 
-/* Component chrome is fixed to the viewport; document text remains unwrapped. */
+/* Floating chrome follows content anchors; document text remains unwrapped. */
+.editor-composition { position: relative; }
+.editor-position-anchor { position: absolute; display: block; pointer-events: none; opacity: 0; }
 .editor-floating { position: fixed; z-index: 100; visibility: hidden; max-width: calc(100vw - 16px); color: #1f2329; background: #fff; border-radius: 8px; box-shadow: 0 5px 24px #1f232922, 0 0 0 1px #1f23290f; font: 13px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif; white-space: normal; }
+.editor-floating[data-positioning="anchor"] { position-anchor: var(--editor-anchor); inset: auto; left: clamp(8px, anchor(left), calc(100vw - var(--editor-panel-width) - 8px)); top: calc(anchor(bottom) + 8px); position-try-fallbacks: flip-block, --editor-floating-viewport; position-visibility: anchors-visible; }
+.editor-selection-toolbar[data-positioning="anchor"] { top: auto; bottom: calc(anchor(top) + 8px); }
+.editor-floating[data-positioning="fallback"] { position: absolute; }
+@position-try --editor-floating-viewport { top: 8px; bottom: auto; }
 .editor-selection-toolbar { display: flex; align-items: center; gap: 2px; padding: 5px; }
 .editor-floating button { font: inherit; cursor: pointer; }
 .editor-floating button:focus-visible, .editor-block-rail button:focus-visible { outline: 2px solid #245bdb; outline-offset: -2px; }
@@ -52,6 +58,8 @@
 .editor-menu-footer { border-top: 1px solid #edf0f3; margin-top: 5px; padding: 9px 8px 3px; }
 .editor-menu-empty { padding: 16px 10px; }
 .editor-block-rail { position: fixed; z-index: 90; display: flex; gap: 1px; }
+.editor-block-rail[data-positioning="anchor"] { position-anchor: var(--editor-anchor); inset: auto; left: max(0px, calc(anchor(left) - var(--editor-rail-offset))); top: anchor(top); position-visibility: anchors-visible; }
+.editor-block-rail[data-positioning="fallback"] { position: absolute; }
 .editor-rail-button { display: grid; place-items: center; width: 26px; height: 30px; border: 0; border-radius: 4px; color: #8a909a; background: #fff; }
 .editor-block-rail[data-compact="true"] { flex-direction: column; gap: 0; }
 .editor-block-rail[data-compact="true"] .editor-rail-button { width: 24px; min-width: 24px; }

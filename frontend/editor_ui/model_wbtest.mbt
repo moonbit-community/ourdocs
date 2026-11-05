@@ -39,13 +39,3 @@ test "link editing expands a collapsed cursor to its marked text range" {
   }
   assert_eq(link_range(snapshot), (7, 11))
 }
-
-///|
-test "viewport geometry decodes an object and treats missing geometry as unavailable" {
-  let bounds = decode_bounds(
-    "{\"left\":120,\"top\":300,\"right\":240,\"bottom\":325}",
-  ).unwrap()
-  assert_eq(bounds.left, 120.0)
-  assert_eq(bounds.bottom, 325.0)
-  assert_true(decode_bounds("null") is None)
-}

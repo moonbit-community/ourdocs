@@ -9,9 +9,7 @@ pub fn chrome(
       (
         {
           surface: Closed,
-          anchor: { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0, },
           hovered: "",
-          hover_rect: { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0, },
           selected: 0,
           address: "",
           invalid: false,
@@ -42,7 +40,7 @@ pub fn chrome(
         @html.nothing
       } else {
         match state.surface {
-          Selection => selection_toolbar(state, language, view, emit)
+          Selection => selection_toolbar(language, view, emit)
           Slash(_, _, _, _) | BlockMenu(_) =>
             command_menu(state, language, emit)
           LinkEditor(_, _) => link_popover(state, language, emit)
@@ -78,7 +76,6 @@ fn update_chrome(
       } else {
         ""
       }
-      let hover_rect = decode_bounds(block_bounds(editor.id, hovered))
       let next = match state.surface {
         LinkEditor(_, _) => state.surface
         BlockMenu(block) =>
@@ -104,18 +101,11 @@ fn update_chrome(
             }
           }
       }
-      let anchor = decode_bounds(@browser.selection_bounds(editor.id))
       (
         {
           ..state,
           surface: next,
           hovered,
-          hover_rect: hover_rect.unwrap_or(state.hover_rect),
-          anchor: if next is BlockMenu(_) {
-            state.anchor
-          } else {
-            anchor.unwrap_or(state.anchor)
-          },
           selected: if next == state.surface {
             state.selected
           } else {
@@ -166,20 +156,7 @@ fn update_chrome(
               "move-down"
             },
           )
-        "hover" =>
-          (
-            {
-              ..state,
-              hovered: event.block,
-              hover_rect: {
-                left: event.left,
-                top: event.top,
-                right: event.right,
-                bottom: event.bottom,
-              },
-            },
-            position,
-          )
+        "hover" => ({ ..state, hovered: event.block, }, position)
         "surfaceclick" =>
           ({ ..state, surface: Closed, dismissed: "", }, position)
         "changed" => ({ ..state, dismissed: "", }, @rabbita.none)

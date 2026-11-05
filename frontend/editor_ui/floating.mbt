@@ -1,0 +1,74 @@
+///|
+/// Geometry interop bridges a logical selection to an out-of-flow DOM anchor.
+/// The anchor shares the document's scroll chain; scrolling never rewrites it.
+extern "js" fn attach_floating(id : String) -> FloatingBridge =
+  #|(id) => {
+  #| const key=Symbol.for('ourdocs.chrome.position.v1');
+  #| const placements=document[key] ||= new Map();
+  #| const abort=new AbortController(),options={signal:abort.signal};
+  #| const native=CSS.supports('anchor-name','--editor-anchor')&&CSS.supports('position-anchor','--editor-anchor')&&CSS.supports('top','anchor(bottom)')&&CSS.supports('position-try-fallbacks','flip-block');
+  #| const name=`--${id}-floating`;
+  #| let anchor=null,frame=0,disposed=false,railBlock=null,railName='';
+  #| const set=(element,key,value)=>{if(element.style.getPropertyValue(key)!==value)element.style.setProperty(key,value);};
+  #| const clearRail=()=>{if(railBlock){railBlock.style.anchorName=railName;railBlock=null;}};
+  #| const placeRail=(owner,root,state)=>{
+  #|   const rail=root?.querySelector('[data-block-rail]');
+  #|   const block=owner&&[...owner.querySelectorAll('[data-block-id]')].find(element=>element.dataset.blockId===rail?.dataset.blockRail);
+  #|   if(!rail||!block||!state||state.readOnly||state.composing){clearRail();return;}
+  #|   const rect=block.getBoundingClientRect(),compact=rect.left<62,offset=compact?28:58;
+  #|   rail.dataset.compact=String(compact);rail.dataset.positioning=native?'anchor':'fallback';
+  #|   if(native){
+  #|     if(railBlock!==block){clearRail();railBlock=block;railName=block.style.anchorName;block.style.anchorName=`${name}-block`;}
+  #|     set(rail,'--editor-anchor',`${name}-block`);set(rail,'--editor-rail-offset',`${offset}px`);
+  #|   }else{
+  #|     const host=rail.offsetParent,base=host.getBoundingClientRect();
+  #|     set(rail,'left',`${Math.max(0,rect.left-offset)-base.left+host.scrollLeft}px`);set(rail,'top',`${rect.top-base.top+host.scrollTop}px`);
+  #|   }
+  #| };
+  #| const place=()=>{
+  #|   if(disposed)return;
+  #|   const owner=document.getElementById(id),root=document.querySelector(`[data-editor-chrome="${id}"]`);
+  #|   const state=document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id)?.state;
+  #|   placeRail(owner,root,state);
+  #|   const panel=root?.querySelector('[data-floating-panel]');
+  #|   if(!owner||!state||state.readOnly||state.composing||!panel){anchor?.remove();anchor=null;return;}
+  #|   const block=panel.dataset.anchorBlock;
+  #|   const target=block?[...owner.querySelectorAll('[data-block-id]')].find(element=>element.dataset.blockId===block):null;
+  #|   const rect=block?target?.getBoundingClientRect():document[Symbol.for('ourdocs.blocks.input.v1')].geometry(id);
+  #|   if(!rect){set(panel,'visibility','hidden');return;}
+  #|   const parent=owner.parentElement;
+  #|   if(!anchor?.isConnected){anchor=document.createElement('span');anchor.className='editor-position-anchor';anchor.dataset.editorAnchor=id;anchor.setAttribute('aria-hidden','true');anchor.style.anchorName=name;parent.prepend(anchor);}
+  #|   const base=parent.getBoundingClientRect();
+  #|   // Content coordinates stay constant while any shared ancestor scrolls.
+  #|   for(const [property,value] of Object.entries({left:rect.left-base.left+parent.scrollLeft,top:rect.top-base.top+parent.scrollTop,width:rect.right-rect.left,height:rect.bottom-rect.top}))set(anchor,property,`${Math.round(value*64)/64}px`);
+  #|   panel.dataset.positioning=native?'anchor':'fallback';
+  #|   set(panel,'--editor-anchor',name);
+  #|   const box=panel.getBoundingClientRect(),above=panel.dataset.floatingPanel==='selection';
+  #|   set(panel,'--editor-panel-width',`${box.width}px`);
+  #|   if(!native){
+  #|     const gap=8,host=panel.offsetParent,hostBox=host.getBoundingClientRect();
+  #|     let top=above?rect.top-box.height-gap:rect.bottom+gap;
+  #|     if(top<gap)top=rect.bottom+gap;
+  #|     if(top+box.height>innerHeight-gap)top=Math.max(gap,rect.top-box.height-gap);
+  #|     set(panel,'left',`${Math.max(gap,Math.min(rect.left,innerWidth-box.width-gap))-hostBox.left+host.scrollLeft}px`);
+  #|     set(panel,'top',`${Math.max(gap,top)-hostBox.top+host.scrollTop}px`);
+  #|   }
+  #|   set(panel,'visibility','visible');
+  #| };
+  #| const schedule=()=>{if(!frame&&!disposed)frame=requestAnimationFrame(()=>{frame=0;place();});};
+  #| if(!native)window.addEventListener('scroll',schedule,{...options,capture:true,passive:true});
+  #| window.addEventListener('resize',schedule,options);
+  #| const resize=new ResizeObserver(schedule);
+  #| let observed=null,observedPanel=null;
+  #| const refresh=()=>{const element=document.getElementById(id),panel=document.querySelector(`[data-editor-chrome="${id}"] [data-floating-panel]`);if(element!==observed||panel!==observedPanel){resize.disconnect();observed=element;observedPanel=panel;if(element)resize.observe(element);if(panel)resize.observe(panel);}place();};
+  #| const api={place:refresh,dispose:()=>{disposed=true;abort.abort();resize.disconnect();cancelAnimationFrame(frame);anchor?.remove();clearRail();placements.delete(id);}};
+  #| placements.set(id,api);schedule();return api;
+  #|}
+
+///|
+#external
+priv type FloatingBridge
+
+///|
+extern "js" fn detach_floating(bridge : FloatingBridge) -> Unit =
+  #|(bridge)=>bridge.dispose()

@@ -15,10 +15,12 @@ fn load_chrome(
   guard payload is ChromeBinding(id, emit) else { return None }
   let mut tagger = emit
   let bridge = attach_chrome(id, raw => scheduler.add(tagger(Event(raw))))
+  let floating = attach_floating(id)
   let drag = attach_drag(id, raw => scheduler.add(tagger(Event(raw))))
   Some({
     unload: _ => {
       detach_drag(drag)
+      detach_floating(floating)
       detach_chrome(bridge)
     },
     update_tagger: payload => {
@@ -38,7 +40,7 @@ extern "js" fn attach_chrome(
   #|  const abort = new AbortController(), options = {signal:abort.signal};
   #|  const surface = () => document.getElementById(id);
   #|  const root = () => document.querySelector(`[data-editor-chrome="${id}"]`);
-  #|  const emit = (kind, extra={}) => callback(JSON.stringify({kind, block:'', target:'',after:false,left:0, top:0, right:0, bottom:0, ...extra}));
+  #|  const emit = (kind, extra={}) => callback(JSON.stringify({kind, block:'', target:'',after:false,...extra}));
   #|  let hovered = null;
   #|  const inside = target => surface()?.contains(target) || root()?.contains(target);
   #|  const keys = event => {
@@ -72,7 +74,7 @@ extern "js" fn attach_chrome(
   #|    if (element && surface()?.contains(element)) {
   #|      const rect = element.getBoundingClientRect();
   #|      hovered={left:rect.left,top:rect.top,bottom:rect.bottom};
-  #|      emit('hover',{block:element.dataset.blockId,left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom});
+  #|      emit('hover',{block:element.dataset.blockId});
   #|    } else if (!root()?.contains(event.target) && !(hovered && event.clientX>=hovered.left-64 && event.clientX<=hovered.left && event.clientY>=hovered.top && event.clientY<=hovered.bottom)) {hovered=null;emit('unhover');}
   #|  },options);
   #|  document.addEventListener('focusin',event=>{if(!inside(event.target))emit('outside');},options);
@@ -97,22 +99,10 @@ extern "js" fn place_surface(id : String) -> Unit =
   #|  const root=document.querySelector(`[data-editor-chrome="${id}"]`);
   #|  const state=document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id)?.state;
   #|  const owner=document.getElementById(id);
+  #|  document[Symbol.for('ourdocs.chrome.position.v1')]?.get(id)?.place();
   #|  if(!state || state.readOnly || state.composing){owner?.removeAttribute('aria-controls');owner?.removeAttribute('aria-expanded');owner?.removeAttribute('aria-activedescendant');return;}
-  #|  for(const panel of root?.querySelectorAll('[data-floating-panel]')||[]) {
-  #|    const box=panel.getBoundingClientRect(), gap=8;
-  #|    let left=Number(panel.dataset.anchorLeft),top=Number(panel.dataset.anchorTop),bottom=Number(panel.dataset.anchorBottom);
-  #|    if(panel.dataset.floatingPanel==='selection')top=top-box.height-gap;
-  #|    else top=bottom+gap;
-  #|    if(top<gap)top=bottom+gap;
-  #|    if(top+box.height>innerHeight-gap)top=Math.max(gap,Number(panel.dataset.anchorTop)-box.height-gap);
-  #|    panel.style.left=`${Math.max(gap,Math.min(left,innerWidth-box.width-gap))}px`;
-  #|    panel.style.top=`${Math.max(gap,top)}px`;
-  #|    panel.style.visibility='visible';
-  #|  }
-  #|  const rail=root?.querySelector('[data-block-rail]');
-  #|  if(rail){const left=Number(rail.dataset.left),compact=left<62;rail.dataset.compact=String(compact);rail.style.left=`${Math.max(0,left-(compact?28:58))}px`;rail.style.top=`${Number(rail.dataset.top)}px`;}
   #|  const menu=root?.querySelector('[data-command-menu]'), element=document.getElementById(id);
-  #|  if(menu){menu.id=`${id}-commands`;let i=0;for(const option of menu.querySelectorAll('[role=option]'))option.id=`${id}-option-${i++}`;element?.setAttribute('aria-controls',menu.id);element?.setAttribute('aria-expanded','true');const active=menu.querySelector('[aria-selected="true"]');if(active)element?.setAttribute('aria-activedescendant',active.id);active?.scrollIntoView({block:'nearest'});}
+  #|  if(menu){menu.id=`${id}-commands`;let i=0;for(const option of menu.querySelectorAll('[role=option]'))option.id=`${id}-option-${i++}`;element?.setAttribute('aria-controls',menu.id);element?.setAttribute('aria-expanded','true');const active=menu.querySelector('[aria-selected="true"]');if(active)element?.setAttribute('aria-activedescendant',active.id);else element?.removeAttribute('aria-activedescendant');if(active&&menu.dataset.activeOption!==active.id){menu.dataset.activeOption=active.id;const list=active.parentElement,a=active.getBoundingClientRect(),b=list.getBoundingClientRect();if(a.top<b.top)list.scrollTop+=a.top-b.top;else if(a.bottom>b.bottom)list.scrollTop+=a.bottom-b.bottom;}}
   #|  else{element?.removeAttribute('aria-controls');element?.removeAttribute('aria-activedescendant');element?.removeAttribute('aria-expanded');}
   #|}
 
@@ -123,10 +113,6 @@ priv struct ChromeEvent {
   target : String
   after : Bool
   block : String
-  left : Double
-  top : Double
-  right : Double
-  bottom : Double
 }
 
 ///|
@@ -138,24 +124,6 @@ extern "js" fn is_composing(id : String) -> Bool =
   #|(id) => { const entry=document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id);return !entry || entry.state.composing || entry.state.readOnly; }
 
 ///|
-fn panel_attrs(state : Chrome, kind : String) -> @html.Attrs {
-  @html.Attrs::build()
-  .data_set("floating-panel", kind)
-  .data_set("anchor-left", state.anchor.left.to_string())
-  .data_set("anchor-top", state.anchor.top.to_string())
-  .data_set("anchor-bottom", state.anchor.bottom.to_string())
-}
-
-///|
-extern "js" fn block_bounds(id : String, block : String) -> String =
-  #|(id,block) => {const el=[...(document.getElementById(id)?.querySelectorAll('[data-block-id]')||[])].find(el=>el.dataset.blockId===block);const r=el?.getBoundingClientRect();return JSON.stringify(r?{left:r.left,top:r.top,right:r.right,bottom:r.bottom}:null);}
-
-///|
-fn decode_bounds(raw : String) -> AnchorRect? {
-  try {
-    let bounds : AnchorRect = @json.from_json(@json.parse(raw))
-    Some(bounds)
-  } catch {
-    _ => None
-  }
+fn panel_attrs(kind : String) -> @html.Attrs {
+  @html.Attrs::build().data_set("floating-panel", kind)
 }

@@ -6,7 +6,7 @@ fn link_popover(
 ) -> @html.Html {
   @html.div(
     class="editor-floating editor-link-popover",
-    attrs=panel_attrs(state, "link")
+    attrs=panel_attrs("link")
       .role("dialog")
       .aria_label(@i18n.text(language, "editor.link"))
       .data_set("link-dialog", ""),
