@@ -84,6 +84,18 @@ async function converged() {
 }
 const fixture = '<h2>Shared <strong>plan</strong></h2><ol><li>First<ul><li><em>讨论 👩🏽‍💻</em></li></ul></li><li><a href="https://example.org">Next</a></li></ol><blockquote><p><code>keep  spaces</code><br>next line</p></blockquote><p><br></p>';
 try {
+  await reset('beforeAFTER'); await select(0, 6);
+  await paste({ 'text/html': '<span><b><ol><li>Wrapped item</li></ol></b></span>' });
+  check(await text() === 'before\nWrapped item\nAFTER' && await surface(left).locator('ol > li').count() === 1,
+    'a list inside foreign inline wrappers retains its closed block boundary');
+  await reset();
+  await paste({ 'text/html': '<table><tr><td><ul><li>Alpha</li><li><strong>Beta</strong></li></ul><p>After list</p></td><td><blockquote><p>Quoted cell</p></blockquote></td></tr></table>' });
+  check(await text() === 'Alpha\u2028Beta\u2028After list\tQuoted cell' && await surface(left).locator('strong').textContent() === 'Beta',
+    'table degradation retains nested list quote and paragraph text in cell order');
+  await reset();
+  await paste({ 'text/html': '<ol>\n<li>Parent\n  <ul><li>Child</li></ul>\n</li>\n<li>Next</li>\n</ol>' });
+  check((await text()).split('\n').map(line => line.trimEnd()).join('\n') === 'Parent\nChild\nNext' && await surface(left).locator('[data-block-id]').count() === 3,
+    'HTML indentation around a nested list does not become a phantom paragraph');
   await reset();
   await paste({ 'text/html': fixture, 'text/plain': 'WRONG fallback' });
   assert.equal(await text(), 'Shared plan\nFirst\n讨论 👩🏽‍💻\nNext\nkeep  spaces\u2028next line\n', 'HTML imports text soft breaks and empty paragraphs'); assertions++;

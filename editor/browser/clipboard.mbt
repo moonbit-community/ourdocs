@@ -100,6 +100,16 @@ fn html_fragment(html : String) -> @core.Fragment? {
       "embed", "svg", "math", "input", "button", "select", "textarea",
     ].contains(tag)
   }
+  fn block_tag(tag : String) -> Bool {
+    [
+      "p", "div", "ol", "ul", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "pre",
+      "section", "article", "table", "tbody", "thead", "tfoot", "tr",
+    ].contains(tag)
+  }
+  fn contains_blocks(node : ClipboardNode) -> Bool {
+    !ignored(node.tag) &&
+    (block_tag(node.tag) || node.children.any(contains_blocks))
+  }
   fn marks(
     node : ClipboardNode,
     previous : Array[@core.Mark],
@@ -288,10 +298,7 @@ fn html_fragment(html : String) -> @core.Fragment? {
         if !blocks.is_empty() {
           out.push(Quote(id(), blocks))
         }
-      } else if [
-          "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "section", "article",
-          "table", "tbody", "thead", "tfoot", "tr",
-        ].contains(node.tag) {
+      } else if block_tag(node.tag) {
         flush()
         let kind : @core.TextKind = match node.tag {
           "h1" => Heading(1)
@@ -308,12 +315,20 @@ fn html_fragment(html : String) -> @core.Fragment? {
                 cells.push({ text: "\t", marks: [], })
               }
               cell_count += 1
-              inline(
-                cell.children,
-                cells,
-                marks(cell, inherited),
-                preserve(cell, pre),
-              )
+              let content : @core.Document = {
+                blocks: flow(
+                  cell.children,
+                  preserve(cell, pre),
+                  @core.Paragraph,
+                  marks(cell, marks(node, inherited)),
+                ),
+              }
+              for index, leaf in content.leaves() {
+                if index > 0 {
+                  cells.push({ text: "\u2028", marks: [], })
+                }
+                cells.append(leaf.runs)
+              }
             }
           }
           [@core.Text(id(), kind, cells)]
@@ -335,26 +350,18 @@ fn html_fragment(html : String) -> @core.Fragment? {
         } else {
           out.append(children)
         }
+      } else if contains_blocks(node) {
+        flush()
+        out.append(
+          flow(
+            node.children,
+            preserve(node, pre),
+            default_kind,
+            marks(node, inherited),
+          ),
+        )
       } else {
-        fn contains_blocks(node : ClipboardNode) -> Bool {
-          [
-            "p", "div", "ol", "ul", "blockquote", "h1", "h2", "h3", "pre", "table",
-          ].contains(node.tag) ||
-          node.children.any(contains_blocks)
-        }
-        if contains_blocks(node) {
-          flush()
-          out.append(
-            flow(
-              node.children,
-              preserve(node, pre),
-              default_kind,
-              marks(node, inherited),
-            ),
-          )
-        } else {
-          inline([node], runs, inherited, pre)
-        }
+        inline([node], runs, inherited, pre)
       }
     }
     flush()
@@ -370,11 +377,7 @@ fn html_fragment(html : String) -> @core.Fragment? {
     attr(meaningful[0], "data-ourdocs-fragment") == "1" {
     open_start = attr(meaningful[0], "data-open-start") == "true"
     open_end = attr(meaningful[0], "data-open-end") == "true"
-  } else if !nodes.any(node => {
-      ["p", "div", "ol", "ul", "blockquote", "h1", "h2", "h3", "pre", "table"].contains(
-        node.tag,
-      )
-    }) {
+  } else if !nodes.any(contains_blocks) {
     open_start = true
     open_end = true
   }
