@@ -22,7 +22,7 @@ fn selection_toolbar(
           @html.text(
             @i18n.text(
               language,
-              match leaf.kind {
+              match leaf.kind.list_base() {
                 Paragraph => "editor.paragraph"
                 Heading(1) => "editor.heading1"
                 Heading(2) => "editor.heading2"

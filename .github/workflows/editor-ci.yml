@@ -51,3 +51,4 @@ jobs:
             .preview/editor-sorting-*/
             .preview/editor-floating-*/
             .preview/editor-lists-*/
+            .preview/editor-nested-lists-*/

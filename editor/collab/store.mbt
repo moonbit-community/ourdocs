@@ -36,11 +36,12 @@ pub struct Store {
 ///|
 fn kind_value(kind : @core.TextKind) -> @yrs.Any {
   @yrs.Integer(
-    match kind {
+    match kind.list_base() {
       Paragraph => 0L
       Heading(level) => level.to_int64()
       BulletedList => 4L
       NumberedList => 5L
+      NestedList(_, _) => 0L
     },
   )
 }
@@ -48,7 +49,9 @@ fn kind_value(kind : @core.TextKind) -> @yrs.Any {
 ///|
 /// Minimum reader capability for the shared state, including ordered fragments.
 pub fn Session::required_schema(self : Session) -> Int32 {
-  if entries(self.store).any(item => item.kind.is_list()) {
+  if entries(self.store).any(item => item.kind.list_depth() > 0) {
+    4
+  } else if entries(self.store).any(item => item.kind.is_list()) {
     3
   } else if self.has_block_order() {
     2
@@ -64,6 +67,7 @@ fn marker_attributes(
 ) -> Array[(String, @yrs.Any)] {
   [
     ("block-kind", kind_value(kind)),
+    ("list-depth", @yrs.Integer(kind.list_depth().to_int64())),
     ("merge-parent", Null),
     (
       "quote-path",
@@ -86,6 +90,7 @@ fn inline_attributes(marks : Array[@core.Mark]) -> Array[(String, @yrs.Any)] {
     ("code", Null),
     ("link", Null),
     ("block-kind", Null),
+    ("list-depth", Null),
     ("quote-path", Null),
     ("merge-parent", Null),
   ]
@@ -138,10 +143,13 @@ fn entries(store : Store) -> Array[Entry] {
         }
         if !id.is_empty() {
           let mut kind : @core.TextKind = Paragraph
+          let mut depth = 0
           let mut parent : String? = None
           let mut path : Array[String] = []
           for (key, value) in chunk.attributes {
             match (key, value) {
+              ("list-depth", Integer(value)) if value >= 0L && value <= 8L =>
+                depth = value.to_int()
               ("merge-parent", String(id)) => parent = Some(id)
               ("block-kind", Integer(level)) if level >= 1L && level <= 3L =>
                 kind = Heading(level.to_int())
@@ -162,7 +170,7 @@ fn entries(store : Store) -> Array[Entry] {
           }
           output.push({
             id,
-            kind,
+            kind: kind.with_list_depth(depth),
             path,
             runs: [],
             marker: offset,
@@ -221,7 +229,9 @@ fn Store::document(self : Store) -> @core.Document {
     }
     output
   }
-  @core.Document::{ blocks: build(0, items.length(), 0), }.copy()
+  @core.Document::{ blocks: build(0, items.length(), 0), }
+  .copy()
+  .normalize_lists()
 }
 
 ///|
@@ -324,7 +334,14 @@ fn Store::new(
   if initial is Some(document) && document.validate() is Some(error) {
     return Err(error)
   }
-  let doc = @yrs.Doc(client_id~, offset_kind=Utf16, skip_gc=false)
+  // Keep deleted rich-text boundaries addressable by remote undo. Automatic
+  // cleanup can delete formatting that a peer still retains in its history.
+  let doc = @yrs.Doc(
+    client_id~,
+    offset_kind=Utf16,
+    skip_gc=false,
+    cleanup_formatting=false,
+  )
   let text = doc.get_or_insert_text("ourdocs.blocks.v1")
   if initial is Some(document) {
     let paths = document.quote_paths()
@@ -363,6 +380,16 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
     ReplaceRange(left, right, value, marks, ids) =>
       replace_ordered_range(store, left, right, value, marks, ids)
     MoveTextBlock(id, target, after) => record_move(store, id, target, after)
+    MoveListSubtree(ids, target, after) =>
+      record_group_move(store, ids, target, after)
+    SetListDepth(id, depth) =>
+      for item in entries(store) {
+        if item.id == id {
+          store.text.format(item.marker, 1, [
+            ("list-depth", @yrs.Integer(depth.to_int64())),
+          ])
+        }
+      }
     RemoveTextBlock(id) =>
       if ordered_entries(store).iter().find_first(item => item.id == id)
         is Some(item) {
@@ -399,6 +426,9 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
       for item in entries(store) {
         if item.id == id {
           store.text.format(item.marker, 1, [("block-kind", kind_value(kind))])
+          if !kind.is_list() {
+            store.text.format(item.marker, 1, [("list-depth", @yrs.Integer(0L))])
+          }
         }
       }
     SetQuotePath(id, path) =>
@@ -434,6 +464,85 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
 }
 
 ///|
+/// Materialize a repaired list run only when a local structural command edits
+/// it. Remote projection stays read-only; untouched lists retain their history.
+fn list_depth_repairs(
+  store : Store,
+  operations : Array[@core.Operation],
+) -> Array[@core.Operation] {
+  let touched : Set[String] = Set([])
+  for operation in operations {
+    match operation {
+      SetListDepth(id, _)
+      | SetBlockKind(id, _)
+      | SetQuotePath(id, _)
+      | RemoveTextBlock(id)
+      | DuplicateTextBlock(id, _) => touched.add(id)
+      MoveTextBlock(id, target, _) => {
+        touched.add(id)
+        touched.add(target)
+      }
+      MoveListSubtree(ids, target, _) => {
+        for id in ids {
+          touched.add(id)
+        }
+        touched.add(target)
+      }
+      ReplaceRange(left, right, text, _, ids) if left.block != right.block ||
+        !ids.is_empty() ||
+        text.contains("\n") => {
+        touched.add(left.block)
+        touched.add(right.block)
+      }
+      _ => ()
+    }
+  }
+  if touched.is_empty() {
+    return []
+  }
+  let physical = entries(store)
+  let document = store.document()
+  let paths = document.quote_paths()
+  let leaves = document.leaves()
+  let direct = touched.copy()
+  for index, leaf in leaves {
+    if direct.contains(leaf.id) && !leaf.kind.is_list() {
+      if index > 0 {
+        touched.add(leaves[index - 1].id)
+      }
+      if index + 1 < leaves.length() {
+        touched.add(leaves[index + 1].id)
+      }
+    }
+  }
+  let result : Array[@core.Operation] = []
+  let run : Array[@core.Leaf] = []
+  fn flush() {
+    if run.any(leaf => touched.contains(leaf.id)) {
+      for leaf in run {
+        if physical.iter().find_first(item => item.id == leaf.id) is Some(item) &&
+          item.kind.list_depth() != leaf.kind.list_depth() {
+          result.push(SetListDepth(leaf.id, leaf.kind.list_depth()))
+        }
+      }
+    }
+    run.clear()
+  }
+  for leaf in leaves {
+    if !leaf.kind.is_list() {
+      flush()
+    } else {
+      if run.last() is Some(previous) && paths[previous.id] != paths[leaf.id] {
+        flush()
+      }
+      run.push(leaf)
+    }
+  }
+  flush()
+  result
+}
+
+///|
 /// History retains CRDT deltas and relative selections, never document snapshots.
 /// Ordinary commands are separate undo units; composition explicitly groups them.
 fn Store::commit(
@@ -448,12 +557,16 @@ fn Store::commit(
   if !composing {
     self.undo.reset()
   }
+  let repairs = list_depth_repairs(self, operations)
   let anchors = self.anchors(before)
   self.undo.observe_item_added("selection", (event, _) => {
     event.set_meta(Some(anchors))
   })
   try! self.doc.transact(
     _ => {
+      for operation in repairs {
+        apply_operation(self, operation)
+      }
       for operation in operations {
         apply_operation(self, operation)
       }

@@ -5,11 +5,12 @@ pub(all) enum TextKind {
   Heading(Int32)
   BulletedList
   NumberedList
+  NestedList(Bool, Int32)
 }
 
 ///|
 pub fn TextKind::is_list(self : TextKind) -> Bool {
-  self is BulletedList || self is NumberedList
+  self is BulletedList || self is NumberedList || self is NestedList(_, _)
 }
 
 ///|
@@ -80,11 +81,13 @@ pub(all) struct Leaf {
 pub(all) enum Operation {
   ReplaceRange(Point, Point, String, Array[Mark], Array[String])
   SetBlockKind(String, TextKind)
+  SetListDepth(String, Int32)
   FormatRange(Point, Point, Mark, Bool)
   SetQuotePath(String, Array[String])
   RemoveTextBlock(String)
   DuplicateTextBlock(String, String)
   MoveTextBlock(String, String, Bool)
+  MoveListSubtree(Array[String], String, Bool)
 }
 
 ///|
@@ -109,6 +112,8 @@ pub(all) enum Command {
   Backspace
   DeleteForward
   SetKind(TextKind)
+  IndentList
+  OutdentList
   ToggleMark(Mark)
   RemoveLink
   ToggleQuote

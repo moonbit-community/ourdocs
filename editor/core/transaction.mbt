@@ -25,7 +25,12 @@ fn record(
   next_id : Int32,
   operations : Array[Operation],
 ) -> State {
-  { ..state, current: snapshot, next_id, operations, }
+  {
+    ..state,
+    current: { ..snapshot, document: snapshot.document.normalize_lists(), },
+    next_id,
+    operations,
+  }
 }
 
 ///|
@@ -95,6 +100,26 @@ fn replace_text(
   let leaves = doc.leaves()
   let first = leaves.filter(leaf => leaf.id == left.block)[0]
   let last = leaves.filter(leaf => leaf.id == right.block)[0]
+  // Only a completed prefix at the start of a plain paragraph is a shortcut.
+  // Composition and arbitrary replacements must retain their literal input.
+  if !state.composing &&
+    start == end &&
+    value == " " &&
+    first.kind == Paragraph &&
+    left.offset == first.text.length() &&
+    ["-", "*", "+", "1.", "a.", "i."].contains(first.text) {
+    let kind = if ["-", "*", "+"].contains(first.text) {
+      BulletedList
+    } else {
+      NumberedList
+    }
+    let removed = replace_text(state, first.start, end, "")
+    let converted = removed.apply(SetKind(kind))
+    return {
+      ..converted,
+      operations: [..removed.operations, ..converted.operations],
+    }
+  }
   let removed : Set[String] = Set([])
   for leaf in leaves {
     if leaf.start >= first.start && leaf.start <= last.start {
@@ -189,7 +214,21 @@ fn set_kind(
   blocks.map(block => {
     match block {
       Text(id, previous, runs) =>
-        Text(id, if ids.contains(id) { kind } else { previous }, runs)
+        Text(
+          id,
+          if ids.contains(id) {
+            if kind.is_list() &&
+              previous.is_list() &&
+              !(kind is NestedList(_, _)) {
+              kind.with_list_depth(previous.list_depth())
+            } else {
+              kind
+            }
+          } else {
+            previous
+          },
+          runs,
+        )
       Quote(id, children) => Quote(id, set_kind(children, ids, kind))
     }
   })
@@ -425,7 +464,10 @@ pub fn State::apply(self : State, command : Command) -> State {
           .leaves()
           .filter(leaf => leaf.id == self.current.selection.focus.block)[0]
         if leaf.text.is_empty() && leaf.kind.is_list() {
-          return self.apply(SetKind(Paragraph))
+          return indent_list(self, true)
+        }
+        if continue_parent_list(self) is Some(next) {
+          return next
         }
         if exit_empty_quote(self) is Some(next) {
           return next
@@ -450,7 +492,7 @@ pub fn State::apply(self : State, command : Command) -> State {
           .leaves()
           .filter(leaf => leaf.id == self.current.selection.focus.block)[0]
         if self.current.selection.focus.offset == 0 && leaf.kind.is_list() {
-          return self.apply(SetKind(Paragraph))
+          return indent_list(self, true)
         }
         if start == 0 {
           return self
@@ -473,6 +515,9 @@ pub fn State::apply(self : State, command : Command) -> State {
       if kind is Heading(level) && (level < 1 || level > 3) {
         return self
       }
+      if kind is NestedList(_, depth) && (depth < 1 || depth > max_list_depth) {
+        return self
+      }
       let document = {
         blocks: set_kind(
           self.current.document.blocks,
@@ -486,18 +531,31 @@ pub fn State::apply(self : State, command : Command) -> State {
         self.next_id,
         document
         .leaves()
-        .filter_map(leaf => {
-          if self.current.document
+        .fold(init=[], (operations, leaf) => {
+          let old = self.current.document
             .leaves()
-            .any(old => old.id == leaf.id && old.kind != leaf.kind) {
-            Some(SetBlockKind(leaf.id, leaf.kind))
-          } else {
-            None
+            .iter()
+            .find_first(old => old.id == leaf.id)
+            .unwrap()
+          if old.kind.list_base() != leaf.kind.list_base() {
+            operations.push(SetBlockKind(leaf.id, leaf.kind.list_base()))
           }
+          if leaf.kind.is_list() &&
+            (
+              !old.kind.is_list() ||
+              old.kind.list_depth() != leaf.kind.list_depth()
+            ) {
+            operations.push(SetListDepth(leaf.id, leaf.kind.list_depth()))
+          }
+          operations
         }),
       )
     }
     ToggleMark(mark) => format(self, mark, false)
+    IndentList if self.composing => self
+    OutdentList if self.composing => self
+    IndentList => indent_list(self, false)
+    OutdentList => indent_list(self, true)
     RemoveLink => format(self, Link(""), true)
     ToggleQuote => toggle_quote(self)
     DeleteBlock(id) => delete_block(self, id)

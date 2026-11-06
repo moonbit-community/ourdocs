@@ -2,9 +2,10 @@
 fn command_menu(
   state : Chrome,
   language : String,
+  snapshot : @core.Snapshot,
   emit : @rabbita.Emit[ChromeMsg],
 ) -> @html.Html {
-  let items = menu_items(state, language)
+  let items = menu_items(state, language, snapshot)
   @html.div(
     class="editor-floating editor-command-menu",
     attrs=panel_attrs("menu")

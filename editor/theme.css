@@ -6,8 +6,14 @@
 .blocks-surface ul, .blocks-surface ol { margin: 0 0 20px; padding-inline-start: 26px; white-space: normal; }
 .blocks-surface li { min-height: 1.85em; margin-bottom: 6px; white-space: break-spaces; }
 .blocks-surface li:last-child { margin-bottom: 0; }
+.blocks-surface li > [data-block-id] { min-height: 1.85em; }
+.blocks-surface li > ul, .blocks-surface li > ol { margin-block: 6px 0; }
 .blocks-surface ul { list-style-type: disc; }
 .blocks-surface ol { list-style-type: decimal; }
+.blocks-surface ul[data-list-style="1"] { list-style-type: circle; }
+.blocks-surface ul[data-list-style="2"] { list-style-type: square; }
+.blocks-surface ol[data-list-style="1"] { list-style-type: lower-alpha; }
+.blocks-surface ol[data-list-style="2"] { list-style-type: lower-roman; }
 .blocks-surface h1, .blocks-surface h2, .blocks-surface h3 { line-height: 1.35; font-weight: 650; letter-spacing: -.025em; margin: 26px 0 16px; }
 .blocks-surface > :first-child { margin-top: 0; }
 .blocks-surface h1 { font-size: 30px; }

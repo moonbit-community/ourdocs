@@ -98,6 +98,20 @@ fn record_move(
   target : String,
   after : Bool,
 ) -> Unit {
+  record_group_move(store, [id], target, after)
+}
+
+///|
+fn record_group_move(
+  store : Store,
+  ids : Array[String],
+  target : String,
+  after : Bool,
+) -> Unit {
+  if ids.is_empty() || ids.contains(target) {
+    return
+  }
+  let id = ids[0]
   if store.order.length() == 0 {
     store.order.push_back(
       Value(
@@ -111,11 +125,16 @@ fn record_move(
     |> ignore
   }
   let logical = ordered_entries(store)
-  let group = logical
-    .iter()
-    .find_first(item => item.id == id)
-    .map(item => item.pieces.map(piece => piece.id))
-    .unwrap_or([id])
+  let group : Array[String] = []
+  for id in ids {
+    group.append(
+      logical
+      .iter()
+      .find_first(item => item.id == id)
+      .map(item => item.pieces.map(piece => piece.id))
+      .unwrap_or([id]),
+    )
+  }
   // Canonical IDs determine visible block positions. Suffix fragments may be
   // nonadjacent after concurrent edits/undo, so targeting a suffix instead of
   // its owner could place a duplicate or moved block on the wrong side.

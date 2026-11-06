@@ -1,0 +1,144 @@
+///|
+fn nested_fixture() -> State {
+  State::new({
+    blocks: [
+      Text("a", NumberedList, [{ text: "Alpha", marks: [Bold], }]),
+      Text("b", NumberedList, [{ text: "Bravo", marks: [], }]),
+      Text("c", NumberedList, [{ text: "Charlie", marks: [], }]),
+      Text("d", NumberedList, [{ text: "Delta", marks: [], }]),
+    ],
+  }).unwrap()
+}
+
+///|
+test "Tab indents siblings with descendants and Shift Tab restores the subtree" {
+  let state = nested_fixture().apply(Select(6, 6)).apply(IndentList)
+  assert_eq(
+    state.current.document.leaves().map(leaf => leaf.kind.list_depth()),
+    [0, 1, 0, 0],
+  )
+  let nested = state.apply(Select(12, 12)).apply(IndentList).apply(IndentList)
+  assert_eq(
+    nested.current.document.leaves().map(leaf => leaf.kind.list_depth()),
+    [0, 1, 2, 0],
+  )
+  let parent = nested.apply(Select(6, 6)).apply(OutdentList)
+  assert_eq(
+    parent.current.document.leaves().map(leaf => leaf.kind.list_depth()),
+    [0, 0, 1, 0],
+  )
+  assert_eq(parent.current.document.list_subtree("b"), ["b", "c"])
+  assert_eq(nested.current.selection.focus.block, "c")
+  assert_eq(
+    nested.current.document.plain_text(),
+    "Alpha\nBravo\nCharlie\nDelta",
+  )
+  assert_eq(nested_fixture().apply(IndentList).operations, [])
+  assert_eq(nested.apply(SetReadOnly(true)).apply(IndentList).operations, [])
+  assert_eq(nested.apply(BeginComposition).apply(OutdentList).operations, [])
+}
+
+///|
+test "list type conversion continuation and empty item exit preserve nested levels" {
+  let nested = nested_fixture().apply(Select(6, 6)).apply(IndentList)
+  let converted = nested.apply(SetKind(BulletedList))
+  assert_eq(converted.current.document.leaves()[1].kind, NestedList(false, 1))
+  let split = converted.apply(Select(11, 11)).apply(Insert("\n"))
+  assert_eq(split.current.document.leaves()[2].kind, NestedList(false, 1))
+  let outdent = split.apply(Insert("\n"))
+  assert_eq(outdent.current.document.leaves()[2].kind, BulletedList)
+  assert_eq(
+    outdent.apply(Insert("\n")).current.document.leaves()[2].kind,
+    Paragraph,
+  )
+  let backspace = nested.apply(Backspace)
+  assert_eq(backspace.current.document.leaves()[1].kind, NumberedList)
+  assert_eq(
+    backspace.current.document.plain_text(),
+    nested.current.document.plain_text(),
+  )
+}
+
+///|
+test "multi item indentation is atomic and excludes the selection end boundary" {
+  let indented = nested_fixture().apply(Select(6, 20)).apply(IndentList)
+  assert_eq(
+    indented.current.document.leaves().map(leaf => leaf.kind.list_depth()),
+    [0, 1, 1, 0],
+  )
+  assert_eq(indented.current.selection.anchor.offset, 0)
+  assert_eq(indented.current.selection.focus.block, "d")
+  let mixed = State::new({
+    blocks: [Block::paragraph("a", "One"), Text("b", BulletedList, [])],
+  }).unwrap()
+  assert_eq(mixed.apply(Select(0, 4)).apply(IndentList).operations, [])
+}
+
+///|
+test "parent duplication deletion and movement retain whole nested subtrees" {
+  let state = nested_fixture().apply(Select(6, 6)).apply(IndentList)
+  assert_eq(state.current.document.list_subtree("a"), ["a", "b"])
+  let moved = state.apply(MoveBlock("a", "c", true))
+  assert_eq(moved.current.document.leaves().map(leaf => leaf.id), [
+    "c", "a", "b", "d",
+  ])
+  assert_eq(state.apply(MoveBlock("a", "b", true)).operations, [])
+  let duplicated = state.apply(DuplicateBlock("a"))
+  assert_eq(
+    duplicated.current.document.plain_text(),
+    "Alpha\nBravo\nAlpha\nBravo\nCharlie\nDelta",
+  )
+  assert_eq(duplicated.current.document.leaves()[2].runs[0].marks, [Bold])
+  assert_eq(
+    duplicated.current.document.leaves().map(leaf => leaf.kind.list_depth()),
+    [0, 1, 0, 1, 0, 0],
+  )
+  let deleted = state.apply(DeleteBlock("a"))
+  assert_eq(deleted.current.document.leaves().map(leaf => leaf.id), ["c", "d"])
+  assert_eq(deleted.current.document.validate(), None)
+}
+
+///|
+test "orphan projection and maximum list depth remain bounded without repair operations" {
+  let doc : Document = {
+    blocks: [
+      Text("a", NestedList(true, 3), []),
+      Text("b", NestedList(false, 6), []),
+    ],
+  }
+  assert_eq(
+    doc.normalize_lists().leaves().map(leaf => leaf.kind.list_depth()),
+    [0, 1],
+  )
+  assert_true(
+    State::new({ blocks: [Text("bad", NestedList(true, 9), [])], }) is Err(_),
+  )
+  let blocks : Array[Block] = []
+  for i in 0..<=8 {
+    blocks.push(
+      Text(i.to_string(), NumberedList.with_list_depth(i), [
+        { text: "x", marks: [], },
+      ]),
+    )
+  }
+  blocks.push(Text("last", NestedList(true, 8), []))
+  let capped = State::new({ blocks, }).unwrap().apply(Select(18, 18))
+  assert_eq(capped.apply(IndentList).operations, [])
+  assert_eq(capped.current.document.validate(), None)
+}
+
+///|
+test "Enter at a parent end continues after its existing descendants" {
+  let state = nested_fixture().apply(Select(6, 6)).apply(IndentList)
+  let next = state.apply(Select(5, 5)).apply(Insert("\n"))
+  assert_eq(
+    next.current.document.plain_text(),
+    "Alpha\nBravo\n\nCharlie\nDelta",
+  )
+  assert_eq(next.current.document.list_subtree("a"), ["a", "b"])
+  assert_eq(next.current.document.leaves()[2].kind, NumberedList)
+  assert_eq(
+    next.current.selection.focus.block,
+    next.current.document.leaves()[2].id,
+  )
+}

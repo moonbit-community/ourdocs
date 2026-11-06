@@ -371,7 +371,13 @@ extern "js" fn register(
   #|        if (key === 'y') command = 'redo';
   #|      }
   #|      if (command) { event.preventDefault(); if (!readOnly) send(entry, command); return; }
-  #|      if (event.key === 'Enter') { event.preventDefault(); if (!readOnly) send(entry, 'enter'); return; }
+  #|      if (event.key === 'Tab' && !modifier && !event.altKey && !readOnly) {
+  #|        const selected = start === end ? entry.state.leaves.filter(leaf => focus >= leaf.start && focus <= leaf.start + leaf.text.length) : entry.state.leaves.filter(leaf => leaf.start < end && leaf.start + leaf.text.length >= start);
+  #|        if (selected.length && selected.every(leaf => leaf.list)) {
+  #|          event.preventDefault(); send(entry, event.shiftKey ? 'outdent-list' : 'indent-list'); return;
+  #|        }
+  #|      }
+  #|      if (event.key === 'Enter') { event.preventDefault(); if (!readOnly) send(entry, event.shiftKey ? 'soft-enter' : 'enter'); return; }
   #|      if (event.key === 'Backspace' || event.key === 'Delete') {
   #|        event.preventDefault();
   #|        if (!readOnly) {
@@ -398,8 +404,9 @@ extern "js" fn register(
   #|          const rect = caretRect(entry, focus);
   #|          const line = entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length) || entry.state.leaves.at(-1);
   #|          if (event.key === 'Home' || event.key === 'End') {
-  #|            const block = leafElement(entry, line.id).getBoundingClientRect();
-  #|            next = offsetAt(entry, event.key === 'Home' ? block.left : block.right, rect.top + rect.height / 2);
+  #|            const rows = visualRows(entry, line), center = rect.top + rect.height / 2;
+  #|            const row = rows.reduce((best, row) => Math.abs((row.top + row.bottom) / 2 - center) < Math.abs((best.top + best.bottom) / 2 - center) ? row : best);
+  #|            next = event.key === 'Home' && row === rows[0] ? line.start : event.key === 'End' && row === rows.at(-1) ? line.start + line.text.length : offsetAt(entry, event.key === 'Home' ? row.left : row.right, (row.top + row.bottom) / 2);
   #|          } else {
   #|            verticalX = entry.preferredX ?? rect.left;
   #|            const target = verticalTarget(entry, focus, verticalX, event.key === 'ArrowUp' ? -1 : 1);
