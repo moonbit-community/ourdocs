@@ -4,9 +4,10 @@ extern "js" fn register(
   id : String,
   initial : String,
   callback : (String) -> Unit,
+  clipboard : (String) -> String,
   input_context : InputContext,
 ) -> Bridge =
-  #|(id, initial, callback, inputContext) => {
+  #|(id, initial, callback, clipboard, inputContext) => {
   #|  const key = Symbol.for('ourdocs.blocks.input.v1');
   #|  if (!document[key]) {
   #|    const selectionName = 'ourdocs-blocks-selection';
@@ -93,6 +94,15 @@ extern "js" fn register(
   #|        const placeholder = block.querySelector('br')?.getBoundingClientRect();
   #|        return placeholder?.height ? new DOMRect(placeholder.left, placeholder.top, 1, placeholder.height) : blockCaret();
   #|      }
+  #|      // A collapsed range after LF can still report the preceding line.
+  #|      // Use the following glyph, or the trailing empty-row placeholder.
+  #|      if (offset > 0 && entry.state.text[offset - 1] === '\u2028') {
+  #|        const leaf = entry.state.leaves.find(leaf => leaf.id === block.dataset.blockId);
+  #|        const following = offset < (leaf?.start ?? 0) + (leaf?.text.length ?? 0)
+  #|          ? range(entry, offset, offset + 1)?.getClientRects()[0]
+  #|          : block.querySelector('br')?.getBoundingClientRect();
+  #|        if (following?.height) return new DOMRect(following.left, following.top, 1, following.height);
+  #|      }
   #|      const rects = range(entry, offset)?.getClientRects();
   #|      const collapsed = affinity?.offset === offset && affinity.after ? rects?.[rects.length - 1] : rects?.[0];
   #|      if (collapsed?.height) return new DOMRect(collapsed.x, collapsed.y, 1, collapsed.height);
@@ -104,7 +114,7 @@ extern "js" fn register(
   #|    };
   #|    const matchesRender = entry => {
   #|      const rendered = leaves(entry);
-  #|      return rendered.length === entry.state.leaves.length && rendered.every((element, index) => element.dataset.blockId === entry.state.leaves[index].id && element.textContent === entry.state.leaves[index].text);
+  #|      return rendered.length === entry.state.leaves.length && rendered.every((element, index) => element.dataset.blockId === entry.state.leaves[index].id && element.textContent === entry.state.leaves[index].text.replace(/\u2028/g, '\n'));
   #|    };
   #|    const bounds = entry => {
   #|      if (manager.active !== entry || !manager.context || entry.state.readOnly) return;
@@ -456,8 +466,8 @@ extern "js" fn register(
   #|        schedule(entry);
   #|      });
   #|    }
-  #|    manager.register = (id, initial, callback) => {
-  #|      const entry = { id, state: JSON.parse(initial), callback, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [] };
+  #|    manager.register = (id, initial, callback, clipboard) => {
+  #|      const entry = { id, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [] };
   #|      manager.entries.set(id, entry);
   #|      if (!available()) return entry;
   #|      const attach = () => {
@@ -491,7 +501,11 @@ extern "js" fn register(
   #|            if (caret) caret.hidden = true;
   #|          }, 0);
   #|        }, options);
-  #|        element.addEventListener('keydown', event => keydown(entry, event), options);
+  #|        element.addEventListener('keydown', event => {
+  #|          entry.plainPaste = (event.ctrlKey || event.metaKey) && event.shiftKey && (event.code === 'KeyV' || event.key.toLowerCase() === 'v');
+  #|          keydown(entry, event);
+  #|        }, options);
+  #|        element.addEventListener('keyup', () => { entry.plainPaste = false; }, options);
   #|        // Shadow input paragraph events bubble through the editor host;
   #|        // hardware Enter is already handled and canceled by keydown.
   #|        element.addEventListener('beforeinput', event => {
@@ -501,20 +515,30 @@ extern "js" fn register(
   #|          }
   #|        }, options);
   #|        element.addEventListener('click', event => { if (event.target.closest('a')) event.preventDefault(); }, options);
-  #|        element.addEventListener('copy', event => {
-  #|          const { anchor, focus, text } = entry.state;
-  #|          event.clipboardData.setData('text/plain', text.slice(Math.min(anchor, focus), Math.max(anchor, focus)));
+  #|        const copy = (event, cut) => {
   #|          event.preventDefault();
-  #|        }, options);
-  #|        element.addEventListener('cut', event => {
-  #|          const { anchor, focus, text } = entry.state;
-  #|          event.clipboardData.setData('text/plain', text.slice(Math.min(anchor, focus), Math.max(anchor, focus)));
-  #|          event.preventDefault();
-  #|          if (!entry.state.readOnly) send(entry, 'replace', { start: Math.min(anchor, focus), end: Math.max(anchor, focus) });
-  #|        }, options);
+  #|          if (!event.clipboardData || manager.composing) return;
+  #|          const data = JSON.parse(entry.clipboard(JSON.stringify({ kind: 'copy', internal: '', html: '', text: '', plain: false })));
+  #|          if (!data.accepted) return;
+  #|          try {
+  #|            event.clipboardData.setData('text/plain', data.text);
+  #|            event.clipboardData.setData('text/html', data.html);
+  #|          } catch { return; }
+  #|          try { event.clipboardData.setData('application/x-ourdocs-fragment+json', data.internal); } catch {}
+  #|          if (cut && !entry.state.readOnly) {
+  #|            const { anchor, focus } = entry.state;
+  #|            send(entry, 'replace', { start: Math.min(anchor, focus), end: Math.max(anchor, focus) });
+  #|          }
+  #|        };
+  #|        element.addEventListener('copy', event => copy(event, false), options);
+  #|        element.addEventListener('cut', event => copy(event, true), options);
   #|        element.addEventListener('paste', event => {
   #|          event.preventDefault();
-  #|          if (!entry.state.readOnly) send(entry, 'replace', { start: Math.min(entry.state.anchor, entry.state.focus), end: Math.max(entry.state.anchor, entry.state.focus), text: event.clipboardData.getData('text/plain') });
+  #|          if (!event.clipboardData || entry.state.readOnly || manager.composing) return;
+  #|          const read = type => { const value = event.clipboardData.getData(type); return value.length <= 1048576 ? value : ''; };
+  #|          entry.clipboard(JSON.stringify({ kind: 'paste', internal: read('application/x-ourdocs-fragment+json'),
+  #|            html: read('text/html'), text: read('text/plain'), plain: entry.plainPaste }));
+  #|          entry.plainPaste = false;
   #|        }, options);
   #|        let drag = null;
   #|        element.addEventListener('pointerdown', event => {
@@ -613,6 +637,7 @@ extern "js" fn register(
   #|      }
   #|      entry.disposed = true;
   #|      entry.callback = () => {};
+  #|      entry.clipboard = () => '{"accepted":false}';
   #|      clearPeers(entry);
   #|      entry.peerLayer?.remove();
   #|      entry.peerStyle?.remove();
@@ -623,7 +648,7 @@ extern "js" fn register(
   #|    };
   #|    document[key] = manager;
   #|  }
-  #|  return document[key].register(id, initial, callback);
+  #|  return document[key].register(id, initial, callback, clipboard);
   #|}
 
 ///|

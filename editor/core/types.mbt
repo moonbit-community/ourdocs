@@ -65,6 +65,17 @@ pub(all) struct Snapshot {
 }
 
 ///|
+/// A versioned clipboard slice, independent of shared identities and history.
+/// Open edges join surrounding text; closed edges retain block boundaries.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct Fragment {
+  version : Int32
+  blocks : Array[Block]
+  open_start : Bool
+  open_end : Bool
+}
+
+///|
 #derive(Eq, Debug)
 pub(all) struct Leaf {
   id : String
@@ -109,6 +120,8 @@ pub(all) enum Command {
   Select(Int32, Int32)
   Replace(Int32, Int32, String)
   Insert(String)
+  PasteFragment(Fragment)
+  PasteText(String)
   Backspace
   DeleteForward
   SetKind(TextKind)

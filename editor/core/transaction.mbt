@@ -88,6 +88,7 @@ fn replace_text(
   start : Int32,
   end : Int32,
   value : String,
+  shortcuts~ : Bool = true,
 ) -> State {
   let doc = state.current.document
   let left = doc.point_at(start.min(end))
@@ -102,7 +103,8 @@ fn replace_text(
   let last = leaves.filter(leaf => leaf.id == right.block)[0]
   // Only a completed prefix at the start of a plain paragraph is a shortcut.
   // Composition and arbitrary replacements must retain their literal input.
-  if !state.composing &&
+  if shortcuts &&
+    !state.composing &&
     start == end &&
     value == " " &&
     first.kind == Paragraph &&
@@ -457,6 +459,13 @@ pub fn State::apply(self : State, command : Command) -> State {
     EndComposition => { ..self, composing: false, }
     Undo | Redo => self // History belongs to the collaboration adapter.
     Replace(start, end, text) => replace_text(self, start, end, text)
+    PasteFragment(_) if self.composing => self
+    PasteFragment(fragment) => paste_fragment(self, fragment)
+    PasteText(_) if self.composing => self
+    PasteText(text) => {
+      let (start, end) = selected_bounds(self.current)
+      replace_text(self, start, end, text, shortcuts=false)
+    }
     Insert(text) => {
       let (start, end) = selected_bounds(self.current)
       if text == "\n" && start == end {

@@ -85,7 +85,7 @@ try {
   const previousRange = await surface(left).evaluate(element => { const leaf = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id).state.leaves[1]; return [leaf.start, leaf.start + leaf.text.length]; });
   check(focus >= previousRange[0] && focus <= previousRange[1], 'Arrow Up from a nested item reaches the preceding visual row');
   await select(2, 2); await page.keyboard.press('Shift+Enter'); await frames();
-  check((await depths(left)).length === 5 && await surface(left).locator('[data-block-id]').nth(2).textContent().then(text => text.includes('\u2028')), 'Shift Enter inserts a soft line break without another list marker');
+  check((await depths(left)).length === 5 && await surface(left).locator('[data-block-id]').nth(2).textContent().then(text => text.includes('\n')), 'Shift Enter inserts a rendered soft line break without another list marker');
   await undo([0, 1, 2, 0, 0]);
   await select(1); await chooseBlockType(left, 'duplicate'); await waitDepths([0, 1, 2, 1, 2, 0, 0]);
   check(true, 'duplicating a parent copies its subtree with fresh identities');

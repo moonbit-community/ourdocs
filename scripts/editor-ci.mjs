@@ -59,6 +59,7 @@ try {
     await run('editor-sorting-browser-test.mjs', input);
     await run('editor-lists-browser-test.mjs', input);
     await run('editor-nested-lists-browser-test.mjs', input);
+    await run('editor-clipboard-browser-test.mjs', input);
   }
   await run('editor-floating-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium', OURDOCS_EDITOR_POLYFILL: '0', OURDOCS_ANCHOR_FALLBACK: '0' });
   await run('editor-floating-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium', OURDOCS_EDITOR_POLYFILL: '0', OURDOCS_ANCHOR_FALLBACK: '1' });

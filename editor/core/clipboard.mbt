@@ -1,0 +1,480 @@
+///|
+pub let clipboard_limit : Int32 = 1048576
+
+///|
+pub fn Fragment::validate(self : Fragment) -> Bool {
+  if self.version != 1 || self.blocks.is_empty() {
+    return false
+  }
+  let doc : Document = { blocks: self.blocks, }
+  doc.validate() is None &&
+  doc.leaves().length() <= 10000 &&
+  doc.plain_text().length() <= clipboard_limit
+}
+
+///|
+pub fn Snapshot::fragment(self : Snapshot) -> Fragment? {
+  let (start, end) = selected_bounds(self)
+  if start == end || end - start > clipboard_limit {
+    return None
+  }
+  let left = self.document.point_at(start)
+  let right = self.document.point_at(end)
+  let leaves = self.document.leaves()
+  let last = leaves.iter().find_first(leaf => leaf.id == right.block).unwrap()
+  let mut active = false
+  let selected : Set[String] = Set([])
+  for leaf in leaves {
+    if leaf.id == left.block {
+      active = true
+    }
+    if active {
+      selected.add(leaf.id)
+    }
+    if leaf.id == right.block {
+      break
+    }
+  }
+  fn slice(blocks : Array[Block]) -> Array[Block] {
+    let result = []
+    for block in blocks {
+      match block {
+        Text(id, kind, runs) if selected.contains(id) => {
+          let length = runs.map(run => run.text).join("").length()
+          result.push(
+            Text(
+              id,
+              kind,
+              slice_runs(
+                runs,
+                if id == left.block {
+                  left.offset
+                } else {
+                  0
+                },
+                if id == right.block {
+                  right.offset
+                } else {
+                  length
+                },
+              ),
+            ),
+          )
+        }
+        Quote(id, children) => {
+          let children = slice(children)
+          if !children.is_empty() {
+            let original = Document::{ blocks: [block], }.leaves()
+            let whole = start <=
+              self.document.offset_of({ block: original[0].id, offset: 0, }) &&
+              end >=
+              self.document.offset_of({
+                block: original.last().unwrap().id,
+                offset: original.last().unwrap().text.length(),
+              })
+            if whole {
+              result.push(Quote(id, children))
+            } else {
+              result.append(children)
+            }
+          }
+        }
+        _ => ()
+      }
+    }
+    result
+  }
+  let doc = Document::{ blocks: slice(self.document.blocks), }.normalize_lists()
+  // Clipboard IDs only describe this fragment's local quote topology.
+  let mut counter = 0
+  fn rekey(blocks : Array[Block]) -> Array[Block] {
+    blocks.map(block => {
+      let id = "clip:\{counter}"
+      counter += 1
+      match block {
+        Text(_, kind, runs) => Text(id, kind, normalize_runs(runs))
+        Quote(_, children) => Quote(id, rekey(children))
+      }
+    })
+  }
+  let fragment : Fragment = {
+    version: 1,
+    blocks: rekey(doc.blocks),
+    open_start: left.offset > 0,
+    open_end: right.offset < last.text.length(),
+  }
+  if fragment.validate() {
+    Some(fragment)
+  } else {
+    None
+  }
+}
+
+///|
+/// Rebuild containers from leaf paths using the same stable split convention
+/// as the shared projection. Unaffected leaf identities and runs are retained.
+fn clipboard_document(
+  leaves : Array[Leaf],
+  paths : Map[String, Array[String]],
+) -> Document {
+  let used : Set[String] = Set::from_array(leaves.map(leaf => leaf.id))
+  fn build(start : Int32, end : Int32, depth : Int32) -> Array[Block] {
+    let out = []
+    let mut cursor = start
+    while cursor < end {
+      let leaf = leaves[cursor]
+      let path = paths[leaf.id]
+      if path.length() <= depth || depth >= 32 {
+        out.push(Text(leaf.id, leaf.kind, normalize_runs(leaf.runs)))
+        cursor += 1
+      } else {
+        let original = path[depth]
+        let mut next = cursor + 1
+        while next < end &&
+              paths[leaves[next].id].length() > depth &&
+              paths[leaves[next].id][depth] == original {
+          next += 1
+        }
+        let mut id = original
+        if used.contains(id) {
+          id = "\{original}~\{leaf.id}~\{depth}"
+        }
+        while used.contains(id) {
+          id += "~"
+        }
+        used.add(id)
+        out.push(Quote(id, build(cursor, next, depth + 1)))
+        cursor = next
+      }
+    }
+    out
+  }
+  { blocks: build(0, leaves.length(), 0), }
+}
+
+///|
+/// Plan one replacement followed by scoped metadata/format operations. Only
+/// selected text is deleted; prefix and suffix shared characters survive.
+fn paste_fragment(state : State, fragment : Fragment) -> State {
+  if !fragment.validate() {
+    return state
+  }
+  let source = Document::{ blocks: fragment.blocks, }.copy().normalize_lists()
+  let incoming = source.leaves()
+  let (start, end) = selected_bounds(state.current)
+  let doc = state.current.document
+  let left = doc.point_at(start)
+  let right = doc.point_at(end)
+  let first = doc
+    .leaves()
+    .iter()
+    .find_first(leaf => leaf.id == left.block)
+    .unwrap()
+  let last = doc
+    .leaves()
+    .iter()
+    .find_first(leaf => leaf.id == right.block)
+    .unwrap()
+  let inline = incoming.length() == 1 &&
+    (fragment.open_start || fragment.open_end)
+  let before = !inline && !fragment.open_start && left.offset > 0
+  let after = !inline && !fragment.open_end && right.offset < last.text.length()
+  let value = (if before { "\n" } else { "" }) +
+    source.plain_text() +
+    (if after { "\n" } else { "" })
+  let next = replace_text(
+    { ..state, current: { ..state.current, marks: [], }, },
+    start,
+    end,
+    value,
+    shortcuts=false,
+  )
+  if next.operations.is_empty() && incoming[0].text.is_empty() {
+    // A copied empty block still carries structure.
+    if inline {
+      return state
+    }
+  }
+  let paths = next.current.document.quote_paths()
+  let destination_path = doc.quote_paths()[first.id]
+  let source_paths = source.quote_paths()
+  let original_paths = doc.quote_paths()
+  // The text replacement is an intermediate projection. Restore untouched
+  // kinds before assigning fragment metadata so temporary missing parents do
+  // not flatten an existing descendant that the final paste reconnects.
+  let originals = Map::from_array(
+    doc.leaves().map(leaf => (leaf.id, leaf.kind)),
+  )
+  let leaves = next.current.document
+    .leaves()
+    .map(leaf => { ..leaf, kind: originals.get(leaf.id).unwrap_or(leaf.kind), })
+  let first_index = leaves.filter(leaf => leaf.start < first.start).length()
+  let offset = if before { 1 } else { 0 }
+  let operations = next.operations.copy()
+  let mut counter = next.next_id
+  let mut reserved = next.current.document
+  let quotes : Map[String, String] = Map([])
+  for leaf in incoming {
+    for quote in source_paths[leaf.id] {
+      if !quotes.contains(quote) {
+        let (id, n) = fresh_id(reserved, counter, state.prefix)
+        counter = n
+        quotes[quote] = id
+        reserved = { blocks: [..reserved.blocks, Block::paragraph(id, "")], }
+      }
+    }
+  }
+  for index, item in incoming {
+    let at = first_index + offset + index
+    let target = leaves[at]
+    let run_start = if index == 0 && !before { left.offset } else { 0 }
+    let keep_kind = inline || (index == 0 && fragment.open_start)
+    let kind = if keep_kind {
+      first.kind
+    } else {
+      item.kind.with_list_depth(
+        (item.kind.list_depth() +
+        (if first.kind.is_list() && item.kind.is_list() {
+          first.kind.list_depth()
+        } else {
+          0
+        })).min(max_list_depth),
+      )
+    }
+    let path = if keep_kind {
+      destination_path.copy()
+    } else {
+      let result = destination_path.copy()
+      result.append(source_paths[item.id].map(id => quotes[id]))
+      result[:result.length().min(32)].to_owned()
+    }
+    let runs = slice_runs(target.runs, 0, run_start)
+    runs.append(item.runs)
+    runs.append(
+      slice_runs(
+        target.runs,
+        run_start + item.text.length(),
+        target.text.length(),
+      ),
+    )
+    leaves[at] = { ..target, kind, runs: normalize_runs(runs), }
+    if target.kind.list_base() != kind.list_base() {
+      operations.push(SetBlockKind(target.id, kind.list_base()))
+    }
+    if kind.is_list() {
+      operations.push(SetListDepth(target.id, kind.list_depth()))
+    }
+    if paths[target.id] != path {
+      operations.push(SetQuotePath(target.id, path))
+    }
+    paths[target.id] = path
+    let mut position = run_start
+    for run in item.runs {
+      for mark in run.marks {
+        operations.push(
+          FormatRange(
+            { block: target.id, offset: position, },
+            { block: target.id, offset: position + run.text.length(), },
+            mark,
+            true,
+          ),
+        )
+      }
+      position += run.text.length()
+    }
+  }
+  if after {
+    let at = first_index + offset + incoming.length()
+    let target = leaves[at]
+    leaves[at] = { ..target, kind: last.kind, }
+    operations.push(SetBlockKind(target.id, last.kind.list_base()))
+    if last.kind.is_list() {
+      operations.push(SetListDepth(target.id, last.kind.list_depth()))
+    }
+    paths[target.id] = original_paths[last.id]
+    operations.push(SetQuotePath(target.id, paths[target.id]))
+  }
+  let document = clipboard_document(leaves, paths).normalize_lists()
+  let caret_leaf = leaves[first_index + offset + incoming.length() - 1]
+  let caret : Point = {
+    block: caret_leaf.id,
+    offset: (if incoming.length() == 1 && !before { left.offset } else { 0 }) +
+    incoming.last().unwrap().text.length(),
+  }
+  record(
+    state,
+    {
+      document,
+      selection: { anchor: caret, focus: caret, },
+      marks: marks_at(document, caret),
+    },
+    counter,
+    operations,
+  )
+}
+
+///|
+fn clipboard_escape(value : String) -> String {
+  value
+  .replace(old="&", new="&amp;")
+  .replace(old="<", new="&lt;")
+  .replace(old=">", new="&gt;")
+  .replace(old="\"", new="&quot;")
+}
+
+///|
+fn clipboard_inline(runs : Array[Run]) -> String {
+  runs
+  .map(run => {
+    let mut html = clipboard_escape(run.text).replace(old="\u2028", new="<br>")
+    for mark in normalize_marks(run.marks) {
+      html = match mark {
+        Bold => "<strong>\{html}</strong>"
+        Italic => "<em>\{html}</em>"
+        Code => "<code>\{html}</code>"
+        Link(url) => "<a href=\"\{clipboard_escape(url)}\">\{html}</a>"
+      }
+    }
+    html
+  })
+  .join("")
+}
+
+///|
+pub fn Fragment::html(self : Fragment) -> String {
+  if !self.validate() {
+    return ""
+  }
+  fn render(blocks : Array[Block]) -> String {
+    let out : Array[String] = []
+    fn list(start : Int32, depth : Int32, ordered : Bool) -> (String, Int32) {
+      let tag = if ordered { "ol" } else { "ul" }
+      let style = if ordered {
+        " type=\"\{["1", "a", "i"][depth % 3]}\""
+      } else {
+        ""
+      }
+      let html = ["<\{tag}\{style}>"]
+      let mut cursor = start
+      while cursor < blocks.length() {
+        guard blocks[cursor] is Text(_, kind, runs) &&
+          kind.is_list() &&
+          kind.list_depth() == depth &&
+          (kind.list_base() == NumberedList) == ordered else {
+          break
+        }
+        html.push("<li>" + clipboard_inline(runs))
+        cursor += 1
+        while cursor < blocks.length() {
+          guard blocks[cursor] is Text(_, child_kind, _) &&
+            child_kind.is_list() &&
+            child_kind.list_depth() > depth else {
+            break
+          }
+          let (nested, next) = list(
+            cursor,
+            child_kind.list_depth(),
+            child_kind.list_base() == NumberedList,
+          )
+          html.push(nested)
+          cursor = next
+        }
+        html.push("</li>")
+      }
+      html.push("</\{tag}>")
+      (html.join(""), cursor)
+    }
+    let mut cursor = 0
+    while cursor < blocks.length() {
+      match blocks[cursor] {
+        Quote(_, children) => {
+          out.push("<blockquote>\{render(children)}</blockquote>")
+          cursor += 1
+        }
+        Text(_, kind, _) if kind.is_list() => {
+          let (html, next) = list(
+            cursor,
+            kind.list_depth(),
+            kind.list_base() == NumberedList,
+          )
+          out.push(html)
+          cursor = next
+        }
+        Text(_, kind, runs) => {
+          let tag = match kind {
+            Heading(level) => "h\{level}"
+            _ => "p"
+          }
+          let text = clipboard_inline(runs)
+          out.push("<\{tag}>\{text}</\{tag}>")
+          cursor += 1
+        }
+      }
+    }
+    out.join("")
+  }
+  let doc = Document::{ blocks: self.blocks, }.normalize_lists()
+  "<div data-ourdocs-fragment=\"1\" data-open-start=\"\{self.open_start}\" data-open-end=\"\{self.open_end}\" style=\"white-space:pre-wrap\">\{render(doc.blocks)}</div>"
+}
+
+///|
+pub fn Fragment::plain_text(self : Fragment) -> String {
+  if !self.validate() {
+    return ""
+  }
+  let doc = Document::{ blocks: self.blocks, }.normalize_lists()
+  let inline = doc.leaves().length() == 1 && (self.open_start || self.open_end)
+  let lines : Array[String] = []
+  fn walk(blocks : Array[Block], quoted : Bool) {
+    let counts : Map[Int32, Int32] = Map([])
+    for block in blocks {
+      match block {
+        Quote(_, children) => {
+          counts.clear()
+          walk(children, true)
+        }
+        Text(_, kind, runs) => {
+          let depth = kind.list_depth()
+          let prefix = if !inline && kind.is_list() {
+            for key in counts.keys().to_array() {
+              if key > depth {
+                counts.remove(key) |> ignore
+              }
+            }
+            let n = counts.get(depth).unwrap_or(0) + 1
+            counts[depth] = if kind.list_base() == NumberedList { n } else { 0 }
+            "  ".repeat(depth) +
+            (if kind.list_base() == NumberedList { "\{n}. " } else { "- " })
+          } else {
+            counts.clear()
+            ""
+          }
+          let quote = if quoted && !inline { "> " } else { "" }
+          let continuation = "\n" + quote + " ".repeat(prefix.length())
+          lines.push(
+            quote +
+            prefix +
+            runs
+            .map(run => run.text)
+            .join("")
+            .replace(old="\u2028", new=continuation),
+          )
+        }
+      }
+    }
+  }
+  walk(doc.blocks, false)
+  lines.join("\n")
+}
+
+///|
+pub extend Fragment with Eq::{equal, not_equal}
+
+///|
+pub extend Fragment with @debug.Debug::{to_repr}
+
+///|
+pub extend Fragment with ToJson::{to_json}
+
+///|
+pub extend Fragment with @json.FromJson::{from_json}
