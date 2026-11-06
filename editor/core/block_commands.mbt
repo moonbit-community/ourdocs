@@ -6,9 +6,10 @@ fn delete_block(state : State, id : String) -> State {
   guard leaves.iter().find_first(leaf => leaf.id == id) is Some(target) else {
     return state
   }
-  if leaves.length() == 1 {
+  let group = doc.list_subtree(id)
+  if leaves.length() == group.length() {
     let commands : Array[Command] = [
-      Select(0, target.text.length()),
+      Select(0, doc.plain_text().length()),
       Insert(""),
       SetKind(Paragraph),
     ]
@@ -28,7 +29,7 @@ fn delete_block(state : State, id : String) -> State {
     .iter()
     .filter_map(block => {
       match block {
-        Text(key, _, _) if key == id => None
+        Text(key, _, _) if group.contains(key) => None
         Quote(key, children) => {
           let rest = walk(children)
           if rest.is_empty() {
@@ -47,9 +48,12 @@ fn delete_block(state : State, id : String) -> State {
     anchor: document.point_at(target.start),
     focus: document.point_at(target.start),
   }
-  record(state, { document, selection, marks: [], }, state.next_id, [
-    RemoveTextBlock(id),
-  ])
+  record(
+    state,
+    { document, selection, marks: [], },
+    state.next_id,
+    [..group.map(key => RemoveTextBlock(key))],
+  )
 }
 
 ///|
@@ -59,14 +63,27 @@ fn duplicate_block(state : State, id : String) -> State {
   guard doc.leaves().iter().find_first(leaf => leaf.id == id) is Some(leaf) else {
     return state
   }
-  let (next_id, next) = fresh_id(doc, state.next_id, state.prefix)
+  let group = doc.list_subtree(id)
+  let copies : Map[String, String] = Map([])
+  let mut next = state.next_id
+  let mut reserved = doc
+  for key in group {
+    let (copy, counter) = fresh_id(reserved, next, state.prefix)
+    copies[key] = copy
+    next = counter
+    reserved = { blocks: [..reserved.blocks, Block::paragraph(copy, "")], }
+  }
+  let last = group[group.length() - 1]
+  let originals = doc.leaves().filter(item => group.contains(item.id))
   fn walk(blocks : Array[Block]) -> Array[Block] {
     let result = []
     for block in blocks {
       match block {
-        Text(key, kind, runs) if key == id => {
+        Text(key, _, _) if key == last => {
           result.push(block)
-          result.push(Text(next_id, kind, runs.copy()))
+          for item in originals {
+            result.push(Text(copies[item.id], item.kind, item.runs.copy()))
+          }
         }
         Quote(key, children) => result.push(Quote(key, walk(children)))
         _ => result.push(block)
@@ -75,13 +92,13 @@ fn duplicate_block(state : State, id : String) -> State {
     result
   }
   let document : Document = { blocks: walk(doc.blocks), }
-  let selection = {
-    anchor: Point::{ block: next_id, offset: leaf.text.length(), },
-    focus: Point::{ block: next_id, offset: leaf.text.length(), },
+  let point = Point::{ block: copies[id], offset: leaf.text.length(), }
+  let selection = { anchor: point, focus: point, }
+  let operations = group.map(key => DuplicateTextBlock(key, copies[key]))
+  if group.length() > 1 {
+    operations.push(MoveListSubtree(group.map(key => copies[key]), last, true))
   }
-  record(state, { ..state.current, document, selection, }, next, [
-    DuplicateTextBlock(id, next_id),
-  ])
+  record(state, { ..state.current, document, selection, }, next, operations)
 }
 
 ///|
@@ -102,14 +119,41 @@ fn move_block(
     leaves.any(leaf => leaf.id == target) else {
     return state
   }
-  let mut moved : Block? = None
+  let group = doc.list_subtree(id)
+  if group.contains(target) {
+    return state
+  }
+  let target_group = doc
+    .list_subtree(target)
+    .filter(key => !group.contains(key))
+  let target = if after {
+    target_group[target_group.length() - 1]
+  } else {
+    target
+  }
+  let source = leaves.iter().find_first(leaf => leaf.id == id).unwrap()
+  let destination = leaves
+    .iter()
+    .find_first(leaf => leaf.id == target_group[0])
+    .unwrap()
+  let delta = destination.kind.list_depth() - source.kind.list_depth()
+  if leaves.any(leaf => {
+      group.contains(leaf.id) &&
+      leaf.kind.is_list() &&
+      leaf.kind.list_depth() + delta > max_list_depth
+    }) {
+    return state
+  }
+  let moved : Array[Block] = []
   fn remove(blocks : Array[Block]) -> Array[Block] {
     blocks
     .iter()
     .filter_map(block => {
       match block {
-        Text(key, _, _) if key == id => {
-          moved = Some(block)
+        Text(key, kind, runs) if group.contains(key) => {
+          moved.push(
+            Text(key, kind.with_list_depth(kind.list_depth() + delta), runs),
+          )
           None
         }
         Quote(key, children) => {
@@ -126,18 +170,20 @@ fn move_block(
     .to_array()
   }
   let rest = remove(doc.blocks)
-  guard moved is Some(moved) else { return state }
+  if moved.is_empty() {
+    return state
+  }
   fn insert(blocks : Array[Block]) -> Array[Block] {
     let out = []
     for block in blocks {
       match block {
         Text(key, _, _) if key == target => {
           if !after {
-            out.push(moved)
+            out.append(moved)
           }
           out.push(block)
           if after {
-            out.push(moved)
+            out.append(moved)
           }
         }
         Quote(key, children) => out.push(Quote(key, insert(children)))
@@ -150,7 +196,18 @@ fn move_block(
   if document == doc {
     return state
   }
-  let operations : Array[Operation] = [MoveTextBlock(id, target, after)]
+  let operations : Array[Operation] = [
+    if group.length() > 1 {
+      MoveListSubtree(group, target, after)
+    } else {
+      MoveTextBlock(id, target, after)
+    },
+  ]
+  for leaf in leaves {
+    if group.contains(leaf.id) && leaf.kind.is_list() && delta != 0 {
+      operations.push(SetListDepth(leaf.id, leaf.kind.list_depth() + delta))
+    }
+  }
   operations.append(path_operations(doc, document))
   record(state, { ..state.current, document, }, state.next_id, operations)
 }

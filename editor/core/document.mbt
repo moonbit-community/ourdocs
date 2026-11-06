@@ -35,6 +35,10 @@ pub fn Document::validate(self : Document) -> String? {
             return Some(error)
           }
         Text(_, kind, runs) => {
+          if kind is NestedList(_, depth) &&
+            (depth < 1 || depth > max_list_depth) {
+            return Some("List nesting must be between 1 and 8 levels.")
+          }
           if kind is Heading(level) && (level < 1 || level > 3) {
             return Some("Heading levels must be between 1 and 3.")
           }
@@ -216,7 +220,7 @@ pub fn State::new(
   if document.validate() is Some(error) {
     return Err(error)
   }
-  let document = document.copy()
+  let document = document.copy().normalize_lists()
   let point = document.point_at(0)
   Ok({
     current: {

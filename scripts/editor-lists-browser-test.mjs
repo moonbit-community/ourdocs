@@ -43,7 +43,7 @@ async function select(index, start = 0, end = start) {
   await frames();
 }
 async function waitTags(tags) {
-  await page.waitForFunction(tags => [...document.querySelectorAll('[data-editor-panel="editor.left"] .blocks-surface [data-block-id]')].map(block => block.tagName).join(',') === tags, tags.join(','));
+  await page.waitForFunction(tags => [...document.querySelectorAll('[data-editor-panel="editor.left"] .blocks-surface [data-block-id]')].map(block => block.hasAttribute('data-list-depth') ? 'LI' : block.tagName).join(',') === tags, tags.join(','));
 }
 try {
   await page.goto(process.env.OURDOCS_EDITOR_URL || 'http://127.0.0.1:4501');
@@ -55,7 +55,7 @@ try {
   await waitTags(['LI']);
   await left.locator('[data-command-menu]').waitFor({ state: 'hidden' });
   check(await surface(left).locator('ul > li').count() === 1, 'slash command creates a semantic unordered list');
-  const original = await surface(left).locator('li').getAttribute('data-block-id');
+  const original = await surface(left).locator('li > [data-block-id]').getAttribute('data-block-id');
   await page.keyboard.insertText('First item');
   await page.keyboard.press('Enter');
   await page.keyboard.insertText('Second item');
@@ -64,7 +64,7 @@ try {
   check(await surface(left).locator('ul').count() === 1 && await surface(left).locator('ul > li').count() === 3, 'Enter continues one list without typed bullet characters');
   await page.keyboard.press('Enter');
   await waitTags(['LI', 'LI', 'P']);
-  check(await surface(left).locator('li').first().getAttribute('data-block-id') === original, 'continuing and exiting retain the original item identity');
+  check(await surface(left).locator('li > [data-block-id]').first().getAttribute('data-block-id') === original, 'continuing and exiting retain the original item identity');
   check(await surface(left).locator('p').textContent() === '', 'Enter on an empty item exits into a paragraph');
   await synced('First item\nSecond item\n');
   await page.keyboard.press('ControlOrMeta+z');

@@ -124,6 +124,8 @@ let en_messages : Map[String, String] = {
   "presence.more.one": "+{count} more",
   "presence.more.other": "+{count} more",
   "editor.turnInto": "Turn into",
+  "editor.indentList": "Indent list item",
+  "editor.outdentList": "Outdent list item",
   "editor.insertBelow": "Insert block below",
   "editor.blockActions": "Block actions",
   "editor.blockTypes": "Block types",

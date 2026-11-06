@@ -42,7 +42,7 @@ pub fn chrome(
         match state.surface {
           Selection => selection_toolbar(language, view, emit)
           Slash(_, _, _, _) | BlockMenu(_) =>
-            command_menu(state, language, emit)
+            command_menu(state, language, view.snapshot, emit)
           LinkEditor(_, _) => link_popover(state, language, emit)
           Closed => @html.nothing
         }
@@ -178,7 +178,7 @@ fn update_chrome(
             "block",
           )
         "Enter" | "Tab" => {
-          let items = menu_items(state, language)
+          let items = menu_items(state, language, snapshot)
           if items.is_empty() {
             (state, @rabbita.none)
           } else {
@@ -190,7 +190,7 @@ fn update_chrome(
           }
         }
         "ArrowDown" | "ArrowUp" | "Home" | "End" => {
-          let count = menu_items(state, language).length()
+          let count = menu_items(state, language, snapshot).length()
           if count == 0 {
             return (state, @rabbita.none)
           }

@@ -81,24 +81,48 @@ fn execute_action(
     return (close, @rabbita.none)
   }
   if action == "move-up" || action == "move-down" {
-    let index = leaves.filter(entry => entry.start < leaf.start).length()
-    let target = if action == "move-up" { index - 1 } else { index + 1 }
-    if target < 0 || target >= leaves.length() {
+    guard snapshot.document.list_move_target(block, action == "move-down")
+      is Some(target) else {
       return (close, editor.focus)
     }
     return (
       close,
+      editor.commands([MoveBlock(block, target, action == "move-down")]),
+    )
+  }
+  if action == "indent-list" || action == "outdent-list" {
+    return (
+      close,
       editor.commands([
-        MoveBlock(block, leaves[target].id, action == "move-down"),
+        Select(leaf.start, leaf.start),
+        if action == "indent-list" {
+          IndentList
+        } else {
+          OutdentList
+        },
       ]),
     )
   }
   if action == "insert" {
-    let at = leaf.start + leaf.text.length()
-    return (
-      close,
-      editor.commands([Select(at, at), Insert("\n"), SetKind(Paragraph)]),
-    )
+    let group = snapshot.document.list_subtree(block)
+    let last = leaves
+      .iter()
+      .find_first(item => item.id == group[group.length() - 1])
+      .unwrap()
+    let at = last.start + last.text.length()
+    let commands : Array[@core.Command] = [
+      Select(at, at),
+      Replace(at, at, "\n"),
+    ]
+    if leaf.kind.is_list() {
+      for _ in leaf.kind.list_depth()..<last.kind.list_depth() {
+        commands.push(OutdentList)
+      }
+      commands.push(SetKind(leaf.kind.list_base()))
+    } else {
+      commands.push(SetKind(Paragraph))
+    }
+    return (close, editor.commands(commands))
   }
   if action == "duplicate" {
     return (close, editor.commands([DuplicateBlock(block)]))

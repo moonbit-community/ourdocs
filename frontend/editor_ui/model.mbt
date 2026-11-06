@@ -146,11 +146,33 @@ fn type_commands(
 }
 
 ///|
-fn menu_items(chrome : Chrome, language : String) -> Array[Choice] {
+fn menu_items(
+  chrome : Chrome,
+  language : String,
+  snapshot : @core.Snapshot,
+) -> Array[Choice] {
   match chrome.surface {
     Slash(_, query, _, _) => block_choices(language, query~)
-    BlockMenu(_) => {
+    BlockMenu(block) => {
       let items = block_choices(language)
+      if snapshot.document
+        .leaves()
+        .any(leaf => leaf.id == block && leaf.kind.is_list()) {
+        if snapshot.document.can_indent_list(block) {
+          items.push({
+            id: "indent-list",
+            label: @i18n.text(language, "editor.indentList"),
+            detail: "Tab",
+            icon: "right",
+          })
+        }
+        items.push({
+          id: "outdent-list",
+          label: @i18n.text(language, "editor.outdentList"),
+          detail: "Shift+Tab",
+          icon: "left",
+        })
+      }
       items.append([
         {
           id: "move-up",

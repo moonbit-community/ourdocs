@@ -72,6 +72,7 @@ test "schema capabilities keep list and order readers distinct" {
   assert_eq(schema_capability(""), 1)
   assert_eq(schema_capability("awareness-v1"), 1)
   assert_eq(schema_capability("awareness-v1;block-order-v1"), 2)
-  assert_eq(schema_capability(capabilities), 3)
+  assert_eq(schema_capability(capabilities), 4)
+  assert_eq(schema_capability("awareness-v1;block-order-v1;list-v1"), 3)
   assert_eq(schema_capability("unknown;list-v1"), 1)
 }

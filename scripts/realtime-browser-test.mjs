@@ -413,7 +413,44 @@ try {
   check(listVersion.status === 0 && listVersion.stdout.trim() === '4', 'the first list save atomically activates database version four');
   await stop(); await start();
   await a.reload(); await saved(a); await surface(a).locator('ul > li').waitFor();
-  check(await surface(a).locator('li').first().getAttribute('data-block-id') === expectedOrder[0], 'list kind and original block identity survive a server restart and fresh page');
+  check(await surface(a).locator('li > [data-block-id]').first().getAttribute('data-block-id') === expectedOrder[0], 'list kind and original block identity survive a server restart and fresh page');
+
+  // Flat-list readers must leave before a nested document is broadcast.
+  await a.evaluate(hello => new Promise(resolve => {
+    const socket = new WebSocket(new URL('/api/documents/welcome/sync', location.href).href.replace(/^http/, 'ws'));
+    window.__flatListPeer = { closed: false, broadcasts: 0 };
+    socket.binaryType = 'arraybuffer';
+    socket.onopen = () => socket.send(new Uint8Array(hello));
+    socket.onmessage = event => {
+      const kind = new Uint8Array(event.data)[3];
+      if (kind === 1) resolve();
+      if (kind === 4) window.__flatListPeer.broadcasts++;
+    };
+    socket.onclose = () => { window.__flatListPeer.closed = true; };
+  }), packet(0, { vector: [0], updatedAt: 'awareness-v1;block-order-v1;list-v1' }));
+  await surface(a).evaluate(element => {
+    element.focus();
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
+    const at = entry.state.leaves[1].start;
+    entry.callback(JSON.stringify({ kind: 'select', start: 0, end: 0, text: '', anchor: at, focus: at }));
+  });
+  await chooseBlockType(a, 'bulleted-list'); await saved(a);
+  await a.waitForFunction(() => window.__flatListPeer.broadcasts > 0);
+  await a.evaluate(() => { window.__flatListPeer.broadcasts = 0; });
+  await surface(a).focus(); await a.keyboard.press('Tab');
+  await surface(a).locator('[data-list-depth="1"]').waitFor(); await saved(a); await converged(a, b);
+  await surface(b).locator('[data-list-depth="1"]').waitFor();
+  await a.waitForFunction(() => window.__flatListPeer.closed);
+  check(await a.evaluate(() => window.__flatListPeer.broadcasts) === 0, 'flat-list peers close before receiving nested content');
+  const nested = (await (await a.request.get(`${baseURL}/api/documents/welcome`)).json()).content;
+  check(nested.schema_version === 4, 'nesting activates editor schema four');
+  check((await rawSocket(a, '/api/documents/welcome/sync', packet(0, { vector: [0], updatedAt: 'awareness-v1;block-order-v1;list-v1' }))).code === 1002, 'flat-list handshakes cannot open a nested document');
+  check((await a.request.put(`${baseURL}/api/documents/welcome/state`, { headers, data: { ...listed, revision: nested.revision } })).status() === 400, 'flat-list snapshots cannot overwrite nested content');
+  const nestedVersion = spawnSync('sqlite3', [env.OURDOCS_DB, 'PRAGMA user_version;'], { encoding: 'utf8' });
+  check(nestedVersion.status === 0 && nestedVersion.stdout.trim() === '5', 'nesting atomically activates database version five');
+  await stop(); await start(); await a.reload(); await saved(a);
+  await surface(a).locator('ul > li > ul > li > [data-list-depth="1"]').waitFor();
+  check(await surface(a).locator('[data-list-depth="1"]').getAttribute('data-block-id') === expectedOrder[1], 'nested depth and original identity survive restart and reload');
 
   // Model a cached new page talking to a pre-sorting server: Sync arrives
   // without a capability confirmation, so no client update may be sent.
@@ -449,7 +486,7 @@ try {
     socket.onopen = () => socket.send(new Uint8Array(hello));
     socket.onmessage = event => { if (new Uint8Array(event.data)[3] === 1) socket.send(new Uint8Array(bad)); };
     socket.onclose = event => resolve(event.code);
-  }), { hello: packet(0, { vector: [0], updatedAt: 'awareness-v1;block-order-v1;list-v1' }),
+  }), { hello: packet(0, { vector: [0], updatedAt: 'awareness-v1;block-order-v1;list-v2' }),
     bad: packet(7, { update: [...Buffer.from(JSON.stringify({ anchor: '!!!!', focus: '!!!!' }))] }) });
   check(rejectedPresence === 1007, 'malformed relative cursor anchors close only the offending peer');
   check((await rawSocket(a, '/api/documents/welcome/sync', [], true)).code === 1003, 'text frames rejected');

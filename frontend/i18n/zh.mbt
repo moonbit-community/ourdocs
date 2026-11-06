@@ -120,6 +120,8 @@ let zh_messages : Map[String, String] = {
   "presence.windows.other": "{name} · {count} 个窗口",
   "presence.more.other": "另有 {count} 人",
   "editor.turnInto": "转换为",
+  "editor.indentList": "增加列表缩进",
+  "editor.outdentList": "减少列表缩进",
   "editor.insertBelow": "在下方插入块",
   "editor.blockActions": "块操作",
   "editor.blockTypes": "块类型",

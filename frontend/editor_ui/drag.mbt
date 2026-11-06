@@ -13,17 +13,18 @@ extern "js" fn attach_drag(
   #| const emit=(kind,block='',target='',after=false)=>callback(JSON.stringify({kind,block,target,after,left:0,top:0,right:0,bottom:0}));
   #| const clean=()=>{cancelAnimationFrame(frame);frame=0;drag?.ghost?.remove();drag?.line?.remove();surface()?.querySelectorAll('[data-drag-source]').forEach(el=>el.removeAttribute('data-drag-source'));if(drag?.active)document.documentElement.classList.remove('editor-is-dragging');drag=null;};
   #| const find=block=>[...(surface()?.querySelectorAll('[data-block-id]')||[])].find(el=>el.dataset.blockId===block);
+  #| const item=block=>block?.parentElement?.matches('li')?block.parentElement:block;
   #| const valid=()=>{const current=state();return current&&!current.readOnly&&!current.composing&&find(drag.source);};
   #| const paint=()=>{
   #|   frame=0;if(!drag?.active)return;if(!valid()){clean();emit('dragcancel');return;}
   #|   const owner=surface().getBoundingClientRect();
   #|   if(drag.y<48)window.scrollBy(0,-12);else if(drag.y>innerHeight-48)window.scrollBy(0,12);
   #|   drag.ghost.style.left=`${Math.max(8,Math.min(drag.x+14,innerWidth-drag.ghost.offsetWidth-8))}px`;drag.ghost.style.top=`${Math.max(8,drag.y+12)}px`;
-  #|   const candidates=[...surface().querySelectorAll('[data-block-id]')].filter(el=>el.dataset.blockId!==drag.source);
+  #|   const candidates=[...surface().querySelectorAll('[data-block-id]')].filter(el=>!item(find(drag.source))?.contains(el));
   #|   let target=null,best=Infinity;
   #|   const hit=document.elementFromPoint(drag.x,drag.y)?.closest('.blocks-surface');
   #|   if((!hit||hit.id===id)&&drag.x>=owner.left-72&&drag.x<=owner.right+32){for(const element of candidates){const r=element.getBoundingClientRect(),distance=Math.abs(drag.y-(r.top+r.bottom)/2);if(distance<best){best=distance;target=element;}}}
-  #|   if(target){const r=target.getBoundingClientRect(),after=drag.y>(r.top+r.bottom)/2;drag.target=target.dataset.blockId;drag.after=after;drag.line.hidden=false;drag.line.style.left=`${r.left}px`;drag.line.style.top=`${after?r.bottom:r.top}px`;drag.line.style.width=`${r.width}px`;drag.line.dataset.dropTarget=drag.target;drag.line.dataset.dropAfter=String(after);}
+  #|   if(target){const r=target.getBoundingClientRect(),after=drag.y>(r.top+r.bottom)/2;drag.target=target.dataset.blockId;drag.after=after;drag.line.hidden=false;drag.line.style.left=`${r.left}px`;drag.line.style.top=`${after?item(target).getBoundingClientRect().bottom:r.top}px`;drag.line.style.width=`${r.width}px`;drag.line.dataset.dropTarget=drag.target;drag.line.dataset.dropAfter=String(after);}
   #|   else{drag.target='';drag.line.hidden=true;}
   #|   frame=requestAnimationFrame(paint);
   #| };
@@ -38,8 +39,8 @@ extern "js" fn attach_drag(
   #|   if(!drag||event.pointerId!==drag.pointer)return;drag.x=event.clientX;drag.y=event.clientY;
   #|   if(!drag.active&&Math.hypot(drag.x-drag.startX,drag.y-drag.startY)>6){
   #|     if(!valid()){clean();return;}drag.active=true;
-  #|     const block=find(drag.source);block.dataset.dragSource='true';
-  #|     drag.ghost=document.createElement('div');drag.ghost.className='editor-drag-preview';drag.ghost.setAttribute('aria-hidden','true');drag.ghost.textContent=block.textContent;drag.ghost.style.width=`${Math.min(360,block.getBoundingClientRect().width)}px`;
+  #|     const block=find(drag.source);item(block).dataset.dragSource='true';
+  #|     drag.ghost=document.createElement('div');drag.ghost.className='editor-drag-preview';drag.ghost.setAttribute('aria-hidden','true');drag.ghost.textContent=item(block).innerText;drag.ghost.style.width=`${Math.min(360,block.getBoundingClientRect().width)}px`;
   #|     drag.line=document.createElement('div');drag.line.className='editor-drop-indicator';drag.line.setAttribute('aria-hidden','true');document.body.append(drag.ghost,drag.line);document.documentElement.classList.add('editor-is-dragging');emit('dragstart',drag.source);frame=requestAnimationFrame(paint);
   #|   }
   #|   if(drag.active)event.preventDefault();

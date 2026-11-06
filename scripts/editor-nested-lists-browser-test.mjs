@@ -1,0 +1,156 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { chromium, webkit } from 'playwright';
+import { chooseBlockType } from './editor-test-actions.mjs';
+
+const engine = process.env.OURDOCS_EDITOR_BROWSER || 'chromium';
+const compatibility = process.env.OURDOCS_EDITOR_POLYFILL === '1';
+const browser = await ({ chromium, webkit }[engine]).launch({ headless: true,
+  ...(engine === 'chromium' && process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}) });
+const context = await browser.newContext({ viewport: { width: 1440, height: 1100 }, reducedMotion: 'reduce' });
+if (compatibility) await context.addInitScript(() => Object.defineProperty(window, 'EditContext', { value: undefined, configurable: true }));
+const page = await context.newPage(), errors = [];
+page.on('pageerror', error => errors.push(error.message));
+const left = page.locator('[data-editor-panel="editor.left"]');
+const right = page.locator('[data-editor-panel="editor.right"]');
+const surface = panel => panel.locator('.blocks-surface');
+const output = resolve('.preview/editor-nested-lists-' + engine + (compatibility ? '-fallback' : ''));
+await mkdir(output, { recursive: true });
+let assertions = 0;
+const check = (value, message) => { assert.ok(value, message); assertions++; };
+const frames = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+const depths = panel => surface(panel).locator('[data-block-id]').evaluateAll(nodes => nodes.map(node => +(node.dataset.listDepth ?? -1)));
+async function waitDepths(expected) {
+  await page.waitForFunction(expected => {
+    const surfaces = [...document.querySelectorAll('.blocks-surface')];
+    const values = element => [...element.querySelectorAll('[data-block-id]')].map(node => +(node.dataset.listDepth ?? -1));
+    return surfaces.length === 2 && surfaces.every(element => JSON.stringify(values(element)) === JSON.stringify(expected));
+  }, expected);
+}
+async function select(index, offset = 0, endIndex = index, endOffset = offset, panel = left) {
+  await surface(panel).evaluate((element, values) => {
+    element.focus({ preventScroll: true });
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
+    const [index, offset, endIndex, endOffset] = values;
+    element.querySelectorAll('[data-block-id]')[index].scrollIntoView({ block: 'nearest' });
+    entry.callback(JSON.stringify({ kind: 'select', start: 0, end: 0, text: '', anchor: entry.state.leaves[index].start + offset, focus: entry.state.leaves[endIndex].start + endOffset }));
+  }, [index, offset, endIndex, endOffset]);
+  await frames();
+}
+async function reset(text, list = true) {
+  await surface(left).focus(); await frames(); await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(text); await frames();
+  await select(0); await page.keyboard.press('ControlOrMeta+a');
+  if (list) await page.keyboard.press('ControlOrMeta+Shift+Digit7');
+  else await chooseBlockType(left, 'paragraph');
+  await frames();
+}
+async function undo(expected) {
+  await surface(left).focus(); await page.keyboard.press('ControlOrMeta+z'); await waitDepths(expected);
+}
+try {
+  await page.goto(process.env.OURDOCS_EDITOR_URL || 'http://127.0.0.1:4501');
+  await page.waitForFunction(() => {
+    const manager = document[Symbol.for('ourdocs.blocks.input.v1')];
+    return manager?.entries.size === 2 && [...manager.entries.values()].every(entry => entry.element);
+  });
+  await reset('Plan together\nCapture ideas with enough room for a long item to wrap naturally on a narrow screen\n讨论方案 👩🏽‍💻\nChoose the next step\nShip the plan');
+  await waitDepths([0, 0, 0, 0, 0]);
+  const identities = await surface(left).locator('[data-block-id]').evaluateAll(nodes => nodes.map(node => node.dataset.blockId));
+  await select(1); await page.keyboard.press('Tab'); await waitDepths([0, 1, 0, 0, 0]);
+  check(await surface(left).locator('ol > li > ol > li').count() === 1, 'Tab creates a semantic nested list under the preceding item');
+  await select(2); await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await waitDepths([0, 1, 2, 0, 0]);
+  const markers = await surface(left).locator('ol').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).listStyleType));
+  check(JSON.stringify(markers) === JSON.stringify(['decimal', 'lower-alpha', 'lower-roman']), 'ordered levels rotate decimal alphabetic and roman markers');
+  check(JSON.stringify(await surface(left).locator('[data-block-id]').evaluateAll(nodes => nodes.map(node => node.dataset.blockId))) === JSON.stringify(identities), 'indentation retains every block identity');
+  await page.keyboard.press('Shift+Tab'); await waitDepths([0, 1, 1, 0, 0]);
+  await undo([0, 1, 2, 0, 0]);
+  check(true, 'Shift Tab promotes one level and is one local undo item');
+  await select(1); await page.keyboard.press('Shift+Tab'); await waitDepths([0, 0, 1, 0, 0]);
+  await undo([0, 1, 2, 0, 0]);
+  check(true, 'parent indentation carries descendants while retaining relative depth');
+  await select(3, 0, 4, 0); await page.keyboard.press('Tab'); await waitDepths([0, 1, 2, 1, 0]);
+  await undo([0, 1, 2, 0, 0]);
+  check(true, 'multi item indentation excludes the item at the selection end boundary');
+  await select(1); await page.keyboard.press('ControlOrMeta+Shift+Digit8'); await frames();
+  check((await depths(left))[1] === 1 && await surface(left).locator('ul[data-list-style="1"]').count() === 1, 'converting a nested item preserves its level and changes its native marker');
+  await undo([0, 1, 2, 0, 0]);
+  await select(0); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.press('ControlOrMeta+Shift+Digit8'); await frames();
+  const bullets = await surface(left).locator('ul').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).listStyleType));
+  check(JSON.stringify(bullets) === JSON.stringify(['disc', 'circle', 'square']), 'bulleted levels rotate disc circle and square markers');
+  await select(0); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.press('ControlOrMeta+Shift+Digit7');
+  await select(2); await page.keyboard.press('ArrowUp'); await frames();
+  const focus = await surface(left).evaluate(element => document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id).state.focus);
+  const previousRange = await surface(left).evaluate(element => { const leaf = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id).state.leaves[1]; return [leaf.start, leaf.start + leaf.text.length]; });
+  check(focus >= previousRange[0] && focus <= previousRange[1], 'Arrow Up from a nested item reaches the preceding visual row');
+  await select(2, 2); await page.keyboard.press('Shift+Enter'); await frames();
+  check((await depths(left)).length === 5 && await surface(left).locator('[data-block-id]').nth(2).textContent().then(text => text.includes('\u2028')), 'Shift Enter inserts a soft line break without another list marker');
+  await undo([0, 1, 2, 0, 0]);
+  await select(1); await chooseBlockType(left, 'duplicate'); await waitDepths([0, 1, 2, 1, 2, 0, 0]);
+  check(true, 'duplicating a parent copies its subtree with fresh identities');
+  await undo([0, 1, 2, 0, 0]);
+  await select(0); await page.keyboard.press('Alt+Shift+ArrowDown'); await waitDepths([0, 0, 1, 2, 0]);
+  check(await surface(left).locator('[data-block-id]').first().textContent() === 'Choose the next step', 'keyboard movement carries the entire parent subtree');
+  await undo([0, 1, 2, 0, 0]);
+  await select(1); await chooseBlockType(left, 'delete'); await waitDepths([0, 0, 0]);
+  await undo([0, 1, 2, 0, 0]);
+  check(true, 'parent deletion and undo restore nested formatting on both replicas');
+  await select(0, 'Plan together'.length); await page.keyboard.press('Enter'); await waitDepths([0, 1, 2, 0, 0, 0]);
+  check(await surface(left).locator('[data-block-id]').nth(3).textContent() === '' &&
+    await surface(left).locator('ol > li').first().locator('ol > li').count() === 2,
+  'Enter at a parent end creates a sibling after its descendants');
+  await undo([0, 1, 2, 0, 0]);
+  const blocks = surface(left).locator('[data-block-id]');
+  await blocks.first().hover();
+  const handle = await left.locator('[data-drag-handle]').boundingBox();
+  const target = await blocks.nth(3).boundingBox();
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(target.x + 80, target.y + target.height - 2, { steps: 12 });
+  await page.locator('.editor-drop-indicator').waitFor(); await frames();
+  check(await page.locator('.editor-drag-preview').textContent().then(text => text.includes('讨论方案')), 'parent drag previews the whole subtree');
+  await page.mouse.up(); await waitDepths([0, 0, 1, 2, 0]);
+  check(await blocks.first().textContent() === 'Choose the next step', 'pointer sorting moves descendants with the parent');
+  await undo([0, 1, 2, 0, 0]);
+  await select(2); await page.keyboard.press('Backspace'); await waitDepths([0, 1, 1, 0, 0]);
+  await undo([0, 1, 2, 0, 0]);
+  check(true, 'Backspace at a nested item start promotes instead of merging');
+  await select(2); await page.keyboard.press('End'); await page.keyboard.press('Enter'); await waitDepths([0, 1, 2, 2, 0, 0]);
+  await page.keyboard.press('Enter'); await waitDepths([0, 1, 2, 1, 0, 0]);
+  await page.keyboard.press('Enter'); await waitDepths([0, 1, 2, 0, 0, 0]);
+  await page.keyboard.press('Enter'); await waitDepths([0, 1, 2, -1, 0, 0]);
+  check(true, 'Enter continues nested items then exits one level at a time');
+  await reset('Plan together\nCapture ideas with enough room for a long item to wrap naturally on a narrow screen\n讨论方案 👩🏽‍💻\nChoose the next step\nShip the plan');
+  await select(1); await page.keyboard.press('Tab'); await select(2); await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
+  await waitDepths([0, 1, 2, 0, 0]);
+  await select(0); await page.keyboard.press('Tab'); await waitDepths([0, 1, 2, 0, 0]);
+  check(true, 'the first item cannot create an orphaned indentation level');
+  await select(1, 3); await page.screenshot({ path: resolve(output, 'desktop.png'), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 1100 });
+  await select(3); await chooseBlockType(left, 'indent-list'); await waitDepths([0, 1, 2, 1, 0]);
+  await select(3); await chooseBlockType(left, 'outdent-list'); await waitDepths([0, 1, 2, 0, 0]);
+  check(true, 'touch users can indent and outdent through the block menu');
+  await select(2); await frames();
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nested CJK emoji and long wrapped items fit the narrow viewport');
+  const text = await surface(left).locator('[data-block-id]').nth(2).boundingBox();
+  check(text.width > 150, 'three levels retain useful writing room on a narrow screen');
+  await page.screenshot({ path: resolve(output, 'mobile.png'), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await reset('-', false); await select(0, 1); await page.keyboard.press('Space'); await waitDepths([0]);
+  check(await surface(left).locator('ul > li').count() === 1 && await surface(left).locator('[data-block-id]').textContent() === '', 'typing a bullet prefix and space creates a list without literal marker text');
+  await undo([-1]);
+  check(await surface(left).locator('p').textContent() === '-', 'automatic list creation is undoable');
+  await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.insertText('1.'); await page.keyboard.press('Space'); await waitDepths([0]);
+  check(await surface(left).locator('ol > li').count() === 1, 'typing a numbered prefix and space creates an ordered list');
+  await page.keyboard.insertText('First'); await page.keyboard.press('Enter'); await page.keyboard.insertText('Second'); await frames();
+  await left.getByRole('button', { name: 'Make read-only', exact: true }).click();
+  await surface(left).focus(); await page.keyboard.press('Tab'); await frames();
+  check(JSON.stringify(await depths(left)) === '[0,0]', 'read-only Tab cannot change list structure');
+  check(errors.length === 0, 'no browser errors: ' + errors.join(', '));
+  console.log('Nested lists passed (' + assertions + ' assertions; ' + engine + (compatibility ? ', compatibility' : '') + '). Evidence: ' + output);
+} catch (error) {
+  await page.screenshot({ path: resolve(output, 'failure.png'), fullPage: true });
+  console.error(await surface(left).innerHTML()); throw error;
+} finally { await context.close(); await browser.close(); }
+

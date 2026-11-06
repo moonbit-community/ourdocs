@@ -144,14 +144,21 @@ fn apply_input(session : @collab.Session, event : BrowserEvent) -> Unit {
     "blur" => session.set_focused(false)
     "select" => session.dispatch(Select(event.anchor, event.focus))
     "text" => {
+      let length = session.view().snapshot.document.plain_text().length()
       session.dispatch(Replace(event.start, event.end, event.text))
-      session.dispatch(Select(event.anchor, event.focus))
+      if session.view().snapshot.document.plain_text().length() ==
+        length + event.text.length() - (event.end - event.start) {
+        session.dispatch(Select(event.anchor, event.focus))
+      }
     }
     "replace" => session.dispatch(Replace(event.start, event.end, event.text))
     "compositionstart" => session.dispatch(BeginComposition)
     "compositionend" => session.dispatch(EndComposition)
     "enter" => session.dispatch(Insert("\n"))
+    "soft-enter" => session.dispatch(Insert("\u2028"))
     "backspace" => session.dispatch(Backspace)
+    "indent-list" => session.dispatch(IndentList)
+    "outdent-list" => session.dispatch(OutdentList)
     "bulleted-list" => session.dispatch(SetKind(BulletedList))
     "numbered-list" => session.dispatch(SetKind(NumberedList))
     "bold" => session.dispatch(ToggleMark(Bold))
@@ -291,63 +298,83 @@ fn render_run(run : @core.Run) -> @html.Html {
 ///|
 fn render_blocks(blocks : Array[@core.Block]) -> Array[@html.Html] {
   let output : Array[@html.Html] = []
-  let items : Array[@html.Html] = []
-  let mut list_kind : @core.TextKind = Paragraph
-  fn flush() {
-    if !items.is_empty() {
-      output.push(
-        @html.node(
-          if list_kind == BulletedList {
-            "ul"
-          } else {
-            "ol"
-          },
-          @html.Attrs::build(),
-          items.copy(),
-        ),
-      )
-      items.clear()
+  let mut cursor = 0
+  fn content(
+    id : String,
+    kind : @core.TextKind,
+    runs : Array[@core.Run],
+  ) -> @html.Html {
+    let tag = match kind {
+      Paragraph => "p"
+      Heading(level) => "h\{level}"
+      _ => "div"
     }
-  }
-  for block in blocks {
-    if block is Text(_, kind, _) && kind.is_list() {
-      if kind != list_kind {
-        flush()
-      }
-      list_kind = kind
+    let attrs = @html.Attrs::build().data_set("block-id", id)
+    let attrs = if kind.is_list() {
+      attrs.data_set("list-depth", kind.list_depth().to_string())
     } else {
-      flush()
+      attrs
     }
-    let rendered = match block {
-      Quote(id, children) =>
-        @html.blockquote(
-          attrs=@html.Attrs::build().data_set("quote-id", id),
-          render_blocks(children),
-        )
-      Text(id, kind, runs) => {
-        let tag = match kind {
-          Paragraph => "p"
-          Heading(level) => "h\{level}"
-          BulletedList | NumberedList => "li"
+    @html.node(
+      tag,
+      attrs,
+      if runs.is_empty() {
+        [@html.br()]
+      } else {
+        runs.map(render_run)
+      },
+    )
+  }
+  fn list(depth : Int32, kind : @core.TextKind) -> @html.Html {
+    let items : Array[@html.Html] = []
+    while cursor < blocks.length() {
+      guard blocks[cursor] is Text(id, item_kind, runs) &&
+        item_kind.is_list() &&
+        item_kind.list_depth() == depth &&
+        item_kind.list_base() == kind else {
+        break
+      }
+      cursor += 1
+      let children = [content(id, item_kind, runs)]
+      while cursor < blocks.length() {
+        guard blocks[cursor] is Text(_, child_kind, _) &&
+          child_kind.is_list() &&
+          child_kind.list_depth() > depth else {
+          break
         }
-        @html.node(
-          tag,
-          @html.Attrs::build().data_set("block-id", id),
-          if runs.is_empty() {
-            [@html.br()]
-          } else {
-            runs.map(render_run)
-          },
+        children.push(list(child_kind.list_depth(), child_kind.list_base()))
+      }
+      items.push(@html.node("li", @html.Attrs::build(), children))
+    }
+    @html.node(
+      if kind == BulletedList {
+        "ul"
+      } else {
+        "ol"
+      },
+      @html.Attrs::build().data_set("list-style", (depth % 3).to_string()),
+      items,
+    )
+  }
+  while cursor < blocks.length() {
+    match blocks[cursor] {
+      Text(_, kind, _) if kind.is_list() =>
+        output.push(list(kind.list_depth(), kind.list_base()))
+      Text(id, kind, runs) => {
+        output.push(content(id, kind, runs))
+        cursor += 1
+      }
+      Quote(id, children) => {
+        output.push(
+          @html.blockquote(
+            attrs=@html.Attrs::build().data_set("quote-id", id),
+            render_blocks(children),
+          ),
         )
+        cursor += 1
       }
     }
-    if block is Text(_, kind, _) && kind.is_list() {
-      items.push(rendered)
-    } else {
-      output.push(rendered)
-    }
   }
-  flush()
   output
 }
 

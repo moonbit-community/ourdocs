@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub let max_list_depth : Int32
+
 pub fn safe_link(String) -> Bool
 
 // Errors
@@ -32,6 +34,8 @@ pub(all) enum Command {
   Backspace
   DeleteForward
   SetKind(TextKind)
+  IndentList
+  OutdentList
   ToggleMark(Mark)
   RemoveLink
   ToggleQuote
@@ -52,11 +56,15 @@ pub fn Command::to_repr(Self) -> @debug.Repr
 pub(all) struct Document {
   blocks : Array[Block]
 }
+pub fn Document::can_indent_list(Self, String) -> Bool
 pub fn Document::copy(Self) -> Self
 pub fn Document::empty() -> Self
 pub fn Document::equal(Self, Self) -> Bool
 pub fn Document::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
 pub fn Document::leaves(Self) -> Array[Leaf]
+pub fn Document::list_move_target(Self, String, Bool) -> String?
+pub fn Document::list_subtree(Self, String) -> Array[String]
+pub fn Document::normalize_lists(Self) -> Self
 pub fn Document::not_equal(Self, Self) -> Bool
 pub fn Document::offset_of(Self, Point) -> Int32
 pub fn Document::plain_text(Self) -> String
@@ -95,11 +103,13 @@ pub fn Mark::to_repr(Self) -> @debug.Repr
 pub(all) enum Operation {
   ReplaceRange(Point, Point, String, Array[Mark], Array[String])
   SetBlockKind(String, TextKind)
+  SetListDepth(String, Int32)
   FormatRange(Point, Point, Mark, Bool)
   SetQuotePath(String, Array[String])
   RemoveTextBlock(String)
   DuplicateTextBlock(String, String)
   MoveTextBlock(String, String, Bool)
+  MoveListSubtree(Array[String], String, Bool)
 }
 pub fn Operation::equal(Self, Self) -> Bool
 pub fn Operation::not_equal(Self, Self) -> Bool
@@ -175,13 +185,17 @@ pub(all) enum TextKind {
   Heading(Int32)
   BulletedList
   NumberedList
+  NestedList(Bool, Int32)
 }
 pub fn TextKind::equal(Self, Self) -> Bool
 pub fn TextKind::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
 pub fn TextKind::is_list(Self) -> Bool
+pub fn TextKind::list_base(Self) -> Self
+pub fn TextKind::list_depth(Self) -> Int32
 pub fn TextKind::not_equal(Self, Self) -> Bool
 pub fn TextKind::to_json(Self) -> @json.Json
 pub fn TextKind::to_repr(Self) -> @debug.Repr
+pub fn TextKind::with_list_depth(Self, Int32) -> Self
 
 // Type aliases
 

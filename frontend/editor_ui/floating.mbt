@@ -15,7 +15,7 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|   const rail=root?.querySelector('[data-block-rail]');
   #|   const block=owner&&[...owner.querySelectorAll('[data-block-id]')].find(element=>element.dataset.blockId===rail?.dataset.blockRail);
   #|   if(!rail||!block||!state||state.readOnly||state.composing){clearRail();return;}
-  #|   const rect=block.getBoundingClientRect(),marker=block.matches('li')?26:0,compact=rect.left-marker<62,offset=(compact?28:58)+marker;
+  #|   const rect=block.getBoundingClientRect(),marker=block.hasAttribute('data-list-depth')?26:0,compact=rect.left-marker<62,offset=(compact?28:58)+marker;
   #|   rail.dataset.compact=String(compact);rail.dataset.positioning=native?'anchor':'fallback';
   #|   if(native){
   #|     if(railBlock!==block){clearRail();railBlock=block;railName=block.style.anchorName;block.style.anchorName=`${name}-block`;}
