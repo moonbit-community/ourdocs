@@ -1,0 +1,52 @@
+name: Editor CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  editor:
+    name: Editor checks and browser regressions
+    runs-on: [self-hosted, linux, moonhub-build]
+    timeout-minutes: 25
+    steps:
+      - uses: moonhub/checkout@v1
+      - uses: moonhub/setup-moonbit@v1
+        with:
+          version: 0.10.19+bee578715
+      - name: Resolve dependencies
+        run: |
+          moon update
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check MoonBit and formatting
+        run: |
+          moon check
+          moon fmt --check
+      - name: Test workspace and native editor
+        run: |
+          moon test --strip -j 2
+          moon test editor/core editor/collab editor/sync --target native --strip -j 2
+      - name: Prepare unprivileged browser dependencies
+        timeout-minutes: 5
+        run: sh scripts/editor-ci-deps.sh
+      - name: Install pinned Chromium
+        timeout-minutes: 5
+        run: npx playwright install --only-shell chromium
+      - name: Test native and compatibility editor input
+        timeout-minutes: 10
+        run: npm run test:editor:ci
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: editor-browser-evidence
+          include-hidden-files: true
+          retention-days: 7
+          path: |
+            .preview/editor-ci/
+            .preview/editor-screenshots/
+            .preview/editor-interactions-*/
+            .preview/editor-sorting-*/
+            .preview/editor-floating-*/

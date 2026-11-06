@@ -86,3 +86,50 @@ test "captured formatting range keeps trailing concurrent insertions outside" {
   assert_eq(a.view().snapshot.document.offset_of(selected.anchor), 0)
   assert_eq(a.view().snapshot.document.offset_of(selected.focus), 5)
 }
+
+///|
+test "link anchors resolve delivered boundary edits after rich block replacement" {
+  for
+    (first, second) in [
+      (1UL, 2UL),
+      (2UL, 1UL),
+      (9007190664806523UL, 4294967419UL),
+      (4294967419UL, 9007190664806523UL),
+    ] {
+    let a = Session::new(client_id=first, initial={
+      blocks: [@core.Block::paragraph("original", "Alpha beta")],
+    }).unwrap()
+    let b = Session::join(client_id=second, a.export_update()).unwrap()
+    defer a.destroy()
+    defer b.destroy()
+    a.dispatch_group([Select(0, 5), ToggleMark(Bold), SetKind(Heading(2))])
+    a.dispatch(DuplicateBlock("original"))
+    a.dispatch(DeleteBlock("original"))
+    a.dispatch(Replace(0, 10, "Alpha beta"))
+    b.receive(a.export_update()).unwrap()
+    let (anchor, focus) = a.selection_range_anchors(start=0, end=5)
+    b.dispatch_group([Select(0, 0), Insert("Remote ")])
+    // Until delivery, resolving against Alice correctly returns the old range.
+    let before = a.resolve_selection(anchor, focus).unwrap()
+    assert_eq(a.view().snapshot.document.offset_of(before.anchor), 0)
+    assert_eq(a.view().snapshot.document.offset_of(before.focus), 5)
+    a.receive(b.export_update()).unwrap()
+    let document = a.view().snapshot.document
+    let selected = a.resolve_selection(anchor, focus).unwrap()
+    let start = document.offset_of(selected.anchor)
+    let end = document.offset_of(selected.focus)
+    assert_eq((start, end), (7, 12))
+    a.dispatch_group([
+      Select(start, end),
+      RemoveLink,
+      ToggleMark(Link("https://example.com/relative")),
+    ])
+    b.receive(a.export_update()).unwrap()
+    let linked = a.view().snapshot.document.leaves()[0].runs
+      .filter(run => run.marks.contains(Link("https://example.com/relative")))
+      .map(run => run.text)
+      .join("")
+    assert_eq(linked, "Alpha")
+    assert_eq(a.view().snapshot.document, b.view().snapshot.document)
+  }
+}

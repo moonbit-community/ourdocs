@@ -15,7 +15,19 @@ let assertions=0;const check=(v,msg)=>{assert.ok(v,msg);assertions++;};
 const frames=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
 async function replace(panel,text){await surface(panel).click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText(text);await page.waitForFunction(({id,text})=>document.getElementById(id)?.textContent===text,{id:await surface(panel).getAttribute('id'),text});await frames();}
 async function select(panel,start,end=start){await surface(panel).evaluate(el=>el.focus());await page.keyboard.press('ControlOrMeta+Home');for(let i=0;i<start;i++)await page.keyboard.press('ArrowRight');for(let i=start;i<end;i++)await page.keyboard.press('Shift+ArrowRight');await frames();}
-async function synced(){await page.waitForFunction(()=>{const s=[...document.querySelectorAll('.blocks-surface')];return s.length===2&&s[0].textContent===s[1].textContent;});}
+async function synced(expected) {
+ assert.equal(typeof expected, 'string', 'replica synchronization needs an expected document');
+ await page.waitForFunction(expected => {
+  const surfaces = [...document.querySelectorAll('.blocks-surface')];
+  const bridge = document[Symbol.for('ourdocs.blocks.input.v1')];
+  const projection = surface => [...surface.querySelectorAll('[data-block-id]')]
+   .map(block => [block.dataset.blockId, block.tagName, block.innerHTML]);
+  return surfaces.length === 2 && surfaces.every(surface =>
+   bridge?.entries.get(surface.id)?.state.text === expected &&
+   [...surface.querySelectorAll('[data-block-id]')].map(block => block.textContent).join(String.fromCharCode(10)) === expected
+  ) && JSON.stringify(projection(surfaces[0])) === JSON.stringify(projection(surfaces[1]));
+ }, expected);
+}
 async function menu(panel){await panel.locator('[data-command-menu]').waitFor();}
 async function blockMenu(panel){await surface(panel).locator('[data-block-id]').first().hover();await panel.getByRole('button',{name:'Block actions',exact:true}).click();await menu(panel);}
 try{
@@ -63,16 +75,31 @@ try{
  await left.getByRole('button',{name:'Link address',exact:true}).click();await left.getByRole('dialog').waitFor();
  await left.getByRole('textbox',{name:'Link address',exact:true}).fill('javascript:alert(1)');await left.getByRole('button',{name:'Apply link',exact:true}).click();await left.getByRole('alert').waitFor();check(await surface(left).locator('a').count()===0,'link popover rejects unsafe URLs');
  await left.getByRole('textbox',{name:'Link address',exact:true}).fill('https://example.com/docs');await left.getByRole('button',{name:'Apply link',exact:true}).click();await surface(left).locator('a').waitFor();check(await surface(left).locator('a').textContent()==='Alpha','safe link applies to captured selection');
- await synced();
+ await synced('Alpha beta');
  await page.keyboard.press('ControlOrMeta+k');await left.getByRole('dialog').waitFor();await left.getByRole('button',{name:'Apply link',exact:true}).click();await left.getByRole('dialog').waitFor({state:'hidden'});check(await surface(left).locator('a').getAttribute('href')==='https://example.com/docs','reapplying the current address keeps the link');
- await blockMenu(left);await left.getByRole('option',{name:'Duplicate block',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('[data-editor-panel="editor.left"] [data-block-id]').length===2);check(await surface(left).locator('h2 strong').count()===2&&await surface(left).locator('h2 a').count()===2,'duplicate preserves heading, marks and links');await synced();
+ await blockMenu(left);await left.getByRole('option',{name:'Duplicate block',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('[data-editor-panel="editor.left"] [data-block-id]').length===2);check(await surface(left).locator('h2 strong').count()===2&&await surface(left).locator('h2 a').count()===2,'duplicate preserves heading, marks and links');await synced(['Alpha beta','Alpha beta'].join(String.fromCharCode(10)));
  const originalId=await surface(left).locator('[data-block-id]').first().getAttribute('data-block-id');const duplicateId=await surface(left).locator('[data-block-id]').last().getAttribute('data-block-id');
- await blockMenu(left);await left.getByRole('option',{name:'Delete block',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('[data-editor-panel="editor.left"] [data-block-id]').length===1);check(await surface(left).locator('[data-block-id]').getAttribute('data-block-id')===duplicateId&&duplicateId!==originalId,'delete removes its own identity rather than merging the neighbor');await synced();
+ await blockMenu(left);await left.getByRole('option',{name:'Delete block',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('[data-editor-panel="editor.left"] [data-block-id]').length===1);check(await surface(left).locator('[data-block-id]').getAttribute('data-block-id')===duplicateId&&duplicateId!==originalId,'delete removes its own identity rather than merging the neighbor');await synced('Alpha beta');
  await surface(left).locator('[data-block-id]').first().hover();await left.getByRole('button',{name:'Insert block below',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('[data-editor-panel="editor.left"] [data-block-id]').length===2);check(await surface(left).locator('p').count()===1,'plus inserts a new paragraph below the hovered block');
- await replace(left,'Alpha beta');await select(left,0,5);await left.getByRole('toolbar').waitFor();await page.keyboard.press('ControlOrMeta+k');await left.getByRole('dialog').waitFor();check(await left.getByRole('textbox',{name:'Link address',exact:true}).evaluate(el=>el===document.activeElement),'link shortcut focuses the isolated form');
- // A remote prefix moves the captured relative selection while the form owns focus.
- await surface(right).evaluate(el=>{const entry=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id);entry.callback(JSON.stringify({kind:'text',start:0,end:0,text:'Remote ',anchor:7,focus:7}));});await synced();
- await left.getByRole('textbox',{name:'Link address',exact:true}).fill('https://example.com/relative');await left.getByRole('button',{name:'Apply link',exact:true}).click();await surface(left).locator('a[href="https://example.com/relative"]').waitFor();await frames();check(await surface(left).locator('a[href="https://example.com/relative"]').textContent()==='Alpha',`link form resolves the relative selection after concurrent edits: ${await surface(left).innerHTML()}`);
+ await replace(left,'Alpha beta');await synced('Alpha beta');
+ await page.getByRole('button',{name:'Pause sync',exact:true}).click();
+ await select(left,0,5);await left.getByRole('toolbar').waitFor();await page.keyboard.press('ControlOrMeta+k');await left.getByRole('dialog').waitFor();check(await left.getByRole('textbox',{name:'Link address',exact:true}).evaluate(el=>el===document.activeElement),'link shortcut focuses the isolated form');
+ // Keep transport paused so stale equal DOMs cannot satisfy the delivery check.
+ await surface(right).evaluate(el=>{const entry=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id);entry.callback(JSON.stringify({kind:'text',start:0,end:0,text:'Remote ',anchor:7,focus:7}));});
+ await page.waitForFunction(() => [...document.querySelectorAll('.blocks-surface')].map(surface =>
+  document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(surface.id).state.text
+  ).join('|') === 'Alpha beta|Remote Alpha beta');
+ check(await surface(left).textContent()==='Alpha beta','remote insertion remains undelivered while the link form is open');
+ // Programmatic activation delivers packets without moving focus out of the form.
+ await page.waitForFunction(() => {
+  const deliver = [...document.querySelectorAll('button')].find(button => button.textContent === 'Deliver pending changes');
+  return deliver && !deliver.disabled;
+ });
+ await page.getByRole('button',{name:'Deliver pending changes',exact:true}).evaluate(button=>button.click());
+ await synced('Remote Alpha beta');
+ check(await left.getByRole('textbox',{name:'Link address',exact:true}).evaluate(el=>el===document.activeElement),'delivering remote edits preserves link-form focus');
+ await left.getByRole('textbox',{name:'Link address',exact:true}).fill('https://example.com/relative');await left.getByRole('button',{name:'Apply link',exact:true}).click();await surface(left).locator('a[href="https://example.com/relative"]').waitFor();await frames();check(await surface(left).locator('a[href="https://example.com/relative"]').textContent()==='Alpha',`link form resolves the relative selection after delivered remote edits: ${await surface(left).innerHTML()}`);
+ await page.getByRole('button',{name:'Resume sync',exact:true}).click();await synced('Remote Alpha beta');
  await select(left,9);await page.keyboard.press('ControlOrMeta+k');await left.getByRole('dialog').waitFor();await left.getByRole('textbox',{name:'Link address',exact:true}).fill('https://example.com/edited');await left.getByRole('button',{name:'Apply link',exact:true}).click();await surface(left).locator('a[href="https://example.com/edited"]').waitFor();await frames();check(await surface(left).locator('a[href="https://example.com/edited"]').textContent()==='Alpha',`a collapsed caret inside a link edits its complete text range: ${await surface(left).innerHTML()}`);
  await select(left,0);await left.getByRole('toolbar').waitFor({state:'hidden'});check(true,'collapsed selection hides floating toolbar');
  await page.keyboard.press('Alt+F10');await menu(left);await page.keyboard.press('Escape');await left.locator('[data-command-menu]').waitFor({state:'hidden'});check(true,'block operations are keyboard accessible and dismissible');

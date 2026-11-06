@@ -35,7 +35,10 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|   const block=panel.dataset.anchorBlock;
   #|   const target=block?[...owner.querySelectorAll('[data-block-id]')].find(element=>element.dataset.blockId===block):null;
   #|   const rect=block?target?.getBoundingClientRect():document[Symbol.for('ourdocs.blocks.input.v1')].geometry(id);
-  #|   if(!rect){set(panel,'visibility','hidden');return;}
+  #|   // Logical state can lead rendering by one frame. Keep a positioned form
+  #|   // visible until geometry catches up; hiding its input drops native focus.
+  #|   // New panels already start hidden in CSS until their first placement.
+  #|   if(!rect)return;
   #|   const parent=owner.parentElement;
   #|   if(!anchor?.isConnected){anchor=document.createElement('span');anchor.className='editor-position-anchor';anchor.dataset.editorAnchor=id;anchor.setAttribute('aria-hidden','true');anchor.style.anchorName=name;parent.prepend(anchor);}
   #|   const base=parent.getBoundingClientRect();
