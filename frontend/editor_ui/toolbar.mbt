@@ -26,6 +26,8 @@ fn selection_toolbar(
                 Paragraph => "editor.paragraph"
                 Heading(1) => "editor.heading1"
                 Heading(2) => "editor.heading2"
+                BulletedList => "editor.bulletedList"
+                NumberedList => "editor.numberedList"
                 _ => "editor.heading3"
               },
             ),

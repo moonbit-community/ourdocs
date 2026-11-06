@@ -6,6 +6,9 @@ fn glyph(name : String) -> @html.Html {
     "plus" => "M12 5v14 M5 12h14"
     "handle" => "M9 5h.01 M15 5h.01 M9 12h.01 M15 12h.01 M9 19h.01 M15 19h.01"
     "paragraph" => "M5 6h14 M12 6v14 M8 20h8"
+    "bulleted-list" => "M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01"
+    "numbered-list" =>
+      "M9 6h12 M9 12h12 M9 18h12 M3 4h1v5 M2 13c0-2 4-2 4 0 0 2-4 3-4 5h4"
     "heading1" => "M4 5v14 M14 5v14 M4 12h10 M18 8l2-2v13"
     "heading2" => "M3 5v14 M12 5v14 M3 12h9 M16 8c0-4 6-4 6 0 0 3-6 4-6 8h6"
     "heading3" => "M3 5v14 M12 5v14 M3 12h9 M16 6h5l-3 5c5-1 5 7-1 7"

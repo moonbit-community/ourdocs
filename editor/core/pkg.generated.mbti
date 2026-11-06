@@ -173,9 +173,12 @@ pub fn State::snapshot(Self) -> Snapshot
 pub(all) enum TextKind {
   Paragraph
   Heading(Int32)
+  BulletedList
+  NumberedList
 }
 pub fn TextKind::equal(Self, Self) -> Bool
 pub fn TextKind::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn TextKind::is_list(Self) -> Bool
 pub fn TextKind::not_equal(Self, Self) -> Bool
 pub fn TextKind::to_json(Self) -> @json.Json
 pub fn TextKind::to_repr(Self) -> @debug.Repr

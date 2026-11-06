@@ -17,7 +17,22 @@ test "slash commands activate only in a collapsed block prefix" {
   assert_true(slash_state(menu_snapshot("/hello world", 12)) is Closed)
   assert_eq(block_choices("en", query="h2").length(), 1)
   assert_eq(block_choices("zh", query="二级").length(), 1)
+  assert_eq(block_choices("en", query="bullet")[0].id, "bulleted-list")
+  assert_eq(block_choices("zh", query="有序")[0].id, "numbered-list")
   assert_true(block_choices("en", query="missing command").is_empty())
+}
+
+///|
+test "list type commands reuse the existing block identity" {
+  let snapshot = menu_snapshot("Alpha", 2)
+  assert_eq(type_commands(snapshot, "one", "bulleted-list"), [
+    @core.Select(0, 0),
+    @core.SetKind(BulletedList),
+  ])
+  assert_eq(type_commands(snapshot, "one", "numbered-list"), [
+    @core.Select(0, 0),
+    @core.SetKind(NumberedList),
+  ])
 }
 
 ///|

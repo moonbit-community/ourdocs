@@ -50,3 +50,4 @@ jobs:
             .preview/editor-interactions-*/
             .preview/editor-sorting-*/
             .preview/editor-floating-*/
+            .preview/editor-lists-*/

@@ -52,6 +52,14 @@ fn block_choices(language : String, query~ : String = "") -> Array[Choice] {
       "heading3", "editor.heading3", "editor.heading3Hint", "heading3", "h3 heading 三级 标题",
     ),
     ("quote", "editor.quote", "editor.quoteHint", "quote", "quote 引用"),
+    (
+      "bulleted-list", "editor.bulletedList", "editor.bulletedListHint", "bulleted-list",
+      "bullet bulleted unordered list 无序 列表",
+    ),
+    (
+      "numbered-list", "editor.numberedList", "editor.numberedListHint", "numbered-list",
+      "number numbered ordered list 有序 编号 列表",
+    ),
   ]
   let query = query.to_lower()
   items
@@ -127,6 +135,8 @@ fn type_commands(
           "heading1" => Heading(1)
           "heading2" => Heading(2)
           "heading3" => Heading(3)
+          "bulleted-list" => BulletedList
+          "numbered-list" => NumberedList
           _ => Paragraph
         },
       ),

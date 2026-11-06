@@ -103,7 +103,7 @@ pub fn Store::save_document_state(
     return TooLarge
   }
   let bytes = @base64.decode(state) catch { _ => return Invalid }
-  if (schema_version != 1 && schema_version != 2) || revision < 1 {
+  if (schema_version < 1 || schema_version > 3) || revision < 1 {
     return Invalid
   }
   self.commit_document_update(user, id, bytes, Some(revision), schema_version)
@@ -116,7 +116,7 @@ pub fn Store::apply_document_update(
   user : User,
   id : String,
   update : Bytes,
-  supported_schema~ : Int32 = 2,
+  supported_schema~ : Int32 = 3,
 ) -> SaveResult raise {
   self.commit_document_update(user, id, update, None, supported_schema)
 }
@@ -173,18 +173,17 @@ fn Store::commit_document_update(
     committed = true
     return Saved(current)
   }
-  let schema_version = if incoming.has_block_order() {
-    2
-  } else {
-    current.schema_version
-  }
+  let schema_version = incoming.required_schema().max(current.schema_version)
   if supported_schema < schema_version {
     return Invalid
   }
-  // Migrate only when the first order-capable state is accepted, inside this
-  // same transaction. Startup/health failures can still use the previous v2
-  // binary without restoring a backup or losing accepted writes.
-  if schema_version == 2 &&
+  // Activate feature storage only with its first accepted state, in this
+  // same transaction. Startup alone must not prevent the previous binary
+  // from reopening a database that has not accepted the new feature.
+  if schema_version == 3 &&
+    self.db.query("PRAGMA user_version", [])[0].int(0) < 4 {
+    self.db.exec_script(list_migration)
+  } else if schema_version == 2 &&
     self.db.query("PRAGMA user_version", [])[0].int(0) < 3 {
     self.db.exec_script(order_migration)
   }

@@ -82,3 +82,5 @@ For a manual compatible-binary rollback, pause CD, wait for active SSM commands 
 ## Verification
 
 `npm run test:deploy` runs the real Bash controller against isolated build/service boundaries plus the pipeline client tests. Coverage includes pinned-revision gating, superseded builds, lock/pause behavior, failure propagation, retry/backoff, health rollback, SQLite integrity/mode, SSM signing/polling, redaction, command confirmation and no blind command resubmission. `bash -n deploy/deploy.sh deploy/install.sh deploy/ssm-deploy.sh` validates shell syntax. End-to-end acceptance requires a visible successful main **push** run, matching public revision, healthy HTTPS/WebSocket behavior and preserved database/session state. A provisioned workflow alone is not acceptance.
+
+[List blocks](list-blocks.md) similarly activate database version 4 on the first accepted list save. Ordinary startup leaves the current database version unchanged. Once activated, retain a version-4-capable recovery binary; rolling back to a sorting-only binary cannot open that database.

@@ -12,7 +12,7 @@ Schema version 2 adds `document_states`:
 | --- | --- |
 | `document_id` | Primary key and cascading foreign key to `documents.id` |
 | `state` | Raw BLOB containing a full yrs v1 update, including CRDT identities |
-| `schema_version` | Editor document schema: 1 for original documents, 2 after block sorting |
+| `schema_version` | Editor document schema: 1 for original documents, 2 after block sorting, 3 after list use |
 | `revision` | Server-controlled commit counter, independent of CRDT state vectors |
 | `updated_at` | Timestamp of the last committed change |
 
@@ -47,7 +47,7 @@ The pure `ourdocs/blocks/sync` package implements a custom binary protocol, sepa
 
 The envelope is limited to 2,163,000 bytes, the vector to 65,536 bytes and the timestamp to 128 UTF-8 bytes. Text frames, incompatible envelopes, malformed vectors and invalid updates close the connection. Close codes distinguish protocol errors (1002), text frames (1003), invalid payloads (1007), lost access (1008) and excessive size (1009).
 
-A client sends Hello with its state vector. Sorting-capable clients advertise `awareness-v1;block-order-v1` and require a matching server Hello confirmation before exchanging content; legacy clients use the original handshake on unsorted documents. The server queues Sync with the missing update, durable vector, revision and timestamp before making the peer eligible for broadcasts. The client imports Sync and submits its outstanding delta. Updates use increasing per-connection sequence numbers; the matching Ack includes the committed revision and any state missing from the sender. Broadcasts never acknowledge the recipient's local work. Diffs include deletions even when insertion vectors do not advance. Ping/Pong messages maintain idle connections.
+A client sends Hello with its state vector. Current clients advertise `awareness-v1;block-order-v1;list-v1` and require a matching server Hello confirmation before exchanging content. Older sorting-capable clients advertise `awareness-v1;block-order-v1` and can access schemas 1 and 2; original clients can access schema 1. The server queues Sync with the missing update, durable vector, revision and timestamp before making the peer eligible for broadcasts. The client imports Sync and submits its outstanding delta. Updates use increasing per-connection sequence numbers; the matching Ack includes the committed revision and any state missing from the sender. Broadcasts never acknowledge the recipient's local work. Diffs include deletions even when insertion vectors do not advance. Ping/Pong messages maintain idle connections.
 
 Rooms hold peers and the last broadcast vector, not a second mutable CRDT authority. One bounded queue serializes writes per peer. There are at most 64 queued messages or 4,326,000 queued bytes, 64 peers per document and 1,024 peers per server. Slow peers disconnect and recover through a new handshake. Empty rooms are removed; server restarts recover from SQLite.
 
@@ -75,4 +75,6 @@ Run `npm run test:realtime:browser` for two authenticated peers, incremental bin
 
 Use `OURDOCS_BROWSER=firefox` or `webkit` for compatibility engines, `OURDOCS_FORCE_FALLBACK=1` for Chromium's compatibility input, and `OURDOCS_PERSISTENCE_PORT` or `OURDOCS_REALTIME_PORT` for separate ports. `PLAYWRIGHT_CHANNEL` and `PLAYWRIGHT_EXECUTABLE_PATH` select installed browser builds. Test databases, logs and captures stay under ignored `.preview/persistence-*` and `.preview/realtime-*` directories; visual review uses uploaded MR attachments. Browser automation does not certify every operating-system IME or mobile keyboard.
 
-Awareness is negotiated with Hello timestamp `awareness-v1` or the combined `awareness-v1;block-order-v1` capability. Only opted-in clients receive Presence frames. Legacy clients can receive schema-1 document traffic; sorted schema-2 documents require the combined capability. Awareness never uses the document commit path or Ack sequence. The full [awareness contract](awareness.md) defines member identity, expiry, relative cursor encoding and Custom Highlights rendering.
+Awareness is negotiated with Hello timestamp `awareness-v1`, `awareness-v1;block-order-v1`, or the current `awareness-v1;block-order-v1;list-v1` capability. Only opted-in clients receive Presence frames. Legacy clients can receive schema-1 document traffic; sorted schema-2 and list schema-3 documents require the corresponding reader capability. Awareness never uses the document commit path or Ack sequence. The full [awareness contract](awareness.md) defines member identity, expiry, relative cursor encoding and Custom Highlights rendering.
+
+[List blocks](list-blocks.md) activate database version 4 transactionally on the first accepted list save. List-capable peers confirm `list-v1` in addition to order support; older peers cannot read or write schema-3 content. Failed saves roll back both canonical content and database activation.

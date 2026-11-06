@@ -3,6 +3,13 @@
 pub(all) enum TextKind {
   Paragraph
   Heading(Int32)
+  BulletedList
+  NumberedList
+}
+
+///|
+pub fn TextKind::is_list(self : TextKind) -> Bool {
+  self is BulletedList || self is NumberedList
 }
 
 ///|

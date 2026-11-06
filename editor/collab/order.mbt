@@ -233,7 +233,17 @@ fn replace_ordered_range(
   for i, part in value.split("\n").to_array() {
     if i > 0 {
       let id = ids[i - 1]
-      put_marker(store.text, cursor, id, Paragraph, first.path)
+      put_marker(
+        store.text,
+        cursor,
+        id,
+        if first.kind.is_list() {
+          first.kind
+        } else {
+          Paragraph
+        },
+        first.path,
+      )
       cursor += 1
       record_move(store, id, previous, true)
       previous = id
@@ -287,7 +297,17 @@ fn replace_physical_range(
   let mut cursor = start
   for index, part in value.split("\n").to_array() {
     if index > 0 {
-      put_marker(store.text, cursor, ids[index - 1], Paragraph, first.path)
+      put_marker(
+        store.text,
+        cursor,
+        ids[index - 1],
+        if first.kind.is_list() {
+          first.kind
+        } else {
+          Paragraph
+        },
+        first.path,
+      )
       cursor += 1
     }
     let text = part.to_owned()

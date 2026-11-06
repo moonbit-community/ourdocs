@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub let capabilities : String
+
 pub fn decode(Bytes) -> Result[Packet, String]
 
 pub fn decode_cursor(Bytes) -> Result[Cursor, String]
@@ -21,6 +23,8 @@ pub fn encode_roster(Roster) -> Bytes
 pub let max_packet : Int32
 
 pub fn packet(Kind, sequence? : Int32, revision? : Int32, updated_at? : String, vector? : Bytes, update? : Bytes) -> Packet
+
+pub fn schema_capability(String) -> Int32
 
 // Errors
 

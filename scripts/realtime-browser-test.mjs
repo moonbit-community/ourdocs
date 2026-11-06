@@ -384,6 +384,37 @@ try {
   check(true, 'fresh page restores the same durable merged document');
   check(JSON.stringify(await orderOf(a)) === JSON.stringify(expectedOrder), 'block order survives server restart and page reload');
 
+  // Order-aware older tabs must not receive list metadata they cannot render.
+  const beforeList = (await (await a.request.get(`${baseURL}/api/documents/welcome`)).json()).content;
+  await a.evaluate(hello => new Promise(resolve => {
+    const socket = new WebSocket(new URL('/api/documents/welcome/sync', location.href).href.replace(/^http/, 'ws'));
+    window.__legacyListPeer = { closed: false, broadcasts: 0 };
+    socket.binaryType = 'arraybuffer';
+    socket.onopen = () => socket.send(new Uint8Array(hello));
+    socket.onmessage = event => {
+      const kind = new Uint8Array(event.data)[3];
+      if (kind === 1) resolve();
+      if (kind === 4) window.__legacyListPeer.broadcasts++;
+    };
+    socket.onclose = () => { window.__legacyListPeer.closed = true; };
+  }), packet(0, { vector: [0], updatedAt: 'awareness-v1;block-order-v1' }));
+  await surface(a).focus(); await a.keyboard.press('ControlOrMeta+Home');
+  await chooseBlockType(a, 'bulleted-list');
+  await surface(a).locator('ul > li').waitFor();
+  await saved(a); await converged(a, b);
+  await surface(b).locator('ul > li').waitFor();
+  await a.waitForFunction(() => window.__legacyListPeer.closed);
+  check(await a.evaluate(() => window.__legacyListPeer.broadcasts) === 0, 'order-only peers close before receiving list content');
+  const listed = (await (await a.request.get(`${baseURL}/api/documents/welcome`)).json()).content;
+  check(listed.schema_version === 3, 'the first list save upgrades the durable editor schema');
+  check((await rawSocket(a, '/api/documents/welcome/sync', packet(0, { vector: [0], updatedAt: 'awareness-v1;block-order-v1' }))).code === 1002, 'order-only handshakes cannot open a list document');
+  check((await a.request.put(`${baseURL}/api/documents/welcome/state`, { headers, data: { ...beforeList, revision: listed.revision } })).status() === 400, 'order-only snapshot clients cannot overwrite list documents');
+  const listVersion = spawnSync('sqlite3', [env.OURDOCS_DB, 'PRAGMA user_version;'], { encoding: 'utf8' });
+  check(listVersion.status === 0 && listVersion.stdout.trim() === '4', 'the first list save atomically activates database version four');
+  await stop(); await start();
+  await a.reload(); await saved(a); await surface(a).locator('ul > li').waitFor();
+  check(await surface(a).locator('li').first().getAttribute('data-block-id') === expectedOrder[0], 'list kind and original block identity survive a server restart and fresh page');
+
   // Model a cached new page talking to a pre-sorting server: Sync arrives
   // without a capability confirmation, so no client update may be sent.
   const legacyServerContext = await browser.newContext({ storageState: await a.context().storageState() });
@@ -418,7 +449,7 @@ try {
     socket.onopen = () => socket.send(new Uint8Array(hello));
     socket.onmessage = event => { if (new Uint8Array(event.data)[3] === 1) socket.send(new Uint8Array(bad)); };
     socket.onclose = event => resolve(event.code);
-  }), { hello: packet(0, { vector: [0], updatedAt: 'awareness-v1;block-order-v1' }),
+  }), { hello: packet(0, { vector: [0], updatedAt: 'awareness-v1;block-order-v1;list-v1' }),
     bad: packet(7, { update: [...Buffer.from(JSON.stringify({ anchor: '!!!!', focus: '!!!!' }))] }) });
   check(rejectedPresence === 1007, 'malformed relative cursor anchors close only the offending peer');
   check((await rawSocket(a, '/api/documents/welcome/sync', [], true)).code === 1003, 'text frames rejected');
