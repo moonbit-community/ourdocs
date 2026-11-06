@@ -65,6 +65,7 @@ pub fn Session::new(client_id~ : UInt64, initial~ : @core.Document, read_only? :
 pub fn Session::observe(Self, String, () -> Unit) -> Unit
 pub fn Session::observe_updates(Self, String, (Bytes) -> Unit) -> Unit
 pub fn Session::receive(Self, Bytes) -> Result[Unit, String]
+pub fn Session::required_schema(Self) -> Int32
 pub fn Session::resolve_selection(Self, Bytes, Bytes) -> @core.Selection?
 pub fn Session::selection_anchors(Self) -> (Bytes, Bytes)
 pub fn Session::selection_range_anchors(Self, start? : Int32, end? : Int32) -> (Bytes, Bytes)

@@ -3,6 +3,20 @@
 pub let max_packet : Int32 = 2163000
 
 ///|
+pub let capabilities : String = "awareness-v1;block-order-v1;list-v1"
+
+///|
+pub fn schema_capability(value : String) -> Int32 {
+  if value == capabilities {
+    3
+  } else if value == "awareness-v1;block-order-v1" {
+    2
+  } else {
+    1
+  }
+}
+
+///|
 #derive(Eq)
 pub(all) enum Kind {
   Hello

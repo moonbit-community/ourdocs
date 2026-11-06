@@ -361,6 +361,8 @@ extern "js" fn register(
   #|      let command = null;
   #|      if (modifier && !event.altKey) {
   #|        const key = event.key.toLowerCase();
+  #|        if (event.shiftKey && event.code === 'Digit8') command = 'bulleted-list';
+  #|        if (event.shiftKey && event.code === 'Digit7') command = 'numbered-list';
   #|        if (key === 'a') { event.preventDefault(); select(entry, 0, text.length); return; }
   #|        if (key === 'b') command = 'bold';
   #|        if (key === 'i') command = 'italic';
@@ -374,6 +376,8 @@ extern "js" fn register(
   #|        event.preventDefault();
   #|        if (!readOnly) {
   #|          const backwards = event.key === 'Backspace';
+  #|          const leaf = entry.state.leaves.find(leaf => focus === leaf.start);
+  #|          if (backwards && start === end && leaf?.list) { send(entry, 'backspace'); return; }
   #|          const from = start !== end ? start : backwards ? step(entry, focus, -1, modifier || event.altKey) : focus;
   #|          const to = start !== end ? end : backwards ? focus : step(entry, focus, 1, modifier || event.altKey);
   #|          send(entry, 'replace', { start: from, end: to, text: '' });

@@ -21,7 +21,7 @@ struct Peer {
   socket : @websocket.Conn
   mut queued_bytes : Int32
   mut ready : Bool
-  mut supports_order : Bool
+  mut supported_schema : Int32
   mut awareness : Bool
   mut cursor : @sync.Cursor
   mut presence_queued : Bool
@@ -132,7 +132,7 @@ fn Rooms::publish(
   for _, peer in room.peers.copy() {
     if authorized(db, peer, id) is None {
       peer.deny()
-    } else if content.schema_version > 1 && !peer.supports_order {
+    } else if content.schema_version > peer.supported_schema {
       peer.stop()
     } else if peer.ready && peer.id != except {
       peer.enqueue(
@@ -218,7 +218,7 @@ async fn Rooms::serve(
       socket,
       queued_bytes: 0,
       ready: false,
-      supports_order: false,
+      supported_schema: 1,
       awareness: false,
       cursor: { anchor: "", focus: "", },
       presence_queued: false,
@@ -338,17 +338,14 @@ async fn Rooms::serve(
                 break
               }
             }
-            peer.supports_order = packet.updated_at ==
-              "awareness-v1;block-order-v1"
-            if content.schema_version > 1 && !peer.supports_order {
+            peer.supported_schema = @sync.schema_capability(packet.updated_at)
+            if content.schema_version > peer.supported_schema {
               socket.send_close(code=ProtocolError, reason="reload-required")
               break
             }
             hello = true
-            if peer.supports_order {
-              peer.enqueue(
-                @sync.packet(Hello, updated_at="awareness-v1;block-order-v1"),
-              )
+            if peer.supported_schema > 1 {
+              peer.enqueue(@sync.packet(Hello, updated_at=packet.updated_at))
             }
             peer.enqueue(
               @sync.packet(
@@ -362,7 +359,7 @@ async fn Rooms::serve(
             // The initial sync must precede deltas that depend on its state.
             peer.ready = true
             peer.awareness = packet.updated_at == "awareness-v1" ||
-              peer.supports_order
+              peer.supported_schema > 1
             if peer.awareness {
               self.refresh_presence(db, id)
             }
@@ -399,8 +396,8 @@ async fn Rooms::serve(
             }
           }
           Update if hello && packet.sequence == last_sequence + 1 => {
-            if !peer.supports_order &&
-              db.document_state(user, id).unwrap().schema_version > 1 {
+            if db.document_state(user, id).unwrap().schema_version >
+              peer.supported_schema {
               socket.send_close(code=ProtocolError, reason="reload-required")
               break
             }
@@ -422,7 +419,7 @@ async fn Rooms::serve(
                 user,
                 id,
                 packet.update,
-                supported_schema=if peer.supports_order { 2 } else { 1 },
+                supported_schema=peer.supported_schema,
               ) {
               Saved(content) => {
                 let session = state_session(content)

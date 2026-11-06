@@ -106,7 +106,10 @@ fn execute_action(
   if action == "delete" {
     return (close, editor.commands([DeleteBlock(block)]))
   }
-  if ["paragraph", "heading1", "heading2", "heading3", "quote"].contains(action) {
+  if [
+      "paragraph", "heading1", "heading2", "heading3", "quote", "bulleted-list",
+      "numbered-list",
+    ].contains(action) {
     let commands : Array[@core.Command] = []
     if state.surface is Slash(id, query, start, end) {
       if snapshot.selection.focus.block != id ||

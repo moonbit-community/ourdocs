@@ -39,8 +39,22 @@ fn kind_value(kind : @core.TextKind) -> @yrs.Any {
     match kind {
       Paragraph => 0L
       Heading(level) => level.to_int64()
+      BulletedList => 4L
+      NumberedList => 5L
     },
   )
+}
+
+///|
+/// Minimum reader capability for the shared state, including ordered fragments.
+pub fn Session::required_schema(self : Session) -> Int32 {
+  if entries(self.store).any(item => item.kind.is_list()) {
+    3
+  } else if self.has_block_order() {
+    2
+  } else {
+    1
+  }
 }
 
 ///|
@@ -131,6 +145,8 @@ fn entries(store : Store) -> Array[Entry] {
               ("merge-parent", String(id)) => parent = Some(id)
               ("block-kind", Integer(level)) if level >= 1L && level <= 3L =>
                 kind = Heading(level.to_int())
+              ("block-kind", Integer(4L)) => kind = BulletedList
+              ("block-kind", Integer(5L)) => kind = NumberedList
               ("quote-path", Array(values)) =>
                 path = values
                   .iter()

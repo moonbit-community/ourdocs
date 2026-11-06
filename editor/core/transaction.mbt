@@ -130,7 +130,7 @@ fn replace_text(
     replacements.push(
       Text(
         id,
-        if index == 0 {
+        if index == 0 || first.kind.is_list() {
           first.kind
         } else {
           Paragraph
@@ -421,6 +421,12 @@ pub fn State::apply(self : State, command : Command) -> State {
     Insert(text) => {
       let (start, end) = selected_bounds(self.current)
       if text == "\n" && start == end {
+        let leaf = self.current.document
+          .leaves()
+          .filter(leaf => leaf.id == self.current.selection.focus.block)[0]
+        if leaf.text.is_empty() && leaf.kind.is_list() {
+          return self.apply(SetKind(Paragraph))
+        }
         if exit_empty_quote(self) is Some(next) {
           return next
         }
@@ -440,6 +446,12 @@ pub fn State::apply(self : State, command : Command) -> State {
       }
       let text = self.current.document.plain_text()
       if command == Backspace {
+        let leaf = self.current.document
+          .leaves()
+          .filter(leaf => leaf.id == self.current.selection.focus.block)[0]
+        if self.current.selection.focus.offset == 0 && leaf.kind.is_list() {
+          return self.apply(SetKind(Paragraph))
+        }
         if start == 0 {
           return self
         }

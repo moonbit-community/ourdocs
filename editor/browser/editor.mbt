@@ -19,6 +19,7 @@ priv struct WireLeaf {
   id : String
   start : Int32
   text : String
+  list : Bool
 }
 
 ///|
@@ -63,7 +64,12 @@ fn wire(state : @collab.View) -> String {
     composing: state.composing,
     leaves: snapshot.document
     .leaves()
-    .map(leaf => WireLeaf::{ id: leaf.id, start: leaf.start, text: leaf.text, }),
+    .map(leaf => WireLeaf::{
+      id: leaf.id,
+      start: leaf.start,
+      text: leaf.text,
+      list: leaf.kind.is_list(),
+    }),
   }
   .to_json()
   .stringify()
@@ -145,6 +151,9 @@ fn apply_input(session : @collab.Session, event : BrowserEvent) -> Unit {
     "compositionstart" => session.dispatch(BeginComposition)
     "compositionend" => session.dispatch(EndComposition)
     "enter" => session.dispatch(Insert("\n"))
+    "backspace" => session.dispatch(Backspace)
+    "bulleted-list" => session.dispatch(SetKind(BulletedList))
+    "numbered-list" => session.dispatch(SetKind(NumberedList))
     "bold" => session.dispatch(ToggleMark(Bold))
     "italic" => session.dispatch(ToggleMark(Italic))
     "code" => session.dispatch(ToggleMark(Code))
@@ -281,8 +290,35 @@ fn render_run(run : @core.Run) -> @html.Html {
 
 ///|
 fn render_blocks(blocks : Array[@core.Block]) -> Array[@html.Html] {
-  blocks.map(block => {
-    match block {
+  let output : Array[@html.Html] = []
+  let items : Array[@html.Html] = []
+  let mut list_kind : @core.TextKind = Paragraph
+  fn flush() {
+    if !items.is_empty() {
+      output.push(
+        @html.node(
+          if list_kind == BulletedList {
+            "ul"
+          } else {
+            "ol"
+          },
+          @html.Attrs::build(),
+          items.copy(),
+        ),
+      )
+      items.clear()
+    }
+  }
+  for block in blocks {
+    if block is Text(_, kind, _) && kind.is_list() {
+      if kind != list_kind {
+        flush()
+      }
+      list_kind = kind
+    } else {
+      flush()
+    }
+    let rendered = match block {
       Quote(id, children) =>
         @html.blockquote(
           attrs=@html.Attrs::build().data_set("quote-id", id),
@@ -292,6 +328,7 @@ fn render_blocks(blocks : Array[@core.Block]) -> Array[@html.Html] {
         let tag = match kind {
           Paragraph => "p"
           Heading(level) => "h\{level}"
+          BulletedList | NumberedList => "li"
         }
         @html.node(
           tag,
@@ -304,7 +341,14 @@ fn render_blocks(blocks : Array[@core.Block]) -> Array[@html.Html] {
         )
       }
     }
-  })
+    if block is Text(_, kind, _) && kind.is_list() {
+      items.push(rendered)
+    } else {
+      output.push(rendered)
+    }
+  }
+  flush()
+  output
 }
 
 ///|
