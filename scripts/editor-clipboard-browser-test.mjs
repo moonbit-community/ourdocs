@@ -1,0 +1,271 @@
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { chromium, webkit } from 'playwright';
+import { chooseBlockType } from './editor-test-actions.mjs';
+
+const engine = process.env.OURDOCS_EDITOR_BROWSER || 'chromium';
+const compatibility = process.env.OURDOCS_EDITOR_POLYFILL === '1';
+const browser = await ({ chromium, webkit }[engine]).launch({ headless: true,
+  ...(engine === 'chromium' && process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}) });
+const context = await browser.newContext({ viewport: { width: 1440, height: 1100 }, reducedMotion: 'reduce' });
+if (compatibility) await context.addInitScript(() => Object.defineProperty(window, 'EditContext', { value: undefined, configurable: true }));
+const page = await context.newPage();
+const errors = [];
+page.on('pageerror', error => errors.push(error.message));
+const left = page.locator('[data-editor-panel="editor.left"]');
+const surface = panel => panel.locator('.blocks-surface');
+const url = process.env.OURDOCS_EDITOR_URL || 'http://127.0.0.1:4501';
+const output = resolve('.preview/editor-clipboard-' + engine + (compatibility ? '-fallback' : ''));
+await mkdir(output, { recursive: true });
+let assertions = 0;
+const check = (value, message) => { assert.ok(value, message); assertions++; };
+const frames = p => p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+async function ready(p) {
+  await p.goto(url);
+  await p.waitForFunction(() => {
+    const manager = document[Symbol.for('ourdocs.blocks.input.v1')];
+    return manager?.entries.size === 2 && [...manager.entries.values()].every(entry => entry.element);
+  });
+  await frames(p);
+}
+async function reset(text = '', p = page) {
+  await ready(p);
+  const panel = p.locator('[data-editor-panel="editor.left"]');
+  await surface(panel).focus(); await frames(p);
+  await p.keyboard.press('ControlOrMeta+a'); await p.keyboard.press('Backspace');
+  if (text) await p.keyboard.insertText(text);
+  await p.keyboard.press('ControlOrMeta+a');
+  await chooseBlockType(panel, 'paragraph');
+  await frames(p);
+}
+async function select(index, offset = 0, last = index, end = offset, panel = left) {
+  await surface(panel).evaluate((element, [index, offset, last, end]) => {
+    element.focus({ preventScroll: true });
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
+    entry.callback(JSON.stringify({ kind: 'select', start: 0, end: 0, text: '', anchor: entry.state.leaves[index].start + offset, focus: entry.state.leaves[last].start + end }));
+  }, [index, offset, last, end]);
+  await frames(panel.page());
+}
+async function paste(data, panel = left, plain = false) {
+  await surface(panel).evaluate((element, { data, plain }) => {
+    const transfer = new DataTransfer();
+    for (const [type, value] of Object.entries(data)) transfer.setData(type, value);
+    if (plain) element.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', code: 'KeyV', ctrlKey: true, shiftKey: true, bubbles: true }));
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', { value: transfer });
+    element.dispatchEvent(event);
+    if (plain) element.dispatchEvent(new KeyboardEvent('keyup', { key: 'v', bubbles: true }));
+  }, { data, plain });
+  await frames(panel.page());
+}
+async function copy(cut = false) {
+  return surface(left).evaluate((element, cut) => {
+    const transfer = new DataTransfer();
+    const event = new Event(cut ? 'cut' : 'copy', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', { value: transfer });
+    element.dispatchEvent(event);
+    return Object.fromEntries([...transfer.types].map(type => [type, transfer.getData(type)]));
+  }, cut);
+}
+async function text(panel = left) {
+  return surface(panel).locator('[data-block-id]').evaluateAll(nodes => nodes.map(node => node.textContent.replace(/\n/g, '\u2028')).join('\n'));
+}
+async function converged() {
+  await page.waitForFunction(() => {
+    const surfaces = [...document.querySelectorAll('.blocks-surface')];
+    const content = surface => {
+      const clone = surface.cloneNode(true);
+      for (const node of clone.querySelectorAll('[style]')) node.removeAttribute('style');
+      return clone.innerHTML;
+    };
+    return surfaces.length === 2 && content(surfaces[0]) === content(surfaces[1]);
+  });
+}
+const fixture = '<h2>Shared <strong>plan</strong></h2><ol><li>First<ul><li><em>讨论 👩🏽‍💻</em></li></ul></li><li><a href="https://example.org">Next</a></li></ol><blockquote><p><code>keep  spaces</code><br>next line</p></blockquote><p><br></p>';
+try {
+  await reset('beforeAFTER'); await select(0, 6);
+  await paste({ 'text/html': '<span><b><ol><li>Wrapped item</li></ol></b></span>' });
+  check(await text() === 'before\nWrapped item\nAFTER' && await surface(left).locator('ol > li').count() === 1,
+    'a list inside foreign inline wrappers retains its closed block boundary');
+  await reset();
+  await paste({ 'text/html': '<table><tr><td><ul><li>Alpha</li><li><strong>Beta</strong></li></ul><p>After list</p></td><td><blockquote><p>Quoted cell</p></blockquote></td></tr></table>' });
+  check(await text() === 'Alpha\u2028Beta\u2028After list\tQuoted cell' && await surface(left).locator('strong').textContent() === 'Beta',
+    'table degradation retains nested list quote and paragraph text in cell order');
+  await reset();
+  await paste({ 'text/html': '<ol>\n<li>Parent\n  <ul><li>Child</li></ul>\n</li>\n<li>Next</li>\n</ol>' });
+  check((await text()).split('\n').map(line => line.trimEnd()).join('\n') === 'Parent\nChild\nNext' && await surface(left).locator('[data-block-id]').count() === 3,
+    'HTML indentation around a nested list does not become a phantom paragraph');
+  await reset();
+  await paste({ 'text/html': fixture, 'text/plain': 'WRONG fallback' });
+  assert.equal(await text(), 'Shared plan\nFirst\n讨论 👩🏽‍💻\nNext\nkeep  spaces\u2028next line\n', 'HTML imports text soft breaks and empty paragraphs'); assertions++;
+  check(await surface(left).locator('h2 strong').textContent() === 'plan', 'headings and bold runs survive HTML import');
+  check(await surface(left).locator('ol > li > ul > li em').textContent() === '讨论 👩🏽‍💻', 'nested mixed lists preserve CJK emoji and italic marks');
+  check(await surface(left).locator('a').getAttribute('href') === 'https://example.org', 'safe links survive HTML import');
+  check(await surface(left).locator('blockquote code').textContent() === 'keep  spaces', 'quotes and code runs survive HTML import');
+  const softRows = await surface(left).locator('blockquote [data-block-id]').evaluate(block => {
+    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    const rects = [];
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      for (let i = 0; i < node.length; i++) {
+        if (node.data[i] === '\n') continue;
+        const range = document.createRange(); range.setStart(node, i); range.setEnd(node, i + 1);
+        rects.push(...[...range.getClientRects()].filter(rect => rect.width > 0).map(rect => rect.top));
+      }
+    }
+    return Math.max(...rects) - Math.min(...rects);
+  });
+  check(softRows > 15, 'imported BR renders as two actual visual lines inside one block');
+  await converged(); check(true, 'structured paste converges on the other replica');
+  const sourceText = await text();
+  await surface(left).focus(); await page.keyboard.press('ControlOrMeta+a');
+  const copied = await copy();
+  check(copied['application/x-ourdocs-fragment+json']?.includes('"version":1'), 'copy supplies a versioned independent fragment');
+  check(copied['text/html'].includes('<ol') && copied['text/html'].includes('<blockquote>'), 'copy supplies semantic HTML for other applications');
+  check(copied['text/plain'].includes('1. First\n  - 讨论') && copied['text/plain'].includes('2. Next'), 'plain text export includes readable list markers and nesting');
+  await page.keyboard.press('ControlOrMeta+z'); await frames(page);
+  check(await text() === '', 'one undo removes the complete paste');
+  await page.keyboard.press('ControlOrMeta+Shift+z'); await frames(page);
+  check(await text() === sourceText, 'redo restores all text and structure');
+  await reset(); await paste(copied);
+  check(await text() === sourceText, 'internal clipboard roundtrip retains blank paragraphs and soft breaks');
+  await converged();
+  await reset(); await paste({ 'text/html': copied['text/html'], 'text/plain': copied['text/plain'] });
+  check(await text() === sourceText && await surface(left).locator('ol > li > ul > li').count() === 1, 'HTML-only roundtrip retains nesting when custom MIME is stripped');
+  await select(0, 7, 0, 11);
+  const inline = await copy();
+  await reset('AB'); await select(0, 1); await paste(inline);
+  check(await text() === 'AplanB' && await surface(left).locator('p strong').textContent() === 'plan', 'partial rich selection pastes inline in the target paragraph');
+  check(await surface(left).locator('[data-block-id]').count() === 1, 'inline paste does not create spurious blocks');
+  await reset('beforeAFTER'); await select(0, 6);
+  await paste({ 'text/html': '<ol><li><strong>One</strong><ul><li>Two</li></ul></li></ol>', 'text/plain': 'One\nTwo' });
+  check(await text() === 'before\nOne\nTwo\nAFTER', 'closed list paste preserves both surrounding paragraph fragments');
+  const focus = await surface(left).evaluate(element => document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id).state.focus);
+  check(focus === 'before\nOne\nTwo'.length, 'paste caret lands after the fragment and before the surviving suffix');
+  await converged();
+  await reset('prefix'); await select(0, 6);
+  await paste({ 'application/x-ourdocs-fragment+json': '{invalid', 'text/html': '<em>HTML fallback</em>', 'text/plain': 'WRONG' });
+  check(await text() === 'prefixHTML fallback' && await surface(left).locator('em').count() === 1, 'invalid internal JSON falls back to valid inline HTML');
+  await paste({ 'application/x-ourdocs-fragment+json': JSON.stringify({ version: 999 }), 'text/html': '<script>window.clipboardAttack=1</script>', 'text/plain': ' plain fallback' });
+  check((await text()).endsWith(' plain fallback'), 'unsupported formats fall back without deleting selected content');
+  await reset();
+  await paste({ 'text/html': '<p onclick="window.clipboardAttack=1">Safe <a href="javascript:window.clipboardAttack=1">bad link</a><script>window.clipboardAttack=1</script><iframe src="https://example.invalid/"></iframe><img src="https://example.invalid/image" alt="image alt"></p>' });
+  check(await text() === 'Safe bad linkimage alt', 'unsupported executable elements are discarded while readable image alt text remains');
+  check(await surface(left).locator('a,script,iframe,img,[onclick]').count() === 0 && await page.evaluate(() => window.clipboardAttack === undefined), 'HTML is converted to domain content instead of being mounted');
+  await reset();
+  await paste({ 'text/html': '<table><tr><td>A</td><td><strong>B</strong></td></tr><tr><td>C</td><td>D</td></tr></table>' });
+  check(await text() === 'A\tB\nC\tD', 'unsupported tables retain readable rows and cells');
+  await reset('one'); await select(0, 3); await page.keyboard.press('Shift+Enter'); await frames(page);
+  const softCaret = await surface(left).evaluate(element => {
+    const block = element.querySelector('[data-block-id]');
+    const text = document.createTreeWalker(block, NodeFilter.SHOW_TEXT).nextNode();
+    const range = document.createRange(); range.setStart(text, 0); range.setEnd(text, 1);
+    const first = range.getBoundingClientRect();
+    const caret = element.parentElement.querySelector('[data-blocks-caret]').getBoundingClientRect();
+    return { difference: caret.top - first.top, height: caret.height, text: block.textContent,
+      count: element.querySelectorAll('[data-block-id]').length };
+  });
+  check(softCaret.text === 'one\n' && softCaret.count === 1 && softCaret.difference > 15 && softCaret.height > 10, 'a trailing soft break exposes an empty visual row and places the caret on it: ' + JSON.stringify(softCaret));
+  await page.keyboard.insertText('two'); await frames(page);
+  check(await text() === 'one\u2028two', 'typing after a soft break stays in the same logical block');
+  await reset('X'); await select(0, 1); await page.keyboard.press('Shift+Enter');
+  await select(0, 0, 0, 1); await page.keyboard.press('Backspace');
+  await select(0, 0, 0, 1);
+  const blankLine = await copy();
+  await reset(); await paste({ 'text/html': blankLine['text/html'] });
+  check(await text() === '\u2028', 'HTML-only roundtrip distinguishes an explicit blank soft line from an empty paragraph');
+  await reset(); await paste({ 'text/html': '<h2><br></h2><p>tail</p>' });
+  await surface(left).focus(); await page.keyboard.press('ControlOrMeta+a');
+  const emptyHeading = await copy();
+  await reset(); await paste({ 'text/html': emptyHeading['text/html'] });
+  check(await text() === '\ntail' && await surface(left).locator('h2').textContent() === '', 'HTML-only roundtrip retains an empty heading without adding a soft line');
+  await reset();
+  await paste({ 'text/html': '<b id="docs-internal-guid"><p>Wrapped <i>paragraph</i></p><ol><li>Parent<span><div><ul><li>Child</li></ul></div></span>Tail</li></ol></b>' });
+  check(await text() === 'Wrapped paragraph\nParent\nChild\nTail' && await surface(left).locator('ol > li > ul > li').count() === 1, 'foreign document wrappers preserve block structure and text order around nested lists');
+  check(await surface(left).locator('p em strong').textContent() === 'paragraph', 'inherited marks survive wrappers around block content');
+  await reset();
+  await paste({ 'text/html': '<h2></h2><p>one<br>two</p><p></p><pre>  code\nline</pre><table><tr><td></td><td>cell</td></tr></table>' });
+  check(await text() === '\none\u2028two\n\n  code\u2028line\n\tcell', 'empty headings paragraphs preformatted whitespace and empty table cells retain their boundaries');
+  await reset(); await paste({ 'text/html': fixture, 'text/plain': 'plain only' }, left, true);
+  check(await text() === 'plain only' && await surface(left).locator('ol,strong').count() === 0, 'paste as plain text bypasses both rich formats');
+  await reset('-'); await select(0, 1); await paste({ 'text/plain': ' ' });
+  check(await text() === '- ' && await surface(left).locator('ul').count() === 0, 'plain paste does not trigger a typed Markdown shortcut');
+  await reset('Alpha\nBeta\nGamma'); await select(2, 2, 0, 2);
+  await paste({ 'text/html': '<strong>replaced</strong>' });
+  check(await text() === 'Alreplacedmma', 'backward cross-block selection is replaced without losing outside text');
+  await page.keyboard.press('ControlOrMeta+z'); await frames(page);
+  check(await text() === 'Alpha\nBeta\nGamma', 'cross-block paste undo restores original blocks');
+  await select(0, 1, 1, 2);
+  const cut = await copy(true); await frames(page);
+  check(cut['text/html'].includes('lpha') && await text() === 'Ata\nGamma', 'cut exports the exact slice before deleting it');
+  await page.keyboard.press('ControlOrMeta+z'); await frames(page);
+  check(await text() === 'Alpha\nBeta\nGamma', 'cut is one undo item');
+  await select(0, 0, 0, 5);
+  await left.getByRole('button', { name: 'Make read-only', exact: true }).click();
+  const readonly = await copy(true); await paste({ 'text/plain': 'mutation' });
+  check(readonly['text/plain'] === 'Alpha' && await text() === 'Alpha\nBeta\nGamma', 'read-only copy works while cut and paste cannot mutate');
+  await reset('preserved'); await select(0, 0, 0, 9);
+  await paste({ 'text/html': '<div>'.repeat(100) + 'too deep' + '</div>'.repeat(100), 'text/plain': 'bounded fallback' });
+  check(await text() === 'bounded fallback', 'overdeep HTML takes the plain-text fallback');
+  await paste({ 'text/html': 'x'.repeat(1048577), 'text/plain': '!' });
+  check(await text() === 'bounded fallback!', 'oversized HTML is rejected before DOM parsing');
+
+  if (engine === 'chromium') {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await reset(); await paste({ 'text/html': fixture });
+    await surface(left).focus(); await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('ControlOrMeta+c');
+    const system = await page.evaluate(async () => {
+      const items = await navigator.clipboard.read();
+      const result = {};
+      for (const item of items) for (const type of item.types) {
+        if (type === 'text/plain' || type === 'text/html') result[type] = await (await item.getType(type)).text();
+      }
+      return result;
+    });
+    check(system['text/plain']?.includes('1. First') && system['text/html']?.includes('<ol'), 'trusted keyboard copy writes HTML and plain text to the real browser clipboard');
+    await page.keyboard.press('ControlOrMeta+x'); await frames(page);
+    check(await text() === '', 'trusted keyboard cut exports and removes the complete selection');
+    await page.keyboard.press('ControlOrMeta+z'); await frames(page);
+    check(await text() === sourceText, 'trusted keyboard cut undo restores the original rich structure');
+    const target = await context.newPage();
+    target.on('pageerror', error => errors.push(error.message));
+    await reset('', target);
+    const targetPanel = target.locator('[data-editor-panel="editor.left"]');
+    await surface(targetPanel).focus(); await target.keyboard.press('ControlOrMeta+v'); await frames(target);
+    check(await text(targetPanel) === sourceText && await surface(targetPanel).locator('ol > li > ul > li').count() === 1, 'trusted paste across independent documents retains rich structure');
+    await target.evaluate(() => {
+      const input = document.createElement('textarea'); input.id = 'external-clipboard-target'; document.body.append(input); input.focus();
+    });
+    await target.keyboard.press('ControlOrMeta+v');
+    check(await target.locator('#external-clipboard-target').inputValue() === system['text/plain'], 'ordinary form controls receive the readable clipboard without editor interception');
+    await target.close();
+    await reset();
+    await page.evaluate(async () => navigator.clipboard.write([new ClipboardItem({
+      'text/html': new Blob(['<p><strong>External</strong></p><ul><li>item</li></ul>'], { type: 'text/html' }),
+      'text/plain': new Blob(['External\nitem'], { type: 'text/plain' }),
+    })]));
+    await surface(left).focus(); await page.keyboard.press('ControlOrMeta+v'); await frames(page);
+    check(await surface(left).locator('strong').textContent() === 'External' && await surface(left).locator('ul > li').count() === 1, 'trusted paste imports external HTML through the real browser clipboard');
+    await page.keyboard.press('ControlOrMeta+a');
+    if (process.platform === 'darwin') {
+      // Playwright's macOS command map omits pasteAndMatchStyle. Supply the
+      // native Chromium editing command while retaining the actual key event.
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'v', code: 'KeyV', modifiers: 12, windowsVirtualKeyCode: 86, commands: ['pasteAndMatchStyle'] });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'v', code: 'KeyV', modifiers: 12, windowsVirtualKeyCode: 86 });
+      await cdp.detach();
+    } else { await page.keyboard.press('Control+Shift+v'); }
+    await frames(page);
+    check(await text() === 'External\nitem' && await surface(left).locator('strong,ul').count() === 0, 'trusted paste-as-plain-text strips source formatting');
+  }
+  await converged();
+  check(errors.length === 0, 'no browser errors: ' + errors.join(', '));
+  await writeFile(resolve(output, 'result.json'), JSON.stringify({ engine, compatibility, assertions, systemClipboard: engine === 'chromium' }, null, 2));
+  console.log('Clipboard acceptance: ' + assertions + ' assertions passed (' + engine + (compatibility ? ', fallback' : '') + ')');
+} catch (error) {
+  await writeFile(resolve(output, 'failure.html'), await page.content()).catch(() => {});
+  await page.screenshot({ path: resolve(output, 'failure.png'), fullPage: true }).catch(() => {});
+  throw error;
+} finally { await browser.close(); }

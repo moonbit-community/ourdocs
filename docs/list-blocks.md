@@ -20,7 +20,7 @@ Parent duplication, deletion and sorting include all contiguous descendants. Dup
 
 Ordered markers cycle through decimal, lowercase letters and lowercase Roman numerals (`1.`, `a.`, `i.`). Unordered markers cycle through solid circles, hollow circles and squares. Native `ol`, `ul` and `li` elements provide the actual markers; each list item owns a separate content element so caret geometry never counts descendant text. Nested lists can mix ordered and unordered items. A paragraph, a change of kind at the same level, or a quote boundary splits a list group; each resulting ordered group starts at 1. Wrapped lines align with their item's text, including on narrow screens.
 
-Rich runs, links, quote membership, UTF-16 selection, local undo/redo and remote input use the existing command pipeline. Plain-text clipboard export omits generated markers and nesting. Task checkboxes, custom start numbers, rich clipboard interchange, mobile keyboard certification and arbitrary block containers remain outside this feature.
+Rich runs, links, quote membership, UTF-16 selection, local undo/redo and remote input use the existing command pipeline. [Structured clipboard](clipboard.md) preserves selected list hierarchy and rich runs for internal/HTML interchange; plain-text export includes readable markers and indentation. Task checkboxes, custom start numbers, mobile keyboard certification and arbitrary block containers remain outside this feature.
 
 ## Model and shared state
 

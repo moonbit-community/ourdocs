@@ -1,0 +1,473 @@
+///|
+#derive(FromJson)
+priv struct ClipboardRequest {
+  kind : String
+  internal : String
+  html : String
+  text : String
+  plain : Bool
+}
+
+///|
+#derive(ToJson)
+priv struct ClipboardReply {
+  accepted : Bool
+  internal : String
+  html : String
+  text : String
+}
+
+///|
+#derive(FromJson)
+priv struct ClipboardNode {
+  tag : String
+  text : String
+  attrs : Map[String, String]
+  children : Array[ClipboardNode]
+}
+
+///|
+/// Only inert DOM parsing and bounded serialization live in browser interop.
+/// Tag semantics, mark whitelists and fragment construction belong to MoonBit.
+extern "js" fn clipboard_nodes(html : String) -> String =
+  #|html => {
+  #|  if (!html || html.length > 1048576) return '';
+  #|  try {
+  #|    const template = document.createElement('template');
+  #|    template.innerHTML = html;
+  #|    let count = 0;
+  #|    const visit = (node, depth) => {
+  #|      if (++count > 20000 || depth > 64) throw new Error('Clipboard DOM limit');
+  #|      if (node.nodeType === Node.TEXT_NODE) return { tag: '#text', text: node.data, attrs: {}, children: [] };
+  #|      if (node.nodeType !== Node.ELEMENT_NODE) return null;
+  #|      const attrs = {};
+  #|      for (const name of ['href', 'alt', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end']) {
+  #|        if (node.hasAttribute(name)) attrs[name] = node.getAttribute(name);
+  #|      }
+  #|      for (const name of ['font-weight', 'font-style', 'white-space']) {
+  #|        const value = node.style?.getPropertyValue(name);
+  #|        if (value) attrs[name] = value;
+  #|      }
+  #|      return { tag: node.localName.toLowerCase(), text: '', attrs,
+  #|        children: [...node.childNodes].map(child => visit(child, depth + 1)).filter(Boolean) };
+  #|    };
+  #|    return JSON.stringify([...template.content.childNodes].map(node => visit(node, 0)).filter(Boolean));
+  #|  } catch { return ''; }
+  #|}
+
+///|
+extern "js" fn bounded_clipboard_json(value : String) -> String =
+  #|value => {
+  #|  if (!value || value.length > 1048576) return '';
+  #|  try {
+  #|    const stack = [[JSON.parse(value), 0]];
+  #|    let count = 0;
+  #|    while (stack.length) {
+  #|      const [node, depth] = stack.pop();
+  #|      if (++count > 100000 || depth > 80) return '';
+  #|      if (node && typeof node === 'object') {
+  #|        for (const child of Object.values(node)) stack.push([child, depth + 1]);
+  #|      }
+  #|    }
+  #|    return value;
+  #|  } catch { return ''; }
+  #|}
+
+///|
+fn html_fragment(html : String) -> @core.Fragment? {
+  let raw = clipboard_nodes(html)
+  if raw.is_empty() {
+    return None
+  }
+  let nodes : Array[ClipboardNode] = @json.from_json(@json.parse(raw)) catch {
+    _ => return None
+  }
+  let own_fragment = nodes.any(node => {
+    node.attrs.get("data-ourdocs-fragment") == Some("1")
+  })
+  let mut serial = 0
+  fn id() -> String {
+    let key = "html:\{serial}"
+    serial += 1
+    key
+  }
+  fn attr(node : ClipboardNode, key : String) -> String {
+    node.attrs.get(key).unwrap_or("")
+  }
+  fn ignored(tag : String) -> Bool {
+    [
+      "script", "style", "template", "head", "meta", "link", "iframe", "object",
+      "embed", "svg", "math", "input", "button", "select", "textarea",
+    ].contains(tag)
+  }
+  fn block_tag(tag : String) -> Bool {
+    [
+      "p", "div", "ol", "ul", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "pre",
+      "section", "article", "table", "tbody", "thead", "tfoot", "tr",
+    ].contains(tag)
+  }
+  fn contains_blocks(node : ClipboardNode) -> Bool {
+    !ignored(node.tag) &&
+    (block_tag(node.tag) || node.children.any(contains_blocks))
+  }
+  fn marks(
+    node : ClipboardNode,
+    previous : Array[@core.Mark],
+  ) -> Array[@core.Mark] {
+    let result = previous.copy()
+    if ["b", "strong"].contains(node.tag) ||
+      ["bold", "bolder", "600", "700", "800", "900"].contains(
+        attr(node, "font-weight"),
+      ) {
+      result.push(Bold)
+    }
+    if ["i", "em"].contains(node.tag) ||
+      ["italic", "oblique"].contains(attr(node, "font-style")) {
+      result.push(Italic)
+    }
+    if node.tag == "code" {
+      result.push(Code)
+    }
+    if node.tag == "a" && @core.safe_link(attr(node, "href")) {
+      result.push(Link(attr(node, "href")))
+    }
+    result
+  }
+  fn preserve(node : ClipboardNode, previous : Bool) -> Bool {
+    previous ||
+    ["pre", "code"].contains(node.tag) ||
+    ["pre", "pre-wrap", "break-spaces"].contains(attr(node, "white-space"))
+  }
+  fn append(
+    runs : Array[@core.Run],
+    text : String,
+    marked : Array[@core.Mark],
+    pre : Bool,
+  ) {
+    let builder = StringBuilder()
+    let mut space = runs
+      .last()
+      .map(run => run.text.has_suffix(" "))
+      .unwrap_or(true)
+    for ch in text.iter() {
+      if !pre && [' ', '\n', '\r', '\t', '\u000C'].contains(ch) {
+        if !space {
+          builder.write_char(' ')
+          space = true
+        }
+      } else {
+        builder.write_char(ch)
+        space = false
+      }
+    }
+    let value = builder
+      .to_string()
+      .replace(old="\r\n", new="\u2028")
+      .replace(old="\r", new="\u2028")
+      .replace(old="\n", new="\u2028")
+    if !value.is_empty() {
+      runs.push({ text: value, marks: marked.copy(), })
+    }
+  }
+  fn inline(
+    nodes : Array[ClipboardNode],
+    runs : Array[@core.Run],
+    marked : Array[@core.Mark],
+    pre : Bool,
+  ) {
+    for node in nodes {
+      if ignored(node.tag) || ["ol", "ul"].contains(node.tag) {
+        continue
+      }
+      if node.tag == "#text" {
+        append(runs, node.text, marked, pre)
+      } else if node.tag == "br" {
+        runs.push({ text: "\u2028", marks: marked.copy(), })
+      } else if node.tag == "img" {
+        append(runs, attr(node, "alt"), marked, pre)
+      } else {
+        let block = ["p", "div", "h1", "h2", "h3", "pre"].contains(node.tag)
+        if block &&
+          !runs.is_empty() &&
+          !runs.last().unwrap().text.has_suffix("\u2028") {
+          runs.push({ text: "\u2028", marks: [], })
+        }
+        inline(node.children, runs, marks(node, marked), preserve(node, pre))
+      }
+    }
+  }
+  fn list(
+    node : ClipboardNode,
+    depth : Int32,
+    pre : Bool,
+    inherited : Array[@core.Mark],
+  ) -> Array[@core.Block] {
+    let out : Array[@core.Block] = []
+    let kind : @core.TextKind = (if node.tag == "ol" {
+      @core.NumberedList
+    } else {
+      @core.BulletedList
+    }).with_list_depth(depth.min(@core.max_list_depth))
+    for child in node.children {
+      if child.tag != "li" {
+        continue
+      }
+      let runs : Array[@core.Run] = []
+      let mut emitted = false
+      let mut after_children = false
+      fn flush() {
+        if !emitted || !runs.is_empty() {
+          let value = if !own_fragment &&
+            runs.length() == 1 &&
+            runs[0].text == "\u2028" {
+            []
+          } else {
+            runs.copy()
+          }
+          out.push(
+            Text(
+              id(),
+              if after_children {
+                @core.Paragraph
+              } else {
+                kind
+              },
+              value,
+            ),
+          )
+          runs.clear()
+          emitted = true
+        }
+      }
+      fn contains_list(node : ClipboardNode) -> Bool {
+        ["ol", "ul"].contains(node.tag) || node.children.any(contains_list)
+      }
+      // Browser-generated wrappers may contain a child list. Lift that list
+      // out of the item's inline content without interpreting foreign styles.
+      fn content(
+        nodes : Array[ClipboardNode],
+        marked : Array[@core.Mark],
+        pre : Bool,
+      ) {
+        for node in nodes {
+          if ["ol", "ul"].contains(node.tag) {
+            flush()
+            out.append(list(node, depth + 1, pre, marks(node, marked)))
+            after_children = true
+          } else if !ignored(node.tag) && contains_list(node) {
+            content(node.children, marks(node, marked), preserve(node, pre))
+          } else {
+            inline([node], runs, marked, pre)
+          }
+        }
+      }
+      content(child.children, marks(child, inherited), preserve(child, pre))
+      flush()
+    }
+    out
+  }
+  fn flow(
+    nodes : Array[ClipboardNode],
+    pre : Bool,
+    default_kind : @core.TextKind,
+    inherited : Array[@core.Mark],
+  ) -> Array[@core.Block] {
+    let out : Array[@core.Block] = []
+    let runs : Array[@core.Run] = []
+    fn flush() {
+      if !runs.is_empty() {
+        out.push(Text(id(), default_kind, runs.copy()))
+        runs.clear()
+      }
+    }
+    for node in nodes {
+      if ignored(node.tag) {
+        continue
+      }
+      if ["ol", "ul"].contains(node.tag) {
+        flush()
+        out.append(list(node, 0, preserve(node, pre), marks(node, inherited)))
+      } else if node.tag == "blockquote" {
+        flush()
+        let blocks = flow(
+          node.children,
+          preserve(node, pre),
+          @core.Paragraph,
+          marks(node, inherited),
+        )
+        if !blocks.is_empty() {
+          out.push(Quote(id(), blocks))
+        }
+      } else if block_tag(node.tag) {
+        flush()
+        let kind : @core.TextKind = match node.tag {
+          "h1" => Heading(1)
+          "h2" => Heading(2)
+          "h3" | "h4" | "h5" | "h6" => Heading(3)
+          _ => Paragraph
+        }
+        let children = if node.tag == "tr" {
+          let cells : Array[@core.Run] = []
+          let mut cell_count = 0
+          for cell in node.children {
+            if ["td", "th"].contains(cell.tag) {
+              if cell_count > 0 {
+                cells.push({ text: "\t", marks: [], })
+              }
+              cell_count += 1
+              let content : @core.Document = {
+                blocks: flow(
+                  cell.children,
+                  preserve(cell, pre),
+                  @core.Paragraph,
+                  marks(cell, marks(node, inherited)),
+                ),
+              }
+              for index, leaf in content.leaves() {
+                if index > 0 {
+                  cells.push({ text: "\u2028", marks: [], })
+                }
+                cells.append(leaf.runs)
+              }
+            }
+          }
+          [@core.Text(id(), kind, cells)]
+        } else {
+          flow(node.children, preserve(node, pre), kind, marks(node, inherited))
+        }
+        let children = if !own_fragment &&
+          ["p", "div", "h1", "h2", "h3", "h4", "h5", "h6"].contains(node.tag) &&
+          children is [Text(key, child_kind, [{ text: "\u2028", .. }])] {
+          [@core.Text(key, child_kind, [])]
+        } else {
+          children
+        }
+        if children.is_empty() &&
+          ["p", "div", "pre", "h1", "h2", "h3", "h4", "h5", "h6"].contains(
+            node.tag,
+          ) {
+          out.push(Text(id(), kind, []))
+        } else {
+          out.append(children)
+        }
+      } else if contains_blocks(node) {
+        flush()
+        out.append(
+          flow(
+            node.children,
+            preserve(node, pre),
+            default_kind,
+            marks(node, inherited),
+          ),
+        )
+      } else {
+        inline([node], runs, inherited, pre)
+      }
+    }
+    flush()
+    out
+  }
+  let blocks = flow(nodes, false, @core.Paragraph, [])
+  let mut open_start = false
+  let mut open_end = false
+  let meaningful = nodes.filter(node => {
+    !ignored(node.tag) && !(node.tag == "#text" && node.text.trim().is_empty())
+  })
+  if meaningful.length() == 1 &&
+    attr(meaningful[0], "data-ourdocs-fragment") == "1" {
+    open_start = attr(meaningful[0], "data-open-start") == "true"
+    open_end = attr(meaningful[0], "data-open-end") == "true"
+  } else if !nodes.any(contains_blocks) {
+    open_start = true
+    open_end = true
+  }
+  let document = @core.Document::{ blocks, }.copy().normalize_lists()
+  let fragment : @core.Fragment = {
+    version: 1,
+    blocks: document.blocks,
+    open_start,
+    open_end,
+  }
+  if fragment.validate() {
+    Some(fragment)
+  } else {
+    None
+  }
+}
+
+///|
+fn clipboard_request(session : @collab.Session, raw : String) -> String {
+  let empty : ClipboardReply = {
+    accepted: false,
+    internal: "",
+    html: "",
+    text: "",
+  }
+  let request : ClipboardRequest = @json.from_json(@json.parse(raw)) catch {
+    _ => return empty.to_json().stringify()
+  }
+  let view = session.view()
+  if request.kind == "copy" {
+    return match view.snapshot.fragment() {
+      Some(fragment) => {
+        let internal = fragment.to_json().stringify()
+        let html = fragment.html()
+        let text = fragment.plain_text()
+        if text.length() > @core.clipboard_limit {
+          return empty.to_json().stringify()
+        }
+        ClipboardReply::{
+          accepted: true,
+          internal: if internal.length() <= @core.clipboard_limit {
+            internal
+          } else {
+            ""
+          },
+          html: if html.length() <= @core.clipboard_limit {
+            html
+          } else {
+            ""
+          },
+          text,
+        }
+        .to_json()
+        .stringify()
+      }
+      None => empty.to_json().stringify()
+    }
+  }
+  if request.kind != "paste" || view.read_only || view.composing {
+    return empty.to_json().stringify()
+  }
+  let mut fragment : @core.Fragment? = None
+  if !request.plain {
+    let raw = bounded_clipboard_json(request.internal)
+    if !raw.is_empty() {
+      fragment = try {
+        let fragment : @core.Fragment = @json.from_json(@json.parse(raw))
+        if fragment.validate() {
+          Some(fragment)
+        } else {
+          None
+        }
+      } catch {
+        _ => None
+      }
+    }
+    if fragment is None {
+      fragment = html_fragment(request.html)
+    }
+  }
+  if fragment is Some(fragment) {
+    session.dispatch(PasteFragment(fragment))
+  } else if !request.text.is_empty() &&
+    request.text.length() <= @core.clipboard_limit {
+    session.dispatch(PasteText(request.text))
+  } else {
+    return empty.to_json().stringify()
+  }
+  { ..empty, accepted: true, }.to_json().stringify()
+}
+
+///|
+extend ClipboardReply with ToJson::{to_json}

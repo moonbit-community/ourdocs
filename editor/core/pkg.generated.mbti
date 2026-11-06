@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub let clipboard_limit : Int32
+
 pub let max_list_depth : Int32
 
 pub fn safe_link(String) -> Bool
@@ -31,6 +33,8 @@ pub(all) enum Command {
   Select(Int32, Int32)
   Replace(Int32, Int32, String)
   Insert(String)
+  PasteFragment(Fragment)
+  PasteText(String)
   Backspace
   DeleteForward
   SetKind(TextKind)
@@ -73,6 +77,22 @@ pub fn Document::quote_paths(Self) -> Map[String, Array[String]]
 pub fn Document::to_json(Self) -> @json.Json
 pub fn Document::to_repr(Self) -> @debug.Repr
 pub fn Document::validate(Self) -> String?
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Fragment {
+  version : Int32
+  blocks : Array[Block]
+  open_start : Bool
+  open_end : Bool
+}
+pub fn Fragment::equal(Self, Self) -> Bool
+pub fn Fragment::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Fragment::html(Self) -> String
+pub fn Fragment::not_equal(Self, Self) -> Bool
+pub fn Fragment::plain_text(Self) -> String
+pub fn Fragment::to_json(Self) -> @json.Json
+pub fn Fragment::to_repr(Self) -> @debug.Repr
+pub fn Fragment::validate(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Leaf {
@@ -155,6 +175,7 @@ pub(all) struct Snapshot {
   marks : Array[Mark]
 }
 pub fn Snapshot::equal(Self, Self) -> Bool
+pub fn Snapshot::fragment(Self) -> Fragment?
 pub fn Snapshot::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
 pub fn Snapshot::not_equal(Self, Self) -> Bool
 pub fn Snapshot::to_json(Self) -> @json.Json

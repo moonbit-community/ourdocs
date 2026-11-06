@@ -1,0 +1,47 @@
+# Structured clipboard
+
+Copy, cut and paste operate on the editor's logical selection. The browser DOM is a view, not the source of copied content. `Snapshot.fragment()` slices the domain document into a versioned `Fragment`, including text runs, supported block kinds, relative list depths and quote containers. Backward selections and UTF-16 boundaries use the same point mapping as ordinary edits.
+
+## Formats and interchange
+
+Copy writes three representations synchronously during the native clipboard event:
+
+| Format | Content |
+| --- | --- |
+| `application/x-ourdocs-fragment+json` | Version 1 domain fragment with open/closed edge information and fragment-local identities |
+| `text/html` | Semantic paragraphs, headings, `ol`/`ul`/`li`, blockquotes, bold, italic, inline code and safe links |
+| `text/plain` | Readable text with list numbers, indentation and quote prefixes; soft lines retain their continuation indentation |
+
+The custom format is optional: browsers and intervening applications may remove it. Paste tries a valid supported internal fragment first, then HTML, then plain text. Our HTML representation also records slice edges in `data-ourdocs-fragment`, `data-open-start` and `data-open-end`; whitespace preservation uses `white-space:pre-wrap`. Ordinary HTML remains useful if a third party removes these attributes, but exact partial-block boundaries then depend on the remaining markup. No CRDT updates, source document identifiers, authorization data or remote history are placed on the clipboard.
+
+Only selected content is copied. Selecting a parent's text does not implicitly copy unselected descendants. Selected list runs are rebased so that a copied child does not require an absent parent. A partially selected quote container is opened; a wholly selected quote retains its container. Fragment IDs describe local topology and are replaced by destination IDs when pasted. Existing target text keeps its own identity.
+
+## Insertion behavior
+
+`PasteFragment` is a pure core command. It plans one text replacement plus scoped block-kind, list-depth, quote-path and inline-format operations; the collaboration adapter commits them in one yrs transaction. It never reconstructs the entire shared document. Unselected prefix/suffix characters and unrelated blocks survive, including after block reordering. Before a local structural edit, the adapter materializes projection-derived quote paths only in affected historical quote roots. This preserves visible quote fragments when a splice removes their gap or a moved block adopts a fragment's ancestry. These repairs share the edit's undo transaction; remote import and rendering remain read-only, ordinary inline edits leave the paths alone, and undo restores the original history. Undo removes the local paste while preserving concurrent remote input; redo and exported updates retain the structure.
+
+- A single fragment with an open edge inserts inline, retaining the destination block kind and quote ancestry.
+- Closed block edges create a boundary when surrounding text exists. Open edges join adjacent destination text. Pasting into an empty paragraph consumes that paragraph rather than creating padding blocks.
+- List depths are relative to the copied list root. Pasting into a list adopts the destination depth, bounded by the existing nine-level limit. Normal list projection resolves the final hierarchy.
+- The caret lands after the inserted fragment and before a surviving suffix block. Source marks affect only inserted characters; the prefix and suffix keep their own marks.
+- The model stores a soft break as one U+2028 code unit. Rendering maps it to one LF code unit, preserving DOM offsets while making CSS create a visual line break. A trailing placeholder BR exposes the final empty visual row without adding a model character.
+- Paste-as-plain-text bypasses both rich formats, retains destination typing marks and uses the existing multiline replacement semantics. It does not trigger shortcuts intended for typing a Markdown prefix followed by Space.
+- Cut exports the fragment before deleting the selected range. If writing a standard clipboard format throws or the selection exceeds the copy limits, cut leaves the selection intact. Read-only editors permit copy, while cut and paste cannot mutate. Composition blocks structural clipboard mutation.
+
+The browser's paste-as-plain-text shortcut is recognized by physical `KeyV` as well as the logical key, including macOS Option-modified input. The browser still owns invoking the clipboard operation; the editor does not read the clipboard asynchronously or install global interception for ordinary form controls.
+
+## HTML import boundary
+
+Browser interop parses HTML in an inert template and serializes a bounded tree. MoonBit owns tag semantics, whitespace handling, mark whitelists, fragment validation and insertion. Imported HTML is never mounted as editor content.
+
+Supported semantics are paragraphs, heading levels 1–3, mixed nested lists, quotes, bold, italic, inline code, safe HTTP/HTTPS/mailto links and soft line breaks. Higher headings map to level 3. `<pre>` preserves whitespace as soft lines. A limited set of inline weight/style/whitespace hints helps with document-generated wrappers; arbitrary styling and event attributes are discarded. Block detection traverses wrappers, so a list inside `span`/`b` still retains its block boundary. Empty paragraphs, list items and headings remain explicit. Table rows degrade to paragraphs with tab-separated cells; nested lists, quotes and paragraphs inside a cell retain text order, marks and soft-line boundaries. Images retain their alt text. Scripts, styles, frames, embedded objects, SVG/math and form controls are ignored. Content following a child list is preserved after that child list instead of moving in front of it.
+
+Each incoming format is limited to 1,048,576 UTF-16 code units. Copy requires a valid fragment and plain-text output within that bound; over-limit JSON or HTML representations are omitted. DOM import permits at most 20,000 nodes and depth 64; internal JSON is checked for bounded depth/node count before typed decoding. A valid domain fragment has at most 10,000 text leaves, 32 quote levels and the existing list-depth/link constraints. Invalid or unsupported rich content falls back to a valid lower-priority format. If no usable format exists, paste leaves the selection unchanged.
+
+This is interoperability for supported editor semantics, not a lossless importer for Word, Notion, Feishu or arbitrary HTML. Tables, images, custom list start values and unsupported formatting are not new block types in this change. No shared schema, transport capability or database migration is added: pasted content uses the existing supported block schema.
+
+## Verification
+
+Run `npm run test:editor:clipboard`. `OURDOCS_EDITOR_URL`, `OURDOCS_EDITOR_BROWSER=webkit`, `OURDOCS_EDITOR_POLYFILL=1` and `PLAYWRIGHT_CHANNEL=chrome` follow the existing editor test conventions. The Editor CI matrix includes the suite in native and compatibility Chromium input modes, and uploads its result/failure evidence from ignored `.preview/editor-clipboard-*` directories.
+
+Core tests cover slicing, serialization, validation and boundary behavior. Collaboration tests compare the pure command plan with committed shared state across open edges, quote ancestry and reordered ranges, including undo/redo, rejoining and concurrent suffix input. Browser acceptance covers internal and HTML-only round trips, nested lists, marks, empty blocks, UTF-16 content, cut, plain-text paste, read-only behavior, unsupported HTML and resource limits. Chromium acceptance also exercises trusted keyboard copy/cut/paste through the real browser clipboard across independent documents and into an ordinary textarea. On macOS, Playwright omits the plain-paste command mapping; that assertion supplies Chromium's native `pasteAndMatchStyle` command with its real key event. Synthetic clipboard events alone are not treated as system clipboard certification. Realtime acceptance covers peer delivery and full server restart/reload recovery.

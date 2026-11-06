@@ -125,6 +125,12 @@ async function converged(a, b) {
   }
   assert.equal(await surface(a).textContent(), await surface(b).textContent(), 'replicas must converge');
 }
+async function hasBlockOrder(page, expected) {
+  await page.waitForFunction(expected => {
+    const current = [...document.querySelectorAll('.blocks-surface [data-block-id]')].map(node => node.dataset.blockId);
+    return JSON.stringify(current) === JSON.stringify(expected);
+  }, expected);
+}
 function packet(kind, { sequence = 0, revision = 0, vector = [], update = [], updatedAt = "" } = {}) {
   const time = [...Buffer.from(updatedAt)];
   const bytes = new Uint8Array(20 + vector.length + time.length + update.length);
@@ -451,6 +457,36 @@ try {
   await stop(); await start(); await a.reload(); await saved(a);
   await surface(a).locator('ul > li > ul > li > [data-list-depth="1"]').waitFor();
   check(await surface(a).locator('[data-list-depth="1"]').getAttribute('data-block-id') === expectedOrder[1], 'nested depth and original identity survive restart and reload');
+
+  // Rich clipboard import uses the same transaction and durable schema as
+  // ordinary commands, including when existing blocks have been reordered.
+  const clipboardBefore = await orderOf(a);
+  await surface(a).focus(); await a.keyboard.press('ControlOrMeta+a');
+  await surface(a).evaluate(element => {
+    const data = new DataTransfer();
+    data.setData('text/html', '<h2>Clipboard <strong>plan</strong></h2><ol><li>Parent<ul><li><em>讨论 👩🏽‍💻</em></li></ul></li><li><a href="https://example.org">Next</a></li></ol><blockquote><p><code>retained  spaces</code></p></blockquote><p><br></p>');
+    data.setData('text/plain', 'fallback');
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', { value: data });
+    element.dispatchEvent(event);
+  });
+  await surface(a).locator('h2 strong').waitFor(); await saved(a); await converged(a, b);
+  check(await surface(b).locator('ol > li > ul > li em').textContent() === '讨论 👩🏽‍💻', 'rich clipboard paste delivers list nesting and marks to a live peer');
+  check(await surface(b).locator('blockquote code').textContent() === 'retained  spaces', 'rich clipboard paste synchronizes quote membership and code whitespace');
+  const clipboardBlocks = await surface(a).locator('[data-block-id]').evaluateAll(nodes => nodes.map(node => [node.dataset.blockId, node.textContent, node.dataset.listDepth ?? null]));
+  await surface(a).focus(); await a.keyboard.press('ControlOrMeta+z');
+  // A previously saved DOM can satisfy saved()/converged() before this key's
+  // Rabbita render. Observe the actual structural change before checking ACKs.
+  await hasBlockOrder(a, clipboardBefore); await saved(a); await converged(a, b);
+  check(JSON.stringify(await orderOf(a)) === JSON.stringify(clipboardBefore), 'one undo restores all block identities from before rich paste');
+  await a.keyboard.press('ControlOrMeta+Shift+z');
+  await hasBlockOrder(a, clipboardBlocks.map(block => block[0])); await saved(a); await converged(a, b);
+  check(await surface(a).locator('h2 strong').textContent() === 'plan', 'one redo restores the complete rich paste');
+  await stop(); await start(); await a.reload(); await saved(a);
+  await surface(a).locator('h2 strong').waitFor();
+  const clipboardReloaded = await surface(a).locator('[data-block-id]').evaluateAll(nodes => nodes.map(node => [node.dataset.blockId, node.textContent, node.dataset.listDepth ?? null]));
+  check(JSON.stringify(clipboardReloaded) === JSON.stringify(clipboardBlocks), 'rich clipboard block identities text empty blocks and nesting survive restart and reload');
+  check(await surface(a).locator('blockquote code').textContent() === 'retained  spaces' && await surface(a).locator('a[href="https://example.org"]').count() === 1, 'persisted rich clipboard quote marks and links survive reload');
 
   // Model a cached new page talking to a pre-sorting server: Sync arrives
   // without a capability confirmation, so no client update may be sent.

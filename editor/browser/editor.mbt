@@ -111,6 +111,11 @@ fn load_binding(
         _ => ()
       }
     },
+    raw => {
+      let result = clipboard_request(session, raw)
+      sync_bridge(id, wire(session.view()))
+      result
+    },
     input_context(),
   )
   session.observe(id, () => scheduler.add(tagger(Refresh)))
@@ -277,7 +282,9 @@ pub fn Editor::command(self : Editor, command : @core.Command) -> @rabbita.Cmd {
 
 ///|
 fn render_run(run : @core.Run) -> @html.Html {
-  let mut result = @html.text(run.text)
+  // LF is a CSS segment break; U+2028 remains the one-unit domain separator.
+  // Their identical UTF-16 length keeps DOM range offsets unchanged.
+  let mut result = @html.text(run.text.replace(old="\u2028", new="\n"))
   for mark in run.marks {
     result = match mark {
       Bold => @html.strong(result)
@@ -315,15 +322,15 @@ fn render_blocks(blocks : Array[@core.Block]) -> Array[@html.Html] {
     } else {
       attrs
     }
-    @html.node(
-      tag,
-      attrs,
-      if runs.is_empty() {
-        [@html.br()]
-      } else {
-        runs.map(render_run)
-      },
-    )
+    let children = if runs.is_empty() {
+      [@html.br()]
+    } else {
+      runs.map(render_run)
+    }
+    if runs.last() is Some(last) && last.text.has_suffix("\u2028") {
+      children.push(@html.br())
+    }
+    @html.node(tag, attrs, children)
   }
   fn list(depth : Int32, kind : @core.TextKind) -> @html.Html {
     let items : Array[@html.Html] = []

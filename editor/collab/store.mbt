@@ -433,7 +433,7 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
       }
     SetQuotePath(id, path) =>
       for item in entries(store) {
-        if item.id == id {
+        if item.id == id && item.path != path {
           store.text.format(item.marker, 1, [
             (
               "quote-path",
@@ -461,6 +461,73 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
       }
     }
   }
+}
+
+///|
+/// Preserve visible fragments of historical quotes only when a local structural
+/// edit can reconnect or remove their boundaries. Remote projection stays read-
+/// only. Derived paths are materialized in the same undo transaction as the edit.
+fn quote_path_repairs(
+  store : Store,
+  operations : Array[@core.Operation],
+) -> Array[@core.Operation] {
+  let touched : Set[String] = Set([])
+  for operation in operations {
+    match operation {
+      SetQuotePath(id, _) | RemoveTextBlock(id) | DuplicateTextBlock(id, _) =>
+        touched.add(id)
+      MoveTextBlock(id, target, _) => {
+        touched.add(id)
+        touched.add(target)
+      }
+      MoveListSubtree(ids, target, _) => {
+        for id in ids {
+          touched.add(id)
+        }
+        touched.add(target)
+      }
+      ReplaceRange(left, right, text, _, ids) if left.block != right.block ||
+        !ids.is_empty() ||
+        text.contains("\n") =>
+        for (item, _, _) in logical_spans(store, left, right) {
+          touched.add(item.id)
+        }
+      _ => ()
+    }
+  }
+  if touched.is_empty() {
+    return []
+  }
+  let items = ordered_entries(store)
+  let roots : Set[String] = Set([])
+  for index, item in items {
+    if touched.contains(item.id) {
+      let from = (index - 1).max(0)
+      let until = (index + 2).min(items.length())
+      for i in from..<until {
+        if !items[i].path.is_empty() {
+          roots.add(items[i].path[0])
+        }
+      }
+    }
+  }
+  if roots.is_empty() {
+    return []
+  }
+  let visible = store.document().quote_paths()
+  items
+  .iter()
+  .filter_map(item => {
+    if !item.path.is_empty() &&
+      roots.contains(item.path[0]) &&
+      visible.get(item.id) is Some(path) &&
+      path != item.path {
+      Some(@core.SetQuotePath(item.id, path))
+    } else {
+      None
+    }
+  })
+  .to_array()
 }
 
 ///|
@@ -558,12 +625,16 @@ fn Store::commit(
     self.undo.reset()
   }
   let repairs = list_depth_repairs(self, operations)
+  let quote_repairs = quote_path_repairs(self, operations)
   let anchors = self.anchors(before)
   self.undo.observe_item_added("selection", (event, _) => {
     event.set_meta(Some(anchors))
   })
   try! self.doc.transact(
     _ => {
+      for operation in quote_repairs {
+        apply_operation(self, operation)
+      }
       for operation in repairs {
         apply_operation(self, operation)
       }
