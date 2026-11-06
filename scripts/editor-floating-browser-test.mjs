@@ -86,6 +86,20 @@ try {
   await left.getByRole('dialog').waitFor(); await frames();
   const linkScroll = await measure(left, 12);
   check(linkScroll.error <= 1, `link form follows its selection while the input owns focus: ${JSON.stringify(linkScroll)}`);
+  // Force the state-before-render interval that remote delivery can expose.
+  const pendingPlacement = await surface(left).evaluate(element => {
+    const manager = document[Symbol.for('ourdocs.blocks.input.v1')];
+    const entry = manager.entries.get(element.id);
+    const input = document.querySelector(`[data-editor-chrome="${element.id}"] [data-link-dialog] input`);
+    entry.callback(JSON.stringify({ kind: 'text', start: 0, end: 0, text: 'Prefix ', anchor: entry.state.anchor + 7, focus: entry.state.focus + 7 }));
+    const geometryPending = manager.geometry(element.id) === null;
+    document[Symbol.for('ourdocs.chrome.position.v1')].get(element.id).place();
+    return { geometryPending, visibility: getComputedStyle(input).visibility };
+  });
+  check(pendingPlacement.geometryPending, 'the regression places a form before its updated document has rendered');
+  check(pendingPlacement.visibility === 'visible', 'a positioned link form stays visible while replacement geometry is pending');
+  await frames();
+  check(await left.getByRole('textbox', { name: 'Link address', exact: true }).evaluate(input => input === document.activeElement), 'rendering the updated document preserves native link-input focus');
   await left.getByRole('textbox', { name: 'Link address', exact: true }).fill('https://example.com/scroll');
   await left.getByRole('button', { name: 'Apply link', exact: true }).click();
   check(await surface(left).locator('a[href="https://example.com/scroll"]').textContent() === 'ragraph 12: Wo', 'scrolling the link form retains the captured text selection');
