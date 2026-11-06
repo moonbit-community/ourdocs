@@ -125,6 +125,12 @@ async function converged(a, b) {
   }
   assert.equal(await surface(a).textContent(), await surface(b).textContent(), 'replicas must converge');
 }
+async function hasBlockOrder(page, expected) {
+  await page.waitForFunction(expected => {
+    const current = [...document.querySelectorAll('.blocks-surface [data-block-id]')].map(node => node.dataset.blockId);
+    return JSON.stringify(current) === JSON.stringify(expected);
+  }, expected);
+}
 function packet(kind, { sequence = 0, revision = 0, vector = [], update = [], updatedAt = "" } = {}) {
   const time = [...Buffer.from(updatedAt)];
   const bytes = new Uint8Array(20 + vector.length + time.length + update.length);
@@ -468,9 +474,13 @@ try {
   check(await surface(b).locator('ol > li > ul > li em').textContent() === '讨论 👩🏽‍💻', 'rich clipboard paste delivers list nesting and marks to a live peer');
   check(await surface(b).locator('blockquote code').textContent() === 'retained  spaces', 'rich clipboard paste synchronizes quote membership and code whitespace');
   const clipboardBlocks = await surface(a).locator('[data-block-id]').evaluateAll(nodes => nodes.map(node => [node.dataset.blockId, node.textContent, node.dataset.listDepth ?? null]));
-  await surface(a).focus(); await a.keyboard.press('ControlOrMeta+z'); await saved(a); await converged(a, b);
-  check(JSON.stringify(await orderOf(a)) === JSON.stringify(clipboardBefore), 'one undo restores all block identities from before rich paste: ' + JSON.stringify({ before: clipboardBefore, after: await orderOf(a) }));
-  await a.keyboard.press('ControlOrMeta+Shift+z'); await saved(a); await converged(a, b);
+  await surface(a).focus(); await a.keyboard.press('ControlOrMeta+z');
+  // A previously saved DOM can satisfy saved()/converged() before this key's
+  // Rabbita render. Observe the actual structural change before checking ACKs.
+  await hasBlockOrder(a, clipboardBefore); await saved(a); await converged(a, b);
+  check(JSON.stringify(await orderOf(a)) === JSON.stringify(clipboardBefore), 'one undo restores all block identities from before rich paste');
+  await a.keyboard.press('ControlOrMeta+Shift+z');
+  await hasBlockOrder(a, clipboardBlocks.map(block => block[0])); await saved(a); await converged(a, b);
   check(await surface(a).locator('h2 strong').textContent() === 'plan', 'one redo restores the complete rich paste');
   await stop(); await start(); await a.reload(); await saved(a);
   await surface(a).locator('h2 strong').waitFor();
