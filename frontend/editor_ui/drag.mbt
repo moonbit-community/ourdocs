@@ -20,11 +20,28 @@ extern "js" fn attach_drag(
   #|   const owner=surface().getBoundingClientRect();
   #|   if(drag.y<48)window.scrollBy(0,-12);else if(drag.y>innerHeight-48)window.scrollBy(0,12);
   #|   drag.ghost.style.left=`${Math.max(8,Math.min(drag.x+14,innerWidth-drag.ghost.offsetWidth-8))}px`;drag.ghost.style.top=`${Math.max(8,drag.y+12)}px`;
-  #|   const candidates=[...surface().querySelectorAll('[data-block-id]')].filter(el=>!item(find(drag.source))?.contains(el));
+  #|   const source=find(drag.source),sourceRow=item(source),sourceIsList=sourceRow!==source;
+  #|   const candidates=[...surface().querySelectorAll('[data-block-id]')].filter(el=>!sourceRow.contains(el));
   #|   let target=null,best=Infinity;
   #|   const hit=document.elementFromPoint(drag.x,drag.y)?.closest('.blocks-surface');
   #|   if((!hit||hit.id===id)&&drag.x>=owner.left-72&&drag.x<=owner.right+32){for(const element of candidates){const r=element.getBoundingClientRect(),distance=Math.abs(drag.y-(r.top+r.bottom)/2);if(distance<best){best=distance;target=element;}}}
-  #|   if(target){const r=target.getBoundingClientRect(),after=drag.y>(r.top+r.bottom)/2;drag.target=target.dataset.blockId;drag.after=after;drag.line.hidden=false;drag.line.style.left=`${r.left}px`;drag.line.style.top=`${after?item(target).getBoundingClientRect().bottom:r.top}px`;drag.line.style.width=`${r.width}px`;drag.line.dataset.dropTarget=drag.target;drag.line.dataset.dropAfter=String(after);}
+  #|   if(target){
+  #|     const r=target.getBoundingClientRect(),row=item(target),after=drag.y>(r.top+r.bottom)/2;
+  #|     let left=r.left,markerOffset=0;
+  #|     // Moving preserves the source type; preview its layout at the destination.
+  #|     if(sourceIsList){
+  #|       markerOffset=row!==target?r.left-row.parentElement.getBoundingClientRect().left:source.getBoundingClientRect().left-sourceRow.parentElement.getBoundingClientRect().left;
+  #|       if(row===target)left+=markerOffset;
+  #|     }else if(row!==target){
+  #|       let list=row.parentElement;while(list.parentElement.matches('li'))list=list.parentElement.parentElement;
+  #|       left=list.getBoundingClientRect().left;
+  #|     }
+  #|     drag.target=target.dataset.blockId;drag.after=after;drag.line.hidden=false;
+  #|     drag.line.style.left=`${left}px`;drag.line.style.top=`${after?row.getBoundingClientRect().bottom:r.top}px`;drag.line.style.width=`${r.right-left}px`;
+  #|     drag.line.toggleAttribute('data-list-item',sourceIsList);
+  #|     if(sourceIsList)drag.line.style.setProperty('--editor-drop-marker-offset',`${markerOffset}px`);
+  #|     drag.line.dataset.dropTarget=drag.target;drag.line.dataset.dropAfter=String(after);
+  #|   }
   #|   else{drag.target='';drag.line.hidden=true;}
   #|   frame=requestAnimationFrame(paint);
   #| };

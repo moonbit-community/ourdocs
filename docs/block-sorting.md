@@ -2,6 +2,8 @@
 
 The authenticated editor and two-replica playground share the sorting controls in `frontend/editor_ui/`. Hover a text block, drag its six-dot handle past the movement threshold, and drop on the blue insertion line. A plain-text preview follows the pointer. Clicking the handle still opens block actions. The menu's Move block up/down actions and Alt+Shift+ArrowUp/ArrowDown provide keyboard alternatives, acting on the hovered handle or the current selection's focus block.
 
+Moving preserves the source block type. The insertion line previews that type at the destination: list items show a separate short segment under the marker, while paragraphs and headings show a continuous line at the destination's text margin. Moving a paragraph between list items splits the list rather than converting the paragraph into a list item.
+
 Dragging supports text leaves: paragraphs, headings, list items and text inside quotes. Parent list items carry their descendants. A moved leaf adopts the destination leaf's quote ancestry; moving a whole quote container is outside this increment. The block keeps its ID, rich runs, links and relative selection anchors. Each move is one local undo item. Read-only and composition state prevent mutation. Escape, pointer cancellation, window blur, a removed source, or a drop on another editor cancels the move. The browser bridge disposes document listeners, animation frames, preview elements and source styling when its editor unmounts. When the left gutter is narrow, the two block controls stack vertically to keep the first line readable.
 
 ## Component and storage boundaries

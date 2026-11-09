@@ -92,4 +92,5 @@
 [data-drag-source] { opacity: .45; }
 .editor-drag-preview { position: fixed; z-index: 120; pointer-events: none; box-sizing: border-box; max-width: calc(100vw - 16px); max-height: 96px; overflow: hidden; overflow-wrap: anywhere; padding: 10px 14px; color: #1f2329; background: #fff; border: 1px solid #dce2ec; border-radius: 6px; box-shadow: 0 8px 28px #1f23291f; font: 14px/1.6 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; opacity: .95; }
 .editor-drop-indicator { position: fixed; height: 3px; z-index: 115; background: #245bdb; pointer-events: none; border-radius: 2px; }
+.editor-drop-indicator[data-list-item]::before { content: ''; position: absolute; left: calc(-1 * var(--editor-drop-marker-offset)); width: max(0px, calc(var(--editor-drop-marker-offset) - 8px)); height: 100%; background: inherit; border-radius: inherit; }
 .editor-drop-indicator[hidden] { display: none; }
