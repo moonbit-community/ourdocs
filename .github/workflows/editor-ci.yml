@@ -60,5 +60,13 @@ jobs:
             .preview/editor-lists-*/
             .preview/editor-nested-lists-*/
             .preview/editor-clipboard-*/
+      - name: Upload document lifecycle evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: document-lifecycle-evidence
+          include-hidden-files: true
+          retention-days: 7
+          path: |
             .preview/document-lifecycle-*/*.png
             .preview/document-lifecycle-*/server.log
