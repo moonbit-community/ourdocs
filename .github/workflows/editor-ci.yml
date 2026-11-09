@@ -49,6 +49,7 @@ jobs:
             .preview/editor-screenshots/
             .preview/editor-interactions-*/
             .preview/editor-sorting-*/
+            .preview/editor-drop-indicators-*/
             .preview/editor-floating-*/
             .preview/editor-lists-*/
             .preview/editor-nested-lists-*/

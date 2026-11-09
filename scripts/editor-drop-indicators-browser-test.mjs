@@ -1,0 +1,136 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { chromium, webkit } from 'playwright';
+import { chooseBlockType } from './editor-test-actions.mjs';
+
+const engine = process.env.OURDOCS_EDITOR_BROWSER || 'chromium';
+const compatibility = process.env.OURDOCS_EDITOR_POLYFILL === '1';
+const browser = await ({ chromium, webkit }[engine]).launch({
+  headless: true,
+  ...(engine === 'chromium' && process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}),
+  ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH } : {}),
+});
+const context = await browser.newContext({ viewport: { width: 1440, height: 1100 }, reducedMotion: 'reduce' });
+if (compatibility) await context.addInitScript(() => Object.defineProperty(window, 'EditContext', { value: undefined, configurable: true }));
+const page = await context.newPage();
+const errors = [];
+page.on('pageerror', error => errors.push(error.message));
+const left = page.locator('[data-editor-panel="editor.left"]');
+const surface = left.locator('.blocks-surface');
+const blocks = surface.locator('[data-block-id]');
+const output = resolve(`.preview/editor-drop-indicators-${engine}${compatibility ? '-fallback' : ''}`);
+await mkdir(output, { recursive: true });
+let assertions = 0;
+const check = (value, message) => { assert.ok(value, message); assertions++; };
+const frames = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+const snapshot = () => blocks.evaluateAll(elements => elements.map(element => ({ id: element.dataset.blockId, text: element.textContent, depth: element.dataset.listDepth, tag: element.tagName, quote: element.closest('[data-quote-id]')?.dataset.quoteId })));
+async function settle() {
+  await page.waitForFunction(() => {
+    const surfaces = [...document.querySelectorAll('.blocks-surface')];
+    const content = surface => [...surface.querySelectorAll('[data-block-id]')].map(element => ({
+      id: element.dataset.blockId, depth: element.dataset.listDepth, tag: element.tagName, html: element.innerHTML, quoted: !!element.closest('blockquote'),
+    }));
+    return surfaces.length === 2 && JSON.stringify(content(surfaces[0])) === JSON.stringify(content(surfaces[1]));
+  });
+  await frames();
+}
+async function select(index) {
+  await surface.evaluate((element, index) => {
+    element.focus({ preventScroll: true });
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
+    const position = entry.state.leaves[index].start;
+    entry.callback(JSON.stringify({ kind: 'select', start: 0, end: 0, text: '', anchor: position, focus: position }));
+  }, index);
+  await frames();
+}
+async function convert(index, command) {
+  await select(index); await chooseBlockType(left, command); await settle();
+}
+async function fixture() {
+  await page.goto(process.env.OURDOCS_EDITOR_URL || 'http://127.0.0.1:4501');
+  await surface.waitFor(); await surface.focus();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText('Move this paragraph\nPlan together\nCapture details\nDiscuss options\nChoose next step\nKeep a paragraph\nA heading\nQuoted destination');
+  await settle(); await select(0);
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('ControlOrMeta+Shift+Digit8'); await settle();
+  await select(2); await page.keyboard.press('Tab'); await settle();
+  await select(3); await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await settle();
+  await convert(0, 'paragraph'); await convert(5, 'paragraph');
+  await convert(6, 'heading2'); await convert(7, 'paragraph'); await convert(7, 'quote');
+  const structure = await snapshot();
+  check(JSON.stringify(structure.map(block => block.depth ?? '-')) === JSON.stringify(['-', '0', '1', '2', '0', '-', '-', '-']), 'fixture has paragraphs, a nested list, a heading and a quote: ' + JSON.stringify(structure));
+}
+async function beginDrag(sourceId, targetId, after) {
+  const source = surface.locator(`[data-block-id=${JSON.stringify(sourceId)}]`);
+  const target = surface.locator(`[data-block-id=${JSON.stringify(targetId)}]`);
+  await source.scrollIntoViewIfNeeded(); await source.hover();
+  const handle = await left.locator(`[data-block-rail=${JSON.stringify(sourceId)}] [data-drag-handle]`).boundingBox();
+  const to = await target.boundingBox();
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2); await page.mouse.down();
+  await page.mouse.move(to.x + Math.min(50, to.width / 2), after ? to.y + to.height - 2 : to.y + 2, { steps: 12 });
+  await page.locator('.editor-drop-indicator').waitFor(); await frames();
+}
+async function inspect(name, sourceIndex, targetIndex, after, capture = false) {
+  const before = await snapshot(), source = before[sourceIndex], target = before[targetIndex];
+  const isList = source.depth !== undefined;
+  await beginDrag(source.id, target.id, after);
+  const preview = await page.locator('.editor-drop-indicator').evaluate(line => {
+    const rect = line.getBoundingClientRect(), marker = getComputedStyle(line, '::before');
+    return { left: rect.left, right: rect.right, list: line.hasAttribute('data-list-item'), marker: marker.content, markerLeft: parseFloat(marker.left), markerWidth: parseFloat(marker.width), target: line.dataset.dropTarget, after: line.dataset.dropAfter };
+  });
+  check(preview.target === target.id && preview.after === String(after), name + ': preview uses the intended insertion boundary');
+  check(preview.list === isList, name + ': marker visibility follows the source type');
+  if (isList) {
+    check(preview.markerWidth > 0 && Math.abs(-preview.markerLeft - preview.markerWidth - 8) < 1, name + ': marker segment has an eight-pixel gap');
+  } else {
+    check(preview.marker === 'none', name + ': plain blocks use one continuous line');
+  }
+  if (capture) await page.screenshot({ path: resolve(output, name + '.png'), fullPage: true });
+  await page.mouse.up(); await settle();
+  const dropped = await snapshot();
+  check(JSON.stringify(dropped) !== JSON.stringify(before), name + ': drop changes order, level or quote membership before testing undo');
+  const moved = surface.locator(`[data-block-id=${JSON.stringify(source.id)}]`);
+  const actual = await moved.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return { left: rect.left, right: rect.right, list: element.parentElement.matches('li'), tag: element.tagName };
+  });
+  check(actual.list === isList && actual.tag === source.tag, name + ': dropping retains the source block type');
+  check(Math.abs(preview.left - actual.left) < 1 && Math.abs(preview.right - actual.right) < 1, name + ': indicator matches the dropped block horizontal bounds');
+  if (name.includes('paragraph-list')) check(await surface.locator(':scope > ul').count() === 2, name + ': a paragraph splits a list instead of becoming an item');
+  await surface.focus(); await page.keyboard.press('ControlOrMeta+z');
+  await page.waitForFunction(before => {
+    const elements = [...document.querySelectorAll('[data-editor-panel="editor.left"] [data-block-id]')];
+    return JSON.stringify(elements.map(element => ({ id: element.dataset.blockId, text: element.textContent, depth: element.dataset.listDepth, tag: element.tagName, quote: element.closest('[data-quote-id]')?.dataset.quoteId }))) === JSON.stringify(before);
+  }, before);
+  await settle();
+  const restored = await snapshot();
+  check(JSON.stringify(restored) === JSON.stringify(before), name + ': one undo restores all block types and levels: ' + JSON.stringify({ before, restored }));
+}
+try {
+  await fixture();
+  await inspect('desktop-paragraph-list', 0, 1, true, true);
+  await inspect('desktop-paragraph-nested', 0, 2, false);
+  await inspect('desktop-heading-nested', 6, 2, true);
+  await inspect('desktop-list-paragraph', 4, 5, true, true);
+  await inspect('desktop-nested-paragraph', 2, 5, true);
+  await inspect('desktop-list-nested', 4, 2, false, true);
+  await inspect('desktop-parent-list', 1, 4, true);
+  await inspect('desktop-paragraph-quote', 0, 7, false);
+  await inspect('desktop-list-quote', 4, 7, true);
+  await convert(4, 'numbered-list');
+  await inspect('desktop-numbered-nested', 4, 2, false);
+  await inspect('desktop-numbered-paragraph', 4, 5, true);
+  // Rebuild the fixture before changing viewport so each mode starts with the same types.
+  await fixture(); await page.setViewportSize({ width: 390, height: 1100 });
+  await inspect('mobile-paragraph-nested', 0, 3, true, true);
+  await inspect('mobile-list-paragraph', 4, 5, true, true);
+  await inspect('mobile-list-nested', 4, 2, true);
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'drop indicators do not widen the narrow viewport');
+  check(errors.length === 0, 'no browser exceptions: ' + errors.join(', '));
+  console.log(`Drop indicators passed (${assertions} assertions; ${engine}${compatibility ? ', compatibility' : ''}). Evidence: ${output}`);
+} catch (error) {
+  await page.screenshot({ path: resolve(output, 'failure.png'), fullPage: true });
+  throw error;
+} finally { await context.close(); await browser.close(); }
