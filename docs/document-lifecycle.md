@@ -4,6 +4,8 @@ Space members can create documents from **New document** in the workspace. A suc
 
 Creation and title changes update the current sidebar and workspace list without reloading or remounting the body editor. Failed requests leave a retry action or the title draft available. Creating a document is not added to the document body's undo history, and body undo does not rename a document.
 
+When a title request may have committed but its response is lost, the draft remains guarded even if it matches the previously acknowledged title. Saving always checks the server in that state; canceling reloads the latest metadata before closing the form. A failed reconciliation keeps the draft available. Completed metadata changes received before a space list finishes loading are replayed over that response, using title revisions and timestamps to avoid restoring stale labels.
+
 ## API and storage
 
 Both endpoints require a live session, space membership in the backend query and `X-Ourdocs-Request: 1`. Private responses use `Cache-Control: no-store`. Missing and unauthorized resources both return 404. Metadata JSON streams are limited to 4 KiB. Titles are trimmed, single-line strings of 1–200 UTF-16 code units, with control characters rejected.
@@ -17,4 +19,4 @@ Startup adds `document_title_versions` and `document_create_requests` with casca
 
 ## Validation
 
-Backend tests cover membership, blank/oversized/multiline titles, user-scoped retry keys, creation rollback, initial canonical state, independent title revisions, stale writers and body preservation. `npm run test:documents:browser` builds the app and runs an isolated on-disk server with browser/API checks for duplicate clicks, lost-response retries, typing immediately after creation, sidebar/list updates, conflicts, draft protection, locale changes and restart recovery. Set `OURDOCS_FORCE_FALLBACK=1` to use compatibility input, `OURDOCS_LIFECYCLE_PORT` to change the port, and `PLAYWRIGHT_CHANNEL=chrome` to use installed Chrome. Evidence stays under ignored `.preview/document-lifecycle-*`. Editor CI runs both input modes and uploads the evidence.
+Backend tests cover membership, blank/oversized/multiline titles, user-scoped retry keys, creation rollback, initial canonical state, independent title revisions, stale writers and body preservation. `npm run test:documents:browser` builds the app and runs an isolated on-disk server with browser/API checks for duplicate clicks, lost-response retries and cancellation, typing immediately after creation, sidebar/list updates with delayed responses, conflicts, draft protection, locale changes and restart recovery. Set `OURDOCS_FORCE_FALLBACK=1` to use compatibility input, `OURDOCS_LIFECYCLE_PORT` to change the port, and `PLAYWRIGHT_CHANNEL=chrome` to use installed Chrome. Evidence stays under ignored `.preview/document-lifecycle-*`. Editor CI runs both input modes and uploads captures and server logs; it excludes generated assets and test databases.

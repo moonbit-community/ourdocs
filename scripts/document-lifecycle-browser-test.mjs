@@ -148,6 +148,36 @@ try {
   await page.getByRole('button', { name: 'Save title', exact: true }).click(); await titleButton('Retry title').waitFor();
   check((await (await api.get('/api/documents/' + docId)).json()).document.title_revision === committedTitle.title_revision, 'rename retry acknowledges the same value without another revision');
   await page.unroute('**/api/documents/' + docId + '/title');
+  // A lost save response leaves the old title unacknowledged. Saving that old
+  // value must still reach the server rather than trusting the stale cache.
+  await titleButton('Retry title').click(); await titleInput().fill('Committed without response');
+  await page.route('**/api/documents/' + docId + '/title', async route => {
+    await route.fetch(); await route.abort();
+  });
+  await page.getByRole('button', { name: 'Save title', exact: true }).click();
+  await page.getByRole('alert').filter({ hasText: 'Could not save the title' }).waitFor();
+  await page.unroute('**/api/documents/' + docId + '/title');
+  await titleInput().fill('Retry title');
+  check(await page.evaluate(() => [...window[Symbol.for('ourdocs.unsaved')].values()].some(Boolean)), 'uncertain title save remains guarded even when the draft matches the old title');
+  await page.getByRole('button', { name: 'Save title', exact: true }).click();
+  await page.getByRole('alert').filter({ hasText: 'Someone changed the title' }).waitFor();
+  check((await (await api.get('/api/documents/' + docId)).json()).document.title === 'Committed without response', 'reverting an uncertain rename checks the committed server title');
+  await page.getByRole('button', { name: 'Save my title', exact: true }).click(); await titleButton('Retry title').waitFor();
+  await titleButton('Retry title').click(); await titleInput().fill('Committed before cancel');
+  await page.route('**/api/documents/' + docId + '/title', async route => { await route.fetch(); await route.abort(); });
+  await page.getByRole('button', { name: 'Save title', exact: true }).click();
+  await page.getByRole('alert').filter({ hasText: 'Could not save the title' }).waitFor();
+  await page.unroute('**/api/documents/' + docId + '/title');
+  await page.route('**/api/documents/' + docId, route => route.abort());
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('alert').filter({ hasText: 'Could not save the title' }).waitFor();
+  check(await titleInput().inputValue() === 'Committed before cancel', 'failed cancel reconciliation retains the draft');
+  check(await page.evaluate(() => [...window[Symbol.for('ourdocs.unsaved')].values()].some(Boolean)), 'failed cancel reconciliation retains unsaved ownership');
+  await page.unroute('**/api/documents/' + docId);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click(); await titleButton('Committed before cancel').waitFor();
+  check(await page.locator('.sidebar-documents').getByRole('link', { name: 'Committed before cancel', exact: true }).count() === 1, 'cancel after an uncertain write reconciles the committed title and sidebar');
+  await titleButton('Committed before cancel').click(); await titleInput().fill('Retry title');
+  await page.getByRole('button', { name: 'Save title', exact: true }).click(); await titleButton('Retry title').waitFor();
   await titleButton('Retry title').click(); await titleInput().fill('My conflicting title');
   const current = (await (await api.get('/api/documents/' + docId)).json()).document;
   await api.put('/api/documents/' + docId + '/title', { data: { title: 'Another writer title', title_revision: current.title_revision } });
@@ -196,6 +226,27 @@ try {
   await createReturned;
   await page.waitForFunction(id => [...document.querySelectorAll('.sidebar-documents a')].some(link => link.getAttribute('href') === '/documents/' + id), lateCreated.id);
   check(new URL(page.url()).pathname === '/documents/' + docId, 'late create response cannot replace a document opened afterward');
+  let releaseSpace, notifySpace;
+  const heldSpace = new Promise(resolve => { releaseSpace = resolve; });
+  const spaceFetched = new Promise(resolve => { notifySpace = resolve; });
+  await page.unroute('**/api/spaces/product/documents');
+  await page.route('**/api/spaces/product/documents', async route => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const response = await route.fetch(); notifySpace(); await heldSpace;
+    await route.fulfill({ response });
+  });
+  await page.reload(); await spaceFetched; await titleButton('Another writer title').waitFor();
+  await titleButton('Another writer title').click(); await titleInput().fill('Renamed before sidebar load');
+  await page.getByRole('button', { name: 'Save title', exact: true }).click(); await titleButton('Renamed before sidebar load').waitFor();
+  releaseSpace();
+  await page.waitForFunction(id => {
+    const link = [...document.querySelectorAll('.sidebar-documents a')].find(link => link.getAttribute('href') === '/documents/' + id);
+    return link?.textContent === 'Renamed before sidebar load';
+  }, docId);
+  check(true, 'a delayed space response cannot discard a completed title change');
+  await page.unroute('**/api/spaces/product/documents');
+  await titleButton('Renamed before sidebar load').click(); await titleInput().fill('Another writer title');
+  await page.getByRole('button', { name: 'Save title', exact: true }).click(); await titleButton('Another writer title').waitFor();
   await stop(); await start(); await page.reload(); await titleButton('Another writer title').waitFor(); await saved();
   check((await page.locator('.blocks-surface').textContent()).includes('A new shared document 中文 🚀'), 'server restart preserves created document, title and body');
   check(errors.length === 0, 'no browser exceptions: ' + errors.join(', '));

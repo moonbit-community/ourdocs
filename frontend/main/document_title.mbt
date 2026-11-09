@@ -5,6 +5,7 @@ struct TitleModel {
   draft : String
   editing : Bool
   busy : Bool
+  uncertain : Bool
   error : String
 }
 
@@ -15,6 +16,7 @@ enum TitleMsg {
   SaveTitle
   CancelTitle
   TitleResponse(Response)
+  ReconciledTitle(Response)
 }
 
 ///|
@@ -43,6 +45,7 @@ fn document_title_component(
           draft: document.title,
           editing: false,
           busy: false,
+          uncertain: false,
           error: "",
         },
         @rabbita.none,
@@ -57,6 +60,16 @@ fn document_title_component(
           )
         TitleInput(draft) if !state.busy =>
           ({ ..state, draft, error: "", }, @rabbita.none)
+        CancelTitle if !state.busy && state.uncertain =>
+          (
+            { ..state, busy: true, error: "", },
+            request(
+              "/api/documents/\{encoded(document.id)}",
+              "GET",
+              Json::null(),
+              emit.map(response => ReconciledTitle(response)),
+            ),
+          )
         CancelTitle if !state.busy =>
           (
             { ..state, draft: state.document.title, editing: false, error: "", },
@@ -66,7 +79,7 @@ fn document_title_component(
           let title = state.draft.trim().to_owned()
           if title.is_empty() || title.length() > 200 {
             ({ ..state, error: "title.invalid", }, @rabbita.none)
-          } else if title == state.document.title {
+          } else if title == state.document.title && !state.uncertain {
             (
               { ..state, draft: title, editing: false, error: "", },
               @cmd.custom_cmd(
@@ -76,7 +89,7 @@ fn document_title_component(
             )
           } else {
             (
-              { ..state, busy: true, error: "", },
+              { ..state, busy: true, uncertain: true, error: "", },
               request(
                 "/api/documents/\{encoded(document.id)}/title",
                 "PUT",
@@ -100,6 +113,7 @@ fn document_title_component(
                     draft: document.title,
                     editing: false,
                     busy: false,
+                    uncertain: false,
                     error: "",
                   },
                   @rabbita.batch([
@@ -112,7 +126,13 @@ fn document_title_component(
                 )
               } else {
                 (
-                  { ..state, document, busy: false, error: "title.conflict", },
+                  {
+                    ..state,
+                    document,
+                    busy: false,
+                    uncertain: false,
+                    error: "title.conflict",
+                  },
                   changed(document),
                 )
               }
@@ -141,11 +161,58 @@ fn document_title_component(
               @rabbita.none,
             )
           }
+        ReconciledTitle(response) =>
+          if response.status == 200 {
+            try {
+              let data : DocumentData = @json.from_json(response.data)
+              let document = data.document
+              (
+                {
+                  document,
+                  draft: document.title,
+                  editing: false,
+                  busy: false,
+                  uncertain: false,
+                  error: "",
+                },
+                @rabbita.batch([
+                  changed(document),
+                  @cmd.custom_cmd(
+                    _ => focus_title_heading(),
+                    kind=@cmd.after_render,
+                  ),
+                ]),
+              )
+            } catch {
+              _ =>
+                (
+                  { ..state, busy: false, error: "title.failed", },
+                  @rabbita.none,
+                )
+            }
+          } else {
+            (
+              {
+                ..state,
+                busy: false,
+                error: if response.status == 401 {
+                  "title.session"
+                } else if response.status == 404 {
+                  "title.access"
+                } else {
+                  "title.failed"
+                },
+              },
+              @rabbita.none,
+            )
+          }
         _ => (state, @rabbita.none)
       }
       set_unsaved(
         key,
-        next.busy || (next.editing && next.draft != next.document.title),
+        next.busy ||
+        next.uncertain ||
+        (next.editing && next.draft != next.document.title),
       )
       (next, command)
     },
