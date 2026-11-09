@@ -48,6 +48,16 @@ let schema : String =
   #|  revision INTEGER NOT NULL CHECK (revision > 0),
   #|  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
   #|);
+  #|CREATE TABLE IF NOT EXISTS document_title_versions (
+  #|  document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+  #|  revision INTEGER NOT NULL CHECK (revision > 0)
+  #|);
+  #|CREATE TABLE IF NOT EXISTS document_create_requests (
+  #|  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  #|  request_id TEXT NOT NULL,
+  #|  document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  #|  PRIMARY KEY (user_id, request_id)
+  #|);
 
 ///|
 let order_migration : String =

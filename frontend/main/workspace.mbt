@@ -1,5 +1,9 @@
 ///|
-fn workspace_view(data : SpaceData, language : String) -> @html.Html {
+fn workspace_view(
+  data : SpaceData,
+  language : String,
+  create : @html.Html,
+) -> @html.Html {
   div(class="workspace-content", [
     div(class="workspace-heading", [
       span(class="heading-icon", icon("folder")),
@@ -13,6 +17,7 @@ fn workspace_view(data : SpaceData, language : String) -> @html.Html {
           class="document-count",
           @i18n.text(language, "documents.count", count=data.documents.length()),
         ),
+        create,
       ]),
       if data.documents.is_empty() {
         div(class="empty-state", [

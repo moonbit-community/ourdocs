@@ -33,6 +33,8 @@ fn document_editor_component(
   data : DocumentData,
   language : @rabbita.Val[String],
   on_saved : @rabbita.Emit[(String, String)],
+  metadata_changed : @rabbita.Emit[Document],
+  focus_new : Bool,
 ) -> @rabbita.Val[@html.Html] {
   let initial = try {
     if data.content.schema_version < 1 || data.content.schema_version > 4 {
@@ -97,8 +99,22 @@ fn document_editor_component(
       @i18n.text(language, "editor.unsupported")
     }),
   )
+  let (metadata, set_metadata) = @rabbita.create_variable(data.document)
+  let title = document_title_component(
+    data.document,
+    language,
+    @cmd.Emit(document => {
+      @rabbita.batch([set_metadata(_ => document), metadata_changed(document)])
+    }),
+  )
+  let (initial_focus, _) = @rabbita.create_state_with_init(
+    init=_ => (false, if focus_new { editor.focus } else { @rabbita.none }),
+    update=(value, _ : Unit, _) => (value, @rabbita.none),
+  )
   let component = @editor_ui.view(editor, language)
-  let body = component.view(view => div(class="document-editing", [view]))
+  let body = component.view2(initial_focus, (view, _) => {
+    div(class="document-editing", [view])
+  })
   let status = saved.view3(language, editor.state, (saved, language, view) => {
     let dirty = saved.dirty
     div(class="document-savebar", [
@@ -158,19 +174,33 @@ fn document_editor_component(
     nothing
   })
   let body = body.view2(locale, (body, _) => body)
-  body.view4(status, language, saved, (body, status, language, saved) => {
-    let doc = data.document
+  let heading = title.map2(metadata, (title, metadata) => (title, metadata))
+  body.view5(status, language, saved, heading, (
+    body,
+    status,
+    language,
+    saved,
+    heading,
+  ) => {
+    let (title, doc) = heading
     div(class="reading-area", [
       article(class="document-paper", [
         span(class="reader-file-icon", icon("document")),
-        h1(doc.title),
+        title,
         div(class="document-meta", [
           span(class="author-dot", nothing),
           span(doc.author),
           span(class="meta-separator", "·"),
           span(
             @i18n.text(language, "reader.updated", params={
-              "date": short_date(saved.updated_at, @i18n.locale(language).tag),
+              "date": short_date(
+                if doc.updated_at > saved.updated_at {
+                  doc.updated_at
+                } else {
+                  saved.updated_at
+                },
+                @i18n.locale(language).tag,
+              ),
             }),
           ),
         ]),

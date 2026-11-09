@@ -54,3 +54,15 @@ fn response_error(response : Response) -> String {
     "server"
   }
 }
+
+///|
+extern "js" fn document_request_id() -> String =
+  #|() => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
+
+///|
+extern "js" fn focus_title_input() -> Unit =
+  #|() => { const input = document.getElementById('document-title-input'); input?.focus(); input?.select(); }
+
+///|
+extern "js" fn focus_title_heading() -> Unit =
+  #|() => document.querySelector('.document-title-button')?.focus()

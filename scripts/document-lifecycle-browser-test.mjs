@@ -1,0 +1,261 @@
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, copyFile, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { chromium, request } from 'playwright';
+
+const root = resolve(import.meta.dirname, '..');
+const directory = await mkdtemp(join(root, '.preview/document-lifecycle-'));
+const assets = join(directory, 'public');
+await mkdir(assets);
+for (const file of ['index.html', 'styles.css', 'favicon.svg']) await copyFile(join(root, 'frontend/public', file), join(assets, file));
+await copyFile(join(root, 'editor/theme.css'), join(assets, 'editor.css'));
+await copyFile(join(root, '_build/js/release/build/ourdocs/frontend/main/main.js'), join(assets, 'app.js'));
+const port = Number(process.env.OURDOCS_LIFECYCLE_PORT || 4512);
+const baseURL = 'http://127.0.0.1:' + port;
+const env = { ...process.env, OURDOCS_DB: join(directory, 'data.sqlite'), OURDOCS_ASSETS: assets, OURDOCS_PORT: String(port) };
+const dependencies = join(root, '.preview/editor-ci-deps');
+if (process.platform === 'linux' && existsSync(join(dependencies, 'root'))) {
+  const architecture = process.arch === 'arm64' ? 'aarch64-linux-gnu' : 'x86_64-linux-gnu';
+  env.LD_LIBRARY_PATH = [join(dependencies, 'root/usr/lib', architecture), join(dependencies, 'root/lib', architecture), env.LD_LIBRARY_PATH].filter(Boolean).join(':');
+  env.FONTCONFIG_FILE = join(dependencies, 'fonts.conf');
+}
+const seed = spawnSync(join(root, '_build/native/release/build/ourdocs/backend/seed/seed.exe'), [], { env, encoding: 'utf8' });
+assert.equal(seed.status, 0, seed.stderr);
+let server, serverLog = '';
+async function start() {
+  server = spawn(join(root, '_build/native/release/build/ourdocs/backend/server/server.exe'), [], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  server.stdout.on('data', value => { serverLog += value; });
+  server.stderr.on('data', value => { serverLog += value; });
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (server.exitCode !== null) throw new Error('Server exited: ' + serverLog);
+    try { if ((await fetch(baseURL + '/api/health')).ok) return; } catch {}
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  throw new Error('Server startup timed out: ' + serverLog);
+}
+async function stop() {
+  if (server && server.exitCode === null) { const ended = once(server, 'exit'); server.kill('SIGTERM'); await ended; }
+}
+const browser = await chromium.launch({ headless: true, env, ...(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}) });
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
+if (process.env.OURDOCS_FORCE_FALLBACK === '1') await context.addInitScript(() => Object.defineProperty(window, 'EditContext', { value: undefined, configurable: true }));
+const page = await context.newPage(), errors = [];
+page.on('pageerror', error => errors.push(error.message));
+let assertions = 0;
+const check = (value, message) => { assert.ok(value, message); assertions++; };
+const api = await request.newContext({ baseURL, extraHTTPHeaders: { 'X-Ourdocs-Request': '1' } });
+const unprotected = await request.newContext({ baseURL });
+const titleInput = () => page.getByRole('textbox', { name: 'Document title', exact: true });
+const titleButton = title => page.getByRole('button', { name: 'Edit title: ' + title, exact: true });
+async function saved() { await page.locator('[data-save-status="saved"]').waitFor(); }
+try {
+  await start();
+  const createData = { request_id: '0123456789abcdef0123456789abcdef', title: 'API document' };
+  check((await api.post('/api/spaces/product/documents', { data: createData })).status() === 401, 'anonymous creation rejected');
+  check((await api.put('/api/documents/welcome/title', { data: { title: 'Denied', title_revision: 1 } })).status() === 401, 'anonymous rename rejected');
+  await api.post('/api/login', { data: { username: 'alice', password: 'Ourdocs123!' } });
+  check((await api.post('/api/spaces/engineering/documents', { data: createData })).status() === 404, 'cross-space creation rejected');
+  check((await api.put('/api/documents/architecture/title', { data: { title: 'Denied', title_revision: 1 } })).status() === 404, 'cross-space rename rejected');
+  await unprotected.post('/api/login', { headers: { 'X-Ourdocs-Request': '1' }, data: { username: 'alice', password: 'Ourdocs123!' } });
+  check((await unprotected.post('/api/spaces/product/documents', { data: createData })).status() === 403, 'creation requires request header');
+  check((await unprotected.put('/api/documents/welcome/title', { data: { title: 'Denied', title_revision: 1 } })).status() === 403, 'rename requires request header');
+  for (const title of ['', '  ', 'x'.repeat(201), 'a' + String.fromCharCode(10) + 'b', 'a' + String.fromCharCode(9) + 'b']) {
+    check((await api.post('/api/spaces/product/documents', { data: { ...createData, title } })).status() === 400, 'invalid creation title rejected');
+  }
+  const created = await api.post('/api/spaces/product/documents', { data: createData });
+  check(created.status() === 201 && created.headers()['cache-control'] === 'no-store', 'creation returns private metadata');
+  const apiDoc = await created.json();
+  const retried = await api.post('/api/spaces/product/documents', { data: createData });
+  check(retried.status() === 200 && (await retried.json()).id === apiDoc.id, 'same request returns one document');
+  const original = await (await api.get('/api/documents/' + apiDoc.id)).json();
+  const rename = await api.put('/api/documents/' + apiDoc.id + '/title', { data: { title: 'API renamed', title_revision: 1 } });
+  check(rename.status() === 200 && (await rename.json()).title_revision === 2, 'rename advances independent title revision');
+  const conflict = await api.put('/api/documents/' + apiDoc.id + '/title', { data: { title: 'Stale title', title_revision: 1 } });
+  check(conflict.status() === 409 && (await conflict.json()).title === 'API renamed', 'stale rename returns latest title');
+  check((await (await api.get('/api/documents/' + apiDoc.id)).json()).content.state === original.content.state, 'rename preserves canonical body bytes');
+  check((await api.put('/api/documents/' + apiDoc.id + '/title', { data: { title: 'Oversized', padding: 'x'.repeat(5000), title_revision: 2 } })).status() === 400, 'metadata request body is bounded');
+  check((await api.put('/api/documents/' + apiDoc.id + '/title', { data: { title: 'Fractional', title_revision: 2.5 } })).status() === 400, 'fractional title revisions rejected');
+  await page.goto(baseURL + '/login');
+  await page.getByLabel('Username', { exact: true }).fill('alice');
+  await page.getByLabel('Password', { exact: true }).fill('Ourdocs123!');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  const create = page.getByRole('button', { name: 'New document', exact: true });
+  await create.waitFor();
+  await page.screenshot({ path: join(directory, 'workspace-desktop.png'), fullPage: true });
+  const before = (await (await api.get('/api/spaces/product/documents')).json()).documents.length;
+  let requests = 0;
+  // Commit the first request but drop its response to reproduce an ambiguous retry.
+  await page.route('**/api/spaces/product/documents', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    requests++;
+    if (requests === 1) { await route.fetch(); await route.abort(); }
+    else await route.continue();
+  });
+  await create.evaluate(button => { button.click(); button.click(); });
+  await page.getByRole('button', { name: 'Retry creating', exact: true }).waitFor();
+  check((await (await api.get('/api/spaces/product/documents')).json()).documents.length === before + 1, 'lost response still creates exactly one document');
+  await page.getByRole('button', { name: 'Retry creating', exact: true }).click();
+  await page.waitForURL('**/documents/doc-*');
+  await page.locator('.blocks-surface').waitFor(); await saved();
+  const docId = new URL(page.url()).pathname.split('/').at(-1);
+  check((await (await api.get('/api/spaces/product/documents')).json()).documents.length === before + 1 && requests === 2, 'retry opens the same document without duplication');
+  check(await page.locator('.blocks-surface').textContent() === '', 'new document starts with an empty body');
+  check(await page.locator('.blocks-surface').evaluate(element => document.activeElement === element || element.shadowRoot?.contains(document.activeElement)), 'new document focuses its editor');
+  await page.keyboard.insertText('A new shared document 中文 🚀');
+  await page.waitForFunction(() => document.querySelector('.blocks-surface')?.textContent.includes('A new shared document 中文 🚀'));
+  await saved();
+  await titleButton('Untitled document').click(); await titleInput().fill('Planning 中文 🚀');
+  await page.getByRole('button', { name: 'Save title', exact: true }).click();
+  await titleButton('Planning 中文 🚀').waitFor();
+  check(await titleButton('Planning 中文 🚀').evaluate(element => document.activeElement === element), 'saving restores keyboard focus to the title heading');
+  await page.locator('.sidebar-documents').getByRole('link', { name: 'Planning 中文 🚀', exact: true }).waitFor();
+  check((await (await api.get('/api/documents/' + docId)).json()).document.title === 'Planning 中文 🚀', 'title saved to the server and sidebar');
+  await page.locator('.blocks-surface').focus(); await page.keyboard.press('ControlOrMeta+z');
+  await page.waitForFunction(() => document.querySelector('.blocks-surface')?.textContent === '');
+  check(await titleButton('Planning 中文 🚀').count() === 1, 'body undo does not undo a title change');
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await page.waitForFunction(() => document.querySelector('.blocks-surface')?.textContent.includes('A new shared document 中文 🚀'));
+  await saved();
+  await page.screenshot({ path: join(directory, 'document-desktop.png'), fullPage: true });
+  await page.reload(); await titleButton('Planning 中文 🚀').waitFor(); await saved();
+  check((await page.locator('.blocks-surface').textContent()).includes('A new shared document 中文 🚀'), 'title and body survive reload');
+  await titleButton('Planning 中文 🚀').click(); await titleInput().fill('Unsaved draft');
+  page.once('dialog', dialog => dialog.dismiss()); await page.locator('.breadcrumbs a').click();
+  check(new URL(page.url()).pathname === '/documents/' + docId, 'navigation protects unsaved title');
+  await page.getByRole('button', { name: '中文', exact: true }).click();
+  check(await page.getByRole('textbox', { name: '文档标题', exact: true }).inputValue() === 'Unsaved draft', 'locale change retains title draft');
+  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await titleInput().press('Escape'); await titleButton('Planning 中文 🚀').waitFor();
+  check(await titleButton('Planning 中文 🚀').evaluate(element => document.activeElement === element), 'canceling restores keyboard focus');
+  await titleButton('Planning 中文 🚀').click(); await titleInput().fill('Retry title');
+  await page.route('**/api/documents/' + docId + '/title', route => route.abort());
+  await page.getByRole('button', { name: 'Save title', exact: true }).click();
+  await page.getByRole('alert').filter({ hasText: 'Could not save the title' }).waitFor();
+  check(await titleInput().inputValue() === 'Retry title', 'failed rename retains draft');
+  await page.unroute('**/api/documents/' + docId + '/title');
+  let titleRequests = 0;
+  await page.route('**/api/documents/' + docId + '/title', async route => {
+    titleRequests++;
+    if (titleRequests === 1) { await route.fetch(); await route.abort(); } else await route.continue();
+  });
+  await page.getByRole('button', { name: 'Save title', exact: true }).click();
+  await page.getByRole('alert').filter({ hasText: 'Could not save the title' }).waitFor();
+  const committedTitle = (await (await api.get('/api/documents/' + docId)).json()).document;
+  check(committedTitle.title === 'Retry title', 'lost rename response preserves committed title');
+  await page.getByRole('button', { name: 'Save title', exact: true }).click(); await titleButton('Retry title').waitFor();
+  check((await (await api.get('/api/documents/' + docId)).json()).document.title_revision === committedTitle.title_revision, 'rename retry acknowledges the same value without another revision');
+  await page.unroute('**/api/documents/' + docId + '/title');
+  // A lost save response leaves the old title unacknowledged. Saving that old
+  // value must still reach the server rather than trusting the stale cache.
+  await titleButton('Retry title').click(); await titleInput().fill('Committed without response');
+  await page.route('**/api/documents/' + docId + '/title', async route => {
+    await route.fetch(); await route.abort();
+  });
+  await page.getByRole('button', { name: 'Save title', exact: true }).click();
+  await page.getByRole('alert').filter({ hasText: 'Could not save the title' }).waitFor();
+  await page.unroute('**/api/documents/' + docId + '/title');
+  await titleInput().fill('Retry title');
+  check(await page.evaluate(() => [...window[Symbol.for('ourdocs.unsaved')].values()].some(Boolean)), 'uncertain title save remains guarded even when the draft matches the old title');
+  await page.getByRole('button', { name: 'Save title', exact: true }).click();
+  await page.getByRole('alert').filter({ hasText: 'Someone changed the title' }).waitFor();
+  check((await (await api.get('/api/documents/' + docId)).json()).document.title === 'Committed without response', 'reverting an uncertain rename checks the committed server title');
+  await page.getByRole('button', { name: 'Save my title', exact: true }).click(); await titleButton('Retry title').waitFor();
+  await titleButton('Retry title').click(); await titleInput().fill('Committed before cancel');
+  await page.route('**/api/documents/' + docId + '/title', async route => { await route.fetch(); await route.abort(); });
+  await page.getByRole('button', { name: 'Save title', exact: true }).click();
+  await page.getByRole('alert').filter({ hasText: 'Could not save the title' }).waitFor();
+  await page.unroute('**/api/documents/' + docId + '/title');
+  await page.route('**/api/documents/' + docId, route => route.abort());
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('alert').filter({ hasText: 'Could not save the title' }).waitFor();
+  check(await titleInput().inputValue() === 'Committed before cancel', 'failed cancel reconciliation retains the draft');
+  check(await page.evaluate(() => [...window[Symbol.for('ourdocs.unsaved')].values()].some(Boolean)), 'failed cancel reconciliation retains unsaved ownership');
+  await page.unroute('**/api/documents/' + docId);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click(); await titleButton('Committed before cancel').waitFor();
+  check(await page.locator('.sidebar-documents').getByRole('link', { name: 'Committed before cancel', exact: true }).count() === 1, 'cancel after an uncertain write reconciles the committed title and sidebar');
+  await titleButton('Committed before cancel').click(); await titleInput().fill('Retry title');
+  await page.getByRole('button', { name: 'Save title', exact: true }).click(); await titleButton('Retry title').waitFor();
+  await titleButton('Retry title').click(); await titleInput().fill('My conflicting title');
+  const current = (await (await api.get('/api/documents/' + docId)).json()).document;
+  await api.put('/api/documents/' + docId + '/title', { data: { title: 'Another writer title', title_revision: current.title_revision } });
+  await page.getByRole('button', { name: 'Save title', exact: true }).click();
+  await page.getByRole('alert').filter({ hasText: 'Someone changed the title' }).waitFor();
+  check(await titleInput().inputValue() === 'My conflicting title', 'conflict keeps the local draft without overwriting remote title');
+  await page.getByRole('button', { name: 'Use latest title', exact: true }).click(); await titleButton('Another writer title').waitFor();
+  await titleButton('Another writer title').click(); await titleInput().fill('   ');
+  await titleInput().press('Enter');
+  await page.getByRole('alert').filter({ hasText: 'Use a single-line title' }).waitFor();
+  check(await titleInput().inputValue() === '   ', 'empty title validation retains the draft');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.locator('.breadcrumbs a').click();
+  await page.locator('.document-table').getByRole('link', { name: 'Another writer title', exact: true }).waitFor();
+  check(true, 'workspace list receives renamed title without reload');
+  await page.locator('.document-table').getByRole('link', { name: 'Another writer title', exact: true }).click();
+  await titleButton('Another writer title').waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await titleButton('Another writer title').click(); await titleInput().fill('A longer mobile title 中文 '.repeat(5));
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'long title form fits narrow viewport');
+  await page.screenshot({ path: join(directory, 'title-mobile.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.locator('.breadcrumbs a').click();
+  await page.getByRole('button', { name: '中文', exact: true }).click();
+  await page.getByRole('button', { name: '新建文档', exact: true }).waitFor();
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'localized create action fits the narrow workspace');
+  await page.screenshot({ path: join(directory, 'workspace-mobile-zh.png'), fullPage: true });
+  await page.getByRole('button', { name: 'English', exact: true }).click();
+  let releaseCreate;
+  const heldCreate = new Promise(resolve => { releaseCreate = resolve; });
+  let notifyCommitted;
+  const createCommitted = new Promise(resolve => { notifyCommitted = resolve; });
+  let lateCreated;
+  await page.unroute('**/api/spaces/product/documents');
+  await page.route('**/api/spaces/product/documents', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const response = await route.fetch(); lateCreated = await response.json(); notifyCommitted();
+    await heldCreate; await route.fulfill({ response });
+  });
+  await page.getByRole('button', { name: 'New document', exact: true }).click();
+  await createCommitted;
+  const createReturned = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/api/spaces/product/documents'));
+  await page.locator('.document-table').getByRole('link', { name: 'Another writer title', exact: true }).click();
+  await titleButton('Another writer title').waitFor();
+  releaseCreate();
+  await createReturned;
+  await page.waitForFunction(id => [...document.querySelectorAll('.sidebar-documents a')].some(link => link.getAttribute('href') === '/documents/' + id), lateCreated.id);
+  check(new URL(page.url()).pathname === '/documents/' + docId, 'late create response cannot replace a document opened afterward');
+  let releaseSpace, notifySpace;
+  const heldSpace = new Promise(resolve => { releaseSpace = resolve; });
+  const spaceFetched = new Promise(resolve => { notifySpace = resolve; });
+  await page.unroute('**/api/spaces/product/documents');
+  await page.route('**/api/spaces/product/documents', async route => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const response = await route.fetch(); notifySpace(); await heldSpace;
+    await route.fulfill({ response });
+  });
+  await page.reload(); await spaceFetched; await titleButton('Another writer title').waitFor();
+  await titleButton('Another writer title').click(); await titleInput().fill('Renamed before sidebar load');
+  await page.getByRole('button', { name: 'Save title', exact: true }).click(); await titleButton('Renamed before sidebar load').waitFor();
+  releaseSpace();
+  await page.waitForFunction(id => {
+    const link = [...document.querySelectorAll('.sidebar-documents a')].find(link => link.getAttribute('href') === '/documents/' + id);
+    return link?.textContent === 'Renamed before sidebar load';
+  }, docId);
+  check(true, 'a delayed space response cannot discard a completed title change');
+  await page.unroute('**/api/spaces/product/documents');
+  await titleButton('Renamed before sidebar load').click(); await titleInput().fill('Another writer title');
+  await page.getByRole('button', { name: 'Save title', exact: true }).click(); await titleButton('Another writer title').waitFor();
+  await stop(); await start(); await page.reload(); await titleButton('Another writer title').waitFor(); await saved();
+  check((await page.locator('.blocks-surface').textContent()).includes('A new shared document 中文 🚀'), 'server restart preserves created document, title and body');
+  check(errors.length === 0, 'no browser exceptions: ' + errors.join(', '));
+  console.log('Document lifecycle passed (' + assertions + ' assertions). Evidence: ' + directory);
+} catch (error) {
+  await page.screenshot({ path: join(directory, 'failure.png'), fullPage: true });
+  console.error(await page.locator('body').innerText()); throw error;
+} finally {
+  page.on('dialog', dialog => dialog.accept());
+  await context.close(); await browser.close(); await api.dispose(); await unprotected.dispose(); await stop();
+  await writeFile(join(directory, 'server.log'), serverLog);
+}
