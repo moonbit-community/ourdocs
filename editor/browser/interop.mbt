@@ -341,6 +341,18 @@ extern "js" fn register(
   #|      return {offset, affinity:{offset, after}};
   #|    };
   #|    const segments = (text, granularity) => [...new Intl.Segmenter(undefined, { granularity }).segment(text)];
+  #|    const selectionUnit = (entry, x, y, granularity) => {
+  #|      const offset = offsetAt(entry, x, y);
+  #|      const leaf = entry.state.leaves.find(leaf => offset <= leaf.start + leaf.text.length) || entry.state.leaves.at(-1);
+  #|      const start = leaf.start, end = start + leaf.text.length;
+  #|      if (granularity === 'paragraph' || start === end) return {start, end};
+  #|      // Hit testing returns a caret boundary. The right half of a glyph
+  #|      // belongs to that glyph's word, not the segment after the caret.
+  #|      const previous = offset > start && [...(range(entry, offset - 1, offset)?.getClientRects() || [])].some(rect => x >= rect.left && x < rect.right && y >= rect.top && y <= rect.bottom);
+  #|      const local = Math.max(0, Math.min(leaf.text.length - 1, offset - start - (previous ? 1 : 0)));
+  #|      const part = segments(leaf.text, 'word').find(part => part.index <= local && part.index + part.segment.length > local);
+  #|      return part ? {start:start + part.index, end:start + part.index + part.segment.length} : {start, end};
+  #|    };
   #|    const step = (entry, offset, direction, word = false) => {
   #|      const text = entry.state.text;
   #|      const positions = segments(text, word ? 'word' : 'grapheme');
@@ -489,6 +501,7 @@ extern "js" fn register(
   #|          // Focus retargets to the shadow host; wait for the new focus target.
   #|          setTimeout(() => {
   #|            if (document.activeElement === element || manager.context.ownsFocus?.(element)) return;
+  #|            endSelection();
   #|            finishComposition(entry);
   #|            send(entry, 'blur');
   #|            if (manager.active === entry) {
@@ -540,32 +553,53 @@ extern "js" fn register(
   #|            html: read('text/html'), text: read('text/plain'), plain: entry.plainPaste }));
   #|          entry.plainPaste = false;
   #|        }, options);
-  #|        let drag = null;
-  #|        element.addEventListener('pointerdown', event => {
-  #|          if (event.button !== 0) return;
-  #|          event.preventDefault();
+  #|        let drag = null, mousePointer = null;
+  #|        const endSelection = () => {
+  #|          const pointerId = drag?.id;
+  #|          drag = null; mousePointer = null;
+  #|          if (pointerId !== undefined && element.hasPointerCapture(pointerId)) element.releasePointerCapture(pointerId);
+  #|        };
+  #|        const beginSelection = (event, pointerId, clicks) => {
   #|          element.focus({ preventScroll: true });
   #|          activate(entry);
   #|          const offset = offsetAt(entry, event.clientX, event.clientY);
   #|          let anchor = event.shiftKey ? entry.state.anchor : offset;
   #|          let focus = offset;
-  #|          if (event.detail === 2) {
-  #|            const word = segments(entry.state.text, 'word').find(part => part.index <= offset && part.index + part.segment.length > offset);
-  #|            if (word) { anchor = word.index; focus = word.index + word.segment.length; }
-  #|          } else if (event.detail >= 3) {
-  #|            const leaf = entry.state.leaves.find(leaf => offset <= leaf.start + leaf.text.length) || entry.state.leaves.at(-1);
-  #|            anchor = leaf.start; focus = leaf.start + leaf.text.length;
+  #|          const granularity = clicks >= 3 ? 'paragraph' : clicks === 2 ? 'word' : 'character';
+  #|          if (granularity !== 'character') {
+  #|            const unit = selectionUnit(entry, event.clientX, event.clientY, granularity);
+  #|            anchor = unit.start; focus = unit.end;
   #|          }
-  #|          drag = { anchor, id: event.pointerId };
-  #|          element.setPointerCapture(event.pointerId);
+  #|          drag = { anchor, end:focus, granularity, id:pointerId };
+  #|          element.setPointerCapture(pointerId);
   #|          select(entry, anchor, focus);
+  #|        };
+  #|        element.addEventListener('pointerdown', event => {
+  #|          if (event.button !== 0) return;
+  #|          // pointerdown.detail is zero. Keep mouse compatibility events so
+  #|          // mousedown supplies the platform's native multi-click count.
+  #|          if (event.pointerType === 'mouse') { mousePointer = event.pointerId; return; }
+  #|          event.preventDefault();
+  #|          beginSelection(event, event.pointerId, 1);
+  #|        }, options);
+  #|        element.addEventListener('mousedown', event => {
+  #|          if (event.button !== 0 || mousePointer === null) return;
+  #|          event.preventDefault();
+  #|          beginSelection(event, mousePointer, event.detail);
+  #|          mousePointer = null;
   #|        }, options);
   #|        element.addEventListener('pointermove', event => {
   #|          if (!drag || event.pointerId !== drag.id) return;
-  #|          select(entry, drag.anchor, offsetAt(entry, event.clientX, event.clientY));
+  #|          if (!(event.buttons & 1)) { endSelection(); return; }
+  #|          if (drag.granularity === 'character') select(entry, drag.anchor, offsetAt(entry, event.clientX, event.clientY));
+  #|          else {
+  #|            const unit = selectionUnit(entry, event.clientX, event.clientY, drag.granularity);
+  #|            if (unit.start < drag.anchor) select(entry, drag.end, unit.start);
+  #|            else select(entry, drag.anchor, Math.max(drag.end, unit.end));
+  #|          }
   #|          if (event.clientY < 30 || event.clientY > innerHeight - 30) window.scrollBy(0, event.clientY < 30 ? -18 : 18);
   #|        }, options);
-  #|        for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) element.addEventListener(name, () => { drag = null; }, options);
+  #|        for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) element.addEventListener(name, event => { if (event.pointerId === drag?.id || event.pointerId === mousePointer) endSelection(); }, options);
   #|        const resize = new ResizeObserver(() => schedule(entry));
   #|        resize.observe(element);
   #|        const mutation = new MutationObserver(() => {
@@ -578,12 +612,12 @@ extern "js" fn register(
   #|        mutation.observe(element, { childList: true, subtree: true, characterData: true });
   #|        window.addEventListener('scroll', () => schedule(entry), { ...options, capture: true });
   #|        window.addEventListener('resize', () => schedule(entry), options);
-  #|        window.addEventListener('blur', () => { send(entry, 'blur'); schedule(entry); }, options);
+  #|        window.addEventListener('blur', () => { endSelection(); send(entry, 'blur'); schedule(entry); }, options);
   #|        window.addEventListener('focus', () => { if (document.activeElement === element) send(entry, 'focus'); schedule(entry); }, options);
-  #|        document.addEventListener('visibilitychange', () => { send(entry, document.hidden || document.activeElement !== element ? 'blur' : 'focus'); }, options);
+  #|        document.addEventListener('visibilitychange', () => { if (document.hidden) endSelection(); send(entry, document.hidden || document.activeElement !== element ? 'blur' : 'focus'); }, options);
   #|        const toolbar = element.closest('[data-editor-panel]')?.querySelector('[data-editor-toolbar]');
   #|        toolbar?.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); }, options);
-  #|        entry.cleanup = () => { abort.abort(); resize.disconnect(); mutation.disconnect(); };
+  #|        entry.cleanup = () => { endSelection(); abort.abort(); resize.disconnect(); mutation.disconnect(); };
   #|        schedule(entry);
   #|      };
   #|      entry.attach = requestAnimationFrame(attach);

@@ -12,6 +12,7 @@
     "test:editor:browser": "node scripts/editor-browser-test.mjs",
     "test:editor:interactions": "node scripts/editor-interactions-browser-test.mjs",
     "test:editor:navigation": "node scripts/editor-navigation-browser-test.mjs",
+    "test:editor:pointer-selection": "node scripts/editor-pointer-selection-browser-test.mjs",
     "test:editor:floating": "node scripts/editor-floating-browser-test.mjs",
     "test:editor:sorting": "node scripts/editor-sorting-browser-test.mjs",
     "test:editor:drop-indicators": "node scripts/editor-drop-indicators-browser-test.mjs",
