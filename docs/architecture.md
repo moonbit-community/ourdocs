@@ -19,7 +19,9 @@ The initial migration is mirrored in `backend/schema.mbt` so the native executab
 | POST | `/api/logout` | Revoke the current session and clear its cookie |
 | GET | `/api/me` | Return the signed-in user or 401 |
 | GET | `/api/spaces/:id/documents` | Return space metadata and its flat document list for a member |
+| POST | `/api/spaces/:id/documents` | Create a canonical empty document using a user-scoped retry key |
 | GET | `/api/documents/:id` | Return document metadata and canonical versioned CRDT state for a member |
+| PUT | `/api/documents/:id/title` | Rename a document using an independent title revision |
 | PUT | `/api/documents/:id/state` | Commit a member’s CRDT state using revision compare-and-swap |
 | GET | `/api/documents/:id/sync` | Upgrade a member’s same-origin connection to incremental WebSocket collaboration |
 
@@ -47,7 +49,7 @@ The root `moon.work` includes the backend, frontend, and standalone editor modul
 
 ## Deliberately deferred
 
-Registration, password recovery, space/document creation, invitations, role management, space switching, document trees, search, pagination, and a durable browser offline outbox.
+Registration, password recovery, space creation, invitations, role management, space switching, document trees, search, pagination, and a durable browser offline outbox. Space members can now [create documents and edit titles](document-lifecycle.md).
 
 The separate `ourdocs/blocks` module and its local playground implement tree-based rich-text editing with a yrs adapter. The authenticated document page now composes this editor and persists its CRDT state in a separate table. See [Standalone blocks editor](editor.md) for that component boundary.
 

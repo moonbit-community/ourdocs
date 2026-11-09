@@ -20,6 +20,7 @@
     "test:editor:nested-lists": "node scripts/editor-nested-lists-browser-test.mjs",
     "test:editor:lists": "node scripts/editor-lists-browser-test.mjs",
     "test:persistence:browser": "moon build --release && node scripts/persistence-browser-test.mjs",
+    "test:documents:browser": "moon build --release && node scripts/document-lifecycle-browser-test.mjs",
     "test:realtime:browser": "moon build --release && node scripts/realtime-browser-test.mjs",
     "test:deploy": "node --test scripts/deploy-test.mjs scripts/deploy-pipeline-test.mjs"
   },

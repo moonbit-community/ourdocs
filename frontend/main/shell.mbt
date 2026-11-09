@@ -42,14 +42,77 @@ fn workspace_component(
     "/api/spaces/\{id}/documents",
     emit(Expired),
   )
+  let newly_created : Ref[String?] = { val: None, }
+  let metadata_changed = refresh.map((document : Document) => {
+    Modify(data => {
+      if encoded(document.space_id) != id {
+        return data
+      }
+      let documents = data.documents.filter(doc => doc.id != document.id)
+      let current = data.documents
+        .iter()
+        .find_first(doc => doc.id == document.id)
+      let document = match current {
+        Some(current) => {
+          let title = if current.title_revision > document.title_revision {
+            current
+          } else {
+            document
+          }
+          {
+            ..title,
+            updated_at: if current.updated_at > document.updated_at {
+              current.updated_at
+            } else {
+              document.updated_at
+            },
+          }
+        }
+        None => document
+      }
+      documents.push(document)
+      documents.sort_by((a, b) => {
+        if a.updated_at == b.updated_at {
+          a.id.compare(b.id)
+        } else {
+          b.updated_at.compare(a.updated_at)
+        }
+      })
+      { ..data, documents, }
+    })
+  })
+  let create = create_document_component(
+    id,
+    language,
+    emit(Expired),
+    @cmd.Emit(document => {
+      let current = pathname()
+      if document_id(current) is None &&
+        (current == "/" || current == "/login" || current == "/spaces/\{id}") {
+        newly_created.val = Some(document.id)
+        @rabbita.batch([
+          metadata_changed(document),
+          @nav.push_url("/documents/\{encoded(document.id)}"),
+        ])
+      } else {
+        metadata_changed(document)
+      }
+    }),
+  )
   let content = path.switch_by(
     current => {
       if document_id(current) is Some(id) {
+        let focus_new = newly_created.val == Some(id)
+        if focus_new {
+          newly_created.val = None
+        }
         reader_component(
           id,
           language,
           emit(Expired),
           select_space,
+          metadata_changed,
+          focus_new,
           refresh.map(update => {
             Modify(data => {
               let (id, updated_at) = update
@@ -57,7 +120,14 @@ fn workspace_component(
                 ..data,
                 documents: data.documents.map(doc => {
                   if doc.id == id {
-                    { ..doc, updated_at, }
+                    {
+                      ..doc,
+                      updated_at: if updated_at > doc.updated_at {
+                        updated_at
+                      } else {
+                        doc.updated_at
+                      },
+                    }
                   } else {
                     doc
                   }
@@ -69,10 +139,10 @@ fn workspace_component(
       } else if current == "/" ||
         current == "/login" ||
         current.has_prefix("/spaces/") {
-        data.view2(language, (data, language) => {
+        data.view3(language, create, (data, language, create) => {
           match data {
             Pending => loading_view(language, false)
-            Ready(data) => workspace_view(data, language)
+            Ready(data) => workspace_view(data, language, create)
             Unavailable(error) =>
               failure_view(language, error, refresh(Refresh))
           }

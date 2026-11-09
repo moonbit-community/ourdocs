@@ -20,6 +20,13 @@ pub(all) struct Block {
 }
 pub fn Block::to_json(Self) -> @json.Json
 
+pub(all) enum CreateDocumentResult {
+  Created(Document)
+  Existing(Document)
+  Missing
+  Invalid
+}
+
 #derive(@json.ToJson)
 pub(all) struct Document {
   id : String
@@ -28,6 +35,7 @@ pub(all) struct Document {
   summary : String
   author : String
   updated_at : String
+  title_revision : Int32
 }
 pub fn Document::to_json(Self) -> @json.Json
 
@@ -39,6 +47,13 @@ pub(all) struct DocumentState {
   updated_at : String
 }
 pub fn DocumentState::to_json(Self) -> @json.Json
+
+pub(all) enum RenameDocumentResult {
+  Renamed(Document)
+  Conflict(Document)
+  Missing
+  Invalid
+}
 
 pub(all) enum SaveResult {
   Saved(DocumentState)
@@ -61,6 +76,7 @@ pub struct Store {
 }
 pub fn Store::apply_document_update(Self, User, String, Bytes, supported_schema? : Int32) -> SaveResult raise
 pub fn Store::close(Self) -> Unit
+pub fn Store::create_document(Self, User, String, String, String) -> CreateDocumentResult raise
 pub fn Store::current_user(Self, String) -> User? raise
 pub fn Store::document(Self, User, String) -> (Document, Array[Block])? raise
 pub fn Store::document_metadata(Self, User, String) -> Document? raise
@@ -69,6 +85,7 @@ pub fn Store::documents(Self, User, String) -> Array[Document] raise
 pub fn Store::login(Self, String, String) -> (User, String)? raise
 pub fn Store::logout(Self, String) -> Unit raise
 pub fn Store::open(String) -> Self raise
+pub fn Store::rename_document(Self, User, String, String, Int32) -> RenameDocumentResult raise
 pub fn Store::save_document_state(Self, User, String, String, Int32, Int32) -> SaveResult raise
 pub fn Store::seed(Self) -> Unit raise
 pub fn Store::space(Self, User, String) -> Space? raise

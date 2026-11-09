@@ -1,6 +1,6 @@
 # Document editing, persistence and live collaboration
 
-The authenticated `/documents/:id` page mounts the same MoonBit/Rabbita blocks editor as the playground. Space members can edit the document body, format text, and undo their own edits while other open copies receive incremental WebSocket updates. Titles and summaries remain metadata; document creation is outside this increment.
+The authenticated `/documents/:id` page mounts the same MoonBit/Rabbita blocks editor as the playground. Space members can edit the document body, format text, and undo their own edits while other open copies receive incremental WebSocket updates. Titles and summaries remain metadata; [document creation and title editing](document-lifecycle.md) use separate authorized endpoints.
 
 ## Storage and migration
 

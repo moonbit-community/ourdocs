@@ -37,6 +37,12 @@ jobs:
       - name: Test native and compatibility editor input
         timeout-minutes: 10
         run: npm run test:editor:ci
+      - name: Test document creation and titles
+        timeout-minutes: 5
+        run: |
+          moon build --release
+          node scripts/document-lifecycle-browser-test.mjs
+          OURDOCS_FORCE_FALLBACK=1 node scripts/document-lifecycle-browser-test.mjs
       - name: Upload browser evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -54,3 +60,4 @@ jobs:
             .preview/editor-lists-*/
             .preview/editor-nested-lists-*/
             .preview/editor-clipboard-*/
+            .preview/document-lifecycle-*/

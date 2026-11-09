@@ -275,3 +275,15 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .presence-color-5 { --peer-ink: #ae426a; --peer-fill: #f3dce6; }
 @media (max-width: 600px) { .document-presence { align-items: flex-start; } .presence-summary { flex-basis: 100%; } .presence-name { max-width: 110px; } }
 .document-editing .editor-writing-hint { padding-inline: 0; }
+
+/* Document creation and title editing extend the existing workspace controls. */
+.document-create { margin-left: auto; max-width: 280px; }
+.document-create .primary-button { min-height: 36px; padding: 7px 14px; font-size: 13px; }
+.document-create-error, .document-title-error { color: var(--error); font-size: 12px; line-height: 1.6; margin-top: 8px; }
+.document-title-button { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; letter-spacing: inherit; overflow-wrap: anywhere; }
+.document-title-button:hover { color: var(--accent); }
+.document-title-input { display: block; width: 100%; min-width: 0; padding: 6px 10px; color: var(--text); background: var(--paper); border: 1px solid var(--border); border-radius: 6px; font: 650 32px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; letter-spacing: -.025em; }
+.document-title-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.document-title-actions .text-button { min-height: 36px; font-size: 12px; }
+.title-cancel { color: var(--muted); }
+@media (max-width: 600px) { .section-heading { flex-wrap: wrap; } .document-create { max-width: 100%; } .document-title-input { font-size: 27px; } }

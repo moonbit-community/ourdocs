@@ -1,6 +1,6 @@
 # ourdocs
 
-A block-based shared document app built with MoonBit. It supports sign-in, shared-space document browsing, and rich-text body editing with durable CRDT state. The interface defaults to English and can switch to Chinese; the preference persists across reloads.
+A block-based shared document app built with MoonBit. It supports sign-in, shared-space document creation and browsing, editable titles, and rich-text body editing with durable CRDT state. The interface defaults to English and can switch to Chinese; the preference persists across reloads.
 
 ## Stack
 
@@ -95,6 +95,8 @@ The browser script exercises real HTTP and UI flows, language switching and pers
 Repository documentation, comments, and MR descriptions use English. UI strings support English and Chinese.
 
 ## Document editing
+
+Use **New document** in the workspace to create and open an empty document. Click its title to rename it; Save title/Enter commits the change and Cancel/Escape keeps the acknowledged title. Creation retries do not duplicate documents, and a concurrent rename asks which title to keep. See [Document creation and titles](docs/document-lifecycle.md) for API, storage, conflict and validation contracts. Run `npm run test:documents:browser` for isolated creation/title acceptance.
 
 Space members can edit document bodies, format text, and undo their own changes. Type `/` at a block start for block choices, use its margin controls for insert/convert/duplicate/delete, and select text for the floating formatting toolbar. Ctrl/Cmd+K opens the contextual link form. These interactions are reusable MoonBit components shared with the playground. A WebSocket provider exchanges incremental CRDT updates between authenticated document copies and acknowledges edits after committing the merged BLOB to SQLite. Reconnecting copies recover server changes and resend unacknowledged local edits. Connection, saving status and recoverable errors appear beside the document toolbar. Online members, named remote carets and colored Custom Highlights selections show who is present and where they are editing; multiple tabs count as one person. See [Document persistence](docs/document-persistence.md) for storage, migration, transport and API details.
 

@@ -12,6 +12,22 @@ fn current_user(
 }
 
 ///|
+/// Metadata endpoints accept small JSON objects even with chunked bodies.
+async fn metadata_body(req : @moonback.Request) -> Json? {
+  let input = req.body.reader()
+  let body = @buffer.Buffer()
+  while input.read_some(max_len=4096) is Some(chunk) {
+    if body.length() + chunk.length() > 4096 {
+      return None
+    }
+    body.write_bytes(chunk[:])
+  }
+  Some(@json.parse(@utf8.decode(body.to_bytes()))) catch {
+    _ => None
+  }
+}
+
+///|
 async fn main {
   let db = @store.Store::open(
     @env.get_env_var("OURDOCS_DB").unwrap_or("../.preview/ourdocs.sqlite"),
@@ -156,6 +172,129 @@ async fn main {
         },
         headers=private_headers(),
       )
+    })
+    ctx.post("/api/spaces/:id/documents", (req, res) => {
+      guard req.headers.get("X-Ourdocs-Request") == Some("1") else {
+        res.send_json(
+          { "message": "Invalid request source." },
+          status=403,
+          headers=private_headers(),
+        )
+        return
+      }
+      guard current_user(db, req) is Some(user) else {
+        res.send_json(
+          { "message": "Sign in to continue." },
+          status=401,
+          headers=private_headers(),
+        )
+        return
+      }
+      let space_id = req.params["id"].to_owned()
+      guard db.space(user, space_id) is Some(_) else {
+        res.send_json(
+          { "message": "Space not found or access denied." },
+          status=404,
+          headers=private_headers(),
+        )
+        return
+      }
+      guard metadata_body(req)
+        is Some(
+          { "request_id": String(request_id), "title": String(title), .. }
+        ) else {
+        res.send_json(
+          { "message": "Invalid document request." },
+          status=400,
+          headers=private_headers(),
+        )
+        return
+      }
+      match db.create_document(user, space_id, request_id, title) {
+        Created(document) =>
+          res.send_json(
+            document.to_json(),
+            status=201,
+            headers=private_headers(),
+          )
+        Existing(document) =>
+          res.send_json(document.to_json(), headers=private_headers())
+        Missing =>
+          res.send_json(
+            { "message": "Space not found or access denied." },
+            status=404,
+            headers=private_headers(),
+          )
+        Invalid =>
+          res.send_json(
+            { "message": "Invalid document title or request identifier." },
+            status=400,
+            headers=private_headers(),
+          )
+      }
+    })
+    ctx.add_route(Put, "/api/documents/:id/title", (req, res) => {
+      guard req.headers.get("X-Ourdocs-Request") == Some("1") else {
+        res.send_json(
+          { "message": "Invalid request source." },
+          status=403,
+          headers=private_headers(),
+        )
+        return
+      }
+      guard current_user(db, req) is Some(user) else {
+        res.send_json(
+          { "message": "Sign in to continue." },
+          status=401,
+          headers=private_headers(),
+        )
+        return
+      }
+      let id = req.params["id"].to_owned()
+      guard db.document_metadata(user, id) is Some(_) else {
+        res.send_json(
+          { "message": "Document not found or access denied." },
+          status=404,
+          headers=private_headers(),
+        )
+        return
+      }
+      guard metadata_body(req)
+        is Some(
+          { "title": String(title), "title_revision": Number(raw, ..), .. }
+        ) &&
+        raw >= 1 &&
+        raw <= 2147483647 &&
+        raw == raw.to_int().to_double() else {
+        res.send_json(
+          { "message": "Invalid document title." },
+          status=400,
+          headers=private_headers(),
+        )
+        return
+      }
+      match db.rename_document(user, id, title, raw.to_int()) {
+        Renamed(document) =>
+          res.send_json(document.to_json(), headers=private_headers())
+        Conflict(document) =>
+          res.send_json(
+            document.to_json(),
+            status=409,
+            headers=private_headers(),
+          )
+        Missing =>
+          res.send_json(
+            { "message": "Document not found or access denied." },
+            status=404,
+            headers=private_headers(),
+          )
+        Invalid =>
+          res.send_json(
+            { "message": "Use a single-line title of 1 to 200 characters." },
+            status=400,
+            headers=private_headers(),
+          )
+      }
     })
     ctx.get("/api/documents/:id/sync", (req, res) => {
       rooms.serve(db, req, res, origin)

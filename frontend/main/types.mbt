@@ -24,6 +24,7 @@ struct Document {
   summary : String
   author : String
   updated_at : String
+  title_revision : Int32
 }
 
 ///|

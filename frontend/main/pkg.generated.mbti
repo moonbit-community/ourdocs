@@ -10,7 +10,14 @@ import {
 // Errors
 type LiveBinding
 
+type TitleGuard
+
 // Types and methods
+#derive(Eq)
+type CreateModel
+
+type CreateMsg
+
 #derive(Eq, @json.FromJson)
 type Document
 
@@ -52,6 +59,11 @@ type SpaceData
 
 #derive(Eq, @json.FromJson)
 type StoredState
+
+#derive(Eq)
+type TitleModel
+
+type TitleMsg
 
 #derive(Eq, @json.FromJson)
 type User

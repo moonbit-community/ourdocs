@@ -29,6 +29,7 @@ pub(all) struct Document {
   summary : String
   author : String
   updated_at : String
+  title_revision : Int32
 }
 
 ///|
@@ -104,6 +105,7 @@ fn row_document(row : @moondb.Row) -> Document raise {
     summary: row.text_by("summary"),
     author: row.text_by("author"),
     updated_at: row.text_by("updated_at"),
+    title_revision: row.int_by("title_revision"),
   }
 }
 
@@ -190,7 +192,7 @@ pub fn Store::documents(
   space_id : String,
 ) -> Array[Document] raise {
   let rows = self.db.query(
-    "SELECT d.*, u.display_name AS author FROM documents d JOIN users u ON u.id = d.author_id JOIN space_members m ON m.space_id = d.space_id WHERE d.space_id = ? AND m.user_id = ? ORDER BY d.updated_at DESC, d.id ASC",
+    "SELECT d.*, u.display_name AS author, COALESCE(v.revision, 1) AS title_revision FROM documents d JOIN users u ON u.id = d.author_id JOIN space_members m ON m.space_id = d.space_id LEFT JOIN document_title_versions v ON v.document_id = d.id WHERE d.space_id = ? AND m.user_id = ? ORDER BY d.updated_at DESC, d.id ASC",
     [Text(space_id), Text(user.id)],
   )
   rows.map(row_document)
@@ -203,7 +205,7 @@ pub fn Store::document_metadata(
   id : String,
 ) -> Document? raise {
   let rows = self.db.query(
-    "SELECT d.*, u.display_name AS author FROM documents d JOIN users u ON u.id = d.author_id JOIN space_members m ON m.space_id = d.space_id WHERE d.id = ? AND m.user_id = ?",
+    "SELECT d.*, u.display_name AS author, COALESCE(v.revision, 1) AS title_revision FROM documents d JOIN users u ON u.id = d.author_id JOIN space_members m ON m.space_id = d.space_id LEFT JOIN document_title_versions v ON v.document_id = d.id WHERE d.id = ? AND m.user_id = ?",
     [Text(id), Text(user.id)],
   )
   guard rows.length() == 1 else { return None }
