@@ -501,6 +501,7 @@ extern "js" fn register(
   #|          // Focus retargets to the shadow host; wait for the new focus target.
   #|          setTimeout(() => {
   #|            if (document.activeElement === element || manager.context.ownsFocus?.(element)) return;
+  #|            endSelection();
   #|            finishComposition(entry);
   #|            send(entry, 'blur');
   #|            if (manager.active === entry) {
@@ -553,6 +554,11 @@ extern "js" fn register(
   #|          entry.plainPaste = false;
   #|        }, options);
   #|        let drag = null, mousePointer = null;
+  #|        const endSelection = () => {
+  #|          const pointerId = drag?.id;
+  #|          drag = null; mousePointer = null;
+  #|          if (pointerId !== undefined && element.hasPointerCapture(pointerId)) element.releasePointerCapture(pointerId);
+  #|        };
   #|        const beginSelection = (event, pointerId, clicks) => {
   #|          element.focus({ preventScroll: true });
   #|          activate(entry);
@@ -584,6 +590,7 @@ extern "js" fn register(
   #|        }, options);
   #|        element.addEventListener('pointermove', event => {
   #|          if (!drag || event.pointerId !== drag.id) return;
+  #|          if (!(event.buttons & 1)) { endSelection(); return; }
   #|          if (drag.granularity === 'character') select(entry, drag.anchor, offsetAt(entry, event.clientX, event.clientY));
   #|          else {
   #|            const unit = selectionUnit(entry, event.clientX, event.clientY, drag.granularity);
@@ -592,7 +599,7 @@ extern "js" fn register(
   #|          }
   #|          if (event.clientY < 30 || event.clientY > innerHeight - 30) window.scrollBy(0, event.clientY < 30 ? -18 : 18);
   #|        }, options);
-  #|        for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) element.addEventListener(name, () => { drag = null; mousePointer = null; }, options);
+  #|        for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) element.addEventListener(name, event => { if (event.pointerId === drag?.id || event.pointerId === mousePointer) endSelection(); }, options);
   #|        const resize = new ResizeObserver(() => schedule(entry));
   #|        resize.observe(element);
   #|        const mutation = new MutationObserver(() => {
@@ -605,12 +612,12 @@ extern "js" fn register(
   #|        mutation.observe(element, { childList: true, subtree: true, characterData: true });
   #|        window.addEventListener('scroll', () => schedule(entry), { ...options, capture: true });
   #|        window.addEventListener('resize', () => schedule(entry), options);
-  #|        window.addEventListener('blur', () => { send(entry, 'blur'); schedule(entry); }, options);
+  #|        window.addEventListener('blur', () => { endSelection(); send(entry, 'blur'); schedule(entry); }, options);
   #|        window.addEventListener('focus', () => { if (document.activeElement === element) send(entry, 'focus'); schedule(entry); }, options);
-  #|        document.addEventListener('visibilitychange', () => { send(entry, document.hidden || document.activeElement !== element ? 'blur' : 'focus'); }, options);
+  #|        document.addEventListener('visibilitychange', () => { if (document.hidden) endSelection(); send(entry, document.hidden || document.activeElement !== element ? 'blur' : 'focus'); }, options);
   #|        const toolbar = element.closest('[data-editor-panel]')?.querySelector('[data-editor-toolbar]');
   #|        toolbar?.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); }, options);
-  #|        entry.cleanup = () => { abort.abort(); resize.disconnect(); mutation.disconnect(); };
+  #|        entry.cleanup = () => { endSelection(); abort.abort(); resize.disconnect(); mutation.disconnect(); };
   #|        schedule(entry);
   #|      };
   #|      entry.attach = requestAnimationFrame(attach);

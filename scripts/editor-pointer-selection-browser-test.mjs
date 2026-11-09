@@ -133,6 +133,37 @@ try {
   await page.mouse.move(origin.x, origin.y, { steps: 5 }); await page.mouse.up();
   await selected('pha b', 'ordinary dragging keeps character-level selection');
 
+  for (const kind of ['blur', 'pointercancel', 'lostpointercapture', 'released-buttons', 'focus-loss', 'hidden']) {
+    await surface(left).focus(); await frames();
+    await surface(left).evaluate(element => element.addEventListener('pointerdown', event => { window.__selectionPointerId = event.pointerId; }, { once: true }));
+    await page.mouse.move(origin.x, origin.y); await page.mouse.down({ clickCount: 2 });
+    await page.mouse.move(origin.x + 1, origin.y);
+    const beforeCancel = await state();
+    if (kind === 'focus-loss') await page.getByRole('button', { name: 'Pause sync', exact: true }).focus();
+    else await surface(left).evaluate((element, kind) => {
+      if (kind === 'blur') window.dispatchEvent(new Event('blur'));
+      if (kind === 'pointercancel') element.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: window.__selectionPointerId }));
+      if (kind === 'lostpointercapture') element.releasePointerCapture(window.__selectionPointerId);
+      if (kind === 'hidden') {
+        Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        delete document.hidden;
+      }
+    }, kind);
+    await frames();
+    // Engines process a requested capture change before the next native
+    // pointer event; a synthetic event alone does not run that browser step.
+    if (kind === 'lostpointercapture') await page.mouse.move(forward.x, forward.y);
+    await surface(left).evaluate((element, { hit, kind }) => element.dispatchEvent(new PointerEvent('pointermove', {
+      bubbles: true, pointerId: window.__selectionPointerId, pointerType: 'mouse', buttons: kind === 'released-buttons' ? 0 : 1, clientX: hit.x, clientY: hit.y,
+    })), { hit: forward, kind });
+    const afterCancel = await state();
+    check(afterCancel.anchor === beforeCancel.anchor && afterCancel.focus === beforeCancel.focus, kind + ' terminates a held word-selection gesture');
+    check(await surface(left).evaluate(element => !element.hasPointerCapture(window.__selectionPointerId)), kind + ' releases pointer capture');
+    await page.mouse.up({ clickCount: 2 });
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  }
+
   await replace('First paragraph\nSecond paragraph\nThird paragraph');
   const middle = await point(19), first = await point(2), last = await point(37);
   await page.mouse.move(middle.x, middle.y); await page.mouse.down({ clickCount: 3 });

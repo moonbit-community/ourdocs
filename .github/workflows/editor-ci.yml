@@ -55,7 +55,6 @@ jobs:
             .preview/editor-screenshots/
             .preview/editor-interactions-*/
             .preview/editor-sorting-*/
-            .preview/editor-pointer-selection-*/
             .preview/editor-drop-indicators-*/
             .preview/editor-floating-*/
             .preview/editor-lists-*/
@@ -71,3 +70,11 @@ jobs:
           path: |
             .preview/document-lifecycle-*/*.png
             .preview/document-lifecycle-*/server.log
+      - name: Upload pointer selection evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pointer-selection-evidence
+          include-hidden-files: true
+          retention-days: 7
+          path: .preview/editor-pointer-selection-*/*.png
