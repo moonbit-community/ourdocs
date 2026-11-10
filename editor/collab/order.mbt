@@ -195,12 +195,12 @@ fn replace_ordered_range(
   store : Store,
   left : @core.Point,
   right : @core.Point,
-  value : String,
+  parts : Array[String],
   marks : Array[@core.Mark],
   ids : Array[String],
 ) -> Unit {
   if !uses_ordered_ranges(store) {
-    replace_physical_range(store, left, right, value, marks, ids)
+    replace_physical_range(store, left, right, parts, marks, ids)
     return
   }
   let logical = logical_spans(store, left, right)
@@ -249,7 +249,7 @@ fn replace_ordered_range(
   }
   let mut cursor = raw_offset(store, left)
   let mut previous = left.block
-  for i, part in value.split("\n").to_array() {
+  for i, part in parts {
     if i > 0 {
       let id = ids[i - 1]
       put_marker(
@@ -267,7 +267,7 @@ fn replace_ordered_range(
       record_move(store, id, previous, true)
       previous = id
     }
-    let text = part.to_owned()
+    let text = part
     if !text.is_empty() {
       store.text.insert_with_attributes(cursor, text, inline_attributes(marks))
       cursor += text.length()
@@ -303,7 +303,7 @@ fn replace_physical_range(
   store : Store,
   left : @core.Point,
   right : @core.Point,
-  value : String,
+  parts : Array[String],
   marks : Array[@core.Mark],
   ids : Array[String],
 ) -> Unit {
@@ -314,7 +314,7 @@ fn replace_physical_range(
     store.text.remove_range(start, end - start)
   }
   let mut cursor = start
-  for index, part in value.split("\n").to_array() {
+  for index, part in parts {
     if index > 0 {
       put_marker(
         store.text,
@@ -329,7 +329,7 @@ fn replace_physical_range(
       )
       cursor += 1
     }
-    let text = part.to_owned()
+    let text = part
     if !text.is_empty() {
       store.text.insert_with_attributes(cursor, text, inline_attributes(marks))
       cursor += text.length()

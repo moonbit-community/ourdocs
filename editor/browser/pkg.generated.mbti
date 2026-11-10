@@ -10,7 +10,7 @@ import {
 }
 
 // Values
-pub fn create(@collab.Session, label~ : @rabbita.Val[String], unsupported~ : @rabbita.Val[String], on_change? : @cmd.Emit[@core.Document]) -> Editor
+pub fn create(@collab.Session, label~ : @rabbita.Val[String], unsupported~ : @rabbita.Val[String], on_change? : @cmd.Emit[@core.Document], code_language? : @rabbita.Val[String], copy_code? : @rabbita.Val[String], plain_text? : @rabbita.Val[String]) -> Editor
 
 pub fn selection_bounds(String) -> String
 

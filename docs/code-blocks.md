@@ -1,0 +1,45 @@
+# Code blocks and incremental syntax highlighting
+
+Code blocks use `Text(id, CodeBlock(language), runs)` in the existing domain tree. One stable block ID owns the source, including embedded LF, indentation, trailing spaces and UTF-16 text. Code has no inline marks. Supported language IDs are `text`, `moonbit`, `javascript`, `typescript`, `json`, `python` and `bash`.
+
+## Editing
+
+Use `/code` or the block menu to create a MoonBit code block. Its language selector changes the shared block kind and is undoable. Copy code exports the exact source, excluding controls. Read-only code remains selectable and copyable; language changes are disabled while read-only or composing. Controls use the English and Chinese catalogs.
+
+Enter inserts LF and retains the current line's leading whitespace. Shift+Enter inserts a literal LF. Tab inserts two spaces or indents selected lines; Shift+Tab removes one indentation unit. Cmd/Ctrl+Enter creates a following paragraph without splitting the code. Backspace in an empty code block changes it to a paragraph. Formatting commands do not add inline marks. Converting between prose and code maps soft lines to/from LF, retaining the one-unit UTF-16 offset contract.
+
+Internal clipboard fragments preserve code kinds, languages and embedded LF independently of block separators. HTML exports `<pre><code class="language-…">`; importing `<pre>` preserves literal source and recognizes supported language classes on its `<code>` child. Unknown languages become plain text. Rich content pasted into existing code is inserted as source text.
+
+## Incremental worker
+
+`editor/highlight_worker` is a MoonBit JavaScript executable. Its JavaScript bridge binds Tree-sitter APIs; MoonBit owns revisions, sequential edit validation, UTF-16 positions, capture categories and overlapping highlight resolution. The browser sends at most one request per block at a time and queues subsequent committed changes. It applies returned ranges only to matching source revisions and viewport ranges. Scoped CSS Custom Highlights color source without token DOM nodes or CRDT syntax marks.
+
+The first `open` sends source once and creates a parser and tree. Later `edit` requests contain a base revision, a newer revision and sequential `{ start, end, text }` changes. Each change is relative to the preceding change's result. The worker validates the whole batch before committing it, rejecting invalid offsets, split surrogate pairs and oversized source. It calls `tree.edit` for every accepted change, then `parser.parse(source, oldTree)` once per batch and deletes the replaced tree. Viewport-only `query` requests and selection changes do not parse again. Changing language closes the old parser and starts a new generation.
+
+The browser derives changed intervals from consecutive domain projections. Worker transport carries deltas, but the editor still projects complete text and Tree-sitter receives the worker's source string together with its edited old tree. Incremental parsing does not make projection, offset calculation or copying constant-cost.
+
+Only visible code receives syntax ranges, with an eight-line leading margin and an additional viewport margin. Scrolled-out idle parsers are released; revealing them requires a fresh parse. At most 16 blocks are open per editor. The worker independently limits documents to 32 and source to 2,097,152 UTF-16 units. Parsing has a 150 ms progress budget, querying a 200 ms budget, captures a 20,000 limit and transport a five-second watchdog. Missing resources, errors or exhausted budgets preserve editable source as plain text. Disposal terminates the worker, clears timers, removes styles and retires highlights.
+
+MoonBit resolves overlapping captures with a sweep and priority queue in `O(n log n)`. Comments take precedence over tokens; tokens take precedence over broad string captures, preserving interpolation colors. Later captures win equal-priority ties. Results are sorted, non-overlapping and viewport-clipped; adjacent equal colors merge.
+
+This version does not add block or line virtualization, document search, language autodetection, an LSP or completion. Source remains in the normal document DOM and existing selection model.
+
+## Assets
+
+The npm lockfile pins `web-tree-sitter` 0.27.2 and JavaScript, TypeScript, Python, JSON and Bash grammars. Each worker shares loaded grammar assets by language while keeping block parsers, queries and trees independent. `scripts/syntax-assets.mjs` assembles `/syntax/v1/` for both previews, browser fixtures and production. TypeScript composes JavaScript and TypeScript highlight queries. Packaged resources include third-party licenses.
+
+The MoonBit WASM is the official GitHub Pages deployment from source revision `389cc6c59c1da40e1be1d0e7c78a2546f642bce0`, verified against SHA-256 `da01afaedb937841e1d93f9e5c8df3d0cb659d329d2f37444d27087dfb0b9e67`. `editor/syntax/moonbit.scm` matches this deployed grammar's node names. The assembler caches verified bytes under ignored `.preview/syntax-cache/` and fails if upstream bytes change; repinning requires reviewing the replacement. This deployment already supports the arrow-function sample that failed in the older benchmark grammar, so integration does not require an upstream grammar patch.
+
+The offline shell includes the syntax manifest hash in its build identity. Installation verifies and caches the complete resource cohort before activation. Failed or mixed installs retain the preceding application build. Private document responses are not cached by the syntax resource path.
+
+## Persistence and compatibility
+
+Code requires document schema 5 and Hello capability `awareness-v1;block-order-v1;list-v2;code-v1`. Pre-code clients can open schemas they support but cannot read or write schema-5 content. The frontend checks loaded schemas and server confirmation before exchanging content.
+
+The first accepted code save activates database version 6 and the schema-5 constraint in the same transaction as the canonical CRDT save. Startup leaves an older database's version unchanged. Failed saves roll back activation. Stored schemas never decrease after undo or conversion, protecting readers from retained CRDT feature history. Recovery after activation requires a database-version-6-capable binary and schema-5-capable clients.
+
+## Verification
+
+Run `moon check`, `moon fmt --check`, `moon test` and `moon test --target native editor/core editor/collab editor/sync`. Start `npm run preview:editor`, then run `npm run test:editor:code-block` and `npm run test:editor:syntax`. Both accept `OURDOCS_EDITOR_BROWSER=webkit` and `PLAYWRIGHT_CHANNEL=chrome`; code-block acceptance also supports `OURDOCS_EDITOR_POLYFILL=1`. Editor CI includes both new suites.
+
+Worker acceptance compares incremental highlights and parse-error state with fresh parses in all six grammars, checks retained-tree counters, viewport queries, stale revisions, atomic batch rejection and multiline Unicode changes. Core/collaboration tests cover literal source, indentation, conversions, clipboard, undo, moves, concurrent language changes and rejoining. Backend tests verify transactional activation, old-writer rejection and recovery. `npm run test:persistence:browser` additionally checks exact source and highlighting after reload and native server restart. Captures remain under ignored `.preview/editor-code-*` and are included in CI evidence.

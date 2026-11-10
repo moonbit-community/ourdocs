@@ -42,6 +42,7 @@ fn kind_value(kind : @core.TextKind) -> @yrs.Any {
       BulletedList => 4L
       NumberedList => 5L
       NestedList(_, _) => 0L
+      CodeBlock(_) => 6L
     },
   )
 }
@@ -49,7 +50,9 @@ fn kind_value(kind : @core.TextKind) -> @yrs.Any {
 ///|
 /// Minimum reader capability for the shared state, including ordered fragments.
 pub fn Session::required_schema(self : Session) -> Int32 {
-  if entries(self.store).any(item => item.kind.list_depth() > 0) {
+  if entries(self.store).any(item => item.kind is CodeBlock(_)) {
+    5
+  } else if entries(self.store).any(item => item.kind.list_depth() > 0) {
     4
   } else if entries(self.store).any(item => item.kind.is_list()) {
     3
@@ -67,6 +70,13 @@ fn marker_attributes(
 ) -> Array[(String, @yrs.Any)] {
   [
     ("block-kind", kind_value(kind)),
+    (
+      "code-language",
+      match kind {
+        CodeBlock(language) => @yrs.String(language)
+        _ => Null
+      },
+    ),
     ("list-depth", @yrs.Integer(kind.list_depth().to_int64())),
     ("merge-parent", Null),
     (
@@ -90,6 +100,7 @@ fn inline_attributes(marks : Array[@core.Mark]) -> Array[(String, @yrs.Any)] {
     ("code", Null),
     ("link", Null),
     ("block-kind", Null),
+    ("code-language", Null),
     ("list-depth", Null),
     ("quote-path", Null),
     ("merge-parent", Null),
@@ -144,6 +155,7 @@ fn entries(store : Store) -> Array[Entry] {
         if !id.is_empty() {
           let mut kind : @core.TextKind = Paragraph
           let mut depth = 0
+          let mut language = "text"
           let mut parent : String? = None
           let mut path : Array[String] = []
           for (key, value) in chunk.attributes {
@@ -155,6 +167,8 @@ fn entries(store : Store) -> Array[Entry] {
                 kind = Heading(level.to_int())
               ("block-kind", Integer(4L)) => kind = BulletedList
               ("block-kind", Integer(5L)) => kind = NumberedList
+              ("block-kind", Integer(6L)) => kind = CodeBlock("text")
+              ("code-language", String(value)) => language = value
               ("quote-path", Array(values)) =>
                 path = values
                   .iter()
@@ -170,7 +184,11 @@ fn entries(store : Store) -> Array[Entry] {
           }
           output.push({
             id,
-            kind: kind.with_list_depth(depth),
+            kind: if kind is CodeBlock(_) {
+              CodeBlock(language)
+            } else {
+              kind.with_list_depth(depth)
+            },
             path,
             runs: [],
             marker: offset,
@@ -229,7 +247,27 @@ fn Store::document(self : Store) -> @core.Document {
     }
     output
   }
-  @core.Document::{ blocks: build(0, items.length(), 0), }
+  fn source_text(blocks : Array[@core.Block]) -> Array[@core.Block] {
+    blocks.map(block => {
+      match block {
+        Quote(id, children) => Quote(id, source_text(children))
+        Text(id, kind, runs) =>
+          Text(
+            id,
+            kind,
+            if kind is CodeBlock(_) {
+              runs.map(run => { text: run.text, marks: [], })
+            } else {
+              runs.map(run => {
+                ..run,
+                text: run.text.replace_all(old="\n", new="\u2028"),
+              })
+            },
+          )
+      }
+    })
+  }
+  @core.Document::{ blocks: source_text(build(0, items.length(), 0)), }
   .copy()
   .normalize_lists()
 }
@@ -378,7 +416,16 @@ fn Store::new(
 fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
   match operation {
     ReplaceRange(left, right, value, marks, ids) =>
-      replace_ordered_range(store, left, right, value, marks, ids)
+      replace_ordered_range(
+        store,
+        left,
+        right,
+        value.split("\n").map(v => v.to_owned()).to_array(),
+        marks,
+        ids,
+      )
+    ReplaceParts(left, right, parts, marks, ids) =>
+      replace_ordered_range(store, left, right, parts, marks, ids)
     MoveTextBlock(id, target, after) => record_move(store, id, target, after)
     MoveListSubtree(ids, target, after) =>
       record_group_move(store, ids, target, after)
@@ -425,7 +472,43 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
     SetBlockKind(id, kind) =>
       for item in entries(store) {
         if item.id == id {
+          let mut at = item.marker + 1
+          for run in item.runs {
+            for i in 0..<run.text.length() {
+              let ch = run.text.unsafe_get(i)
+              if (
+                  kind is CodeBlock(_) &&
+                  !(item.kind is CodeBlock(_)) &&
+                  ch == 0x2028
+                ) ||
+                (!(kind is CodeBlock(_)) && ch == 10) {
+                store.text.remove_range(at + i, 1)
+                store.text.insert_with_attributes(
+                  at + i,
+                  if kind is CodeBlock(_) {
+                    "\n"
+                  } else {
+                    "\u2028"
+                  },
+                  inline_attributes([]),
+                )
+              }
+            }
+            if kind is CodeBlock(_) && !run.text.is_empty() {
+              store.text.format(at, run.text.length(), inline_attributes([]))
+            }
+            at += run.text.length()
+          }
           store.text.format(item.marker, 1, [("block-kind", kind_value(kind))])
+          store.text.format(item.marker, 1, [
+            (
+              "code-language",
+              match kind {
+                CodeBlock(language) => @yrs.String(language)
+                _ => Null
+              },
+            ),
+          ])
           if !kind.is_list() {
             store.text.format(item.marker, 1, [("list-depth", @yrs.Integer(0L))])
           }
@@ -489,6 +572,12 @@ fn quote_path_repairs(
       ReplaceRange(left, right, text, _, ids) if left.block != right.block ||
         !ids.is_empty() ||
         text.contains("\n") =>
+        for (item, _, _) in logical_spans(store, left, right) {
+          touched.add(item.id)
+        }
+      ReplaceParts(left, right, parts, _, ids) if left.block != right.block ||
+        !ids.is_empty() ||
+        parts.length() > 1 =>
         for (item, _, _) in logical_spans(store, left, right) {
           touched.add(item.id)
         }
@@ -558,6 +647,12 @@ fn list_depth_repairs(
       ReplaceRange(left, right, text, _, ids) if left.block != right.block ||
         !ids.is_empty() ||
         text.contains("\n") => {
+        touched.add(left.block)
+        touched.add(right.block)
+      }
+      ReplaceParts(left, right, parts, _, ids) if left.block != right.block ||
+        !ids.is_empty() ||
+        parts.length() > 1 => {
         touched.add(left.block)
         touched.add(right.block)
       }

@@ -9,6 +9,8 @@ import {
 // Values
 pub let clipboard_limit : Int32
 
+pub let code_languages : Array[String]
+
 pub let max_list_depth : Int32
 
 pub fn safe_link(String) -> Bool
@@ -40,6 +42,8 @@ pub(all) enum Command {
   SetKind(TextKind)
   IndentList
   OutdentList
+  IndentCode(Bool)
+  ExitCode
   ToggleMark(Mark)
   RemoveLink
   ToggleQuote
@@ -122,6 +126,7 @@ pub fn Mark::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub(all) enum Operation {
   ReplaceRange(Point, Point, String, Array[Mark], Array[String])
+  ReplaceParts(Point, Point, Array[String], Array[Mark], Array[String])
   SetBlockKind(String, TextKind)
   SetListDepth(String, Int32)
   FormatRange(Point, Point, Mark, Bool)
@@ -207,6 +212,7 @@ pub(all) enum TextKind {
   BulletedList
   NumberedList
   NestedList(Bool, Int32)
+  CodeBlock(String)
 }
 pub fn TextKind::equal(Self, Self) -> Bool
 pub fn TextKind::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError

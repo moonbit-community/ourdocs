@@ -3,11 +3,13 @@
 pub let max_packet : Int32 = 2163000
 
 ///|
-pub let capabilities : String = "awareness-v1;block-order-v1;list-v2"
+pub let capabilities : String = "awareness-v1;block-order-v1;list-v2;code-v1"
 
 ///|
 pub fn schema_capability(value : String) -> Int32 {
   if value == capabilities {
+    5
+  } else if value == "awareness-v1;block-order-v1;list-v2" {
     4
   } else if value == "awareness-v1;block-order-v1;list-v1" {
     3

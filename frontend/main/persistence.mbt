@@ -39,7 +39,7 @@ fn mounted_document_editor(
   records : DraftBundle,
 ) -> @rabbita.Val[@html.Html] {
   let initial = try {
-    if data.content.schema_version < 1 || data.content.schema_version > 4 {
+    if data.content.schema_version < 1 || data.content.schema_version > 5 {
       fail("Incompatible document schema")
     }
     @base64.decode(data.content.state)
@@ -106,6 +106,11 @@ fn mounted_document_editor(
   )
   let editor = @browser.create(
     session,
+    code_language=language.map(language => {
+      @i18n.text(language, "editor.codeLanguage")
+    }),
+    copy_code=language.map(language => @i18n.text(language, "editor.copyCode")),
+    plain_text=language.map(language => @i18n.text(language, "editor.plainText")),
     label=language.map(language => @i18n.text(language, "save.body")),
     unsupported=language.map(language => {
       @i18n.text(language, "editor.unsupported")

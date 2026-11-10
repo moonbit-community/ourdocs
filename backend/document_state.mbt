@@ -103,7 +103,7 @@ pub fn Store::save_document_state(
     return TooLarge
   }
   let bytes = @base64.decode(state) catch { _ => return Invalid }
-  if (schema_version < 1 || schema_version > 4) || revision < 1 {
+  if (schema_version < 1 || schema_version > 5) || revision < 1 {
     return Invalid
   }
   self.commit_document_update(user, id, bytes, Some(revision), schema_version)
@@ -116,7 +116,7 @@ pub fn Store::apply_document_update(
   user : User,
   id : String,
   update : Bytes,
-  supported_schema~ : Int32 = 4,
+  supported_schema~ : Int32 = 5,
 ) -> SaveResult raise {
   self.commit_document_update(user, id, update, None, supported_schema)
 }
@@ -180,7 +180,10 @@ fn Store::commit_document_update(
   // Activate feature storage only with its first accepted state, in this
   // same transaction. Startup alone must not prevent the previous binary
   // from reopening a database that has not accepted the new feature.
-  if schema_version == 4 &&
+  if schema_version == 5 &&
+    self.db.query("PRAGMA user_version", [])[0].int(0) < 6 {
+    self.db.exec_script(code_migration)
+  } else if schema_version == 4 &&
     self.db.query("PRAGMA user_version", [])[0].int(0) < 5 {
     self.db.exec_script(nested_list_migration)
   } else if schema_version == 3 &&

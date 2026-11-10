@@ -20,6 +20,8 @@
     "test:editor:clipboard": "node scripts/editor-clipboard-browser-test.mjs",
     "test:editor:nested-lists": "node scripts/editor-nested-lists-browser-test.mjs",
     "test:editor:lists": "node scripts/editor-lists-browser-test.mjs",
+    "test:editor:code-block": "node scripts/editor-code-block-browser-test.mjs",
+    "test:editor:syntax": "node scripts/editor-syntax-worker-browser-test.mjs",
     "test:persistence:browser": "moon build --release && node scripts/persistence-browser-test.mjs",
     "test:documents:browser": "moon build --release && node scripts/document-lifecycle-browser-test.mjs",
     "test:drafts:browser": "moon build --release && node scripts/local-drafts-browser-test.mjs",
@@ -28,7 +30,14 @@
     "test:deploy": "node --test scripts/deploy-test.mjs scripts/deploy-pipeline-test.mjs"
   },
   "devDependencies": {
-    "playwright": "1.64.1"
+    "esbuild": "0.28.2",
+    "playwright": "1.64.1",
+    "tree-sitter-bash": "0.25.1",
+    "tree-sitter-javascript": "0.25.0",
+    "tree-sitter-json": "0.24.8",
+    "tree-sitter-python": "0.25.0",
+    "tree-sitter-typescript": "0.23.2",
+    "web-tree-sitter": "0.27.2"
   },
   "engines": {
     "node": ">=22"

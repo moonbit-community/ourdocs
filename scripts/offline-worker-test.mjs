@@ -13,6 +13,9 @@ function fixture() {
     ['/index.html', 'html-A'], ['/app.js', 'app-A'], ['/styles.css', 'css-A'],
     ['/editor.css', 'editor-A'], ['/favicon.svg', 'icon-A'],
   ]);
+  const syntax = {'/syntax/v1/worker.js':'worker-A','/syntax/v1/runtime.mjs':'runtime-A','/syntax/v1/moonbit.wasm':'grammar-A'};
+  server.set('/syntax/v1/manifest.json',JSON.stringify(Object.fromEntries(Object.entries(syntax).map(([path,value]) => [path,build(value)]))));
+  for (const [path,value] of Object.entries(syntax)) server.set(path,value);
   let offline = false, failure = '';
   const key = request => new URL(typeof request === 'string' ? request : request.url, origin).pathname;
   const fetch = async request => {
@@ -48,7 +51,7 @@ function fixture() {
     };
     return { install: () => event('install'), fetch: path => event('fetch', {request:{url:origin + path, method:'GET', mode:path.startsWith('/documents/') ? 'navigate' : 'cors'}}) };
   }
-  return { worker, server, build: () => [...server.values()].map(build).join(''), setOffline: value => { offline = value; }, fail: path => { failure = path; } };
+  return { worker, server, build: () => [...server.values()].slice(0,6).map(build).join(''), setOffline: value => { offline = value; }, fail: path => { failure = path; } };
 }
 test('an active shell stays on one complete application build during deployment', async () => {
   const app = fixture(), a = app.worker(app.build());
@@ -58,6 +61,7 @@ test('an active shell stays on one complete application build during deployment'
   app.setOffline(true);
   assert.equal(await (await a.fetch('/documents/welcome')).text(), 'html-A');
   assert.equal(await (await a.fetch('/styles.css')).text(), 'css-A');
+  assert.equal(await (await a.fetch('/syntax/v1/moonbit.wasm')).text(),'grammar-A');
 });
 test('a failed next-build install leaves the active offline build intact', async () => {
   const app = fixture(), a = app.worker(app.build());
@@ -76,4 +80,12 @@ test('a new worker verifies its build and never handles private API data', async
   assert.equal(await a.fetch('/api/documents/welcome'), undefined);
   assert.equal(await a.fetch('/api/me'), undefined);
   assert.equal(await a.fetch('/app.js?__ourdocs_shell=1'), undefined);
+});
+test('syntax hashes prevent a mixed or incomplete worker cohort from installing', async () => {
+  const app = fixture(), first = app.worker(app.build());
+  await first.install();
+  app.server.set('/syntax/v1/moonbit.wasm', 'unreviewed grammar');
+  await assert.rejects(app.worker(app.build()).install(), /Incomplete syntax assets/);
+  app.setOffline(true);
+  assert.equal(await (await first.fetch('/syntax/v1/moonbit.wasm')).text(),'grammar-A');
 });

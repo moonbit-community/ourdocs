@@ -42,8 +42,12 @@ pub fn Document::validate(self : Document) -> String? {
           if kind is Heading(level) && (level < 1 || level > 3) {
             return Some("Heading levels must be between 1 and 3.")
           }
+          if kind is CodeBlock(language) && !code_languages.contains(language) {
+            return Some("Unsupported code language.")
+          }
           for run in runs {
-            if run.text.contains("\n") || run.text.contains("\r") {
+            if (!(kind is CodeBlock(_)) && run.text.contains("\n")) ||
+              run.text.contains("\r") {
               return Some("Text runs cannot contain block separators.")
             }
             for mark in run.marks {
@@ -101,7 +105,16 @@ fn normalize_runs(runs : Array[Run]) -> Array[Run] {
 fn copy_blocks(blocks : Array[Block]) -> Array[Block] {
   blocks.map(block => {
     match block {
-      Text(id, kind, runs) => Text(id, kind, normalize_runs(runs))
+      Text(id, kind, runs) =>
+        Text(
+          id,
+          kind,
+          if kind is CodeBlock(_) {
+            normalize_runs(runs.map(run => { text: run.text, marks: [], }))
+          } else {
+            normalize_runs(runs)
+          },
+        )
       Quote(id, children) => Quote(id, copy_blocks(children))
     }
   })

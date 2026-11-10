@@ -1,3 +1,4 @@
+import { syntaxAssets } from './syntax-assets.mjs';
 import { chooseBlockType } from './editor-test-actions.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -11,6 +12,7 @@ const root = resolve(import.meta.dirname, '..');
 const directory = await mkdtemp(join(root, '.preview/persistence-'));
 const assets = join(directory, 'public');
 await mkdir(assets);
+await syntaxAssets(assets);
 for (const file of ['index.html', 'styles.css', 'favicon.svg', 'offline-worker.js']) await copyFile(join(root, 'frontend/public', file), join(assets, file));
 await copyFile(join(root, 'editor/theme.css'), join(assets, 'editor.css'));
 await copyFile(join(root, '_build/js/release/build/ourdocs/frontend/main/main.js'), join(assets, 'app.js'));
@@ -356,6 +358,36 @@ try {
     check(smoke.status === 0, `existing authenticated workspace acceptance: ${smoke.stdout} ${smoke.stderr}`);
     console.log(smoke.stdout.trim());
   }
+  await surface(a).click();
+  await a.keyboard.press('ControlOrMeta+a');
+  await a.keyboard.insertText('Code persistence');
+  await hasText(a, 'Code persistence');
+  await chooseBlockType(a, 'code-block');
+  const code = 'fn main {\n\tprintln("中文😀")  \n}\n\n';
+  await a.keyboard.press('ControlOrMeta+a');
+  await a.keyboard.insertText(code);
+  await hasText(a, 'println("中文😀")');
+  await saved(a);
+  const codeContent = (await (await api.get('/api/documents/welcome')).json()).content;
+  check(codeContent.schema_version === 5, 'first code save activates schema 5');
+  check((await api.put('/api/documents/welcome/state', { data: { ...codeContent, schema_version: 4 } })).status() === 400,
+    'pre-code writer cannot overwrite code content');
+  await a.reload();
+  await surface(a).locator('[data-code-language="moonbit"]').waitFor();
+  await saved(a);
+  check(await surface(a).locator('[data-code-language="moonbit"]').textContent() === code,
+    'code language, embedded LF, tabs, trailing spaces and Unicode survive reload');
+  await stop(); await start(); await a.reload();
+  await surface(a).locator('[data-code-language="moonbit"]').waitFor();
+  await saved(a);
+  check(await surface(a).locator('[data-code-language="moonbit"]').textContent() === code,
+    'native server restart preserves code source exactly');
+  await a.waitForFunction(() => {
+    const surface = document.querySelector('.blocks-surface');
+    const stats = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(surface.id).syntax.stats();
+    return stats.length === 1 && stats[0].full === 1 && !stats[0].pending && !stats[0].error;
+  });
+  check(true, 'production assets restore syntax highlighting after reload');
   await a.goto(`${baseURL}/documents/design-principles`);
   await surface(a).waitFor();
   await saved(a);

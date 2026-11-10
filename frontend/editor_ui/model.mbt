@@ -60,6 +60,9 @@ fn block_choices(language : String, query~ : String = "") -> Array[Choice] {
       "numbered-list", "editor.numberedList", "editor.numberedListHint", "numbered-list",
       "number numbered ordered list 有序 编号 列表",
     ),
+    (
+      "code-block", "editor.codeBlock", "editor.codeBlockHint", "code-block", "code snippet source 代码 代码块",
+    ),
   ]
   let query = query.to_lower()
   items
@@ -91,6 +94,9 @@ fn slash_state(snapshot : @core.Snapshot) -> Surface {
     return Closed
   }
   let leaf = active_leaf(snapshot)
+  if leaf.kind is CodeBlock(_) {
+    return Closed
+  }
   let prefix = leaf.text[:snapshot.selection.focus.offset].to_owned()
   if prefix.has_prefix("/") && !prefix.contains(" ") && prefix.length() <= 40 {
     Slash(
@@ -137,6 +143,7 @@ fn type_commands(
           "heading3" => Heading(3)
           "bulleted-list" => BulletedList
           "numbered-list" => NumberedList
+          "code-block" => CodeBlock("moonbit")
           _ => Paragraph
         },
       ),

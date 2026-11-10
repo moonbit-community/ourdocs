@@ -132,7 +132,7 @@ fn execute_action(
   }
   if [
       "paragraph", "heading1", "heading2", "heading3", "quote", "bulleted-list",
-      "numbered-list",
+      "numbered-list", "code-block",
     ].contains(action) {
     let commands : Array[@core.Command] = []
     if state.surface is Slash(id, query, start, end) {

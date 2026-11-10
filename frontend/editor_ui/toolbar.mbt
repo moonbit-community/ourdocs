@@ -4,8 +4,8 @@ fn selection_toolbar(
   view : @collab.View,
   emit : @rabbita.Emit[ChromeMsg],
 ) -> @html.Html {
-  let disabled = view.read_only || view.composing
   let leaf = active_leaf(view.snapshot)
+  let disabled = view.read_only || view.composing || leaf.kind is CodeBlock(_)
   @html.div(
     class="editor-floating editor-selection-toolbar",
     attrs=panel_attrs("selection")
@@ -28,6 +28,7 @@ fn selection_toolbar(
                 Heading(2) => "editor.heading2"
                 BulletedList => "editor.bulletedList"
                 NumberedList => "editor.numberedList"
+                CodeBlock(_) => "editor.codeBlock"
                 _ => "editor.heading3"
               },
             ),

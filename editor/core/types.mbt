@@ -6,6 +6,7 @@ pub(all) enum TextKind {
   BulletedList
   NumberedList
   NestedList(Bool, Int32)
+  CodeBlock(String)
 }
 
 ///|
@@ -91,6 +92,7 @@ pub(all) struct Leaf {
 #derive(Eq, Debug)
 pub(all) enum Operation {
   ReplaceRange(Point, Point, String, Array[Mark], Array[String])
+  ReplaceParts(Point, Point, Array[String], Array[Mark], Array[String])
   SetBlockKind(String, TextKind)
   SetListDepth(String, Int32)
   FormatRange(Point, Point, Mark, Bool)
@@ -127,6 +129,8 @@ pub(all) enum Command {
   SetKind(TextKind)
   IndentList
   OutdentList
+  IndentCode(Bool)
+  ExitCode
   ToggleMark(Mark)
   RemoveLink
   ToggleQuote

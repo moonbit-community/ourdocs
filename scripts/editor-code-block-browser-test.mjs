@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { chromium, webkit } from 'playwright';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
+const engine = process.env.OURDOCS_EDITOR_BROWSER || 'chromium';
+const browser = await ({ chromium, webkit }[engine]).launch({ headless: true, ...(engine === 'chromium' && process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}) });
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
+if (process.env.OURDOCS_EDITOR_POLYFILL === '1') await context.addInitScript(() => Object.defineProperty(window, 'EditContext', { value: undefined, configurable: true }));
+const page = await context.newPage(); const errors = []; page.on('pageerror', e => errors.push(e.message));
+await context.addInitScript(() => {window.__copiedCode=[];Object.defineProperty(navigator.clipboard,'writeText',{value:async text=>window.__copiedCode.push(text),configurable:true});});
+const output=resolve('.preview/editor-code-'+engine+(process.env.OURDOCS_EDITOR_POLYFILL==='1'?'-fallback':''));await mkdir(output,{recursive:true});
+const panel = page.locator('[data-editor-panel="editor.left"]'); const surface = panel.locator('.blocks-surface'); let assertions = 0;
+const check = (value, message) => { assert.ok(value, message); assertions++; };
+const frames = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+const state = () => surface.evaluate(el => document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state);
+const stats = () => surface.evaluate(el => document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).syntax.stats());
+async function settle() { await frames(); await page.waitForTimeout(80); }
+async function reset(value) { await surface.click(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.insertText(value); await settle(); }
+async function waitSyntax() { await page.waitForFunction(id=>{const s=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(id).syntax.stats();return s.length>0&&s.every(x=>!x.pending&&!x.error&&x.full===1);},await surface.getAttribute('id')); }
+async function select(anchor,focus=anchor){await surface.evaluate((el,{anchor,focus})=>{el.focus({preventScroll:true});document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).callback(JSON.stringify({kind:'select',anchor,focus,start:0,end:0,text:''}));},{anchor,focus});await frames();}
+async function converge(){await page.waitForFunction(()=>{const entries=[...document[Symbol.for('ourdocs.blocks.input.v1')].entries.values()];return entries.length===2&&JSON.stringify(entries[0].state.leaves)===JSON.stringify(entries[1].state.leaves);});}
+try {
+  await page.goto(process.env.OURDOCS_EDITOR_URL || 'http://127.0.0.1:4501'); await surface.waitFor();
+  await reset('/code'); await page.waitForFunction(id=>{const e=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(id);return e.state.text==='/code'&&e.state.anchor===5&&e.state.focus===5;},await surface.getAttribute('id'));
+  await panel.locator('[data-command-id="code-block"]').click();
+  await page.waitForFunction(id=>{const e=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(id);return e.state.leaves.length===1&&e.state.leaves[0].language==='moonbit'&&e.state.text==='';},await surface.getAttribute('id'));await frames();
+  await page.keyboard.insertText('fn main {\n  println("中文😀")\n}\n'); await settle();
+  await waitSyntax();await converge();
+  const initial = await stats(); const first = await state();
+  check(await panel.locator('.blocks-code-block').count() === 1, 'slash menu creates a native code block');
+  check(first.leaves[0].language === 'moonbit', 'code block stores its selected language');
+  check(first.leaves[0].text.includes('\n  println'), 'code block preserves embedded LF and indentation');
+  check(initial.some(s => s.full === 1 && s.incremental >= 0), 'visible code keeps exactly one initial full syntax parse');
+  check(await panel.locator('[data-code-language-select]').count() === 1, 'code block exposes a language selector');
+  check(await panel.locator('[data-copy-code]').count() === 1, 'code block exposes a copy action');
+  await panel.locator('[data-copy-code]').click();await page.waitForFunction(()=>window.__copiedCode.length>0);
+  check(await page.evaluate(()=>window.__copiedCode.at(-1))===first.text,'copy action copies exact source without controls');
+  await select(first.focus);
+  const before = first.leaves[0].text; await page.keyboard.type('x'); await settle(); const after = await stats();
+  check(after.some(s => s.incremental >= 1), 'editing an open code block reuses the existing syntax tree incrementally');
+  check((await state()).leaves[0].text.includes('x'), 'incremental edit retains the domain source');
+  await page.keyboard.press('Tab'); await settle();
+  check((await state()).leaves[0].text.includes('  '), 'Tab inserts code indentation without changing block type');
+  await page.keyboard.press('Shift+Tab'); await settle();
+  check((await state()).leaves.length===1&&(await state()).leaves[0].language==='moonbit', 'Shift+Tab keeps the code in one typed block');
+  await page.keyboard.press('ControlOrMeta+Enter'); await settle();
+  check((await state()).leaves.length >= 2, 'Cmd/Ctrl+Enter exits to a following block');
+  await panel.locator('[data-code-language-select]').selectOption('javascript'); await settle();
+  check((await state()).leaves[0].language === 'javascript', 'language changes are shared through the block model');
+  await surface.focus(); await page.keyboard.press('ControlOrMeta+z'); await settle();
+  check((await state()).leaves[0].language === 'moonbit', 'language change is undoable');
+  await select(0);const beforeNavigation=(await stats())[0].incremental;await page.keyboard.press('ArrowRight');await frames();
+  check((await stats())[0].incremental===beforeNavigation,'selection-only navigation does not reparse code');
+  await select(0);await page.keyboard.type('// rapid input abcdefghijklmnopqrstuvwxyz');await waitSyntax();await converge();
+  check((await state()).leaves[0].text.startsWith('// rapid input abcdefghijklmnopqrstuvwxyz'),'rapid input retains every character');
+  check((await stats())[0].full===1&&(await stats())[0].incremental>beforeNavigation,'rapid updates retain the original tree');
+  await select(0);await panel.getByRole('button',{name:'Make read-only',exact:true}).click();
+  await page.waitForFunction(id=>document.getElementById(id).getAttribute('aria-readonly')==='true',await surface.getAttribute('id'));await frames();
+  check(await panel.locator('[data-code-language-select]').isDisabled(),'read-only disables language changes');
+  const readOnlySource=(await state()).leaves[0].text;await panel.locator('[data-copy-code]').click();
+  check(await page.evaluate(()=>window.__copiedCode.at(-1))===readOnlySource,'read-only code remains copyable');
+  await panel.getByRole('button',{name:'Enable editing',exact:true}).click();
+  await page.waitForFunction(id=>document.getElementById(id).getAttribute('aria-readonly')==='false',await surface.getAttribute('id'));await frames();
+  await page.getByRole('button',{name:'中文',exact:true}).click();await frames();
+  check(await panel.getByLabel('代码语言',{exact:true}).count()===1&&await panel.getByRole('button',{name:'复制代码',exact:true}).count()===1,'code controls follow locale catalogs');
+  await page.getByRole('button',{name:'English',exact:true}).click();await frames();
+  const rightId=await page.locator('[data-editor-panel="editor.right"] .blocks-surface').getAttribute('id');
+  await page.evaluate(id=>window.__retiredCodeHighlights=[...CSS.highlights].filter(([name])=>name.startsWith('syntax-'+id+'-')).map(([,value])=>value),rightId);
+  await page.getByRole('button',{name:"Unmount Bob's editor",exact:true}).click();
+  await page.waitForFunction(id=>!document[Symbol.for('ourdocs.blocks.input.v1')].entries.has(id),rightId);await frames();
+  check(await page.evaluate(id=>![...CSS.highlights.keys()].some(name=>name.startsWith('syntax-'+id+'-'))&&window.__retiredCodeHighlights.every(value=>value.size===0),rightId),'unmount retires syntax registrations and clears retained highlight objects');
+  await page.getByRole('button',{name:"Mount Bob's editor",exact:true}).click();
+  await converge();
+  check(await page.locator('[data-editor-panel="editor.right"] .blocks-code-block').textContent()===(await state()).leaves[0].text,'remount restores the shared code source');
+  await page.screenshot({path:resolve(output,'desktop.png'),fullPage:true});
+  await page.setViewportSize({width:390,height:844});await frames();
+  check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'code controls fit a narrow viewport');
+  await page.screenshot({path:resolve(output,'narrow.png'),fullPage:true});
+  const unsupported=await browser.newContext();
+  await unsupported.addInitScript(()=>Object.defineProperty(CSS,'highlights',{value:undefined,configurable:true}));
+  const unsupportedPage=await unsupported.newPage();unsupportedPage.on('pageerror',e=>errors.push(e.message));
+  await unsupportedPage.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');
+  await unsupportedPage.locator('.blocks-unsupported').first().waitFor();
+  await unsupportedPage.getByRole('button',{name:"Unmount Bob's editor",exact:true}).click();
+  await unsupportedPage.waitForFunction(()=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.size===1);
+  check(true,'unsupported Highlight API still allows safe component disposal');
+  await unsupported.close();
+  await writeFile(resolve(output,'result.json'),JSON.stringify({engine,assertions,stats:await stats(),errors},null,2));
+  check(errors.length === 0, `no uncaught browser errors: ${errors.join(', ')}`);
+  console.log(`Code block acceptance passed (${assertions} assertions; ${engine}${process.env.OURDOCS_EDITOR_POLYFILL === '1' ? ', forced polyfill' : ''}).`);
+} catch(error) {
+  console.error('Code diagnostic', await state().catch(()=>null), await stats().catch(()=>null), errors);
+  await page.screenshot({path:resolve(output,'failure.png'),fullPage:true});
+  throw error;
+} finally { await browser.close(); }
