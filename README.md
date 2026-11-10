@@ -13,9 +13,10 @@ A standalone `ourdocs/blocks` editor now provides rich text, a tree document mod
 
 ## Local preview
 
-Install the MoonBit toolchain (tested with `moon 0.1.20261102`), a native C toolchain, and Node.js 22 or newer. No external database or npm installation is required to run the preview. The first build downloads MoonBit dependencies.
+Install the MoonBit toolchain (tested with `moon 0.1.20261102`), a native C toolchain, and Node.js 22 or newer. Install the pinned npm dependencies for syntax-highlighting assets before running either preview. No external database is required. The first build downloads MoonBit dependencies.
 
 ```sh
+npm ci --ignore-scripts
 node scripts/preview.mjs
 ```
 

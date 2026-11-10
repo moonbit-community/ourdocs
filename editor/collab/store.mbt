@@ -470,15 +470,17 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
         }
       }
     SetBlockKind(id, kind) =>
-      for item in entries(store) {
-        if item.id == id {
-          let mut at = item.marker + 1
-          for run in item.runs {
+      if ordered_entries(store).iter().find_first(item => item.id == id)
+        is Some(logical) {
+        // A reordered join retains donor pieces; all belong to the same kind.
+        for piece in logical.pieces {
+          let mut at = piece.marker + 1
+          for run in piece.runs {
             for i in 0..<run.text.length() {
               let ch = run.text.unsafe_get(i)
               if (
                   kind is CodeBlock(_) &&
-                  !(item.kind is CodeBlock(_)) &&
+                  !(logical.kind is CodeBlock(_)) &&
                   ch == 0x2028
                 ) ||
                 (!(kind is CodeBlock(_)) && ch == 10) {
@@ -494,13 +496,14 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
                 )
               }
             }
-            if kind is CodeBlock(_) && !run.text.is_empty() {
+            if (kind is CodeBlock(_) || logical.kind is CodeBlock(_)) &&
+              !run.text.is_empty() {
               store.text.format(at, run.text.length(), inline_attributes([]))
             }
             at += run.text.length()
           }
-          store.text.format(item.marker, 1, [("block-kind", kind_value(kind))])
-          store.text.format(item.marker, 1, [
+          store.text.format(piece.marker, 1, [("block-kind", kind_value(kind))])
+          store.text.format(piece.marker, 1, [
             (
               "code-language",
               match kind {
@@ -510,7 +513,9 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
             ),
           ])
           if !kind.is_list() {
-            store.text.format(item.marker, 1, [("list-depth", @yrs.Integer(0L))])
+            store.text.format(piece.marker, 1, [
+              ("list-depth", @yrs.Integer(0L)),
+            ])
           }
         }
       }

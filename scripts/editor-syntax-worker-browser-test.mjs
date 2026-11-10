@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright';
 const engine=process.env.OURDOCS_EDITOR_BROWSER||'chromium';
-const browser=await ({chromium,webkit}[engine]).launch({headless:true,...(engine==='chromium'?{channel:process.env.PLAYWRIGHT_CHANNEL||'chrome'}:{})});
+const browser=await ({chromium,webkit}[engine]).launch({headless:true,...(engine==='chromium'&&process.env.PLAYWRIGHT_CHANNEL?{channel:process.env.PLAYWRIGHT_CHANNEL}:{})});
 const page=await browser.newPage();
 try {
   await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');
