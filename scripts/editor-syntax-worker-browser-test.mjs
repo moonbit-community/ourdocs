@@ -14,6 +14,14 @@ try {
     function close(key){worker.postMessage({kind:'close',key,language:'text',revision:0,base:0,source:'',from:0,to:0,changes:[],request:++serial});}
     const checks=[];const check=(value,message)=>{if(!value)throw new Error(message);checks.push(message);};
     try {
+      const cold=await Promise.all(Object.entries(cases).map(([language,source])=>request({kind:'open',key:'cold-'+language,language,source})));
+      for(const [i,language]of Object.keys(cases).entries()){
+        check(!cold[i].error,language+' cold concurrent grammar initialization succeeds: '+cold[i].error);
+        check(cold[i].full===1&&!cold[i].hasError,language+' cold concurrent parser remains valid');
+        const next=await request({kind:'edit',key:'cold-'+language,language,base:1,revision:2,changes:[{start:0,end:0,text:' '}]});
+        check(!next.error&&next.full===1&&next.incremental===1,language+' concurrently opened block retains an editable tree');
+        close('cold-'+language);
+      }
       for(const [language,initial] of Object.entries(cases)){
         let source=initial,revision=1;
         const first=await request({kind:'open',key:language,language,source});

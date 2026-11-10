@@ -17,9 +17,12 @@ extern "js" fn create_parser(
 ) -> Unit =
   #|(language, callback) => {
   #|  const root = new URL('./', self.location.href);
-  #|  const assets = globalThis.ourdocsSyntaxAssets ??= new Map();
-  #|  if (!assets.has(language)) assets.set(language, import(new URL('runtime.mjs', root)).then(async api => {
+  #|  const runtime = globalThis.ourdocsSyntaxRuntime ??= import(new URL('runtime.mjs', root)).then(async api => {
   #|    await api.Parser.init({ locateFile: name => new URL(name, root).href });
+  #|    return api;
+  #|  });
+  #|  const assets = globalThis.ourdocsSyntaxAssets ??= new Map();
+  #|  if (!assets.has(language)) assets.set(language, runtime.then(async api => {
   #|    const grammar = await api.Language.load(new URL(language + '.wasm', root).href);
   #|    const response = await fetch(new URL(language + '.scm', root));
   #|    if (!response.ok) throw new Error('Missing highlight query');
