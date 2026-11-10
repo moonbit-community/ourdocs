@@ -39,6 +39,15 @@ try{
  await chooseBlockType(panel,'divider');await expectDividers(2);check((await state()).leaves[1].text==='middle','block-menu insertion retains populated paragraph');
  await reset('---');await page.keyboard.press('Enter');await expectDividers(1);check((await state()).leaves.length===2,'typed Markdown shortcut creates a divider and following prose');
  await reset('');await paste('<p>before</p><hr><p>after</p>');await expectDividers(1);current=await state();check(current.leaves.map(l=>l.is_atom?'divider':l.text).join('|')==='before|divider|after','HTML paste keeps divider between its surrounding paragraphs');
+ await select(0,current.leaves[1].start);
+ const boundaryCopy=await surface.evaluate(el=>{const clipboardData=new DataTransfer();el.dispatchEvent(new ClipboardEvent('copy',{clipboardData,bubbles:true,cancelable:true}));return {text:clipboardData.getData('text/plain'),html:clipboardData.getData('text/html')};});
+ check(boundaryCopy.text==='before'&&!boundaryCopy.html.includes('<hr>'),'clipboard selection ending before a divider does not include it');
+ await divider.click();await page.locator('[data-editor-panel="editor.right"] .blocks-surface').click();await frames();check(await divider.getAttribute('data-block-selected')===null,'switching editors retires the prior atomic outline');
+ await divider.click();await page.keyboard.press('ArrowRight');await frames();check((await state()).anchor===current.leaves[2].start&&(await state()).focus===current.leaves[2].start,'ArrowRight leaves a selected divider for following text');
+ await page.keyboard.press('ArrowLeft');await frames();check((await state()).anchor===7&&(await state()).focus===8,'ArrowLeft selects the preceding atomic block');
+ await page.keyboard.press('ArrowLeft');await frames();check((await state()).anchor===6&&(await state()).focus===6,'a second ArrowLeft leaves the divider for preceding text');
+ await divider.click();await page.keyboard.press('ArrowDown');await frames();check((await state()).focus===current.leaves[2].start,'ArrowDown leaves the divider for following text');
+ await divider.click();await page.keyboard.press('ArrowUp');await frames();check((await state()).focus===6,'ArrowUp leaves the divider for preceding text');
  await select(current.leaves[2].start);await page.keyboard.press('Backspace');await expectDividers(0);check((await state()).leaves.map(l=>l.text).join('|')==='before|after','Backspace at the following paragraph removes the divider without merging text');
  await page.keyboard.press('ControlOrMeta+z');await expectDividers(1);current=await state();await select(current.leaves[0].text.length);await page.keyboard.press('Delete');await expectDividers(0);check((await state()).leaves.map(l=>l.text).join('|')==='before|after','Delete at preceding text removes only the divider');
  await page.keyboard.press('ControlOrMeta+z');await expectDividers(1);current=await state();await select(current.leaves[0].text.length);await page.keyboard.press('ArrowRight');await frames();current=await state();check(current.anchor===7&&current.focus===8,'horizontal navigation selects the divider atomically');

@@ -14,7 +14,7 @@ fn delete_block(state : State, id : String) -> State {
       state,
       { document, selection: { anchor: point, focus: point, }, marks: [], },
       state.next_id,
-      [SetBlockKind(id, Paragraph)],
+      [SetBlockKind(id, Paragraph), SetQuotePath(id, [])],
     )
   }
   if leaves.length() == group.length() {

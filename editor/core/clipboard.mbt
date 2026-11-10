@@ -28,7 +28,8 @@ pub fn Snapshot::fragment(self : Snapshot) -> Fragment? {
     if leaf.id == left.block {
       active = true
     }
-    if active {
+    if active &&
+      (leaf.kind != Divider || (leaf.start < end && leaf.start + 1 > start)) {
       selected.add(leaf.id)
     }
     if leaf.id == right.block {
@@ -100,8 +101,9 @@ pub fn Snapshot::fragment(self : Snapshot) -> Fragment? {
   let fragment : Fragment = {
     version: 1,
     blocks: rekey(doc.blocks),
-    open_start: left.offset > 0,
-    open_end: right.offset < last.text.length(),
+    open_start: selected.contains(left.block) && left.offset > 0,
+    open_end: selected.contains(right.block) &&
+    right.offset < last.text.length(),
   }
   if fragment.validate() {
     Some(fragment)

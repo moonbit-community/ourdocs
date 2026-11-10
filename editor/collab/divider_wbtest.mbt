@@ -1,4 +1,73 @@
 ///|
+test "deleting the sole quoted divider retains one empty unquoted paragraph" {
+  let doc : @core.Document = { blocks: [Quote("q", [Text("d", Divider, [])])], }
+  let a = Session::new(client_id=981UL, initial=doc).unwrap()
+  defer a.destroy()
+  let expected = @core.State::new(doc, prefix="981")
+    .unwrap()
+    .apply(DeleteBlock("d"))
+    .snapshot().document
+  a.dispatch(DeleteBlock("d"))
+  assert_eq(a.view().snapshot.document, expected)
+  let b = Session::join(client_id=982UL, a.export_update()).unwrap()
+  defer b.destroy()
+  assert_eq(b.view().snapshot.document, expected)
+  a.dispatch(Undo)
+  exchange(a, b)
+  assert_eq(a.view().snapshot.document, doc)
+}
+
+///|
+test "rich clipboard endpoints around multiple dividers match shared projections" {
+  let initial : @core.Document = {
+    blocks: [
+      @core.Block::paragraph("a", "ab"),
+      Text("d", Divider, []),
+      @core.Block::paragraph("b", "cd"),
+      Text("e", Divider, []),
+      @core.Block::paragraph("c", "ef"),
+    ],
+  }
+  let fragments : Array[Array[@core.Block]] = [
+    [Text("x", Divider, [])],
+    [Text("x", Divider, []), @core.Block::paragraph("y", "tail")],
+    [@core.Block::paragraph("x", "head"), Text("y", Divider, [])],
+    [@core.Block::paragraph("x", "text")],
+  ]
+  for moved in [false, true] {
+    for start in 0..<=12 {
+      for end in start..<=12 {
+        for blocks in fragments {
+          let a = Session::new(client_id=979UL, initial~).unwrap()
+          defer a.destroy()
+          if moved {
+            a.dispatch(MoveBlock("c", "a", false))
+          }
+          let doc = a.view().snapshot.document
+          let fragment : @core.Fragment = {
+            version: 1,
+            open_start: false,
+            open_end: false,
+            blocks,
+          }
+          let expected = @core.State::new(doc, prefix="979")
+            .unwrap()
+            .apply(Select(start, end))
+            .apply(PasteFragment(fragment))
+            .snapshot().document
+          a.dispatch_group([Select(start, end), PasteFragment(fragment)])
+          assert_eq(expected.validate(), None)
+          if a.view().snapshot.document != expected {
+            println("moved=\{moved} paste \{start}..\{end}")
+            assert_eq(a.view().snapshot.document, expected)
+          }
+        }
+      }
+    }
+  }
+}
+
+///|
 test "text selection before a divider stays in its paragraph after remote input" {
   let a = Session::new(client_id=977UL, initial={
     blocks: [

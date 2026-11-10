@@ -19,6 +19,7 @@ extern "js" fn register(
   #|      if (entry && !entry.disposed) entry.callback(JSON.stringify({ kind, start: 0, end: 0, text: '', anchor: 0, focus: 0, ...values }));
   #|    };
   #|    const leaves = entry => [...entry.element.querySelectorAll('[data-block-id]')];
+  #|    const clearAtomSelection = entry => entry.element?.querySelectorAll('[data-block-selected]').forEach(el=>el.removeAttribute('data-block-selected'));
   #|    const leafElement = (entry, id) => leaves(entry).find(element => element.dataset.blockId === id);
   #|    const location = (entry, offset) => {
   #|      offset = Math.max(0, Math.min(offset, entry.state.text.length));
@@ -186,17 +187,18 @@ extern "js" fn register(
   #|      if (!entry.element || entry.disposed) return;
   #|      paintPeers(entry);
   #|      const caret = entry.element.parentElement.querySelector('[data-blocks-caret]');
-  #|      if (manager.active !== entry) { if (caret) caret.hidden = true; return; }
+  #|      if (manager.active !== entry) { clearAtomSelection(entry); if (caret) caret.hidden = true; return; }
   #|      const { anchor, focus } = entry.state;
   #|      if (!matchesRender(entry)) {
   #|        clearHighlights();
+  #|        clearAtomSelection(entry);
   #|        // Model input is synchronous; Rabbita may render on a later frame.
   #|        // Mutation observation will repaint after the matching DOM arrives.
   #|        if (caret) caret.hidden = true;
   #|        return;
   #|      }
   #|      for(const atom of entry.state.leaves.filter(leaf=>leaf.is_atom)){
-  #|        leafElement(entry,atom.id)?.toggleAttribute('data-block-selected',Math.min(anchor,focus)<=atom.start&&Math.max(anchor,focus)>=atom.start+1);
+  #|        leafElement(entry,atom.id)?.toggleAttribute('data-block-selected',document.activeElement===entry.element&&document.hasFocus()&&Math.min(anchor,focus)<=atom.start&&Math.max(anchor,focus)>=atom.start+1);
   #|      }
   #|      if (anchor !== focus && !manager.composing) {
   #|        const selected = highlightRange(entry, Math.min(anchor, focus), Math.max(anchor, focus));
@@ -271,6 +273,7 @@ extern "js" fn register(
   #|      manager.active = entry;
   #|      manager.attached = null;
   #|      if (previous) {
+  #|        clearAtomSelection(previous);
   #|        detachContext(previous);
   #|        const caret = previous.element.parentElement.querySelector('[data-blocks-caret]');
   #|        if (caret) caret.hidden = true;
@@ -432,6 +435,12 @@ extern "js" fn register(
   #|      }
   #|      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
   #|        event.preventDefault();
+  #|        const selectedAtom=entry.state.leaves.findIndex(leaf=>leaf.is_atom&&start===leaf.start&&end===leaf.start+1);
+  #|        if(selectedAtom>=0&&!event.shiftKey&&event.key.startsWith('Arrow')){
+  #|          const direction=['ArrowLeft','ArrowUp'].includes(event.key)?-1:1,next=entry.state.leaves[selectedAtom+direction];
+  #|          if(next){if(next.is_atom)select(entry,next.start,next.start+1);else{const at=direction<0?next.start+next.text.length:next.start;select(entry,at,at);}}
+  #|          return;
+  #|        }
   #|        let next = focus;
   #|        let verticalX = null;
   #|        let affinity = null;
@@ -523,6 +532,7 @@ extern "js" fn register(
   #|          // Focus retargets to the shadow host; wait for the new focus target.
   #|          setTimeout(() => {
   #|            if (document.activeElement === element || manager.context.ownsFocus?.(element)) return;
+  #|            clearAtomSelection(entry);
   #|            endSelection();
   #|            finishComposition(entry);
   #|            send(entry, 'blur');

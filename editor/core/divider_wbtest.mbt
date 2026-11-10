@@ -123,6 +123,35 @@ test "divider deletion typing and Enter never create hidden content" {
 }
 
 ///|
+test "clipboard boundary-only ranges do not copy an adjacent divider" {
+  let doc : Document = {
+    blocks: [
+      Block::paragraph("a", "ab"),
+      Text("d", Divider, []),
+      Block::paragraph("b", "cd"),
+    ],
+  }
+  let before = State::new(doc)
+    .unwrap()
+    .apply(Select(0, 3))
+    .snapshot()
+    .fragment()
+    .unwrap()
+  assert_eq(before.blocks, [
+    Text("clip:0", Paragraph, [{ text: "ab", marks: [], }]),
+  ])
+  let after = State::new(doc)
+    .unwrap()
+    .apply(Select(4, 7))
+    .snapshot()
+    .fragment()
+    .unwrap()
+  assert_eq(after.blocks, [
+    Text("clip:0", Paragraph, [{ text: "cd", marks: [], }]),
+  ])
+}
+
+///|
 test "divider clipboard keeps structure without object replacement characters" {
   let doc : Document = {
     blocks: [
