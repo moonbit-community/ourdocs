@@ -7,6 +7,16 @@ fn delete_block(state : State, id : String) -> State {
     return state
   }
   let group = doc.list_subtree(id)
+  if leaves.length() == 1 && target.kind == Divider {
+    let document : Document = { blocks: [Block::paragraph(id, "")], }
+    let point : Point = { block: id, offset: 0, }
+    return record(
+      state,
+      { document, selection: { anchor: point, focus: point, }, marks: [], },
+      state.next_id,
+      [SetBlockKind(id, Paragraph), SetQuotePath(id, [])],
+    )
+  }
   if leaves.length() == group.length() {
     let commands : Array[Command] = [
       Select(0, doc.plain_text().length()),

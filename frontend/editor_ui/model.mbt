@@ -63,6 +63,9 @@ fn block_choices(language : String, query~ : String = "") -> Array[Choice] {
     (
       "code-block", "editor.codeBlock", "editor.codeBlockHint", "code-block", "code snippet source 代码 代码块",
     ),
+    (
+      "divider", "editor.divider", "editor.dividerHint", "divider", "divider separator horizontal rule 分割线 分隔线",
+    ),
   ]
   let query = query.to_lower()
   items
@@ -126,6 +129,10 @@ fn type_commands(
     return []
   }
   let commands : Array[@core.Command] = [Select(leaf.start, leaf.start)]
+  if choice == "divider" {
+    commands.push(InsertDivider)
+    return commands
+  }
   let quoted = !snapshot.document.quote_paths()[block].is_empty()
   if choice == "quote" {
     if !quoted {

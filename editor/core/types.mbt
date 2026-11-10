@@ -7,6 +7,7 @@ pub(all) enum TextKind {
   NumberedList
   NestedList(Bool, Int32)
   CodeBlock(String)
+  Divider
 }
 
 ///|
@@ -99,6 +100,7 @@ pub(all) enum Operation {
   SetQuotePath(String, Array[String])
   RemoveTextBlock(String)
   DuplicateTextBlock(String, String)
+  InsertTextBlock(String, String, TextKind, Bool)
   MoveTextBlock(String, String, Bool)
   MoveListSubtree(Array[String], String, Bool)
 }
@@ -127,6 +129,7 @@ pub(all) enum Command {
   Backspace
   DeleteForward
   SetKind(TextKind)
+  InsertDivider
   IndentList
   OutdentList
   IndentCode(Bool)

@@ -388,6 +388,21 @@ try {
     return stats.length === 1 && stats[0].full === 1 && !stats[0].pending && !stats[0].error;
   });
   check(true, 'production assets restore syntax highlighting after reload');
+  await chooseBlockType(a, 'divider');
+  await surface(a).locator('[data-block-atomic="divider"]').waitFor();
+  await a.keyboard.insertText('After divider 中文😀');
+  await hasText(a, 'After divider 中文😀'); await saved(a);
+  const dividerContent = (await (await api.get('/api/documents/welcome')).json()).content;
+  check(dividerContent.schema_version === 6, 'first divider save activates schema 6');
+  check((await api.put('/api/documents/welcome/state', { data: { ...dividerContent, schema_version: 5 } })).status() === 400,
+    'pre-divider writer cannot overwrite divider content');
+  await a.reload(); await surface(a).locator('[data-block-atomic="divider"]').waitFor(); await saved(a);
+  check(await surface(a).locator('[data-code-language="moonbit"]').textContent() === code,
+    'divider insertion preserves preceding code exactly');
+  await stop(); await start(); await a.reload();
+  await surface(a).locator('[data-block-atomic="divider"]').waitFor(); await hasText(a, 'After divider 中文😀'); await saved(a);
+  check(await surface(a).locator('[data-block-atomic="divider"]').count() === 1,
+    'native server restart restores the divider and following prose');
   await a.goto(`${baseURL}/documents/design-principles`);
   await surface(a).waitFor();
   await saved(a);

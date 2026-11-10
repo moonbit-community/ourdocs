@@ -49,8 +49,10 @@ pub fn Session::resolve_selection(
     return None
   }
   try {
-    let a = @yrs.StickyIndex::decode_v1(anchor).get_offset(self.store.doc)
-    let b = @yrs.StickyIndex::decode_v1(focus).get_offset(self.store.doc)
+    let start = @yrs.StickyIndex::decode_v1(anchor)
+    let end = @yrs.StickyIndex::decode_v1(focus)
+    let a = start.get_offset(self.store.doc)
+    let b = end.get_offset(self.store.doc)
     guard a is Some(a) &&
       b is Some(b) &&
       a.branch == @yrs.Root("ourdocs.blocks.v1") &&
@@ -58,8 +60,8 @@ pub fn Session::resolve_selection(
       return None
     }
     Some({
-      anchor: domain_point(self.store, a.index),
-      focus: domain_point(self.store, b.index),
+      anchor: domain_point(self.store, a.index, start),
+      focus: domain_point(self.store, b.index, end),
     })
   } catch {
     _ => None
@@ -141,14 +143,7 @@ pub fn Session::selection_range_anchors(
   }
   let start = if a <= b { selection.anchor } else { selection.focus }
   let end = if a <= b { selection.focus } else { selection.anchor }
-  let anchor = self.store.text
-    .sticky_index(raw_offset(self.store, start), assoc=After)
-    .unwrap()
-  let focus = self.store.text
-    .sticky_index(
-      raw_offset(self.store, end),
-      assoc=if a == b { After } else { Before },
-    )
-    .unwrap()
+  let anchor = point_anchor(self.store, start, After)
+  let focus = point_anchor(self.store, end, if a == b { After } else { Before })
   (anchor.encode_v1(), focus.encode_v1())
 }

@@ -44,7 +44,7 @@ let schema : String =
   #|CREATE TABLE IF NOT EXISTS document_states (
   #|  document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
   #|  state BLOB NOT NULL,
-  #|  schema_version INTEGER NOT NULL CHECK (schema_version IN (1, 2, 3, 4, 5)),
+  #|  schema_version INTEGER NOT NULL CHECK (schema_version IN (1, 2, 3, 4, 5, 6)),
   #|  revision INTEGER NOT NULL CHECK (revision > 0),
   #|  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
   #|);
@@ -114,3 +114,17 @@ let code_migration : String =
   #|INSERT INTO document_states SELECT * FROM document_states_v5;
   #|DROP TABLE document_states_v5;
   #|PRAGMA user_version = 6;
+
+///|
+let divider_migration : String =
+  #|ALTER TABLE document_states RENAME TO document_states_v6;
+  #|CREATE TABLE document_states (
+  #|  document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+  #|  state BLOB NOT NULL,
+  #|  schema_version INTEGER NOT NULL CHECK (schema_version IN (1, 2, 3, 4, 5, 6)),
+  #|  revision INTEGER NOT NULL CHECK (revision > 0),
+  #|  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+  #|);
+  #|INSERT INTO document_states SELECT * FROM document_states_v6;
+  #|DROP TABLE document_states_v6;
+  #|PRAGMA user_version = 7;

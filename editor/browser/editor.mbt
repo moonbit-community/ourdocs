@@ -21,6 +21,7 @@ priv struct WireLeaf {
   text : String
   list : Bool
   language : String
+  is_atom : Bool
 }
 
 ///|
@@ -71,6 +72,7 @@ fn wire(state : @collab.View) -> String {
       start: leaf.start,
       text: leaf.text,
       list: leaf.kind.is_list(),
+      is_atom: leaf.kind == Divider,
       language: match leaf.kind {
         CodeBlock(language) => language
         _ => ""
@@ -177,6 +179,7 @@ fn apply_input(session : @collab.Session, event : BrowserEvent) -> Unit {
       session.dispatch(Insert(if code { "\n" } else { "\u2028" }))
     }
     "backspace" => session.dispatch(Backspace)
+    "delete-forward" => session.dispatch(DeleteForward)
     "indent-list" => session.dispatch(IndentList)
     "outdent-list" => session.dispatch(OutdentList)
     "indent-code" => session.dispatch(IndentCode(false))
@@ -373,6 +376,21 @@ fn render_blocks(
     kind : @core.TextKind,
     runs : Array[@core.Run],
   ) -> @html.Html {
+    if kind == Divider {
+      return @html.div(
+        attrs=@html.Attrs::build()
+          .class("blocks-divider")
+          .data_set("block-id", id)
+          .data_set("block-atomic", "divider")
+          .role("separator")
+          .contenteditable("false"),
+        @html.node(
+          "hr",
+          @html.Attrs::build().aria_hidden("true"),
+          @html.nothing,
+        ),
+      )
+    }
     let tag = match kind {
       Paragraph => "p"
       Heading(level) => "h\{level}"

@@ -309,7 +309,18 @@ fn replace_physical_range(
 ) -> Unit {
   let first = entries(store).filter(item => item.id == left.block)[0]
   let start = raw_offset(store, left)
-  let end = raw_offset(store, right)
+  let right_item = entries(store)
+    .iter()
+    .find_first(item => item.id == right.block)
+    .unwrap()
+  let end = raw_offset(store, right) +
+    (if left.block != right.block &&
+      right_item.kind == Divider &&
+      right.offset == 0 {
+      1
+    } else {
+      0
+    })
   if end > start {
     store.text.remove_range(start, end - start)
   }

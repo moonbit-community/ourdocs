@@ -19,6 +19,7 @@ extern "js" fn register(
   #|      if (entry && !entry.disposed) entry.callback(JSON.stringify({ kind, start: 0, end: 0, text: '', anchor: 0, focus: 0, ...values }));
   #|    };
   #|    const leaves = entry => [...entry.element.querySelectorAll('[data-block-id]')];
+  #|    const clearAtomSelection = entry => entry.element?.querySelectorAll('[data-block-selected]').forEach(el=>el.removeAttribute('data-block-selected'));
   #|    const leafElement = (entry, id) => leaves(entry).find(element => element.dataset.blockId === id);
   #|    const location = (entry, offset) => {
   #|      offset = Math.max(0, Math.min(offset, entry.state.text.length));
@@ -26,6 +27,10 @@ extern "js" fn register(
   #|      for (const next of entry.state.leaves) { if (offset <= next.start + next.text.length) { leaf = next; break; } }
   #|      const element = leafElement(entry, leaf.id);
   #|      if (!element) return null;
+  #|      if (leaf.is_atom) {
+  #|        const parent=element.parentNode,index=[...parent.childNodes].indexOf(element);
+  #|        return {node:parent,offset:index+(offset>leaf.start?1:0)};
+  #|      }
   #|      let remaining = Math.max(0, Math.min(offset - leaf.start, leaf.text.length));
   #|      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
   #|      let node;
@@ -83,6 +88,8 @@ extern "js" fn register(
   #|      const position = location(entry, offset);
   #|      const element = position?.node.nodeType === Node.TEXT_NODE ? position.node.parentElement : position?.node;
   #|      const block = element?.closest('[data-block-id]') || entry.element;
+  #|      const atom=entry.state.leaves.find(leaf=>leaf.is_atom&&offset>=leaf.start&&offset<=leaf.start+1);
+  #|      if(atom){const el=leafElement(entry,atom.id),rect=(el||entry.element).getBoundingClientRect();return new DOMRect(offset>atom.start?rect.right:rect.left,rect.top,1,rect.height);}
   #|      const blockCaret = () => {
   #|        const bounds = block.getBoundingClientRect();
   #|        const styles = getComputedStyle(block);
@@ -115,7 +122,7 @@ extern "js" fn register(
   #|    };
   #|    const matchesRender = entry => {
   #|      const rendered = leaves(entry);
-  #|      return rendered.length === entry.state.leaves.length && rendered.every((element, index) => { const leaf=entry.state.leaves[index]; return element.dataset.blockId===leaf.id && element.textContent===(leaf.language ? leaf.text : leaf.text.replace(/\u2028/g, '\n')); });
+  #|      return rendered.length === entry.state.leaves.length && rendered.every((element, index) => { const leaf=entry.state.leaves[index]; return element.dataset.blockId===leaf.id && element.textContent===(leaf.is_atom?'':leaf.language ? leaf.text : leaf.text.replace(/\u2028/g, '\n')); });
   #|    };
   #|    const bounds = entry => {
   #|      if (manager.active !== entry || !manager.context || entry.state.readOnly) return;
@@ -180,14 +187,18 @@ extern "js" fn register(
   #|      if (!entry.element || entry.disposed) return;
   #|      paintPeers(entry);
   #|      const caret = entry.element.parentElement.querySelector('[data-blocks-caret]');
-  #|      if (manager.active !== entry) { if (caret) caret.hidden = true; return; }
+  #|      if (manager.active !== entry) { clearAtomSelection(entry); if (caret) caret.hidden = true; return; }
   #|      const { anchor, focus } = entry.state;
   #|      if (!matchesRender(entry)) {
   #|        clearHighlights();
+  #|        clearAtomSelection(entry);
   #|        // Model input is synchronous; Rabbita may render on a later frame.
   #|        // Mutation observation will repaint after the matching DOM arrives.
   #|        if (caret) caret.hidden = true;
   #|        return;
+  #|      }
+  #|      for(const atom of entry.state.leaves.filter(leaf=>leaf.is_atom)){
+  #|        leafElement(entry,atom.id)?.toggleAttribute('data-block-selected',document.activeElement===entry.element&&document.hasFocus()&&Math.min(anchor,focus)<=atom.start&&Math.max(anchor,focus)>=atom.start+1);
   #|      }
   #|      if (anchor !== focus && !manager.composing) {
   #|        const selected = highlightRange(entry, Math.min(anchor, focus), Math.max(anchor, focus));
@@ -196,7 +207,8 @@ extern "js" fn register(
   #|        clearHighlight(selectionName);
   #|      }
   #|      if (caret) {
-  #|        const visible = anchor === focus && document.activeElement === entry.element && document.hasFocus() && !entry.state.readOnly;
+  #|        const atom=entry.state.leaves.some(leaf=>leaf.is_atom&&focus>=leaf.start&&focus<=leaf.start+1);
+  #|        const visible = !atom && anchor === focus && document.activeElement === entry.element && document.hasFocus() && !entry.state.readOnly;
   #|        caret.hidden = !visible;
   #|        if (visible) {
   #|          const rect = caretRect(entry, focus);
@@ -261,6 +273,7 @@ extern "js" fn register(
   #|      manager.active = entry;
   #|      manager.attached = null;
   #|      if (previous) {
+  #|        clearAtomSelection(previous);
   #|        detachContext(previous);
   #|        const caret = previous.element.parentElement.querySelector('[data-blocks-caret]');
   #|        if (caret) caret.hidden = true;
@@ -275,6 +288,8 @@ extern "js" fn register(
   #|      schedule(entry);
   #|    };
   #|    const offsetAt = (entry, x, y) => {
+  #|      const hit=document.elementFromPoint(x,y)?.closest('[data-block-atomic]');
+  #|      if(hit&&entry.element.contains(hit))return entry.state.leaves.find(leaf=>leaf.id===hit.dataset.blockId).start;
   #|      let position;
   #|      if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); if (p) position = { node: p.offsetNode, offset: p.offset }; }
   #|      else { const p = document.caretRangeFromPoint(x, y); if (p) position = { node: p.startContainer, offset: p.startOffset }; }
@@ -282,6 +297,7 @@ extern "js" fn register(
   #|      const block = element?.closest('[data-block-id]');
   #|      if (block && entry.element.contains(block)) {
   #|        const leaf = entry.state.leaves.find(leaf => leaf.id === block.dataset.blockId);
+  #|        if(leaf.is_atom)return leaf.start;
   #|        const prefix = document.createRange();
   #|        prefix.setStart(block, 0);
   #|        prefix.setEnd(position.node, position.offset);
@@ -330,7 +346,7 @@ extern "js" fn register(
   #|        leaf = entry.state.leaves[index]; rows = visualRows(entry, leaf);
   #|        next = direction < 0 ? rows.length - 1 : 0;
   #|      }
-  #|      if (!leaf.text.length) return {offset:leaf.start, affinity:null};
+  #|      if (leaf.is_atom || !leaf.text.length) return {offset:leaf.start, affinity:null};
   #|      // Hit an actual adjacent visual row, never the margin between blocks.
   #|      const row = rows[next];
   #|      const offset = Math.max(leaf.start, Math.min(leaf.start + leaf.text.length, offsetAt(entry, Math.max(row.left, Math.min(x, row.right)), (row.top + row.bottom) / 2)));
@@ -410,6 +426,11 @@ extern "js" fn register(
   #|        if (!readOnly) {
   #|          const backwards = event.key === 'Backspace';
   #|          const leaf = entry.state.leaves.find(leaf => focus === leaf.start);
+  #|          if(start===end){
+  #|            const index=entry.state.leaves.findIndex(leaf=>focus<=leaf.start+leaf.text.length),current=entry.state.leaves[index];
+  #|            if(backwards&&focus===current.start&&entry.state.leaves[index-1]?.is_atom){send(entry,'backspace');return;}
+  #|            if(!backwards&&focus===current.start+current.text.length&&entry.state.leaves[index+1]?.is_atom){send(entry,'delete-forward');return;}
+  #|          }
   #|          if (backwards && start === end && (leaf?.list || leaf?.language && !leaf.text)) { send(entry, 'backspace'); return; }
   #|          const from = start !== end ? start : backwards ? step(entry, focus, -1, modifier || event.altKey) : focus;
   #|          const to = start !== end ? end : backwards ? focus : step(entry, focus, 1, modifier || event.altKey);
@@ -419,6 +440,12 @@ extern "js" fn register(
   #|      }
   #|      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
   #|        event.preventDefault();
+  #|        const selectedAtom=entry.state.leaves.findIndex(leaf=>leaf.is_atom&&start===leaf.start&&end===leaf.start+1);
+  #|        if(selectedAtom>=0&&!event.shiftKey&&event.key.startsWith('Arrow')){
+  #|          const direction=['ArrowLeft','ArrowUp'].includes(event.key)?-1:1,next=entry.state.leaves[selectedAtom+direction];
+  #|          if(next){if(next.is_atom)select(entry,next.start,next.start+1);else{const at=direction<0?next.start+next.text.length:next.start;select(entry,at,at);}}
+  #|          return;
+  #|        }
   #|        let next = focus;
   #|        let verticalX = null;
   #|        let affinity = null;
@@ -440,7 +467,10 @@ extern "js" fn register(
   #|            next = target.offset; affinity = target.affinity;
   #|          }
   #|        }
-  #|        select(entry, event.shiftKey ? anchor : next, next, affinity);
+  #|        const atom=entry.state.leaves.find(leaf=>leaf.is_atom&&(next===leaf.start||next===leaf.start+1));
+  #|        if(atom&&!event.shiftKey&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)&&!(start===atom.start&&end===atom.start+1)){
+  #|          select(entry,atom.start,atom.start+1);
+  #|        }else select(entry, event.shiftKey ? anchor : next, next, affinity);
   #|        entry.preferredX = verticalX;
   #|      }
   #|    };
@@ -507,6 +537,7 @@ extern "js" fn register(
   #|          // Focus retargets to the shadow host; wait for the new focus target.
   #|          setTimeout(() => {
   #|            if (document.activeElement === element || manager.context.ownsFocus?.(element)) return;
+  #|            clearAtomSelection(entry);
   #|            endSelection();
   #|            finishComposition(entry);
   #|            send(entry, 'blur');
@@ -572,6 +603,8 @@ extern "js" fn register(
   #|          let anchor = event.shiftKey ? entry.state.anchor : offset;
   #|          let focus = offset;
   #|          const granularity = clicks >= 3 ? 'paragraph' : clicks === 2 ? 'word' : 'character';
+  #|          const atom=entry.state.leaves.find(leaf=>leaf.is_atom&&offset===leaf.start);
+  #|          if(atom&&!event.shiftKey){anchor=atom.start;focus=atom.start+1;}
   #|          if (granularity !== 'character') {
   #|            const unit = selectionUnit(entry, event.clientX, event.clientY, granularity);
   #|            anchor = unit.start; focus = unit.end;

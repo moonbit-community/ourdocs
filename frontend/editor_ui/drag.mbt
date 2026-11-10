@@ -58,6 +58,7 @@ extern "js" fn attach_drag(
   #|     if(!valid()){clean();return;}drag.active=true;
   #|     const block=find(drag.source);item(block).dataset.dragSource='true';
   #|     drag.ghost=document.createElement('div');drag.ghost.className='editor-drag-preview';drag.ghost.setAttribute('aria-hidden','true');drag.ghost.textContent=item(block).innerText;drag.ghost.style.width=`${Math.min(360,block.getBoundingClientRect().width)}px`;
+  #|     if(block.matches('[data-block-atomic]')){drag.ghost.textContent='';drag.ghost.append(document.createElement('hr'));}
   #|     drag.line=document.createElement('div');drag.line.className='editor-drop-indicator';drag.line.setAttribute('aria-hidden','true');document.body.append(drag.ghost,drag.line);document.documentElement.classList.add('editor-is-dragging');emit('dragstart',drag.source);frame=requestAnimationFrame(paint);
   #|   }
   #|   if(drag.active)event.preventDefault();

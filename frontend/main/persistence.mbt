@@ -39,7 +39,7 @@ fn mounted_document_editor(
   records : DraftBundle,
 ) -> @rabbita.Val[@html.Html] {
   let initial = try {
-    if data.content.schema_version < 1 || data.content.schema_version > 5 {
+    if data.content.schema_version < 1 || data.content.schema_version > 6 {
       fail("Incompatible document schema")
     }
     @base64.decode(data.content.state)

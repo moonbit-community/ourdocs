@@ -43,6 +43,7 @@ fn kind_value(kind : @core.TextKind) -> @yrs.Any {
       NumberedList => 5L
       NestedList(_, _) => 0L
       CodeBlock(_) => 6L
+      Divider => 7L
     },
   )
 }
@@ -50,7 +51,9 @@ fn kind_value(kind : @core.TextKind) -> @yrs.Any {
 ///|
 /// Minimum reader capability for the shared state, including ordered fragments.
 pub fn Session::required_schema(self : Session) -> Int32 {
-  if entries(self.store).any(item => item.kind is CodeBlock(_)) {
+  if entries(self.store).any(item => item.kind == Divider) {
+    6
+  } else if entries(self.store).any(item => item.kind is CodeBlock(_)) {
     5
   } else if entries(self.store).any(item => item.kind.list_depth() > 0) {
     4
@@ -168,6 +171,7 @@ fn entries(store : Store) -> Array[Entry] {
               ("block-kind", Integer(4L)) => kind = BulletedList
               ("block-kind", Integer(5L)) => kind = NumberedList
               ("block-kind", Integer(6L)) => kind = CodeBlock("text")
+              ("block-kind", Integer(7L)) => kind = Divider
               ("code-language", String(value)) => language = value
               ("quote-path", Array(values)) =>
                 path = values
@@ -254,7 +258,11 @@ fn Store::document(self : Store) -> @core.Document {
         Text(id, kind, runs) =>
           Text(
             id,
-            kind,
+            if kind == Divider && runs.any(run => !run.text.is_empty()) {
+              Paragraph
+            } else {
+              kind
+            },
             if kind is CodeBlock(_) {
               runs.map(run => { text: run.text, marks: [], })
             } else {
@@ -276,6 +284,9 @@ fn Store::document(self : Store) -> @core.Document {
 fn raw_offset(store : Store, point : @core.Point) -> Int32 {
   for item in ordered_entries(store) {
     if item.id == point.block {
+      if item.kind == Divider && item.runs.all(run => run.text.is_empty()) {
+        return item.marker + point.offset.max(0).min(1)
+      }
       let mut remaining = point.offset.max(0)
       for piece in item.pieces {
         let length = piece.runs.map(run => run.text).join("").length()
@@ -292,8 +303,21 @@ fn raw_offset(store : Store, point : @core.Point) -> Int32 {
 }
 
 ///|
-fn domain_point(store : Store, raw : Int32) -> @core.Point {
+fn domain_point(
+  store : Store,
+  raw : Int32,
+  anchor : @yrs.StickyIndex,
+) -> @core.Point {
   let physical = entries(store)
+  for item in ordered_entries(store) {
+    if item.kind == Divider &&
+      item.runs.all(run => run.text.is_empty()) &&
+      (raw == item.marker || raw == item.marker + 1) &&
+      anchor.id() ==
+      store.text.sticky_index(item.marker, assoc=After).unwrap().id() {
+      return { block: item.id, offset: raw - item.marker, }
+    }
+  }
   if physical.is_empty() {
     return store.document().point_at(0)
   }
@@ -324,13 +348,38 @@ fn domain_point(store : Store, raw : Int32) -> @core.Point {
 ///|
 fn Store::anchors(self : Store, selection : @core.Selection) -> Anchors {
   {
-    anchor: self.text
-    .sticky_index(raw_offset(self, selection.anchor), assoc=Before)
-    .unwrap(),
-    focus: self.text
-    .sticky_index(raw_offset(self, selection.focus), assoc=Before)
-    .unwrap(),
+    anchor: point_anchor(self, selection.anchor, Before),
+    focus: point_anchor(self, selection.focus, Before),
   }
+}
+
+///|
+/// Bind both sides of an atom to its marker, not the adjoining text boundary.
+fn point_anchor(
+  store : Store,
+  point : @core.Point,
+  association : @yrs.Assoc,
+) -> @yrs.StickyIndex {
+  let raw = raw_offset(store, point)
+  let leaf = ordered_entries(store)
+    .iter()
+    .find_first(leaf => leaf.id == point.block)
+    .unwrap()
+  let assoc = if leaf.kind == Divider &&
+    leaf.runs.all(run => run.text.is_empty()) {
+    if point.offset == 0 {
+      @yrs.After
+    } else {
+      Before
+    }
+  } else if entries(store).any(item => {
+      item.kind == Divider && item.marker == raw
+    }) {
+    Before
+  } else {
+    association
+  }
+  store.text.sticky_index(raw, assoc~).unwrap()
 }
 
 ///|
@@ -343,7 +392,10 @@ fn Store::resolve(self : Store, anchors : Anchors) -> @core.Selection {
     .get_offset(self.doc)
     .map(value => value.index)
     .unwrap_or(a)
-  { anchor: domain_point(self, a), focus: domain_point(self, b), }
+  {
+    anchor: domain_point(self, a, anchors.anchor),
+    focus: domain_point(self, b, anchors.focus),
+  }
 }
 
 ///|
@@ -469,6 +521,21 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
           record_move(store, id, source, true)
         }
       }
+    InsertTextBlock(reference, id, kind, after) => {
+      let logical = ordered_entries(store)
+      if logical.iter().find_first(item => item.id == reference) is Some(item) {
+        let at = if after {
+          let last = item.pieces.last().unwrap()
+          last.marker + 1 + last.runs.map(run => run.text).join("").length()
+        } else {
+          item.marker
+        }
+        put_marker(store.text, at, id, kind, item.path)
+        if uses_ordered_ranges(store) {
+          record_move(store, id, reference, after)
+        }
+      }
+    }
     SetBlockKind(id, kind) =>
       if ordered_entries(store).iter().find_first(item => item.id == id)
         is Some(logical) {

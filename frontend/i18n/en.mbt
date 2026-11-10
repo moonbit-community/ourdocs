@@ -1,5 +1,7 @@
 ///|
 let en_messages : Map[String, String] = {
+  "editor.divider": "Divider",
+  "editor.dividerHint": "Separate sections with a horizontal line",
   "editor.codeBlock": "Code block",
   "editor.codeBlockHint": "Plain source with incremental syntax highlighting",
   "editor.codeLanguage": "Code language",

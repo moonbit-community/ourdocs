@@ -104,6 +104,12 @@ fn execute_action(
     )
   }
   if action == "insert" {
+    if leaf.kind == Divider {
+      return (
+        close,
+        editor.commands([Select(leaf.start, leaf.start), Insert("\n")]),
+      )
+    }
     let group = snapshot.document.list_subtree(block)
     let last = leaves
       .iter()
@@ -132,7 +138,7 @@ fn execute_action(
   }
   if [
       "paragraph", "heading1", "heading2", "heading3", "quote", "bulleted-list",
-      "numbered-list", "code-block",
+      "numbered-list", "code-block", "divider",
     ].contains(action) {
     let commands : Array[@core.Command] = []
     if state.surface is Slash(id, query, start, end) {
