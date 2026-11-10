@@ -59,7 +59,7 @@ try {
   await run('moon', ['build', '--release']);
   await mkdir(assets, { recursive: true });
   await copyFile(join(root, 'editor/theme.css'), join(assets, 'editor.css'));
-  for (const file of ['index.html', 'styles.css', 'favicon.svg']) await copyFile(join(root, 'frontend/public', file), join(assets, file));
+  for (const file of ['index.html', 'styles.css', 'favicon.svg', 'offline-worker.js']) await copyFile(join(root, 'frontend/public', file), join(assets, file));
   await copyFile(join(root, '_build/js/release/build/ourdocs/frontend/main/main.js'), join(assets, 'app.js'));
   await run(join(root, '_build/native/release/build/ourdocs/backend/seed/seed.exe'), []);
   if (!args.has('--prepare')) {

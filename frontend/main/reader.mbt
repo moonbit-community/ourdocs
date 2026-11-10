@@ -4,6 +4,7 @@ fn reader_component(
   language : @rabbita.Val[String],
   expired : @rabbita.Cmd,
   select_space : @rabbita.Emit[(String) -> String],
+  owner : String,
   metadata_changed : @rabbita.Emit[Document],
   focus_new : Bool,
   on_saved : @rabbita.Emit[(String, String)],
@@ -11,6 +12,7 @@ fn reader_component(
   let (data, refresh) : (@rabbita.Val[LoadState[DocumentData]], _) = resource_component(
     "/api/documents/\{id}",
     expired,
+    owner~,
     loaded=doc => {
       @rabbita.batch([
         select_space(_ => encoded(doc.document.space_id)),
@@ -24,7 +26,7 @@ fn reader_component(
         Pending => language.view(language => loading_view(language, false))
         Ready(data) =>
           document_editor_component(
-            data, language, on_saved, metadata_changed, focus_new,
+            data, language, on_saved, metadata_changed, focus_new, owner,
           )
         Unavailable(error) =>
           language.view(language => {

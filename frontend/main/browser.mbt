@@ -24,8 +24,9 @@ extern "js" fn fetch_response(
   path : String,
   method_ : String,
   body : String,
+  owner : String,
 ) -> @js.Promise[String] =
-  #|(path, method, body) => fetch(path, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Ourdocs-Request': '1' }, body: method === 'GET' ? undefined : body, signal: AbortSignal.timeout(10000) }).then(async response => JSON.stringify({ status: response.status, data: response.status === 204 ? null : await response.json() })).catch(() => JSON.stringify({ status: 0, data: null }))
+  #|(path, method, body, owner) => fetch(path, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Ourdocs-Request': '1', ...(owner ? {'X-Ourdocs-User':owner} : {}) }, body: method === 'GET' ? undefined : body, signal: AbortSignal.timeout(10000) }).then(async response => JSON.stringify({ status: response.status, data: response.status === 204 ? null : await response.json() })).catch(() => JSON.stringify({ status: 0, data: null }))
 
 ///|
 fn request(
@@ -33,10 +34,11 @@ fn request(
   method_ : String,
   body : Json,
   emit : @rabbita.Emit[Response],
+  owner~ : String = "",
 ) -> @rabbita.Cmd {
   @rabbita.perform(response => emit(response), () => {
     try {
-      let text = fetch_response(path, method_, body.stringify()).wait()
+      let text = fetch_response(path, method_, body.stringify(), owner).wait()
       @json.from_json(@json.parse(text))
     } catch {
       _ => { status: 0, data: Json::null(), }
@@ -64,5 +66,13 @@ extern "js" fn focus_title_input() -> Unit =
   #|() => { const input = document.getElementById('document-title-input'); input?.focus(); input?.select(); }
 
 ///|
+extern "js" fn title_input_value() -> String =
+  #|() => document.getElementById('document-title-input')?.value || ''
+
+///|
 extern "js" fn focus_title_heading() -> Unit =
   #|() => document.querySelector('.document-title-button')?.focus()
+
+///|
+extern "js" fn prepare_offline_shell() -> Unit =
+  #|() => { if ('serviceWorker' in navigator) navigator.serviceWorker.register('/offline-worker.js', {scope:'/'}).catch(() => {}); }

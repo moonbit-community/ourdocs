@@ -275,6 +275,11 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .presence-color-5 { --peer-ink: #ae426a; --peer-fill: #f3dce6; }
 @media (max-width: 600px) { .document-presence { align-items: flex-start; } .presence-summary { flex-basis: 100%; } .presence-name { max-width: 110px; } }
 .document-editing .editor-writing-hint { padding-inline: 0; }
+.local-draft-status { color: var(--muted); font-size: 12px; line-height: 1.6; }
+.local-draft-status[data-body-local-status="error"], .local-draft-status[data-title-local-status="error"] { color: var(--error); }
+.local-title-recovery { margin-top: 8px; }
+.title-draft-choices { display: flex; flex-wrap: wrap; gap: 4px; }
+.title-draft-choices .text-button { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
 
 /* Document creation and title editing extend the existing workspace controls. */
 .document-create { margin-left: auto; max-width: 280px; }

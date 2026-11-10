@@ -11,7 +11,7 @@ const root = resolve(import.meta.dirname, '..');
 const directory = await mkdtemp(join(root, '.preview/persistence-'));
 const assets = join(directory, 'public');
 await mkdir(assets);
-for (const file of ['index.html', 'styles.css', 'favicon.svg']) await copyFile(join(root, 'frontend/public', file), join(assets, file));
+for (const file of ['index.html', 'styles.css', 'favicon.svg', 'offline-worker.js']) await copyFile(join(root, 'frontend/public', file), join(assets, file));
 await copyFile(join(root, 'editor/theme.css'), join(assets, 'editor.css'));
 await copyFile(join(root, '_build/js/release/build/ourdocs/frontend/main/main.js'), join(assets, 'app.js'));
 const port = Number(process.env.OURDOCS_PERSISTENCE_PORT || 4502);

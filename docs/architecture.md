@@ -49,7 +49,7 @@ The root `moon.work` includes the backend, frontend, and standalone editor modul
 
 ## Deliberately deferred
 
-Registration, password recovery, space creation, invitations, role management, space switching, document trees, search, pagination, and a durable browser offline outbox. Space members can now [create documents and edit titles](document-lifecycle.md).
+Registration, password recovery, space creation, invitations, role management, space switching, document trees, search and pagination. Space members can [create documents and edit titles](document-lifecycle.md); [local draft recovery](local-drafts.md) retains unsynced committed edits in account-scoped browser storage.
 
 The separate `ourdocs/blocks` module and its local playground implement tree-based rich-text editing with a yrs adapter. The authenticated document page now composes this editor and persists its CRDT state in a separate table. See [Standalone blocks editor](editor.md) for that component boundary.
 

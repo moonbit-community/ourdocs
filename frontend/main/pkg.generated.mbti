@@ -13,16 +13,22 @@ type LiveBinding
 type TitleGuard
 
 // Types and methods
+#derive(Eq, @json.FromJson, @json.ToJson)
+type BodyDraft
+
 #derive(Eq)
 type CreateModel
 
 type CreateMsg
 
-#derive(Eq, @json.FromJson)
+#derive(Eq, @json.FromJson, @json.ToJson)
 type Document
 
 #derive(Eq, @json.FromJson)
 type DocumentData
+
+#derive(Eq)
+type DraftBundle
 
 type LiveMsg
 
@@ -33,6 +39,12 @@ type LiveView
 
 #derive(Eq)
 type LoadState[T]
+
+#derive(Eq, @json.FromJson, @json.ToJson)
+type LocalRecord
+
+#derive(@json.FromJson)
+type LocalResult
 
 #derive(Eq)
 type LoginModel
@@ -57,15 +69,18 @@ type Space
 #derive(Eq, @json.FromJson)
 type SpaceData
 
-#derive(Eq, @json.FromJson)
+#derive(Eq, @json.FromJson, @json.ToJson)
 type StoredState
+
+#derive(Eq, @json.FromJson, @json.ToJson)
+type TitleDraft
 
 #derive(Eq)
 type TitleModel
 
 type TitleMsg
 
-#derive(Eq, @json.FromJson)
+#derive(Eq, @json.FromJson, @json.ToJson)
 type User
 
 // Type aliases

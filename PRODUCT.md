@@ -24,4 +24,4 @@ The working name is ourdocs. The user selected a Feishu Docs-inspired interface:
 All accounts and documents are synthetic local preview fixtures, not actual customers or business claims.
 
 ## Open Decisions
-Account lifecycle, incremental-update retention and durable browser offline recovery remain future work. The development deployment and network collaboration are implemented; the current persistence contract is documented in docs/document-persistence.md and creation/title behavior in docs/document-lifecycle.md.
+Account lifecycle and incremental-update retention remain future work. The development deployment, network collaboration and account-scoped browser draft recovery are implemented. See docs/document-persistence.md for persistence, docs/document-lifecycle.md for creation/titles, and docs/local-drafts.md for offline recovery and its storage/authorization limits.

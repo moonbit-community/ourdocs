@@ -53,6 +53,16 @@ async fn main {
     ctx.add_middleware(
       @moonback.Middleware(next => {
         (req, res) => {
+          if req.headers.get("X-Ourdocs-User") is Some(expected) &&
+            current_user(db, req).map(user => user.id) !=
+            Some(expected.to_owned()) {
+            res.send_json(
+              { "message": "The signed-in account changed." },
+              status=401,
+              headers=private_headers(),
+            )
+            return
+          }
           next(req, res) catch {
             error => {
               println("Request failed: \{error}")

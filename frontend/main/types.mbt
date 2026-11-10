@@ -1,5 +1,5 @@
 ///|
-#derive(Eq, @json.FromJson)
+#derive(Eq, @json.FromJson, @json.ToJson)
 struct User {
   id : String
   username : String
@@ -16,7 +16,7 @@ struct Space {
 }
 
 ///|
-#derive(Eq, @json.FromJson)
+#derive(Eq, @json.FromJson, @json.ToJson)
 struct Document {
   id : String
   space_id : String
@@ -57,7 +57,7 @@ enum LoadState[T] {
 }
 
 ///|
-#derive(Eq, @json.FromJson)
+#derive(Eq, @json.FromJson, @json.ToJson)
 struct StoredState {
   state : String
   schema_version : Int32

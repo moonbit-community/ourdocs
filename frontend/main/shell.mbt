@@ -41,6 +41,7 @@ fn workspace_component(
   let (data, refresh) : (@rabbita.Val[LoadState[SpaceData]], _) = resource_component(
     "/api/spaces/\{id}/documents",
     emit(Expired),
+    owner=user.id,
   )
   let newly_created : Ref[String?] = { val: None, }
   let metadata_changed = refresh.map((document : Document) => {
@@ -98,6 +99,7 @@ fn workspace_component(
         metadata_changed(document)
       }
     }),
+    user.id,
   )
   let content = path.switch_by(
     current => {
@@ -111,6 +113,7 @@ fn workspace_component(
           language,
           emit(Expired),
           select_space,
+          user.id,
           metadata_changed,
           focus_new,
           refresh.map(update => {

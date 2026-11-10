@@ -19,6 +19,7 @@ fn create_document_component(
   language : @rabbita.Val[String],
   expired : @rabbita.Cmd,
   created : @rabbita.Emit[Document],
+  owner : String,
 ) -> @rabbita.Val[@html.Html] {
   let (state, emit) = @rabbita.create_state_with_init(
     init=_ => {
@@ -45,6 +46,7 @@ fn create_document_component(
               "POST",
               { "request_id": request_id, "title": title },
               emit.map(response => CreatedResponse(response)),
+              owner~,
             ),
           )
         }
