@@ -6,8 +6,9 @@ extern "js" fn register(
   callback : (String) -> Unit,
   clipboard : (String) -> String,
   input_context : InputContext,
+  syntax : SyntaxBridge,
 ) -> Bridge =
-  #|(id, initial, callback, clipboard, inputContext) => {
+  #|(id, initial, callback, clipboard, inputContext, syntax) => {
   #|  const key = Symbol.for('ourdocs.blocks.input.v1');
   #|  if (!document[key]) {
   #|    const selectionName = 'ourdocs-blocks-selection';
@@ -96,7 +97,7 @@ extern "js" fn register(
   #|      }
   #|      // A collapsed range after LF can still report the preceding line.
   #|      // Use the following glyph, or the trailing empty-row placeholder.
-  #|      if (offset > 0 && entry.state.text[offset - 1] === '\u2028') {
+  #|      if (offset > 0 && (entry.state.text[offset - 1] === '\u2028' || block.dataset.codeLanguage && entry.state.text.charCodeAt(offset - 1) === 10)) {
   #|        const leaf = entry.state.leaves.find(leaf => leaf.id === block.dataset.blockId);
   #|        const following = offset < (leaf?.start ?? 0) + (leaf?.text.length ?? 0)
   #|          ? range(entry, offset, offset + 1)?.getClientRects()[0]
@@ -114,7 +115,7 @@ extern "js" fn register(
   #|    };
   #|    const matchesRender = entry => {
   #|      const rendered = leaves(entry);
-  #|      return rendered.length === entry.state.leaves.length && rendered.every((element, index) => element.dataset.blockId === entry.state.leaves[index].id && element.textContent === entry.state.leaves[index].text.replace(/\u2028/g, '\n'));
+  #|      return rendered.length === entry.state.leaves.length && rendered.every((element, index) => { const leaf=entry.state.leaves[index]; return element.dataset.blockId===leaf.id && element.textContent===(leaf.language ? leaf.text : leaf.text.replace(/\u2028/g, '\n')); });
   #|    };
   #|    const bounds = entry => {
   #|      if (manager.active !== entry || !manager.context || entry.state.readOnly) return;
@@ -375,6 +376,7 @@ extern "js" fn register(
   #|      send(entry, 'select', { anchor, focus });
   #|    };
   #|    const keydown = (entry, event) => {
+  #|      if(event.target.closest?.(".blocks-code-controls"))return;
   #|      if (manager.active === entry && !entry.state.readOnly) manager.context.focus?.();
   #|      if (event.isComposing || manager.composing) return;
   #|      const modifier = event.metaKey || event.ctrlKey;
@@ -393,6 +395,9 @@ extern "js" fn register(
   #|        if (key === 'y') command = 'redo';
   #|      }
   #|      if (command) { event.preventDefault(); if (!readOnly) send(entry, command); return; }
+  #|      const codeLeaf = entry.state.leaves.find(leaf => leaf.language && focus >= leaf.start && focus <= leaf.start + leaf.text.length);
+  #|      if(codeLeaf && !readOnly && !modifier && !event.altKey && event.key === "Tab"){ event.preventDefault(); send(entry,event.shiftKey?"outdent-code":"indent-code"); return; }
+  #|      if(codeLeaf && !readOnly && modifier && event.key === "Enter"){ event.preventDefault(); send(entry,"exit-code"); return; }
   #|      if (event.key === 'Tab' && !modifier && !event.altKey && !readOnly) {
   #|        const selected = start === end ? entry.state.leaves.filter(leaf => focus >= leaf.start && focus <= leaf.start + leaf.text.length) : entry.state.leaves.filter(leaf => leaf.start < end && leaf.start + leaf.text.length >= start);
   #|        if (selected.length && selected.every(leaf => leaf.list)) {
@@ -405,7 +410,7 @@ extern "js" fn register(
   #|        if (!readOnly) {
   #|          const backwards = event.key === 'Backspace';
   #|          const leaf = entry.state.leaves.find(leaf => focus === leaf.start);
-  #|          if (backwards && start === end && leaf?.list) { send(entry, 'backspace'); return; }
+  #|          if (backwards && start === end && (leaf?.list || leaf?.language && !leaf.text)) { send(entry, 'backspace'); return; }
   #|          const from = start !== end ? start : backwards ? step(entry, focus, -1, modifier || event.altKey) : focus;
   #|          const to = start !== end ? end : backwards ? focus : step(entry, focus, 1, modifier || event.altKey);
   #|          send(entry, 'replace', { start: from, end: to, text: '' });
@@ -478,9 +483,10 @@ extern "js" fn register(
   #|        schedule(entry);
   #|      });
   #|    }
-  #|    manager.register = (id, initial, callback, clipboard) => {
-  #|      const entry = { id, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [] };
+  #|    manager.register = (id, initial, callback, clipboard, syntax) => {
+  #|      const entry = { id, syntax, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [] };
   #|      manager.entries.set(id, entry);
+  #|      syntax.sync(entry.state.leaves);
   #|      if (!available()) return entry;
   #|      const attach = () => {
   #|        if (entry.disposed) return;
@@ -575,6 +581,7 @@ extern "js" fn register(
   #|          select(entry, anchor, focus);
   #|        };
   #|        element.addEventListener('pointerdown', event => {
+  #|          if(event.target.closest?.(".blocks-code-controls"))return;
   #|          if (event.button !== 0) return;
   #|          // pointerdown.detail is zero. Keep mouse compatibility events so
   #|          // mousedown supplies the platform's native multi-click count.
@@ -583,6 +590,7 @@ extern "js" fn register(
   #|          beginSelection(event, event.pointerId, 1);
   #|        }, options);
   #|        element.addEventListener('mousedown', event => {
+  #|          if(event.target.closest?.(".blocks-code-controls"))return;
   #|          if (event.button !== 0 || mousePointer === null) return;
   #|          event.preventDefault();
   #|          beginSelection(event, mousePointer, event.detail);
@@ -603,6 +611,7 @@ extern "js" fn register(
   #|        const resize = new ResizeObserver(() => schedule(entry));
   #|        resize.observe(element);
   #|        const mutation = new MutationObserver(() => {
+  #|          entry.syntax.schedule();
   #|          // Selection-dependent views may replace equivalent DOM nodes. Rebind
   #|          // their StaticRanges before the next paint without emptying a live
   #|          // drag selection; unmatched text still follows paint's stale guard.
@@ -610,8 +619,8 @@ extern "js" fn register(
   #|          else schedule(entry);
   #|        });
   #|        mutation.observe(element, { childList: true, subtree: true, characterData: true });
-  #|        window.addEventListener('scroll', () => schedule(entry), { ...options, capture: true });
-  #|        window.addEventListener('resize', () => schedule(entry), options);
+  #|        window.addEventListener('scroll', () => { entry.syntax.schedule(); schedule(entry); }, { ...options, capture: true });
+  #|        window.addEventListener('resize', () => { entry.syntax.schedule(); schedule(entry); }, options);
   #|        window.addEventListener('blur', () => { endSelection(); send(entry, 'blur'); schedule(entry); }, options);
   #|        window.addEventListener('focus', () => { if (document.activeElement === element) send(entry, 'focus'); schedule(entry); }, options);
   #|        document.addEventListener('visibilitychange', () => { if (document.hidden) endSelection(); send(entry, document.hidden || document.activeElement !== element ? 'blur' : 'focus'); }, options);
@@ -632,6 +641,7 @@ extern "js" fn register(
   #|      const selectionChanged = entry.state.anchor !== next.anchor || entry.state.focus !== next.focus;
   #|      if (manager.active === entry && (entry.state.text !== next.text || selectionChanged && (next.anchor === next.focus || manager.composing))) clearHighlights();
   #|      entry.state = next;
+  #|      entry.syntax.sync(next.leaves);
   #|      entry.suspendPeers = next.composing;
   #|      if(next.readOnly || next.composing){entry.element?.removeAttribute('aria-controls');entry.element?.removeAttribute('aria-expanded');entry.element?.removeAttribute('aria-activedescendant');}
   #|      if (!entry.element) return;
@@ -670,6 +680,7 @@ extern "js" fn register(
   #|        manager.attached = null;
   #|      }
   #|      entry.disposed = true;
+  #|      entry.syntax.dispose();
   #|      entry.callback = () => {};
   #|      entry.clipboard = () => '{"accepted":false}';
   #|      clearPeers(entry);
@@ -682,7 +693,7 @@ extern "js" fn register(
   #|    };
   #|    document[key] = manager;
   #|  }
-  #|  return document[key].register(id, initial, callback, clipboard);
+  #|  return document[key].register(id, initial, callback, clipboard, syntax);
   #|}
 
 ///|

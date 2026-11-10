@@ -1,5 +1,10 @@
 ///|
 let en_messages : Map[String, String] = {
+  "editor.codeBlock": "Code block",
+  "editor.codeBlockHint": "Plain source with incremental syntax highlighting",
+  "editor.codeLanguage": "Code language",
+  "editor.copyCode": "Copy code",
+  "editor.plainText": "Plain text",
   "editor.dragBlock": "Drag to move, click for block actions",
   "action.retry": "Try again",
   "auth.description": "Sign in to your shared workspace.",

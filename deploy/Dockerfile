@@ -13,10 +13,12 @@ RUN curl --fail --silent --show-error --location --connect-timeout 30 --max-time
     && moon version --all
 WORKDIR /workspace
 COPY moon.work ./
+COPY package.json package-lock.json ./
 COPY backend/moon.mod backend/moon.mod
 COPY frontend/moon.mod frontend/moon.mod
 COPY editor/moon.mod editor/moon.mod
 RUN moon update
+RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY . .
 RUN moon check \
     && moon fmt --check \
@@ -32,6 +34,7 @@ RUN test -n "$OURDOCS_REVISION" \
     && cp frontend/public/index.html frontend/public/styles.css frontend/public/favicon.svg frontend/public/offline-worker.js /out/public/ \
     && cp editor/theme.css /out/public/editor.css \
     && cp _build/js/release/build/ourdocs/frontend/main/main.js /out/public/app.js \
+    && node scripts/syntax-assets.mjs /out/public \
     && printf '%s\n' "$OURDOCS_REVISION" > /out/REVISION \
     && printf '{"revision":"%s"}\n' "$OURDOCS_REVISION" > /out/public/version.json
 FROM scratch AS release

@@ -1,5 +1,10 @@
 ///|
 let zh_messages : Map[String, String] = {
+  "editor.codeBlock": "代码块",
+  "editor.codeBlockHint": "保留源码并增量更新语法高亮",
+  "editor.codeLanguage": "代码语言",
+  "editor.copyCode": "复制代码",
+  "editor.plainText": "纯文本",
   "editor.dragBlock": "拖动调整顺序，点击打开块操作",
   "action.retry": "重试",
   "auth.description": "登录，进入你的共享空间。",

@@ -89,6 +89,7 @@ fn replace_text(
   end : Int32,
   value : String,
   shortcuts~ : Bool = true,
+  parts? : Array[String],
 ) -> State {
   let doc = state.current.document
   let left = doc.point_at(start.min(end))
@@ -101,6 +102,11 @@ fn replace_text(
   let leaves = doc.leaves()
   let first = leaves.filter(leaf => leaf.id == left.block)[0]
   let last = leaves.filter(leaf => leaf.id == right.block)[0]
+  let marks = if first.kind is CodeBlock(_) {
+    []
+  } else {
+    state.current.marks.copy()
+  }
   // Only a completed prefix at the start of a plain paragraph is a shortcut.
   // Composition and arbitrary replacements must retain their literal input.
   if shortcuts &&
@@ -128,12 +134,22 @@ fn replace_text(
       removed.add(leaf.id)
     }
   }
-  let parts = value
-    .replace(old="\r\n", new="\n")
-    .replace(old="\r", new="\n")
-    .split("\n")
-    .to_array()
-  let inserted = parts.map(part => part.to_owned()).join("\n")
+  let normalized = value
+    .replace_all(old="\r\n", new="\n")
+    .replace_all(old="\r", new="\n")
+  let parts = parts.unwrap_or(
+    if first.kind is CodeBlock(_) {
+      [normalized]
+    } else {
+      normalized
+      .replace_all(old="\r\n", new="\n")
+      .replace_all(old="\r", new="\n")
+      .split("\n")
+      .to_array()
+      .map(part => part.to_owned())
+    },
+  )
+  let inserted = parts.join("\n")
   let replacements : Array[Block] = []
   let mut next_id = state.next_id
   for index, part in parts {
@@ -149,7 +165,7 @@ fn replace_text(
       []
     }
     if !part.is_empty() {
-      runs.push({ text: part.to_owned(), marks: state.current.marks.copy(), })
+      runs.push({ text: part, marks, })
     }
     if index == parts.length() - 1 {
       runs.append(slice_runs(last.runs, right.offset, last.text.length()))
@@ -162,7 +178,16 @@ fn replace_text(
         } else {
           Paragraph
         },
-        normalize_runs(runs),
+        normalize_runs(
+          if first.kind is CodeBlock(_) {
+            runs.map(run => { text: run.text, marks: [], })
+          } else {
+            runs.map(run => {
+              ..run,
+              text: run.text.replace_all(old="\n", new="\u2028"),
+            })
+          },
+        ),
       ),
     )
   }
@@ -175,18 +200,33 @@ fn replace_text(
     { ..state.current, document, selection: { anchor: point, focus: point, }, },
     next_id,
     [
-      ReplaceRange(
-        left,
-        right,
-        inserted,
-        state.current.marks.copy(),
-        replacements.filter_map(block => {
-          match block {
-            Text(id, _, _) if id != first.id => Some(id)
-            _ => None
-          }
-        }),
-      ),
+      if first.kind is CodeBlock(_) || parts.any(part => part.contains("\n")) {
+        ReplaceParts(
+          left,
+          right,
+          parts,
+          marks,
+          replacements.filter_map(block => {
+            match block {
+              Text(id, _, _) if id != first.id => Some(id)
+              _ => None
+            }
+          }),
+        )
+      } else {
+        ReplaceRange(
+          left,
+          right,
+          inserted,
+          marks,
+          replacements.filter_map(block => {
+            match block {
+              Text(id, _, _) if id != first.id => Some(id)
+              _ => None
+            }
+          }),
+        )
+      },
     ],
   )
 }
@@ -229,7 +269,23 @@ fn set_kind(
           } else {
             previous
           },
-          runs,
+          if ids.contains(id) && kind is CodeBlock(_) {
+            runs.map(run => {
+              text: if previous is CodeBlock(_) {
+                run.text
+              } else {
+                run.text.replace_all(old="\u2028", new="\n")
+              },
+              marks: [],
+            })
+          } else if ids.contains(id) && previous is CodeBlock(_) {
+            runs.map(run => {
+              ..run,
+              text: run.text.replace_all(old="\n", new="\u2028"),
+            })
+          } else {
+            runs
+          },
         )
       Quote(id, children) => Quote(id, set_kind(children, ids, kind))
     }
@@ -256,6 +312,18 @@ fn update_marks(marks : Array[Mark], mark : Mark, remove : Bool) -> Array[Mark] 
 ///|
 fn format(state : State, mark : Mark, force_remove : Bool) -> State {
   let (start, end) = selected_bounds(state.current)
+  if state.current.document
+    .leaves()
+    .any(leaf => {
+      leaf.kind is CodeBlock(_) &&
+      (if start == end {
+        leaf.id == state.current.selection.focus.block
+      } else {
+        leaf.start < end && leaf.start + leaf.text.length() >= start
+      })
+    }) {
+    return state
+  }
   if mark is Link(url) && !safe_link(url) && !force_remove {
     return state
   }
@@ -472,6 +540,30 @@ pub fn State::apply(self : State, command : Command) -> State {
         let leaf = self.current.document
           .leaves()
           .filter(leaf => leaf.id == self.current.selection.focus.block)[0]
+        if leaf.kind is CodeBlock(_) {
+          let offset = self.current.selection.focus.offset
+          let prefix = leaf.text[:offset]
+            .to_owned()
+            .split("\n")
+            .to_array()
+            .last()
+            .unwrap()
+            .to_owned()
+          let mut indent = 0
+          while indent < prefix.length() &&
+                (
+                  prefix.unsafe_get(indent) == 32 ||
+                  prefix.unsafe_get(indent) == 9
+                ) {
+            indent += 1
+          }
+          return replace_text(
+            self,
+            start,
+            end,
+            "\n" + prefix[:indent].to_owned(),
+          )
+        }
         if leaf.text.is_empty() && leaf.kind.is_list() {
           return indent_list(self, true)
         }
@@ -500,6 +592,11 @@ pub fn State::apply(self : State, command : Command) -> State {
         let leaf = self.current.document
           .leaves()
           .filter(leaf => leaf.id == self.current.selection.focus.block)[0]
+        if self.current.selection.focus.offset == 0 &&
+          leaf.kind is CodeBlock(_) &&
+          leaf.text.is_empty() {
+          return self.apply(SetKind(Paragraph))
+        }
         if self.current.selection.focus.offset == 0 && leaf.kind.is_list() {
           return indent_list(self, true)
         }
@@ -521,6 +618,9 @@ pub fn State::apply(self : State, command : Command) -> State {
       }
     }
     SetKind(kind) => {
+      if kind is CodeBlock(language) && !code_languages.contains(language) {
+        return self
+      }
       if kind is Heading(level) && (level < 1 || level > 3) {
         return self
       }
@@ -565,6 +665,8 @@ pub fn State::apply(self : State, command : Command) -> State {
     OutdentList if self.composing => self
     IndentList => indent_list(self, false)
     OutdentList => indent_list(self, true)
+    IndentCode(outdent) => indent_code(self, outdent)
+    ExitCode => exit_code(self)
     RemoveLink => format(self, Link(""), true)
     ToggleQuote => toggle_quote(self)
     DeleteBlock(id) => delete_block(self, id)

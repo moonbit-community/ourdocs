@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { chromium, webkit } from 'playwright';
+const engine=process.env.OURDOCS_EDITOR_BROWSER||'chromium';
+const browser=await ({chromium,webkit}[engine]).launch({headless:true,...(engine==='chromium'&&process.env.PLAYWRIGHT_CHANNEL?{channel:process.env.PLAYWRIGHT_CHANNEL}:{})});
+const page=await browser.newPage();
+try {
+  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');
+  const result=await page.evaluate(async()=>{
+    const cases={moonbit:'fn main {\n let x = [1].map(value => value + 1)\n println("中文😀")\n}\n',javascript:'const f = x => x + 42; // comment 😀\n',typescript:'interface Item { name: string }\nconst x: Item = {name:"😀"};\n',python:'def f(x):\n    return f"value {x} 中文😀"\n',json:'{\n "x": "😀", "number": 42\n}\n',bash:'echo "中文😀"\ncat <<EOF\nvalue\nEOF\n'};
+    const worker=new Worker('/syntax/v1/worker.js'),pending=new Map();let serial=0;
+    worker.onmessage=({data})=>{const p=pending.get(data.request);if(p){pending.delete(data.request);clearTimeout(p.timer);p.resolve(data);}};
+    worker.onerror=event=>{for(const p of pending.values()){clearTimeout(p.timer);p.reject(new Error(event.message));}pending.clear();};
+    function request(fields){const id=++serial;return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{pending.delete(id);reject(new Error('Worker test timeout '+JSON.stringify(fields)));},8000);pending.set(id,{resolve,reject,timer});worker.postMessage({kind:'query',key:'test',language:'text',revision:1,base:0,source:'',from:0,to:2000000,changes:[],...fields,request:id});});}
+    function close(key){worker.postMessage({kind:'close',key,language:'text',revision:0,base:0,source:'',from:0,to:0,changes:[],request:++serial});}
+    const checks=[];const check=(value,message)=>{if(!value)throw new Error(message);checks.push(message);};
+    try {
+      const cold=await Promise.all(Object.entries(cases).map(([language,source])=>request({kind:'open',key:'cold-'+language,language,source})));
+      for(const [i,language]of Object.keys(cases).entries()){
+        check(!cold[i].error,language+' cold concurrent grammar initialization succeeds: '+cold[i].error);
+        check(cold[i].full===1&&!cold[i].hasError,language+' cold concurrent parser remains valid');
+        const next=await request({kind:'edit',key:'cold-'+language,language,base:1,revision:2,changes:[{start:0,end:0,text:' '}]});
+        check(!next.error&&next.full===1&&next.incremental===1,language+' concurrently opened block retains an editable tree');
+        close('cold-'+language);
+      }
+      for(const [language,initial] of Object.entries(cases)){
+        let source=initial,revision=1;
+        const first=await request({kind:'open',key:language,language,source});
+        check(!first.error,language+' grammar and query compile: '+first.error);
+        check(first.full===1&&first.incremental===0,language+' first parse counts');
+        check(first.length===source.length,language+' UTF-16 length');
+        check(!first.hasError,language+' supported sample has no syntax errors');
+        const commands=[{start:0,end:0,text:' '},{start:1,end:1,text:'😀'},{start:0,end:3,text:''},{start:0,end:0,text:'/*'},{start:0,end:2,text:''}];
+        for(const edit of commands){
+          source=source.slice(0,edit.start)+edit.text+source.slice(edit.end);
+          const next=await request({kind:'edit',key:language,language,base:revision,revision:++revision,changes:[edit]});
+          check(!next.error,language+' incremental update succeeds: '+next.error);
+          check(next.full===1&&next.incremental===revision-1,language+' retained old tree');
+          const fresh=await request({kind:'open',key:'oracle',language,source,revision});
+          check(JSON.stringify(next.ranges)===JSON.stringify(fresh.ranges),language+' incremental highlights equal full recomputation');
+          check(next.length===source.length&&next.hasError===fresh.hasError,language+' tree shape and offsets agree');
+        }
+        const query=await request({kind:'query',key:language,language,revision,from:3,to:Math.min(source.length,25)});
+        check(query.incremental===revision-1&&query.full===1,language+' viewport query does not parse again');
+        check(query.ranges.every(r=>r.start>=3&&r.end<=Math.min(source.length,25)),language+' query clipped to visible range');
+        const stale=await request({kind:'edit',key:language,language,base:1,revision:revision+1,changes:[{start:0,end:0,text:'wrong'}]});
+        check(!!stale.error,language+' stale revision rejected');
+        const unchanged=await request({key:language,language,revision});
+        check(unchanged.length===source.length,language+' rejected edit does not change source');
+        const rejected=await request({kind:'edit',key:language,language,base:revision,revision:revision+1,changes:[{start:0,end:0,text:'corruption'},{start:0,end:source.length+100,text:''}]});
+        check(!!rejected.error,language+' invalid sequential batch rejected');
+        const intact=await request({key:language,language,revision});
+        check(intact.length===source.length&&JSON.stringify(intact.ranges)===JSON.stringify(unchanged.ranges),language+' invalid batch rolls back all edits');
+        const emoji=source.indexOf('😀');
+        const split=await request({kind:'edit',key:language,language,base:revision,revision:revision+1,changes:[{start:emoji+1,end:emoji+1,text:'x'}]});
+        check(!!split.error,language+' split surrogate range rejected');
+        const edits=[{start:0,end:0,text:'\n中文😀\n'},{start:1,end:5,text:''}];
+        for(const edit of edits)source=source.slice(0,edit.start)+edit.text+source.slice(edit.end);
+        const batch=await request({kind:'edit',key:language,language,base:revision,revision:++revision,changes:edits});
+        const oracle=await request({kind:'open',key:'oracle',language,source,revision});
+        check(!batch.error&&batch.full===1&&batch.incremental===revision-1,language+' sequential batch reuses old tree in one parse');
+        check(batch.length===source.length&&JSON.stringify(batch.ranges)===JSON.stringify(oracle.ranges),language+' multiline Unicode batch matches full parse');
+        close(language);
+      }
+      for(const language of ['moonbit','javascript']){
+        let source=Array.from({length:5000},(_,i)=>language==='moonbit'?`fn f${i}(x : Int) -> Int { x + ${i} }\n`:`function f${i}(x) { return x + ${i}; }\n`).join('');
+        const initial=await request({kind:'open',key:'large',language,source,from:0,to:2000});
+        check(!initial.error&&!initial.hasError,language+' 5000-line source parses within worker budget');
+        const at=source.lastIndexOf('4999');
+        const edit={start:at,end:at+4,text:'5000'};
+        source=source.slice(0,at)+edit.text+source.slice(at+4);
+        const next=await request({kind:'edit',key:'large',language,base:1,revision:2,changes:[edit],from:source.length-2000,to:source.length});
+        check(!next.error&&next.full===1&&next.incremental===1,language+' large-source edit reuses the initial tree');
+        const oracle=await request({kind:'open',key:'oracle',language,source,revision:2,from:source.length-2000,to:source.length});
+        check(next.length===source.length&&JSON.stringify(next.ranges)===JSON.stringify(oracle.ranges),language+' large-source incremental tail matches full parse');
+        close('large');
+      }
+    }finally{worker.terminate();}
+    return checks;
+  });
+  assert.ok(result.length>100);
+  console.log('Syntax worker acceptance passed ('+result.length+' assertions; '+engine+').');
+}finally{await browser.close();}

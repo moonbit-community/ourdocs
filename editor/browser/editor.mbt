@@ -20,6 +20,7 @@ priv struct WireLeaf {
   start : Int32
   text : String
   list : Bool
+  language : String
 }
 
 ///|
@@ -50,6 +51,7 @@ priv enum Msg {
   Dispatch(@core.Command)
   Group(Array[@core.Command])
   Refresh
+  CodeLanguage(String, String)
 }
 
 ///|
@@ -69,6 +71,10 @@ fn wire(state : @collab.View) -> String {
       start: leaf.start,
       text: leaf.text,
       list: leaf.kind.is_list(),
+      language: match leaf.kind {
+        CodeBlock(language) => language
+        _ => ""
+      },
     }),
   }
   .to_json()
@@ -117,6 +123,7 @@ fn load_binding(
       result
     },
     input_context(),
+    syntax_bridge(id),
   )
   session.observe(id, () => scheduler.add(tagger(Refresh)))
   Some({
@@ -160,10 +167,21 @@ fn apply_input(session : @collab.Session, event : BrowserEvent) -> Unit {
     "compositionstart" => session.dispatch(BeginComposition)
     "compositionend" => session.dispatch(EndComposition)
     "enter" => session.dispatch(Insert("\n"))
-    "soft-enter" => session.dispatch(Insert("\u2028"))
+    "soft-enter" => {
+      let snapshot = session.view().snapshot
+      let code = snapshot.document
+        .leaves()
+        .any(leaf => {
+          leaf.id == snapshot.selection.focus.block && leaf.kind is CodeBlock(_)
+        })
+      session.dispatch(Insert(if code { "\n" } else { "\u2028" }))
+    }
     "backspace" => session.dispatch(Backspace)
     "indent-list" => session.dispatch(IndentList)
     "outdent-list" => session.dispatch(OutdentList)
+    "indent-code" => session.dispatch(IndentCode(false))
+    "outdent-code" => session.dispatch(IndentCode(true))
+    "exit-code" => session.dispatch(ExitCode)
     "bulleted-list" => session.dispatch(SetKind(BulletedList))
     "numbered-list" => session.dispatch(SetKind(NumberedList))
     "bold" => session.dispatch(ToggleMark(Bold))
@@ -183,6 +201,9 @@ pub fn create(
   label~ : @rabbita.Val[String],
   unsupported~ : @rabbita.Val[String],
   on_change? : @rabbita.Emit[@core.Document],
+  code_language? : @rabbita.Val[String],
+  copy_code? : @rabbita.Val[String],
+  plain_text? : @rabbita.Val[String],
 ) -> Editor {
   let initial = session.view()
   let id = next_editor_id()
@@ -198,6 +219,25 @@ pub fn create(
         }
         Group(commands) => session.dispatch_group(commands)
         Refresh => ()
+        CodeLanguage(block, language) =>
+          if @core.code_languages.contains(language) &&
+            !previous.composing &&
+            !previous.read_only {
+            let doc = session.view().snapshot.document
+            if doc.leaves().iter().find_first(leaf => leaf.id == block)
+              is Some(leaf) &&
+              leaf.kind is CodeBlock(_) {
+              let selection = session.view().snapshot.selection
+              session.dispatch_group([
+                Select(leaf.start, leaf.start),
+                SetKind(CodeBlock(language)),
+                Select(
+                  doc.offset_of(selection.anchor),
+                  doc.offset_of(selection.focus),
+                ),
+              ])
+            }
+          }
       }
       let updated = session.view()
       let notification = if previous.snapshot.document !=
@@ -218,7 +258,19 @@ pub fn create(
       )
     },
   )
-  let view = state.view3(label, unsupported, (state, label, unsupported) => {
+  let code_labels = code_language
+    .unwrap_or(label.map(_ => "Code language"))
+    .map3(
+      copy_code.unwrap_or(label.map(_ => "Copy code")),
+      plain_text.unwrap_or(label.map(_ => "Plain text")),
+      (a, b, c) => (a, b, c),
+    )
+  let view = state.view4(label, unsupported, code_labels, (
+    state,
+    label,
+    unsupported,
+    code_labels,
+  ) => {
     if !supported() {
       @html.div(
         class="blocks-unsupported",
@@ -239,7 +291,12 @@ pub fn create(
             .aria_readonly(if state.read_only { "true" } else { "false" })
             .contenteditable("false")
             .data_set("blocks-editor", id),
-          render_blocks(snapshot.document.blocks),
+          render_blocks(
+            snapshot.document.blocks,
+            emit,
+            code_labels,
+            state.read_only || state.composing,
+          ),
         ),
         @html.div(
           class="blocks-caret",
@@ -284,7 +341,7 @@ pub fn Editor::command(self : Editor, command : @core.Command) -> @rabbita.Cmd {
 fn render_run(run : @core.Run) -> @html.Html {
   // LF is a CSS segment break; U+2028 remains the one-unit domain separator.
   // Their identical UTF-16 length keeps DOM range offsets unchanged.
-  let mut result = @html.text(run.text.replace(old="\u2028", new="\n"))
+  let mut result = @html.text(run.text.replace_all(old="\u2028", new="\n"))
   for mark in run.marks {
     result = match mark {
       Bold => @html.strong(result)
@@ -303,7 +360,12 @@ fn render_run(run : @core.Run) -> @html.Html {
 }
 
 ///|
-fn render_blocks(blocks : Array[@core.Block]) -> Array[@html.Html] {
+fn render_blocks(
+  blocks : Array[@core.Block],
+  emit : @rabbita.Emit[Msg],
+  labels : (String, String, String),
+  disabled : Bool,
+) -> Array[@html.Html] {
   let output : Array[@html.Html] = []
   let mut cursor = 0
   fn content(
@@ -314,9 +376,15 @@ fn render_blocks(blocks : Array[@core.Block]) -> Array[@html.Html] {
     let tag = match kind {
       Paragraph => "p"
       Heading(level) => "h\{level}"
+      CodeBlock(_) => "pre"
       _ => "div"
     }
     let attrs = @html.Attrs::build().data_set("block-id", id)
+    let attrs = if kind is CodeBlock(language) {
+      attrs.class("blocks-code-block").data_set("code-language", language)
+    } else {
+      attrs
+    }
     let attrs = if kind.is_list() {
       attrs.data_set("list-depth", kind.list_depth().to_string())
     } else {
@@ -324,13 +392,59 @@ fn render_blocks(blocks : Array[@core.Block]) -> Array[@html.Html] {
     }
     let children = if runs.is_empty() {
       [@html.br()]
+    } else if kind is CodeBlock(_) {
+      [@html.text(runs.map(run => run.text).join(""))]
     } else {
       runs.map(render_run)
     }
-    if runs.last() is Some(last) && last.text.has_suffix("\u2028") {
+    if runs.last() is Some(last) &&
+      (
+        last.text.has_suffix("\u2028") ||
+        (kind is CodeBlock(_) && last.text.has_suffix("\n"))
+      ) {
       children.push(@html.br())
     }
-    @html.node(tag, attrs, children)
+    let content = @html.node(tag, attrs, children)
+    if kind is CodeBlock(language) {
+      @html.div(class="blocks-code-container", [
+        @html.div(
+          class="blocks-code-controls",
+          attrs=@html.Attrs::build().contenteditable("false"),
+          [
+            @html.select(
+              disabled~,
+              attrs=@html.Attrs::build()
+                .aria_label(labels.0)
+                .data_set("code-language-select", id),
+              on_change=emit.map(value => CodeLanguage(id, value)),
+              @core.code_languages.map(value => {
+                @html.option(
+                  value~,
+                  selected=value == language,
+                  if value == "text" {
+                    labels.2
+                  } else {
+                    value
+                  },
+                )
+              }),
+            ),
+            @html.button(
+              attrs=@html.Attrs::build()
+                .data_set("copy-code", id)
+                .aria_label(labels.1),
+              on_click=@cmd.custom_cmd(_ => {
+                copy_source(runs.map(run => run.text).join(""))
+              }),
+              labels.1,
+            ),
+          ],
+        ),
+        content,
+      ])
+    } else {
+      content
+    }
   }
   fn list(depth : Int32, kind : @core.TextKind) -> @html.Html {
     let items : Array[@html.Html] = []
@@ -375,7 +489,7 @@ fn render_blocks(blocks : Array[@core.Block]) -> Array[@html.Html] {
         output.push(
           @html.blockquote(
             attrs=@html.Attrs::build().data_set("quote-id", id),
-            render_blocks(children),
+            render_blocks(children, emit, labels, disabled),
           ),
         )
         cursor += 1
@@ -400,3 +514,7 @@ pub fn Editor::commands(
 /// Read-only viewport geometry for component-owned menus and toolbars.
 pub extern "js" fn selection_bounds(id : String) -> String =
   #|(id) => JSON.stringify(document[Symbol.for('ourdocs.blocks.input.v1')]?.geometry(id) || null)
+
+///|
+extern "js" fn copy_source(source : String) -> Unit =
+  #|source => { navigator.clipboard?.writeText(source).catch(() => {}); }

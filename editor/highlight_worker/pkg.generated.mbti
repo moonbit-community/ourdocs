@@ -1,0 +1,38 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ourdocs/blocks/highlight_worker"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type BlockState
+
+#derive(@json.FromJson)
+type Capture
+
+#derive(@json.FromJson, @json.ToJson)
+type Change
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+type ColorRange
+
+#derive(@json.ToJson)
+type Edit
+
+type Parser
+
+#derive(@json.ToJson)
+type Position
+
+#derive(@json.FromJson)
+type Request
+
+// Type aliases
+
+// Traits

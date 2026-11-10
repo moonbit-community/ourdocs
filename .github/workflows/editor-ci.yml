@@ -59,23 +59,70 @@ jobs:
           path: |
             .preview/local-drafts-*/*.png
             .preview/local-drafts-*/server.log
-      - name: Upload editor browser evidence
+      # Keep evidence cohorts below the deployment proxy's upload limit.
+      - name: Upload editor input evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: editor-browser-evidence
+          name: editor-input-evidence
           include-hidden-files: true
           retention-days: 7
           path: |
             .preview/editor-ci/
             .preview/editor-screenshots/
             .preview/editor-interactions-*/
+      - name: Upload editor geometry evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: editor-geometry-evidence
+          include-hidden-files: true
+          retention-days: 7
+          path: |
             .preview/editor-sorting-*/
-            .preview/editor-drop-indicators-*/
             .preview/editor-floating-*/
-            .preview/editor-lists-*/
-            .preview/editor-nested-lists-*/
+      - name: Upload native drop indicator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: editor-drop-native-evidence
+          include-hidden-files: true
+          retention-days: 7
+          path: .preview/editor-drop-indicators-chromium/
+      - name: Upload compatibility drop indicator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: editor-drop-compatibility-evidence
+          include-hidden-files: true
+          retention-days: 7
+          path: .preview/editor-drop-indicators-chromium-fallback/
+      - name: Upload list evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: editor-list-evidence
+          include-hidden-files: true
+          retention-days: 7
+          path: .preview/editor-lists-*/
+      - name: Upload nested list evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: editor-nested-list-evidence
+          include-hidden-files: true
+          retention-days: 7
+          path: .preview/editor-nested-lists-*/
+      - name: Upload code and clipboard evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: editor-code-clipboard-evidence
+          include-hidden-files: true
+          retention-days: 7
+          path: |
             .preview/editor-clipboard-*/
+            .preview/editor-code-*/
       - name: Upload document lifecycle evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -41,7 +41,7 @@ extern "js" fn clipboard_nodes(html : String) -> String =
   #|      if (node.nodeType === Node.TEXT_NODE) return { tag: '#text', text: node.data, attrs: {}, children: [] };
   #|      if (node.nodeType !== Node.ELEMENT_NODE) return null;
   #|      const attrs = {};
-  #|      for (const name of ['href', 'alt', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end']) {
+  #|      for (const name of ['href', 'alt', 'class', 'data-language', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end']) {
   #|        if (node.hasAttribute(name)) attrs[name] = node.getAttribute(name);
   #|      }
   #|      for (const name of ['font-weight', 'font-style', 'white-space']) {
@@ -162,9 +162,9 @@ fn html_fragment(html : String) -> @core.Fragment? {
     }
     let value = builder
       .to_string()
-      .replace(old="\r\n", new="\u2028")
-      .replace(old="\r", new="\u2028")
-      .replace(old="\n", new="\u2028")
+      .replace_all(old="\r\n", new="\u2028")
+      .replace_all(old="\r", new="\u2028")
+      .replace_all(old="\n", new="\u2028")
     if !value.is_empty() {
       runs.push({ text: value, marks: marked.copy(), })
     }
@@ -298,6 +298,52 @@ fn html_fragment(html : String) -> @core.Fragment? {
         if !blocks.is_empty() {
           out.push(Quote(id(), blocks))
         }
+      } else if node.tag == "pre" {
+        flush()
+        fn source(nodes : Array[ClipboardNode]) -> String {
+          nodes
+          .map(node => {
+            if node.tag == "#text" {
+              node.text
+            } else if node.tag == "br" {
+              "\n"
+            } else {
+              source(node.children)
+            }
+          })
+          .join("")
+        }
+        let language = node.children
+          .iter()
+          .find_first(child => child.tag == "code")
+          .map(child => {
+            attr(child, "class")
+            .split(" ")
+            .iter()
+            .find_first(name => name.has_prefix("language-"))
+            .map(name => name[9:].to_owned())
+            .unwrap_or("text")
+          })
+          .unwrap_or("text")
+        let language = if @core.code_languages.contains(language) {
+          language
+        } else {
+          "text"
+        }
+        let text = source(node.children)
+          .replace_all(old="\r\n", new="\n")
+          .replace_all(old="\r", new="\n")
+        out.push(
+          Text(
+            id(),
+            CodeBlock(language),
+            if text.is_empty() {
+              []
+            } else {
+              [{ text, marks: [], }]
+            },
+          ),
+        )
       } else if block_tag(node.tag) {
         flush()
         let kind : @core.TextKind = match node.tag {

@@ -6,6 +6,11 @@ fn editor_panel(
 ) -> @rabbita.Val[@html.Html] {
   let editor = @browser.create(
     session,
+    code_language=language.map(language => {
+      @i18n.text(language, "editor.codeLanguage")
+    }),
+    copy_code=language.map(language => @i18n.text(language, "editor.copyCode")),
+    plain_text=language.map(language => @i18n.text(language, "editor.plainText")),
     label=language.map(language => @i18n.text(language, title)),
     unsupported=language.map(language => {
       @i18n.text(language, "editor.unsupported")

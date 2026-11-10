@@ -182,12 +182,23 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
   let value = (if before { "\n" } else { "" }) +
     source.plain_text() +
     (if after { "\n" } else { "" })
+  if first.kind is CodeBlock(_) {
+    return replace_text(state, start, end, source.plain_text(), shortcuts=false)
+  }
+  let parts = incoming.map(leaf => leaf.text)
+  if before {
+    parts.insert(0, "")
+  }
+  if after {
+    parts.push("")
+  }
   let next = replace_text(
     { ..state, current: { ..state.current, marks: [], }, },
     start,
     end,
     value,
     shortcuts=false,
+    parts~,
   )
   if next.operations.is_empty() && incoming[0].text.is_empty() {
     // A copied empty block still carries structure.
@@ -249,7 +260,16 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
       result[:result.length().min(32)].to_owned()
     }
     let runs = slice_runs(target.runs, 0, run_start)
-    runs.append(item.runs)
+    runs.append(
+      if kind is CodeBlock(_) {
+        item.runs.map(run => { text: run.text, marks: [], })
+      } else {
+        item.runs.map(run => {
+          ..run,
+          text: run.text.replace_all(old="\n", new="\u2028"),
+        })
+      },
+    )
     runs.append(
       slice_runs(
         target.runs,
@@ -401,6 +421,14 @@ pub fn Fragment::html(self : Fragment) -> String {
           cursor = next
         }
         Text(_, kind, runs) => {
+          if kind is CodeBlock(language) {
+            let code = clipboard_escape(runs.map(run => run.text).join(""))
+            out.push(
+              "<pre><code class=\"language-\{clipboard_escape(language)}\">\{code}</code></pre>",
+            )
+            cursor += 1
+            continue
+          }
           let tag = match kind {
             Heading(level) => "h\{level}"
             _ => "p"

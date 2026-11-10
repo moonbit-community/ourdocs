@@ -1,3 +1,4 @@
+import { syntaxAssets } from './syntax-assets.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -10,6 +11,7 @@ const root = resolve(import.meta.dirname, '..');
 const directory = await mkdtemp(join(root, '.preview/local-drafts-'));
 const assets = join(directory, 'public');
 await mkdir(assets);
+await syntaxAssets(assets);
 for (const file of ['index.html', 'styles.css', 'favicon.svg', 'offline-worker.js']) await copyFile(join(root, 'frontend/public', file), join(assets, file));
 await copyFile(join(root, 'editor/theme.css'), join(assets, 'editor.css'));
 await copyFile(join(root, '_build/js/release/build/ourdocs/frontend/main/main.js'), join(assets, 'app.js'));

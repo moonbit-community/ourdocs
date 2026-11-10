@@ -77,7 +77,7 @@ extern "js" fn focus_title_heading() -> Unit =
 extern "js" fn prepare_offline_shell() -> Unit =
   #|() => {
   #| if (!('serviceWorker' in navigator) || !crypto.subtle) return;
-  #| const files = ['/index.html', '/app.js', '/styles.css', '/editor.css', '/favicon.svg'];
+  #| const files = ['/index.html', '/app.js', '/styles.css', '/editor.css', '/favicon.svg', '/syntax/v1/manifest.json'];
   #| Promise.all(files.map(async path => {
   #|     const response = await fetch(path + '?__ourdocs_shell=1', {cache:'no-cache', signal:AbortSignal.timeout(10000)});
   #|     if (!response.ok) throw new Error('Incomplete shell');
