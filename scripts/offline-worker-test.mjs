@@ -7,7 +7,7 @@ import { runInNewContext } from 'node:vm';
 const source = await readFile(new URL('../frontend/public/offline-worker.js', import.meta.url), 'utf8');
 const origin = 'https://ourdocs.test';
 const build = value => createHash('sha256').update(value).digest('hex');
-function fixture() {
+function fixture({ maxUndrained = Infinity } = {}) {
   const stores = new Map();
   const server = new Map([
     ['/index.html', 'html-A'], ['/app.js', 'app-A'], ['/styles.css', 'css-A'],
@@ -17,11 +17,23 @@ function fixture() {
   server.set('/syntax/v1/manifest.json',JSON.stringify(Object.fromEntries(Object.entries(syntax).map(([path,value]) => [path,build(value)]))));
   for (const [path,value] of Object.entries(syntax)) server.set(path,value);
   let offline = false, failure = '';
+  let undrained = 0;
+  const pending = [];
   const key = request => new URL(typeof request === 'string' ? request : request.url, origin).pathname;
   const fetch = async request => {
     const path = key(request);
     if (offline || path === failure) throw new Error('network failure');
-    return new Response(server.get(path) ?? 'not found', { status: server.has(path) ? 200 : 404 });
+    if (undrained >= maxUndrained) await new Promise(resolve => pending.push(resolve));
+    undrained++;
+    const response = new Response(server.get(path) ?? 'not found', { status: server.has(path) ? 200 : 404 });
+    const arrayBuffer = response.arrayBuffer.bind(response);
+    response.arrayBuffer = async () => {
+      const body = await arrayBuffer();
+      undrained--;
+      pending.shift()?.();
+      return body;
+    };
+    return response;
   };
   const caches = { open: async name => {
     if (!stores.has(name)) stores.set(name, new Map());
@@ -51,8 +63,62 @@ function fixture() {
     };
     return { install: () => event('install'), fetch: path => event('fetch', {request:{url:origin + path, method:'GET', mode:path.startsWith('/documents/') ? 'navigate' : 'cors'}}) };
   }
-  return { worker, server, build: () => [...server.values()].slice(0,6).map(build).join(''), setOffline: value => { offline = value; }, fail: path => { failure = path; } };
+  return { worker, server, stores, build: (count = 6) => [...server.values()].slice(0, count).map(build).join(''), setOffline: value => { offline = value; }, fail: path => { failure = path; } };
 }
+test('installation drains response bodies before the browser fetch limit is exhausted', { timeout: 3000 }, async () => {
+  for (const count of [5, 6]) {
+    const app = fixture({ maxUndrained: 3 });
+    const worker = app.worker(app.build(count));
+    await worker.install();
+    app.setOffline(true);
+    assert.equal(await (await worker.fetch('/syntax/v1/moonbit.wasm')).text(), 'grammar-A');
+  }
+});
+test('a pre-code-block client can install the complete current shell', async () => {
+  const app = fixture(), legacy = app.worker(app.build(5));
+  await legacy.install();
+  app.setOffline(true);
+  assert.equal(await (await legacy.fetch('/documents/welcome')).text(), 'html-A');
+  assert.equal(await (await legacy.fetch('/app.js')).text(), 'app-A');
+  assert.equal(await (await legacy.fetch('/syntax/v1/moonbit.wasm')).text(), 'grammar-A');
+});
+test('a legacy registration still rejects changed shell and invalid syntax assets', async () => {
+  const app = fixture(), digest = app.build(5);
+  app.server.set('/app.js', 'app-B');
+  await assert.rejects(app.worker(digest).install(), /Application changed during installation/);
+  app.server.set('/app.js', 'app-A');
+  app.server.set('/syntax/v1/moonbit.wasm', 'unverified grammar');
+  await assert.rejects(app.worker(digest).install(), /Incomplete syntax assets/);
+  assert.equal(app.stores.size, 0, 'verification finishes before any shell cache is opened');
+});
+test('a compatibility install cannot overwrite an active version-one cache', async () => {
+  const app = fixture(), digest = app.build(5);
+  const preceding = new Map([['/app.js', new Response('old active app')]]);
+  app.stores.set('ourdocs-shell-v1-' + digest, preceding);
+  const next = app.worker(digest);
+  await next.install();
+  assert.equal(await preceding.get('/app.js').clone().text(), 'old active app');
+  assert.equal(await (await next.fetch('/app.js')).text(), 'app-A');
+});
+test('an installed compatibility cohort stays immutable on a same-identity reinstall', async () => {
+  const app = fixture(), digest = app.build(5), active = app.worker(digest);
+  await active.install();
+  app.server.set('/syntax/v1/moonbit.wasm', 'grammar-B');
+  const manifest = JSON.parse(app.server.get('/syntax/v1/manifest.json'));
+  manifest['/syntax/v1/moonbit.wasm'] = build('grammar-B');
+  app.server.set('/syntax/v1/manifest.json', JSON.stringify(manifest));
+  await assert.rejects(app.worker(digest).install(), /Application changed under an installed build/);
+  app.setOffline(true);
+  assert.equal(await (await app.worker(digest).fetch('/syntax/v1/moonbit.wasm')).text(), 'grammar-A');
+  assert.equal(await (await active.fetch('/app.js')).text(), 'app-A');
+});
+test('malformed, truncated and unsupported registration digests fail closed', async () => {
+  const app = fixture();
+  for (const digest of ['', 'z'.repeat(320), app.build(5).slice(0, -1), app.build(4), app.build() + build('unknown file')]) {
+    await assert.rejects(app.worker(digest).install(), /Missing application build/);
+  }
+  assert.equal(app.stores.size, 0);
+});
 test('an active shell stays on one complete application build during deployment', async () => {
   const app = fixture(), a = app.worker(app.build());
   await a.install();
