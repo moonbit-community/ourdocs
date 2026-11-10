@@ -43,6 +43,20 @@ extern "js" fn local_transaction(
   #|   transaction.oncomplete = () => resolve(JSON.stringify(result));
   #|   transaction.onabort = transaction.onerror = () => reject(transaction.error);
   #|   if (operation === 'put') records.put(value, key);
+  #|   else if (operation === 'acknowledge') {
+  #|     const payload = JSON.parse(value);
+  #|     const current = records.get(key);
+  #|     current.onsuccess = () => {
+  #|       if ((current.result || '') !== payload.expected) { result.ok = false; return; }
+  #|       try {
+  #|         records.put(payload.baseline, key);
+  #|         for (const record of payload.records) {
+  #|           const request = records.get(record.key);
+  #|           request.onsuccess = () => { if (request.result === record.value) records.delete(record.key); };
+  #|         }
+  #|       } catch { transaction.abort(); }
+  #|     };
+  #|   }
   #|   else if (operation === 'remove') records.delete(key);
   #|   else if (operation === 'compare-remove') {
   #|     const request = records.get(key);
@@ -128,14 +142,18 @@ async fn cached_response(path : String, owner : String) -> Response noraise {
     _ => { status: 0, data: Json::null(), }
   }
   if response.status == 200 {
-    ignore(
-      local_transaction(
-        "put",
-        cache_key(owner, path),
-        response.data.stringify(),
-      ).wait(),
-    ) catch {
-      _ => ()
+    if path.has_prefix("/api/documents/") {
+      ignore(commit_baseline(owner, path, response.data.stringify(), []))
+    } else {
+      ignore(
+        local_transaction(
+          "put",
+          cache_key(owner, path),
+          response.data.stringify(),
+        ).wait(),
+      ) catch {
+        _ => ()
+      }
     }
   } else if response.status == 0 && local_user_id() == owner {
     try {
@@ -195,4 +213,85 @@ fn cached_request(
 ///|
 fn persist_user(user : User) -> Unit {
   remember_local_user(@json.ToJson::to_json(user).stringify())
+}
+
+///|
+/// Cached bodies advance with the server revision; title metadata has its own
+/// revision. Compare-and-swap prevents an older tab/GET from downgrading either.
+fn merged_baseline(previous : String, incoming : String) -> String {
+  try {
+    let old : DocumentData = @json.from_json(@json.parse(previous))
+    let next : DocumentData = @json.from_json(@json.parse(incoming))
+    let document = if old.document.title_revision > next.document.title_revision {
+      old.document
+    } else {
+      next.document
+    }
+    let content = if old.content.revision > next.content.revision {
+      old.content
+    } else {
+      next.content
+    }
+    Json::object({
+      "document": @json.ToJson::to_json(document),
+      "content": @json.ToJson::to_json(content),
+    }).stringify()
+  } catch {
+    _ => incoming
+  }
+}
+
+///|
+async fn commit_baseline(
+  owner : String,
+  path : String,
+  incoming : String,
+  records : Array[LocalRecord],
+) -> Bool noraise {
+  try {
+    for _ in 0..<8 {
+      let current : LocalResult = @json.from_json(
+        @json.parse(local_transaction("get", cache_key(owner, path), "").wait()),
+      )
+      if !current.ok {
+        return false
+      }
+      let payload = Json::object({
+        "expected": Json::string(current.value),
+        "baseline": Json::string(merged_baseline(current.value, incoming)),
+        "records": @json.ToJson::to_json(records),
+      }).stringify()
+      let result : LocalResult = @json.from_json(
+        @json.parse(
+          local_transaction("acknowledge", cache_key(owner, path), payload).wait(),
+        ),
+      )
+      if result.ok {
+        return true
+      }
+    }
+    false
+  } catch {
+    _ => false
+  }
+}
+
+///|
+fn write_baseline(
+  owner : String,
+  path : String,
+  baseline : String,
+  records : Array[LocalRecord],
+  done : (Bool) -> Unit,
+) -> Unit {
+  local_completion(
+    @js.Promise::from_async(() => {
+      if commit_baseline(owner, path, baseline, records) {
+        "true"
+      } else {
+        "false"
+      }
+    }),
+    raw => done(raw == "true"),
+  )
 }

@@ -202,6 +202,42 @@ try {
   await page.waitForTimeout(100);
   check((await records(page, 'body:alice:welcome:')).length === 0, 'the matching final acknowledgement clears the current writer record');
 
+  // Server acknowledgement must not remove the outbox before its replacement
+  // offline baseline commits. Simulate a quota error only for that baseline.
+  await page.evaluate(() => {
+    window.__baselinePut = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function(value, key) {
+      if (String(key) === 'cache:alice:%2Fapi%2Fdocuments%2Fwelcome') throw new DOMException('baseline quota', 'QuotaExceededError');
+      return window.__baselinePut.call(this, value, key);
+    };
+  });
+  await insert(page, 'ACK BASELINE MUST SURVIVE '); await bodySynced();
+  await page.waitForTimeout(100);
+  check((await records(page, 'body:alice:welcome:')).length > 0, 'failed acknowledged-baseline write retains the recovery outbox');
+  await disconnect(); await page.close({ runBeforeUnload: false });
+  page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
+  await openDocument();
+  check((await page.locator('.blocks-surface').textContent()).includes('ACK BASELINE MUST SURVIVE '), 'offline reopen retains acknowledged edits even when baseline replacement failed');
+  await reconnect();
+
+  // A slow response fetched before another writer's Ack must not downgrade
+  // the shared offline baseline after that writer's outbox has been cleared.
+  let releaseOld, oldFetched;
+  const heldOld = new Promise(resolve => { releaseOld = resolve; });
+  const fetchedOld = new Promise(resolve => { oldFetched = resolve; });
+  const late = await context.newPage();
+  await late.routeWebSocket('**/sync*', socket => socket.close());
+  await late.route('**/api/documents/welcome', async route => {
+    const response = await route.fetch(); oldFetched(); await heldOld; await route.fulfill({ response });
+  });
+  await late.goto(baseURL + '/documents/welcome'); await fetchedOld;
+  await insert(page, 'NEWER ACKNOWLEDGED BASELINE '); await bodySynced();
+  await page.waitForTimeout(100);
+  const newestBaseline = JSON.parse((await records(page, 'cache:alice:%2Fapi%2Fdocuments%2Fwelcome'))[0].value).content.revision;
+  releaseOld(); await late.locator('.blocks-surface').waitFor();
+  check(JSON.parse((await records(page, 'cache:alice:%2Fapi%2Fdocuments%2Fwelcome'))[0].value).content.revision >= newestBaseline, 'a delayed document GET cannot downgrade a newer acknowledged offline baseline');
+  await late.close({ runBeforeUnload: false });
+
   const second = await context.newPage(); await openDocument(second); await bodySynced(second);
   await disconnect();
   await insert(page, 'FIRST TAB '); await bodyLocal();

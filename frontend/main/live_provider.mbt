@@ -57,6 +57,8 @@ struct LiveProvider {
   mut recovery_error : Bool
   mut checkpoint_at : Double
   mut draft_value : String
+  mut baseline_pending : Bool
+  mut baseline_at : Double
 }
 
 ///|
@@ -115,6 +117,8 @@ fn LiveProvider::new(
     recovery_error: false,
     checkpoint_at: 0.0,
     draft_value: "",
+    baseline_pending: false,
+    baseline_at: 0.0,
   }
 }
 
@@ -391,6 +395,11 @@ fn LiveProvider::tick(self : LiveProvider) -> Unit {
     return
   }
   let now = clock_ms()
+  if self.baseline_pending &&
+    self.generation == self.acknowledged &&
+    now - self.baseline_at >= 1000.0 {
+    self.clear_drafts()
+  }
   if !self.owner.is_empty() && local_user_id() != self.owner {
     if self.socket is Some(_) {
       self.disconnect(error="save.account")
@@ -519,29 +528,44 @@ fn LiveProvider::checkpoint(self : LiveProvider) -> Unit {
 
 ///|
 fn LiveProvider::clear_drafts(self : LiveProvider) -> Unit {
+  if self.session.view().composing {
+    self.baseline_pending = true
+    return
+  }
   let records = self.recovered.copy()
-  self.recovered = []
   if !self.draft_value.is_empty() {
     records.push({ key: self.draft_key, value: self.draft_value, })
   }
-  for record in records {
-    local_write("compare-remove", record.key, record.value, _ => ())
-  }
   if self.document is Some(document) {
+    let generation = self.generation
     let content : StoredState = {
       state: @base64.encode(self.session.export_update()[:]),
       schema_version: self.session.required_schema(),
       revision: self.view.revision,
       updated_at: self.view.updated_at,
     }
-    local_write(
-      "put",
-      cache_key(self.owner, "/api/documents/" + encoded(document.id)),
-      Json::object({
-        "document": @json.ToJson::to_json(document),
-        "content": @json.ToJson::to_json(content),
-      }).stringify(),
-      _ => (),
+    let baseline = Json::object({
+      "document": @json.ToJson::to_json(document),
+      "content": @json.ToJson::to_json(content),
+    }).stringify()
+    self.baseline_at = clock_ms()
+    write_baseline(
+      self.owner,
+      "/api/documents/" + encoded(document.id),
+      baseline,
+      records,
+      ok => {
+        self.baseline_pending = !ok
+        if ok {
+          self.recovered = self.recovered.filter(current => {
+            !records.any(record => record == current)
+          })
+        }
+        if self.alive && generation == self.generation {
+          self.local_error = !ok
+          self.publish()
+        }
+      },
     )
   }
 }

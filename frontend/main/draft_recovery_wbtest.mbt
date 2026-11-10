@@ -53,3 +53,40 @@ test "invalid recovery records stay separate from valid recoverable content" {
   assert_true(restored == [record])
   assert_false(session.has_pending_updates())
 }
+
+///|
+test "cached baselines retain independently newer body and title revisions" {
+  let document : Document = {
+    id: "doc",
+    space_id: "space",
+    title: "Latest title",
+    summary: "",
+    author: "Author",
+    updated_at: "2026-11-09T00:00:00Z",
+    title_revision: 9,
+  }
+  let older : DocumentData = {
+    document,
+    content: { state: "older", schema_version: 1, revision: 3, updated_at: "", },
+  }
+  let newer : DocumentData = {
+    document: { ..document, title: "Stale title", title_revision: 2, },
+    content: { state: "newer", schema_version: 1, revision: 7, updated_at: "", },
+  }
+  fn json(data : DocumentData) -> String {
+    Json::object({
+      "document": @json.ToJson::to_json(data.document),
+      "content": @json.ToJson::to_json(data.content),
+    }).stringify()
+  }
+  let first : DocumentData = @json.from_json(
+    @json.parse(merged_baseline(json(older), json(newer))),
+  )
+  let reversed : DocumentData = @json.from_json(
+    @json.parse(merged_baseline(json(newer), json(older))),
+  )
+  assert_eq(first.content.revision, 7)
+  assert_eq(first.document.title_revision, 9)
+  assert_eq(first.document.title, "Latest title")
+  assert_true(first == reversed)
+}
