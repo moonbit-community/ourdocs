@@ -46,6 +46,7 @@ jobs:
       - name: Test local draft recovery
         timeout-minutes: 5
         run: |
+          node --test scripts/offline-worker-test.mjs
           node scripts/local-drafts-browser-test.mjs
           OURDOCS_FORCE_FALLBACK=1 node scripts/local-drafts-browser-test.mjs
       - name: Upload local draft evidence

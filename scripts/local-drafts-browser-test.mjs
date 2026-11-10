@@ -79,7 +79,15 @@ async function openDocument(target = page) {
   await target.locator('.blocks-surface').waitFor();
 }
 async function insert(target, text) {
+  // Title save/cancel restores heading focus after render. Let that queued
+  // handoff finish before intentionally moving focus back into the editor.
+  await target.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await target.locator('.blocks-surface').focus();
+  await target.waitForFunction(() => {
+    const element = document.querySelector('.blocks-surface');
+    const manager = document[Symbol.for('ourdocs.blocks.input.v1')];
+    return element && document.activeElement === element && manager?.active?.id === element.id;
+  });
   await target.keyboard.press('ControlOrMeta+Home');
   await target.keyboard.insertText(text);
   await target.waitForFunction(text => document.querySelector('.blocks-surface')?.textContent.includes(text), text);

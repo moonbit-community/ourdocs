@@ -23,6 +23,7 @@
     "test:persistence:browser": "moon build --release && node scripts/persistence-browser-test.mjs",
     "test:documents:browser": "moon build --release && node scripts/document-lifecycle-browser-test.mjs",
     "test:drafts:browser": "moon build --release && node scripts/local-drafts-browser-test.mjs",
+    "test:offline-shell": "node --test scripts/offline-worker-test.mjs",
     "test:realtime:browser": "moon build --release && node scripts/realtime-browser-test.mjs",
     "test:deploy": "node --test scripts/deploy-test.mjs scripts/deploy-pipeline-test.mjs"
   },

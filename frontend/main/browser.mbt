@@ -75,4 +75,16 @@ extern "js" fn focus_title_heading() -> Unit =
 
 ///|
 extern "js" fn prepare_offline_shell() -> Unit =
-  #|() => { if ('serviceWorker' in navigator) navigator.serviceWorker.register('/offline-worker.js', {scope:'/'}).catch(() => {}); }
+  #|() => {
+  #| if (!('serviceWorker' in navigator) || !crypto.subtle) return;
+  #| const files = ['/index.html', '/app.js', '/styles.css', '/editor.css', '/favicon.svg'];
+  #| Promise.all(files.map(async path => {
+  #|     const response = await fetch(path + '?__ourdocs_shell=1', {cache:'no-cache', signal:AbortSignal.timeout(10000)});
+  #|     if (!response.ok) throw new Error('Incomplete shell');
+  #|     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', await response.arrayBuffer()));
+  #|     return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
+  #|   })).then(async hashes => {
+  #|     const build = hashes.join('');
+  #|     await navigator.serviceWorker.register('/offline-worker.js?build=' + build, {scope:'/'});
+  #|   }).catch(() => {});
+  #|}
