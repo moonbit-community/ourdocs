@@ -80,6 +80,9 @@ fn markdown_block_rule(
   guard leaf.kind == Paragraph && (text == " " || text == "\n") && offset <= 32 else {
     return None
   }
+  if markdown_marked(leaf, 0, offset) {
+    return None
+  }
   let prefix = leaf.text[:offset].to_owned()
   if text == " " {
     let rule : MarkdownBlockRule? = match prefix {
@@ -274,6 +277,11 @@ fn markdown_inline_rule(
         let mut start = middle - 1
         while start >= line {
           if text.unsafe_get(start) == 91 && !markdown_escaped(text, start) {
+            if start > 0 &&
+              text.unsafe_get(start - 1) == 33 &&
+              !markdown_escaped(text, start - 1) {
+              return None
+            }
             if middle > start + 1 && !markdown_marked(leaf, start, end) {
               return Some({
                 start,

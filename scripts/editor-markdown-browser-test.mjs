@@ -41,6 +41,8 @@ try{
  await reset();await typed('---\n');check(await surface.locator('[data-block-atomic]').count()===1,'divider uses the unified typed rule');await undoSource('---\n');
  await reset();await paste('# title **literal**');check(await surface.locator('h1,strong').count()===0&&(await state()).text==='# title **literal**','plain clipboard paste bypasses all Markdown rules');
  await reset('#');await paste(' ');check(await surface.locator('h1').count()===0&&(await state()).text==='# ','pasted trigger does not convert an existing prefix');
+ await reset();await typed('![alt](https://example.com/image.png)');check((await state()).text==='![alt](https://example.com/image.png)'&&await surface.locator('a').count()===0,'unsupported image syntax retains its complete source');
+ await reset();await typed(tick+'#'+tick);await page.keyboard.press('ControlOrMeta+ArrowLeft');await page.keyboard.press('End');await select(1);await typed(' ');check(await surface.locator('h1').count()===0&&await surface.locator('code').textContent()==='# ','inline-code prefix does not trigger a block rule');
  await reset('[unsafe](javascript:alert');await typed(')');check(await surface.locator('a').count()===0,'unsafe link schemes stay literal');
  await reset('\\*escaped');await typed('*');check(await surface.locator('em').count()===0,'escaped inline marker stays literal');
  await reset('select me');await select(0,9);await typed('*');check((await state()).text==='*'&&await surface.locator('em').count()===0,'selected-text replacement does not trigger a shortcut');

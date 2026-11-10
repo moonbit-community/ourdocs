@@ -8,6 +8,40 @@ fn type_markdown(text : String, state? : State) -> State {
 }
 
 ///|
+test "Markdown image syntax and escaped link separators remain literal" {
+  for
+    source in [
+      "![alt](https://example.com/image.png)", "[label\\](https://example.com)",
+      "[label](https://example.com\\)",
+    ] {
+    assert_eq(type_markdown(source).snapshot().document.plain_text(), source)
+  }
+}
+
+///|
+test "Markdown block prefixes inside inline code remain literal" {
+  for
+    (prefix, trigger) in [
+      ("#", " "),
+      (">", " "),
+      ("-", " "),
+      ("```js", "\n"),
+      ("---", " "),
+    ] {
+    let doc : Document = {
+      blocks: [Text("p", Paragraph, [{ text: prefix, marks: [Code], }])],
+    }
+    let next = State::new(doc)
+      .unwrap()
+      .apply(Select(prefix.length(), prefix.length()))
+      .apply(Insert(trigger))
+      .snapshot().document
+    assert_eq(next.leaves()[0].kind, Paragraph)
+    assert_true(next.plain_text().has_prefix(prefix))
+  }
+}
+
+///|
 test "Markdown rules stay bounded at quote depth and large inline prefixes" {
   let mut blocks : Array[Block] = [Block::paragraph("p", ">")]
   for i in 0..<32 {
