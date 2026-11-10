@@ -26,8 +26,8 @@ jobs:
         run: |
           moon test --strip -j 2
           moon test editor/core editor/collab editor/sync --target native --strip -j 2
-      - name: Test SSM deployment client
-        run: node --test scripts/deploy-pipeline-test.mjs
+      - name: Test deployment client and offline shell upgrades
+        run: node --test scripts/deploy-pipeline-test.mjs scripts/offline-worker-test.mjs
       - name: Build and deploy the pinned main revision through SSM
         timeout-minutes: 50
         env:
