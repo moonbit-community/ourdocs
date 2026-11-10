@@ -123,6 +123,7 @@ jobs:
           path: |
             .preview/editor-clipboard-*/
             .preview/editor-code-*/
+            .preview/editor-divider-*/
       - name: Upload document lifecycle evidence
         if: always()
         uses: actions/upload-artifact@v4

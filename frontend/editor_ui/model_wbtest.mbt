@@ -19,6 +19,8 @@ test "slash commands activate only in a collapsed block prefix" {
   assert_eq(block_choices("zh", query="二级").length(), 1)
   assert_eq(block_choices("en", query="bullet")[0].id, "bulleted-list")
   assert_eq(block_choices("zh", query="有序")[0].id, "numbered-list")
+  assert_eq(block_choices("en", query="divider")[0].id, "divider")
+  assert_eq(block_choices("zh", query="分割")[0].id, "divider")
   assert_true(block_choices("en", query="missing command").is_empty())
 }
 

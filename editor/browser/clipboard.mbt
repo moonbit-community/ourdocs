@@ -103,7 +103,7 @@ fn html_fragment(html : String) -> @core.Fragment? {
   fn block_tag(tag : String) -> Bool {
     [
       "p", "div", "ol", "ul", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "pre",
-      "section", "article", "table", "tbody", "thead", "tfoot", "tr",
+      "section", "article", "table", "tbody", "thead", "tfoot", "tr", "hr",
     ].contains(tag)
   }
   fn contains_blocks(node : ClipboardNode) -> Bool {
@@ -298,6 +298,9 @@ fn html_fragment(html : String) -> @core.Fragment? {
         if !blocks.is_empty() {
           out.push(Quote(id(), blocks))
         }
+      } else if node.tag == "hr" {
+        flush()
+        out.push(Text(id(), Divider, []))
       } else if node.tag == "pre" {
         flush()
         fn source(nodes : Array[ClipboardNode]) -> String {

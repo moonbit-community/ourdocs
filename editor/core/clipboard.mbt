@@ -175,17 +175,45 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
     .iter()
     .find_first(leaf => leaf.id == right.block)
     .unwrap()
+  if first.kind == Divider {
+    let paragraph = if start == end {
+      insert_sibling(state, first.id, Paragraph, left.offset == 1)
+    } else {
+      divider_to_paragraph(state, first.id)
+    }
+    let next = paste_fragment(paragraph, fragment)
+    return { ..next, operations: [..paragraph.operations, ..next.operations], }
+  }
   let inline = incoming.length() == 1 &&
+    incoming[0].kind != Divider &&
     (fragment.open_start || fragment.open_end)
   let before = !inline && !fragment.open_start && left.offset > 0
   let after = !inline && !fragment.open_end && right.offset < last.text.length()
   let value = (if before { "\n" } else { "" }) +
-    source.plain_text() +
+    incoming
+    .map(leaf => if leaf.kind == Divider { "" } else { leaf.text })
+    .join("\n") +
     (if after { "\n" } else { "" })
   if first.kind is CodeBlock(_) {
-    return replace_text(state, start, end, source.plain_text(), shortcuts=false)
+    return replace_text(
+      state,
+      start,
+      end,
+      if incoming.any(leaf => leaf.kind == Divider) {
+        fragment.plain_text()
+      } else {
+        source.plain_text()
+      },
+      shortcuts=false,
+    )
   }
-  let parts = incoming.map(leaf => leaf.text)
+  let parts = incoming.map(leaf => {
+    if leaf.kind == Divider {
+      ""
+    } else {
+      leaf.text
+    }
+  })
   if before {
     parts.insert(0, "")
   }
@@ -273,11 +301,19 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
     runs.append(
       slice_runs(
         target.runs,
-        run_start + item.text.length(),
+        run_start + (if item.kind == Divider { 0 } else { item.text.length() }),
         target.text.length(),
       ),
     )
-    leaves[at] = { ..target, kind, runs: normalize_runs(runs), }
+    leaves[at] = {
+      ..target,
+      kind,
+      runs: if kind == Divider {
+        []
+      } else {
+        normalize_runs(runs)
+      },
+    }
     if target.kind.list_base() != kind.list_base() {
       operations.push(SetBlockKind(target.id, kind.list_base()))
     }
@@ -429,6 +465,11 @@ pub fn Fragment::html(self : Fragment) -> String {
             cursor += 1
             continue
           }
+          if kind == Divider {
+            out.push("<hr>")
+            cursor += 1
+            continue
+          }
           let tag = match kind {
             Heading(level) => "h\{level}"
             _ => "p"
@@ -463,6 +504,11 @@ pub fn Fragment::plain_text(self : Fragment) -> String {
         }
         Text(_, kind, runs) => {
           let depth = kind.list_depth()
+          if kind == Divider {
+            lines.push(if quoted { "> ---" } else { "---" })
+            counts.clear()
+            continue
+          }
           let prefix = if !inline && kind.is_list() {
             for key in counts.keys().to_array() {
               if key > depth {

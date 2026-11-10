@@ -35,6 +35,9 @@ pub fn Document::validate(self : Document) -> String? {
             return Some(error)
           }
         Text(_, kind, runs) => {
+          if kind == Divider && !runs.is_empty() {
+            return Some("A divider cannot contain text runs.")
+          }
           if kind is NestedList(_, depth) &&
             (depth < 1 || depth > max_list_depth) {
             return Some("List nesting must be between 1 and 8 levels.")
@@ -134,7 +137,12 @@ pub fn Document::leaves(self : Document) -> Array[Leaf] {
       match block {
         Quote(_, children) => walk(children)
         Text(id, kind, runs) => {
-          let text = runs.map(run => run.text).join("")
+          // Atomic blocks occupy one logical input position, never shared text.
+          let text = if kind == Divider {
+            "\uFFFC"
+          } else {
+            runs.map(run => run.text).join("")
+          }
           output.push({ id, kind, runs, start: offset, text, })
           offset = offset + text.length() + 1
         }

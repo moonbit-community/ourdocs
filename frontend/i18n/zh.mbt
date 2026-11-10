@@ -1,5 +1,7 @@
 ///|
 let zh_messages : Map[String, String] = {
+  "editor.divider": "分割线",
+  "editor.dividerHint": "用水平线分隔内容",
   "editor.codeBlock": "代码块",
   "editor.codeBlockHint": "保留源码并增量更新语法高亮",
   "editor.codeLanguage": "代码语言",

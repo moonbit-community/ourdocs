@@ -21,6 +21,7 @@
     "test:editor:nested-lists": "node scripts/editor-nested-lists-browser-test.mjs",
     "test:editor:lists": "node scripts/editor-lists-browser-test.mjs",
     "test:editor:code-block": "node scripts/editor-code-block-browser-test.mjs",
+    "test:editor:divider": "node scripts/editor-divider-browser-test.mjs",
     "test:editor:syntax": "node scripts/editor-syntax-worker-browser-test.mjs",
     "test:persistence:browser": "moon build --release && node scripts/persistence-browser-test.mjs",
     "test:documents:browser": "moon build --release && node scripts/document-lifecycle-browser-test.mjs",

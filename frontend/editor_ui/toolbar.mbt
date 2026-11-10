@@ -5,7 +5,10 @@ fn selection_toolbar(
   emit : @rabbita.Emit[ChromeMsg],
 ) -> @html.Html {
   let leaf = active_leaf(view.snapshot)
-  let disabled = view.read_only || view.composing || leaf.kind is CodeBlock(_)
+  let disabled = view.read_only ||
+    view.composing ||
+    leaf.kind is CodeBlock(_) ||
+    leaf.kind == Divider
   @html.div(
     class="editor-floating editor-selection-toolbar",
     attrs=panel_attrs("selection")
@@ -29,6 +32,7 @@ fn selection_toolbar(
                 BulletedList => "editor.bulletedList"
                 NumberedList => "editor.numberedList"
                 CodeBlock(_) => "editor.codeBlock"
+                Divider => "editor.divider"
                 _ => "editor.heading3"
               },
             ),

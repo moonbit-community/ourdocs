@@ -96,12 +96,61 @@ fn replace_text(
   let right = doc.point_at(start.max(end))
   let start = doc.offset_of(left)
   let end = doc.offset_of(right)
-  if start == end && value.is_empty() {
+  if start == end && value.is_empty() && parts.unwrap_or([]).length() <= 1 {
     return state
   }
   let leaves = doc.leaves()
   let first = leaves.filter(leaf => leaf.id == left.block)[0]
   let last = leaves.filter(leaf => leaf.id == right.block)[0]
+  if value.is_empty() &&
+    first.kind == Divider &&
+    (
+      (left.block == right.block && left.offset == 0 && right.offset == 1) ||
+      (left.block != right.block && left.offset == 1 && right.offset == 0)
+    ) {
+    return delete_block(state, first.id)
+  }
+  if value.is_empty() &&
+    last.kind == Divider &&
+    left.block != right.block &&
+    left.offset == first.text.length() &&
+    right.offset == 0 {
+    return delete_block(state, last.id)
+  }
+  if first.kind == Divider {
+    let selected = { ..state, current: select(state.current, start, end), }
+    if start == end && !value.is_empty() {
+      let paragraph = insert_sibling(
+        selected,
+        first.id,
+        Paragraph,
+        left.offset == 1,
+      )
+      let at = paragraph.current.document.offset_of(
+        paragraph.current.selection.focus,
+      )
+      let next = replace_text(paragraph, at, at, value, shortcuts=false, parts?)
+      return {
+        ..next,
+        operations: [..paragraph.operations, ..next.operations],
+      }
+    }
+    let paragraph = divider_to_paragraph(selected, first.id)
+    let (a, b) = selected_bounds(paragraph.current)
+    let next = replace_text(paragraph, a, b, value, shortcuts=false, parts?)
+    return { ..next, operations: [..paragraph.operations, ..next.operations], }
+  }
+  if shortcuts &&
+    !state.composing &&
+    start == end &&
+    value == " " &&
+    first.kind == Paragraph &&
+    left.offset == first.text.length() &&
+    ["---", "***", "___"].contains(first.text) {
+    let cleared = replace_text(state, first.start, end, "", shortcuts=false)
+    let next = insert_divider(cleared)
+    return { ..next, operations: [..cleared.operations, ..next.operations], }
+  }
   let marks = if first.kind is CodeBlock(_) {
     []
   } else {
@@ -315,7 +364,7 @@ fn format(state : State, mark : Mark, force_remove : Bool) -> State {
   if state.current.document
     .leaves()
     .any(leaf => {
-      leaf.kind is CodeBlock(_) &&
+      (leaf.kind is CodeBlock(_) || leaf.kind == Divider) &&
       (if start == end {
         leaf.id == state.current.selection.focus.block
       } else {
@@ -536,6 +585,29 @@ pub fn State::apply(self : State, command : Command) -> State {
     }
     Insert(text) => {
       let (start, end) = selected_bounds(self.current)
+      let active = self.current.document
+        .leaves()
+        .iter()
+        .find_first(leaf => leaf.id == self.current.selection.focus.block)
+        .unwrap()
+      if text == "\n" &&
+        active.kind == Divider &&
+        self.current.selection.anchor.block == active.id {
+        return exit_divider(self)
+      }
+      if text == "\n" &&
+        start == end &&
+        !self.composing &&
+        active.kind == Paragraph &&
+        self.current.selection.focus.offset == active.text.length() &&
+        ["---", "***", "___"].contains(active.text) {
+        let cleared = replace_text(self, active.start, end, "", shortcuts=false)
+        let next = insert_divider(cleared)
+        return {
+          ..next,
+          operations: [..cleared.operations, ..next.operations],
+        }
+      }
       if text == "\n" && start == end {
         let leaf = self.current.document
           .leaves()
@@ -618,6 +690,9 @@ pub fn State::apply(self : State, command : Command) -> State {
       }
     }
     SetKind(kind) => {
+      if kind == Divider {
+        return insert_divider(self)
+      }
       if kind is CodeBlock(language) && !code_languages.contains(language) {
         return self
       }
@@ -636,7 +711,18 @@ pub fn State::apply(self : State, command : Command) -> State {
       }
       record(
         self,
-        { ..self.current, document, },
+        {
+          ..self.current,
+          selection: {
+            anchor: document.point_at(
+              document.offset_of(self.current.selection.anchor),
+            ),
+            focus: document.point_at(
+              document.offset_of(self.current.selection.focus),
+            ),
+          },
+          document,
+        },
         self.next_id,
         document
         .leaves()
@@ -661,6 +747,7 @@ pub fn State::apply(self : State, command : Command) -> State {
       )
     }
     ToggleMark(mark) => format(self, mark, false)
+    InsertDivider => insert_divider(self)
     IndentList if self.composing => self
     OutdentList if self.composing => self
     IndentList => indent_list(self, false)
