@@ -426,6 +426,11 @@ extern "js" fn register(
   #|        if (!readOnly) {
   #|          const backwards = event.key === 'Backspace';
   #|          const leaf = entry.state.leaves.find(leaf => focus === leaf.start);
+  #|          if(start===end){
+  #|            const index=entry.state.leaves.findIndex(leaf=>focus<=leaf.start+leaf.text.length),current=entry.state.leaves[index];
+  #|            if(backwards&&focus===current.start&&entry.state.leaves[index-1]?.is_atom){send(entry,'backspace');return;}
+  #|            if(!backwards&&focus===current.start+current.text.length&&entry.state.leaves[index+1]?.is_atom){send(entry,'delete-forward');return;}
+  #|          }
   #|          if (backwards && start === end && (leaf?.list || leaf?.language && !leaf.text)) { send(entry, 'backspace'); return; }
   #|          const from = start !== end ? start : backwards ? step(entry, focus, -1, modifier || event.altKey) : focus;
   #|          const to = start !== end ? end : backwards ? focus : step(entry, focus, 1, modifier || event.altKey);

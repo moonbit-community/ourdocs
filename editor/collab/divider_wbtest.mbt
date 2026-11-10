@@ -1,4 +1,60 @@
 ///|
+test "concurrent divider fallback preserves suffix text on cross-block replacement" {
+  let a = Session::new(client_id=983UL, initial={
+    blocks: [
+      @core.Block::paragraph("a", "before"),
+      @core.Block::paragraph("d", ""),
+    ],
+  }).unwrap()
+  defer a.destroy()
+  let b = Session::join(client_id=984UL, a.export_update()).unwrap()
+  defer b.destroy()
+  a.dispatch_group([Select(7, 7), InsertDivider])
+  b.dispatch_group([Select(7, 7), Insert("retained peer text")])
+  exchange(a, b)
+  let doc = a.view().snapshot.document
+  let at = doc.offset_of({ block: "d", offset: 0, })
+  let expected = @core.State::new(doc, prefix="983")
+    .unwrap()
+    .apply(Replace(0, at, "prefix"))
+    .snapshot().document
+  a.dispatch(Replace(0, at, "prefix"))
+  exchange(a, b)
+  assert_eq(a.view().snapshot.document, expected)
+}
+
+///|
+test "divider insertion at empty and populated list roots preserves descendants" {
+  for text in ["", "parent"] {
+    let initial : @core.Document = {
+      blocks: [
+        Text(
+          "a",
+          BulletedList,
+          if text.is_empty() {
+            []
+          } else {
+            [{ text, marks: [], }]
+          },
+        ),
+        Text("b", NestedList(false, 1), [{ text: "child", marks: [], }]),
+        @core.Block::paragraph("c", "after"),
+      ],
+    }
+    let a = Session::new(client_id=985UL, initial~).unwrap()
+    defer a.destroy()
+    let expected = @core.State::new(initial, prefix="985")
+      .unwrap()
+      .apply(InsertDivider)
+      .snapshot().document
+    a.dispatch(InsertDivider)
+    assert_eq(a.view().snapshot.document, expected)
+    assert_eq(expected.validate(), None)
+    assert_true(expected.leaves().any(leaf => leaf.text == "child"))
+  }
+}
+
+///|
 test "deleting the sole quoted divider retains one empty unquoted paragraph" {
   let doc : @core.Document = { blocks: [Quote("q", [Text("d", Divider, [])])], }
   let a = Session::new(client_id=981UL, initial=doc).unwrap()

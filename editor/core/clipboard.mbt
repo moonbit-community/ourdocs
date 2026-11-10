@@ -177,6 +177,32 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
     .iter()
     .find_first(leaf => leaf.id == right.block)
     .unwrap()
+  if first.kind == Divider && left.offset == 1 && left.block != right.block {
+    let leaves = doc.leaves()
+    let next = leaves[leaves.filter(leaf => leaf.start <= first.start).length()]
+    return paste_fragment(
+      { ..state, current: select(state.current, next.start, end), },
+      fragment,
+    )
+  }
+  if last.kind == Divider && right.offset == 0 && left.block != right.block {
+    let leaves = doc.leaves()
+    let previous = leaves[leaves
+      .filter(leaf => leaf.start < last.start)
+      .length() -
+      1]
+    return paste_fragment(
+      {
+        ..state,
+        current: select(
+          state.current,
+          start,
+          previous.start + previous.text.length(),
+        ),
+      },
+      fragment,
+    )
+  }
   if first.kind == Divider {
     let paragraph = if start == end {
       insert_sibling(state, first.id, Paragraph, left.offset == 1)

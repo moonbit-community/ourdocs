@@ -179,6 +179,7 @@ fn apply_input(session : @collab.Session, event : BrowserEvent) -> Unit {
       session.dispatch(Insert(if code { "\n" } else { "\u2028" }))
     }
     "backspace" => session.dispatch(Backspace)
+    "delete-forward" => session.dispatch(DeleteForward)
     "indent-list" => session.dispatch(IndentList)
     "outdent-list" => session.dispatch(OutdentList)
     "indent-code" => session.dispatch(IndentCode(false))

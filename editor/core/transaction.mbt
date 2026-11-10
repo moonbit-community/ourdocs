@@ -102,20 +102,31 @@ fn replace_text(
   let leaves = doc.leaves()
   let first = leaves.filter(leaf => leaf.id == left.block)[0]
   let last = leaves.filter(leaf => leaf.id == right.block)[0]
-  if value.is_empty() &&
-    first.kind == Divider &&
-    (
-      (left.block == right.block && left.offset == 0 && right.offset == 1) ||
-      (left.block != right.block && left.offset == 1 && right.offset == 0)
-    ) {
-    return delete_block(state, first.id)
+  // A half-open range may touch an atom without selecting its input unit.
+  if first.kind == Divider && left.offset == 1 && left.block != right.block {
+    let next = leaves[leaves.filter(leaf => leaf.start <= first.start).length()]
+    return replace_text(state, next.start, end, value, shortcuts~, parts?)
+  }
+  if last.kind == Divider && right.offset == 0 && left.block != right.block {
+    let previous = leaves[leaves
+      .filter(leaf => leaf.start < last.start)
+      .length() -
+      1]
+    return replace_text(
+      state,
+      start,
+      previous.start + previous.text.length(),
+      value,
+      shortcuts~,
+      parts?,
+    )
   }
   if value.is_empty() &&
-    last.kind == Divider &&
-    left.block != right.block &&
-    left.offset == first.text.length() &&
-    right.offset == 0 {
-    return delete_block(state, last.id)
+    first.kind == Divider &&
+    left.block == right.block &&
+    left.offset == 0 &&
+    right.offset == 1 {
+    return delete_block(state, first.id)
   }
   if first.kind == Divider {
     let selected = { ..state, current: select(state.current, start, end), }
@@ -660,6 +671,25 @@ pub fn State::apply(self : State, command : Command) -> State {
         return replace_text(self, start, end, "")
       }
       let text = self.current.document.plain_text()
+      let leaves = self.current.document.leaves()
+      let index = leaves
+        .filter(leaf => {
+          leaf.id != self.current.selection.focus.block && leaf.start < start
+        })
+        .length()
+      let leaf = leaves[index]
+      if command == Backspace &&
+        self.current.selection.focus.offset == 0 &&
+        index > 0 &&
+        leaves[index - 1].kind == Divider {
+        return delete_block(self, leaves[index - 1].id)
+      }
+      if command == DeleteForward &&
+        self.current.selection.focus.offset == leaf.text.length() &&
+        index + 1 < leaves.length() &&
+        leaves[index + 1].kind == Divider {
+        return delete_block(self, leaves[index + 1].id)
+      }
       if command == Backspace {
         let leaf = self.current.document
           .leaves()

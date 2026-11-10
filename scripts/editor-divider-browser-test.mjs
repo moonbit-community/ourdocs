@@ -42,6 +42,9 @@ try{
  await select(0,current.leaves[1].start);
  const boundaryCopy=await surface.evaluate(el=>{const clipboardData=new DataTransfer();el.dispatchEvent(new ClipboardEvent('copy',{clipboardData,bubbles:true,cancelable:true}));return {text:clipboardData.getData('text/plain'),html:clipboardData.getData('text/html')};});
  check(boundaryCopy.text==='before'&&!boundaryCopy.html.includes('<hr>'),'clipboard selection ending before a divider does not include it');
+ await surface.evaluate(el=>{const clipboardData=new DataTransfer();el.dispatchEvent(new ClipboardEvent('cut',{clipboardData,bubbles:true,cancelable:true}));});await expectDividers(1);check((await state()).leaves.some(leaf=>leaf.is_atom),'cut ending at the divider edge preserves the unselected rule');
+ await page.keyboard.press('ControlOrMeta+z');await expectDividers(1);current=await state();
+
  await divider.click();await page.locator('[data-editor-panel="editor.right"] .blocks-surface').click();await frames();check(await divider.getAttribute('data-block-selected')===null,'switching editors retires the prior atomic outline');
  await divider.click();await page.keyboard.press('ArrowRight');await frames();check((await state()).anchor===current.leaves[2].start&&(await state()).focus===current.leaves[2].start,'ArrowRight leaves a selected divider for following text');
  await page.keyboard.press('ArrowLeft');await frames();check((await state()).anchor===7&&(await state()).focus===8,'ArrowLeft selects the preceding atomic block');

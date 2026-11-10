@@ -123,6 +123,42 @@ test "divider deletion typing and Enter never create hidden content" {
 }
 
 ///|
+test "cut at divider boundaries preserves the unselected atomic block" {
+  let doc : Document = {
+    blocks: [
+      Block::paragraph("a", "ab"),
+      Text("d", Divider, []),
+      Block::paragraph("b", "cd"),
+    ],
+  }
+  let before = State::new(doc).unwrap().apply(Replace(0, 3, "")).snapshot().document
+  assert_true(
+    before.leaves().any(leaf => leaf.id == "d" && leaf.kind == Divider),
+  )
+  let after = State::new(doc).unwrap().apply(Replace(4, 7, "")).snapshot().document
+  assert_true(
+    after.leaves().any(leaf => leaf.id == "d" && leaf.kind == Divider),
+  )
+  let fragment : Fragment = {
+    version: 1,
+    open_start: false,
+    open_end: false,
+    blocks: [Block::paragraph("x", "new")],
+  }
+  for (start, end) in [(0, 3), (4, 7)] {
+    let pasted = State::new(doc)
+      .unwrap()
+      .apply(Select(start, end))
+      .apply(PasteFragment(fragment))
+      .snapshot().document
+    assert_eq(pasted.leaves().filter(leaf => leaf.kind == Divider).length(), 1)
+    assert_true(
+      pasted.leaves().any(leaf => leaf.id == "d" && leaf.kind == Divider),
+    )
+  }
+}
+
+///|
 test "clipboard boundary-only ranges do not copy an adjacent divider" {
   let doc : Document = {
     blocks: [
