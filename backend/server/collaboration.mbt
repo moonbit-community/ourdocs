@@ -175,6 +175,14 @@ async fn Rooms::serve(
     return
   }
   let id = req.params["id"].to_owned()
+  if req.query().get("owner") is Some(expected) && expected != user.id {
+    res.send_json(
+      { "message": "The signed-in account changed." },
+      status=401,
+      headers=private_headers(),
+    )
+    return
+  }
   guard db.document_state(user, id) is Some(initial) else {
     res.send_json(
       { "message": "Document not found or access denied." },

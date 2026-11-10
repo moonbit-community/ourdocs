@@ -9,6 +9,7 @@ struct LiveView {
   revision : Int32
   updated_at : String
   members : Array[@sync.Member]
+  local_status : String
 }
 
 ///|
@@ -46,6 +47,18 @@ struct LiveProvider {
   mut last_presence : @sync.Cursor?
   mut presence_at : Double
   mut notify : () -> Unit
+  mut owner : String
+  mut document : Document?
+  mut draft_key : String
+  mut recovered : Array[LocalRecord]
+  mut checkpoint_queued : Bool
+  mut local_generation : Int32
+  mut local_error : Bool
+  mut recovery_error : Bool
+  mut checkpoint_at : Double
+  mut draft_value : String
+  mut baseline_pending : Bool
+  mut baseline_at : Double
 }
 
 ///|
@@ -67,6 +80,7 @@ fn LiveProvider::new(
       revision: initial.revision,
       updated_at: initial.updated_at,
       members: [],
+      local_status: "ready",
     },
     socket: None,
     epoch: 0,
@@ -93,13 +107,38 @@ fn LiveProvider::new(
     last_presence: None,
     presence_at: 0.0,
     notify: () => (),
+    owner: "",
+    document: None,
+    draft_key: "",
+    recovered: [],
+    checkpoint_queued: false,
+    local_generation: 0,
+    local_error: false,
+    recovery_error: false,
+    checkpoint_at: 0.0,
+    draft_value: "",
+    baseline_pending: false,
+    baseline_at: 0.0,
   }
 }
 
 ///|
 fn LiveProvider::publish(self : LiveProvider) -> Unit {
   let dirty = self.generation != self.acknowledged
-  self.view = { ..self.view, dirty, busy: self.pending_sequence != 0, }
+  self.view = {
+    ..self.view,
+    dirty,
+    busy: self.pending_sequence != 0,
+    local_status: if self.local_error || self.recovery_error {
+      "error"
+    } else if dirty && self.local_generation < self.generation {
+      "saving"
+    } else if dirty {
+      "saved"
+    } else {
+      "ready"
+    },
+  }
   set_unsaved(self.key, dirty)
   (self.notify)()
 }
@@ -145,7 +184,7 @@ fn LiveProvider::send(self : LiveProvider, packet : @sync.Packet) -> Bool {
 
 ///|
 fn LiveProvider::connect(self : LiveProvider) -> Unit {
-  if !self.alive {
+  if !self.alive || (!self.owner.is_empty() && local_user_id() != self.owner) {
     return
   }
   self.epoch += 1
@@ -154,47 +193,54 @@ fn LiveProvider::connect(self : LiveProvider) -> Unit {
   self.view = { ..self.view, connection: "connecting", error: "", }
   self.last_received = clock_ms()
   self.socket = Some(
-    socket_open(self.path, (kind, bytes, code, reason) => {
-      if !self.alive || self.epoch != epoch {
-        return
-      }
-      match kind {
-        "open" =>
-          self.send(
-            @sync.packet(
-              Hello,
-              updated_at=@sync.capabilities,
-              vector=self.session.state_vector(),
-            ),
-          )
-          |> ignore
-        "message" => {
-          self.last_received = clock_ms()
-          match @sync.decode(bytes) {
-            Err(_) => self.disconnect(error="save.invalid")
-            Ok(packet) =>
-              if self.enqueue_incoming(packet, bytes.length()) {
-                self.drain()
-              } else {
-                self.disconnect()
-              }
-          }
+    socket_open(
+      if self.owner.is_empty() {
+        self.path
+      } else {
+        self.path + "?owner=" + encoded(self.owner)
+      },
+      (kind, bytes, code, reason) => {
+        if !self.alive || self.epoch != epoch {
+          return
         }
-        "close" => {
-          let error = if code == 1008 {
-            "save.access"
-          } else if code == 1009 || reason == "too-large" {
-            "save.tooLarge"
-          } else if code == 1007 || code == 1002 {
-            "save.invalid"
-          } else {
-            ""
+        match kind {
+          "open" =>
+            self.send(
+              @sync.packet(
+                Hello,
+                updated_at=@sync.capabilities,
+                vector=self.session.state_vector(),
+              ),
+            )
+            |> ignore
+          "message" => {
+            self.last_received = clock_ms()
+            match @sync.decode(bytes) {
+              Err(_) => self.disconnect(error="save.invalid")
+              Ok(packet) =>
+                if self.enqueue_incoming(packet, bytes.length()) {
+                  self.drain()
+                } else {
+                  self.disconnect()
+                }
+            }
           }
-          self.disconnect(error~)
+          "close" => {
+            let error = if code == 1008 {
+              "save.access"
+            } else if code == 1009 || reason == "too-large" {
+              "save.tooLarge"
+            } else if code == 1007 || code == 1002 {
+              "save.invalid"
+            } else {
+              ""
+            }
+            self.disconnect(error~)
+          }
+          _ => self.disconnect()
         }
-        _ => self.disconnect()
-      }
-    }),
+      },
+    ),
   )
   self.publish()
 }
@@ -270,6 +316,9 @@ fn LiveProvider::drain(self : LiveProvider) -> Unit {
           self.acknowledged = self.sent_generation
           self.pending_sequence = 0
           self.view = { ..self.view, connection: "connected", error: "", }
+          if self.acknowledged == self.generation {
+            self.clear_drafts()
+          }
         }
       }
       Presence =>
@@ -346,6 +395,22 @@ fn LiveProvider::tick(self : LiveProvider) -> Unit {
     return
   }
   let now = clock_ms()
+  if self.baseline_pending &&
+    self.generation == self.acknowledged &&
+    now - self.baseline_at >= 1000.0 {
+    self.clear_drafts()
+  }
+  if !self.owner.is_empty() && local_user_id() != self.owner {
+    if self.socket is Some(_) {
+      self.disconnect(error="save.account")
+    }
+    return
+  }
+  if now - self.checkpoint_at >= 1000.0 &&
+    self.generation != self.acknowledged &&
+    self.local_generation < self.generation {
+    self.queue_checkpoint()
+  }
   if self.socket is None {
     if self.view.error.is_empty() && now >= self.retry_at {
       self.connect()
@@ -376,7 +441,7 @@ fn LiveProvider::retry(self : LiveProvider) -> Unit {
 fn LiveProvider::start(self : LiveProvider, notify : () -> Unit) -> Unit {
   self.alive = true
   self.notify = notify
-  set_unsaved(self.key, false)
+  set_unsaved(self.key, self.generation != self.acknowledged)
   self.session.observe_updates(self.key, _ => {
     if self.importing {
       return
@@ -384,12 +449,20 @@ fn LiveProvider::start(self : LiveProvider, notify : () -> Unit) -> Unit {
     self.generation += 1
     // Observe updates synchronously but export only after the yrs transaction.
     self.publish()
+    self.queue_checkpoint()
   })
   self.connect()
+  if self.generation != self.acknowledged {
+    self.queue_checkpoint()
+  }
 }
 
 ///|
 fn LiveProvider::destroy(self : LiveProvider) -> Unit {
+  // Export committed text before releasing yrs; preedit remains memory-only.
+  if self.generation != self.acknowledged && !self.session.view().composing {
+    self.checkpoint()
+  }
   self.alive = false
   self.epoch += 1
   if self.socket is Some(socket) {
@@ -405,6 +478,96 @@ fn LiveProvider::destroy(self : LiveProvider) -> Unit {
   remove_unsaved(self.key)
   self.session.destroy()
   self.notify = () => ()
+}
+
+///|
+fn LiveProvider::queue_checkpoint(self : LiveProvider) -> Unit {
+  if self.checkpoint_queued || self.draft_key.is_empty() {
+    return
+  }
+  self.checkpoint_queued = true
+  after_transaction(() => {
+    self.checkpoint_queued = false
+    if self.alive &&
+      !self.session.view().composing &&
+      self.generation != self.acknowledged {
+      self.checkpoint()
+    }
+  })
+}
+
+///|
+fn LiveProvider::checkpoint(self : LiveProvider) -> Unit {
+  if self.draft_key.is_empty() || self.session.view().composing {
+    return
+  }
+  let generation = self.generation
+  self.checkpoint_at = clock_ms()
+  let bytes = self.session.export_update()
+  if bytes.length() > 2097152 {
+    self.local_error = true
+    self.publish()
+    return
+  }
+  let draft : BodyDraft = { version: 1, state: @base64.encode(bytes[:]), }
+  let value = @json.ToJson::to_json(draft).stringify()
+  self.draft_value = value
+  local_write("put", self.draft_key, value, ok => {
+    if ok {
+      self.local_generation = self.local_generation.max(generation)
+    }
+    self.local_error = !ok
+    if self.alive {
+      if self.acknowledged == self.generation && generation <= self.acknowledged {
+        self.clear_drafts()
+      }
+      self.publish()
+    }
+  })
+}
+
+///|
+fn LiveProvider::clear_drafts(self : LiveProvider) -> Unit {
+  if self.session.view().composing {
+    self.baseline_pending = true
+    return
+  }
+  let records = self.recovered.copy()
+  if !self.draft_value.is_empty() {
+    records.push({ key: self.draft_key, value: self.draft_value, })
+  }
+  if self.document is Some(document) {
+    let generation = self.generation
+    let content : StoredState = {
+      state: @base64.encode(self.session.export_update()[:]),
+      schema_version: self.session.required_schema(),
+      revision: self.view.revision,
+      updated_at: self.view.updated_at,
+    }
+    let baseline = Json::object({
+      "document": @json.ToJson::to_json(document),
+      "content": @json.ToJson::to_json(content),
+    }).stringify()
+    self.baseline_at = clock_ms()
+    write_baseline(
+      self.owner,
+      "/api/documents/" + encoded(document.id),
+      baseline,
+      records,
+      ok => {
+        self.baseline_pending = !ok
+        if ok {
+          self.recovered = self.recovered.filter(current => {
+            !records.any(record => record == current)
+          })
+        }
+        if self.alive && generation == self.generation {
+          self.local_error = !ok
+          self.publish()
+        }
+      },
+    )
+  }
 }
 
 ///|

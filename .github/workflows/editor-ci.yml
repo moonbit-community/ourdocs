@@ -43,7 +43,23 @@ jobs:
           moon build --release
           node scripts/document-lifecycle-browser-test.mjs
           OURDOCS_FORCE_FALLBACK=1 node scripts/document-lifecycle-browser-test.mjs
-      - name: Upload browser evidence
+      - name: Test local draft recovery
+        timeout-minutes: 5
+        run: |
+          node --test scripts/offline-worker-test.mjs
+          node scripts/local-drafts-browser-test.mjs
+          OURDOCS_FORCE_FALLBACK=1 node scripts/local-drafts-browser-test.mjs
+      - name: Upload local draft evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-draft-evidence
+          include-hidden-files: true
+          retention-days: 7
+          path: |
+            .preview/local-drafts-*/*.png
+            .preview/local-drafts-*/server.log
+      - name: Upload editor browser evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:

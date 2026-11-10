@@ -29,12 +29,14 @@ fn load_live_binding(
 }
 
 ///|
-fn document_editor_component(
+fn mounted_document_editor(
   data : DocumentData,
   language : @rabbita.Val[String],
   on_saved : @rabbita.Emit[(String, String)],
   metadata_changed : @rabbita.Emit[Document],
   focus_new : Bool,
+  owner : String,
+  records : DraftBundle,
 ) -> @rabbita.Val[@html.Html] {
   let initial = try {
     if data.content.schema_version < 1 || data.content.schema_version > 4 {
@@ -56,7 +58,17 @@ fn document_editor_component(
       })
   }
   let key = "document:\{data.document.id}:\{replica}"
+  let (restored, invalid) = restore_body(session, records.bodies)
   let provider = LiveProvider::new(session, key, data.document.id, data.content)
+  provider.owner = owner
+  provider.document = Some(data.document)
+  provider.draft_key = local_prefix("body", owner, data.document.id) +
+    document_request_id()
+  provider.recovered = restored
+  provider.recovery_error = records.failed || invalid
+  if !restored.is_empty() {
+    provider.generation = 1
+  }
   let (saved, emit) = @rabbita.create_state_with_init(
     init=_ => (provider.view, @rabbita.none),
     update=(previous, message, _) => {
@@ -104,8 +116,18 @@ fn document_editor_component(
     data.document,
     language,
     @cmd.Emit(document => {
+      provider.document = Some(document)
+      local_write(
+        "put",
+        cache_key(owner, "/api/document-metadata/" + encoded(document.id)),
+        @json.ToJson::to_json(document).stringify(),
+        _ => (),
+      )
       @rabbita.batch([set_metadata(_ => document), metadata_changed(document)])
     }),
+    owner,
+    records.titles,
+    records.failed,
   )
   let (initial_focus, _) = @rabbita.create_state_with_init(
     init=_ => (false, if focus_new { editor.focus } else { @rabbita.none }),
@@ -122,6 +144,14 @@ fn document_editor_component(
         class="connection-status",
         attrs=Attrs::build().data_set("connection-status", saved.connection),
         @i18n.text(language, "sync." + saved.connection),
+      ),
+      span(
+        class="local-draft-status",
+        hidden=saved.local_status == "ready" || saved.local_status == "saved",
+        attrs=Attrs::build()
+          .role("status")
+          .data_set("body-local-status", saved.local_status),
+        @i18n.text(language, "local." + saved.local_status),
       ),
       span(
         attrs=Attrs::build()
@@ -143,6 +173,8 @@ fn document_editor_component(
           language,
           if !saved.error.is_empty() {
             saved.error
+          } else if dirty && saved.local_status == "saved" {
+            "local.saved"
           } else if saved.busy {
             "save.saving"
           } else if view.composing || dirty {
@@ -237,6 +269,10 @@ extern "js" fn set_unsaved(key : String, dirty : Bool) -> Unit =
 ///|
 extern "js" fn remove_unsaved(key : String) -> Unit =
   #|(key) => window[Symbol.for('ourdocs.unsaved')]?.delete(key)
+
+///|
+extern "js" fn has_unsaved() -> Bool =
+  #|() => [...(window[Symbol.for('ourdocs.unsaved')]?.values() || [])].some(Boolean)
 
 ///|
 extern "js" fn navigation_allowed() -> Bool =

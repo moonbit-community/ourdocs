@@ -1,5 +1,6 @@
 ///|
 fn main {
+  prepare_offline_shell()
   @rabbita.new(() => {
     let path = router_component()
     let (language, locale) = locale_component()

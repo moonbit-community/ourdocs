@@ -15,6 +15,8 @@ enum SessionMsg {
   LoggedOut(Response)
   Expired
   RetrySession
+  VerifyIdentity
+  IdentityResponse(Int32, Response)
 }
 
 ///|
@@ -22,6 +24,8 @@ fn session_component() -> (
   @rabbita.Val[SessionState],
   @rabbita.Emit[SessionMsg],
 ) {
+  let epoch : Ref[Int32] = { val: 0, }
+  let verifying : Ref[Bool] = { val: false, }
   @rabbita.create_state_with_init(
     init=emit => {
       (
@@ -36,13 +40,17 @@ fn session_component() -> (
     },
     update=(state, msg, emit) => {
       match msg {
-        Authenticated(user) =>
+        Authenticated(user) => {
+          epoch.val += 1
+          persist_user(user)
           (
             { user: Some(user), checking: false, busy: false, error: "", },
             enter_workspace(user),
           )
+        }
         Restored(response) =>
           if response.status == 401 {
+            forget_local_user()
             (
               { user: None, checking: false, busy: false, error: "", },
               @rabbita.none,
@@ -50,14 +58,30 @@ fn session_component() -> (
           } else if response.status == 200 {
             try {
               let user : User = @json.from_json(response.data)
-              (
-                { user: Some(user), checking: false, busy: false, error: "", },
-                enter_workspace(user),
-              )
+              persist_user(user)
+              if state.user.map(current => current.id) != Some(user.id) &&
+                has_unsaved() {
+                ({ ..state, error: "accountChanged", }, @rabbita.none)
+              } else {
+                (
+                  { user: Some(user), checking: false, busy: false, error: "", },
+                  enter_workspace(user),
+                )
+              }
             } catch {
               _ =>
                 ({ ..state, checking: false, error: "server", }, @rabbita.none)
             }
+          } else if response.status == 0 && cached_user() is Some(user) {
+            (
+              {
+                user: Some(user),
+                checking: false,
+                busy: false,
+                error: "offlineSession",
+              },
+              enter_workspace(user),
+            )
           } else {
             (
               { ..state, checking: false, error: response_error(response), },
@@ -78,6 +102,8 @@ fn session_component() -> (
           )
         LoggedOut(response) =>
           if response.status == 204 || response.status == 401 {
+            epoch.val += 1
+            forget_local_user()
             (
               { user: None, checking: false, busy: false, error: "", },
               @nav.replace_url("/login"),
@@ -88,11 +114,73 @@ fn session_component() -> (
               @rabbita.none,
             )
           }
-        Expired =>
+        Expired => {
+          epoch.val += 1
+          forget_local_user()
           (
             { user: None, checking: false, busy: false, error: "session", },
             @rabbita.none,
           )
+        }
+        VerifyIdentity if state.user is Some(_) && !verifying.val => {
+          verifying.val = true
+          let revision = epoch.val
+          (
+            state,
+            request(
+              "/api/me",
+              "GET",
+              Json::null(),
+              emit.map(response => IdentityResponse(revision, response)),
+            ),
+          )
+        }
+        VerifyIdentity => (state, @rabbita.none)
+        IdentityResponse(revision, response) => {
+          verifying.val = false
+          if revision != epoch.val || state.user is None {
+            return (state, @rabbita.none)
+          }
+          if response.status == 200 {
+            try {
+              let user : User = @json.from_json(response.data)
+              persist_user(user)
+              if state.user.map(current => current.id) != Some(user.id) &&
+                has_unsaved() {
+                ({ ..state, error: "accountChanged", }, @rabbita.none)
+              } else {
+                (
+                  {
+                    ..state,
+                    user: Some(user),
+                    error: if state.error == "offlineSession" ||
+                      state.error == "accountChanged" ||
+                      state.error == "session" {
+                      ""
+                    } else {
+                      state.error
+                    },
+                  },
+                  @rabbita.none,
+                )
+              }
+            } catch {
+              _ => (state, @rabbita.none)
+            }
+          } else if response.status == 401 {
+            forget_local_user()
+            if has_unsaved() {
+              ({ ..state, error: "session", }, @rabbita.none)
+            } else {
+              (
+                { user: None, checking: false, busy: false, error: "session", },
+                @rabbita.none,
+              )
+            }
+          } else {
+            (state, @rabbita.none)
+          }
+        }
         RetrySession =>
           (
             { ..state, checking: true, error: "", },
@@ -105,5 +193,6 @@ fn session_component() -> (
           )
       }
     },
+    subscriptions=(_, emit) => @sub.every(5000, emit(VerifyIdentity)),
   )
 }
