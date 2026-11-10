@@ -34,6 +34,7 @@ pub fn Block::to_repr(Self) -> @debug.Repr
 pub(all) enum Command {
   Select(Int32, Int32)
   Replace(Int32, Int32, String)
+  InputText(Int32, Int32, String)
   Insert(String)
   PasteFragment(Fragment)
   PasteText(String)
@@ -199,6 +200,7 @@ pub struct State {
 }
 pub fn State::apply(Self, Command) -> Self
 pub fn State::equal(Self, Self) -> Bool
+pub fn State::input_steps(Self, Command) -> Array[Self]
 pub fn State::is_composing(Self) -> Bool
 pub fn State::is_read_only(Self) -> Bool
 pub fn State::new(Document, read_only? : Bool, prefix? : String) -> Result[Self, String]

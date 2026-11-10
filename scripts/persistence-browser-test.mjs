@@ -358,6 +358,13 @@ try {
     check(smoke.status === 0, `existing authenticated workspace acceptance: ${smoke.stdout} ${smoke.stderr}`);
     console.log(smoke.stdout.trim());
   }
+  await surface(a).click(); await a.keyboard.press('ControlOrMeta+a'); await a.keyboard.press('Backspace');
+  await chooseBlockType(a, 'paragraph');
+  if (await surface(a).locator('blockquote').count()) await chooseBlockType(a, 'quote');
+  await a.keyboard.type('## '); await a.keyboard.type('**Markdown**');
+  await surface(a).locator('h2 strong').waitFor(); await saved(a);
+  await a.reload(); await surface(a).locator('h2 strong').waitFor(); await saved(a);
+  check(await surface(a).locator('h2 strong').textContent() === 'Markdown', 'typed Markdown structure and inline formatting persist after reload');
   await surface(a).click();
   await a.keyboard.press('ControlOrMeta+a');
   await a.keyboard.insertText('Code persistence');

@@ -140,7 +140,7 @@ try {
   await reset('-', false); await select(0, 1); await page.keyboard.press('Space'); await waitDepths([0]);
   check(await surface(left).locator('ul > li').count() === 1 && await surface(left).locator('[data-block-id]').textContent() === '', 'typing a bullet prefix and space creates a list without literal marker text');
   await undo([-1]);
-  check(await surface(left).locator('p').textContent() === '-', 'automatic list creation is undoable');
+  check(await surface(left).locator('p').textContent() === '- ', 'automatic list creation undo restores complete Markdown source');
   await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.insertText('1.'); await page.keyboard.press('Space'); await waitDepths([0]);
   check(await surface(left).locator('ol > li').count() === 1, 'typing a numbered prefix and space creates an ordered list');
   await page.keyboard.insertText('First'); await page.keyboard.press('Enter'); await page.keyboard.insertText('Second'); await frames();

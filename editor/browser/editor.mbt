@@ -159,7 +159,7 @@ fn apply_input(session : @collab.Session, event : BrowserEvent) -> Unit {
     "select" => session.dispatch(Select(event.anchor, event.focus))
     "text" => {
       let length = session.view().snapshot.document.plain_text().length()
-      session.dispatch(Replace(event.start, event.end, event.text))
+      session.dispatch(InputText(event.start, event.end, event.text))
       if session.view().snapshot.document.plain_text().length() ==
         length + event.text.length() - (event.end - event.start) {
         session.dispatch(Select(event.anchor, event.focus))

@@ -6,7 +6,7 @@ A divider is an atomic leaf with a stable block ID, represented as `Text(id, Div
 
 Use `/divider` (or the localized Chinese name), or choose Divider in the block menu. An empty block becomes the divider; a populated block remains intact and a divider is inserted after it. In a list, insertion follows the selected item's descendants. A following paragraph is created and receives focus. The operation is one local undo unit.
 
-Typing `---`, `***` or `___` at the start of an otherwise plain paragraph and then pressing Space or Enter creates a divider. Pasted text, code source and active composition do not trigger this shortcut.
+Typing `---`, `***` or `___` at the start of an otherwise plain paragraph and then pressing Space or Enter creates a divider. Pasted text, code source and active composition do not trigger this shortcut. The shared [Markdown input planner](markdown-input.md) creates a separate conversion undo item; one Undo restores the marker and Space/Enter trigger.
 
 Clicking the rule selects the complete block with a blue outline. Arrow navigation can select it atomically. Backspace or Delete removes the selected rule. Backspace at the start of the following paragraph, or Delete at the end of the preceding paragraph, removes the divider without merging the adjacent text. Typing over a selected divider converts it to a paragraph; Enter creates a paragraph after it. A collapsed insertion at either edge creates a paragraph on that side. Deleting a sole divider leaves an empty paragraph. Read-only mode permits selection and copy but no mutation.
 

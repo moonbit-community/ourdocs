@@ -88,7 +88,6 @@ fn replace_text(
   start : Int32,
   end : Int32,
   value : String,
-  shortcuts~ : Bool = true,
   parts? : Array[String],
 ) -> State {
   let doc = state.current.document
@@ -105,7 +104,7 @@ fn replace_text(
   // A half-open range may touch an atom without selecting its input unit.
   if first.kind == Divider && left.offset == 1 && left.block != right.block {
     let next = leaves[leaves.filter(leaf => leaf.start <= first.start).length()]
-    return replace_text(state, next.start, end, value, shortcuts~, parts?)
+    return replace_text(state, next.start, end, value, parts?)
   }
   if last.kind == Divider && right.offset == 0 && left.block != right.block {
     let previous = leaves[leaves
@@ -117,7 +116,6 @@ fn replace_text(
       start,
       previous.start + previous.text.length(),
       value,
-      shortcuts~,
       parts?,
     )
   }
@@ -140,7 +138,7 @@ fn replace_text(
       let at = paragraph.current.document.offset_of(
         paragraph.current.selection.focus,
       )
-      let next = replace_text(paragraph, at, at, value, shortcuts=false, parts?)
+      let next = replace_text(paragraph, at, at, value, parts?)
       return {
         ..next,
         operations: [..paragraph.operations, ..next.operations],
@@ -148,45 +146,13 @@ fn replace_text(
     }
     let paragraph = divider_to_paragraph(selected, first.id)
     let (a, b) = selected_bounds(paragraph.current)
-    let next = replace_text(paragraph, a, b, value, shortcuts=false, parts?)
+    let next = replace_text(paragraph, a, b, value, parts?)
     return { ..next, operations: [..paragraph.operations, ..next.operations], }
-  }
-  if shortcuts &&
-    !state.composing &&
-    start == end &&
-    value == " " &&
-    first.kind == Paragraph &&
-    left.offset == first.text.length() &&
-    ["---", "***", "___"].contains(first.text) {
-    let cleared = replace_text(state, first.start, end, "", shortcuts=false)
-    let next = insert_divider(cleared)
-    return { ..next, operations: [..cleared.operations, ..next.operations], }
   }
   let marks = if first.kind is CodeBlock(_) {
     []
   } else {
     state.current.marks.copy()
-  }
-  // Only a completed prefix at the start of a plain paragraph is a shortcut.
-  // Composition and arbitrary replacements must retain their literal input.
-  if shortcuts &&
-    !state.composing &&
-    start == end &&
-    value == " " &&
-    first.kind == Paragraph &&
-    left.offset == first.text.length() &&
-    ["-", "*", "+", "1.", "a.", "i."].contains(first.text) {
-    let kind = if ["-", "*", "+"].contains(first.text) {
-      BulletedList
-    } else {
-      NumberedList
-    }
-    let removed = replace_text(state, first.start, end, "")
-    let converted = removed.apply(SetKind(kind))
-    return {
-      ..converted,
-      operations: [..removed.operations, ..converted.operations],
-    }
   }
   let removed : Set[String] = Set([])
   for leaf in leaves {
@@ -370,7 +336,12 @@ fn update_marks(marks : Array[Mark], mark : Mark, remove : Bool) -> Array[Mark] 
 }
 
 ///|
-fn format(state : State, mark : Mark, force_remove : Bool) -> State {
+fn format(
+  state : State,
+  mark : Mark,
+  force_remove : Bool,
+  enable~ : Bool = false,
+) -> State {
   let (start, end) = selected_bounds(state.current)
   if state.current.document
     .leaves()
@@ -410,14 +381,18 @@ fn format(state : State, mark : Mark, force_remove : Bool) -> State {
       }
     }
   }
-  let remove = force_remove || all
+  let remove = force_remove || (!enable && all)
   let mut offset = 0
   fn walk(blocks : Array[Block]) -> Array[Block] {
     blocks.map(block => {
       match block {
         Quote(id, children) => Quote(id, walk(children))
         Text(id, kind, runs) => {
-          let length = runs.map(run => run.text).join("").length()
+          let length = if kind == Divider {
+            1
+          } else {
+            runs.map(run => run.text).join("").length()
+          }
           let left = (start - offset).max(0).min(length)
           let right = (end - offset).max(0).min(length)
           offset = offset + length + 1
@@ -576,7 +551,7 @@ fn exit_empty_quote(state : State) -> State? {
 }
 
 ///|
-pub fn State::apply(self : State, command : Command) -> State {
+fn State::apply_literal(self : State, command : Command) -> State {
   let self = { ..self, operations: [], }
   match command {
     Select(anchor, focus) =>
@@ -587,12 +562,13 @@ pub fn State::apply(self : State, command : Command) -> State {
     EndComposition => { ..self, composing: false, }
     Undo | Redo => self // History belongs to the collaboration adapter.
     Replace(start, end, text) => replace_text(self, start, end, text)
+    InputText(start, end, text) => replace_text(self, start, end, text)
     PasteFragment(_) if self.composing => self
     PasteFragment(fragment) => paste_fragment(self, fragment)
     PasteText(_) if self.composing => self
     PasteText(text) => {
       let (start, end) = selected_bounds(self.current)
-      replace_text(self, start, end, text, shortcuts=false)
+      replace_text(self, start, end, text)
     }
     Insert(text) => {
       let (start, end) = selected_bounds(self.current)
@@ -605,19 +581,6 @@ pub fn State::apply(self : State, command : Command) -> State {
         active.kind == Divider &&
         self.current.selection.anchor.block == active.id {
         return exit_divider(self)
-      }
-      if text == "\n" &&
-        start == end &&
-        !self.composing &&
-        active.kind == Paragraph &&
-        self.current.selection.focus.offset == active.text.length() &&
-        ["---", "***", "___"].contains(active.text) {
-        let cleared = replace_text(self, active.start, end, "", shortcuts=false)
-        let next = insert_divider(cleared)
-        return {
-          ..next,
-          operations: [..cleared.operations, ..next.operations],
-        }
       }
       if text == "\n" && start == end {
         let leaf = self.current.document
