@@ -142,6 +142,21 @@ try {
 
   await replace(left, 'Alpha beta\nGamma delta');
   await synced();
+  const caretPaint = await surface(left).evaluate(element => {
+    const native = document.getSelection();
+    const nativeElement = native?.focusNode?.nodeType === Node.TEXT_NODE ? native.focusNode.parentElement : native?.focusNode;
+    const input = element.shadowRoot?.querySelector('textarea');
+    const caret = element.parentElement.querySelector('[data-blocks-caret]');
+    return {
+      hostColor: getComputedStyle(element).caretColor,
+      nativeColor: nativeElement instanceof Element && element.contains(nativeElement) ? getComputedStyle(nativeElement).caretColor : null,
+      inputColor: input ? getComputedStyle(input).caretColor : null,
+      caretVisible: !caret.hidden && caret.getBoundingClientRect().height > 0 && getComputedStyle(caret).backgroundColor !== 'rgba(0, 0, 0, 0)',
+      visibleCarets: [...document.querySelectorAll('[data-blocks-caret]')].filter(caret => !caret.hidden).length,
+    };
+  });
+  check(caretPaint.hostColor === 'rgba(0, 0, 0, 0)' && [caretPaint.nativeColor, caretPaint.inputColor].every(color => color === null || color === 'rgba(0, 0, 0, 0)'), `native host, rendered text and compatibility input do not paint a second caret: ${JSON.stringify(caretPaint)}`);
+  check(caretPaint.caretVisible && caretPaint.visibleCarets === 1, 'typing in one editor paints exactly one local caret');
   await select(left, 5, 0);
   await eventually(async () => await highlighted('ourdocs-blocks-selection') === 'Alpha', 'backward selection uses CSS Custom Highlights');
   await left.getByRole('button', { name: 'Bold', exact: true }).click();
@@ -156,6 +171,7 @@ try {
   check(await surface(left).locator('code em strong').textContent() === 'Alpha', 'overlapping inline formats are rendered semantically');
   await left.getByRole('button', { name: 'Link address', exact: true }).click();
   await left.getByRole('textbox', { name: 'Link address', exact: true }).fill('javascript:alert(1)');
+  check(await left.getByRole('textbox', { name: 'Link address', exact: true }).evaluate(input => getComputedStyle(input).caretColor !== 'rgba(0, 0, 0, 0)'), 'ordinary form inputs retain their native visible caret');
   await frames();
   await left.getByRole('button', { name: 'Apply link', exact: true }).click();
   await frames();
