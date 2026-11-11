@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { once } from 'node:events';
 import { mkdir, mkdtemp, copyFile, readFile, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { chromium } from 'playwright';
 import { syntaxAssets } from './syntax-assets.mjs';
 import { shellAssets } from './shell-assets.mjs';
+import { closeBrowser, stopChildServer } from './browser-test-cleanup.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const output = await mkdtemp(join(root, '.preview/shell-update-')), assets = join(output, 'public');
@@ -153,4 +153,13 @@ try {
   console.error('Update UI diagnostic', await page.locator('body').innerText().catch(() => ''), errors);
   await page.screenshot({ path: join(output, 'failure.png'), fullPage: true }).catch(() => {});
   throw error;
-} finally { await browser.close(); server.kill('SIGTERM'); await once(server, 'exit'); await writeFile(join(output, 'server.log'), serverLog); }
+} finally {
+  console.log('Shell update cleanup started');
+  await writeFile(join(output, 'server.log'), serverLog);
+  try { await closeBrowser(browser); }
+  finally {
+    await stopChildServer(server);
+    await writeFile(join(output, 'server.log'), serverLog);
+  }
+  console.log('Shell update cleanup completed');
+}
