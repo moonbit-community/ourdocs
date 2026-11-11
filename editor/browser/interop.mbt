@@ -406,6 +406,7 @@ extern "js" fn register(
   #|        if (key === 'a') { event.preventDefault(); select(entry, 0, text.length); return; }
   #|        if (key === 'b') command = 'bold';
   #|        if (key === 'i') command = 'italic';
+  #|        if (key === 'u') command = 'underline';
   #|        if (key === '`') command = 'code';
   #|        if (key === 'z') command = event.shiftKey ? 'redo' : 'undo';
   #|        if (key === 'y') command = 'redo';

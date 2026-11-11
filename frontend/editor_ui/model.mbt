@@ -6,6 +6,7 @@ priv enum Surface {
   Slash(String, String, Int32, Int32)
   BlockMenu(String)
   LinkEditor(Bytes, Bytes)
+  ColorEditor(Bytes, Bytes)
 }
 
 ///|
@@ -17,6 +18,43 @@ priv struct Chrome {
   address : String
   invalid : Bool
   dismissed : String
+  last_color : ColorChoice
+}
+
+///|
+#derive(Eq)
+priv enum ColorChoice {
+  Text(@core.TextColor)
+  Highlight(@core.BackgroundColor)
+}
+
+///|
+let default_highlight_color : @core.BackgroundColor = LightYellow
+
+///|
+fn ColorChoice::is_background(self : ColorChoice) -> Bool {
+  self is Highlight(_)
+}
+
+///|
+fn ColorChoice::css_value(self : ColorChoice) -> String {
+  match self {
+    Text(color) => color.css_value()
+    Highlight(color) => color.css_value()
+  }
+}
+
+///|
+fn ColorChoice::command(
+  self : ColorChoice,
+  snapshot : @core.Snapshot,
+) -> @core.Command {
+  let active = mark_color(snapshot.selection_marks(), self.is_background())
+    is Some(_)
+  match self {
+    Highlight(color) => SetBackground(if active { None } else { Some(color) })
+    Text(color) => SetForeground(if active { None } else { Some(color) })
+  }
 }
 
 ///|

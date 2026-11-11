@@ -2,7 +2,7 @@
 **/.mooncakes/
 **/_build/
 **/target/
-node_modules/
+node_modules
 .preview/
 .impeccable/review/
 /docs/screenshots/

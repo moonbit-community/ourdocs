@@ -1,6 +1,9 @@
 ///|
 fn glyph(name : String) -> @html.Html {
   let path = match name {
+    "underline" => "M6 4v7a6 6 0 0 0 12 0V4 M4 21h16"
+    "text-color" => "m5 19 7-14 7 14 M8 13h8"
+    "color-clear" => "M4 20 20 4"
     "up" => "m6 14 6-6 6 6"
     "right" => "m10 6 6 6-6 6"
     "left" => "m14 6-6 6 6 6"

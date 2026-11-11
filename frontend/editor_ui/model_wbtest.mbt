@@ -11,6 +11,36 @@ fn menu_snapshot(text : String, offset : Int32) -> @core.Snapshot {
 }
 
 ///|
+test "the primary color action clears existing backgrounds and fills mixed selections" {
+  let document : @core.Document = {
+    blocks: [
+      Text("a", Paragraph, [
+        {
+          text: "Colored",
+          marks: [Underline, Foreground(Blue), Background(Green)],
+        },
+        { text: " plain", marks: [], },
+      ]),
+    ],
+  }
+  let initial = @core.State::new(document).unwrap()
+  let choice : ColorChoice = Highlight(default_highlight_color)
+  let selected = initial.apply(Select(0, 7))
+  let cleared = selected.apply(choice.command(selected.snapshot()))
+  assert_eq(cleared.snapshot().document.leaves()[0].runs[0].marks, [
+    Underline,
+    Foreground(Blue),
+  ])
+  let mixed = initial.apply(Select(13, 0))
+  let filled = mixed.apply(choice.command(mixed.snapshot()))
+  assert_eq(
+    mark_color(filled.snapshot().selection_marks(), true),
+    Some(default_highlight_color.key()),
+  )
+  assert_eq(filled.snapshot().selection, mixed.snapshot().selection)
+}
+
+///|
 test "slash commands activate only in a collapsed block prefix" {
   assert_true(slash_state(menu_snapshot("/h2", 3)) is Slash("one", "h2", 0, 3))
   assert_true(slash_state(menu_snapshot("a/b", 3)) is Closed)

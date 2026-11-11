@@ -18,6 +18,38 @@ pub fn safe_link(String) -> Bool
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum BackgroundColor {
+  LightGray
+  LightRed
+  LightOrange
+  LightYellow
+  LightGreen
+  LightBlue
+  LightPurple
+  Gray
+  DarkGray
+  Red
+  Orange
+  Yellow
+  Green
+  Blue
+  Purple
+}
+pub fn BackgroundColor::css_value(Self) -> String
+pub fn BackgroundColor::dark_hex(Self) -> String
+pub fn BackgroundColor::equal(Self, Self) -> Bool
+pub fn BackgroundColor::from_css(String) -> Self?
+pub fn BackgroundColor::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn BackgroundColor::from_key(String) -> Self?
+pub fn BackgroundColor::key(Self) -> String
+pub fn BackgroundColor::light_hex(Self) -> String
+pub fn BackgroundColor::not_equal(Self, Self) -> Bool
+pub fn BackgroundColor::to_json(Self) -> @json.Json
+pub fn BackgroundColor::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for BackgroundColor
+pub impl @json.ToJson for BackgroundColor
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) enum Block {
   Text(String, TextKind, Array[Run])
@@ -48,6 +80,8 @@ pub(all) enum Command {
   IndentCode(Bool)
   ExitCode
   ToggleMark(Mark)
+  SetForeground(TextColor?)
+  SetBackground(BackgroundColor?)
   RemoveLink
   ToggleQuote
   DeleteBlock(String)
@@ -118,6 +152,9 @@ pub fn Leaf::to_repr(Self) -> @debug.Repr
 pub(all) enum Mark {
   Bold
   Italic
+  Underline
+  Foreground(TextColor)
+  Background(BackgroundColor)
   Code
   Link(String)
 }
@@ -189,6 +226,7 @@ pub fn Snapshot::equal(Self, Self) -> Bool
 pub fn Snapshot::fragment(Self) -> Fragment?
 pub fn Snapshot::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
 pub fn Snapshot::not_equal(Self, Self) -> Bool
+pub fn Snapshot::selection_marks(Self) -> Array[Mark]
 pub fn Snapshot::to_json(Self) -> @json.Json
 pub fn Snapshot::to_repr(Self) -> @debug.Repr
 
@@ -211,6 +249,30 @@ pub fn State::not_equal(Self, Self) -> Bool
 pub fn State::operations(Self) -> Array[Operation]
 pub fn State::refresh(Self, Document, Selection) -> Self
 pub fn State::snapshot(Self) -> Snapshot
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TextColor {
+  Gray
+  Red
+  Orange
+  Yellow
+  Green
+  Blue
+  Purple
+}
+pub fn TextColor::css_value(Self) -> String
+pub fn TextColor::dark_hex(Self) -> String
+pub fn TextColor::equal(Self, Self) -> Bool
+pub fn TextColor::from_css(String) -> Self?
+pub fn TextColor::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn TextColor::from_key(String) -> Self?
+pub fn TextColor::key(Self) -> String
+pub fn TextColor::light_hex(Self) -> String
+pub fn TextColor::not_equal(Self, Self) -> Bool
+pub fn TextColor::to_json(Self) -> @json.Json
+pub fn TextColor::to_repr(Self) -> @debug.Repr
+pub impl @json.FromJson for TextColor
+pub impl @json.ToJson for TextColor
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) enum TextKind {

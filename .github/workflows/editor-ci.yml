@@ -34,6 +34,16 @@ jobs:
       - name: Install pinned Chromium
         timeout-minutes: 5
         run: npx playwright install --only-shell chromium
+      - name: Test shell update UI
+        timeout-minutes: 5
+        run: |
+          set -x
+          browser_arch="$(uname -m)-linux-gnu"
+          export LD_LIBRARY_PATH="$PWD/.preview/editor-ci-deps/root/usr/lib/$browser_arch:$PWD/.preview/editor-ci-deps/root/lib/$browser_arch${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export FONTCONFIG_FILE="$PWD/.preview/editor-ci-deps/fonts.conf"
+          moon build --release
+          node scripts/shell-update-browser-test.mjs
+          OURDOCS_FORCE_FALLBACK=1 node scripts/shell-update-browser-test.mjs
       - name: Test native and compatibility editor input
         timeout-minutes: 10
         run: npm run test:editor:ci
@@ -43,16 +53,22 @@ jobs:
           moon build --release
           node scripts/document-lifecycle-browser-test.mjs
           OURDOCS_FORCE_FALLBACK=1 node scripts/document-lifecycle-browser-test.mjs
-      - name: Test local draft recovery
+      - name: Test offline shell upgrades
         timeout-minutes: 5
         run: |
+          set -x
           browser_arch="$(uname -m)-linux-gnu"
           export LD_LIBRARY_PATH="$PWD/.preview/editor-ci-deps/root/usr/lib/$browser_arch:$PWD/.preview/editor-ci-deps/root/lib/$browser_arch${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           export FONTCONFIG_FILE="$PWD/.preview/editor-ci-deps/fonts.conf"
-          node --test scripts/offline-worker-test.mjs scripts/shell-assets-test.mjs
+          node --test scripts/offline-worker-test.mjs scripts/shell-assets-test.mjs scripts/browser-test-cleanup-test.mjs
           node scripts/offline-upgrade-browser-test.mjs
-          node scripts/shell-update-browser-test.mjs
-          OURDOCS_FORCE_FALLBACK=1 node scripts/shell-update-browser-test.mjs
+      - name: Test local draft recovery
+        timeout-minutes: 5
+        run: |
+          set -x
+          browser_arch="$(uname -m)-linux-gnu"
+          export LD_LIBRARY_PATH="$PWD/.preview/editor-ci-deps/root/usr/lib/$browser_arch:$PWD/.preview/editor-ci-deps/root/lib/$browser_arch${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export FONTCONFIG_FILE="$PWD/.preview/editor-ci-deps/fonts.conf"
           node scripts/local-drafts-browser-test.mjs
           OURDOCS_FORCE_FALLBACK=1 node scripts/local-drafts-browser-test.mjs
       - name: Upload local draft evidence
@@ -67,6 +83,152 @@ jobs:
             .preview/local-drafts-*/server.log
             .preview/shell-update-*/*.png
             .preview/shell-update-*/server.log
+            .preview/shell-update-*/navigation.log
+
+      - name: Upload native update trace part 0
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-native-trace-000
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-native/trace-part-000
+      - name: Upload native update trace part 1
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-native-trace-001
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-native/trace-part-001
+      - name: Upload native update trace part 2
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-native-trace-002
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-native/trace-part-002
+      - name: Upload native update trace part 3
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-native-trace-003
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-native/trace-part-003
+      - name: Upload native update trace part 4
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-native-trace-004
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-native/trace-part-004
+      - name: Upload native update trace part 5
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-native-trace-005
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-native/trace-part-005
+      - name: Upload native update trace part 6
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-native-trace-006
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-native/trace-part-006
+      - name: Upload native update trace part 7
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-native-trace-007
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-native/trace-part-007
+      - name: Upload compatibility update trace part 0
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-compatibility-trace-000
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-compatibility/trace-part-000
+      - name: Upload compatibility update trace part 1
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-compatibility-trace-001
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-compatibility/trace-part-001
+      - name: Upload compatibility update trace part 2
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-compatibility-trace-002
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-compatibility/trace-part-002
+      - name: Upload compatibility update trace part 3
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-compatibility-trace-003
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-compatibility/trace-part-003
+      - name: Upload compatibility update trace part 4
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-compatibility-trace-004
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-compatibility/trace-part-004
+      - name: Upload compatibility update trace part 5
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-compatibility-trace-005
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-compatibility/trace-part-005
+      - name: Upload compatibility update trace part 6
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-compatibility-trace-006
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-compatibility/trace-part-006
+      - name: Upload compatibility update trace part 7
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-compatibility-trace-007
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-compatibility/trace-part-007
       # Keep evidence cohorts below the deployment proxy's upload limit.
       - name: Upload editor input evidence
         if: always()
@@ -89,6 +251,14 @@ jobs:
           path: |
             .preview/editor-sorting-*/
             .preview/editor-floating-*/
+      - name: Upload inline formatting evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: editor-formatting-evidence
+          include-hidden-files: true
+          retention-days: 7
+          path: .preview/editor-formatting-*/
       - name: Upload native drop indicator evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -70,16 +70,30 @@ pub fn Document::validate(self : Document) -> String? {
 ///|
 fn normalize_marks(marks : Array[Mark]) -> Array[Mark] {
   let result : Array[Mark] = []
-  for expected in [Bold, Italic, Code] {
+  for expected in [Bold, Italic, Underline, Code] {
     if marks.contains(expected) {
       result.push(expected)
     }
   }
   let mut link : String? = None
+  let mut foreground : TextColor? = None
+  let mut background : BackgroundColor? = None
   for mark in marks {
     if mark is Link(url) && safe_link(url) {
       link = Some(url)
     }
+    if mark is Foreground(color) {
+      foreground = Some(color)
+    }
+    if mark is Background(color) {
+      background = Some(color)
+    }
+  }
+  if foreground is Some(color) {
+    result.push(Foreground(color))
+  }
+  if background is Some(color) {
+    result.push(Background(color))
   }
   if link is Some(url) {
     result.push(Link(url))

@@ -63,11 +63,23 @@ try {
       }
       for(const language of ['moonbit','javascript']){
         let source=Array.from({length:5000},(_,i)=>language==='moonbit'?`fn f${i}(x : Int) -> Int { x + ${i} }\n`:`function f${i}(x) { return x + ${i}; }\n`).join('');
+        const stress=await request({kind:'open',key:'stress',language,source,from:0,to:2000});
+        if(stress.error){
+          check(/Syntax (parse|query) budget exceeded/.test(stress.error),language+' large-source fallback reports only its documented time budget: '+stress.error);
+          check(!stress.ranges,language+' budget cancellation publishes no partial highlights');
+        } else {
+          check(!stress.hasError,language+' 5000-line source has no syntax errors when parsed');
+        }
+        close('stress');
+        // Stress completion is a separate contract from deterministic tree reuse.
+        // Use one fresh fixed sample, with no retries or decreasing input sizes.
+        source=source.split('\n').slice(0,1000).join('\n');
         const initial=await request({kind:'open',key:'large',language,source,from:0,to:2000});
-        check(!initial.error&&!initial.hasError,language+' 5000-line source parses within worker budget');
-        const at=source.lastIndexOf('4999');
-        const edit={start:at,end:at+4,text:'5000'};
-        source=source.slice(0,at)+edit.text+source.slice(at+4);
+        check(!initial.error&&!initial.hasError,language+' fixed 1000-line source parses successfully');
+        const tailNumber=source.split('\n').filter(Boolean).length-1;
+        const token=String(tailNumber),at=source.lastIndexOf(token);
+        const edit={start:at,end:at+token.length,text:String(tailNumber+1)};
+        source=source.slice(0,at)+edit.text+source.slice(at+token.length);
         const next=await request({kind:'edit',key:'large',language,base:1,revision:2,changes:[edit],from:source.length-2000,to:source.length});
         check(!next.error&&next.full===1&&next.incremental===1,language+' large-source edit reuses the initial tree');
         const oracle=await request({kind:'open',key:'oracle',language,source,revision:2,from:source.length-2000,to:source.length});

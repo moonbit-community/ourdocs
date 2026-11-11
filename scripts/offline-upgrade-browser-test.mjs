@@ -6,6 +6,7 @@ import { once } from 'node:events';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { shellAssets } from './shell-assets.mjs';
+import { closeBrowser, closeHttpServer } from './browser-test-cleanup.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const output = resolve(root, '.preview/offline-upgrade');
@@ -170,4 +171,9 @@ try {
     registrations: (await navigator.serviceWorker.getRegistrations()).map(r => ({ active: r.active?.scriptURL, waiting: r.waiting?.scriptURL, installing: r.installing?.state })),
   })).catch(() => null));
   throw error;
-} finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
+} finally {
+  console.log('Offline upgrade cleanup started');
+  try { await closeBrowser(browser); }
+  finally { await closeHttpServer(server); }
+  console.log('Offline upgrade cleanup completed');
+}

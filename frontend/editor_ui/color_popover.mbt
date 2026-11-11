@@ -1,0 +1,197 @@
+///|
+fn mark_color(marks : Array[@core.Mark], background : Bool) -> String? {
+  marks
+  .iter()
+  .filter_map(mark => {
+    match mark {
+      Foreground(color) if !background => Some(color.key())
+      Background(color) if background => Some(color.key())
+      _ => None
+    }
+  })
+  .next()
+}
+
+///|
+fn text_color_sample(color : String) -> @html.Html {
+  @html.span(
+    class="editor-color-sample",
+    attrs=@html.Attrs::build().aria_hidden("true").style("color", color),
+    glyph("text-color"),
+  )
+}
+
+///|
+fn background_color_sample(color : String?) -> @html.Html {
+  @html.span(
+    class="editor-background-swatch",
+    attrs=@html.Attrs::build()
+      .aria_hidden("true")
+      .style(
+        "background-color",
+        color.unwrap_or("var(--blocks-paper, #ffffff)"),
+      ),
+    if color is None {
+      glyph("color-clear")
+    } else {
+      @html.nothing
+    },
+  )
+}
+
+///|
+fn mark_color_css(marks : Array[@core.Mark], background : Bool) -> String? {
+  marks
+  .iter()
+  .filter_map(mark => {
+    match mark {
+      Foreground(color) if !background => Some(color.css_value())
+      Background(color) if background => Some(color.css_value())
+      _ => None
+    }
+  })
+  .next()
+}
+
+///|
+let text_colors : Array[@core.TextColor] = [
+  Gray,
+  Red,
+  Orange,
+  Yellow,
+  Green,
+  Blue,
+  Purple,
+]
+
+///|
+let background_colors : Array[@core.BackgroundColor] = [
+  LightGray,
+  LightRed,
+  LightOrange,
+  LightYellow,
+  LightGreen,
+  LightBlue,
+  LightPurple,
+  Gray,
+  DarkGray,
+  Red,
+  Orange,
+  Yellow,
+  Green,
+  Blue,
+  Purple,
+]
+
+///|
+fn color_popover(
+  language : String,
+  snapshot : @core.Snapshot,
+  emit : @rabbita.Emit[ChromeMsg],
+) -> @html.Html {
+  let marks = snapshot.selection_marks()
+  @html.div(
+    class="editor-color-popover",
+    attrs=@html.Attrs::build()
+      .role("dialog")
+      .aria_label(@i18n.text(language, "editor.colors"))
+      .data_set("color-dialog", ""),
+    [
+      ..[false, true].map(background => {
+        let current = mark_color(marks, background)
+        let mixed = current is None &&
+          snapshot.fragment() is Some(fragment) &&
+          @core.Document::{ blocks: fragment.blocks, }
+          .leaves()
+          .any(leaf => {
+            leaf.runs.any(run => mark_color(run.marks, background) is Some(_))
+          })
+        let palette = if background {
+          [
+            ("default", "var(--blocks-paper, #ffffff)"),
+            ..background_colors.map(color => (color.key(), color.css_value())),
+          ]
+        } else {
+          [
+            ("default", "var(--blocks-ink, #1f2329)"),
+            ..text_colors.map(color => (color.key(), color.css_value())),
+          ]
+        }
+        let heading = @i18n.text(
+          language,
+          if background {
+            "editor.backgroundColor"
+          } else {
+            "editor.textColor"
+          },
+        )
+        @html.div(class="editor-color-group", [
+          @html.div(class="editor-color-heading", @html.text(heading)),
+          @html.div(
+            class="editor-color-options",
+            attrs=@html.Attrs::build().role("radiogroup").aria_label(heading),
+            palette.map(item => {
+              let (name, color) = item
+              let selected = if name == "default" {
+                current is None && !mixed
+              } else {
+                current == Some(name)
+              }
+              let label = @i18n.text(
+                language,
+                if background {
+                  "editor.backgroundColorOption"
+                } else {
+                  "editor.textColorOption"
+                },
+                params={ "color": @i18n.text(language, "editor.color.\{name}") },
+              )
+              @html.button(
+                class="editor-color-option",
+                title=label,
+                on_click=emit(
+                  Action(
+                    (if background { "background:" } else { "foreground:" }) +
+                    name,
+                  ),
+                ),
+                attrs=@html.Attrs::build()
+                  .role("radio")
+                  .aria_label(label)
+                  .aria_checked(if selected { "true" } else { "false" })
+                  .tabindex(
+                    if selected ||
+                      (
+                        name == "default" &&
+                        !palette.any(item => current == Some(item.0))
+                      ) {
+                      0
+                    } else {
+                      -1
+                    },
+                  )
+                  .data_set("color-value", name),
+                if background {
+                  background_color_sample(
+                    if name == "default" {
+                      None
+                    } else {
+                      Some(color)
+                    },
+                  )
+                } else {
+                  text_color_sample(color)
+                },
+              )
+            }),
+          ),
+        ])
+      }),
+      @html.button(
+        class="editor-colors-reset",
+        on_click=emit(Action("reset-colors")),
+        @i18n.text(language, "editor.resetColors"),
+      ),
+    ],
+  )
+}

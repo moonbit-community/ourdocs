@@ -321,7 +321,9 @@ fn set_kind(
 ///|
 fn same_mark(a : Mark, b : Mark) -> Bool {
   match (a, b) {
-    (Link(_), Link(_)) => true
+    (Link(_), Link(_))
+    | (Foreground(_), Foreground(_))
+    | (Background(_), Background(_)) => true
     _ => a == b
   }
 }
@@ -359,7 +361,7 @@ fn format(
     return state
   }
   if start == end {
-    let remove = force_remove || state.current.marks.contains(mark)
+    let remove = force_remove || (!enable && state.current.marks.contains(mark))
     return {
       ..state,
       current: {
@@ -740,6 +742,20 @@ fn State::apply_literal(self : State, command : Command) -> State {
       )
     }
     ToggleMark(mark) => format(self, mark, false)
+    SetForeground(color) =>
+      format(
+        self,
+        Foreground(color.unwrap_or(Gray)),
+        color is None,
+        enable=true,
+      )
+    SetBackground(color) =>
+      format(
+        self,
+        Background(color.unwrap_or(LightGray)),
+        color is None,
+        enable=true,
+      )
     InsertDivider => insert_divider(self)
     EnsureTrailingParagraph => ensure_trailing_paragraph(self)
     IndentList if self.composing => self

@@ -14,6 +14,95 @@ fn execute_action(
   if is_composing(editor.id) {
     return (close, @rabbita.none)
   }
+  if action == "apply-color" {
+    let commands = if state.surface is ColorEditor(anchor, focus) {
+      guard (editor.resolve)(anchor, focus) is Some((start, end)) else {
+        return (close, editor.focus)
+      }
+      let selected = {
+        ..snapshot,
+        selection: {
+          anchor: snapshot.document.point_at(start),
+          focus: snapshot.document.point_at(end),
+        },
+      }
+      editor.commands([Select(start, end), state.last_color.command(selected)])
+    } else {
+      editor.command(state.last_color.command(snapshot))
+    }
+    return ({ ..state, surface: Selection, dismissed: "", }, commands)
+  }
+  if action == "colors" {
+    if state.surface is ColorEditor(_, _) {
+      return ({ ..state, surface: Selection, }, editor.focus)
+    }
+    let start = snapshot.document.offset_of(snapshot.selection.anchor)
+    let end = snapshot.document.offset_of(snapshot.selection.focus)
+    let (left, right) = (editor.capture)(start, end)
+    let (anchor, focus) = if start > end {
+      (right, left)
+    } else {
+      (left, right)
+    }
+    return (
+      { ..state, surface: ColorEditor(anchor, focus), },
+      @cmd.custom_cmd(
+        _ => {
+          place_surface(editor.id)
+          focus_colors(editor.id)
+        },
+        kind=@cmd.after_render,
+      ),
+    )
+  }
+  if action == "reset-colors" ||
+    action.has_prefix("foreground:") ||
+    action.has_prefix("background:") {
+    guard state.surface is ColorEditor(anchor, focus) else {
+      return (state, @rabbita.none)
+    }
+    guard (editor.resolve)(anchor, focus) is Some((start, end)) else {
+      return (close, editor.focus)
+    }
+    if action == "reset-colors" {
+      return (
+        { ..state, surface: Selection, },
+        editor.commands([
+          Select(start, end),
+          SetForeground(None),
+          SetBackground(None),
+        ]),
+      )
+    }
+    let background = action.has_prefix("background:")
+    let value = action[11:].to_owned()
+    let choice = if background {
+      @core.BackgroundColor::from_key(value).map(color => {
+        ColorChoice::Highlight(color)
+      })
+    } else {
+      @core.TextColor::from_key(value).map(color => ColorChoice::Text(color))
+    }
+    if value != "default" && choice is None {
+      return (state, @rabbita.none)
+    }
+    return (
+      {
+        ..state,
+        surface: Selection,
+        last_color: choice.unwrap_or(state.last_color),
+      },
+      editor.commands([
+        Select(start, end),
+        match choice {
+          Some(Highlight(color)) => SetBackground(Some(color))
+          Some(Text(color)) => SetForeground(Some(color))
+          None if background => SetBackground(None)
+          None => SetForeground(None)
+        },
+      ]),
+    )
+  }
   if action == "link" {
     let (start, end) = link_range(snapshot)
     let (anchor, focus) = (editor.capture)(start, end)
@@ -160,6 +249,7 @@ fn execute_action(
   let command : @core.Command? = match action {
     "bold" => Some(ToggleMark(Bold))
     "italic" => Some(ToggleMark(Italic))
+    "underline" => Some(ToggleMark(Underline))
     "code" => Some(ToggleMark(Code))
     "undo" => Some(Undo)
     "redo" => Some(Redo)
