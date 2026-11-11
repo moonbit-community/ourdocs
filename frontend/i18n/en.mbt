@@ -178,6 +178,7 @@ let en_messages : Map[String, String] = {
   "editor.numberedList": "Numbered list",
   "editor.numberedListHint": "Put items in sequence",
   "editor.writingHint": "Type / for blocks · Select text to format",
+  "editor.continueWriting": "Click to continue writing",
   "editor.moveUp": "Move block up",
   "editor.moveDown": "Move block down",
 }

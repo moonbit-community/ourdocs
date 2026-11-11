@@ -16,6 +16,7 @@ pub fn valid_selection_anchor(Bytes) -> Bool
 pub struct Anchors {
   anchor : @yrs.StickyIndex
   focus : @yrs.StickyIndex
+  created_root : String?
 }
 
 #derive(Eq, @json.ToJson)
@@ -80,7 +81,7 @@ pub struct Store {
   doc : @yrs.Doc
   text : @yrs.Text
   order : @yrs.ArrayRef
-  undo : @yrs.UndoManager[Anchors?]
+  mut undo : @yrs.UndoManager[Anchors?]
 }
 
 #derive(Eq)

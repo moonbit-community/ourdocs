@@ -741,6 +741,7 @@ fn State::apply_literal(self : State, command : Command) -> State {
     }
     ToggleMark(mark) => format(self, mark, false)
     InsertDivider => insert_divider(self)
+    EnsureTrailingParagraph => ensure_trailing_paragraph(self)
     IndentList if self.composing => self
     OutdentList if self.composing => self
     IndentList => indent_list(self, false)

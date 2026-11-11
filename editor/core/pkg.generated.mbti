@@ -42,6 +42,7 @@ pub(all) enum Command {
   DeleteForward
   SetKind(TextKind)
   InsertDivider
+  EnsureTrailingParagraph
   IndentList
   OutdentList
   IndentCode(Bool)
@@ -71,6 +72,7 @@ pub fn Document::copy(Self) -> Self
 pub fn Document::empty() -> Self
 pub fn Document::equal(Self, Self) -> Bool
 pub fn Document::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Document::has_trailing_paragraph(Self) -> Bool
 pub fn Document::leaves(Self) -> Array[Leaf]
 pub fn Document::list_move_target(Self, String, Bool) -> String?
 pub fn Document::list_subtree(Self, String) -> Array[String]
@@ -136,6 +138,7 @@ pub(all) enum Operation {
   RemoveTextBlock(String)
   DuplicateTextBlock(String, String)
   InsertTextBlock(String, String, TextKind, Bool)
+  AppendRootParagraph(String, String)
   MoveTextBlock(String, String, Bool)
   MoveListSubtree(Array[String], String, Bool)
 }

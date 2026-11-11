@@ -185,6 +185,7 @@ fn apply_input(session : @collab.Session, event : BrowserEvent) -> Unit {
     "indent-code" => session.dispatch(IndentCode(false))
     "outdent-code" => session.dispatch(IndentCode(true))
     "exit-code" => session.dispatch(ExitCode)
+    "trailing-paragraph" => session.dispatch(EnsureTrailingParagraph)
     "bulleted-list" => session.dispatch(SetKind(BulletedList))
     "numbered-list" => session.dispatch(SetKind(NumberedList))
     "bold" => session.dispatch(ToggleMark(Bold))
@@ -207,6 +208,7 @@ pub fn create(
   code_language? : @rabbita.Val[String],
   copy_code? : @rabbita.Val[String],
   plain_text? : @rabbita.Val[String],
+  continue_writing? : @rabbita.Val[String],
 ) -> Editor {
   let initial = session.view()
   let id = next_editor_id()
@@ -268,12 +270,17 @@ pub fn create(
       plain_text.unwrap_or(label.map(_ => "Plain text")),
       (a, b, c) => (a, b, c),
     )
-  let view = state.view4(label, unsupported, code_labels, (
+  let labels = code_labels.map2(
+    continue_writing.unwrap_or(label.map(_ => "Click to continue writing")),
+    (code, writing) => (code, writing),
+  )
+  let view = state.view4(label, unsupported, labels, (
     state,
     label,
     unsupported,
-    code_labels,
+    labels,
   ) => {
+    let (code_labels, writing) = labels
     if !supported() {
       @html.div(
         class="blocks-unsupported",
@@ -294,12 +301,28 @@ pub fn create(
             .aria_readonly(if state.read_only { "true" } else { "false" })
             .contenteditable("false")
             .data_set("blocks-editor", id),
-          render_blocks(
-            snapshot.document.blocks,
-            emit,
-            code_labels,
-            state.read_only || state.composing,
-          ),
+          [
+            ..render_blocks(
+              snapshot.document.blocks,
+              emit,
+              code_labels,
+              state.read_only || state.composing,
+            ),
+            if !state.read_only &&
+              !state.composing &&
+              !snapshot.document.has_trailing_paragraph() {
+              @html.div(
+                class="blocks-trailing-area",
+                attrs=@html.Attrs::build()
+                  .data_set("trailing-area", "")
+                  .data_set("placeholder", writing)
+                  .aria_hidden("true"),
+                @html.nothing,
+              )
+            } else {
+              @html.nothing
+            },
+          ],
         ),
         @html.div(
           class="blocks-caret",

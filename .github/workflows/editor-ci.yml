@@ -129,6 +129,7 @@ jobs:
             .preview/editor-code-*/
             .preview/editor-divider-*/
             .preview/editor-markdown-*/
+            .preview/editor-trailing-*/
       - name: Upload document lifecycle evidence
         if: always()
         uses: actions/upload-artifact@v4
