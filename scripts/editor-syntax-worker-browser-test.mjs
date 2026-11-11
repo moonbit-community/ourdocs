@@ -63,18 +63,19 @@ try {
       }
       for(const language of ['moonbit','javascript']){
         let source=Array.from({length:5000},(_,i)=>language==='moonbit'?`fn f${i}(x : Int) -> Int { x + ${i} }\n`:`function f${i}(x) { return x + ${i}; }\n`).join('');
-        let initial=await request({kind:'open',key:'large',language,source,from:0,to:2000});
-        if(initial.error){
-          check(/Syntax (parse|query) budget exceeded/.test(initial.error),language+' large-source fallback reports only its documented time budget: '+initial.error);
-          check(!initial.ranges,language+' budget cancellation publishes no partial highlights');
-          // Shared CI scheduling can exhaust a wall-clock budget. The contract
-          // requires safe fallback and recovery, not guaranteed 5000-line parsing.
-          source=source.split('\n').slice(0,1000).join('\n');
-          initial=await request({kind:'open',key:'large',language,source,from:0,to:2000});
-          check(!initial.error&&!initial.hasError,language+' parser recovers from budget cancellation on a bounded source');
+        const stress=await request({kind:'open',key:'stress',language,source,from:0,to:2000});
+        if(stress.error){
+          check(/Syntax (parse|query) budget exceeded/.test(stress.error),language+' large-source fallback reports only its documented time budget: '+stress.error);
+          check(!stress.ranges,language+' budget cancellation publishes no partial highlights');
         } else {
-          check(!initial.hasError,language+' 5000-line source has no syntax errors when parsed');
+          check(!stress.hasError,language+' 5000-line source has no syntax errors when parsed');
         }
+        close('stress');
+        // Stress completion is a separate contract from deterministic tree reuse.
+        // Use one fresh fixed sample, with no retries or decreasing input sizes.
+        source=source.split('\n').slice(0,1000).join('\n');
+        const initial=await request({kind:'open',key:'large',language,source,from:0,to:2000});
+        check(!initial.error&&!initial.hasError,language+' fixed 1000-line source parses successfully');
         const tailNumber=source.split('\n').filter(Boolean).length-1;
         const token=String(tailNumber),at=source.lastIndexOf(token);
         const edit={start:at,end:at+token.length,text:String(tailNumber+1)};
