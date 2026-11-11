@@ -20,11 +20,49 @@ async function reset(value) { await surface.click(); await page.keyboard.press('
 async function waitSyntax() { await page.waitForFunction(id=>{const s=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(id).syntax.stats();return s.length>0&&s.every(x=>!x.pending&&!x.error&&x.full===1);},await surface.getAttribute('id')); }
 async function select(anchor,focus=anchor){await surface.evaluate((el,{anchor,focus})=>{el.focus({preventScroll:true});document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).callback(JSON.stringify({kind:'select',anchor,focus,start:0,end:0,text:''}));},{anchor,focus});await frames();}
 async function converge(){await page.waitForFunction(()=>{const entries=[...document[Symbol.for('ourdocs.blocks.input.v1')].entries.values()];return entries.length===2&&JSON.stringify(entries[0].state.leaves)===JSON.stringify(entries[1].state.leaves);});}
+async function insertBelowCode(fromMenu = false) {
+  const before = await state();
+  const index = before.leaves.findIndex(leaf => leaf.language);
+  const original = before.leaves[index];
+  await surface.locator(`[data-block-id=${JSON.stringify(original.id)}]`).hover();
+  if (fromMenu) {
+    await panel.getByRole('button', { name: 'Block actions', exact: true }).click();
+    await panel.getByRole('option', { name: 'Insert block below', exact: true }).click();
+  } else {
+    await panel.getByRole('button', { name: 'Insert block below', exact: true }).click();
+  }
+  await settle(); await converge();
+  const inserted = await state();
+  check(await surface.locator('.blocks-code-block').count() === 1,
+    'inserting below code preserves the code block rather than converting it to prose (issue #2)');
+  assert.deepEqual(inserted.leaves[index], original, 'code identity, language and exact source survive insertion'); assertions++;
+  check(inserted.leaves.length === before.leaves.length + 1 &&
+    inserted.leaves[index + 1].language === '' && inserted.leaves[index + 1].text === '',
+    'the plus action creates one empty paragraph immediately after the code block');
+  check(inserted.anchor === inserted.focus && inserted.focus === inserted.leaves[index + 1].start,
+    'the new paragraph owns the collapsed caret');
+  assert.deepEqual(inserted.leaves.slice(index + 2).map(leaf => [leaf.id, leaf.language, leaf.text]),
+    before.leaves.slice(index + 1).map(leaf => [leaf.id, leaf.language, leaf.text]),
+    'following blocks keep their identities, kinds and text'); assertions++;
+  await page.keyboard.insertText('Below code'); await settle(); await converge();
+  const typed = await state();
+  check(typed.leaves[index].text === original.text && typed.leaves[index + 1].text === 'Below code',
+    'typing after clicking plus edits the new paragraph without changing code');
+  await page.screenshot({ path: resolve(output, `insert-${fromMenu ? 'menu' : 'plus'}-${page.viewportSize().width}.png`), fullPage: true });
+  await page.keyboard.press('ControlOrMeta+z'); await settle();
+  await page.keyboard.press('ControlOrMeta+z'); await settle(); await converge();
+  assert.deepEqual((await state()).leaves, before.leaves, 'one structural undo removes only the inserted paragraph'); assertions++;
+  await page.keyboard.press('ControlOrMeta+Shift+z'); await settle(); await converge();
+  assert.deepEqual((await state()).leaves, inserted.leaves, 'redo restores the same paragraph and unchanged code'); assertions++;
+  await page.keyboard.press('ControlOrMeta+z'); await settle(); await converge();
+  assert.deepEqual((await state()).leaves, before.leaves, 'undo after redo restores the original neighboring blocks'); assertions++;
+}
 try {
   await page.goto(process.env.OURDOCS_EDITOR_URL || 'http://127.0.0.1:4501'); await surface.waitFor();
   await reset('/code'); await page.waitForFunction(id=>{const e=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(id);return e.state.text==='/code'&&e.state.anchor===5&&e.state.focus===5;},await surface.getAttribute('id'));
   await panel.locator('[data-command-id="code-block"]').click();
   await page.waitForFunction(id=>{const e=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(id);return e.state.leaves.length===1&&e.state.leaves[0].language==='moonbit'&&e.state.text==='';},await surface.getAttribute('id'));await frames();
+  await insertBelowCode();
   await page.keyboard.insertText('fn main {\n  println("中文😀")\n}\n'); await settle();
   await waitSyntax();await converge();
   const initial = await stats(); const first = await state();
@@ -36,6 +74,9 @@ try {
   check(await panel.locator('[data-copy-code]').count() === 1, 'code block exposes a copy action');
   await panel.locator('[data-copy-code]').click();await page.waitForFunction(()=>window.__copiedCode.length>0);
   check(await page.evaluate(()=>window.__copiedCode.at(-1))===first.text,'copy action copies exact source without controls');
+  await insertBelowCode();
+  check((await stats())[0].full === initial[0].full && (await stats())[0].incremental === initial[0].incremental,
+    'inserting and undoing a paragraph below code reuses its syntax tree without reparsing');
   await select(first.focus);
   const before = first.leaves[0].text; await page.keyboard.type('x'); await settle(); const after = await stats();
   check(after.some(s => s.incremental >= 1), 'editing an open code block reuses the existing syntax tree incrementally');
@@ -46,6 +87,19 @@ try {
   check((await state()).leaves.length===1&&(await state()).leaves[0].language==='moonbit', 'Shift+Tab keeps the code in one typed block');
   await page.keyboard.press('ControlOrMeta+Enter'); await settle();
   check((await state()).leaves.length >= 2, 'Cmd/Ctrl+Enter exits to a following block');
+  await insertBelowCode(true);
+  await select((await state()).leaves.at(-1).start);
+  // Real keys activate the compatibility textarea before entering the slash query.
+  await page.keyboard.type('/h2');
+  await panel.locator('[data-command-menu]').waitFor();
+  await insertBelowCode();
+  await page.keyboard.press('Escape');
+  await select((await state()).leaves.at(-1).start, (await state()).text.length);
+  await page.keyboard.press('Backspace'); await settle();
+  await surface.locator('[data-block-id]').last().hover();
+  await panel.getByRole('button', { name: 'Block actions', exact: true }).click();
+  await panel.locator('[data-command-menu]').waitFor();
+  await insertBelowCode();
   await panel.locator('[data-code-language-select]').selectOption('javascript'); await settle();
   check((await state()).leaves[0].language === 'javascript', 'language changes are shared through the block model');
   await surface.focus(); await page.keyboard.press('ControlOrMeta+z'); await settle();
@@ -76,6 +130,7 @@ try {
   await page.screenshot({path:resolve(output,'desktop.png'),fullPage:true});
   await page.setViewportSize({width:390,height:844});await frames();
   check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'code controls fit a narrow viewport');
+  await insertBelowCode();
   await page.screenshot({path:resolve(output,'narrow.png'),fullPage:true});
   const unsupported=await browser.newContext();
   await unsupported.addInitScript(()=>Object.defineProperty(CSS,'highlights',{value:undefined,configurable:true}));

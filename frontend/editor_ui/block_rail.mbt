@@ -15,7 +15,7 @@ fn block_rail(
       @html.button(
         class="editor-rail-button",
         title=@i18n.text(language, "editor.insertBelow"),
-        on_click=emit(Action("insert")),
+        on_click=emit(Action("insert-hovered")),
         attrs=@html.Attrs::build().aria_label(
           @i18n.text(language, "editor.insertBelow"),
         ),
