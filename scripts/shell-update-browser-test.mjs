@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, copyFile, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, copyFile, readFile, writeFile, readdir, unlink } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { chromium } from 'playwright';
 import { syntaxAssets } from './syntax-assets.mjs';
@@ -22,6 +22,24 @@ async function publish(name) {
 const a = await publish('A');
 const port = process.env.OURDOCS_SHELL_PORT || '4542', base = 'http://127.0.0.1:' + port;
 const compatibility = process.env.OURDOCS_FORCE_FALLBACK === '1';
+const traceDirectory = join(root, '.preview/shell-update-' + (compatibility ? 'compatibility' : 'native'));
+let traceSaved = false;
+async function saveTrace() {
+  if (traceSaved) return;
+  traceSaved = true;
+  await mkdir(traceDirectory, { recursive: true });
+  for (const name of await readdir(traceDirectory)) {
+    if (/^trace-part-[0-9]+$/.test(name)) await unlink(join(traceDirectory, name));
+  }
+  try { await context.tracing.stop({ path: join(output, 'trace.zip') }); }
+  catch { return; }
+  const bytes = await readFile(join(output, 'trace.zip'));
+  assert.ok(bytes.length <= 8 * 1024 * 1024, 'trace exceeds the eight-part CI artifact budget');
+  // Each part is uploaded independently. Reassemble with cat before opening.
+  for (let offset = 0, part = 0; offset < bytes.length; offset += 1024 * 1024, part++) {
+    await writeFile(join(traceDirectory, 'trace-part-' + String(part).padStart(3, '0')), bytes.subarray(offset, offset + 1024 * 1024));
+  }
+}
 const env = { ...process.env, OURDOCS_DB: join(output, 'data.sqlite'), OURDOCS_ASSETS: assets, OURDOCS_PORT: port };
 phase('seeding isolated database');
 const seed = spawnSync(join(root, '_build/native/release/build/ourdocs/backend/seed/seed.exe'), [], { env, encoding: 'utf8', timeout: 30000 });
@@ -50,7 +68,7 @@ await context.addInitScript(() => {
   };
 });
 const page = await context.newPage();
-await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
+await context.tracing.start({ screenshots: false, snapshots: true, sources: true });
 const navigationLog = [];
 let captureNavigation = false;
 const record = (kind, url, detail = '') => {
@@ -189,12 +207,12 @@ try {
 } catch (error) {
   console.error('Update UI failure', error.message, errors);
   await writeFile(join(output, 'navigation.log'), navigationLog.join('\n'));
-  await context.tracing.stop({ path: join(output, 'trace.zip') }).catch(() => {});
+  await saveTrace().catch(error => console.error('Trace artifact preparation failed:', error.message));
   console.error('Update UI diagnostic', await page.locator('body').innerText({ timeout: 3000 }).catch(() => ''), errors);
   await page.screenshot({ path: join(output, 'failure.png'), fullPage: true, timeout: 3000 }).catch(() => {});
   throw error;
 } finally {
-  await context.tracing.stop({ path: join(output, 'trace.zip') }).catch(() => {});
+  await saveTrace().catch(error => console.error('Trace artifact preparation failed:', error.message));
   console.log('Shell update cleanup started');
   await writeFile(join(output, 'server.log'), serverLog);
   try { await closeBrowser(browser); }

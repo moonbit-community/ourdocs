@@ -84,7 +84,151 @@ jobs:
             .preview/shell-update-*/*.png
             .preview/shell-update-*/server.log
             .preview/shell-update-*/navigation.log
-            .preview/shell-update-*/trace.zip
+
+      - name: Upload native update trace part 0
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-native-trace-000
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-native/trace-part-000
+      - name: Upload native update trace part 1
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-native-trace-001
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-native/trace-part-001
+      - name: Upload native update trace part 2
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-native-trace-002
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-native/trace-part-002
+      - name: Upload native update trace part 3
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-native-trace-003
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-native/trace-part-003
+      - name: Upload native update trace part 4
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-native-trace-004
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-native/trace-part-004
+      - name: Upload native update trace part 5
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-native-trace-005
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-native/trace-part-005
+      - name: Upload native update trace part 6
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-native-trace-006
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-native/trace-part-006
+      - name: Upload native update trace part 7
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-native-trace-007
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-native/trace-part-007
+      - name: Upload compatibility update trace part 0
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-compatibility-trace-000
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-compatibility/trace-part-000
+      - name: Upload compatibility update trace part 1
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-compatibility-trace-001
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-compatibility/trace-part-001
+      - name: Upload compatibility update trace part 2
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-compatibility-trace-002
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-compatibility/trace-part-002
+      - name: Upload compatibility update trace part 3
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-compatibility-trace-003
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-compatibility/trace-part-003
+      - name: Upload compatibility update trace part 4
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-compatibility-trace-004
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-compatibility/trace-part-004
+      - name: Upload compatibility update trace part 5
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-compatibility-trace-005
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-compatibility/trace-part-005
+      - name: Upload compatibility update trace part 6
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-compatibility-trace-006
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-compatibility/trace-part-006
+      - name: Upload compatibility update trace part 7
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-update-compatibility-trace-007
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+          path: .preview/shell-update-compatibility/trace-part-007
       # Keep evidence cohorts below the deployment proxy's upload limit.
       - name: Upload editor input evidence
         if: always()
