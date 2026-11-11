@@ -1,0 +1,156 @@
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, copyFile, readFile, writeFile } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
+import { chromium } from 'playwright';
+import { syntaxAssets } from './syntax-assets.mjs';
+import { shellAssets } from './shell-assets.mjs';
+
+const root = resolve(import.meta.dirname, '..');
+const output = await mkdtemp(join(root, '.preview/shell-update-')), assets = join(output, 'public');
+await mkdir(assets); await syntaxAssets(assets);
+for (const file of ['index.html', 'styles.css', 'favicon.svg', 'offline-worker.js']) await copyFile(join(root, 'frontend/public', file), join(assets, file));
+await copyFile(join(root, 'editor/theme.css'), join(assets, 'editor.css'));
+const app = await readFile(join(root, '_build/js/release/build/ourdocs/frontend/main/main.js'), 'utf8');
+async function publish(name) {
+  await writeFile(join(assets, 'app.js'), app + '\n/* test release ' + name + ' */');
+  return shellAssets(assets);
+}
+const a = await publish('A');
+const port = process.env.OURDOCS_SHELL_PORT || '4542', base = 'http://127.0.0.1:' + port;
+const compatibility = process.env.OURDOCS_FORCE_FALLBACK === '1';
+const env = { ...process.env, OURDOCS_DB: join(output, 'data.sqlite'), OURDOCS_ASSETS: assets, OURDOCS_PORT: port };
+const seed = spawnSync(join(root, '_build/native/release/build/ourdocs/backend/seed/seed.exe'), [], { env, encoding: 'utf8' });
+assert.equal(seed.status, 0, seed.stderr);
+const server = spawn(join(root, '_build/native/release/build/ourdocs/backend/server/server.exe'), [], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+let serverLog = ''; server.stdout.on('data', value => { serverLog += value; }); server.stderr.on('data', value => { serverLog += value; });
+const browser = await chromium.launch({ headless: true });
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
+if (compatibility) await context.addInitScript(() => Object.defineProperty(window, 'EditContext', { value: undefined, configurable: true }));
+const errors = []; context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
+await context.addInitScript(() => {
+  const Native = WebSocket;
+  window.__holdShellAcks = false; window.__shellAcks = [];
+  window.WebSocket = class extends Native {
+    constructor(...args) {
+      super(...args);
+      this.addEventListener('message', event => {
+        if (window.__holdShellAcks && new Uint8Array(event.data)[3] === 3) {
+          event.stopImmediatePropagation(); window.__shellAcks.push([this, event.data]);
+        }
+      });
+    }
+  };
+});
+const page = await context.newPage();
+let assertions = 0;
+const check = (value, message) => { assert.ok(value, message); assertions++; };
+const build = tab => tab.locator('meta[name="ourdocs-build"]').getAttribute('content');
+const surface = tab => tab.locator('.blocks-surface');
+async function saved(tab) { await tab.locator('[data-save-status="saved"]').waitFor(); }
+async function update(tab) {
+  await tab.evaluate(() => dispatchEvent(new Event('online')));
+  await tab.locator('[data-shell-update]').waitFor({ timeout: 25000 });
+}
+try {
+  for (let i = 0; i < 100; i++) {
+    try { if ((await fetch(base + '/api/health')).ok) break; } catch {}
+    if (server.exitCode !== null) throw new Error(serverLog);
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  await page.goto(base + '/documents/welcome');
+  await page.getByLabel('Username', { exact: true }).fill('alice');
+  await page.getByLabel('Password', { exact: true }).fill('Ourdocs123!');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await surface(page).waitFor(); await saved(page);
+  await page.waitForFunction(() => navigator.serviceWorker.controller && !window[Symbol.for('ourdocs.shell-update')]?.checking);
+  const peer = await context.newPage(); await peer.goto(base + '/documents/welcome'); await surface(peer).waitFor(); await saved(peer);
+  check(await build(page) === a.build && await build(peer) === a.build, 'both editors begin on release A');
+  const b = await publish('B'); await update(page);
+  check(await build(page) === a.build && await build(peer) === a.build, 'showing update readiness never reloads either editor');
+  await page.screenshot({ path: join(output, 'desktop-ready.png'), fullPage: true });
+  await surface(page).focus(); await page.keyboard.press('ControlOrMeta+End');
+  if (compatibility) {
+    await surface(page).evaluate(el => el.shadowRoot.querySelector('textarea').dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, composed: true, data: '' })));
+  } else {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Input.imeSetComposition', { text: 'zhong', selectionStart: 5, selectionEnd: 5 });
+    await cdp.detach();
+  }
+  // Invoke without changing focus: native focus loss would commit composition.
+  await page.getByRole('button', { name: 'Save and refresh', exact: true }).evaluate(button => button.click());
+  await page.getByText('Finish typing, then try again.', { exact: true }).waitFor();
+  check(await build(page) === a.build, 'an in-progress input composition prevents refreshing');
+  if (compatibility) {
+    await surface(page).evaluate(el => el.shadowRoot.querySelector('textarea').dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, composed: true, data: '' })));
+  } else {
+    const cdp = await context.newCDPSession(page); await cdp.send('Input.insertText', { text: '中' }); await cdp.detach();
+  }
+  await saved(page);
+  await page.evaluate(() => { window.__holdShellAcks = true; });
+  await surface(page).focus(); await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.insertText('Saved before update 中文😀 ');
+  await page.waitForFunction(() => window.__shellAcks.length > 0);
+  await page.getByRole('button', { name: 'Save and refresh', exact: true }).click();
+  await page.waitForTimeout(1100);
+  check(await build(page) === a.build, 'save-and-refresh waits for the current server acknowledgment');
+  check(await page.getByRole('button', { name: 'Save and refresh', exact: true }).isDisabled(), 'the update action exposes its saving state');
+  await page.evaluate(() => {
+    window.__holdShellAcks = false;
+    for (const [socket, data] of window.__shellAcks.splice(0)) socket.dispatchEvent(new MessageEvent('message', { data }));
+  });
+  await page.waitForFunction(expected => document.querySelector('meta[name="ourdocs-build"]')?.content === expected, b.build);
+  await surface(page).waitFor(); await saved(page);
+  check((await surface(page).textContent()).includes('Saved before update 中文😀 '), 'saved body edits survive the update reload');
+  check(await build(peer) === a.build, 'the other open editor stays on release A');
+  check((await peer.evaluate(async id => (await fetch('/shell/' + id + '/styles.css')).status, a.build)) === 200, 'the old editor can still retrieve its immutable assets');
+  const c = await publish('C'); await update(page);
+  await page.locator('.document-title-button').click();
+  await page.getByLabel('Document title', { exact: true }).fill('');
+  await page.getByRole('button', { name: 'Save and refresh', exact: true }).click();
+  await page.getByText('Changes could not be saved. Check your connection or resolve the document error, then try again.', { exact: true }).waitFor({ timeout: 20000 });
+  check(await build(page) === b.build && await page.getByLabel('Document title', { exact: true }).inputValue() === '', 'invalid title blocks reload and preserves the draft');
+  await page.getByLabel('Document title', { exact: true }).fill('Title saved before upgrade');
+  await page.getByRole('button', { name: 'Save and refresh', exact: true }).click();
+  await page.waitForFunction(expected => document.querySelector('meta[name="ourdocs-build"]')?.content === expected, c.build);
+  await surface(page).waitFor(); await saved(page);
+  check(await page.locator('.document-title-button').textContent() === 'Title saved before upgrade', 'retry saves the title and then refreshes into C');
+  const d = await publish('D'); await update(page);
+  await page.locator('.document-title-button').click();
+  await page.getByLabel('Document title', { exact: true }).fill('My conflicting title');
+  const remoteDocument = (await (await context.request.get(base + '/api/documents/welcome')).json()).document;
+  const renamed = await context.request.put(base + '/api/documents/welcome/title', {
+    headers: { 'X-Ourdocs-Request': '1' },
+    data: { title: 'Peer title retained', title_revision: remoteDocument.title_revision },
+  });
+  assert.equal(renamed.status(), 200);
+  await page.getByRole('button', { name: 'Save and refresh', exact: true }).click();
+  await page.getByText('Someone changed the title to “Peer title retained”. Keep that title or explicitly save yours.', { exact: true }).waitFor();
+  await page.getByText('Changes could not be saved. Check your connection or resolve the document error, then try again.', { exact: true }).waitFor({ timeout: 20000 });
+  await page.getByRole('button', { name: 'Save and refresh', exact: true }).click();
+  await page.waitForTimeout(1000);
+  check((await (await context.request.get(base + '/api/documents/welcome')).json()).document.title === 'Peer title retained' &&
+    await build(page) === c.build, 'retrying an update never implicitly overwrites a peer title conflict');
+  await page.getByRole('button', { name: 'Use latest title', exact: true }).click();
+  await page.waitForFunction(expected => document.querySelector('meta[name="ourdocs-build"]')?.content === expected, d.build);
+  await surface(page).waitFor(); await saved(page);
+  check(await page.locator('.document-title-button').textContent() === 'Peer title retained', 'resolving the title conflict permits the pending update');
+  const e = await publish('E'); await update(page);
+  await page.getByRole('button', { name: '中文', exact: true }).click();
+  await page.getByRole('button', { name: '保存并刷新', exact: true }).waitFor();
+  check(await page.getByRole('button', { name: '保存并刷新', exact: true }).isVisible(), 'update controls use locale catalogs');
+  await page.setViewportSize({ width: 390, height: 844 });
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the update prompt fits narrow screens');
+  await page.screenshot({ path: join(output, 'narrow-ready.png'), fullPage: true });
+  await page.reload(); await surface(page).waitFor(); await saved(page);
+  check(await build(page) === e.build, 'ordinary browser refresh loads E without closing the old peer');
+  check(await build(peer) === a.build, 'all updates leave the untouched peer on A');
+  check(errors.length === 0, 'no uncaught page errors: ' + errors.join(', '));
+  await writeFile(join(output, 'result.json'), JSON.stringify({ assertions, errors }, null, 2));
+  console.log('Shell update UI acceptance passed (' + assertions + ' assertions' + (compatibility ? '; compatibility' : '') + '). Evidence: ' + output);
+} catch (error) {
+  console.error('Update UI diagnostic', await page.locator('body').innerText().catch(() => ''), errors);
+  await page.screenshot({ path: join(output, 'failure.png'), fullPage: true }).catch(() => {});
+  throw error;
+} finally { await browser.close(); server.kill('SIGTERM'); await once(server, 'exit'); await writeFile(join(output, 'server.log'), serverLog); }

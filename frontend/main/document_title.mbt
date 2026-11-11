@@ -20,6 +20,7 @@ enum TitleMsg {
   TitleResponse(Response)
   ReconciledTitle(Response)
   CheckpointTitle
+  SaveTitleForUpdate
   LocalTitleSaved(String, Bool)
   TitleComposition(Bool)
   FinalizedTitleComposition(String)
@@ -28,13 +29,30 @@ enum TitleMsg {
 
 ///|
 suberror TitleGuard {
-  TitleGuard(String)
+  TitleGuard(String, @rabbita.Emit[TitleMsg])
 }
 
 ///|
-fn load_title_guard(payload : Error, _ : &@cmd.Scheduler) -> @sub.RunningSub? {
-  guard payload is TitleGuard(key) else { return None }
-  Some({ unload: _ => remove_unsaved(key), update_tagger: _ => (), })
+fn load_title_guard(
+  payload : Error,
+  scheduler : &@cmd.Scheduler,
+) -> @sub.RunningSub? {
+  guard payload is TitleGuard(key, emit) else { return None }
+  let mut tagger = emit
+  let listener = listen_update_save(() => {
+    scheduler.add(tagger(SaveTitleForUpdate))
+  })
+  Some({
+    unload: _ => {
+      stop_update_save(listener)
+      remove_unsaved(key)
+    },
+    update_tagger: payload => {
+      if payload is TitleGuard(_, updated) {
+        tagger = updated
+      }
+    },
+  })
 }
 
 ///|
@@ -126,6 +144,17 @@ fn document_title_component(
       (state, emit(CheckpointTitle))
     },
     update=(state, message, emit) => {
+      let message = if message is SaveTitleForUpdate {
+        if !state.editing && !state.uncertain {
+          return (state, @rabbita.none)
+        }
+        if state.error == "title.conflict" {
+          return (state, @rabbita.none)
+        }
+        SaveTitle
+      } else {
+        message
+      }
       let (next, command) = match message {
         CheckpointTitle => (state, @rabbita.none)
         LocalTitleSaved(value, ok) =>
@@ -407,11 +436,11 @@ fn document_title_component(
       )
       (next, @rabbita.batch([storage_command, command]))
     },
-    subscriptions=(_, _) => {
+    subscriptions=(_, emit) => {
       @sub.custom_sub(
         key,
         Local,
-        TitleGuard(key),
+        TitleGuard(key, emit),
         @sub.SubLoader(load_title_guard),
       )
     },
@@ -468,89 +497,107 @@ fn document_title_component(
       },
     ])
     if state.editing {
-      form(class="document-title-form", on_submit=emit(SaveTitle), [
-        label(
-          class="sr-only",
-          for_="document-title-input",
-          @i18n.text(language, "title.label"),
+      form(
+        class="document-title-form",
+        attrs=Attrs::build().data_set(
+          "title-composing",
+          if state.composing {
+            "true"
+          } else {
+            "false"
+          },
         ),
-        input(
-          id="document-title-input",
-          class="document-title-input",
-          value=state.draft,
-          maxlength=200,
-          read_only=state.busy,
-          on_input=emit.map(value => TitleInput(value)),
-          attrs=Attrs::build()
-            .aria_invalid(if state.error.is_empty() { "false" } else { "true" })
-            .on_compositionstart(_ => emit(TitleComposition(true)))
-            .on_compositionend(_ => {
-              @cmd.custom_cmd(scheduler => {
-                // Some engines send the committed input after compositionend.
-                after_transaction(() => {
-                  scheduler.add(
-                    emit(FinalizedTitleComposition(title_input_value())),
-                  )
+        on_submit=emit(SaveTitle),
+        [
+          label(
+            class="sr-only",
+            for_="document-title-input",
+            @i18n.text(language, "title.label"),
+          ),
+          input(
+            id="document-title-input",
+            class="document-title-input",
+            value=state.draft,
+            maxlength=200,
+            read_only=state.busy,
+            on_input=emit.map(value => TitleInput(value)),
+            attrs=Attrs::build()
+              .aria_invalid(
+                if state.error.is_empty() {
+                  "false"
+                } else {
+                  "true"
+                },
+              )
+              .on_compositionstart(_ => emit(TitleComposition(true)))
+              .on_compositionend(_ => {
+                @cmd.custom_cmd(scheduler => {
+                  // Some engines send the committed input after compositionend.
+                  after_transaction(() => {
+                    scheduler.add(
+                      emit(FinalizedTitleComposition(title_input_value())),
+                    )
+                  })
                 })
               })
-            })
-            .on_keydown(event => {
-              if event.key() == "Enter" && event.is_composing() {
-                event.prevent_default()
-                return @rabbita.none
-              }
-              if event.key() == "Escape" && !event.is_composing() {
-                event.prevent_default()
-                emit(CancelTitle)
-              } else {
-                @rabbita.none
-              }
-            }),
-        ),
-        recovery,
-        div(class="document-title-actions", [
-          button(
-            type_="submit",
-            class="text-button",
-            disabled=state.busy,
-            @i18n.text(
-              language,
-              if state.busy {
-                "title.saving"
-              } else if state.error == "title.conflict" {
-                "title.overwrite"
-              } else {
-                "title.save"
-              },
-            ),
+              .on_keydown(event => {
+                if event.key() == "Enter" && event.is_composing() {
+                  event.prevent_default()
+                  return @rabbita.none
+                }
+                if event.key() == "Escape" && !event.is_composing() {
+                  event.prevent_default()
+                  emit(CancelTitle)
+                } else {
+                  @rabbita.none
+                }
+              }),
           ),
-          button(
-            type_="button",
-            class="text-button title-cancel",
-            disabled=state.busy,
-            on_click=emit(CancelTitle),
-            @i18n.text(
-              language,
-              if state.error == "title.conflict" {
-                "title.useLatest"
-              } else {
-                "title.cancel"
-              },
+          recovery,
+          div(class="document-title-actions", [
+            button(
+              type_="submit",
+              class="text-button",
+              disabled=state.busy,
+              @i18n.text(
+                language,
+                if state.busy {
+                  "title.saving"
+                } else if state.error == "title.conflict" {
+                  "title.overwrite"
+                } else {
+                  "title.save"
+                },
+              ),
             ),
-          ),
-        ]),
-        if state.error.is_empty() {
-          nothing
-        } else {
-          p(
-            class="document-title-error",
-            attrs=Attrs::build().role("alert"),
-            @i18n.text(language, state.error, params={
-              "title": state.document.title,
-            }),
-          )
-        },
-      ])
+            button(
+              type_="button",
+              class="text-button title-cancel",
+              disabled=state.busy,
+              on_click=emit(CancelTitle),
+              @i18n.text(
+                language,
+                if state.error == "title.conflict" {
+                  "title.useLatest"
+                } else {
+                  "title.cancel"
+                },
+              ),
+            ),
+          ]),
+          if state.error.is_empty() {
+            nothing
+          } else {
+            p(
+              class="document-title-error",
+              attrs=Attrs::build().role("alert"),
+              @i18n.text(language, state.error, params={
+                "title": state.document.title,
+              }),
+            )
+          },
+        ],
+      )
     } else {
       div([
         h1(

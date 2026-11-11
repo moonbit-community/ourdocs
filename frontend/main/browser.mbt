@@ -77,6 +77,36 @@ extern "js" fn focus_title_heading() -> Unit =
 extern "js" fn prepare_offline_shell() -> Unit =
   #|() => {
   #| if (!('serviceWorker' in navigator) || !crypto.subtle) return;
+  #| const pageBuild=document.querySelector('meta[name="ourdocs-build"]')?.content;
+  #| if (/^[a-f0-9]{64}$/.test(pageBuild||'')) {
+  #|   const state=window[Symbol.for('ourdocs.shell-update')]={ready:'',checking:false};
+  #|   const check=async()=>{
+  #|     if(state.checking)return;state.checking=true;
+  #|     try{
+  #|       const response=await fetch('/shell.json?__ourdocs_shell=1',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+  #|       if(!response.ok){state.ready='';return;}const manifest=await response.json();
+  #|       if(manifest.version!==3||!/^[a-f0-9]{64}$/.test(manifest.build||'')){state.ready='';return;}
+  #|       if(manifest.build===pageBuild)state.ready='';
+  #|       const registration=await navigator.serviceWorker.register('/offline-worker.js?release='+manifest.build,{scope:'/',updateViaCache:'none'});
+  #|       const candidate=registration.installing||registration.waiting||registration.active;
+  #|       const complete=()=>new Promise(resolve=>{
+  #|         const worker=registration.active;if(!worker||worker.state!=='activated')return resolve(false);
+  #|         const channel=new MessageChannel(),timeout=setTimeout(()=>{channel.port1.close();resolve(false);},2000);
+  #|         channel.port1.onmessage=event=>{clearTimeout(timeout);channel.port1.close();resolve(event.data===true);};
+  #|         worker.postMessage({kind:'SHELL_READY',build:manifest.build},[channel.port2]);
+  #|       });
+  #|       for(let i=0;i<60;i++){
+  #|         if(candidate?.state==='redundant')break;
+  #|         if(await complete()){state.ready=manifest.build!==pageBuild?manifest.build:'';break;}
+  #|         await new Promise(resolve=>setTimeout(resolve,250));
+  #|       }
+  #|     }catch(_){state.ready='';}finally{state.checking=false;}
+  #|   };
+  #|   check();setInterval(check,60000);
+  #|   addEventListener('online',check);
+  #|   document.addEventListener('visibilitychange',()=>{if(!document.hidden)check();});
+  #|   return;
+  #| }
   #| const files = ['/index.html', '/app.js', '/styles.css', '/editor.css', '/favicon.svg', '/syntax/v1/manifest.json'];
   #| Promise.all(files.map(async path => {
   #|     const response = await fetch(path + '?__ourdocs_shell=1', {cache:'no-cache', signal:AbortSignal.timeout(10000)});

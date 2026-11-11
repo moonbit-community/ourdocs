@@ -18,8 +18,19 @@ fn load_live_binding(
   guard payload is LiveBinding(provider, emit) else { return None }
   let mut tagger = emit
   provider.start(() => scheduler.add(tagger(RefreshLive)))
+  let update_save = listen_update_save(() => {
+    provider.queue_checkpoint()
+    if provider.ready {
+      provider.flush()
+    } else {
+      provider.retry()
+    }
+  })
   Some({
-    unload: _ => provider.destroy(),
+    unload: _ => {
+      stop_update_save(update_save)
+      provider.destroy()
+    },
     update_tagger: payload => {
       if payload is LiveBinding(_, updated) {
         tagger = updated

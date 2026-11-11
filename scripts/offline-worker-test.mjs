@@ -35,7 +35,7 @@ function fixture({ maxUndrained = Infinity } = {}) {
     };
     return response;
   };
-  const caches = { open: async name => {
+  const caches = { keys: async () => [...stores.keys()], open: async name => {
     if (!stores.has(name)) stores.set(name, new Map());
     const store = stores.get(name);
     return {
@@ -48,12 +48,31 @@ function fixture({ maxUndrained = Infinity } = {}) {
       },
     };
   }};
-  function worker(digest) {
+  let previous = null, clients = [];
+  function publish(name) {
+    const id = build(name), base = '/shell/' + id, files = {};
+    const resources = new Map([...server].filter(([path]) => !path.startsWith('/shell/') && path !== '/shell.json'));
+    resources.set('/index.html', '<html><head><meta name="ourdocs-build" content="' + id + '" /></head><body>' + name + '</body></html>');
+    resources.set('/app.js', name + ' app');
+    resources.set('/styles.css', name + ' styles');
+    const syntax = {};
+    for (const [path] of resources) if (/^\/syntax\/v1\/.*\.(js|mjs|wasm|scm)$/.test(path)) {
+      resources.set(path, name + path); syntax[path] = build(name + path);
+    }
+    resources.set('/syntax/v1/manifest.json', JSON.stringify(syntax));
+    for (const [path, text] of resources) { files[path] = build(text); server.set(base + path, text); }
+    const manifest = { version: 3, build: id, files };
+    server.set(base + '/shell.json', JSON.stringify(manifest));
+    server.set('/shell.json', JSON.stringify(manifest));
+    return manifest;
+  }
+  function worker(digest, modern = false) {
     const handlers = new Map();
-    const self = { location: new URL('/offline-worker.js?build=' + digest, origin),
-      clients: { claim: async () => {} }, addEventListener: (name, fn) => handlers.set(name, fn) };
+    const self = { location: new URL('/offline-worker.js?' + (modern ? 'release=' : 'build=') + digest, origin),
+      registration: { active: previous }, clients: { claim: async () => {}, matchAll: async () => clients },
+      skipWaiting: async () => {}, addEventListener: (name, fn) => handlers.set(name, fn) };
     class WorkerRequest extends Request { constructor(path, options) { super(new URL(path, origin), options); } }
-    runInNewContext(source, { self, caches, fetch, crypto: webcrypto, URL, Request: WorkerRequest, Response });
+    runInNewContext(source, { self, caches, fetch, crypto: webcrypto, URL, Request: WorkerRequest, Response, AbortSignal });
     const event = async (name, values = {}) => {
       const work = []; let response;
       handlers.get(name)?.({ ...values, waitUntil: promise => work.push(promise), respondWith: promise => { response = promise; } });
@@ -61,9 +80,10 @@ function fixture({ maxUndrained = Infinity } = {}) {
       await Promise.all(work);
       return result;
     };
-    return { install: () => event('install'), fetch: path => event('fetch', {request:{url:origin + path, method:'GET', mode:path.startsWith('/documents/') ? 'navigate' : 'cors'}}) };
+    return { install: () => event('install'), fetch: (path, extra = {}) => event('fetch', {request:{url:origin + path, method:'GET', mode:path.startsWith('/documents/') ? 'navigate' : 'cors'}, ...extra}) };
   }
-  return { worker, server, stores, build: (count = 6) => [...server.values()].slice(0, count).map(build).join(''), setOffline: value => { offline = value; }, fail: path => { failure = path; } };
+  return { worker, server, stores, publish, oldClients: (digest, ids) => { previous={scriptURL:origin+'/offline-worker.js?build='+digest};clients=ids.map(id=>({id})); },
+    build: (count = 6) => [...server.values()].slice(0, count).map(build).join(''), setOffline: value => { offline = value; }, fail: path => { failure = path; } };
 }
 test('installation drains response bodies before the browser fetch limit is exhausted', { timeout: 3000 }, async () => {
   for (const count of [5, 6]) {
@@ -154,4 +174,78 @@ test('syntax hashes prevent a mixed or incomplete worker cohort from installing'
   await assert.rejects(app.worker(app.build()).install(), /Incomplete syntax assets/);
   app.setOffline(true);
   assert.equal(await (await first.fetch('/syntax/v1/moonbit.wasm')).text(),'grammar-A');
+});
+
+test('online navigation gets a complete new shell while pinned resources remain old', async () => {
+  const app = fixture(), a = app.publish('release-A'), active = app.worker(a.build, true);
+  await active.install();
+  const b = app.publish('release-B');
+  assert.match(await (await active.fetch('/documents/one')).text(), /release-B/);
+  assert.equal(await (await active.fetch('/shell/' + a.build + '/app.js')).text(), 'release-A app');
+  assert.equal(await (await active.fetch('/shell/' + b.build + '/app.js')).text(), 'release-B app');
+  app.setOffline(true);
+  assert.match(await (await app.worker(b.build, true).fetch('/documents/one')).text(), /release-B/);
+  assert.equal(await (await active.fetch('/shell/' + a.build + '/syntax/v1/moonbit.wasm')).text(), 'release-A/syntax/v1/moonbit.wasm');
+});
+test('failed next shell validation falls back without publishing incomplete resources', async () => {
+  const app = fixture(), a = app.publish('stable'), active = app.worker(a.build, true);
+  await active.install();
+  const b = app.publish('broken');
+  app.server.set('/shell/' + b.build + '/app.js', 'wrong bytes');
+  assert.match(await (await active.fetch('/documents/one')).text(), /stable/);
+  assert.equal((await active.fetch('/shell/' + b.build + '/app.js')).type, 'error');
+  assert.equal(await (await active.fetch('/shell/' + a.build + '/app.js')).text(), 'stable app');
+});
+test('legacy clients and their syntax workers stay pinned across worker replacement and restart', async () => {
+  const app = fixture(), old = app.build(), preceding = app.worker(old);
+  await preceding.install(); app.oldClients(old, ['old-tab']);
+  const b = app.publish('modern'), active = app.worker(b.build, true);
+  await active.install();
+  assert.equal(await (await active.fetch('/app.js', {clientId:'old-tab'})).text(), 'app-A');
+  assert.equal(await (await active.fetch('/syntax/v1/worker.js', {clientId:'old-tab',resultingClientId:'syntax-worker'})).text(), 'worker-A');
+  const restarted = app.worker(b.build, true);
+  assert.equal(await (await restarted.fetch('/syntax/v1/moonbit.wasm', {clientId:'syntax-worker'})).text(), 'grammar-A');
+  assert.match(await (await restarted.fetch('/documents/new')).text(), /modern/);
+});
+test('a fixed release identity cannot change after completion', async () => {
+  const app = fixture(), a = app.publish('fixed'), active = app.worker(a.build, true);
+  await active.install();
+  const altered = JSON.parse(app.server.get('/shell.json'));
+  altered.files['/app.js'] = build('changed');
+  app.server.set('/shell.json', JSON.stringify(altered));
+  app.server.set('/shell/' + a.build + '/shell.json', JSON.stringify(altered));
+  await assert.rejects(app.worker(a.build, true).install(), /Application changed under an installed build/);
+  assert.equal(await (await active.fetch('/shell/' + a.build + '/app.js')).text(), 'fixed app');
+});
+test('release manifest cannot omit a declared syntax resource', async () => {
+  const app = fixture(), a = app.publish('incomplete');
+  delete a.files['/syntax/v1/moonbit.wasm'];
+  app.server.set('/shell.json', JSON.stringify(a));
+  app.server.set('/shell/' + a.build + '/shell.json', JSON.stringify(a));
+  await assert.rejects(app.worker(a.build, true).install(), /Incomplete syntax manifest/);
+  assert.equal(app.stores.get('ourdocs-shell-v3-' + a.build).size, 0);
+});
+test('release shell never handles private API or cross-origin requests', async () => {
+  const app = fixture(), a = app.publish('api'), active = app.worker(a.build, true);
+  await active.install();
+  assert.equal(await active.fetch('/api/me'), undefined);
+  assert.equal(await active.fetch('/api/documents/one'), undefined);
+  assert.equal(await active.fetch('/shell.json?__ourdocs_shell=1'), undefined);
+  assert.equal(await active.fetch('/app.js', {request:{url:'https://other.test/app.js',method:'GET'}}), undefined);
+});
+test('a page retains its exact build when deployment changes before its worker is installed', async () => {
+  const app = fixture(), a = app.publish('page-A');
+  const b = app.publish('page-B'), active = app.worker(b.build, true);
+  await active.install();
+  assert.equal(await (await active.fetch('/shell/' + a.build + '/app.js')).text(), 'page-A app');
+  app.setOffline(true);
+  assert.equal(await (await active.fetch('/shell/' + a.build + '/syntax/v1/moonbit.wasm')).text(), 'page-A/syntax/v1/moonbit.wasm');
+});
+test('an installed update is available on the next offline refresh without an online navigation', async () => {
+  const app = fixture(), a = app.publish('before'), old = app.worker(a.build, true);
+  await old.install();
+  const b = app.publish('ready'), next = app.worker(b.build, true);
+  await next.install();
+  app.setOffline(true);
+  assert.match(await (await next.fetch('/documents/one')).text(), /ready/);
 });
