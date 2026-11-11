@@ -91,6 +91,9 @@ fn marker_attributes(
     ),
     ("bold", Null),
     ("italic", Null),
+    ("underline", Null),
+    ("foreground", Null),
+    ("background", Null),
     ("code", Null),
     ("link", Null),
   ]
@@ -101,6 +104,9 @@ fn inline_attributes(marks : Array[@core.Mark]) -> Array[(String, @yrs.Any)] {
   let attrs : Array[(String, @yrs.Any)] = [
     ("bold", Null),
     ("italic", Null),
+    ("underline", Null),
+    ("foreground", Null),
+    ("background", Null),
     ("code", Null),
     ("link", Null),
     ("block-kind", Null),
@@ -114,6 +120,9 @@ fn inline_attributes(marks : Array[@core.Mark]) -> Array[(String, @yrs.Any)] {
       match mark {
         Bold => ("bold", Bool(true))
         Italic => ("italic", Bool(true))
+        Underline => ("underline", Bool(true))
+        Foreground(color) => ("foreground", String(color.key()))
+        Background(color) => ("background", String(color.key()))
         Code => ("code", Bool(true))
         Link(url) => ("link", String(url))
       },
@@ -129,6 +138,11 @@ fn marks_of(attrs : ReadOnlyArray[(String, @yrs.Any)]) -> Array[@core.Mark] {
     match (key, value) {
       ("bold", Bool(true)) => marks.push(Bold)
       ("italic", Bool(true)) => marks.push(Italic)
+      ("underline", Bool(true)) => marks.push(Underline)
+      ("foreground", String(value)) if @core.TextColor::from_key(value)
+        is Some(color) => marks.push(Foreground(color))
+      ("background", String(value)) if @core.BackgroundColor::from_key(value)
+        is Some(color) => marks.push(Background(color))
       ("code", Bool(true)) => marks.push(Code)
       ("link", String(url)) if @core.safe_link(url) => marks.push(Link(url))
       _ => ()
@@ -625,6 +639,9 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
       let (key, value) = match mark {
         Bold => ("bold", @yrs.Bool(true))
         Italic => ("italic", Bool(true))
+        Underline => ("underline", Bool(true))
+        Foreground(color) => ("foreground", String(color.key()))
+        Background(color) => ("background", String(color.key()))
         Code => ("code", Bool(true))
         Link(url) => ("link", String(url))
       }

@@ -190,6 +190,7 @@ fn apply_input(session : @collab.Session, event : BrowserEvent) -> Unit {
     "numbered-list" => session.dispatch(SetKind(NumberedList))
     "bold" => session.dispatch(ToggleMark(Bold))
     "italic" => session.dispatch(ToggleMark(Italic))
+    "underline" => session.dispatch(ToggleMark(Underline))
     "code" => session.dispatch(ToggleMark(Code))
     "undo" => session.dispatch(Undo)
     "redo" => session.dispatch(Redo)
@@ -376,6 +377,21 @@ fn render_run(run : @core.Run) -> @html.Html {
     result = match mark {
       Bold => @html.strong(result)
       Italic => @html.em(result)
+      Underline => @html.span(class="blocks-underline", result)
+      Foreground(color) =>
+        @html.span(
+          attrs=@html.Attrs::build()
+            .data_set("text-color", color.key())
+            .style("color", color.css_value()),
+          result,
+        )
+      Background(color) =>
+        @html.span(
+          attrs=@html.Attrs::build()
+            .data_set("background-color", color.key())
+            .style("background-color", color.css_value()),
+          result,
+        )
       Code => @html.code(result)
       Link(url) =>
         @html.a(

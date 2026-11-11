@@ -50,6 +50,17 @@ extern "js" fn attach_chrome(
   #|    if (event.isComposing || input?.entries.get(id)?.state.composing || input?.composing && input?.owner?.id===id) return;
   #|    const owner = inside(event.target);
   #|    if (!owner) return;
+  #|    const colorDialog=root()?.querySelector('[data-color-dialog]');
+  #|    if(colorDialog&&event.target.closest?.('[role=radio]')){
+  #|      const radios=[...colorDialog.querySelectorAll('[role=radio]')],current=radios.indexOf(document.activeElement);
+  #|      if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)){
+  #|        event.preventDefault();event.stopImmediatePropagation();
+  #|        const base=Math.max(0,current),columns=8,row=Math.floor(base/columns)*columns;
+  #|        const next=event.key==='Home'?row:event.key==='End'?Math.min(row+columns-1,radios.length-1):event.key==='ArrowUp'?(base+radios.length-columns)%radios.length:event.key==='ArrowDown'?(base+columns)%radios.length:row+(base-row+(event.key==='ArrowLeft'?columns-1:1))%columns;
+  #|        radios.forEach((radio,i)=>radio.tabIndex=i===next?0:-1);radios[next]?.focus();return;
+  #|      }
+  #|      if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopImmediatePropagation();radios[current]?.click();return;}
+  #|    }
   #|    if (document.documentElement.classList.contains('editor-is-dragging'))return;
   #|    if (surface()?.contains(event.target) && (event.key==='Backspace'||event.key==='Delete'||event.key.length===1)) emit('changed');
   #|    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); event.stopImmediatePropagation(); emit('link'); return; }
@@ -93,6 +104,10 @@ extern "js" fn chrome_owns_focus(id : String) -> Bool =
 ///|
 extern "js" fn focus_link(id : String) -> Unit =
   #|(id) => { const input=document.querySelector(`[data-editor-chrome="${id}"] [data-link-dialog] input`); input?.focus(); input?.select(); }
+
+///|
+extern "js" fn focus_colors(id : String) -> Unit =
+  #|(id) => { const dialog=document.querySelector(`[data-editor-chrome="${id}"] [data-color-dialog]`); (dialog?.querySelector('[aria-checked="true"]')||dialog?.querySelector('button'))?.focus({preventScroll:true}); }
 
 ///|
 extern "js" fn place_surface(id : String) -> Unit =

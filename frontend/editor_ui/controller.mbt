@@ -14,6 +14,7 @@ pub fn chrome(
           address: "",
           invalid: false,
           dismissed: "",
+          last_color: Highlight(default_highlight_color),
         },
         @rabbita.none,
       )
@@ -40,7 +41,15 @@ pub fn chrome(
         @html.nothing
       } else {
         match state.surface {
-          Selection => selection_toolbar(language, view, emit)
+          Selection => selection_toolbar(language, view, state.last_color, emit)
+          ColorEditor(_, _) =>
+            selection_toolbar(
+              language,
+              view,
+              state.last_color,
+              emit,
+              colors_open=true,
+            )
           Slash(_, _, _, _) | BlockMenu(_) =>
             command_menu(state, language, view.snapshot, emit)
           LinkEditor(_, _) => link_popover(state, language, emit)
@@ -77,7 +86,7 @@ fn update_chrome(
         ""
       }
       let next = match state.surface {
-        LinkEditor(_, _) => state.surface
+        LinkEditor(_, _) | ColorEditor(_, _) => state.surface
         BlockMenu(block) =>
           if snapshot.document.leaves().any(leaf => leaf.id == block) {
             state.surface

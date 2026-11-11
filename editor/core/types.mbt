@@ -20,6 +20,9 @@ pub fn TextKind::is_list(self : TextKind) -> Bool {
 pub(all) enum Mark {
   Bold
   Italic
+  Underline
+  Foreground(TextColor)
+  Background(BackgroundColor)
   Code
   Link(String)
 }
@@ -138,6 +141,8 @@ pub(all) enum Command {
   IndentCode(Bool)
   ExitCode
   ToggleMark(Mark)
+  SetForeground(TextColor?)
+  SetBackground(BackgroundColor?)
   RemoveLink
   ToggleQuote
   DeleteBlock(String)

@@ -71,8 +71,15 @@ try {
     entry.callback(JSON.stringify({ kind: 'text', start: 0, end: entry.state.text.length, text, anchor: 0, focus: 0 }));
   });
   await selectBlock(left, 12);
-  const toolbar = left.getByRole('toolbar'); await toolbar.waitFor(); await frames();
+  const toolbar = left.locator('[data-floating-panel="selection"]'); await toolbar.waitFor(); await frames();
   check(await toolbar.getAttribute('data-positioning') === (fallback ? 'fallback' : 'anchor'), 'the expected CSS-anchor or compatibility path is active');
+  const initialPlacement = await toolbar.evaluate(panel => {
+    const owner = document.getElementById(panel.closest('[data-editor-chrome]').dataset.editorChrome);
+    const selection = document[Symbol.for('ourdocs.blocks.input.v1')].geometry(owner.id);
+    const box = panel.getBoundingClientRect();
+    return { selectionTop: selection.top, panelBottom: box.bottom, panelHeight: box.height };
+  });
+  check(initialPlacement.selectionTop > initialPlacement.panelHeight + 16 && initialPlacement.panelBottom <= initialPlacement.selectionTop - 7, 'selection toolbar prefers above the selection when space permits');
   const pageScroll = await measure(left, 12);
   check(pageScroll.error <= 1, `selection toolbar follows every scroll frame: ${JSON.stringify(pageScroll)}`);
   check(pageScroll.anchorWrites === 0, 'scrolling leaves the content anchor coordinates unchanged');
@@ -151,7 +158,7 @@ try {
   await page.setViewportSize({ width: 1440, height: 900 });
   await selectBlock(right, 12); await right.getByRole('toolbar').waitFor(); await frames();
   check(await page.locator('[data-editor-anchor]').count() === 1, 'switching editors retires the previous selection anchor');
-  const peerAnchor = await right.getByRole('toolbar').evaluate(element => getComputedStyle(element).getPropertyValue('position-anchor'));
+  const peerAnchor = await right.locator('[data-floating-panel="selection"]').evaluate(element => getComputedStyle(element).getPropertyValue('position-anchor'));
   if (!fallback) check(peerAnchor.includes(await surface(right).getAttribute('id')), 'multiple editors use distinct CSS anchor names');
   await page.getByRole('button', { name: "Unmount Bob's editor", exact: true }).click();
   await page.waitForFunction(() => !document.querySelector('[data-editor-anchor]'));

@@ -36,17 +36,21 @@ extern "js" fn clipboard_nodes(html : String) -> String =
   #|    const template = document.createElement('template');
   #|    template.innerHTML = html;
   #|    let count = 0;
+  #|    const colors = document.createElement('canvas').getContext('2d');
   #|    const visit = (node, depth) => {
   #|      if (++count > 20000 || depth > 64) throw new Error('Clipboard DOM limit');
   #|      if (node.nodeType === Node.TEXT_NODE) return { tag: '#text', text: node.data, attrs: {}, children: [] };
   #|      if (node.nodeType !== Node.ELEMENT_NODE) return null;
   #|      const attrs = {};
-  #|      for (const name of ['href', 'alt', 'class', 'data-language', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end']) {
+  #|      for (const name of ['href', 'alt', 'class', 'data-language', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end', 'data-ourdocs-text-color', 'data-ourdocs-background-color']) {
   #|        if (node.hasAttribute(name)) attrs[name] = node.getAttribute(name);
   #|      }
-  #|      for (const name of ['font-weight', 'font-style', 'white-space']) {
+  #|      for (const name of ['font-weight', 'font-style', 'white-space', 'text-decoration', 'text-decoration-line', 'color', 'background-color']) {
   #|        const value = node.style?.getPropertyValue(name);
-  #|        if (value) attrs[name] = value;
+  #|        if (value) {
+  #|          if (colors && (name === 'color' || name === 'background-color')) { colors.fillStyle = '#000000'; colors.fillStyle = value; attrs[name] = colors.fillStyle; }
+  #|          else attrs[name] = value;
+  #|        }
   #|      }
   #|      return { tag: node.localName.toLowerCase(), text: '', attrs,
   #|        children: [...node.childNodes].map(child => visit(child, depth + 1)).filter(Boolean) };
@@ -127,6 +131,58 @@ fn html_fragment(html : String) -> @core.Fragment? {
     }
     if node.tag == "code" {
       result.push(Code)
+    }
+    if node.tag == "u" ||
+      attr(node, "text-decoration").contains("underline") ||
+      attr(node, "text-decoration-line").contains("underline") {
+      result.push(Underline)
+    }
+    let foreground = match
+      @core.TextColor::from_key(attr(node, "data-ourdocs-text-color")) {
+      Some(color) => Some(color)
+      None => @core.TextColor::from_css(attr(node, "color"))
+    }
+    let background_color = match
+      @core.BackgroundColor::from_key(
+        attr(node, "data-ourdocs-background-color"),
+      ) {
+      Some(color) => Some(color)
+      None => @core.BackgroundColor::from_css(attr(node, "background-color"))
+    }
+    // Explicit unsupported CSS colors return to the product default; they are
+    // never silently approximated or allowed to retain a parent's color.
+    for background in [false, true] {
+      let explicit = if background {
+        !attr(node, "background-color").is_empty() ||
+        !attr(node, "data-ourdocs-background-color").is_empty()
+      } else {
+        !attr(node, "color").is_empty() ||
+        !attr(node, "data-ourdocs-text-color").is_empty()
+      }
+      if explicit {
+        for i = result.length() - 1; i >= 0; i = i - 1 {
+          if (background && result[i] is Background(_)) ||
+            (!background && result[i] is Foreground(_)) {
+            result.remove(i) |> ignore
+          }
+        }
+      }
+    }
+    for
+      mark in [
+        foreground.map(color => @core.Mark::Foreground(color)),
+        background_color.map(color => @core.Mark::Background(color)),
+      ] {
+      if mark is Some(mark) {
+        let background = mark is Background(_)
+        for i = result.length() - 1; i >= 0; i = i - 1 {
+          if (background && result[i] is Background(_)) ||
+            (!background && result[i] is Foreground(_)) {
+            result.remove(i) |> ignore
+          }
+        }
+        result.push(mark)
+      }
     }
     if node.tag == "a" && @core.safe_link(attr(node, "href")) {
       result.push(Link(attr(node, "href")))
