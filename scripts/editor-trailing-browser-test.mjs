@@ -24,6 +24,12 @@ const check = (value, message) => { assert.ok(value, message); assertions++; };
 const equal = (actual, expected, message) => { assert.deepEqual(actual, expected, message); assertions++; };
 const frames = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
 const state = () => surface.evaluate(el => document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state);
+const layout = () => surface.evaluate(el => {
+  const rect = el.getBoundingClientRect(), styles = getComputedStyle(el);
+  const line = el.querySelector('[data-trailing-area]') || el.lastElementChild;
+  return { height: rect.height, lineTop: line.getBoundingClientRect().top - rect.top,
+    padding: styles.padding, outline: styles.outlineStyle };
+});
 const tree = () => panel.locator('.panel-footer pre').textContent().then(JSON.parse);
 async function converge() {
   await page.waitForFunction(() => {
@@ -83,7 +89,11 @@ try {
     return entries?.size === 2 && [...entries.values()].every(entry => entry.element);
   });
   await frames();
+  // Reveal content-height changes that the playground's minimum height masks.
+  await surface.evaluate(el => { el.style.minHeight = '0'; });
   await reset('Last paragraph 中文😀');
+  equal((await layout()).outline, 'none', 'the focused editor has no surrounding outline');
+  const originalLayout = await layout();
   const before = await state();
   check(await surface.locator('[data-trailing-area]').count() === 1, 'a virtual trailing line exists without adding a document block');
   const hit = await blankPoint();
@@ -93,6 +103,7 @@ try {
   await page.screenshot({ path: resolve(output, 'desktop-hint.png'), fullPage: true });
   await append(true);
   const inserted = await state();
+  equal(await layout(), originalLayout, 'turning the writing hint into an empty paragraph preserves height, padding and line position');
   equal(inserted.leaves[0], before.leaves[0], 'clicking below content preserves the original block');
   check(inserted.leaves.length === 2 && inserted.leaves[1].text === '' && inserted.focus === inserted.leaves[1].start && inserted.anchor === inserted.focus, 'one click appends one empty focused paragraph regardless of click height');
   equal((await tree()).blocks.at(-1), ['Text', inserted.leaves[1].id, 'Paragraph', []], 'the appended block is a top-level paragraph');
@@ -131,10 +142,12 @@ try {
   for (const [name, html] of fixtures) {
     await reset(); await paste(html);
     const original = await state(), originalTree = await tree();
+    const beforeLayout = await layout();
     if (name === 'code') check(original.leaves.some(leaf => leaf.language === 'moonbit' && leaf.text.includes('\n')), 'the code fixture contains actual embedded line feeds');
     await select(0, original.text.length);
     await append();
     const next = await state(), nextTree = await tree();
+    equal(await layout(), beforeLayout, name + ': inserting a trailing paragraph preserves the editor geometry');
     equal(next.leaves.slice(0, original.leaves.length), original.leaves, name + ': original content and identities survive a selected-range click');
     check(next.leaves.length === original.leaves.length + 1 && next.leaves.at(-1).text === '' && next.focus === next.leaves.at(-1).start, name + ': click appends exactly one focused paragraph');
     equal(nextTree.blocks.slice(0, -1), originalTree.blocks, name + ': original container structure is retained');
@@ -214,7 +227,10 @@ try {
   blank = await blankPoint(); await page.mouse.move(blank.x, blank.y); await frames();
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the virtual paragraph fits narrow screens');
   await page.screenshot({ path: resolve(output, 'narrow-hint.png'), fullPage: true });
-  await append(); await page.keyboard.insertText('Mobile'); await converge();
+  const narrowLayout = await layout();
+  await append();
+  equal(await layout(), narrowLayout, 'narrow-screen insertion preserves height, padding and line position');
+  await page.keyboard.insertText('Mobile'); await converge();
   check((await state()).leaves.at(-1).text === 'Mobile', 'narrow-screen click gives the new paragraph input ownership');
   await page.screenshot({ path: resolve(output, 'narrow-typing.png'), fullPage: true });
   check(errors.length === 0, 'no uncaught browser errors: ' + errors.join(', '));

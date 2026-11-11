@@ -300,6 +300,10 @@ pub fn create(
             .aria_multiline("true")
             .aria_readonly(if state.read_only { "true" } else { "false" })
             .contenteditable("false")
+            .data_set(
+              "trailing-paragraph",
+              snapshot.document.has_trailing_paragraph().to_string(),
+            )
             .data_set("blocks-editor", id),
           [
             ..render_blocks(
