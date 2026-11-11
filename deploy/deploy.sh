@@ -69,6 +69,12 @@ docker buildx build --builder "$builder" --progress plain \
 test -f "$work/release/server.exe" && test -x "$work/release/server.exe"
 test -f "$work/release/seed.exe" && test -x "$work/release/seed.exe"
 test -f "$work/release/public/app.js"
+# Retain immutable public assets for requests already tied to an older page.
+# Copy before activation; no application data or credentials live in this tree.
+if [ -n "$current" ] && [ -d "$current/public/shell" ]; then
+  mkdir -p "$work/release/public/shell"
+  cp -an "$current/public/shell/." "$work/release/public/shell/"
+fi
 # A newer main wins over a build that was queued while it was current.
 if [ "$(source_git rev-parse "refs/heads/$branch")" != "$revision" ]; then
   printf 'OURDOCS_DEPLOY_SUPERSEDED:%s\n' "$revision"

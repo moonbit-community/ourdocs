@@ -1,162 +1,173 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { once } from 'node:events';
-import { setTimeout as delay } from 'node:timers/promises';
+import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { shellAssets } from './shell-assets.mjs';
 
-const originFiles = ['/index.html', '/app.js', '/styles.css', '/editor.css', '/favicon.svg'];
+const root = resolve(import.meta.dirname, '..');
+const output = resolve(root, '.preview/offline-upgrade');
+await mkdir(output, { recursive: true });
 const hash = value => createHash('sha256').update(value).digest('hex');
-const browserSource = await readFile(new URL('../frontend/main/browser.mbt', import.meta.url), 'utf8');
-const currentRegistration = browserSource.slice(browserSource.indexOf('extern "js" fn prepare_offline_shell()'))
+const browserSource = await readFile(join(root, 'frontend/main/browser.mbt'), 'utf8');
+const registration = browserSource.slice(browserSource.indexOf('extern "js" fn prepare_offline_shell()'))
   .split('\n').filter(line => line.includes('#|')).map(line => line.slice(line.indexOf('#|') + 2)).join('\n');
-// Freeze the preceding five-file contract while executing the real bootstrap.
-const legacyRegistration = currentRegistration.replace(/const files = \[[^;]+;/, 'const files = ' + JSON.stringify(originFiles) + ';');
-const previousWorker = await readFile(new URL('./fixtures/offline-worker-v1.js', import.meta.url), 'utf8');
-const currentWorker = await readFile(new URL('../frontend/public/offline-worker.js', import.meta.url), 'utf8');
-function cohort(name, registration) {
+const currentWorker = await readFile(join(root, 'frontend/public/offline-worker.js'), 'utf8');
+const precedingWorker = await readFile(join(root, 'scripts/fixtures/offline-worker-v2.js'), 'utf8');
+const legacy = new Map([
+  ['/index.html', '<!doctype html><title>Upgrade</title><script src="/app.js" defer></script><p data-shell>legacy</p>'],
+  ['/app.js', '(' + registration + ')();'], ['/styles.css', '/* legacy css */'],
+  ['/editor.css', '/* legacy editor */'], ['/favicon.svg', '<svg/>'],
+  ['/syntax/v1/worker.js', 'self.onmessage=async()=>postMessage(await(await fetch("/syntax/v1/moonbit.wasm")).text());'], ['/syntax/v1/runtime.mjs', '/* legacy runtime */'],
+  ['/syntax/v1/moonbit.wasm', 'legacy grammar'],
+]);
+legacy.set('/syntax/v1/manifest.json', JSON.stringify(Object.fromEntries(
+  [...legacy].filter(([path]) => path.startsWith('/syntax/')).map(([path, value]) => [path, hash(value)]),
+)));
+const known = new Map();
+async function cohort(name) {
+  const dir = await mkdtemp(join(output, 'cohort-'));
   const resources = new Map([
-    ['/index.html', '<!doctype html><html><head><title>Shell upgrade acceptance</title><script src="/app.js" defer></script></head><body><p data-shell>' + name + '</p></body></html>'],
-    ['/app.js', '(' + registration + ')();'],
-    ['/styles.css', 'body { color: #1f2329; }'],
-    ['/editor.css', 'p { margin: 0; }'],
-    ['/favicon.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>'],
-    ['/syntax/v1/worker.js', '/* ' + name + ' syntax worker */'],
-    ['/syntax/v1/runtime.mjs', '/* ' + name + ' runtime */'],
-    ['/syntax/v1/moonbit.wasm', name + ' verified grammar'],
+    ['/index.html', '<!doctype html><html><head><title>Upgrade</title><link rel="stylesheet" href="/styles.css"><script src="/app.js" defer></script></head><body><p data-shell>' + name + '</p></body></html>'],
+    ['/app.js', '(' + registration + ')();'], ['/styles.css', '/* ' + name + ' css */'],
+    ['/editor.css', '/* ' + name + ' editor */'], ['/favicon.svg', '<svg/>'],
+    ['/syntax/v1/worker.js', 'self.onmessage=()=>postMessage("' + name + ' worker");'],
+    ['/syntax/v1/runtime.mjs', '/* ' + name + ' runtime */'], ['/syntax/v1/moonbit.wasm', name + ' grammar'],
   ]);
-  resources.set('/syntax/v1/manifest.json', JSON.stringify(Object.fromEntries(
-    [...resources].filter(([path]) => path.startsWith('/syntax/')).map(([path, value]) => [path, hash(value)]),
-  )));
-  return resources;
+  resources.set('/syntax/v1/manifest.json', JSON.stringify(Object.fromEntries([...resources].filter(([path]) => path.startsWith('/syntax/')).map(([path, value]) => [path, hash(value)]))));
+  for (const [path, value] of resources) { await mkdir(resolve(dir, '.' + path, '..'), { recursive: true }); await writeFile(join(dir, path), value); }
+  const manifest = await shellAssets(dir);
+  for (const path of Object.keys(manifest.files)) known.set('/shell/' + manifest.build + path, await readFile(join(dir, 'shell', manifest.build, path)));
+  known.set('/shell/' + manifest.build + '/shell.json', JSON.stringify(manifest));
+  resources.set('/index.html', await readFile(join(dir, 'index.html')));
+  resources.set('/shell.json', JSON.stringify(manifest));
+  return { resources, manifest };
 }
-const preceding = cohort('preceding', legacyRegistration), current = cohort('current', currentRegistration);
-let deployed = preceding;
-const requests = [];
+const a = await cohort('release-A'), b = await cohort('release-B'), c = await cohort('release-C');
+let deployed = null, broken = '';
 const server = createServer((request, response) => {
-  const path = new URL(request.url, 'http://localhost').pathname;
-  requests.push(path);
-  if (requests.length > 100) requests.shift();
-  if (path === '/favicon.ico') { response.writeHead(204).end(); return; }
-  let content = path === '/offline-worker.js' ? (deployed === preceding ? previousWorker : currentWorker) : deployed.get(path);
-  if (path === '/' || path.startsWith('/documents/')) content = deployed.get('/index.html');
-  const type = path.endsWith('.js') || path.endsWith('.mjs') ? 'text/javascript'
-    : path.endsWith('.json') ? 'application/json' : path.endsWith('.css') ? 'text/css' : 'text/html';
+  const url = new URL(request.url, 'http://localhost'), path = url.pathname;
+  const resources = deployed ? deployed.resources : legacy;
+  let content = path === '/offline-worker.js' ? deployed ? currentWorker : precedingWorker
+    : known.get(path) ?? resources.get(path);
+  if (path === '/' || path.startsWith('/documents/')) content = resources.get('/index.html');
+  if (path === broken) content = undefined;
+  const type = path.endsWith('.js') || path.endsWith('.mjs') ? 'text/javascript' : path.endsWith('.json') ? 'application/json' : path.endsWith('.css') ? 'text/css' : 'text/html';
   response.writeHead(content === undefined ? 404 : 200, { 'Content-Type': type, 'Cache-Control': 'no-store' }).end(content ?? 'not found');
 });
-server.listen(0, '127.0.0.1');
-await once(server, 'listening');
+server.listen(0, '127.0.0.1'); await once(server, 'listening');
 const base = 'http://127.0.0.1:' + server.address().port;
-const output = new URL('../.preview/offline-upgrade/', import.meta.url);
-await mkdir(output, { recursive: true });
-let browser;
-let context;
-const errors = [];
+const browser = await chromium.launch({ headless: true });
+const context = await browser.newContext();
+await context.addInitScript(() => {
+  if (!navigator.serviceWorker) return;
+  const register = navigator.serviceWorker.register.bind(navigator.serviceWorker);
+  window.__registrations = [];
+  navigator.serviceWorker.register = (...args) => register(...args).then(value => {
+    window.__registrations.push({url:args[0],state:value.installing?.state});
+    value.installing?.addEventListener('statechange', () => window.__registrations.push({url:args[0],state:value.installing?.state,waiting:value.waiting?.state}));
+    return value;
+  }).catch(error => { window.__registrations.push({url:args[0],error:error.message});throw error; });
+});
+const errors = [], logs = []; context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
+context.on('console', message => logs.push(message.type() + ': ' + message.text()));
 let assertions = 0;
 const check = (value, message) => { assert.ok(value, message); assertions++; };
-async function draft(page, create = false) {
-  return page.evaluate(create => new Promise((resolve, reject) => {
+async function controlled(page, format) {
+  await page.waitForFunction(format => {
+    const url = navigator.serviceWorker.controller?.scriptURL;
+    return url && (format === 'legacy' ? new URL(url).searchParams.has('build') : new URL(url).searchParams.has('release'));
+  }, format, { timeout: 20000 });
+}
+async function draft(page, write = false) {
+  return page.evaluate(write => new Promise((resolve, reject) => {
     const open = indexedDB.open('ourdocs-local-v1', 1);
     open.onupgradeneeded = () => open.result.createObjectStore('records');
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
-      const db = open.result, tx = db.transaction('records', create ? 'readwrite' : 'readonly');
-      const records = tx.objectStore('records');
-      if (create) records.put('unsynced local draft', 'body:alice:upgrade:writer');
-      const get = records.get('body:alice:upgrade:writer');
-      tx.oncomplete = () => { db.close(); resolve(get.result); };
-      tx.onerror = () => reject(tx.error);
+      const db = open.result, tx = db.transaction('records', write ? 'readwrite' : 'readonly'), records = tx.objectStore('records');
+      if (write) records.put('unsynced draft retained', 'body:alice:upgrade:writer');
+      const get = records.get('body:alice:upgrade:writer'); tx.oncomplete = () => { db.close(); resolve(get.result); };
     };
-  }), create);
+  }), write);
 }
-async function waiting(page, digest) {
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const url = await page.evaluate(async digest => {
-      const worker = (await navigator.serviceWorker.getRegistration('/'))?.waiting;
-      return worker?.state === 'installed' && new URL(worker.scriptURL).searchParams.get('build') === digest ? worker.scriptURL : null;
-    }, digest);
-    if (url) return url;
-    await delay(50);
-  }
-  throw new Error('The next application build did not reach the waiting state');
-}
-async function activated(context, url) {
-  const worker = context.serviceWorkers().find(worker => worker.url() === url);
-  assert.ok(worker, 'the installed worker is visible to the browser context');
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if (await worker.evaluate(() => self.registration.active?.scriptURL === self.location.href && self.registration.active?.state === 'activated')) return;
-    await delay(50);
-  }
-  throw new Error('The waiting worker did not activate after its last old client closed');
+async function wake(page) {
+  await page.evaluate(() => dispatchEvent(new Event('online')));
 }
 try {
-  browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}) });
-  context = await browser.newContext();
-  context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
-  context.on('requestfailed', request => errors.push(request.url() + ': ' + request.failure()?.errorText));
-  context.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
-  await context.addInitScript(() => {
-    if (!('serviceWorker' in navigator)) return;
-    const register = navigator.serviceWorker.register.bind(navigator.serviceWorker);
-    navigator.serviceWorker.register = (...args) => register(...args).then(registration => {
-      window.__registeredURL = args[0];
-      return registration;
-    }).catch(error => {
-      window.__registrationError = error.message;
-      throw error;
-    });
-  });
-  let page = await context.newPage();
-  await page.goto(base + '/documents/welcome');
-  await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 10000 });
-  check(await draft(page, true) === 'unsynced local draft', 'the old profile has a durable unsynced draft');
-  const peer = await context.newPage();
-  await peer.goto(base + '/documents/welcome');
-  await peer.waitForFunction(() => navigator.serviceWorker.controller);
-  await peer.waitForFunction(() => window.__registeredURL);
-  deployed = current;
-  await page.reload();
-  const legacyUpgrade = await waiting(page, originFiles.map(path => hash(current.get(path))).join(''));
-  check(await page.locator('[data-shell]').textContent() === 'preceding', 'reload keeps the active editor on its complete preceding shell');
-  check(await page.evaluate(async () => (await fetch('/app.js')).text()) === preceding.get('/app.js'), 'the waiting upgrade does not change scripts under an open editor');
-  await page.close();
-  const peerWaiting = await peer.evaluate(async () => (await navigator.serviceWorker.getRegistration('/')).waiting?.scriptURL);
-  assert.equal(peerWaiting, legacyUpgrade, 'a second old tab keeps the upgrade waiting');
-  assertions++;
-  await peer.close();
-  await activated(context, legacyUpgrade);
-  page = await context.newPage();
-  await page.goto(base + '/documents/welcome');
-  check(await page.locator('[data-shell]').textContent() === 'current', 'closing old clients upgrades the profile without clearing storage');
-  check(await draft(page) === 'unsynced local draft', 'legacy-to-current activation preserves IndexedDB drafts');
-  const currentUpgrade = await waiting(page, [...originFiles, '/syntax/v1/manifest.json'].map(path => hash(current.get(path))).join(''));
-  await context.setOffline(true);
-  await page.reload();
-  check(await page.locator('[data-shell]').textContent() === 'current', 'the compatibility installation reopens offline');
-  check(await page.evaluate(async () => (await fetch('/syntax/v1/moonbit.wasm')).text()) === current.get('/syntax/v1/moonbit.wasm'), 'legacy registration cached the complete verified syntax cohort');
-  await page.close();
-  await activated(context, currentUpgrade);
-  await context.setOffline(false);
-  page = await context.newPage();
-  await page.goto(base + '/documents/welcome');
-  await page.waitForFunction(() => new URL(navigator.serviceWorker.controller?.scriptURL || location.href).searchParams.get('build')?.length === 384);
-  check(await draft(page) === 'unsynced local draft', 'the following current-format registration preserves the same draft');
-  const caches = await page.evaluate(() => window.caches.keys());
-  check(caches.some(name => name.startsWith('ourdocs-shell-v1-')) && caches.some(name => name.startsWith('ourdocs-shell-v2-')), 'the migration never overwrites or deletes preceding caches');
-  await writeFile(new URL('result.json', output), JSON.stringify({ assertions, legacyDigestLength: 320, currentDigestLength: 384 }, null, 2));
+  const old = await context.newPage(); await old.goto(base + '/documents/old'); await controlled(old, 'legacy');
+  const previousURL = await old.evaluate(() => navigator.serviceWorker.controller.scriptURL);
+  const peer = await context.newPage(); await peer.goto(base + '/documents/peer'); await controlled(peer, 'legacy');
+  check(await draft(old, true) === 'unsynced draft retained', 'legacy profile contains a durable draft');
+  deployed = a;
+  // A reload causes the old worker's update to install the new compatible bridge.
+  await old.reload();
+  await old.waitForFunction(url => navigator.serviceWorker.controller?.scriptURL !== url, previousURL, { timeout: 20000 });
+  await old.reload();
+  await old.waitForFunction(() => document.querySelector('meta[name="ourdocs-build"]'), null, { timeout: 20000 });
+  await controlled(old, 'modern');
+  check(await old.locator('[data-shell]').textContent() === 'release-A', 'legacy profile refreshes into the current version while another old tab stays open');
+  check(await peer.locator('[data-shell]').textContent() === 'legacy', 'peer old page is not reloaded');
+  check(await peer.evaluate(async () => (await fetch('/app.js')).text()) === legacy.get('/app.js'), 'old peer scripts stay bound to its preceding cache after controller replacement');
+  check(await peer.evaluate(async () => (await fetch('/syntax/v1/moonbit.wasm')).text()) === legacy.get('/syntax/v1/moonbit.wasm'), 'old peer lazy syntax remains on the legacy cohort');
+  check(await peer.evaluate(() => new Promise((resolve, reject) => {
+    const worker = new Worker('/syntax/v1/worker.js');
+    worker.onmessage = event => { worker.terminate(); resolve(event.data); };
+    worker.onerror = reject; worker.postMessage('load');
+  })) === 'legacy grammar', 'a real old-page syntax worker inherits the legacy resource version');
+  check(await draft(old) === 'unsynced draft retained', 'legacy migration retains IndexedDB drafts');
+  const held = await context.newPage(); await held.goto(base + '/documents/held'); await controlled(held, 'modern');
+  deployed = b; await wake(old);
+  await old.waitForFunction(() => !!window[Symbol.for('ourdocs.shell-update')]?.ready, null, { timeout: 20000 });
+  check(await held.locator('[data-shell]').textContent() === 'release-A', 'an open page keeps its original build when a new worker activates');
+  check(await held.evaluate(async build => (await fetch('/shell/' + build + '/styles.css')).text(), a.manifest.build) === '/* release-A css */', 'old page versioned styles remain readable');
+  check(await held.evaluate(id => new Promise((resolve, reject) => {
+    const worker = new Worker('/shell/' + id + '/syntax/v1/worker.js');
+    worker.onmessage = event => { worker.terminate(); resolve(event.data); };
+    worker.onerror = reject; worker.postMessage('load');
+  }), a.manifest.build) === 'release-A worker', 'a new lazy worker in an old page stays on the page build');
+  await old.reload();
+  check(await old.locator('[data-shell]').textContent() === 'release-B', 'ordinary refresh loads a complete newer shell without closing its peer');
+  await held.reload();
+  check(await held.locator('[data-shell]').textContent() === 'release-B', 'the second page independently refreshes to the new version');
+  await old.evaluate(async id => {
+    const cache = await caches.open('ourdocs-shell-v3-' + id);
+    await cache.delete('/shell/' + id + '/app.js');
+  }, b.manifest.build);
+  await old.reload();
+  check(await old.locator('[data-shell]').textContent() === 'release-B', 'online refresh repairs a missing script before returning version B HTML');
+  await context.setOffline(true); await old.reload();
+  check(await old.locator('[data-shell]').textContent() === 'release-B', 'offline refresh reopens the most recent complete cohort');
+  check(await old.evaluate(async build => (await fetch('/shell/' + build + '/syntax/v1/moonbit.wasm')).text(), b.manifest.build) === 'release-B grammar', 'offline syntax matches the active shell');
+  check(await draft(old) === 'unsynced draft retained', 'offline refresh preserves draft storage');
+  await old.evaluate(async id => {
+    const cache = await caches.open('ourdocs-shell-v3-' + id);
+    await cache.delete('/shell/' + id + '/app.js');
+  }, b.manifest.build);
+  await old.reload();
+  check(await old.locator('[data-shell]').textContent() === 'release-A', 'offline refresh falls back to another complete version when the latest script was evicted');
+  await context.setOffline(false); await old.reload();
+  check(await old.locator('[data-shell]').textContent() === 'release-B', 'returning online repairs the latest version without deleting local data');
+  deployed = c; broken = '/shell/' + c.manifest.build + '/app.js';
+  await old.reload();
+  check(await old.locator('[data-shell]').textContent() === 'release-B', 'a broken deployment keeps the previous complete shell');
+  check(!await old.evaluate(() => window[Symbol.for('ourdocs.shell-update')]?.ready), 'an incomplete release is not offered as ready');
+  await old.waitForFunction(() => !window[Symbol.for('ourdocs.shell-update')]?.checking, null, { timeout: 25000 });
+  broken = ''; await wake(old);
+  await old.waitForFunction(() => !!window[Symbol.for('ourdocs.shell-update')]?.ready, null, { timeout: 20000 });
+  await old.reload();
+  check(await old.locator('[data-shell]').textContent() === 'release-C', 'a repaired deployment becomes refreshable');
+  check(errors.length === 0, 'no uncaught page errors: ' + errors.join(', '));
+  await writeFile(join(output, 'result.json'), JSON.stringify({ assertions, errors }, null, 2));
   console.log('Offline shell upgrade acceptance passed (' + assertions + ' assertions).');
 } catch (error) {
-  for (const page of context?.pages() ?? []) {
-    console.error('Upgrade diagnostic', await page.evaluate(async () => {
-      const registration = await navigator.serviceWorker.getRegistration('/');
-      return { secure: isSecureContext, script: document.scripts[0]?.src, registrationError: window.__registrationError, installing: registration?.installing?.state, active: registration?.active?.scriptURL,
-        waiting: registration?.waiting?.scriptURL, controller: navigator.serviceWorker.controller?.scriptURL };
-    }).catch(() => null));
-  }
-  console.error('Upgrade requests and page errors', requests, errors);
+  console.error('Browser logs', logs);
+  for (const page of context.pages()) console.error('Upgrade diagnostic', await page.evaluate(async () => ({
+    text: document.body.innerText, build: document.querySelector('meta[name="ourdocs-build"]')?.content,
+    update: window[Symbol.for('ourdocs.shell-update')], controller: navigator.serviceWorker.controller?.scriptURL, attempts:window.__registrations,
+    registrations: (await navigator.serviceWorker.getRegistrations()).map(r => ({ active: r.active?.scriptURL, waiting: r.waiting?.scriptURL, installing: r.installing?.state })),
+  })).catch(() => null));
   throw error;
-} finally {
-  await browser?.close();
-  await new Promise(resolve => server.close(resolve));
-}
+} finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }

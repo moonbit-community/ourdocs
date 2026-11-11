@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile, rm, copyFile } from 'node:fs/promises';
 import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { syntaxAssets } from './syntax-assets.mjs';
+import { shellAssets } from './shell-assets.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const preview = join(root, '.preview');
@@ -63,6 +64,7 @@ try {
   await syntaxAssets(assets);
   for (const file of ['index.html', 'styles.css', 'favicon.svg', 'offline-worker.js']) await copyFile(join(root, 'frontend/public', file), join(assets, file));
   await copyFile(join(root, '_build/js/release/build/ourdocs/frontend/main/main.js'), join(assets, 'app.js'));
+  await shellAssets(assets);
   await run(join(root, '_build/native/release/build/ourdocs/backend/seed/seed.exe'), []);
   if (!args.has('--prepare')) {
     console.log(`Preview URL: http://127.0.0.1:${port}`);

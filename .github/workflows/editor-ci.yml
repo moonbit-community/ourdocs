@@ -49,8 +49,10 @@ jobs:
           browser_arch="$(uname -m)-linux-gnu"
           export LD_LIBRARY_PATH="$PWD/.preview/editor-ci-deps/root/usr/lib/$browser_arch:$PWD/.preview/editor-ci-deps/root/lib/$browser_arch${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           export FONTCONFIG_FILE="$PWD/.preview/editor-ci-deps/fonts.conf"
-          node --test scripts/offline-worker-test.mjs
+          node --test scripts/offline-worker-test.mjs scripts/shell-assets-test.mjs
           node scripts/offline-upgrade-browser-test.mjs
+          node scripts/shell-update-browser-test.mjs
+          OURDOCS_FORCE_FALLBACK=1 node scripts/shell-update-browser-test.mjs
           node scripts/local-drafts-browser-test.mjs
           OURDOCS_FORCE_FALLBACK=1 node scripts/local-drafts-browser-test.mjs
       - name: Upload local draft evidence
@@ -63,6 +65,8 @@ jobs:
           path: |
             .preview/local-drafts-*/*.png
             .preview/local-drafts-*/server.log
+            .preview/shell-update-*/*.png
+            .preview/shell-update-*/server.log
       # Keep evidence cohorts below the deployment proxy's upload limit.
       - name: Upload editor input evidence
         if: always()

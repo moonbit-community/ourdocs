@@ -1,68 +1,199 @@
-// Cache the application shell only. Private API data belongs to the
-// account-scoped IndexedDB store and is never stored in this shared cache.
-const build = new URL(self.location.href).searchParams.get('build');
-// Keep compatibility installs separate from caches used by preceding workers.
-const shellCache = 'ourdocs-shell-v2-' + build;
-// This order is a registration wire contract: older clients hash the first five
-// files. New assets must be appended without removing legacy digest support.
-const files = ['/index.html', '/app.js', '/styles.css', '/editor.css', '/favicon.svg', '/syntax/v1/manifest.json'];
+// Public shell transport only. Private APIs and IndexedDB never enter these caches.
+const parameters = new URL(self.location.href).searchParams;
+const release = parameters.get('release'), build = parameters.get('build');
+const legacyCache = 'ourdocs-shell-v2-' + build;
+const legacyFiles = ['/index.html', '/app.js', '/styles.css', '/editor.css', '/favicon.svg', '/syntax/v1/manifest.json'];
 const syntaxPath = /^\/syntax\/v1\/[a-z-]+\.(?:js|mjs|wasm|scm)$/;
+const validBuild = value => /^[a-f0-9]{64}$/.test(value || '');
+const validPath = path => legacyFiles.includes(path) || syntaxPath.test(path);
+const cacheName = id => 'ourdocs-shell-v3-' + id;
+const prefix = id => '/shell/' + id;
+const metadataName = 'ourdocs-shell-routing-v1';
 const hash = async response => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await response.clone().arrayBuffer())), byte => byte.toString(16).padStart(2, '0')).join('');
-const fetchResource = async path => {
-  const response = await fetch(new Request(path, {cache:'reload'}));
-  // Consume each body before awaiting the whole batch. Installing workers can
-  // throttle outstanding fetches until their response bodies have been drained.
-  const body = await response.arrayBuffer();
-  // Fetch has already decoded the body; its transport encoding and length no
-  // longer describe the buffered bytes returned from Cache Storage.
-  const headers = [...response.headers].filter(([name]) => name !== 'content-encoding' && name !== 'content-length');
-  return new Response(body, {status:response.status, headers});
-};
-self.addEventListener('install', event => {
-  event.waitUntil((async () => {
-    if (!/^(?:[a-f0-9]{64}){5,6}$/.test(build || '')) throw new Error('Missing application build');
-    const responses = await Promise.all(files.map(fetchResource));
-    if (responses.some(response => !response.ok)) throw new Error('Incomplete application shell');
-    const hashes = await Promise.all(responses.map(hash));
-    const digest = hashes.slice(0, build.length / 64).join('');
-    if (digest !== build) throw new Error('Application changed during installation');
-    const manifest = await responses[5].clone().json();
-    const entries = Object.entries(manifest);
-    if (!entries.length || entries.length > 32 || entries.some(([path,sha]) => !syntaxPath.test(path) || !/^[a-f0-9]{64}$/.test(sha))) throw new Error('Invalid syntax manifest');
-    const syntax = await Promise.all(entries.map(async ([path,sha]) => {
-      const response = await fetchResource(path);
-      if (!response.ok || await hash(response) !== sha) throw new Error('Incomplete syntax assets');
-      return [path,response];
-    }));
-    const resources = [...files.map((path, index) => [path, responses[index]]), ...syntax];
-    const cache = await caches.open(shellCache);
-    // The manifest is a completion marker. An installed legacy identity must
-    // never be repopulated with different syntax beneath an active editor.
-    if (await cache.match(files[5])) {
-      const matches = await Promise.all(resources.map(async ([path, response]) => {
-        const previous = await cache.match(path);
-        return previous && await hash(previous) === await hash(response);
-      }));
-      if (matches.some(value => !value)) throw new Error('Application changed under an installed build');
-      return;
+async function resource(path) {
+  const response = await fetch(new Request(path, { cache: 'no-store', signal: AbortSignal.timeout(10000) }));
+  // Drain bodies before starting more fetches: installing workers throttle them.
+  const bytes = await response.arrayBuffer();
+  const headers = [...response.headers].filter(([name]) => !['content-encoding', 'content-length'].includes(name));
+  if (!response.ok) throw new Error('Incomplete application shell');
+  return new Response(bytes, { status: response.status, headers });
+}
+function validate(manifest, expected) {
+  if (manifest?.version !== 3 || !validBuild(manifest.build) || expected && manifest.build !== expected ||
+      !manifest.files || Array.isArray(manifest.files)) throw new Error('Invalid application manifest');
+  const entries = Object.entries(manifest.files);
+  if (entries.length > 40 || legacyFiles.some(path => !manifest.files[path]) ||
+      entries.some(([path, digest]) => !validPath(path) || !validBuild(digest))) throw new Error('Invalid application manifest');
+  return manifest;
+}
+const pending = new Map();
+async function complete(cache, id) {
+  try {
+    const marker = await cache.match(prefix(id) + '/.complete');
+    if (!marker) return false;
+    const manifest = validate(await marker.json(), id);
+    for (const [path, digest] of Object.entries(manifest.files)) {
+      const response = await cache.match(prefix(id) + path);
+      if (!response || await hash(response) !== digest) return false;
     }
-    await Promise.all(resources.filter(([path]) => path !== files[5]).map(([path, response]) => cache.put(path, response)));
-    await cache.put(files[5], responses[5]);
+    return true;
+  } catch { return false; }
+}
+async function installRelease(manifest) {
+  validate(manifest);
+  if (pending.has(manifest.build)) return pending.get(manifest.build);
+  const job = (async () => {
+    const cache = await caches.open(cacheName(manifest.build)), base = prefix(manifest.build);
+    const completed = await cache.match(base + '/.complete');
+    if (completed) {
+      if (await completed.text() !== JSON.stringify(manifest)) throw new Error('Application changed under an installed build');
+      if (await complete(cache, manifest.build)) return cache;
+    }
+    const resources = [];
+    for (const [path, digest] of Object.entries(manifest.files)) {
+      const response = await resource(base + path + '?__ourdocs_shell=1');
+      if (await hash(response) !== digest) throw new Error('Application digest mismatch');
+      resources.push([base + path, response]);
+    }
+    const html = await resources.find(([path]) => path === base + '/index.html')[1].clone().text();
+    if (!html.includes('name="ourdocs-build" content="' + manifest.build + '"')) throw new Error('Unbound application HTML');
+    const syntax = await resources.find(([path]) => path === base + '/syntax/v1/manifest.json')[1].clone().json();
+    const syntaxEntries = Object.entries(syntax);
+    if (!syntaxEntries.length || syntaxEntries.length > 32 ||
+        syntaxEntries.some(([path, digest]) => !syntaxPath.test(path) || manifest.files[path] !== digest) ||
+        Object.keys(manifest.files).some(path => syntaxPath.test(path) && syntax[path] !== manifest.files[path])) throw new Error('Incomplete syntax manifest');
+    for (const [path, response] of resources) await cache.put(path, response);
+    // Completion is published last; an interrupted install cannot be navigated.
+    await cache.put(base + '/.complete', new Response(JSON.stringify(manifest)));
+    return cache;
+  })();
+  pending.set(manifest.build, job);
+  try { return await job; } finally { pending.delete(manifest.build); }
+}
+async function latest(expected) {
+  const response = await resource('/shell.json?__ourdocs_shell=1');
+  const manifest = validate(await response.json(), expected);
+  const cache = await installRelease(manifest);
+  await (await caches.open(metadataName)).put('/__ourdocs_latest', new Response(manifest.build));
+  return { cache, build: manifest.build };
+}
+async function exact(id) {
+  const response = await resource(prefix(id) + '/shell.json?__ourdocs_shell=1');
+  return installRelease(validate(await response.json(), id));
+}
+async function installLegacy() {
+  if (!/^(?:[a-f0-9]{64}){5,6}$/.test(build || '')) throw new Error('Missing application build');
+  const responses = [];
+  for (const path of legacyFiles) responses.push(await resource(path));
+  const hashes = await Promise.all(responses.map(hash));
+  if (hashes.slice(0, build.length / 64).join('') !== build) throw new Error('Application changed during installation');
+  const manifest = await responses[5].clone().json(), entries = Object.entries(manifest);
+  const pinned = /name="ourdocs-build" content="([a-f0-9]{64})"/.exec(await responses[0].clone().text());
+  if (!entries.length || entries.length > 32 || entries.some(([path, sha]) => !syntaxPath.test(path) || !validBuild(sha))) throw new Error('Invalid syntax manifest');
+  const resources = legacyFiles.map((path, index) => [path, responses[index]]);
+  for (const [path, digest] of entries) {
+    const response = await resource(path);
+    if (await hash(response) !== digest) throw new Error('Incomplete syntax assets');
+    resources.push([path, response]);
+  }
+  const cache = await caches.open(legacyCache);
+  if (await cache.match(legacyFiles[5])) {
+    for (const [path, response] of resources) {
+      const old = await cache.match(path);
+      if (!old || await hash(old) !== await hash(response)) throw new Error('Application changed under an installed build');
+    }
+  } else {
+    for (const [path, response] of resources.filter(([path]) => path !== legacyFiles[5])) await cache.put(path, response);
+    await cache.put(legacyFiles[5], responses[5]);
+  }
+  // Existing five-/six-file clients can install HTML already using pinned URLs.
+  if (pinned) await latest(pinned[1]);
+}
+async function pinLegacyClients() {
+  const active = self.registration?.active;
+  if (!active) return;
+  const oldBuild = new URL(active.scriptURL).searchParams.get('build');
+  if (!/^(?:[a-f0-9]{64}){5,6}$/.test(oldBuild || '')) return;
+  const names = await caches.keys();
+  const oldCache = ['ourdocs-shell-v2-', 'ourdocs-shell-v1-'].map(name => name + oldBuild).find(name => names.includes(name));
+  if (!oldCache) return;
+  const metadata = await caches.open(metadataName);
+  await metadata.put('/__ourdocs_legacy', new Response(oldCache));
+  for (const client of await self.clients.matchAll({ type: 'all', includeUncontrolled: true })) {
+    const key = '/__ourdocs_client/' + client.id;
+    if (!await metadata.match(key)) await metadata.put(key, new Response(oldCache));
+  }
+}
+self.addEventListener('install', event => event.waitUntil((async () => {
+  if (release) {
+    if (!validBuild(release)) throw new Error('Invalid application build');
+    await exact(release);
+    await (await caches.open(metadataName)).put('/__ourdocs_latest', new Response(release));
+  } else await installLegacy();
+  await pinLegacyClients();
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+self.addEventListener('message', event => {
+  if (event.data?.kind !== 'SHELL_READY' || !validBuild(event.data.build) || !event.ports?.[0]) return;
+  event.waitUntil((async () => {
+    const cache = await caches.open(cacheName(event.data.build));
+    event.ports[0].postMessage(await complete(cache, event.data.build));
   })());
 });
-self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+async function fallback() {
+  const metadata = await caches.open(metadataName);
+  const saved = await metadata.match('/__ourdocs_latest');
+  const candidates = [saved ? await saved.text() : release, release,
+    ...(await caches.keys()).filter(name => name.startsWith('ourdocs-shell-v3-')).reverse().map(name => name.slice('ourdocs-shell-v3-'.length))];
+  for (const id of [...new Set(candidates)].filter(validBuild)) {
+    const cache = await caches.open(cacheName(id));
+    if (await complete(cache, id)) return cache.match(prefix(id) + '/index.html');
+  }
+  if (build) return (await caches.open(legacyCache)).match('/index.html');
+}
+async function navigate() {
+  try {
+    const current = await latest();
+    return await current.cache.match(prefix(current.build) + '/index.html');
+  } catch {
+    return await fallback() || Response.error();
+  }
+}
+async function legacyResource(event, path) {
+  const metadata = await caches.open(metadataName);
+  const pin = event.clientId && await metadata.match('/__ourdocs_client/' + event.clientId);
+  const previous = !pin && await metadata.match('/__ourdocs_legacy');
+  const name = pin ? await pin.text() : previous ? await previous.text() : build ? legacyCache : null;
+  if (!name) return Response.error();
+  // Inherit the tab's old cohort when it starts a legacy syntax worker.
+  if (event.resultingClientId) await metadata.put('/__ourdocs_client/' + event.resultingClientId, new Response(name));
+  return await (await caches.open(name)).match(path) || Response.error();
+}
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin || event.request.method !== 'GET') return;
-  if (url.searchParams.has('__ourdocs_shell')) return;
+  if (url.origin !== self.location.origin || event.request.method !== 'GET' || url.searchParams.has('__ourdocs_shell')) return;
   const navigation = event.request.mode === 'navigate' &&
-    (url.pathname === '/' || url.pathname === '/login' || url.pathname.startsWith('/documents/') || url.pathname.startsWith('/spaces/'));
-  if (!navigation && !files.includes(url.pathname) && !syntaxPath.test(url.pathname)) return;
-  const key = navigation ? '/index.html' : url.pathname;
-  event.respondWith((async () => {
-    const cache = await caches.open(shellCache);
-    // An active editor uses one installed cohort; a changed application digest
-    // installs a separate worker and waits until the old clients are closed.
-    return await cache.match(key) || Response.error();
-  })());
+    (['/', '/login'].includes(url.pathname) || url.pathname.startsWith('/documents/') || url.pathname.startsWith('/spaces/'));
+  if (navigation) { event.respondWith(navigate()); return; }
+  const versioned = /^\/shell\/([a-f0-9]{64})(\/.+)$/.exec(url.pathname);
+  if (versioned) {
+    if (!validPath(versioned[2])) return;
+    event.respondWith((async () => {
+      let cache = await caches.open(cacheName(versioned[1]));
+      const marker = await cache.match(prefix(versioned[1]) + '/.complete');
+      let expected, response;
+      try {
+        expected = marker && validate(await marker.json(), versioned[1]).files[versioned[2]];
+        response = expected && await cache.match(url.pathname);
+      } catch {}
+      if (!response || await hash(response) !== expected) {
+        try { cache = await exact(versioned[1]); } catch { return Response.error(); }
+        response = await cache.match(url.pathname);
+      }
+      return response || Response.error();
+    })());
+  } else if (legacyFiles.includes(url.pathname) || syntaxPath.test(url.pathname)) {
+    event.respondWith(legacyResource(event, url.pathname));
+  }
 });

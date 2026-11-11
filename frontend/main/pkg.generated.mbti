@@ -58,10 +58,17 @@ type Response
 
 type RouteMsg
 
+type SaveUpdateListener
+
 type SessionMsg
 
 #derive(Eq)
 type SessionState
+
+#derive(Eq)
+type ShellUpdate
+
+type ShellUpdateMsg
 
 #derive(Eq, @json.FromJson)
 type Space

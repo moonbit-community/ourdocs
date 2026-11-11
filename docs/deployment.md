@@ -20,6 +20,8 @@ A dedicated `ourdocs-cd` BuildKit container is limited to 2 CPU and 4 GiB, with 
 
 The release contains MoonBit native server/seeder executables, compiled frontend assets, `REVISION` and `/version.json`. Before activation, SQLite's online backup API creates a root-private consistent backup. The controller atomically changes `current`, restarts only `ourdocs.service`, and checks `/api/health` and the exact revision. Build failure preserves the running release; failed restart/health restores the previous symlink. Automatic rollback keeps the live database, so migrations must remain compatible with the retained binary.
 
+Frontend releases contain a verified shell.json and immutable /shell/<build>/ resources. The updated controller carries previous public build directories into the next release so open pages can finish loading their pinned assets. Install the updated controller through the operator procedure when adopting this change on an existing host; the application workflow does not replace root-owned controller scripts. See [Public application updates](shell-updates.md) for online refresh, offline fallback and existing-profile migration.
+
 ## Credentials and authorization
 
 The dedicated AWS IAM user `ourdocs-moonhub-deploy` has no console login. `deploy/pipeline-iam-policy.json` permits only SendCommand with the **Ourdocs-Deploy** document on **moonhub-web**, plus GetCommandInvocation (AWS does not support a per-command resource for that action). It cannot invoke arbitrary shell documents, change IAM or access application data. `deploy/ssm-document.json` accepts only a full SHA and invokes a fixed root-owned wrapper using SSM environment interpolation.

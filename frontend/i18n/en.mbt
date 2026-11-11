@@ -179,6 +179,11 @@ let en_messages : Map[String, String] = {
   "editor.numberedListHint": "Put items in sequence",
   "editor.writingHint": "Type / for blocks · Select text to format",
   "editor.continueWriting": "Click to continue writing",
+  "update.ready": "A new version is ready.",
+  "update.refresh": "Save and refresh",
+  "update.saving": "Saving your changes before refreshing…",
+  "update.composing": "Finish typing, then try again.",
+  "update.saveFailed": "Changes could not be saved. Check your connection or resolve the document error, then try again.",
   "editor.moveUp": "Move block up",
   "editor.moveDown": "Move block down",
 }

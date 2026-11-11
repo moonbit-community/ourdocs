@@ -175,6 +175,11 @@ let zh_messages : Map[String, String] = {
   "editor.numberedListHint": "按顺序组织条目",
   "editor.writingHint": "输入 / 添加块 · 选中文字设置格式",
   "editor.continueWriting": "点击继续输入",
+  "update.ready": "新版本已就绪。",
+  "update.refresh": "保存并刷新",
+  "update.saving": "正在保存修改，完成后刷新…",
+  "update.composing": "请完成当前输入后重试。",
+  "update.saveFailed": "修改未能保存。请检查连接或解决文档错误后重试。",
   "editor.moveUp": "上移块",
   "editor.moveDown": "下移块",
 }

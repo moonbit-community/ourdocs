@@ -76,6 +76,16 @@ test('successful build switches to its exact immutable revision', t => {
   assert.match(result.stdout, new RegExp('OURDOCS_DEPLOY_OK:' + nextSha));
   assert.match(f.events(), /service:restart ourdocs.service/);
 });
+
+test('activation retains immutable assets needed by pages on prior releases', t => {
+  const f = fixture(t);
+  const previous = join(f.root, 'releases', oldSha, 'public/shell', 'a'.repeat(64));
+  mkdirSync(previous, { recursive: true }); writeFileSync(join(previous, 'app.js'), 'old app');
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(join(f.current(), 'public/shell', 'a'.repeat(64), 'app.js'), 'utf8'), 'old app');
+  assert.equal(readFileSync(join(previous, 'app.js'), 'utf8'), 'old app');
+});
 test('failed build preserves the running release and backs off repeated failures', t => {
   const f = fixture(t, { buildFail: true });
   assert.equal(f.run().status, 1);

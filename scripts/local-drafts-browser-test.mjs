@@ -1,4 +1,5 @@
 import { syntaxAssets } from './syntax-assets.mjs';
+import { shellAssets } from './shell-assets.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -15,6 +16,7 @@ await syntaxAssets(assets);
 for (const file of ['index.html', 'styles.css', 'favicon.svg', 'offline-worker.js']) await copyFile(join(root, 'frontend/public', file), join(assets, file));
 await copyFile(join(root, 'editor/theme.css'), join(assets, 'editor.css'));
 await copyFile(join(root, '_build/js/release/build/ourdocs/frontend/main/main.js'), join(assets, 'app.js'));
+await shellAssets(assets);
 const port = Number(process.env.OURDOCS_DRAFT_PORT || 4514);
 const baseURL = 'http://127.0.0.1:' + port;
 const env = { ...process.env, OURDOCS_DB: join(directory, 'data.sqlite'), OURDOCS_ASSETS: assets, OURDOCS_PORT: String(port) };

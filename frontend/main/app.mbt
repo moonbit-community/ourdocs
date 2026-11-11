@@ -5,7 +5,7 @@ fn main {
     let path = router_component()
     let (language, locale) = locale_component()
     let (session, emit) = session_component()
-    session.switch_by(
+    let page = session.switch_by(
       state => {
         if state.checking {
           language.view(language => loading_view(language, true))
@@ -36,5 +36,8 @@ fn main {
         }
       },
     )
+    page.view2(shell_update_component(language), (page, update) => {
+      div([page, update])
+    })
   }).mount("app")
 }
