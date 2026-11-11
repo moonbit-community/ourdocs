@@ -205,6 +205,7 @@ test('legacy clients and their syntax workers stay pinned across worker replacem
   assert.equal(await (await active.fetch('/syntax/v1/worker.js', {clientId:'old-tab',resultingClientId:'syntax-worker'})).text(), 'worker-A');
   const restarted = app.worker(b.build, true);
   assert.equal(await (await restarted.fetch('/syntax/v1/moonbit.wasm', {clientId:'syntax-worker'})).text(), 'grammar-A');
+  assert.equal(await (await restarted.fetch('/app.js', {clientId:'late-legacy-client'})).text(), 'app-A');
   assert.match(await (await restarted.fetch('/documents/new')).text(), /modern/);
 });
 test('a fixed release identity cannot change after completion', async () => {
@@ -248,4 +249,26 @@ test('an installed update is available on the next offline refresh without an on
   await next.install();
   app.setOffline(true);
   assert.match(await (await next.fetch('/documents/one')).text(), /ready/);
+});
+test('online refresh repairs missing cached resources before returning its shell', async () => {
+  const app = fixture(), a = app.publish('repair'), active = app.worker(a.build, true);
+  await active.install();
+  app.stores.get('ourdocs-shell-v3-' + a.build).delete('/shell/' + a.build + '/app.js');
+  assert.match(await (await active.fetch('/documents/one')).text(), /repair/);
+  assert.equal(await (await active.fetch('/shell/' + a.build + '/app.js')).text(), 'repair app');
+});
+test('offline refresh skips an incomplete latest cache and uses another complete build', async () => {
+  const app = fixture(), a = app.publish('last-good'), active = app.worker(a.build, true);
+  await active.install();
+  const b = app.publish('lost-file'), next = app.worker(b.build, true);
+  await next.install();
+  app.stores.get('ourdocs-shell-v3-' + b.build).delete('/shell/' + b.build + '/app.js');
+  app.setOffline(true);
+  assert.match(await (await next.fetch('/documents/one')).text(), /last-good/);
+});
+test('versioned lazy resources repair corruption from the same exact manifest', async () => {
+  const app = fixture(), a = app.publish('exact-repair'), active = app.worker(a.build, true);
+  await active.install(); app.publish('newer');
+  app.stores.get('ourdocs-shell-v3-' + a.build).set('/shell/' + a.build + '/syntax/v1/moonbit.wasm', new Response('bad cached bytes'));
+  assert.equal(await (await active.fetch('/shell/' + a.build + '/syntax/v1/moonbit.wasm')).text(), 'exact-repair/syntax/v1/moonbit.wasm');
 });

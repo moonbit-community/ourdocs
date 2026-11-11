@@ -27,6 +27,18 @@ function validate(manifest, expected) {
   return manifest;
 }
 const pending = new Map();
+async function complete(cache, id) {
+  try {
+    const marker = await cache.match(prefix(id) + '/.complete');
+    if (!marker) return false;
+    const manifest = validate(await marker.json(), id);
+    for (const [path, digest] of Object.entries(manifest.files)) {
+      const response = await cache.match(prefix(id) + path);
+      if (!response || await hash(response) !== digest) return false;
+    }
+    return true;
+  } catch { return false; }
+}
 async function installRelease(manifest) {
   validate(manifest);
   if (pending.has(manifest.build)) return pending.get(manifest.build);
@@ -35,7 +47,7 @@ async function installRelease(manifest) {
     const completed = await cache.match(base + '/.complete');
     if (completed) {
       if (await completed.text() !== JSON.stringify(manifest)) throw new Error('Application changed under an installed build');
-      return cache;
+      if (await complete(cache, manifest.build)) return cache;
     }
     const resources = [];
     for (const [path, digest] of Object.entries(manifest.files)) {
@@ -106,6 +118,7 @@ async function pinLegacyClients() {
   const oldCache = ['ourdocs-shell-v2-', 'ourdocs-shell-v1-'].map(name => name + oldBuild).find(name => names.includes(name));
   if (!oldCache) return;
   const metadata = await caches.open(metadataName);
+  await metadata.put('/__ourdocs_legacy', new Response(oldCache));
   for (const client of await self.clients.matchAll({ type: 'all', includeUncontrolled: true })) {
     const key = '/__ourdocs_client/' + client.id;
     if (!await metadata.match(key)) await metadata.put(key, new Response(oldCache));
@@ -125,16 +138,17 @@ self.addEventListener('message', event => {
   if (event.data?.kind !== 'SHELL_READY' || !validBuild(event.data.build) || !event.ports?.[0]) return;
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName(event.data.build));
-    event.ports[0].postMessage(!!await cache.match(prefix(event.data.build) + '/.complete'));
+    event.ports[0].postMessage(await complete(cache, event.data.build));
   })());
 });
 async function fallback() {
   const metadata = await caches.open(metadataName);
   const saved = await metadata.match('/__ourdocs_latest');
-  const id = saved ? await saved.text() : release;
-  if (validBuild(id)) {
+  const candidates = [saved ? await saved.text() : release, release,
+    ...(await caches.keys()).filter(name => name.startsWith('ourdocs-shell-v3-')).reverse().map(name => name.slice('ourdocs-shell-v3-'.length))];
+  for (const id of [...new Set(candidates)].filter(validBuild)) {
     const cache = await caches.open(cacheName(id));
-    if (await cache.match(prefix(id) + '/.complete')) return cache.match(prefix(id) + '/index.html');
+    if (await complete(cache, id)) return cache.match(prefix(id) + '/index.html');
   }
   if (build) return (await caches.open(legacyCache)).match('/index.html');
 }
@@ -149,7 +163,8 @@ async function navigate() {
 async function legacyResource(event, path) {
   const metadata = await caches.open(metadataName);
   const pin = event.clientId && await metadata.match('/__ourdocs_client/' + event.clientId);
-  const name = pin ? await pin.text() : build ? legacyCache : null;
+  const previous = !pin && await metadata.match('/__ourdocs_legacy');
+  const name = pin ? await pin.text() : previous ? await previous.text() : build ? legacyCache : null;
   if (!name) return Response.error();
   // Inherit the tab's old cohort when it starts a legacy syntax worker.
   if (event.resultingClientId) await metadata.put('/__ourdocs_client/' + event.resultingClientId, new Response(name));
@@ -166,10 +181,17 @@ self.addEventListener('fetch', event => {
     if (!validPath(versioned[2])) return;
     event.respondWith((async () => {
       let cache = await caches.open(cacheName(versioned[1]));
-      if (!await cache.match(prefix(versioned[1]) + '/.complete')) {
+      const marker = await cache.match(prefix(versioned[1]) + '/.complete');
+      let expected, response;
+      try {
+        expected = marker && validate(await marker.json(), versioned[1]).files[versioned[2]];
+        response = expected && await cache.match(url.pathname);
+      } catch {}
+      if (!response || await hash(response) !== expected) {
         try { cache = await exact(versioned[1]); } catch { return Response.error(); }
+        response = await cache.match(url.pathname);
       }
-      return await cache.match(url.pathname) || Response.error();
+      return response || Response.error();
     })());
   } else if (legacyFiles.includes(url.pathname) || syntaxPath.test(url.pathname)) {
     event.respondWith(legacyResource(event, url.pathname));

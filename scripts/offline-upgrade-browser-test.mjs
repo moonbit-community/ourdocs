@@ -132,11 +132,25 @@ try {
   check(await old.locator('[data-shell]').textContent() === 'release-B', 'ordinary refresh loads a complete newer shell without closing its peer');
   await held.reload();
   check(await held.locator('[data-shell]').textContent() === 'release-B', 'the second page independently refreshes to the new version');
+  await old.evaluate(async id => {
+    const cache = await caches.open('ourdocs-shell-v3-' + id);
+    await cache.delete('/shell/' + id + '/app.js');
+  }, b.manifest.build);
+  await old.reload();
+  check(await old.locator('[data-shell]').textContent() === 'release-B', 'online refresh repairs a missing script before returning version B HTML');
   await context.setOffline(true); await old.reload();
   check(await old.locator('[data-shell]').textContent() === 'release-B', 'offline refresh reopens the most recent complete cohort');
   check(await old.evaluate(async build => (await fetch('/shell/' + build + '/syntax/v1/moonbit.wasm')).text(), b.manifest.build) === 'release-B grammar', 'offline syntax matches the active shell');
   check(await draft(old) === 'unsynced draft retained', 'offline refresh preserves draft storage');
-  await context.setOffline(false); deployed = c; broken = '/shell/' + c.manifest.build + '/app.js';
+  await old.evaluate(async id => {
+    const cache = await caches.open('ourdocs-shell-v3-' + id);
+    await cache.delete('/shell/' + id + '/app.js');
+  }, b.manifest.build);
+  await old.reload();
+  check(await old.locator('[data-shell]').textContent() === 'release-A', 'offline refresh falls back to another complete version when the latest script was evicted');
+  await context.setOffline(false); await old.reload();
+  check(await old.locator('[data-shell]').textContent() === 'release-B', 'returning online repairs the latest version without deleting local data');
+  deployed = c; broken = '/shell/' + c.manifest.build + '/app.js';
   await old.reload();
   check(await old.locator('[data-shell]').textContent() === 'release-B', 'a broken deployment keeps the previous complete shell');
   check(!await old.evaluate(() => window[Symbol.for('ourdocs.shell-update')]?.ready), 'an incomplete release is not offered as ready');
