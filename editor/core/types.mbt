@@ -101,6 +101,7 @@ pub(all) enum Operation {
   RemoveTextBlock(String)
   DuplicateTextBlock(String, String)
   InsertTextBlock(String, String, TextKind, Bool)
+  AppendRootParagraph(String, String)
   MoveTextBlock(String, String, Bool)
   MoveListSubtree(Array[String], String, Bool)
 }

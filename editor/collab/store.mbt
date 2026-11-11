@@ -521,6 +521,13 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
           record_move(store, id, source, true)
         }
       }
+    AppendRootParagraph(reference, id) => {
+      // A marker inserted at the reference's text end can capture a peer's
+      // concurrent tail insertion. Keep physical text boundaries intact and
+      // position this root marker through the existing logical order log.
+      put_marker(store.text, 0, id, Paragraph, [])
+      record_move(store, id, reference, true)
+    }
     InsertTextBlock(reference, id, kind, after) => {
       let logical = ordered_entries(store)
       if logical.iter().find_first(item => item.id == reference) is Some(item) {

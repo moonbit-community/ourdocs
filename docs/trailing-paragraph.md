@@ -10,7 +10,7 @@ Only an unmodified primary click/tap that begins and ends below the final root c
 
 Appending is one local undo item. Repeated clicks reuse the resulting paragraph. Concurrent remote changes remain CRDT edits, survive local undo, and persist across exported-state reload. Independent simultaneous appends on disconnected peers may create distinct paragraphs; the command does not remove a peer's independently authored block.
 
-The browser adapter only decides whether the pointer gesture hit the trailing area. MoonBit owns the document command, root placement, identity allocation, mark reset and reuse policy. No schema or backend migration is required.
+The browser adapter only decides whether the pointer gesture hit the trailing area. MoonBit owns the document command, root placement, identity allocation, mark reset and reuse policy. New root markers are inserted at the physical beginning and positioned through the existing block-order CRDT, so a peer's concurrent insertion at the previous text tail stays in its source block. This uses existing block-order reader capability (schema 2 for otherwise plain documents); it introduces no new schema or backend migration.
 
 ## Verification
 

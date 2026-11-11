@@ -29,12 +29,7 @@ fn ensure_trailing_paragraph(state : State) -> State {
   let (id, counter) = fresh_id(doc, state.next_id, state.prefix)
   let document : Document = { blocks: [..doc.blocks, Text(id, Paragraph, [])], }
   let point : Point = { block: id, offset: 0, }
-  let operations : Array[Operation] = [
-    InsertTextBlock(last.id, id, Paragraph, true),
-  ]
-  if !doc.quote_paths()[last.id].is_empty() {
-    operations.push(SetQuotePath(id, []))
-  }
+  let operations : Array[Operation] = [AppendRootParagraph(last.id, id)]
   record(
     state,
     { document, selection: { anchor: point, focus: point, }, marks: [], },

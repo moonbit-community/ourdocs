@@ -69,6 +69,8 @@ One mounted component should own a session's local selection. Separate editor in
 
 ## Input and selection
 
+The editor surface uses `caret-color: transparent` so its positioned DOM caret is the only local insertion marker. This also hides any native DOM caret retained by an EditContext host. Ordinary form inputs retain their native caret.
+
 Clicking the writing area below the final root block appends a top-level paragraph, or focuses an existing empty root paragraph without creating an update. The virtual continuation hint is local UI; drag selection, read-only/composition and document-internal gaps retain their existing behavior. See [Trailing paragraph](trailing-paragraph.md) for the gesture and history contract.
 
 The browser adapter owns one input context per browser `Document`, shared by every mounted blocks component. Native EditContext is preferred. Where it is unavailable, `editor/browser/input_context.mbt` supplies an editor-scoped compatibility adapter with one real textarea, moved into the focused component's shadow root. A slot keeps the Rabbita-rendered document visible. Ordinary form inputs retain their native behavior; no browser prototypes or global EditContext constructor are patched. Read-only components have no input attachment, and unmounting the owner releases the shared textarea.

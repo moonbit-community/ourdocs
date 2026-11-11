@@ -53,6 +53,80 @@ test "trailing paragraph survives reordered storage remote edits undo and reload
 }
 
 ///|
+test "trailing append keeps concurrent code tail text in its source block" {
+  for moved in [false, true] {
+    let a = Session::new(client_id=10025UL, initial={
+      blocks: [
+        @core.Block::paragraph("p", "Before"),
+        Text("c", CodeBlock("moonbit"), [
+          { text: "let value = 1\n", marks: [], },
+        ]),
+      ],
+    }).unwrap()
+    defer a.destroy()
+    if moved {
+      a.dispatch(MoveBlock("p", "c", true))
+      a.dispatch(MoveBlock("p", "c", false))
+    }
+    a.clear_history().unwrap()
+    let b = Session::join(client_id=10026UL, a.export_update()).unwrap()
+    defer b.destroy()
+    let old = b.view().snapshot.document
+    let at = old.plain_text().length()
+    a.dispatch(EnsureTrailingParagraph)
+    b.dispatch_group([Select(at, at), Insert("// peer tail 中文😀\n")])
+    exchange(a, b)
+    let combined = a.view().snapshot.document
+    assert_eq(combined, b.view().snapshot.document)
+    assert_eq(combined.leaves()[1].kind, CodeBlock("moonbit"))
+    assert_eq(
+      combined.leaves()[1].text,
+      "let value = 1\n// peer tail 中文😀\n",
+    )
+    assert_true(combined.has_trailing_paragraph())
+    a.dispatch(Undo)
+    exchange(a, b)
+    assert_eq(a.view().snapshot.document.leaves().length(), 2)
+    assert_eq(
+      a.view().snapshot.document.leaves()[1].text,
+      "let value = 1\n// peer tail 中文😀\n",
+    )
+    a.dispatch(Redo)
+    exchange(a, b)
+    assert_eq(a.view().snapshot.document, combined)
+  }
+}
+
+///|
+test "concurrent trailing appends retain both root paragraphs and peer edits" {
+  let a = Session::new(client_id=10027UL, initial={
+    blocks: [
+      Text("code", CodeBlock("moonbit"), [{ text: "original\n", marks: [], }]),
+    ],
+  }).unwrap()
+  defer a.destroy()
+  let b = Session::join(client_id=10028UL, a.export_update()).unwrap()
+  defer b.destroy()
+  a.dispatch(EnsureTrailingParagraph)
+  b.dispatch(EnsureTrailingParagraph)
+  b.dispatch(Insert("peer paragraph"))
+  exchange(a, b)
+  assert_eq(a.view().snapshot.document, b.view().snapshot.document)
+  let combined = a.view().snapshot.document
+  assert_eq(combined.leaves().length(), 3)
+  assert_eq(combined.leaves()[0].text, "original\n")
+  assert_true(combined.leaves().any(leaf => leaf.text == "peer paragraph"))
+  a.dispatch(Undo)
+  exchange(a, b)
+  assert_eq(a.view().snapshot.document.leaves().length(), 2)
+  assert_true(
+    a.view().snapshot.document
+    .leaves()
+    .any(leaf => leaf.text == "peer paragraph"),
+  )
+}
+
+///|
 test "focusing existing trailing paragraph emits no update or undo item" {
   let a = Session::new(client_id=10024UL, initial=@core.Document::empty()).unwrap()
   defer a.destroy()
