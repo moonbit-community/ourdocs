@@ -21,6 +21,7 @@
     "test:editor:nested-lists": "node scripts/editor-nested-lists-browser-test.mjs",
     "test:editor:lists": "node scripts/editor-lists-browser-test.mjs",
     "test:editor:code-block": "node scripts/editor-code-block-browser-test.mjs",
+    "test:editor:trailing": "node scripts/editor-trailing-browser-test.mjs",
     "test:editor:divider": "node scripts/editor-divider-browser-test.mjs",
     "test:editor:markdown": "node scripts/editor-markdown-browser-test.mjs",
     "test:editor:syntax": "node scripts/editor-syntax-worker-browser-test.mjs",

@@ -11,6 +11,9 @@ fn editor_panel(
     }),
     copy_code=language.map(language => @i18n.text(language, "editor.copyCode")),
     plain_text=language.map(language => @i18n.text(language, "editor.plainText")),
+    continue_writing=language.map(language => {
+      @i18n.text(language, "editor.continueWriting")
+    }),
     label=language.map(language => @i18n.text(language, title)),
     unsupported=language.map(language => {
       @i18n.text(language, "editor.unsupported")

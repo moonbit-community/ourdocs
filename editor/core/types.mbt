@@ -131,6 +131,7 @@ pub(all) enum Command {
   DeleteForward
   SetKind(TextKind)
   InsertDivider
+  EnsureTrailingParagraph
   IndentList
   OutdentList
   IndentCode(Bool)

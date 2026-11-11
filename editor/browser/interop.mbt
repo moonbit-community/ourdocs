@@ -590,6 +590,16 @@ extern "js" fn register(
   #|            html: read('text/html'), text: read('text/plain'), plain: entry.plainPaste }));
   #|          entry.plainPaste = false;
   #|        }, options);
+  #|        const trailingHit = (x, y) => {
+  #|          const rect = element.getBoundingClientRect(), style = getComputedStyle(element);
+  #|          if (x < rect.left + parseFloat(style.paddingLeft) || x > rect.right - parseFloat(style.paddingRight) || y >= rect.bottom) return false;
+  #|          const area = element.querySelector('[data-trailing-area]');
+  #|          if (area) return y >= area.getBoundingClientRect().top && matchesRender(entry);
+  #|          let last = leafElement(entry, entry.state.leaves.at(-1).id);
+  #|          while (last?.parentElement && last.parentElement !== element) last = last.parentElement;
+  #|          return !!last && y > last.getBoundingClientRect().bottom && matchesRender(entry);
+  #|        };
+  #|        const trailingAllowed = event => !entry.state.readOnly && !entry.state.composing && !manager.composing && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && !document.documentElement.classList.contains('editor-is-dragging');
   #|        let drag = null, mousePointer = null;
   #|        const endSelection = () => {
   #|          const pointerId = drag?.id;
@@ -597,6 +607,7 @@ extern "js" fn register(
   #|          if (pointerId !== undefined && element.hasPointerCapture(pointerId)) element.releasePointerCapture(pointerId);
   #|        };
   #|        const beginSelection = (event, pointerId, clicks) => {
+  #|          const trailing = clicks === 1 && trailingAllowed(event) && trailingHit(event.clientX, event.clientY);
   #|          element.focus({ preventScroll: true });
   #|          activate(entry);
   #|          const offset = offsetAt(entry, event.clientX, event.clientY);
@@ -609,9 +620,9 @@ extern "js" fn register(
   #|            const unit = selectionUnit(entry, event.clientX, event.clientY, granularity);
   #|            anchor = unit.start; focus = unit.end;
   #|          }
-  #|          drag = { anchor, end:focus, granularity, id:pointerId };
+  #|          drag = { anchor, end:focus, granularity, id:pointerId, trailing: trailing ? {x:event.clientX,y:event.clientY} : null };
   #|          element.setPointerCapture(pointerId);
-  #|          select(entry, anchor, focus);
+  #|          if (!trailing) select(entry, anchor, focus);
   #|        };
   #|        element.addEventListener('pointerdown', event => {
   #|          if(event.target.closest?.(".blocks-code-controls"))return;
@@ -630,8 +641,13 @@ extern "js" fn register(
   #|          mousePointer = null;
   #|        }, options);
   #|        element.addEventListener('pointermove', event => {
+  #|          element.toggleAttribute('data-trailing-hover', !event.buttons && trailingAllowed(event) && trailingHit(event.clientX,event.clientY));
   #|          if (!drag || event.pointerId !== drag.id) return;
   #|          if (!(event.buttons & 1)) { endSelection(); return; }
+  #|          if (drag.trailing) {
+  #|            if (Math.hypot(event.clientX-drag.trailing.x,event.clientY-drag.trailing.y) <= 4) return;
+  #|            drag.trailing = null;
+  #|          }
   #|          if (drag.granularity === 'character') select(entry, drag.anchor, offsetAt(entry, event.clientX, event.clientY));
   #|          else {
   #|            const unit = selectionUnit(entry, event.clientX, event.clientY, drag.granularity);
@@ -640,7 +656,14 @@ extern "js" fn register(
   #|          }
   #|          if (event.clientY < 30 || event.clientY > innerHeight - 30) window.scrollBy(0, event.clientY < 30 ? -18 : 18);
   #|        }, options);
-  #|        for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) element.addEventListener(name, event => { if (event.pointerId === drag?.id || event.pointerId === mousePointer) endSelection(); }, options);
+  #|        element.addEventListener('pointerleave', () => element.removeAttribute('data-trailing-hover'), options);
+  #|        element.addEventListener('pointerup', event => {
+  #|          if (event.pointerId !== drag?.id && event.pointerId !== mousePointer) return;
+  #|          const append = drag?.trailing && trailingAllowed(event) && trailingHit(event.clientX,event.clientY) && Math.hypot(event.clientX-drag.trailing.x,event.clientY-drag.trailing.y) <= 4;
+  #|          endSelection();
+  #|          if (append) { element.removeAttribute('data-trailing-hover'); send(entry, 'trailing-paragraph'); }
+  #|        }, options);
+  #|        for (const name of ['pointercancel', 'lostpointercapture']) element.addEventListener(name, event => { if (event.pointerId === drag?.id || event.pointerId === mousePointer) endSelection(); }, options);
   #|        const resize = new ResizeObserver(() => schedule(entry));
   #|        resize.observe(element);
   #|        const mutation = new MutationObserver(() => {

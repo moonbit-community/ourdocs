@@ -174,6 +174,7 @@ let zh_messages : Map[String, String] = {
   "editor.numberedList": "有序列表",
   "editor.numberedListHint": "按顺序组织条目",
   "editor.writingHint": "输入 / 添加块 · 选中文字设置格式",
+  "editor.continueWriting": "点击继续输入",
   "editor.moveUp": "上移块",
   "editor.moveDown": "下移块",
 }

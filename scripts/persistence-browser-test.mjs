@@ -395,6 +395,43 @@ try {
     return stats.length === 1 && stats[0].full === 1 && !stats[0].pending && !stats[0].error;
   });
   check(true, 'production assets restore syntax highlighting after reload');
+  const trailingState = () => surface(a).evaluate(el => document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state);
+  await surface(a).locator('[data-trailing-area]').scrollIntoViewIfNeeded();
+  const trailingBox = await surface(a).locator('[data-trailing-area]').boundingBox();
+  const beforeTrailingRevision = (await (await api.get('/api/documents/welcome')).json()).content.revision;
+  await a.mouse.click(trailingBox.x + 40, trailingBox.y + 20);
+  await a.waitForFunction(() => {
+    const el = document.querySelector('.blocks-surface'), s = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state;
+    return s.leaves.length === 2 && s.leaves[1].text === '' && s.focus === s.leaves[1].start;
+  });
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const revision = (await (await api.get('/api/documents/welcome')).json()).content.revision;
+    if (revision > beforeTrailingRevision) break;
+    if (attempt === 99) throw new Error('Trailing paragraph did not reach durable storage: ' + JSON.stringify(await trailingState()));
+    await a.waitForTimeout(100);
+  }
+  await saved(a);
+  const trailingId = (await trailingState()).leaves[1].id;
+  check((await trailingState()).leaves[0].text === code, 'clicking below production code preserves its exact source');
+  await a.reload(); await surface(a).locator('[data-code-language="moonbit"]').waitFor(); await saved(a);
+  check((await trailingState()).leaves.length === 2 && (await trailingState()).leaves[1].id === trailingId &&
+    (await trailingState()).leaves[1].text === '', 'the empty appended paragraph and its identity persist across reload: ' + JSON.stringify({trailingId, state: await trailingState()}));
+  const focusedRevision = (await (await api.get('/api/documents/welcome')).json()).content.revision;
+  const blankHit = await surface(a).evaluate(el => {
+    const block = [...el.querySelectorAll('[data-block-id]')].at(-1).getBoundingClientRect();
+    return { x: block.left + 40, y: block.bottom + 20 };
+  });
+  await a.mouse.click(blankHit.x, blankHit.y);
+  await a.waitForTimeout(900);
+  check((await (await api.get('/api/documents/welcome')).json()).content.revision === focusedRevision &&
+    (await trailingState()).leaves.length === 2, 'focusing the existing empty paragraph creates no save revision');
+  await a.keyboard.type('After code click'); await saved(a);
+  await a.reload(); await hasText(a, 'After code click'); await saved(a);
+  check((await trailingState()).leaves[0].text === code && (await trailingState()).leaves[1].text === 'After code click',
+    'typing in the appended paragraph persists independently of code');
+  await surface(a).locator('[data-block-id]').last().hover();
+  await a.getByRole('button', { name: 'Block actions', exact: true }).click();
+  await a.locator('[data-command-id="delete"]').click(); await saved(a);
   await chooseBlockType(a, 'divider');
   await surface(a).locator('[data-block-atomic="divider"]').waitFor();
   await a.keyboard.insertText('After divider 中文😀');
