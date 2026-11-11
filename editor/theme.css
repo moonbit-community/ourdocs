@@ -3,6 +3,7 @@
   --blocks-ink: #1f2329;
   --blocks-paper: #ffffff;
   --blocks-accent: #245bdb;
+  --blocks-inline-code-background: #f1f3f7;
   --editor-chrome-muted: #646a73;
   --editor-chrome-border: #e4e7ed;
   --editor-chrome-hover: #f0f2f5;
@@ -61,6 +62,7 @@
   --blocks-ink: #e5e6e8;
   --blocks-paper: #1f2329;
   --blocks-accent: #95b8ff;
+  --blocks-inline-code-background: #353940;
 }
 
 /* The library styles only its own rendering and input layers. */
@@ -95,7 +97,7 @@
 .blocks-surface h3 { font-size: 20px; }
 .blocks-surface blockquote { margin: 24px 0; padding: 0 0 0 18px; border-left: 1px solid #b4c4e8; }
 .blocks-surface blockquote p:last-child { margin-bottom: 0; }
-.blocks-surface code { font: .9em/1.6 ui-monospace, 'SFMono-Regular', Consolas, monospace; background: #f1f3f7; padding: 1px 4px; border-radius: 3px; }
+.blocks-surface code { font: .9em/1.6 ui-monospace, 'SFMono-Regular', Consolas, monospace; background: var(--blocks-inline-code-background, #f1f3f7); padding: 1px 4px; border-radius: 3px; }
 .blocks-surface [data-background-color] code { background: transparent; }
 .blocks-surface a { color: var(--blocks-accent, #245bdb); text-decoration: underline; text-underline-offset: 3px; }
 .blocks-underline { text-decoration: underline; text-underline-offset: 3px; }
