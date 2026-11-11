@@ -127,6 +127,66 @@ test "concurrent trailing appends retain both root paragraphs and peer edits" {
 }
 
 ///|
+test "undo trailing creation retains text a peer typed in the new paragraph" {
+  for restored in [false, true] {
+    let a = Session::new(client_id=10029UL, initial={
+      blocks: [
+        Text("code", CodeBlock("moonbit"), [{ text: "original\n", marks: [], }]),
+      ],
+    }).unwrap()
+    defer a.destroy()
+    a.dispatch(EnsureTrailingParagraph)
+    if restored {
+      a.dispatch(Undo)
+      a.dispatch(Redo)
+    }
+    let b = Session::join(client_id=10030UL, a.export_update()).unwrap()
+    defer b.destroy()
+    let at = b.view().snapshot.document.plain_text().length()
+    b.dispatch_group([Select(at, at), Insert("peer prose")])
+    exchange(a, b)
+    a.dispatch(Undo)
+    exchange(a, b)
+    assert_true(a.view().snapshot.document.plain_text().contains("peer prose"))
+    assert_true(
+      a.view().snapshot.document
+      .leaves()
+      .any(leaf => leaf.id == "code" && leaf.text == "original\n"),
+    )
+    assert_false(a.view().can_undo)
+    assert_false(a.view().can_redo)
+    assert_eq(a.view().snapshot.document, b.view().snapshot.document)
+    let reloaded = Session::join(client_id=10031UL, a.export_update()).unwrap()
+    defer reloaded.destroy()
+    assert_eq(reloaded.view().snapshot.document, a.view().snapshot.document)
+    a.dispatch(Insert("local followup"))
+    a.dispatch(Undo)
+    assert_true(a.view().snapshot.document.plain_text().contains("peer prose"))
+    a.dispatch(Redo)
+    assert_true(
+      a.view().snapshot.document.plain_text().contains("local followup"),
+    )
+  }
+}
+
+///|
+test "grouped trailing creation and local prose still undo and redo together" {
+  let a = Session::new(client_id=10032UL, initial={
+    blocks: [@core.Block::paragraph("p", "Before")],
+  }).unwrap()
+  defer a.destroy()
+  let before = a.view().snapshot.document
+  a.dispatch_group([EnsureTrailingParagraph, Insert("local prose")])
+  let combined = a.view().snapshot.document
+  a.dispatch(Undo)
+  assert_eq(a.view().snapshot.document, before)
+  a.dispatch(Redo)
+  assert_eq(a.view().snapshot.document, combined)
+  a.dispatch(Undo)
+  assert_eq(a.view().snapshot.document, before)
+}
+
+///|
 test "focusing existing trailing paragraph emits no update or undo item" {
   let a = Session::new(client_id=10024UL, initial=@core.Document::empty()).unwrap()
   defer a.destroy()

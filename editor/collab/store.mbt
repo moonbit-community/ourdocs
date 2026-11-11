@@ -3,6 +3,7 @@
 pub struct Anchors {
   anchor : @yrs.StickyIndex
   focus : @yrs.StickyIndex
+  created_root : String?
 }
 
 ///|
@@ -30,7 +31,7 @@ pub struct Store {
   doc : @yrs.Doc
   text : @yrs.Text
   order : @yrs.ArrayRef
-  undo : @yrs.UndoManager[Anchors?]
+  mut undo : @yrs.UndoManager[Anchors?]
 }
 
 ///|
@@ -350,6 +351,7 @@ fn Store::anchors(self : Store, selection : @core.Selection) -> Anchors {
   {
     anchor: point_anchor(self, selection.anchor, Before),
     focus: point_anchor(self, selection.focus, Before),
+    created_root: None,
   }
 }
 
@@ -451,17 +453,29 @@ fn Store::new(
       origin=b"bootstrap",
     )
   }
-  // Capture boundaries are explicit commands, rather than wall-clock gaps.
-  // A constant clock groups composition updates until end_composition resets it.
+  let order = doc.get_or_insert_array("ourdocs.block-order.v1")
+  let undo = history(text, order)
+  Ok({ doc, text, order, undo, })
+}
+
+///|
+fn history(
+  text : @yrs.Text,
+  order : @yrs.ArrayRef,
+  undo_items~ : Array[@yrs.StackItem[Anchors?]] = [],
+  redo_items~ : Array[@yrs.StackItem[Anchors?]] = [],
+) -> @yrs.UndoManager[Anchors?] {
+  // Capture boundaries are explicit; composition groups until reset.
   let undo : @yrs.UndoManager[Anchors?] = @yrs.UndoManager(
     clock=() => 1UL,
     capture_timeout_millis=1UL,
     tracked_origins=[b"editor"],
+    init_undo_stack=undo_items,
+    init_redo_stack=redo_items,
   )
-  let order = doc.get_or_insert_array("ourdocs.block-order.v1")
   undo.expand_scope(Text(text))
   undo.expand_scope(Array(order))
-  Ok({ doc, text, order, undo, })
+  undo
 }
 
 ///|
@@ -800,7 +814,18 @@ fn Store::commit(
   }
   let repairs = list_depth_repairs(self, operations)
   let quote_repairs = quote_path_repairs(self, operations)
-  let anchors = self.anchors(before)
+  let anchors = {
+    ..self.anchors(before),
+    created_root: operations
+    .iter()
+    .filter_map(operation => {
+      match operation {
+        AppendRootParagraph(_, id) => Some(id)
+        _ => None
+      }
+    })
+    .next(),
+  }
   self.undo.observe_item_added("selection", (event, _) => {
     event.set_meta(Some(anchors))
   })
@@ -854,8 +879,33 @@ fn Store::undo(self : Store, current : @core.Selection) -> @core.Selection {
   } else {
     None
   }
+  if target is Some({ created_root: Some(id), .. }) &&
+    self.root_has_foreign_text(id, stack[stack.length() - 1]) {
+    // The peer now owns content in this paragraph. Consume only its creation
+    // undo item; deleting the physical marker would orphan that shared text.
+    let remaining = stack[:stack.length() - 1].to_owned()
+    let redo_items = self.undo.redo_stack()[:].to_owned()
+    let previous = self.undo
+    self.undo = history(
+      self.text,
+      self.order,
+      undo_items=remaining,
+      redo_items~,
+    )
+    previous.destroy()
+    return current
+  }
   self.undo.observe_item_added("selection", (event, _) => {
-    event.set_meta(Some(before))
+    event.set_meta(
+      Some({
+        ..before,
+        created_root: if target is Some(value) {
+          value.created_root
+        } else {
+          None
+        },
+      }),
+    )
   })
   let changed = self.undo.undo()
   self.undo.unobserve_item_added("selection") |> ignore
@@ -864,6 +914,31 @@ fn Store::undo(self : Store, current : @core.Selection) -> @core.Selection {
   } else {
     self.resolve(before)
   }
+}
+
+///|
+fn Store::root_has_foreign_text(
+  self : Store,
+  id : String,
+  item : @yrs.StackItem[Anchors?],
+) -> Bool {
+  guard ordered_entries(self).iter().find_first(entry => entry.id == id)
+    is Some(entry) else {
+    return false
+  }
+  let inserted = @yrs.IdSet(ranges=item.insertions())
+  for piece in entry.pieces {
+    let length = piece.runs.map(run => run.text).join("").length()
+    for offset in 0..<length {
+      if self.text.sticky_index(piece.marker + 1 + offset, assoc=After)
+        is Some(anchor) &&
+        anchor.id() is Some(character) &&
+        !inserted.contains(character) {
+        return true
+      }
+    }
+  }
+  false
 }
 
 ///|
@@ -876,7 +951,16 @@ fn Store::redo(self : Store, current : @core.Selection) -> @core.Selection {
     None
   }
   self.undo.observe_item_added("selection", (event, _) => {
-    event.set_meta(Some(before))
+    event.set_meta(
+      Some({
+        ..before,
+        created_root: if target is Some(value) {
+          value.created_root
+        } else {
+          None
+        },
+      }),
+    )
   })
   let changed = self.undo.redo()
   self.undo.unobserve_item_added("selection") |> ignore

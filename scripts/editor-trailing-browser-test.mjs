@@ -109,6 +109,15 @@ try {
   equal((await state()).leaves, inserted.leaves, 'repeated clicks reuse an existing empty paragraph');
   await page.keyboard.press('ControlOrMeta+z'); await converge();
   equal((await state()).leaves, before.leaves, 'focusing existing prose adds no extra undo item');
+  await append();
+  const peerParagraph = (await state()).leaves.at(-1).id;
+  const peerSurface = page.locator('[data-editor-panel="editor.right"] .blocks-surface');
+  await peerSurface.focus(); await frames(); await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.insertText('Peer-authored prose'); await converge();
+  await surface.focus(); await frames(); await page.keyboard.press('ControlOrMeta+z'); await converge();
+  const retained = await state();
+  check(retained.leaves.some(leaf => leaf.id === peerParagraph && leaf.text === 'Peer-authored prose'), 'undoing creation retains a paragraph now carrying peer-authored prose');
+  equal(retained.leaves[0], before.leaves[0], 'retaining the peer paragraph preserves the original block exactly');
 
   const fixtures = [
     ['heading', '<h2>Heading</h2>'],
