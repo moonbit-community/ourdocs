@@ -104,6 +104,12 @@ fn execute_action(
     )
   }
   if action == "insert" {
+    if leaf.kind is CodeBlock(_) {
+      return (
+        close,
+        editor.commands([Select(leaf.start, leaf.start), ExitCode]),
+      )
+    }
     if leaf.kind == Divider {
       return (
         close,
