@@ -123,6 +123,7 @@ pub struct State {
 pub(all) enum Command {
   Select(Int32, Int32)
   Replace(Int32, Int32, String)
+  InputText(Int32, Int32, String)
   Insert(String)
   PasteFragment(Fragment)
   PasteText(String)

@@ -232,7 +232,6 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
       } else {
         source.plain_text()
       },
-      shortcuts=false,
     )
   }
   let parts = incoming.map(leaf => {
@@ -253,7 +252,6 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
     start,
     end,
     value,
-    shortcuts=false,
     parts~,
   )
   if next.operations.is_empty() && incoming[0].text.is_empty() {

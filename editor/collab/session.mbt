@@ -126,13 +126,16 @@ pub fn Session::dispatch(self : Session, command : @core.Command) -> Unit {
       self.state.refresh(self.store.document(), selection)
     }
     _ => {
-      let next = self.state.apply(command)
-      self.store.commit(
-        next.operations(),
-        previous.selection,
-        composing=self.state.is_composing() || self.grouping,
-      )
-      next.refresh(self.store.document(), next.snapshot().selection)
+      let mut next = self.state
+      for step in self.state.input_steps(command) {
+        self.store.commit(
+          step.operations(),
+          next.snapshot().selection,
+          composing=self.state.is_composing() || self.grouping,
+        )
+        next = step.refresh(self.store.document(), step.snapshot().selection)
+      }
+      next
     }
   }
   self.state = next

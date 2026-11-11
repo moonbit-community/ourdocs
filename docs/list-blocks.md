@@ -1,6 +1,6 @@
 # List blocks
 
-The editor supports bulleted and numbered lists with up to nine levels. Create them through the slash menu (`/bullet`, `/number`, or localized search), the block/Turn into menu, or Ctrl/Cmd+Shift+8 and Ctrl/Cmd+Shift+7. Keyboard conversion applies to selected text leaves and retains their existing depth. Menus convert one block at a time. Typing `-`, `*`, `+`, `1.`, `a.`, or `i.` followed by Space at the end of an otherwise empty paragraph creates a list and removes the literal prefix; undo restores the prefix.
+The editor supports bulleted and numbered lists with up to nine levels. Create them through the slash menu (`/bullet`, `/number`, or localized search), the block/Turn into menu, or Ctrl/Cmd+Shift+8 and Ctrl/Cmd+Shift+7. Keyboard conversion applies to selected text leaves and retains their existing depth. Menus convert one block at a time. Typing `-`, `*`, `+`, `1.`, `a.`, or `i.` followed by Space at the end of an otherwise empty paragraph creates a list and removes the literal prefix; undo restores the prefix and triggering Space. Rules are shared with [Markdown input shortcuts](markdown-input.md).
 
 ## Editing behavior
 
