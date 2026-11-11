@@ -89,6 +89,14 @@ jobs:
           path: |
             .preview/editor-sorting-*/
             .preview/editor-floating-*/
+      - name: Upload inline formatting evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: editor-formatting-evidence
+          include-hidden-files: true
+          retention-days: 7
+          path: .preview/editor-formatting-*/
       - name: Upload native drop indicator evidence
         if: always()
         uses: actions/upload-artifact@v4

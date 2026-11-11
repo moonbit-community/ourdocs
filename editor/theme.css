@@ -128,7 +128,8 @@
 .editor-floating[data-positioning="fallback"] { position: absolute; }
 @position-try --editor-floating-viewport { top: 8px; bottom: auto; }
 .editor-selection-toolbar { display: flex; align-items: center; gap: 2px; padding: 5px; background: var(--blocks-paper, #fff); border-radius: 6px; box-shadow: 0 5px 24px #1f232922, 0 0 0 1px #1f23290f; }
-.editor-formatting-stack { width: max-content; background: transparent; box-shadow: none; border-radius: 0; }
+.editor-formatting-stack { width: max-content; background: transparent; box-shadow: none; border-radius: 0; pointer-events: none; }
+.editor-formatting-stack > .editor-selection-toolbar, .editor-formatting-stack > .editor-color-popover { pointer-events: auto; }
 .editor-formatting-stack .editor-selection-toolbar { flex-wrap: wrap; }
 .editor-color-split { display: inline-flex; align-items: stretch; border-radius: 4px; }
 .editor-color-split:hover { background: var(--editor-chrome-hover, #f0f2f5); }

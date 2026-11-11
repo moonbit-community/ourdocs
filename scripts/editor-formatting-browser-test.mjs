@@ -213,7 +213,7 @@ try {
   await dialog.waitFor({ state: 'hidden' });
   check(await surface(left).evaluate(el => el === document.activeElement), 'Escape returns input focus to the editor');
   await select(0, 5); dialog = await palette();
-  await left.locator('h2').first().click();
+  await page.getByRole('heading', { name: 'Blocks playground', exact: true }).click();
   await dialog.waitFor({ state: 'hidden' });
   equal(await firstMarks(), [['Foreground', 'red']], 'outside clicks dismiss without changing the document');
 
@@ -283,7 +283,7 @@ try {
   const swatchText = item => `<span style="background-color:${item.color === 'default' ? '#ffffff' : item.color}">${item.label} · 中文高亮</span>`;
   await transfer('paste', { 'text/html': '<p>Background colors · 背景色对照</p>' + samples.slice(0, 8).map((sample, index) => `<p>${swatchText(sample)}　${swatchText(samples[index + 8])}</p>`).join('') });
   await converge();
-  await left.locator('h2').first().click(); await frames();
+  await page.getByRole('heading', { name: 'Blocks playground', exact: true }).click(); await frames();
   await page.screenshot({ path: resolve(output, 'background-colors.png'), fullPage: true });
   equal(errors, [], 'no uncaught browser exceptions');
   console.log(`Inline formatting passed (${assertions} assertions; ${engine}${compatibility ? ', compatibility' : ', native'}). Evidence: ${output}`);
