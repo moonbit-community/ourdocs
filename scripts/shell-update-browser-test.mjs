@@ -50,6 +50,22 @@ await context.addInitScript(() => {
   };
 });
 const page = await context.newPage();
+await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
+const navigationLog = [];
+let captureNavigation = false;
+const record = (kind, url, detail = '') => {
+  if (captureNavigation) {
+    const line = new Date().toISOString() + ' ' + kind + ' ' + url + ' ' + detail;
+    navigationLog.push(line); console.log(line);
+  }
+};
+context.on('request', request => record('request', request.url()));
+context.on('requestfinished', request => record('finished', request.url()));
+context.on('requestfailed', request => record('failed', request.url(), request.failure()?.errorText));
+page.on('response', response => record('response', response.url(), String(response.status())));
+page.on('domcontentloaded', () => record('domcontentloaded', page.url()));
+page.on('load', () => record('load', page.url()));
+
 let assertions = 0;
 const check = (value, message) => { assert.ok(value, message); assertions++; };
 const build = tab => tab.locator('meta[name="ourdocs-build"]').getAttribute('content');
@@ -157,6 +173,12 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the update prompt fits narrow screens');
   await page.screenshot({ path: join(output, 'narrow-ready.png'), fullPage: true });
+  captureNavigation = true;
+  console.log('Final refresh state', await page.evaluate(() => ({
+    controller: navigator.serviceWorker.controller?.scriptURL,
+    update: window[Symbol.for('ourdocs.shell-update')],
+    dirty: [...(window[Symbol.for('ourdocs.unsaved')] || new Map())],
+  })));
   phase('reloading final release');
   await page.reload(); await surface(page).waitFor(); await saved(page);
   check(await build(page) === e.build, 'ordinary browser refresh loads E without closing the old peer');
@@ -165,10 +187,14 @@ try {
   await writeFile(join(output, 'result.json'), JSON.stringify({ assertions, errors }, null, 2));
   console.log('Shell update UI acceptance passed (' + assertions + ' assertions' + (compatibility ? '; compatibility' : '') + '). Evidence: ' + output);
 } catch (error) {
-  console.error('Update UI diagnostic', await page.locator('body').innerText().catch(() => ''), errors);
-  await page.screenshot({ path: join(output, 'failure.png'), fullPage: true }).catch(() => {});
+  console.error('Update UI failure', error.message, errors);
+  await writeFile(join(output, 'navigation.log'), navigationLog.join('\n'));
+  await context.tracing.stop({ path: join(output, 'trace.zip') }).catch(() => {});
+  console.error('Update UI diagnostic', await page.locator('body').innerText({ timeout: 3000 }).catch(() => ''), errors);
+  await page.screenshot({ path: join(output, 'failure.png'), fullPage: true, timeout: 3000 }).catch(() => {});
   throw error;
 } finally {
+  await context.tracing.stop({ path: join(output, 'trace.zip') }).catch(() => {});
   console.log('Shell update cleanup started');
   await writeFile(join(output, 'server.log'), serverLog);
   try { await closeBrowser(browser); }
