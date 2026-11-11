@@ -68,7 +68,7 @@ fn execute_action(
   }
 
   let block = match state.surface {
-    Slash(id, _, _, _) | BlockMenu(id) => id
+    Slash(id, _, _, _) | BlockMenu(id) if action != "insert-hovered" => id
     _ =>
       if state.hovered.is_empty() {
         snapshot.selection.focus.block
@@ -103,7 +103,7 @@ fn execute_action(
       ]),
     )
   }
-  if action == "insert" {
+  if action == "insert" || action == "insert-hovered" {
     if leaf.kind is CodeBlock(_) {
       return (
         close,

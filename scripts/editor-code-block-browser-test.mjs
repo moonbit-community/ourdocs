@@ -55,6 +55,7 @@ async function insertBelowCode(fromMenu = false) {
   await page.keyboard.press('ControlOrMeta+Shift+z'); await settle(); await converge();
   assert.deepEqual((await state()).leaves, inserted.leaves, 'redo restores the same paragraph and unchanged code'); assertions++;
   await page.keyboard.press('ControlOrMeta+z'); await settle(); await converge();
+  assert.deepEqual((await state()).leaves, before.leaves, 'undo after redo restores the original neighboring blocks'); assertions++;
 }
 try {
   await page.goto(process.env.OURDOCS_EDITOR_URL || 'http://127.0.0.1:4501'); await surface.waitFor();
@@ -87,6 +88,18 @@ try {
   await page.keyboard.press('ControlOrMeta+Enter'); await settle();
   check((await state()).leaves.length >= 2, 'Cmd/Ctrl+Enter exits to a following block');
   await insertBelowCode(true);
+  await select((await state()).leaves.at(-1).start);
+  // Real keys activate the compatibility textarea before entering the slash query.
+  await page.keyboard.type('/h2');
+  await panel.locator('[data-command-menu]').waitFor();
+  await insertBelowCode();
+  await page.keyboard.press('Escape');
+  await select((await state()).leaves.at(-1).start, (await state()).text.length);
+  await page.keyboard.press('Backspace'); await settle();
+  await surface.locator('[data-block-id]').last().hover();
+  await panel.getByRole('button', { name: 'Block actions', exact: true }).click();
+  await panel.locator('[data-command-menu]').waitFor();
+  await insertBelowCode();
   await panel.locator('[data-code-language-select]').selectOption('javascript'); await settle();
   check((await state()).leaves[0].language === 'javascript', 'language changes are shared through the block model');
   await surface.focus(); await page.keyboard.press('ControlOrMeta+z'); await settle();

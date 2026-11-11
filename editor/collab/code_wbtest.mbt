@@ -1,4 +1,83 @@
 ///|
+test "inserting below code retains quote ancestry and concurrent source through undo" {
+  for quoted in [false, true] {
+    for moved in [false, true] {
+      for source in ["", "fn main {\n  println(\"中文😀\")\n}\n"] {
+        let code : @core.Block = Text(
+          "code",
+          CodeBlock("moonbit"),
+          if source.is_empty() {
+            []
+          } else {
+            [{ text: source, marks: [], }]
+          },
+        )
+        let contents = [code, @core.Block::paragraph("next", "Keep after code")]
+        let a = Session::new(client_id=9997UL, initial={
+          blocks: [
+            @core.Block::paragraph("before", "Before"),
+            ..if quoted {
+              [@core.Block::Quote("q", contents)]
+            } else {
+              contents
+            },
+            @core.Block::paragraph("after", "After"),
+          ],
+        }).unwrap()
+        defer a.destroy()
+        if moved {
+          a.dispatch(MoveBlock("after", "before", false))
+        }
+        a.clear_history().unwrap()
+        let before = a.view().snapshot.document
+        let at = before.offset_of({ block: "code", offset: 0, })
+        let b = Session::join(client_id=9998UL, a.export_update()).unwrap()
+        defer b.destroy()
+        let expected = @core.State::new(before, prefix="9997")
+          .unwrap()
+          .apply(Select(at, at))
+          .apply(ExitCode)
+          .snapshot()
+        a.dispatch_group([Select(at, at), ExitCode])
+        assert_eq(a.view().snapshot.document, expected.document)
+        assert_eq(a.view().snapshot.selection, expected.selection)
+        let inserted = expected.selection.focus.block
+        assert_eq(
+          expected.document.quote_paths()[inserted],
+          before.quote_paths()["code"],
+        )
+        b.dispatch_group([Select(at, at), Insert("// remote\n")])
+        exchange(a, b)
+        let concurrent = a.view().snapshot.document
+        let leaf = concurrent
+          .leaves()
+          .iter()
+          .find_first(l => l.id == "code")
+          .unwrap()
+        assert_eq(leaf.kind, CodeBlock("moonbit"))
+        assert_eq(leaf.text, "// remote\n" + source)
+        a.dispatch(Undo)
+        exchange(a, b)
+        let undone = a.view().snapshot.document
+        assert_eq(undone.leaves().length(), before.leaves().length())
+        assert_false(undone.leaves().any(leaf => leaf.id == inserted))
+        assert_eq(
+          undone.leaves().iter().find_first(leaf => leaf.id == "code").unwrap().text,
+          "// remote\n" + source,
+        )
+        a.dispatch(Redo)
+        exchange(a, b)
+        assert_eq(a.view().snapshot.document, concurrent)
+        let reloaded = Session::join(client_id=9999UL, a.export_update()).unwrap()
+        defer reloaded.destroy()
+        assert_eq(reloaded.view().snapshot.document, concurrent)
+        assert_eq(concurrent.validate(), None)
+      }
+    }
+  }
+}
+
+///|
 test "code conversion covers every physical piece of a reordered joined leaf" {
   let a = Session::new(client_id=948UL, initial={
     blocks: [
