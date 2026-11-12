@@ -120,6 +120,8 @@ fn test_chrome(
     surface,
     hovered,
     focused,
+    rail: "",
+    rail_retiring: 0,
     clipboard_busy: false,
     clipboard_error: false,
     menu: @menu.State::new(),
@@ -210,4 +212,24 @@ test "block action plans and conversions reflect structural capabilities" {
     "heading1",
   )
   assert_false(converted.snapshot().document.quote_paths()["h"].is_empty())
+}
+
+///|
+test "handle presence gives fading time without duplicating nodes and cancels on return" {
+  let snapshot = menu_snapshot("Text", 0)
+  let shown = rail_presence(test_chrome(), snapshot, false)
+  assert_eq(shown.rail, "one")
+  let leaving = rail_presence({ ..shown, focused: false, }, snapshot, false)
+  assert_eq(leaving.rail_retiring, 6)
+  let progress = rail_presence(leaving, snapshot, true)
+  assert_eq(progress.rail_retiring, 5)
+  assert_true(rail_presence(progress, snapshot, false) == progress)
+  let returned = rail_presence({ ..progress, focused: true, }, snapshot, false)
+  assert_eq(returned.rail_retiring, 0)
+  assert_eq(returned.rail, "one")
+  let mut retired = leaving
+  for _ in 0..<6 {
+    retired = rail_presence(retired, snapshot, true)
+  }
+  assert_eq(retired.rail, "")
 }

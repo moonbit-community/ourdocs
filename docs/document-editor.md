@@ -73,3 +73,5 @@ Quoted block handles use the outer quote decoration as their horizontal gutter b
 Block menus provide Insert block above and Insert block below. Both parents insert a paragraph when activated directly; hover or Right opens a type chooser. Typed sibling insertion is one core command, preserves source identity and text, uses list subtree boundaries, and shares collaboration/undo behavior across text, code and atomic blocks. An image chooser retains the reference identity and side through file preparation; cancelling it creates no placeholder paragraph. Quoted insertion wraps only the new block.
 
 Handles, selection tools and floating surfaces use brief visual feedback without moving positioning anchors. Reduced-motion preferences remove spatial feedback and shorten surface fades. Trigger hover waits 400 ms, while clicks open immediately.
+
+Handle visibility uses a retained presence state: 260 ms entrance, a 100 ms leave buffer, then a 220 ms fade before removing the single node. Returning to the target cancels retirement; inactive retiring controls cannot open a menu. Reduced motion uses a shorter opacity-only fade.

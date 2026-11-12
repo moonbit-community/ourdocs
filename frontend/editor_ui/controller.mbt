@@ -11,6 +11,8 @@ pub fn chrome(
           surface: Closed,
           hovered: "",
           focused: false,
+          rail: "",
+          rail_retiring: 0,
           clipboard_busy: false,
           clipboard_error: false,
           menu: @menu.State::new(),
@@ -24,7 +26,10 @@ pub fn chrome(
       )
     },
     update=(state, current_language, msg, emit) => {
-      update_chrome(editor, state, msg, current_language, emit)
+      let (next, command) = update_chrome(
+        editor, state, msg, current_language, emit,
+      )
+      (rail_presence(next, (editor.read)(), msg is Tick), command)
     },
     subscriptions=(_, _, emit) => {
       @sub.batch([

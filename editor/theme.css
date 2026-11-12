@@ -253,6 +253,8 @@
 .editor-composition {
   --editor-feedback-duration: 110ms;
   --editor-reveal-duration: 160ms;
+  --editor-handle-enter-duration: 260ms;
+  --editor-handle-exit-duration: 220ms;
   --editor-reveal-ease: cubic-bezier(.16, 1, .3, 1);
 }
 .editor-rail-button,
@@ -273,7 +275,17 @@
 .editor-rail-button:active .editor-glyph,
 .editor-tool:active > .editor-glyph,
 .ui-menu-item:active > .ui-menu-icon { scale: .94; }
-.editor-rail-button { animation: editor-handle-reveal var(--editor-reveal-duration) var(--editor-reveal-ease); }
+.editor-rail-button {
+  opacity: 1;
+  translate: 0;
+  animation: editor-handle-reveal var(--editor-handle-enter-duration) var(--editor-reveal-ease);
+  transition: opacity var(--editor-handle-exit-duration) ease-out,
+    translate var(--editor-handle-exit-duration) var(--editor-reveal-ease),
+    background-color var(--editor-feedback-duration) ease-out,
+    border-color var(--editor-feedback-duration) ease-out;
+}
+.editor-block-rail[data-presence="retiring"] { pointer-events: none; }
+.editor-block-rail[data-presence="retiring"] .editor-rail-button { opacity: 0; translate: -3px 0; transition-delay: 100ms, 100ms, 0ms, 0ms; }
 /* Menus contain fixed anchored submenus: keep their roots free of transforms. */
 .ui-menu[data-positioning],
 .editor-color-popover[data-positioning],
@@ -285,7 +297,7 @@
 .blocks-divider { transition: outline-color var(--editor-feedback-duration) ease-out, background-color var(--editor-feedback-duration) ease-out; }
 .editor-drop-indicator { animation: editor-surface-reveal var(--editor-feedback-duration) ease-out; }
 @keyframes editor-handle-reveal {
-  from { opacity: .25; translate: -3px 0; }
+  from { opacity: 0; translate: -4px 0; }
   to { opacity: 1; translate: 0; }
 }
 @keyframes editor-surface-reveal {
@@ -293,7 +305,8 @@
   to { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .editor-rail-button { animation: editor-surface-reveal 70ms linear; }
+  .editor-rail-button { animation: editor-surface-reveal 100ms linear; transition: opacity 100ms linear, background-color 70ms linear, border-color 70ms linear; }
+  .editor-block-rail[data-presence="retiring"] .editor-rail-button { translate: 0; transition-delay: 0ms; }
   .ui-menu[data-positioning],
   .editor-color-popover[data-positioning],
   .editor-link-popover[data-positioning],

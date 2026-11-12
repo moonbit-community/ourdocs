@@ -17,6 +17,8 @@ priv struct Chrome {
   clipboard_busy : Bool
   clipboard_error : Bool
   focused : Bool
+  rail : String
+  rail_retiring : Int32
   menu : @menu.State
   menu_pointer : Bool
   address : String

@@ -25,6 +25,34 @@ fn rail_blocks(state : Chrome, snapshot : @core.Snapshot) -> Array[String] {
 }
 
 ///|
+/// Presence keeps a single retiring node long enough for a cancellable CSS fade.
+fn rail_presence(
+  state : Chrome,
+  snapshot : @core.Snapshot,
+  tick : Bool,
+) -> Chrome {
+  let desired = rail_blocks(state, snapshot).get(0).unwrap_or("")
+  if !desired.is_empty() {
+    return { ..state, rail: desired, rail_retiring: 0, }
+  }
+  if state.rail.is_empty() ||
+    !snapshot.document.leaves().any(leaf => leaf.id == state.rail) {
+    return { ..state, rail: "", rail_retiring: 0, }
+  }
+  if state.rail_retiring == 0 {
+    return { ..state, rail_retiring: 6, }
+  }
+  if !tick {
+    return state
+  }
+  if state.rail_retiring <= 1 {
+    { ..state, rail: "", rail_retiring: 0, }
+  } else {
+    { ..state, rail_retiring: state.rail_retiring - 1, }
+  }
+}
+
+///|
 fn block_rail(
   id : String,
   state : Chrome,
@@ -37,19 +65,32 @@ fn block_rail(
     return @html.nothing
   }
   @html.fragment(
-    rail_blocks(state, snapshot).map(block => {
-      let leaf = snapshot.document
+    (if state.rail.is_empty() { [] } else { [state.rail] }).map(block => {
+      guard snapshot.document
         .leaves()
         .iter()
         .find_first(leaf => leaf.id == block)
-        .unwrap()
+        is Some(leaf) else {
+        return @html.nothing
+      }
       let type_ = block_type(snapshot, leaf)
       @html.div(
         class="editor-block-rail",
-        attrs=@html.Attrs::build().data_set("block-rail", block),
+        attrs=@html.Attrs::build()
+          .data_set("block-rail", block)
+          .data_set(
+            "presence",
+            if state.rail_retiring > 0 {
+              "retiring"
+            } else {
+              "shown"
+            },
+          )
+          .aria_hidden((state.rail_retiring > 0).to_string()),
         [
           @html.button(
             class="editor-rail-button",
+            disabled=state.rail_retiring > 0,
             title=@i18n.text(language, "editor.dragBlock"),
             on_click=emit(Action("block:" + block)),
             attrs=@html.Attrs::build()

@@ -80,6 +80,7 @@ extern "js" fn attach_chrome(
   #|    else emit('outside');
   #|  },{...options,capture:true});
   #|  document.addEventListener('pointermove',event=>{
+  #|    const rail=event.target.closest?.('[data-block-rail]');if(rail&&root()?.contains(rail)){emit('hover',{block:rail.dataset.blockRail});return;}
   #|    const element = event.target.closest?.('[data-block-id]');
   #|    if (element && surface()?.contains(element)) {
   #|      const rect = element.getBoundingClientRect();
