@@ -11,6 +11,7 @@ let en_messages : Map[String, String] = {
   "editor.dividerHint": "Separate sections with a horizontal line",
   "editor.codeBlock": "Code block",
   "editor.codeBlockHint": "Plain source with incremental syntax highlighting",
+  "editor.codeWordWrap": "Word wrap",
   "editor.codeLanguage": "Code language",
   "editor.codeCopied": "Copied",
   "editor.codeCopyFailed": "Copy failed. Try again or select the code and copy it.",

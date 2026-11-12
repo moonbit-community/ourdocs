@@ -141,6 +141,9 @@ fn mounted_document_editor(
       copied: @i18n.text(language, "editor.codeCopied"),
       failed: @i18n.text(language, "editor.codeCopyFailed"),
     }),
+    word_wrap=language.map(language => {
+      @i18n.text(language, "editor.codeWordWrap")
+    }),
     plain_text=language.map(language => @i18n.text(language, "editor.plainText")),
     continue_writing=language.map(language => {
       @i18n.text(language, "editor.continueWriting")

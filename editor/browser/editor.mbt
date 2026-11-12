@@ -214,6 +214,7 @@ pub fn create(
   copy_code? : @rabbita.Val[String],
   copy_feedback? : @rabbita.Val[CodeCopyLabels],
   plain_text? : @rabbita.Val[String],
+  word_wrap? : @rabbita.Val[String],
   continue_writing? : @rabbita.Val[String],
   images? : @rabbita.Val[Map[String, ImageDisplay]],
   image_labels? : @rabbita.Val[ImageLabels],
@@ -273,7 +274,7 @@ pub fn create(
       )
     },
   )
-  let (copies, copy_emit) = code_copies(session)
+  let (copies, copy_emit) = code_controls(id, session)
   let code_labels = code_language
     .unwrap_or(label.map(_ => "Code language"))
     .map3(
@@ -287,9 +288,10 @@ pub fn create(
     ),
     (labels, feedback) => (labels, feedback),
   )
-  let labels = code_labels.map2(
+  let labels = code_labels.map3(
     continue_writing.unwrap_or(label.map(_ => "Click to continue writing")),
-    (code, writing) => (code, writing),
+    word_wrap.unwrap_or(label.map(_ => "Word wrap")),
+    (code, writing, wrap) => (code, writing, wrap),
   )
   let images_enabled = images is Some(_)
   let image_labels = image_labels.unwrap_or(
@@ -310,7 +312,7 @@ pub fn create(
     image_labels,
     (state, label, unsupported, labels, images, image_labels) => {
       let (state, copies) = state
-      let ((code_labels, copy_feedback), writing) = labels
+      let ((code_labels, copy_feedback), writing, wrap_label) = labels
       if !supported() {
         @html.div(
           class="blocks-unsupported",
@@ -347,6 +349,8 @@ pub fn create(
                 copies,
                 copy_emit,
                 copy_feedback,
+                wrap_label,
+                state.composing,
               )
               if !state.read_only &&
                 !state.composing &&
@@ -452,9 +456,11 @@ fn render_blocks(
   images : Map[String, ImageDisplay],
   image_labels : ImageLabels,
   image_action : (String, String) -> @rabbita.Cmd,
-  copies : CodeCopies,
+  copies : CodeControls,
   copy_emit : @rabbita.Emit[CodeControlMsg],
   copy_feedback : CodeCopyLabels,
+  wrap_label : String,
+  composing : Bool,
 ) -> Map[String, @html.Html] {
   let output : Map[String, @html.Html] = Map([])
   let mut cursor = 0
@@ -489,7 +495,10 @@ fn render_blocks(
     }
     let attrs = @html.Attrs::build().data_set("block-id", id)
     let attrs = if kind is CodeBlock(language) {
-      attrs.class("blocks-code-block").data_set("code-language", language)
+      attrs
+      .class("blocks-code-block")
+      .data_set("code-language", language)
+      .data_set("word-wrap", copies.wrapped.contains(id).to_string())
     } else {
       attrs
     }
@@ -534,29 +543,42 @@ fn render_blocks(
                 )
               }),
             ),
-            @html.button(
-              class="blocks-code-icon-button",
-              disabled=status is Some(Pending),
-              title=match status {
-                Some(Copied) => copy_feedback.copied
-                Some(Failed) => copy_feedback.failed
-                _ => labels.1
-              },
-              attrs=@html.Attrs::build()
-                .data_set("copy-code", id)
-                .data_set(
-                  "copy-status",
-                  match status {
-                    Some(Pending) => "pending"
-                    Some(Copied) => "copied"
-                    Some(Failed) => "failed"
-                    None => "idle"
-                  },
-                )
-                .aria_label(labels.1),
-              on_click=copy_emit(CopyCode(id)),
-              code_copy_icon(status),
-            ),
+            @html.div(class="blocks-code-actions", [
+              @html.button(
+                class="blocks-code-icon-button",
+                disabled=composing,
+                title=wrap_label,
+                attrs=@html.Attrs::build()
+                  .data_set("code-word-wrap", id)
+                  .aria_label(wrap_label)
+                  .aria_pressed(copies.wrapped.contains(id).to_string()),
+                on_click=copy_emit(ToggleWordWrap(id)),
+                word_wrap_icon(),
+              ),
+              @html.button(
+                class="blocks-code-icon-button",
+                disabled=status is Some(Pending),
+                title=match status {
+                  Some(Copied) => copy_feedback.copied
+                  Some(Failed) => copy_feedback.failed
+                  _ => labels.1
+                },
+                attrs=@html.Attrs::build()
+                  .data_set("copy-code", id)
+                  .data_set(
+                    "copy-status",
+                    match status {
+                      Some(Pending) => "pending"
+                      Some(Copied) => "copied"
+                      Some(Failed) => "failed"
+                      None => "idle"
+                    },
+                  )
+                  .aria_label(labels.1),
+                on_click=copy_emit(CopyCode(id)),
+                code_copy_icon(status),
+              ),
+            ]),
           ],
         ),
         if status is Some(Copied) || status is Some(Failed) {
@@ -628,7 +650,7 @@ fn render_blocks(
           attrs=@html.Attrs::build().data_set("quote-id", id),
           render_blocks(
             children, emit, labels, disabled, images, image_labels, image_action,
-            copies, copy_emit, copy_feedback,
+            copies, copy_emit, copy_feedback, wrap_label, composing,
           ),
         )
         cursor += 1
