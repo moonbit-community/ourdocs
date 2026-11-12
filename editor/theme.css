@@ -99,10 +99,9 @@
 .blocks-surface h1 { font-size: 30px; }
 .blocks-surface h2 { font-size: 24px; }
 .blocks-surface h3 { font-size: 20px; }
-.blocks-surface blockquote { margin: 24px 0; padding: 0 0 0 18px; border-left: 1px solid var(--blocks-quote-border, #c4cad4); }
-/* Fade text and its marks together, once per leaf, without dimming nested
-   quotes repeatedly or changing media pixels and floating editor controls. */
-.blocks-surface blockquote [data-block-id]:not([data-block-atomic]) { opacity: var(--blocks-quote-opacity, .68); }
+.blocks-surface blockquote { margin: 24px 0; padding: 0 0 0 18px; border-left: 1px solid var(--blocks-quote-border, #c4cad4); opacity: var(--blocks-quote-opacity, .68); }
+/* Composite the complete quoted content once, including markers and media. */
+.blocks-surface blockquote blockquote { opacity: 1; }
 .blocks-surface blockquote p:last-child { margin-bottom: 0; }
 .blocks-surface code { font: .9em/1.6 ui-monospace, 'SFMono-Regular', Consolas, monospace; background: var(--blocks-inline-code-background, #f1f3f7); padding: 1px 4px; border-radius: 3px; }
 .blocks-surface [data-background-color] code { background: transparent; }
