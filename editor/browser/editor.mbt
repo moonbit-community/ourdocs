@@ -331,7 +331,13 @@ pub fn create(
               .aria_label(label)
               .aria_multiline("true")
               .aria_readonly(if state.read_only { "true" } else { "false" })
-              .contenteditable("false")
+              .contenteditable(
+                if native_input_context() && !state.read_only {
+                  "plaintext-only"
+                } else {
+                  "false"
+                },
+              )
               .data_set(
                 "trailing-paragraph",
                 snapshot.document.has_trailing_paragraph().to_string(),

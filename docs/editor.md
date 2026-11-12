@@ -69,7 +69,7 @@ One mounted component should own a session's local selection. Separate editor in
 
 ## Input and selection
 
-The editor surface uses `caret-color: transparent` so its positioned DOM caret is the only local insertion marker. This also hides any native DOM caret retained by an EditContext host. Ordinary form inputs retain their native caret.
+The editor surface uses `caret-color: transparent` so its positioned DOM caret is the only local insertion marker. Native EditContext uses a `contenteditable="plaintext-only"` host with a collapsed DOM selection inside its editing root; Chromium uses that root to report the platform text-input type. Custom text ranges remain model-owned and painted with Custom Highlights. The compatibility path keeps its noneditable shadow host and real textarea, and read-only mode removes editable eligibility. This also hides any native DOM caret retained by an EditContext host. Ordinary form inputs retain their native caret.
 
 Clicking the writing area below the final root block appends a top-level paragraph, or focuses an existing empty root paragraph without creating an update. The virtual continuation hint is local UI; drag selection, read-only/composition and document-internal gaps retain their existing behavior. See [Trailing paragraph](trailing-paragraph.md) for the gesture and history contract.
 
@@ -157,3 +157,5 @@ The component files are separated into controller/lifecycle, pure model and sear
 [Markdown input shortcuts](markdown-input.md) convert typed heading/list/quote prefixes, fences, dividers and inline emphasis/code/links into the existing native model. The shared input planner excludes paste, arbitrary replacement, code, active composition and read-only input. Each conversion is a separate undo item after its literal trigger: one Undo restores the complete source rather than deleting the trigger.
 
 Candidate geometry is shared across the native and compatibility input paths. Replacing a noncollapsed selection anchors at its ordered insertion start regardless of selection direction. During composition, the active preedit endpoint supplies a caret-sized rectangle. Geometry is refreshed only against matching rendered text; native selection bounds no longer use the first rectangle of a possibly multiline range. The compatibility textarea still exposes its normalized native selection end row without rewriting its composition buffer.
+
+The native input eligibility regression covers repeated editor switching, range selection, caret movement, read-only transitions and disposing the input owner. macOS input-source menus and candidate UI still require real-system verification; the user confirmed Chinese candidates and committed Chinese input on the updated local EditContext host.

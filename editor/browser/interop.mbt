@@ -142,6 +142,13 @@ extern "js" fn register(
   #|      if (manager.active !== entry || !manager.context || entry.state.readOnly) return;
   #|      if (!matchesRender(entry)) return;
   #|      const { anchor, focus } = entry.state;
+  #|      // Keep a collapsed DOM selection inside the native editing host.
+  #|      // Chromium derives the platform input type from this root even when
+  #|      // EditContext owns text; clearing it can disable non-ASCII IMEs.
+  #|      if(entry.element.editContext&&document.activeElement===entry.element){
+  #|        const native=document.getSelection(),point=location(entry,focus);
+  #|        if(native&&point&&(!native.isCollapsed||native.anchorNode!==point.node||native.anchorOffset!==point.offset))native.collapse(point.node,point.offset);
+  #|      }
   #|      // A replacement starts at the ordered selection boundary. Once an IME
   #|      // owns a preedit, its active endpoint supplies the candidate caret.
   #|      const offset=manager.composing?Math.max(anchor,focus):Math.min(anchor,focus);
@@ -401,7 +408,10 @@ extern "js" fn register(
   #|      // range when returning to editor navigation; custom highlights alone
   #|      // do not remove it. Leave selections in unrelated controls untouched.
   #|      const native = entry.element.ownerDocument.getSelection();
-  #|      if (native && (entry.element.contains(native.anchorNode) || entry.element.contains(native.focusNode))) native.removeAllRanges();
+  #|      if (native && (entry.element.contains(native.anchorNode) || entry.element.contains(native.focusNode))) {
+  #|        const point=entry.element.editContext?location(entry,focus):null;
+  #|        if(point)native.collapse(point.node,point.offset);else native.removeAllRanges();
+  #|      }
   #|      send(entry, 'select', { anchor, focus });
   #|    };
   #|    const keydown = (entry, event) => {

@@ -37,7 +37,7 @@ try{
  await page.keyboard.press('ControlOrMeta+End');
  await page.keyboard.press('Enter');
  const trailing = surface(left).locator('[data-block-id]').last();
- await page.waitForFunction(() => document.querySelector('[data-editor-panel="editor.left"] .blocks-surface [data-block-id]:last-child')?.textContent === '');
+ await page.waitForFunction(() => [...document.querySelectorAll('[data-editor-panel="editor.left"] .blocks-surface [data-block-id]')].at(-1)?.textContent === '');
  await frames();
  const emptyGeometry = await trailing.evaluate(block => {
    const rect = element => element.getBoundingClientRect().toJSON();

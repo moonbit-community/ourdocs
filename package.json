@@ -29,6 +29,7 @@
     "test:editor:clipboard": "node scripts/editor-clipboard-browser-test.mjs",
     "test:editor:nested-lists": "node scripts/editor-nested-lists-browser-test.mjs",
     "test:editor:lists": "node scripts/editor-lists-browser-test.mjs",
+    "test:editor:ime-activation": "node scripts/editor-ime-activation-browser-test.mjs",
     "test:editor:ime-geometry": "node scripts/editor-ime-geometry-browser-test.mjs",
     "test:editor:composition-layout": "node scripts/editor-composition-layout-browser-test.mjs",
     "test:editor:code-wrap": "node scripts/editor-code-wrap-browser-test.mjs",
