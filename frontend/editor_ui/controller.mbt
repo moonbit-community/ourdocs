@@ -10,7 +10,13 @@ pub fn chrome(
         {
           surface: Closed,
           hovered: "",
-          selected: 0,
+          focused: false,
+          rail: "",
+          rail_retiring: 0,
+          clipboard_busy: false,
+          clipboard_error: false,
+          menu: @menu.State::new(),
+          menu_pointer: false,
           address: "",
           invalid: false,
           dismissed: "",
@@ -19,12 +25,29 @@ pub fn chrome(
         @rabbita.none,
       )
     },
-    update=(state, current_language, msg, _) => {
-      update_chrome(editor, state, msg, current_language)
+    update=(state, current_language, msg, emit) => {
+      let (next, command) = update_chrome(
+        editor, state, msg, current_language, emit,
+      )
+      (
+        if rail_is_owner(editor.id) {
+          rail_presence(next, (editor.read)(), msg is Tick)
+        } else {
+          { ..next, rail: "", rail_retiring: 0, }
+        },
+        command,
+      )
     },
     subscriptions=(_, _, emit) => {
       @sub.batch([
         @sub.every(60, emit(Tick)),
+        @browser.input_events(editor.id, emit.map(event => Input(event))),
+        @menu.subscription(
+          "\{editor.id}-commands",
+          editor.id,
+          emit.map(event => Menu(event)),
+          suspended=() => is_composing(editor.id),
+        ),
         @sub.custom_sub(
           "chrome:\{editor.id}",
           Local,
@@ -36,12 +59,27 @@ pub fn chrome(
   )
   state.view3(language, editor.state, (state, language, view) => {
     @html.div(attrs=@html.Attrs::build().data_set("editor-chrome", editor.id), [
-      block_rail(state, language, view.read_only || view.composing, emit),
+      block_rail(
+        editor.id,
+        state,
+        view.snapshot,
+        language,
+        view.read_only || view.composing,
+        emit,
+      ),
       if view.read_only || view.composing {
         @html.nothing
       } else {
         match state.surface {
-          Selection => selection_toolbar(language, view, state.last_color, emit)
+          Selection =>
+            selection_toolbar(
+              language,
+              view,
+              state.last_color,
+              emit,
+              clipboard_busy=state.clipboard_busy,
+              clipboard_error=state.clipboard_error,
+            )
           ColorEditor(_, _) =>
             selection_toolbar(
               language,
@@ -49,9 +87,12 @@ pub fn chrome(
               state.last_color,
               emit,
               colors_open=true,
+              clipboard_busy=state.clipboard_busy,
+              clipboard_error=state.clipboard_error,
             )
-          Slash(_, _, _, _) | BlockMenu(_) | InsertMenu(_) =>
+          Slash(_, _, _, _) | BlockMenu(_) =>
             command_menu(
+              editor.id,
               state,
               language,
               view.snapshot,
@@ -72,6 +113,7 @@ fn update_chrome(
   state : Chrome,
   msg : ChromeMsg,
   language : String,
+  emit : @rabbita.Emit[ChromeMsg],
 ) -> (Chrome, @rabbita.Cmd) {
   let snapshot = (editor.read)()
   let position : @rabbita.Cmd = @cmd.custom_cmd(
@@ -93,35 +135,29 @@ fn update_chrome(
       }
       let next = match state.surface {
         LinkEditor(_, _) | ColorEditor(_, _) => state.surface
-        InsertMenu(block) =>
-          if block.is_empty() {
-            InsertMenu(snapshot.selection.focus.block)
-          } else if snapshot.document.leaves().any(leaf => leaf.id == block) {
-            state.surface
-          } else {
-            Closed
-          }
         BlockMenu(block) =>
           if snapshot.document.leaves().any(leaf => leaf.id == block) {
             state.surface
           } else {
             Closed
           }
-        _ =>
+        Slash(block, _, _, _) =>
           if !editor_focused(editor.id) && !chrome_owns_focus(editor.id) {
-            Closed
-          } else if state.dismissed == selection_key(snapshot) {
             Closed
           } else {
             match slash_state(snapshot) {
-              Closed =>
-                if snapshot.selection.anchor != snapshot.selection.focus {
-                  Selection
-                } else {
-                  Closed
-                }
-              slash => slash
+              Slash(id, _, _, _) as next if id == block => next
+              _ => Closed
             }
+          }
+        _ =>
+          if (!editor_focused(editor.id) && !chrome_owns_focus(editor.id)) ||
+            state.dismissed == selection_key(snapshot) {
+            Closed
+          } else if snapshot.selection.anchor != snapshot.selection.focus {
+            Selection
+          } else {
+            Closed
           }
       }
       (
@@ -129,14 +165,156 @@ fn update_chrome(
           ..state,
           surface: next,
           hovered,
-          selected: if next == state.surface {
-            state.selected
+          focused: editor_focused(editor.id) || chrome_owns_focus(editor.id),
+          menu: if next == state.surface {
+            state.menu
           } else {
-            0
+            let items = command_tree(
+              { ..state, surface: next, },
+              language,
+              snapshot,
+              images=editor.images_enabled,
+            )
+            if next is Slash(_, _, _, _) {
+              @menu.update(items, @menu.State::new(), First).state
+            } else {
+              @menu.State::new()
+            }
           },
         },
         position,
       )
+    }
+    Input(event) => {
+      if is_composing(editor.id) {
+        return ({ ..state, surface: Closed, }, position)
+      }
+      if state.surface is LinkEditor(_, _) ||
+        state.surface is ColorEditor(_, _) ||
+        state.surface is BlockMenu(_) {
+        return (state, @rabbita.none)
+      }
+      let next = slash_input(state.surface, event, snapshot)
+      (
+        {
+          ..state,
+          surface: next,
+          dismissed: if next is Slash(_, _, _, _) {
+            ""
+          } else {
+            state.dismissed
+          },
+          menu: if next == state.surface {
+            state.menu
+          } else {
+            @menu.update(
+              command_tree(
+                { ..state, surface: next, },
+                language,
+                snapshot,
+                images=editor.images_enabled,
+              ),
+              @menu.State::new(),
+              First,
+            ).state
+          },
+        },
+        position,
+      )
+    }
+    Clipboard(action) => {
+      if state.clipboard_busy ||
+        is_composing(editor.id) ||
+        !["cut", "copy", "paste"].contains(action) {
+        return (state, @rabbita.none)
+      }
+      (
+        { ..state, clipboard_busy: true, clipboard_error: false, },
+        (editor.clipboard)(action, emit.map(ok => ClipboardDone(ok))),
+      )
+    }
+    ClipboardDone(ok) =>
+      (
+        { ..state, clipboard_busy: false, clipboard_error: !ok, },
+        if editor_focused(editor.id) || chrome_owns_focus(editor.id) {
+          editor.focus
+        } else {
+          @rabbita.none
+        },
+      )
+    Menu(event) => {
+      if event is Preview(block) {
+        if is_composing(editor.id) {
+          return (state, @rabbita.none)
+        }
+        return (
+          {
+            ..state,
+            surface: BlockMenu(block),
+            menu: @menu.State::new(),
+            menu_pointer: true,
+          },
+          position,
+        )
+      }
+      if event is Open(block, last) {
+        let next = {
+          ..state,
+          surface: BlockMenu(block),
+          menu: @menu.State::new(),
+          menu_pointer: false,
+        }
+        let items = command_tree(
+          next,
+          language,
+          snapshot,
+          images=editor.images_enabled,
+        )
+        return (
+          {
+            ..next,
+            menu: @menu.update(
+              items,
+              next.menu,
+              if last {
+                Last
+              } else {
+                First
+              },
+            ).state,
+          },
+          position,
+        )
+      }
+      if is_composing(editor.id) {
+        return (state, @rabbita.none)
+      }
+      guard state.surface is BlockMenu(_) || state.surface is Slash(_, _, _, _) else {
+        return (state, @rabbita.none)
+      }
+      let result = @menu.update(
+        command_tree(state, language, snapshot, images=editor.images_enabled),
+        state.menu,
+        event,
+      )
+      let next = {
+        ..state,
+        menu: result.state,
+        menu_pointer: event is Hover(_, _),
+      }
+      match result.effect {
+        Run(action) => execute_action(editor, next, action)
+        Close(restore) =>
+          (
+            { ..next, surface: Closed, dismissed: selection_key(snapshot), },
+            if restore {
+              editor.focus
+            } else {
+              @rabbita.none
+            },
+          )
+        None => (next, position)
+      }
     }
     Close =>
       (
@@ -179,6 +357,19 @@ fn update_chrome(
               "move-down"
             },
           )
+        "rail-lost" =>
+          (
+            {
+              ..state,
+              hovered: "",
+              focused: false,
+              rail: "",
+              rail_retiring: 0,
+              surface: Closed,
+            },
+            position,
+          )
+        "rail-focus" => ({ ..state, focused: true, }, position)
         "hover" => ({ ..state, hovered: event.block, }, position)
         "surfaceclick" =>
           ({ ..state, surface: Closed, dismissed: "", }, position)
@@ -200,41 +391,6 @@ fn update_chrome(
             { ..state, hovered: snapshot.selection.focus.block, },
             "block",
           )
-        "Enter" | "Tab" => {
-          let items = menu_items(
-            state,
-            language,
-            snapshot,
-            images=editor.images_enabled,
-          )
-          if items.is_empty() {
-            (state, @rabbita.none)
-          } else {
-            execute_action(
-              editor,
-              state,
-              items[state.selected.min(items.length() - 1)].id,
-            )
-          }
-        }
-        "ArrowDown" | "ArrowUp" | "Home" | "End" => {
-          let count = menu_items(
-            state,
-            language,
-            snapshot,
-            images=editor.images_enabled,
-          ).length()
-          if count == 0 {
-            return (state, @rabbita.none)
-          }
-          let next = match event.kind {
-            "Home" => 0
-            "End" => count - 1
-            "ArrowUp" => (state.selected + count - 1) % count
-            _ => (state.selected + 1) % count
-          }
-          ({ ..state, selected: next, }, position)
-        }
         _ => (state, @rabbita.none)
       }
     }

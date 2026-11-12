@@ -80,6 +80,13 @@ try {
     return { selectionTop: selection.top, panelBottom: box.bottom, panelHeight: box.height };
   });
   check(initialPlacement.selectionTop > initialPlacement.panelHeight + 16 && initialPlacement.panelBottom <= initialPlacement.selectionTop - 7, 'selection toolbar prefers above the selection when space permits');
+  await surface(left).evaluate(element=>{const entry=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id),{anchor,focus}=entry.state;entry.callback(JSON.stringify({kind:'select',anchor:focus,focus:anchor,start:0,end:0,text:''}));});
+  await frames();
+  await left.locator('[data-floating-panel=selection][data-selection-direction=backward]').waitFor();await frames();
+  const reversePlacement=await toolbar.evaluate(panel=>{const owner=document.getElementById(panel.closest('[data-editor-chrome]').dataset.editorChrome),rect=document[Symbol.for('ourdocs.blocks.input.v1')].geometry(owner.id);const box=panel.getBoundingClientRect();return {bottom:rect.bottom,top:box.top,right:box.right,expectedRight:Math.max(box.width+8,Math.min(rect.right,innerWidth-8))};});
+  check(reversePlacement.top>=reversePlacement.bottom+7,'backward selection prefers the toolbar below the selection');
+  check(Math.abs(reversePlacement.right-reversePlacement.expectedRight)<=1,'backward selection aligns the toolbar to the selection right edge with viewport clamping: '+JSON.stringify(reversePlacement));
+  await selectBlock(left,12);await frames();
   const pageScroll = await measure(left, 12);
   check(pageScroll.error <= 1, `selection toolbar follows every scroll frame: ${JSON.stringify(pageScroll)}`);
   check(pageScroll.anchorWrites === 0, 'scrolling leaves the content anchor coordinates unchanged');
@@ -133,17 +140,32 @@ try {
   const initialScroll = await page.evaluate(() => scrollY);
   await page.keyboard.press('End'); await frames();
   check(await page.evaluate(() => scrollY) === initialScroll, 'menu keyboard navigation scrolls only the option list');
-  check(await surface(left).getAttribute('aria-activedescendant') === await menu.locator('[aria-selected="true"]').getAttribute('id'), 'menu navigation keeps its active option accessible');
-  await page.keyboard.press('Home'); await frames();
+  check(await menu.getAttribute('aria-activedescendant') === await menu.locator('[data-active="true"]').getAttribute('id'), 'menu navigation keeps its active option accessible');
+  for(const key of ['ArrowDown','ArrowDown','ArrowUp','Home','ArrowDown','ArrowUp']){await page.keyboard.press(key);await frames();}
+  check(await page.evaluate(()=>scrollY)===initialScroll,'Up and Down are consumed without scrolling the page');
+  await page.keyboard.press('Home');await page.keyboard.press('ArrowRight');await frames();
+  const childMenu=menu.locator('[data-menu-depth="1"]'),childList=childMenu.locator('.ui-menu-items');
+  await childList.evaluate(el=>el.style.maxHeight='100px');await frames();
+  await page.keyboard.press('End');await frames();
+  check(await page.evaluate(()=>scrollY)===initialScroll,'submenu End scrolls only its own list');
+  check(await childList.evaluate(el=>el.scrollTop>0),'overflowing submenu reveals its active item by scrolling internally');
+  for(const key of ['ArrowDown','ArrowUp','ArrowUp']){await page.keyboard.press(key);await frames();}
+  check(await page.evaluate(()=>scrollY)===initialScroll,'submenu arrow navigation preserves page scroll');
+  await page.keyboard.press('ArrowLeft');await page.keyboard.press('Home');await frames();
   const menuScroll = await measure(left, 12);
   check(menuScroll.error <= 1, `block menu stays anchored while the document scrolls: ${JSON.stringify(menuScroll)}`);
-  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
 
   // A nested editor scroller shares its scroll chain with the DOM anchor.
   await left.evaluate(element => { element.style.height = '620px'; element.style.overflow = 'auto'; });
   await selectBlock(left, 6); await toolbar.waitFor(); await frames();
   const nested = await measure(left, 6, true);
   check(nested.error <= 1, `nested scrolling preserves selection alignment: ${JSON.stringify(nested)}`);
+  await page.keyboard.press('Escape');await selectBlock(left,6,false);await page.keyboard.press('Alt+F10');await menu.waitFor();await frames();
+  const nestedBefore={page:await page.evaluate(()=>scrollY),editor:await left.evaluate(el=>el.scrollTop)};
+  for(const key of ['Home','ArrowDown','ArrowUp','ArrowRight','End','ArrowDown','ArrowUp','ArrowLeft']){await page.keyboard.press(key);await frames();}
+  check(await page.evaluate(()=>scrollY)===nestedBefore.page&&await left.evaluate(el=>el.scrollTop)===nestedBefore.editor,'keyboard menu navigation preserves page and nested editor scroll offsets');
+  await page.keyboard.press('Escape');await selectBlock(left,6);await toolbar.waitFor();await frames();
   const nestedToolbarBefore=await toolbar.boundingBox();
   await left.getByRole('button',{name:'Text and background color',exact:true}).click();await colors.waitFor();await frames();
   check(Math.abs((await toolbar.boundingBox()).y-nestedToolbarBefore.y)<=1,'nested color panels do not move their toolbar');

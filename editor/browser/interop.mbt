@@ -140,19 +140,26 @@ extern "js" fn register(
   #|    };
   #|    const bounds = entry => {
   #|      if (manager.active !== entry || !manager.context || entry.state.readOnly) return;
+  #|      if (!matchesRender(entry)) return;
   #|      const { anchor, focus } = entry.state;
+  #|      // Keep a collapsed DOM selection inside the native editing host.
+  #|      // Chromium derives the platform input type from this root even when
+  #|      // EditContext owns text; clearing it can disable non-ASCII IMEs.
+  #|      if(entry.element.editContext&&document.activeElement===entry.element){
+  #|        const native=document.getSelection(),point=location(entry,focus);
+  #|        if(native&&point&&(!native.isCollapsed||native.anchorNode!==point.node||native.anchorOffset!==point.offset))native.collapse(point.node,point.offset);
+  #|      }
+  #|      // A replacement starts at the ordered selection boundary. Once an IME
+  #|      // owns a preedit, its active endpoint supplies the candidate caret.
+  #|      const offset=manager.composing?Math.max(anchor,focus):Math.min(anchor,focus);
+  #|      const rect=caretRect(entry,offset,null),position=location(entry,offset);
+  #|      const element=position.node.nodeType===Node.TEXT_NODE?position.node.parentElement:position.node;
   #|      manager.context.updateControlBounds(entry.element.getBoundingClientRect());
   #|      if (manager.context.updateCaretBounds) {
-  #|        // A selected IME clause can span visual lines. Anchor the textarea to
-  #|        // its focused end, not the first rectangle of the clause selection.
-  #|        if (!matchesRender(entry)) return;
-  #|        const position = location(entry, focus);
-  #|        const element = position.node.nodeType === Node.TEXT_NODE ? position.node.parentElement : position.node;
-  #|        manager.context.updateCaretBounds(caretRect(entry, focus), getComputedStyle(element), focus);
-  #|        return;
-  #|      }
-  #|      const rects = range(entry, Math.min(anchor, focus), Math.max(anchor, focus))?.getClientRects();
-  #|      manager.context.updateSelectionBounds(rects?.[0] || caretRect(entry, focus));
+  #|        // The textarea normalizes selection direction, so its native caret
+  #|        // row is selectionEnd even when the logical range was reversed.
+  #|        manager.context.updateCaretBounds(rect,getComputedStyle(element),Math.max(anchor,focus));
+  #|      } else manager.context.updateSelectionBounds(rect);
   #|    };
   #|    const peerColors = ['#a33e37', '#286b57', '#8054a3', '#92611f', '#216d88', '#ae426a'];
   #|    const peerFills = ['#f5d8d4', '#d5ece2', '#e9ddf5', '#f2e4c6', '#d3eaf3', '#f3dce6'];
@@ -401,7 +408,10 @@ extern "js" fn register(
   #|      // range when returning to editor navigation; custom highlights alone
   #|      // do not remove it. Leave selections in unrelated controls untouched.
   #|      const native = entry.element.ownerDocument.getSelection();
-  #|      if (native && (entry.element.contains(native.anchorNode) || entry.element.contains(native.focusNode))) native.removeAllRanges();
+  #|      if (native && (entry.element.contains(native.anchorNode) || entry.element.contains(native.focusNode))) {
+  #|        const point=entry.element.editContext?location(entry,focus):null;
+  #|        if(point)native.collapse(point.node,point.offset);else native.removeAllRanges();
+  #|      }
   #|      send(entry, 'select', { anchor, focus });
   #|    };
   #|    const keydown = (entry, event) => {
@@ -446,7 +456,8 @@ extern "js" fn register(
   #|            if(backwards&&focus===current.start&&entry.state.leaves[index-1]?.is_atom){send(entry,'backspace');return;}
   #|            if(!backwards&&focus===current.start+current.text.length&&entry.state.leaves[index+1]?.is_atom){send(entry,'delete-forward');return;}
   #|          }
-  #|          if (backwards && start === end && (leaf?.list || leaf?.language && !leaf.text)) { send(entry, 'backspace'); return; }
+  #|          // Block-start behavior belongs to the MoonBit command planner.
+  #|          if (backwards && start === end && leaf) { send(entry, 'backspace'); return; }
   #|          const from = start !== end ? start : backwards ? step(entry, focus, -1, modifier || event.altKey) : focus;
   #|          const to = start !== end ? end : backwards ? focus : step(entry, focus, 1, modifier || event.altKey);
   #|          send(entry, 'replace', { start: from, end: to, text: '' });

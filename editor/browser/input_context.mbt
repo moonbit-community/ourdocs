@@ -183,3 +183,8 @@ extern "js" fn input_context() -> InputContext =
   #|  }
   #|  return document[key] = new TextareaContext();
   #|}
+
+///|
+/// Native EditContext still needs an editable host for the platform input type.
+extern "js" fn native_input_context() -> Bool =
+  #|()=>typeof EditContext==='function'

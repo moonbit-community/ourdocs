@@ -203,7 +203,9 @@ try {
   check(await surface(left).locator('[data-block-id]').count() === 3, 'Enter splits a block');
   await page.keyboard.press('Backspace');
   await frames();
-  check(await text(left) === 'Alpha beta\nGamma delta', 'Backspace joins blocks without losing text');
+  check(await text(left) === 'Alpha\n beta\nGamma delta'&&await surface(left).locator('blockquote [data-block-id]').count()===1,'first Backspace exits the quoted paragraph without deleting text');
+  await page.keyboard.press('Backspace');await frames();
+  check(await text(left) === 'Alpha beta\nGamma delta', 'the next Backspace joins blocks without losing text');
 
   await replace(left, '');
   await page.keyboard.press('Enter'); // Exit the empty quote and normalize its heading.

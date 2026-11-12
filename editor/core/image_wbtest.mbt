@@ -87,7 +87,7 @@ test "image alt text remains escaped in exported HTML" {
 
 ///|
 test "Backspace after an image selects it before deleting and preserves following prose" {
-  for following in ["", "After image"] {
+  for following in ["After image", "中文😀"] {
     let doc : Document = {
       blocks: [
         Text("image", Image(test_image_attrs()), []),

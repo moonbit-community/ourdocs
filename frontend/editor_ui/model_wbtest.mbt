@@ -11,6 +11,29 @@ fn menu_snapshot(text : String, offset : Int32) -> @core.Snapshot {
 }
 
 ///|
+test "selection context and conversion capabilities distinguish prose source and objects" {
+  let document : @core.Document = {
+    blocks: [
+      @core.Block::paragraph("p", "Text"),
+      Text("c", CodeBlock("moonbit"), [{ text: "code", marks: [], }]),
+      Text("d", Divider, []),
+    ],
+  }
+  let state = @core.State::new(document).unwrap()
+  assert_true(selection_context(state.snapshot()) is Caret)
+  assert_true(
+    selection_context(state.apply(Select(0, 4)).snapshot()) is RichText,
+  )
+  assert_true(
+    selection_context(state.apply(Select(5, 9)).snapshot()) is SourceText,
+  )
+  assert_true(
+    selection_context(state.apply(Select(10, 11)).snapshot()) is Objects,
+  )
+  assert_true(selection_context(state.apply(Select(0, 11)).snapshot()) is Mixed)
+}
+
+///|
 test "the primary color action clears existing backgrounds and fills mixed selections" {
   let document : @core.Document = {
     blocks: [
@@ -85,4 +108,148 @@ test "link editing expands a collapsed cursor to its marked text range" {
     marks: [Link("https://example.com")],
   }
   assert_eq(link_range(snapshot), (7, 11))
+}
+
+///|
+fn test_chrome(
+  surface~ : Surface = Closed,
+  hovered~ : String = "",
+  focused~ : Bool = true,
+) -> Chrome {
+  {
+    surface,
+    hovered,
+    focused,
+    rail: "",
+    rail_retiring: 0,
+    clipboard_busy: false,
+    clipboard_error: false,
+    menu: @menu.State::new(),
+    menu_pointer: false,
+    address: "",
+    invalid: false,
+    dismissed: "",
+    last_color: Highlight(default_highlight_color),
+  }
+}
+
+///|
+test "one handle pins an open menu otherwise prioritizes hover over the editing target" {
+  let document : @core.Document = {
+    blocks: [
+      Text("h", Heading(1), [{ text: "Title", marks: [], }]),
+      @core.Block::paragraph("p", "Prose"),
+      Text("d", Divider, []),
+    ],
+  }
+  let state = @core.State::new(document).unwrap()
+  assert_eq(rail_blocks(test_chrome(hovered="p"), state.snapshot()), ["p"])
+  assert_eq(rail_blocks(test_chrome(focused=false), state.snapshot()), [])
+  assert_eq(rail_blocks(test_chrome(hovered="h"), state.snapshot()), ["h"])
+  assert_eq(rail_blocks(test_chrome(), state.apply(Select(0, 5)).snapshot()), [])
+  assert_eq(
+    rail_blocks(test_chrome(), state.apply(Select(12, 13)).snapshot()),
+    ["d"],
+  )
+  assert_eq(
+    rail_blocks(
+      test_chrome(surface=BlockMenu("p"), focused=false),
+      state.snapshot(),
+    ),
+    ["p"],
+  )
+  assert_eq(
+    rail_blocks(
+      test_chrome(surface=BlockMenu("h"), hovered="p"),
+      state.snapshot(),
+    ),
+    ["h"],
+  )
+  assert_eq(rail_blocks(test_chrome(hovered="deleted"), state.snapshot()), ["h"])
+  assert_eq(block_type(state.snapshot(), document.leaves()[0]), "heading1")
+}
+
+///|
+test "block action plans and conversions reflect structural capabilities" {
+  let document : @core.Document = {
+    blocks: [
+      Text("h", Heading(1), [{ text: "Title", marks: [], }]),
+      Text("c", CodeBlock("text"), [{ text: "source", marks: [], }]),
+      Text("d", Divider, []),
+      Text("l", BulletedList, [{ text: "item", marks: [], }]),
+    ],
+  }
+  let snapshot = @core.State::new(document).unwrap().snapshot()
+  let leaves = document.leaves()
+  assert_false(block_action_ids(snapshot, leaves[0]).contains("move-up"))
+  assert_false(block_action_ids(snapshot, leaves[3]).contains("move-down"))
+  assert_false(block_action_ids(snapshot, leaves[2]).contains("turn"))
+  assert_false(block_action_ids(snapshot, leaves[1]).contains("indent-list"))
+  assert_true(block_action_ids(snapshot, leaves[3]).contains("outdent-list"))
+  assert_false(conversion_ids(snapshot, leaves[0]).contains("heading1"))
+  assert_false(conversion_ids(snapshot, leaves[0]).contains("image"))
+  assert_false(conversion_ids(snapshot, leaves[0]).contains("divider"))
+  assert_true(conversion_ids(snapshot, leaves[1]).contains("paragraph"))
+  assert_true(conversion_ids(snapshot, leaves[2]).is_empty())
+  assert_eq(
+    menu_items(test_chrome(surface=BlockMenu("d")), "en", snapshot).map(item => {
+      item.id
+    }),
+    ["move-up", "move-down", "insert-before", "insert", "duplicate", "delete"],
+  )
+  assert_true(
+    command_tree(test_chrome(surface=BlockMenu("d")), "en", snapshot).all(item => {
+      item.id != "turn"
+    }),
+  )
+  let quote = @core.State::new(document).unwrap()
+  let commands = type_commands(snapshot, "h", "quote")
+  let converted = commands.fold(init=quote, (state, command) => {
+    state.apply(command)
+  })
+  assert_eq(
+    block_type(converted.snapshot(), converted.snapshot().document.leaves()[0]),
+    "heading1",
+  )
+  assert_false(converted.snapshot().document.quote_paths()["h"].is_empty())
+}
+
+///|
+test "handle presence gives fading time without duplicating nodes and cancels on return" {
+  let snapshot = menu_snapshot("Text", 0)
+  let shown = rail_presence(test_chrome(), snapshot, false)
+  assert_eq(shown.rail, "one")
+  let leaving = rail_presence({ ..shown, focused: false, }, snapshot, false)
+  assert_eq(leaving.rail_retiring, 6)
+  let progress = rail_presence(leaving, snapshot, true)
+  assert_eq(progress.rail_retiring, 5)
+  assert_true(rail_presence(progress, snapshot, false) == progress)
+  let returned = rail_presence({ ..progress, focused: true, }, snapshot, false)
+  assert_eq(returned.rail_retiring, 0)
+  assert_eq(returned.rail, "one")
+  let mut retired = leaving
+  for _ in 0..<6 {
+    retired = rail_presence(retired, snapshot, true)
+  }
+  assert_eq(retired.rail, "")
+}
+
+///|
+test "quoted headings and lists can return to the same unquoted text kind" {
+  for kind in [@core.Heading(1), @core.BulletedList] {
+    let doc : @core.Document = {
+      blocks: [Quote("q", [Text("a", kind, [{ text: "Keep", marks: [], }])])],
+    }
+    let state = @core.State::new(doc).unwrap()
+    let leaf = doc.leaves()[0]
+    let id = if kind is Heading(_) { "heading1" } else { "bulleted-list" }
+    assert_true(conversion_ids(state.snapshot(), leaf).contains(id))
+    let next = type_commands(state.snapshot(), "a", id).fold(init=state, (
+      state,
+      command,
+    ) => state.apply(command))
+    assert_true(next.snapshot().document.quote_paths()["a"].is_empty())
+    assert_eq(next.snapshot().document.leaves()[0].kind, kind)
+    assert_eq(next.snapshot().document.leaves()[0].text, "Keep")
+  }
 }

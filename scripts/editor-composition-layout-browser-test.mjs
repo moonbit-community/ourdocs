@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import {chromium,webkit} from 'playwright';
+const engine=process.env.OURDOCS_EDITOR_BROWSER||'chromium',compatibility=process.env.OURDOCS_EDITOR_POLYFILL==='1'||engine==='webkit';
+const browser=await({chromium,webkit}[engine]).launch({headless:true}),context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
+if(compatibility)await context.addInitScript(()=>Object.defineProperty(window,'EditContext',{value:undefined,configurable:true}));
+const page=await context.newPage(),left=page.locator('[data-editor-panel="editor.left"]'),surface=left.locator('.blocks-surface');
+const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+let assertions=0;const check=(value,message)=>{assert.ok(value,message);assertions++;};
+try{
+ await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');await surface.waitFor();await surface.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText('/code');await left.locator('[data-command-id=code-block]').click();await left.locator('.blocks-code-block').waitFor();
+ const cdp=compatibility?null:await context.newCDPSession(page);
+ for(const original of ['', 'let a = 1']){
+  await surface.focus();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText(original);await frames();
+  await surface.evaluate(el=>window.__trailingBefore=el.querySelector('[data-trailing-area]'));
+  const before=await left.evaluate(el=>({hint:el.querySelector('.editor-writing-hint').getBoundingClientRect().top,height:el.querySelector('.blocks-surface').getBoundingClientRect().height,code:el.querySelector('.blocks-code-block').getBoundingClientRect().height}));
+  if(cdp)await cdp.send('Input.imeSetComposition',{text:'j',selectionStart:1,selectionEnd:1});
+  else await surface.evaluate(el=>{const input=el.shadowRoot.querySelector('textarea'),before=input.value;input.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true,composed:true,data:''}));input.value=before+'j';input.setSelectionRange(input.value.length,input.value.length);input.dispatchEvent(new InputEvent('input',{bubbles:true,composed:true,inputType:'insertCompositionText',isComposing:true,data:'j'}));});
+  await page.waitForFunction(()=>[...document[Symbol.for('ourdocs.blocks.input.v1')].entries.values()].some(entry=>entry.state.composing));await frames();
+  const during=await left.evaluate(el=>({hint:el.querySelector('.editor-writing-hint').getBoundingClientRect().top,height:el.querySelector('.blocks-surface').getBoundingClientRect().height,code:el.querySelector('.blocks-code-block').getBoundingClientRect().height,same:el.querySelector('[data-trailing-area]')===window.__trailingBefore,area:!!el.querySelector('[data-trailing-area]')}));
+  check(during.area&&during.same,'composition retains the same trailing whitespace node');
+  check(Math.abs(during.hint-before.hint)<=1&&Math.abs(during.height-before.height)<=1&&Math.abs(during.code-before.code)<=1,'starting composition does not collapse code whitespace or move the writing hint: '+JSON.stringify({before,during}));
+  if(cdp)await cdp.send('Input.insertText',{text:'就'});else await surface.evaluate(el=>el.shadowRoot.querySelector('textarea').dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,composed:true,data:'就'})));
+  await frames();check(await surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.text.endsWith('就')),'candidate confirmation still commits source');
+  check(Math.abs((await left.locator('.editor-writing-hint').boundingBox()).y-before.hint)<=1,'composition completion preserves the whitespace layout');
+ }
+ await cdp?.detach();console.log(`Composition layout passed (${assertions} assertions; ${engine}${compatibility?'; compatibility':''}).`);
+}finally{await context.close();await browser.close();}

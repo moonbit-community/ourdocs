@@ -1,5 +1,5 @@
 ///|
-#derive(FromJson)
+#derive(FromJson, ToJson)
 priv struct ClipboardRequest {
   kind : String
   internal : String
@@ -9,7 +9,7 @@ priv struct ClipboardRequest {
 }
 
 ///|
-#derive(ToJson)
+#derive(ToJson, FromJson)
 priv struct ClipboardReply {
   accepted : Bool
   internal : String
@@ -594,3 +594,6 @@ fn clipboard_request(session : @collab.Session, raw : String) -> String {
 
 ///|
 extend ClipboardReply with ToJson::{to_json}
+
+///|
+extend ClipboardRequest with ToJson::{to_json}

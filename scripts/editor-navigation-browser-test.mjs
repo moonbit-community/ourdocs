@@ -1,3 +1,4 @@
+import { chooseBlockType } from './editor-test-actions.mjs';
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright';
 
@@ -31,8 +32,7 @@ async function select(offset) {
   await frames();
 }
 async function kind(command) {
-  await press('Alt+F10');
-  await left.locator(`[data-command-id="${command}"]`).click();
+  await chooseBlockType(left,command);
   await frames();
 }
 async function replace(value) {

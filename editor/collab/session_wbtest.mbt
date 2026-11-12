@@ -36,7 +36,7 @@ test "domain projection and operations preserve split merge marks and quote path
   a.dispatch(Insert("\n"))
   assert_eq(a.view().snapshot.document.plain_text(), "Hello\nwo\nrld\nlast")
   assert_eq(a.view().snapshot.document.leaves()[2].runs[0].marks, [Bold])
-  a.dispatch(Backspace)
+  a.dispatch(Replace(8, 9, ""))
   assert_eq(a.view().snapshot.document, sample())
   a.dispatch(Select(3, 8))
   a.dispatch(Insert("!\nnew"))
@@ -88,8 +88,7 @@ test "concurrent split and input preserve the original text identity" {
 ///|
 test "concurrent merge and quote changes retain remote text with valid structure" {
   let (a, b) = pair()
-  a.dispatch(Select(6, 6))
-  a.dispatch(Backspace)
+  a.dispatch(Replace(5, 6, ""))
   b.dispatch(Select(9, 9))
   b.dispatch(Insert("!"))
   b.dispatch(ToggleQuote)

@@ -5,12 +5,16 @@ import {
   "moonbit-community/rabbita",
   "moonbit-community/rabbita/cmd",
   "moonbit-community/rabbita/html",
+  "moonbit-community/rabbita/sub",
+  "moonbitlang/core/json",
   "ourdocs/blocks/collab",
   "ourdocs/blocks/core",
 }
 
 // Values
-pub fn create(@collab.Session, label~ : @rabbita.Val[String], unsupported~ : @rabbita.Val[String], on_change? : @cmd.Emit[@core.Document], code_language? : @rabbita.Val[String], copy_code? : @rabbita.Val[String], plain_text? : @rabbita.Val[String], continue_writing? : @rabbita.Val[String], images? : @rabbita.Val[Map[String, ImageDisplay]], image_labels? : @rabbita.Val[ImageLabels], choose_image? : (String) -> @cmd.Cmd, image_action? : (String, String) -> @cmd.Cmd) -> Editor
+pub fn create(@collab.Session, label~ : @rabbita.Val[String], unsupported~ : @rabbita.Val[String], on_change? : @cmd.Emit[@core.Document], code_language? : @rabbita.Val[String], copy_code? : @rabbita.Val[String], copy_feedback? : @rabbita.Val[CodeCopyLabels], plain_text? : @rabbita.Val[String], word_wrap? : @rabbita.Val[String], continue_writing? : @rabbita.Val[String], images? : @rabbita.Val[Map[String, ImageDisplay]], image_labels? : @rabbita.Val[ImageLabels], choose_image? : (ImagePlacement) -> @cmd.Cmd, image_action? : (String, String) -> @cmd.Cmd) -> Editor
+
+pub fn input_events(String, @cmd.Emit[InputEvent]) -> @sub.Sub
 
 pub fn selection_bounds(String) -> String
 
@@ -19,6 +23,14 @@ pub fn supported() -> Bool
 // Errors
 
 // Types and methods
+#derive(Eq)
+pub(all) struct CodeCopyLabels {
+  copied : String
+  failed : String
+}
+pub fn CodeCopyLabels::equal(Self, Self) -> Bool
+pub fn CodeCopyLabels::not_equal(Self, Self) -> Bool
+
 pub(all) struct Editor {
   id : String
   group : @cmd.Emit[Array[@core.Command]]
@@ -30,7 +42,8 @@ pub(all) struct Editor {
   read : () -> @core.Snapshot
   focus : @cmd.Cmd
   images_enabled : Bool
-  choose_image : (String) -> @cmd.Cmd
+  choose_image : (ImagePlacement) -> @cmd.Cmd
+  clipboard : (String, @cmd.Emit[Bool]) -> @cmd.Cmd
 }
 pub fn Editor::command(Self, @core.Command) -> @cmd.Cmd
 pub fn Editor::commands(Self, Array[@core.Command]) -> @cmd.Cmd
@@ -55,6 +68,27 @@ pub(all) struct ImageLabels {
 }
 pub fn ImageLabels::equal(Self, Self) -> Bool
 pub fn ImageLabels::not_equal(Self, Self) -> Bool
+
+#derive(Eq)
+pub(all) enum ImagePlacement {
+  AtCursor(String)
+  BeforeBlock(String)
+  AfterBlock(String)
+}
+pub fn ImagePlacement::equal(Self, Self) -> Bool
+pub fn ImagePlacement::not_equal(Self, Self) -> Bool
+pub fn ImagePlacement::reference(Self) -> String
+
+#derive(@json.FromJson)
+pub(all) struct InputEvent {
+  kind : String
+  start : Int32
+  end : Int32
+  text : String
+  anchor : Int32
+  focus : Int32
+}
+pub fn InputEvent::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
 
 // Type aliases
 

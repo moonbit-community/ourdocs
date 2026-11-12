@@ -63,6 +63,17 @@ pub fn Block::to_json(Self) -> @json.Json
 pub fn Block::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct BlockInsertion {
+  reference : String
+  kind : TextKind
+  after : Bool
+  quoted : Bool
+}
+pub fn BlockInsertion::equal(Self, Self) -> Bool
+pub fn BlockInsertion::not_equal(Self, Self) -> Bool
+pub fn BlockInsertion::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Command {
   Select(Int32, Int32)
   Replace(Int32, Int32, String)
@@ -74,6 +85,7 @@ pub(all) enum Command {
   DeleteForward
   SetKind(TextKind)
   InsertDivider
+  InsertBlock(BlockInsertion)
   InsertImage(ImageAttributes)
   EnsureTrailingParagraph
   IndentList
@@ -253,7 +265,9 @@ pub fn Snapshot::equal(Self, Self) -> Bool
 pub fn Snapshot::fragment(Self) -> Fragment?
 pub fn Snapshot::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
 pub fn Snapshot::not_equal(Self, Self) -> Bool
+pub fn Snapshot::selected_leaves(Self) -> Array[Leaf]
 pub fn Snapshot::selection_marks(Self) -> Array[Mark]
+pub fn Snapshot::supports_inline_formatting(Self) -> Bool
 pub fn Snapshot::to_json(Self) -> @json.Json
 pub fn Snapshot::to_repr(Self) -> @debug.Repr
 
@@ -319,6 +333,7 @@ pub fn TextKind::is_list(Self) -> Bool
 pub fn TextKind::list_base(Self) -> Self
 pub fn TextKind::list_depth(Self) -> Int32
 pub fn TextKind::not_equal(Self, Self) -> Bool
+pub fn TextKind::supports_inline_formatting(Self) -> Bool
 pub fn TextKind::to_json(Self) -> @json.Json
 pub fn TextKind::to_repr(Self) -> @debug.Repr
 pub fn TextKind::with_list_depth(Self, Int32) -> Self

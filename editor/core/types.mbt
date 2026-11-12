@@ -136,6 +136,7 @@ pub(all) enum Command {
   DeleteForward
   SetKind(TextKind)
   InsertDivider
+  InsertBlock(BlockInsertion)
   InsertImage(ImageAttributes)
   EnsureTrailingParagraph
   IndentList

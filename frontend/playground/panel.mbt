@@ -10,6 +10,13 @@ fn editor_panel(
       @i18n.text(language, "editor.codeLanguage")
     }),
     copy_code=language.map(language => @i18n.text(language, "editor.copyCode")),
+    copy_feedback=language.map(language => {
+      copied: @i18n.text(language, "editor.codeCopied"),
+      failed: @i18n.text(language, "editor.codeCopyFailed"),
+    }),
+    word_wrap=language.map(language => {
+      @i18n.text(language, "editor.codeWordWrap")
+    }),
     plain_text=language.map(language => @i18n.text(language, "editor.plainText")),
     continue_writing=language.map(language => {
       @i18n.text(language, "editor.continueWriting")

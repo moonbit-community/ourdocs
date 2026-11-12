@@ -1,0 +1,164 @@
+///|
+/// Presentation is shared; command IDs and translated item content belong to hosts.
+pub fn view(
+  id : String,
+  items : Array[Item],
+  state : State,
+  emit : @rabbita.Emit[Event],
+  label~ : String,
+  heading~ : @html.Html,
+  footer~ : @html.Html = @html.nothing,
+  empty~ : @html.Html = @html.nothing,
+  icon~ : (String) -> @html.Html,
+  suggestions~ : Bool = false,
+  attrs~ : @html.Attrs = @html.Attrs::build(),
+  class_~ : String = "",
+) -> @html.Html {
+  let state = state.reconcile(items)
+  fn panel(
+    depth : Int32,
+    entries : Array[Item],
+    title : @html.Html,
+  ) -> @html.Html {
+    let panel_id = if depth == 0 { id } else { "\{id}-level-\{depth}" }
+    let mut active = ""
+    for index, item in entries {
+      if item.id == state.active_id(depth) {
+        active = "\{id}-item-\{depth}-\{index}"
+      }
+    }
+    let mut parent_index = -1
+    if depth > 0 {
+      for index, item in state.items(items, depth - 1) {
+        if item.id == state.expanded[depth - 1] {
+          parent_index = index
+        }
+      }
+    }
+    let base = if depth == 0 {
+      attrs
+      .data_set("menu-component", id)
+      .data_set("menu-mode", if suggestions { "suggestions" } else { "menu" })
+    } else {
+      @html.Attrs::build()
+      .data_set("menu-parent-item", "\{id}-item-\{depth - 1}-\{parent_index}")
+      .style("position-anchor", "--\{id}-trigger-\{depth - 1}-\{parent_index}")
+    }
+    let base = base
+      .id(panel_id)
+      .data_set("menu-depth", depth.to_string())
+      .data_set("navigation-depth", state.depth.to_string())
+      .role(if suggestions { "listbox" } else { "menu" })
+      .tabindex(-1)
+      .aria_label(
+        if depth == 0 {
+          label
+        } else {
+          state
+          .items(items, depth - 1)
+          .iter()
+          .find_first(item => item.id == state.expanded[depth - 1])
+          .map(item => item.label)
+          .unwrap_or(label)
+        },
+      )
+    let base = if active.is_empty() {
+      base
+    } else {
+      base.aria_activedescendant(active)
+    }
+    @html.div(
+      class=if depth == 0 { "ui-menu " + class_ } else { "ui-menu ui-submenu" },
+      attrs=base,
+      [
+        @html.div(class="ui-menu-heading", title),
+        if entries.is_empty() {
+          empty
+        } else {
+          @html.nothing
+        },
+        @html.div(
+          class="ui-menu-items",
+          entries.mapi((index, item) => {
+            if item.separator {
+              return @html.div(
+                class="ui-menu-separator",
+                attrs=@html.Attrs::build().role("separator"),
+                @html.nothing,
+              )
+            }
+            let expanded = state.expanded.get(depth) == Some(item.id)
+            let active = state.active_id(depth) == item.id
+            let attrs = @html.Attrs::build()
+              .id("\{id}-item-\{depth}-\{index}")
+              .role(if suggestions { "option" } else { "menuitem" })
+              .tabindex(-1)
+              .aria_label(item.label)
+              .aria_disabled(if item.disabled { "true" } else { "false" })
+              .data_set("menu-item", item.id)
+              .data_set("command-id", item.id)
+              .data_set("active", active.to_string())
+            let attrs = if suggestions {
+              attrs.aria_selected(active.to_string())
+            } else {
+              attrs
+            }
+            let attrs = if item.children.is_empty() {
+              attrs
+            } else {
+              attrs
+              .aria_haspopup("menu")
+              .aria_expanded(expanded.to_string())
+              .aria_controls("\{id}-level-\{depth + 1}")
+              .style("anchor-name", "--\{id}-trigger-\{depth}-\{index}")
+            }
+            @html.button(
+              class=if active { "ui-menu-item active" } else { "ui-menu-item" },
+              disabled=item.disabled,
+              attrs~,
+              on_click=emit(Click(depth, item.id)),
+              [
+                if item.icon.is_empty() {
+                  @html.nothing
+                } else {
+                  @html.span(class="ui-menu-icon", icon(item.icon))
+                },
+                @html.span(class="ui-menu-copy", [
+                  @html.span(class="ui-menu-label", item.label),
+                  if item.detail.is_empty() {
+                    @html.nothing
+                  } else {
+                    @html.span(class="ui-menu-detail", item.detail)
+                  },
+                ]),
+                if item.children.is_empty() {
+                  @html.nothing
+                } else {
+                  @html.span(class="ui-menu-chevron", icon("right"))
+                },
+              ],
+            )
+          }),
+        ),
+        if depth == 0 {
+          footer
+        } else {
+          @html.nothing
+        },
+        if state.expanded.get(depth) is Some(parent) {
+          match
+            entries
+            .iter()
+            .find_first(item => item.id == parent && !item.disabled) {
+            Some(item) =>
+              panel(depth + 1, item.children, @html.text(item.label))
+            None => @html.nothing
+          }
+        } else {
+          @html.nothing
+        },
+      ],
+    )
+  }
+  panel(0, items, heading)
+}

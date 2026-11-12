@@ -94,7 +94,7 @@ try {
 
   await block(left, initial[0]).hover();
   await handleFor(initial[0]).click();
-  await left.getByRole('option', { name: /^Move block down/ }).click();
+  await left.getByRole('menuitem', { name: /^Move block down/ }).click();
   await at(initial[0], 2);
   check((await ids(left)).indexOf(initial[0]) === 2, 'menu exposes keyboard-equivalent movement');
   await block(left, initial[0]).hover();
@@ -132,7 +132,7 @@ try {
   await first.scrollIntoViewIfNeeded();
   await first.hover();
   await frames();
-  const railBounds = await left.locator('[data-block-rail]').boundingBox();
+  const railBounds = await handleFor(await first.getAttribute('data-block-id')).boundingBox();
   const textBounds = await first.boundingBox();
   check(railBounds.x + railBounds.width <= textBounds.x, 'compact block controls leave the first line unobstructed');
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'block handle fits the narrow document layout');
@@ -161,7 +161,7 @@ try {
     element.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: element.getBoundingClientRect().left + 10, clientY: element.getBoundingClientRect().top + 10 }));
   });
   await right.locator('[data-drag-handle]').evaluate(button => button.click());
-  await right.getByRole('option', { name: /^Delete block/ }).evaluate(button => button.click());
+  await right.getByRole('menuitem', { name: /^Delete block/ }).evaluate(button => button.click());
   await page.waitForFunction(() => !document.querySelector('.editor-drag-preview,.editor-drop-indicator'));
   await page.mouse.up(); await converge();
   check(!(await ids(left)).includes(removable), 'a removed source cancels the move without restoring the deleted block');

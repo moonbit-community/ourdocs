@@ -11,7 +11,7 @@ priv struct ImageJob {
   file : ImageFile
   info : ImageFileInfo
   request_id : String
-  target : String
+  placement : @browser.ImagePlacement
   previous_text : String
   mut busy : Bool
 }
@@ -43,9 +43,9 @@ priv struct Images {
 priv enum ImageMsg {
   TickImages
   RefreshImages
-  PickImage(String)
-  PickedImage(String, ImageFile)
-  HashedImage(String, ImageFile, String)
+  PickImage(@browser.ImagePlacement)
+  PickedImage(@browser.ImagePlacement, ImageFile)
+  HashedImage(@browser.ImagePlacement, ImageFile, String)
   ReservedImage(ImageJob, Response)
   UploadedImage(String, Response)
   PreparedImage(String, Response)
@@ -218,17 +218,17 @@ fn Images::update(
   }
   match msg {
     RefreshImages | TickImages => self.tick(emit)
-    PickImage(block) => {
+    PickImage(placement) => {
       if self.session.view().read_only || self.session.view().composing {
         return @rabbita.none
       }
-      @rabbita.perform(file => emit(PickedImage(block, file)), () => {
+      @rabbita.perform(file => emit(PickedImage(placement, file)), () => {
         pick_image_file().wait() catch {
           _ => empty_image_file()
         }
       })
     }
-    PickedImage(block, file) => {
+    PickedImage(placement, file) => {
       if image_file_size(file) == 0 {
         return @rabbita.none
       }
@@ -237,13 +237,14 @@ fn Images::update(
         return @rabbita.none
       }
       self.notice = "image.preparing"
-      @rabbita.perform(raw => emit(HashedImage(block, file, raw)), () => {
+      @rabbita.perform(raw => emit(HashedImage(placement, file, raw)), () => {
         image_file_info(file).wait() catch {
           _ => ""
         }
       })
     }
-    HashedImage(block, file, raw) => {
+    HashedImage(placement, file, raw) => {
+      let block = placement.reference()
       // File.type is metadata, never authority; the backend validates every byte.
       let json = @json.parse(raw) catch {
         _ => {
@@ -285,7 +286,7 @@ fn Images::update(
         file,
         info,
         request_id: document_request_id(),
-        target: block,
+        placement,
         previous_text: leaf.text,
         busy: false,
       }
@@ -318,7 +319,7 @@ fn Images::update(
         view.snapshot.document
         .leaves()
         .iter()
-        .find_first(leaf => leaf.id == job.target)
+        .find_first(leaf => leaf.id == job.placement.reference())
         is Some(leaf) else {
         self.notice = ""
         return request(
@@ -336,20 +337,35 @@ fn Images::update(
         width: job.info.dimensions.width,
         height: job.info.dimensions.height,
       }
-      let commands : Array[@core.Command] = [Select(leaf.start, leaf.start)]
-      if leaf.text == job.previous_text &&
-        leaf.text.has_prefix("/") &&
-        !leaf.text.contains(" ") {
-        commands.push(Replace(leaf.start, leaf.start + leaf.text.length(), ""))
+      let attrs : @core.ImageAttributes = {
+        attachment_id: id,
+        alt: job.info.name,
+        width_percent: 100,
+        dimensions: Some(job.info.dimensions),
       }
-      commands.push(
-        InsertImage({
-          attachment_id: id,
-          alt: job.info.name,
-          width_percent: 100,
-          dimensions: Some(job.info.dimensions),
-        }),
-      )
+      let commands : Array[@core.Command] = []
+      match job.placement {
+        AtCursor(_) => {
+          commands.push(Select(leaf.start, leaf.start))
+          if leaf.text == job.previous_text &&
+            leaf.text.has_prefix("/") &&
+            !leaf.text.contains(" ") {
+            commands.push(
+              Replace(leaf.start, leaf.start + leaf.text.length(), ""),
+            )
+          }
+          commands.push(InsertImage(attrs))
+        }
+        BeforeBlock(_) | AfterBlock(_) =>
+          commands.push(
+            InsertBlock({
+              reference: leaf.id,
+              kind: Image(attrs),
+              after: job.placement is AfterBlock(_),
+              quoted: false,
+            }),
+          )
+      }
       self.session.dispatch_group(commands)
       self.notice = ""
       self.send_upload(id, emit)

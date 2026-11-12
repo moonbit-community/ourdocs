@@ -345,16 +345,7 @@ fn format(
   enable~ : Bool = false,
 ) -> State {
   let (start, end) = selected_bounds(state.current)
-  if state.current.document
-    .leaves()
-    .any(leaf => {
-      (leaf.kind is CodeBlock(_) || leaf.kind.is_atomic()) &&
-      (if start == end {
-        leaf.id == state.current.selection.focus.block
-      } else {
-        leaf.start < end && leaf.start + leaf.text.length() >= start
-      })
-    }) {
+  if !state.current.supports_inline_formatting() {
     return state
   }
   if mark is Link(url) && !safe_link(url) && !force_remove {
@@ -635,6 +626,9 @@ fn State::apply_literal(self : State, command : Command) -> State {
       if start != end {
         return replace_text(self, start, end, "")
       }
+      if command == Backspace && backspace_boundary(self) is Some(next) {
+        return next
+      }
       let text = self.current.document.plain_text()
       let leaves = self.current.document.leaves()
       let index = leaves
@@ -643,21 +637,6 @@ fn State::apply_literal(self : State, command : Command) -> State {
         })
         .length()
       let leaf = leaves[index]
-      if command == Backspace &&
-        leaf.kind is Image(_) &&
-        self.current.selection.focus.offset == 1 {
-        return self.apply(Select(leaf.start, leaf.start + 1))
-      }
-      if command == Backspace &&
-        self.current.selection.focus.offset == 0 &&
-        index > 0 &&
-        leaves[index - 1].kind.is_atomic() {
-        if leaves[index - 1].kind is Image(_) {
-          let image = leaves[index - 1]
-          return self.apply(Select(image.start, image.start + 1))
-        }
-        return delete_block(self, leaves[index - 1].id)
-      }
       if command == DeleteForward &&
         self.current.selection.focus.offset == leaf.text.length() &&
         index + 1 < leaves.length() &&
@@ -665,17 +644,6 @@ fn State::apply_literal(self : State, command : Command) -> State {
         return delete_block(self, leaves[index + 1].id)
       }
       if command == Backspace {
-        let leaf = self.current.document
-          .leaves()
-          .filter(leaf => leaf.id == self.current.selection.focus.block)[0]
-        if self.current.selection.focus.offset == 0 &&
-          leaf.kind is CodeBlock(_) &&
-          leaf.text.is_empty() {
-          return self.apply(SetKind(Paragraph))
-        }
-        if self.current.selection.focus.offset == 0 && leaf.kind.is_list() {
-          return indent_list(self, true)
-        }
         if start == 0 {
           return self
         }
@@ -768,6 +736,7 @@ fn State::apply_literal(self : State, command : Command) -> State {
         color is None,
         enable=true,
       )
+    InsertBlock(insertion) => insert_block(self, insertion)
     InsertDivider => insert_divider(self)
     InsertImage(attrs) => insert_image(self, attrs)
     EnsureTrailingParagraph => ensure_trailing_paragraph(self)

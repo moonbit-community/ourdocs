@@ -1,0 +1,69 @@
+///|
+/// Sibling insertion targets a stable block, outside its list subtree when below.
+/// Quoting belongs to the new block only; source text and identity are untouched.
+#derive(Eq, Debug)
+pub(all) struct BlockInsertion {
+  reference : String
+  kind : TextKind
+  after : Bool
+  quoted : Bool
+}
+
+///|
+fn insert_block(state : State, insertion : BlockInsertion) -> State {
+  if state.composing {
+    return state
+  }
+  let doc = state.current.document
+  guard doc.leaves().iter().find_first(leaf => leaf.id == insertion.reference)
+    is Some(source) else {
+    return state
+  }
+  let kind = insertion.kind
+  if (kind is Heading(level) && (level < 1 || level > 3)) ||
+    (kind is CodeBlock(language) && !code_languages.contains(language)) ||
+    (kind is Image(attrs) && !attrs.valid()) ||
+    (kind is NestedList(_, depth) && (depth < 1 || depth > max_list_depth)) {
+    return state
+  }
+  let reference = if insertion.after {
+    doc.list_subtree(source.id).last().unwrap()
+  } else {
+    source.id
+  }
+  let kind = if kind.is_list() && source.kind.is_list() {
+    kind.with_list_depth(source.kind.list_depth())
+  } else {
+    kind
+  }
+  let inserted = insert_sibling(state, reference, kind, insertion.after)
+  if !insertion.quoted {
+    return inserted
+  }
+  let before = inserted.current.document
+  let id = inserted.current.selection.focus.block
+  let (quote, counter) = fresh_id(before, inserted.next_id, inserted.prefix)
+  fn wrap(blocks : Array[Block]) -> Array[Block] {
+    blocks.map(block => {
+      match block {
+        Text(key, _, _) if key == id => Quote(quote, [block])
+        Quote(key, children) => Quote(key, wrap(children))
+        _ => block
+      }
+    })
+  }
+  let document : Document = { blocks: wrap(before.blocks), }
+  let result = record(
+    inserted,
+    { ..inserted.current, document, },
+    counter,
+    path_operations(before, document),
+  )
+  { ..result, operations: [..inserted.operations, ..result.operations], }
+}
+
+///|
+pub extend BlockInsertion with Eq::{equal, not_equal}
+
+///|
+pub extend BlockInsertion with @debug.Debug::{to_repr}

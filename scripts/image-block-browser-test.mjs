@@ -35,7 +35,7 @@ async function saved(page){await page.locator('[data-connection-status="connecte
 async function open(username){const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});contexts.push(context);if(process.env.OURDOCS_FORCE_FALLBACK==='1')await context.addInitScript(()=>Object.defineProperty(window,'EditContext',{value:undefined,configurable:true}));const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));page.on('response',async response=>{if(response.url().includes('/attachment'))network.push({path:new URL(response.url()).pathname,status:response.status(),body:response.request().resourceType()==='image'?'<image bytes>':await response.text().catch(()=>'<unavailable>')});});page.on('requestfailed',req=>network.push({path:new URL(req.url()).pathname,error:req.failure()}));await page.goto(baseURL+'/documents/welcome');await page.getByLabel('Username',{exact:true}).fill(username);await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await surface(page).waitFor();await saved(page);return page;}
 async function insertImage(page){const chooser=page.waitForEvent('filechooser');await chooseBlockType(page,'image');await(await chooser).setFiles(file);await page.locator('[data-image-attachment]').last().waitFor();}
 async function ready(page,id){await page.locator(`[data-image-attachment="${id}"]`).scrollIntoViewIfNeeded();await page.locator(`[data-image-attachment="${id}"][data-image-status="ready"]`).waitFor();await page.waitForFunction(id=>{const img=document.querySelector(`[data-image-attachment="${id}"] img`);return img?.complete&&img.naturalWidth>0;},id);}
-async function imageAction(page,id,action){const block=page.locator(`[data-image-attachment="${id}"]`);await block.hover();await page.getByRole('button',{name:'Block actions',exact:true}).click();await page.locator(`[data-command-id="${action}"]`).click();await page.locator('[data-command-menu]').waitFor({state:'hidden'});}
+async function imageAction(page,id,action){const block=page.locator(`[data-image-attachment="${id}"]`);await block.hover();const blockId=await block.getAttribute('data-block-id');await page.locator(`[data-block-rail=${JSON.stringify(blockId)}] [data-drag-handle]`).click();await page.locator(`[data-command-id="${action}"]`).click();await page.locator('[data-command-menu]').waitFor({state:'hidden'});}
 async function imageGeometry(page,id){return page.locator(`[data-image-attachment="${id}"]`).evaluate(el=>{const r=el.getBoundingClientRect();return {width:r.width,height:r.height,nextTop:el.nextElementSibling?.getBoundingClientRect().top,top:r.top};});}
 function correctRatio(box,width,height){return Math.abs(box.height-box.width*height/width)<1;}
 try{
@@ -45,12 +45,23 @@ try{
  let releaseFirstUpload;
  const firstUpload=new Promise(resolve=>{releaseFirstUpload=resolve;});
  await alice.route('**/attachments/*/content',async route=>{if(route.request().method()==='PUT')await firstUpload;await route.continue();});
- // Insert from the plus menu without replacing the hovered paragraph.
+ // Insert below from the block menu, then use the insertion command palette.
  await surface(alice).locator('[data-block-id]').first().hover();
- await alice.getByRole('button',{name:'Insert block below',exact:true}).click();
+ const firstBlockId=await surface(alice).locator('[data-block-id]').first().getAttribute('data-block-id');
+ await alice.locator(`[data-block-rail=${JSON.stringify(firstBlockId)}] [data-drag-handle]`).click();
+ await alice.locator('[data-command-id=insert]').click();
+ await alice.locator('[data-command-menu]').waitFor({state:'hidden'});
+ await alice.keyboard.type('/image');
  const firstChooser=alice.waitForEvent('filechooser');
+ await alice.locator('[data-command-id="image"]').scrollIntoViewIfNeeded();
+ const beforePickerScroll=await alice.evaluate(()=>({x:scrollX,y:scrollY}));
  await alice.locator('[data-command-id="image"]').click();
- await(await firstChooser).setFiles(file);
+ const firstPicker=await firstChooser;
+ check(await alice.locator('[data-command-menu]').count()===0,'slash menu is already removed when the native picker opens');
+ await alice.waitForTimeout(250);
+ check(await alice.locator('[data-command-menu]').count()===0,'choosing an image keeps the slash menu closed while the system picker is pending');
+ check(JSON.stringify(await alice.evaluate(()=>({x:scrollX,y:scrollY})))===JSON.stringify(beforePickerScroll),'opening the image picker preserves the document scroll position');
+ await firstPicker.setFiles(file);
  await alice.locator('[data-image-attachment]').first().waitFor();
  const image=alice.locator('[data-image-attachment]').first();
  const id=await image.getAttribute('data-image-attachment');
@@ -72,6 +83,8 @@ try{
  check(await image.getAttribute('data-block-atomic')==='image','image is an atomic block');
  const unselectedPixels=pngPixelSamples(await image.locator('img').screenshot());
  await image.click();await alice.waitForFunction(id=>document.querySelector(`[data-image-attachment="${id}"]`)?.hasAttribute('data-block-selected'),id);
+ await alice.getByRole('toolbar').waitFor();
+ check(await alice.getByRole('toolbar').getByRole('button').count()===3&&await alice.getByRole('toolbar').locator('[data-clipboard-action]').count()===3,'image selection exposes clipboard actions without text formatting');
  const selectedPixels=await image.locator('img').screenshot({path:join(directory,'image-selected-pixels.png')});
  check(JSON.stringify(unselectedPixels)===JSON.stringify(pngPixelSamples(selectedPixels)),'selecting an image preserves its visible pixels');
  await alice.screenshot({path:join(directory,'image-selected-desktop.png'),fullPage:true});
@@ -144,6 +157,16 @@ try{
  check(await image.getAttribute('data-block-id')===blockId,'pointer drag preserves the image block identity');
 
  await image.click();await alice.keyboard.press('Enter');
+ const emptyImageFollower=await surface(alice).evaluate(el=>{const state=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state;return state.leaves.find(leaf=>leaf.start===state.focus).id;});
+ await alice.keyboard.press('Backspace');await alice.locator(`[data-block-id="${emptyImageFollower}"]`).waitFor({state:'detached'});
+ await alice.waitForFunction(id=>document.querySelector(`[data-image-attachment="${id}"]`)?.hasAttribute('data-block-selected'),id);
+ check(await image.count()===1,'Backspace on the empty image follower deletes only that paragraph and selects the image');
+ await saved(alice);await charlie.locator(`[data-block-id="${emptyImageFollower}"]`).waitFor({state:'detached'});
+ check(await charlie.locator(`[data-image-attachment="${id}"]`).count()===1,'empty follower removal preserves the shared image for collaborators');
+ await alice.keyboard.press('Backspace');await image.waitFor({state:'hidden'});
+ await alice.keyboard.press('ControlOrMeta+z');await ready(alice,id);check(await alice.locator(`[data-block-id="${emptyImageFollower}"]`).count()===0,'one undo restores the selected image without restoring the removed paragraph');
+ await alice.keyboard.press('ControlOrMeta+z');await alice.locator(`[data-block-id="${emptyImageFollower}"]`).waitFor();
+ check(await alice.locator(`[data-block-id="${emptyImageFollower}"]`).textContent()==='','a second undo restores the original empty follower');
  await alice.keyboard.insertText('After the image');
  await alice.waitForFunction(()=>document.querySelector('.blocks-surface').textContent.includes('After the image'));
  check(await image.count()===1,'Enter preserves the image and creates prose');
@@ -245,6 +268,35 @@ try{
  await alice.keyboard.press('ControlOrMeta+z');await ready(alice,deletedId);
  check(await alice.locator(`[data-image-attachment="${deletedId}"]`).count()===1,'undo after upload completion restores the finished image');
  await alice.unroute('**/attachments/*/content');await saved(alice);
+ // Cancelling a native picker keeps the slash source literal and its menu dismissed.
+ await surface(alice).focus();await alice.keyboard.press('ControlOrMeta+End');await alice.keyboard.press('Enter');await alice.keyboard.type('/image');
+ await alice.locator('[data-command-id="image"]').waitFor();await alice.locator('[data-command-id="image"]').scrollIntoViewIfNeeded();
+ const beforeCancel=await surface(alice).evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.text),cancelScroll=await alice.evaluate(()=>scrollY);
+ check(cancelScroll>0,'picker cancellation regression starts from a scrolled document');
+ const cancelledChooser=alice.waitForEvent('filechooser');await alice.locator('[data-command-id="image"]').click();const cancelledPicker=await cancelledChooser;
+ await alice.waitForTimeout(200);check(await alice.locator('[data-command-menu]').count()===0,'slash menu remains closed during a pending picker');
+ await cancelledPicker.setFiles([]);await alice.waitForTimeout(200);
+ check(await alice.locator('[data-command-menu]').count()===0,'cancelling the picker does not reactivate the slash menu');
+ check(await surface(alice).evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.text)===beforeCancel,'cancelling preserves the literal trigger and document');
+ check(await alice.evaluate(()=>scrollY)===cancelScroll,'cancelling the picker preserves page scroll');
+ await surface(alice).focus();await alice.keyboard.press('ArrowLeft');await alice.keyboard.press('ArrowRight');await alice.waitForTimeout(150);
+ check(await alice.locator('[data-command-menu]').count()===0,'moving back into the cancelled image trigger does not reopen insertion');
+ // Typed image insertion captures a stable before/after reference through file selection.
+ const typedTarget=await surface(alice).locator('[data-block-id]').first().getAttribute('data-block-id');
+ for(const after of [false,true]){
+  const parent=after?'insert':'insert-before',beforeIds=await surface(alice).locator('[data-block-id]').evaluateAll(elements=>elements.map(el=>el.dataset.blockId));
+  const originalTarget=await surface(alice).locator(`[data-block-id="${typedTarget}"]`).innerHTML();
+  await surface(alice).locator(`[data-block-id="${typedTarget}"]`).hover();await alice.locator(`[data-block-rail="${typedTarget}"] [data-drag-handle]`).click();
+  await alice.locator(`[data-command-id="${parent}"]`).hover();await alice.locator('[data-menu-depth="1"]').waitFor();
+  const choose=alice.waitForEvent('filechooser');await alice.locator(`[data-command-id="${parent}:image"]`).click();await(await choose).setFiles(file);
+  await alice.waitForFunction(expected=>document.querySelectorAll('.blocks-surface [data-block-id]').length===expected,beforeIds.length+1);
+  const ids=await surface(alice).locator('[data-block-id]').evaluateAll(elements=>elements.map(el=>el.dataset.blockId));
+  const inserted=ids.find(id=>!beforeIds.includes(id)),referenceIndex=ids.indexOf(typedTarget);
+  check(ids.indexOf(inserted)===referenceIndex+(after?1:-1),'typed image insertion respects the requested side');
+  check(await surface(alice).locator(`[data-block-id="${typedTarget}"]`).innerHTML()===originalTarget,'typed image insertion preserves its reference content');
+  const attachment=await alice.locator(`[data-block-id="${inserted}"]`).getAttribute('data-image-attachment');await ready(alice,attachment);await saved(alice);
+  await imageAction(alice,attachment,'delete');await saved(alice);
+ }
  const api=await request.newContext({baseURL,extraHTTPHeaders:{'X-Ourdocs-Request':'1'}});
  await api.post('/api/login',{data:{username:'alice',password:'Ourdocs123!'}});
  const doc=await(await api.get('/api/documents/welcome')).json();

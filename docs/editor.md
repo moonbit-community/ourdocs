@@ -69,7 +69,7 @@ One mounted component should own a session's local selection. Separate editor in
 
 ## Input and selection
 
-The editor surface uses `caret-color: transparent` so its positioned DOM caret is the only local insertion marker. This also hides any native DOM caret retained by an EditContext host. Ordinary form inputs retain their native caret.
+The editor surface uses `caret-color: transparent` so its positioned DOM caret is the only local insertion marker. Native EditContext uses a `contenteditable="plaintext-only"` host with a collapsed DOM selection inside its editing root; Chromium uses that root to report the platform text-input type. Custom text ranges remain model-owned and painted with Custom Highlights. The compatibility path keeps its noneditable shadow host and real textarea, and read-only mode removes editable eligibility. This also hides any native DOM caret retained by an EditContext host. Ordinary form inputs retain their native caret.
 
 Clicking the writing area below the final root block appends a top-level paragraph, or focuses an existing empty root paragraph without creating an update. The virtual continuation hint is local UI; drag selection, read-only/composition and document-internal gaps retain their existing behavior. See [Trailing paragraph](trailing-paragraph.md) for the gesture and history contract.
 
@@ -133,7 +133,7 @@ OURDOCS_EDITOR_BROWSER=webkit npm run test:editor:browser
 
 `npm run test:editor:pointer-selection` uses browser mouse gestures to check double-/triple-click selection, word/paragraph dragging in both directions, inline formatting boundaries, Chinese/emoji, nested lists, soft lines, empty paragraphs, read-only selection and replacement/undo. It runs in both input modes in Editor CI and saves captures under ignored `.preview/editor-pointer-selection-*`.
 
-`npm run test:editor:floating` measures selection-toolbar, link-form, block-menu and plus/drag-rail alignment on every page/nested-scroll frame, checks viewport flipping/narrow bounds and verifies scoped anchor cleanup. Set `OURDOCS_ANCHOR_FALLBACK=1` to exercise positioning without CSS Anchor Positioning. The native path uses `anchor-name`, `position-anchor`, `anchor()` and position-try fallbacks; an out-of-flow DOM proxy bridges the editor's logical selection without wrapping text or changing Custom Highlights.
+`npm run test:editor:floating` measures selection-toolbar, link-form, handle-anchored block-menu and type/drag-handle alignment on every page/nested-scroll frame, checks viewport flipping/narrow bounds and verifies scoped anchor cleanup. Set `OURDOCS_ANCHOR_FALLBACK=1` to exercise positioning without CSS Anchor Positioning. The native path uses `anchor-name`, `position-anchor`, `anchor()` and position-try fallbacks; an out-of-flow DOM proxy bridges the editor's logical selection without wrapping text or changing Custom Highlights.
 
 `npm run test:editor:ci` starts and stops its own playground server, then runs editor, interaction, navigation, sorting and list acceptance in Chromium with both native EditContext and forced compatibility input. It also runs floating-position acceptance with native CSS anchors and forced fallback positioning. Use `OURDOCS_EDITOR_PORT` to change its port or `PLAYWRIGHT_CHANNEL=chrome` to use an installed Chrome. Preview server output is saved in `.preview/editor-ci/preview.log`. Individual suites remain available for Firefox and WebKit acceptance.
 
@@ -155,3 +155,7 @@ The component files are separated into controller/lifecycle, pure model and sear
 ## Markdown typing
 
 [Markdown input shortcuts](markdown-input.md) convert typed heading/list/quote prefixes, fences, dividers and inline emphasis/code/links into the existing native model. The shared input planner excludes paste, arbitrary replacement, code, active composition and read-only input. Each conversion is a separate undo item after its literal trigger: one Undo restores the complete source rather than deleting the trigger.
+
+Candidate geometry is shared across the native and compatibility input paths. Replacing a noncollapsed selection anchors at its ordered insertion start regardless of selection direction. During composition, the active preedit endpoint supplies a caret-sized rectangle. Geometry is refreshed only against matching rendered text; native selection bounds no longer use the first rectangle of a possibly multiline range. The compatibility textarea still exposes its normalized native selection end row without rewriting its composition buffer.
+
+The native input eligibility regression covers repeated editor switching, range selection, caret movement, read-only transitions and disposing the input owner. macOS input-source menus and candidate UI still require real-system verification; the user confirmed Chinese candidates and committed Chinese input on the updated local EditContext host.

@@ -13,6 +13,10 @@ const log = await open(logPath, 'w');
 const port = process.env.OURDOCS_EDITOR_PORT || '4501';
 const env = { ...process.env, OURDOCS_EDITOR_PORT: port, OURDOCS_EDITOR_URL: 'http://127.0.0.1:' + port };
 const dependencies = resolve(root, '.preview/editor-ci-deps');
+const reaper = process.platform === 'linux'
+  ? [resolve(dependencies, 'root/usr/bin/tini'), '/usr/bin/tini', '/bin/tini'].find(path => existsSync(path)) : null;
+if (process.platform === 'linux' && !reaper) throw new Error('Linux browser CI requires tini for child reaping.');
+if (reaper) console.log('Browser child reaper: ' + reaper);
 if (process.platform === 'linux' && existsSync(resolve(dependencies, 'root'))) {
   const architecture = process.arch === 'arm64' ? 'aarch64-linux-gnu' : 'x86_64-linux-gnu';
   env.LD_LIBRARY_PATH = [resolve(dependencies, 'root/usr/lib', architecture), resolve(dependencies, 'root/lib', architecture), env.LD_LIBRARY_PATH].filter(Boolean).join(':');
@@ -31,12 +35,26 @@ process.once('SIGTERM', terminate);
 
 async function run(script, overrides = {}) {
   console.log('Running ' + script + ' ' + JSON.stringify(overrides));
-  child = spawn(process.execPath, ['scripts/' + script], {
-    cwd: root, env: { ...env, ...overrides }, stdio: 'inherit',
+  if (process.platform === 'linux') console.log('PID usage before suite: ' + (await readFile('/sys/fs/cgroup/pids.current', 'utf8').catch(() => 'unavailable')).trim());
+  const diagnostics = ['editor-trailing-browser-test.mjs', 'editor-markdown-browser-test.mjs'].includes(script)
+    ? { DEBUG: [env.DEBUG, 'pw:browser'].filter(Boolean).join(',') } : {};
+  // Each browser owns descendants outside Node's direct child list. Adopt and
+  // reap them per suite so a long matrix cannot exhaust the runner's PID limit.
+  const command = reaper || process.execPath;
+  const args = reaper ? ['-s', '-g', '--', process.execPath, 'scripts/' + script] : ['scripts/' + script];
+  child = spawn(command, args, {
+    cwd: root, env: { ...env, ...diagnostics, ...overrides }, stdio: 'inherit',
   });
   const [code, signal] = await once(child, 'exit');
   child = undefined;
-  if (code !== 0) throw new Error(script + ' failed: ' + (signal || code));
+  if (code !== 0) {
+    if (process.platform === 'linux') {
+      for (const file of ['/proc/meminfo', '/sys/fs/cgroup/memory.events', '/sys/fs/cgroup/memory.current', '/sys/fs/cgroup/memory.max', '/sys/fs/cgroup/pids.events', '/sys/fs/cgroup/pids.current', '/sys/fs/cgroup/pids.max']) {
+        console.error(file + ': ' + await readFile(file, 'utf8').catch(error => error.message));
+      }
+    }
+    throw new Error(script + ' failed: ' + (signal || code));
+  }
 }
 
 try {
@@ -55,6 +73,12 @@ try {
     const input = { OURDOCS_EDITOR_BROWSER: 'chromium', OURDOCS_EDITOR_POLYFILL: fallback };
     await run('editor-browser-test.mjs', input);
     await run('editor-interactions-browser-test.mjs', input);
+    await run('editor-block-start-browser-test.mjs', input);
+    await run('editor-context-browser-test.mjs', input);
+    await run('editor-slash-browser-test.mjs', input);
+    await run('editor-insertion-browser-test.mjs', input);
+    await run('editor-menu-trigger-browser-test.mjs', input);
+    await run('editor-quote-handle-browser-test.mjs', input);
     await run('editor-navigation-browser-test.mjs', input);
     await run('editor-pointer-selection-browser-test.mjs', input);
     await run('editor-sorting-browser-test.mjs', input);
@@ -62,12 +86,20 @@ try {
     await run('editor-lists-browser-test.mjs', input);
     await run('editor-nested-lists-browser-test.mjs', input);
     await run('editor-clipboard-browser-test.mjs', input);
+    await run('editor-toolbar-clipboard-browser-test.mjs', input);
     await run('editor-formatting-browser-test.mjs', input);
     await run('editor-code-block-browser-test.mjs', input);
+    await run('editor-code-copy-browser-test.mjs', input);
+    await run('editor-code-wrap-browser-test.mjs', input);
+    await run('editor-composition-layout-browser-test.mjs', input);
+    await run('editor-ime-geometry-browser-test.mjs', input);
+    await run('editor-ime-activation-browser-test.mjs', input);
     await run('editor-trailing-browser-test.mjs', input);
     await run('editor-divider-browser-test.mjs', input);
     await run('editor-markdown-browser-test.mjs', input);
   }
+  await run('editor-quote-style-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
+  await run('editor-motion-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
   await run('editor-syntax-worker-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
   await run('editor-floating-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium', OURDOCS_EDITOR_POLYFILL: '0', OURDOCS_ANCHOR_FALLBACK: '0' });
   await run('editor-floating-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium', OURDOCS_EDITOR_POLYFILL: '0', OURDOCS_ANCHOR_FALLBACK: '1' });

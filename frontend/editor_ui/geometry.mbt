@@ -42,6 +42,9 @@ extern "js" fn attach_chrome(
   #|  const root = () => document.querySelector(`[data-editor-chrome="${id}"]`);
   #|  const emit = (kind, extra={}) => callback(JSON.stringify({kind, block:'', target:'',after:false,...extra}));
   #|  let hovered = null;
+  #|  const railOwner=document[Symbol.for('ourdocs.rail-owner.v1')] ||= {id:'',rect:null};
+  #|  const claimRail=()=>{if(railOwner.id!==id){if(railOwner.element?.isConnected&&railOwner.visible){const rect=railOwner.element.getBoundingClientRect();railOwner.rect={left:rect.left,top:rect.top,width:rect.width,height:rect.height};}railOwner.id=id;for(const rail of document.querySelectorAll('[data-block-rail]'))if(rail.closest('[data-editor-chrome]')?.dataset.editorChrome!==id)rail.style.visibility='hidden';document.dispatchEvent(new CustomEvent('ourdocs-rail-owner',{detail:id}));}};
+  #|  document.addEventListener('ourdocs-rail-owner',event=>{if(event.detail!==id){hovered=null;emit('rail-lost');}},options);
   #|  const inside = target => surface()?.contains(target) || root()?.contains(target);
   #|  const keys = event => {
   #|    if(event.target.closest?.(".blocks-code-controls"))return;
@@ -64,11 +67,9 @@ extern "js" fn attach_chrome(
   #|    if (document.documentElement.classList.contains('editor-is-dragging'))return;
   #|    if (surface()?.contains(event.target) && (event.key==='Backspace'||event.key==='Delete'||event.key.length===1)) emit('changed');
   #|    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); event.stopImmediatePropagation(); emit('link'); return; }
-  #|    if ((surface()?.contains(event.target)||event.target.closest?.('[data-drag-handle]'))&&event.altKey&&event.shiftKey&&['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit(event.key==='ArrowUp'?'moveup':'movedown',{block:event.target.closest?.('[data-block-rail]')?.dataset.blockRail||''});return;}
+  #|    if ((surface()?.contains(event.target)||event.target.closest?.('[data-drag-handle]')||menu?.contains(event.target))&&event.altKey&&event.shiftKey&&['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit(event.key==='ArrowUp'?'moveup':'movedown',{block:event.target.closest?.('[data-block-rail]')?.dataset.blockRail||menu?.dataset.menuTarget||''});return;}
+  #|    if(menu)return;
   #|    if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); emit('escape'); return; }
-  #|    if (menu && ['ArrowUp','ArrowDown','Enter','Tab','Home','End'].includes(event.key)) {
-  #|      event.preventDefault(); event.stopImmediatePropagation(); emit(event.key);
-  #|    }
   #|    if (!menu && surface()?.contains(event.target) && event.altKey && event.key === 'F10') { event.preventDefault(); event.stopImmediatePropagation(); emit('block'); }
   #|  };
   #|  document.addEventListener('keydown',keys,{...options,capture:true});
@@ -78,18 +79,20 @@ extern "js" fn attach_chrome(
   #|      if (event.target.closest('button') && !event.target.closest('[data-link-dialog]')) event.preventDefault();
   #|      return;
   #|    }
-  #|    if (surface()?.contains(event.target)) emit('surfaceclick');
+  #|    if (surface()?.contains(event.target)){claimRail();emit('surfaceclick');}
   #|    else emit('outside');
   #|  },{...options,capture:true});
   #|  document.addEventListener('pointermove',event=>{
+  #|    const locks=document[Symbol.for('ourdocs.menu.trigger-locks.v1')];if(locks&&[...locks.keys()].some(key=>document.getElementById(key)))return;
+  #|    const rail=event.target.closest?.('[data-block-rail]');if(rail&&root()?.contains(rail)){claimRail();emit('hover',{block:rail.dataset.blockRail});return;}
   #|    const element = event.target.closest?.('[data-block-id]');
   #|    if (element && surface()?.contains(element)) {
   #|      const rect = element.getBoundingClientRect();
-  #|      hovered={left:rect.left,top:rect.top,bottom:rect.bottom};
+  #|      claimRail();hovered={left:rect.left,top:rect.top,bottom:rect.bottom};
   #|      emit('hover',{block:element.dataset.blockId});
-  #|    } else if (!root()?.contains(event.target) && !(hovered && event.clientX>=hovered.left-64 && event.clientX<=hovered.left && event.clientY>=hovered.top && event.clientY<=hovered.bottom)) {hovered=null;emit('unhover');}
+  #|    } else if (!root()?.contains(event.target) && !(hovered && event.clientX>=Math.min(hovered.left-64,root()?.querySelector('[data-block-rail]')?.getBoundingClientRect().left??hovered.left-64) && event.clientX<=hovered.left && event.clientY>=hovered.top && event.clientY<=hovered.bottom)) {hovered=null;emit('unhover');}
   #|  },options);
-  #|  document.addEventListener('focusin',event=>{if(!inside(event.target))emit('outside');},options);
+  #|  document.addEventListener('focusin',event=>{if(inside(event.target)){claimRail();emit('rail-focus');}else emit('outside');},options);
   #|  return {abort,id};
   #|}
 
@@ -117,9 +120,7 @@ extern "js" fn place_surface(id : String) -> Unit =
   #|  const owner=document.getElementById(id);
   #|  document[Symbol.for('ourdocs.chrome.position.v1')]?.get(id)?.place();
   #|  if(!state || state.readOnly || state.composing){owner?.removeAttribute('aria-controls');owner?.removeAttribute('aria-expanded');owner?.removeAttribute('aria-activedescendant');return;}
-  #|  const menu=root?.querySelector('[data-command-menu]'), element=document.getElementById(id);
-  #|  if(menu){menu.id=`${id}-commands`;let i=0;for(const option of menu.querySelectorAll('[role=option]'))option.id=`${id}-option-${i++}`;element?.setAttribute('aria-controls',menu.id);element?.setAttribute('aria-expanded','true');const active=menu.querySelector('[aria-selected="true"]');if(active)element?.setAttribute('aria-activedescendant',active.id);else element?.removeAttribute('aria-activedescendant');if(active&&menu.dataset.activeOption!==active.id){menu.dataset.activeOption=active.id;const list=active.parentElement,a=active.getBoundingClientRect(),b=list.getBoundingClientRect();if(a.top<b.top)list.scrollTop+=a.top-b.top;else if(a.bottom>b.bottom)list.scrollTop+=a.bottom-b.bottom;}}
-  #|  else{element?.removeAttribute('aria-controls');element?.removeAttribute('aria-activedescendant');element?.removeAttribute('aria-expanded');}
+  #|  document[Symbol.for('ourdocs.menu.v1')]?.get(`${id}-commands`)?.();
   #|}
 
 ///|
@@ -143,3 +144,7 @@ extern "js" fn is_composing(id : String) -> Bool =
 fn panel_attrs(kind : String) -> @html.Attrs {
   @html.Attrs::build().data_set("floating-panel", kind)
 }
+
+///|
+extern "js" fn rail_is_owner(id : String) -> Bool =
+  #|id=>document[Symbol.for('ourdocs.rail-owner.v1')]?.id===id

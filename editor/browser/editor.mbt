@@ -12,7 +12,8 @@ pub(all) struct Editor {
   read : () -> @core.Snapshot
   focus : @rabbita.Cmd
   images_enabled : Bool
-  choose_image : (String) -> @rabbita.Cmd
+  choose_image : (ImagePlacement) -> @rabbita.Cmd
+  clipboard : (String, @rabbita.Emit[Bool]) -> @rabbita.Cmd
 }
 
 ///|
@@ -40,7 +41,7 @@ priv struct Wire {
 
 ///|
 #derive(FromJson)
-priv struct BrowserEvent {
+pub(all) struct InputEvent {
   kind : String
   start : Int32
   end : Int32
@@ -106,7 +107,7 @@ fn load_binding(
     initial,
     raw => {
       try {
-        let event : BrowserEvent = @json.from_json(@json.parse(raw))
+        let event : InputEvent = @json.from_json(@json.parse(raw))
         // EditContext and rapid key events need the new logical selection before
         // the next animation frame. Rabbita renders the committed session later.
         apply_input(session, event)
@@ -117,6 +118,7 @@ fn load_binding(
         } else {
           suspend_peer_bridge(id)
         }
+        notify_input_event(id, raw)
       } catch {
         _ => ()
       }
@@ -154,7 +156,7 @@ fn synchronize(id : String, session : @collab.Session) -> @rabbita.Cmd {
 }
 
 ///|
-fn apply_input(session : @collab.Session, event : BrowserEvent) -> Unit {
+fn apply_input(session : @collab.Session, event : InputEvent) -> Unit {
   match event.kind {
     "focus" => session.set_focused(true)
     "blur" => session.set_focused(false)
@@ -210,11 +212,13 @@ pub fn create(
   on_change? : @rabbita.Emit[@core.Document],
   code_language? : @rabbita.Val[String],
   copy_code? : @rabbita.Val[String],
+  copy_feedback? : @rabbita.Val[CodeCopyLabels],
   plain_text? : @rabbita.Val[String],
+  word_wrap? : @rabbita.Val[String],
   continue_writing? : @rabbita.Val[String],
   images? : @rabbita.Val[Map[String, ImageDisplay]],
   image_labels? : @rabbita.Val[ImageLabels],
-  choose_image~ : (String) -> @rabbita.Cmd = _ => @rabbita.none,
+  choose_image~ : (ImagePlacement) -> @rabbita.Cmd = _ => @rabbita.none,
   image_action~ : (String, String) -> @rabbita.Cmd = (_, _) => @rabbita.none,
 ) -> Editor {
   let initial = session.view()
@@ -270,6 +274,7 @@ pub fn create(
       )
     },
   )
+  let (copies, copy_emit) = code_controls(id, session)
   let code_labels = code_language
     .unwrap_or(label.map(_ => "Code language"))
     .map3(
@@ -277,9 +282,16 @@ pub fn create(
       plain_text.unwrap_or(label.map(_ => "Plain text")),
       (a, b, c) => (a, b, c),
     )
-  let labels = code_labels.map2(
+  let code_labels = code_labels.map2(
+    copy_feedback.unwrap_or(
+      label.map(_ => { copied: "Copied", failed: "Copy failed. Try again.", }),
+    ),
+    (labels, feedback) => (labels, feedback),
+  )
+  let labels = code_labels.map3(
     continue_writing.unwrap_or(label.map(_ => "Click to continue writing")),
-    (code, writing) => (code, writing),
+    word_wrap.unwrap_or(label.map(_ => "Word wrap")),
+    (code, writing, wrap) => (code, writing, wrap),
   )
   let images_enabled = images is Some(_)
   let image_labels = image_labels.unwrap_or(
@@ -291,76 +303,88 @@ pub fn create(
     }),
   )
   let images = images.unwrap_or(label.map(_ => Map([])))
-  let view = state.view6(label, unsupported, labels, images, image_labels, (
-    state,
+  let render_state = state.map2(copies, (state, copies) => (state, copies))
+  let view = render_state.view6(
     label,
     unsupported,
     labels,
     images,
     image_labels,
-  ) => {
-    let (code_labels, writing) = labels
-    if !supported() {
-      @html.div(
-        class="blocks-unsupported",
-        attrs=@html.Attrs::build().role("status"),
-        unsupported,
-      )
-    } else {
-      let snapshot = state.snapshot
-      @html.div(class="blocks-editor", [
+    (state, label, unsupported, labels, images, image_labels) => {
+      let (state, copies) = state
+      let ((code_labels, copy_feedback), writing, wrap_label) = labels
+      if !supported() {
         @html.div(
-          id~,
-          class="blocks-surface",
-          attrs=@html.Attrs::build()
-            .role("textbox")
-            .tabindex(0)
-            .aria_label(label)
-            .aria_multiline("true")
-            .aria_readonly(if state.read_only { "true" } else { "false" })
-            .contenteditable("false")
-            .data_set(
-              "trailing-paragraph",
-              snapshot.document.has_trailing_paragraph().to_string(),
-            )
-            .data_set("blocks-editor", id),
-          {
-            let children = render_blocks(
-              snapshot.document.blocks,
-              emit,
-              code_labels,
-              state.read_only || state.composing,
-              images,
-              image_labels,
-              image_action,
-            )
-            if !state.read_only &&
-              !state.composing &&
-              !snapshot.document.has_trailing_paragraph() {
-              children["trailing:"] = @html.div(
-                class="blocks-trailing-area",
-                attrs=@html.Attrs::build()
-                  .data_set("trailing-area", "")
-                  .data_set("placeholder", writing)
-                  .aria_hidden("true"),
-                @html.nothing,
+          class="blocks-unsupported",
+          attrs=@html.Attrs::build().role("status"),
+          unsupported,
+        )
+      } else {
+        let snapshot = state.snapshot
+        @html.div(class="blocks-editor", [
+          @html.div(
+            id~,
+            class="blocks-surface",
+            attrs=@html.Attrs::build()
+              .role("textbox")
+              .tabindex(0)
+              .aria_label(label)
+              .aria_multiline("true")
+              .aria_readonly(if state.read_only { "true" } else { "false" })
+              .contenteditable(
+                if native_input_context() && !state.read_only {
+                  "plaintext-only"
+                } else {
+                  "false"
+                },
               )
-            }
-            children
-          },
-        ),
-        @html.div(
-          class="blocks-caret",
-          attrs=@html.Attrs::build()
-            .data_set("blocks-caret", id)
-            .aria_hidden("true"),
-          @html.nothing,
-        ),
-      ])
-    }
-  })
+              .data_set(
+                "trailing-paragraph",
+                snapshot.document.has_trailing_paragraph().to_string(),
+              )
+              .data_set("blocks-editor", id),
+            {
+              let children = render_blocks(
+                snapshot.document.blocks,
+                emit,
+                code_labels,
+                state.read_only || state.composing,
+                images,
+                image_labels,
+                image_action,
+                copies,
+                copy_emit,
+                copy_feedback,
+                wrap_label,
+                state.composing,
+              )
+              if !state.read_only {
+                children["trailing:"] = @html.div(
+                  class="blocks-trailing-area",
+                  attrs=@html.Attrs::build()
+                    .data_set("trailing-area", "")
+                    .data_set("placeholder", writing)
+                    .aria_hidden("true"),
+                  @html.nothing,
+                )
+              }
+              children
+            },
+          ),
+          @html.div(
+            class="blocks-caret",
+            attrs=@html.Attrs::build()
+              .data_set("blocks-caret", id)
+              .aria_hidden("true"),
+            @html.nothing,
+          ),
+        ])
+      }
+    },
+  )
   {
     id,
+    clipboard: (action, done) => clipboard_command(id, session, action, done),
     choose_image,
     images_enabled,
     group: emit.map(commands => Group(commands)),
@@ -436,6 +460,11 @@ fn render_blocks(
   images : Map[String, ImageDisplay],
   image_labels : ImageLabels,
   image_action : (String, String) -> @rabbita.Cmd,
+  copies : CodeControls,
+  copy_emit : @rabbita.Emit[CodeControlMsg],
+  copy_feedback : CodeCopyLabels,
+  wrap_label : String,
+  composing : Bool,
 ) -> Map[String, @html.Html] {
   let output : Map[String, @html.Html] = Map([])
   let mut cursor = 0
@@ -470,7 +499,10 @@ fn render_blocks(
     }
     let attrs = @html.Attrs::build().data_set("block-id", id)
     let attrs = if kind is CodeBlock(language) {
-      attrs.class("blocks-code-block").data_set("code-language", language)
+      attrs
+      .class("blocks-code-block")
+      .data_set("code-language", language)
+      .data_set("word-wrap", copies.wrapped.contains(id).to_string())
     } else {
       attrs
     }
@@ -495,6 +527,7 @@ fn render_blocks(
     }
     let content = @html.node(tag, attrs, children)
     if kind is CodeBlock(language) {
+      let status = copies.states.get(id).map(value => value.status)
       @html.div(class="blocks-code-container", [
         @html.div(
           class="blocks-code-controls",
@@ -510,25 +543,67 @@ fn render_blocks(
                 @html.option(
                   value~,
                   selected=value == language,
-                  if value == "text" {
-                    labels.2
-                  } else {
-                    value
-                  },
+                  code_language_name(value, labels.2),
                 )
               }),
             ),
-            @html.button(
-              attrs=@html.Attrs::build()
-                .data_set("copy-code", id)
-                .aria_label(labels.1),
-              on_click=@cmd.custom_cmd(_ => {
-                copy_source(runs.map(run => run.text).join(""))
-              }),
-              labels.1,
-            ),
+            @html.div(class="blocks-code-actions", [
+              @html.button(
+                class="blocks-code-icon-button",
+                disabled=composing,
+                title=wrap_label,
+                attrs=@html.Attrs::build()
+                  .data_set("code-word-wrap", id)
+                  .aria_label(wrap_label)
+                  .aria_pressed(copies.wrapped.contains(id).to_string()),
+                on_click=copy_emit(ToggleWordWrap(id)),
+                word_wrap_icon(),
+              ),
+              @html.button(
+                class="blocks-code-icon-button",
+                disabled=status is Some(Pending),
+                title=match status {
+                  Some(Copied) => copy_feedback.copied
+                  Some(Failed) => copy_feedback.failed
+                  _ => labels.1
+                },
+                attrs=@html.Attrs::build()
+                  .data_set("copy-code", id)
+                  .data_set(
+                    "copy-status",
+                    match status {
+                      Some(Pending) => "pending"
+                      Some(Copied) => "copied"
+                      Some(Failed) => "failed"
+                      None => "idle"
+                    },
+                  )
+                  .aria_label(labels.1),
+                on_click=copy_emit(CopyCode(id)),
+                code_copy_icon(status),
+              ),
+            ]),
           ],
         ),
+        if status is Some(Copied) || status is Some(Failed) {
+          @html.span(
+            class="blocks-code-copy-feedback",
+            attrs=@html.Attrs::build().role(
+              if status is Some(Failed) {
+                "alert"
+              } else {
+                "status"
+              },
+            ),
+            if status is Some(Copied) {
+              copy_feedback.copied
+            } else {
+              copy_feedback.failed
+            },
+          )
+        } else {
+          @html.nothing
+        },
         content,
       ])
     } else {
@@ -579,6 +654,7 @@ fn render_blocks(
           attrs=@html.Attrs::build().data_set("quote-id", id),
           render_blocks(
             children, emit, labels, disabled, images, image_labels, image_action,
+            copies, copy_emit, copy_feedback, wrap_label, composing,
           ),
         )
         cursor += 1
@@ -605,5 +681,4 @@ pub extern "js" fn selection_bounds(id : String) -> String =
   #|(id) => JSON.stringify(document[Symbol.for('ourdocs.blocks.input.v1')]?.geometry(id) || null)
 
 ///|
-extern "js" fn copy_source(source : String) -> Unit =
-  #|source => { navigator.clipboard?.writeText(source).catch(() => {}); }
+pub extend InputEvent with FromJson::{from_json}

@@ -103,11 +103,18 @@ try {
   await page.screenshot({ path: resolve(output, 'desktop-hint.png'), fullPage: true });
   await append(true);
   const inserted = await state();
-  equal(await layout(), originalLayout, 'turning the writing hint into an empty paragraph preserves height, padding and line position');
+  const afterAppendLayout=await layout();
+  check(afterAppendLayout.height>=originalLayout.height&&afterAppendLayout.lineTop>originalLayout.lineTop,'appending a paragraph adds its normal line before the unchanged writing area');
+  equal(afterAppendLayout.padding,originalLayout.padding,'append preserves editor padding');
   equal(inserted.leaves[0], before.leaves[0], 'clicking below content preserves the original block');
   check(inserted.leaves.length === 2 && inserted.leaves[1].text === '' && inserted.focus === inserted.leaves[1].start && inserted.anchor === inserted.focus, 'one click appends one empty focused paragraph regardless of click height');
   equal((await tree()).blocks.at(-1), ['Text', inserted.leaves[1].id, 'Paragraph', []], 'the appended block is a top-level paragraph');
+  const emptyLine=await surface.locator('[data-block-id]').last().boundingBox(),emptyLayout=await layout();
   await page.keyboard.insertText('Continue writing'); await converge();
+  const filledLine=await surface.locator('[data-block-id]').last().boundingBox();
+  check(Math.abs(filledLine.height-emptyLine.height)<=1,'the final empty and populated paragraphs have the same line height');
+  equal(await layout(),emptyLayout,'the first text does not resize the final paragraph or replace its trailing space');
+
   equal((await state()).leaves.map(leaf => leaf.text), [before.text, 'Continue writing'], 'typing starts in the new paragraph');
   await page.screenshot({ path: resolve(output, 'desktop-typing.png'), fullPage: true });
   await page.keyboard.press('ControlOrMeta+z'); await converge();
@@ -147,7 +154,9 @@ try {
     await select(0, original.text.length);
     await append();
     const next = await state(), nextTree = await tree();
-    equal(await layout(), beforeLayout, name + ': inserting a trailing paragraph preserves the editor geometry');
+    const afterLayout=await layout();
+    check(afterLayout.height>=beforeLayout.height&&afterLayout.lineTop>beforeLayout.lineTop,name+': appending exposes one normal paragraph before the writing space');
+    equal(afterLayout.padding,beforeLayout.padding,name+': appending preserves editor padding');
     equal(next.leaves.slice(0, original.leaves.length), original.leaves, name + ': original content and identities survive a selected-range click');
     check(next.leaves.length === original.leaves.length + 1 && next.leaves.at(-1).text === '' && next.focus === next.leaves.at(-1).start, name + ': click appends exactly one focused paragraph');
     equal(nextTree.blocks.slice(0, -1), originalTree.blocks, name + ': original container structure is retained');
@@ -158,6 +167,7 @@ try {
 
   await reset('First\nLast');
   const stable = await state();
+  equal(stable.leaves.map(leaf=>leaf.text), ['First', 'Last'], 'the spacing fixture has two complete paragraphs before pointer checks');
   let blank = await blankPoint();
   await select(0);
   await page.keyboard.down('Shift'); await page.mouse.click(blank.x, blank.y); await page.keyboard.up('Shift'); await converge();
@@ -201,14 +211,14 @@ try {
     const cdp = await context.newCDPSession(page);
     await cdp.send('Input.imeSetComposition', { text: 'zhong', selectionStart: 5, selectionEnd: 5 });
     await frames(); const composing = await state();
-    check(composing.composing && await surface.locator('[data-trailing-area]').count() === 0, 'composition hides the virtual insertion line');
+    check(composing.composing && await surface.locator('[data-trailing-area]').count() === 1, 'composition preserves writing space while disabling insertion');
     await append();
     equal((await state()).leaves.map(leaf => leaf.id), composing.leaves.map(leaf => leaf.id), 'clicks during native composition never append');
     await cdp.send('Input.insertText', { text: '中' }); await cdp.detach();
   } else {
     await surface.evaluate(el => el.shadowRoot.querySelector('textarea').dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, composed: true, data: '' })));
     await frames();
-    check((await state()).composing && await surface.locator('[data-trailing-area]').count() === 0, 'composition hides the virtual insertion line');
+    check((await state()).composing && await surface.locator('[data-trailing-area]').count() === 1, 'composition preserves writing space while disabling insertion');
     await append();
     equal((await state()).leaves.map(leaf => leaf.id), compositionStart.leaves.map(leaf => leaf.id), 'clicks during compatibility composition never append');
     await surface.evaluate(el => el.shadowRoot.querySelector('textarea').dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, composed: true, data: '' })));
@@ -229,7 +239,9 @@ try {
   await page.screenshot({ path: resolve(output, 'narrow-hint.png'), fullPage: true });
   const narrowLayout = await layout();
   await append();
-  equal(await layout(), narrowLayout, 'narrow-screen insertion preserves height, padding and line position');
+  const narrowAppended=await layout();
+  check(narrowAppended.height>=narrowLayout.height&&narrowAppended.lineTop>narrowLayout.lineTop,'narrow insertion adds a normal line before the writing affordance');
+  equal(narrowAppended.padding,narrowLayout.padding,'narrow insertion preserves editor padding');
   await page.keyboard.insertText('Mobile'); await converge();
   check((await state()).leaves.at(-1).text === 'Mobile', 'narrow-screen click gives the new paragraph input ownership');
   await page.screenshot({ path: resolve(output, 'narrow-typing.png'), fullPage: true });
@@ -237,7 +249,8 @@ try {
   await writeFile(resolve(output, 'result.json'), JSON.stringify({ engine, compatibility, assertions, errors }, null, 2));
   console.log('Trailing paragraph acceptance passed (' + assertions + ' assertions; ' + engine + (compatibility ? ', compatibility' : '') + ').');
 } catch (error) {
+  console.error('Trailing failure', error);
   console.error('Trailing diagnostic', await state().catch(() => null), await tree().catch(() => null), errors);
-  await page.screenshot({ path: resolve(output, 'failure.png'), fullPage: true });
+  await page.screenshot({ path: resolve(output, 'failure.png'), fullPage: true }).catch(capture => console.error('Failure screenshot unavailable:', capture.message));
   throw error;
 } finally { await browser.close(); }

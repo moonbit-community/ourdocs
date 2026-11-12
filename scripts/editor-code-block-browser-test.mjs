@@ -21,16 +21,13 @@ async function waitSyntax() { await page.waitForFunction(id=>{const s=document[S
 async function select(anchor,focus=anchor){await surface.evaluate((el,{anchor,focus})=>{el.focus({preventScroll:true});document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).callback(JSON.stringify({kind:'select',anchor,focus,start:0,end:0,text:''}));},{anchor,focus});await frames();}
 async function converge(){await page.waitForFunction(()=>{const entries=[...document[Symbol.for('ourdocs.blocks.input.v1')].entries.values()];return entries.length===2&&JSON.stringify(entries[0].state.leaves)===JSON.stringify(entries[1].state.leaves);});}
 async function insertBelowCode(fromMenu = false) {
+  for(let attempt=0;attempt<4&&await panel.locator('[data-command-menu]').count();attempt++){await surface.press('Escape');await frames();}
   const before = await state();
   const index = before.leaves.findIndex(leaf => leaf.language);
   const original = before.leaves[index];
   await surface.locator(`[data-block-id=${JSON.stringify(original.id)}]`).hover();
-  if (fromMenu) {
-    await panel.getByRole('button', { name: 'Block actions', exact: true }).click();
-    await panel.getByRole('option', { name: 'Insert block below', exact: true }).click();
-  } else {
-    await panel.getByRole('button', { name: 'Insert block below', exact: true }).click();
-  }
+  await panel.locator(`[data-block-rail=${JSON.stringify(original.id)}] [data-drag-handle]`).click();
+  await panel.getByRole('menuitem', { name: 'Insert block below', exact: true }).click();
   await settle(); await converge();
   const inserted = await state();
   check(await surface.locator('.blocks-code-block').count() === 1,
@@ -38,7 +35,7 @@ async function insertBelowCode(fromMenu = false) {
   assert.deepEqual(inserted.leaves[index], original, 'code identity, language and exact source survive insertion'); assertions++;
   check(inserted.leaves.length === before.leaves.length + 1 &&
     inserted.leaves[index + 1].language === '' && inserted.leaves[index + 1].text === '',
-    'the plus action creates one empty paragraph immediately after the code block');
+    'the block menu creates one empty paragraph immediately after the code block');
   check(inserted.anchor === inserted.focus && inserted.focus === inserted.leaves[index + 1].start,
     'the new paragraph owns the collapsed caret');
   assert.deepEqual(inserted.leaves.slice(index + 2).map(leaf => [leaf.id, leaf.language, leaf.text]),
@@ -47,7 +44,7 @@ async function insertBelowCode(fromMenu = false) {
   await page.keyboard.insertText('Below code'); await settle(); await converge();
   const typed = await state();
   check(typed.leaves[index].text === original.text && typed.leaves[index + 1].text === 'Below code',
-    'typing after clicking plus edits the new paragraph without changing code');
+    'typing after inserting below edits the new paragraph without changing code');
   await page.screenshot({ path: resolve(output, `insert-${fromMenu ? 'menu' : 'plus'}-${page.viewportSize().width}.png`), fullPage: true });
   await page.keyboard.press('ControlOrMeta+z'); await settle();
   await page.keyboard.press('ControlOrMeta+z'); await settle(); await converge();
@@ -71,6 +68,8 @@ try {
   check(first.leaves[0].text.includes('\n  println'), 'code block preserves embedded LF and indentation');
   check(initial.some(s => s.full === 1 && s.incremental >= 0), 'visible code keeps exactly one initial full syntax parse');
   check(await panel.locator('[data-code-language-select]').count() === 1, 'code block exposes a language selector');
+  assert.deepEqual(await panel.locator('[data-code-language-select] option').evaluateAll(options=>options.map(option=>[option.value,option.label])),[['text','Plain text'],['moonbit','MoonBit'],['javascript','JavaScript'],['typescript','TypeScript'],['json','JSON'],['python','Python'],['bash','Bash']],'language selector shows names while preserving parser identifiers');assertions++;
+
   check(await panel.locator('[data-copy-code]').count() === 1, 'code block exposes a copy action');
   await panel.locator('[data-copy-code]').click();await page.waitForFunction(()=>window.__copiedCode.length>0);
   check(await page.evaluate(()=>window.__copiedCode.at(-1))===first.text,'copy action copies exact source without controls');
@@ -97,7 +96,8 @@ try {
   await select((await state()).leaves.at(-1).start, (await state()).text.length);
   await page.keyboard.press('Backspace'); await settle();
   await surface.locator('[data-block-id]').last().hover();
-  await panel.getByRole('button', { name: 'Block actions', exact: true }).click();
+  const lastId=await surface.locator('[data-block-id]').last().getAttribute('data-block-id');
+  await panel.locator(`[data-block-rail=${JSON.stringify(lastId)}] [data-drag-handle]`).click();
   await panel.locator('[data-command-menu]').waitFor();
   await insertBelowCode();
   await panel.locator('[data-code-language-select]').selectOption('javascript'); await settle();
@@ -132,6 +132,10 @@ try {
   check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'code controls fit a narrow viewport');
   await insertBelowCode();
   await page.screenshot({path:resolve(output,'narrow.png'),fullPage:true});
+  const finalStats=await stats();
+  // The unsupported-browser scenario is independent. Release both live
+  // editors and their workers before allocating its separate browser context.
+  await context.close();
   const unsupported=await browser.newContext();
   await unsupported.addInitScript(()=>Object.defineProperty(CSS,'highlights',{value:undefined,configurable:true}));
   const unsupportedPage=await unsupported.newPage();unsupportedPage.on('pageerror',e=>errors.push(e.message));
@@ -141,11 +145,12 @@ try {
   await unsupportedPage.waitForFunction(()=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.size===1);
   check(true,'unsupported Highlight API still allows safe component disposal');
   await unsupported.close();
-  await writeFile(resolve(output,'result.json'),JSON.stringify({engine,assertions,stats:await stats(),errors},null,2));
+  await writeFile(resolve(output,'result.json'),JSON.stringify({engine,assertions,stats:finalStats,errors},null,2));
   check(errors.length === 0, `no uncaught browser errors: ${errors.join(', ')}`);
   console.log(`Code block acceptance passed (${assertions} assertions; ${engine}${process.env.OURDOCS_EDITOR_POLYFILL === '1' ? ', forced polyfill' : ''}).`);
 } catch(error) {
+  console.error('Code failure', error);
   console.error('Code diagnostic', await state().catch(()=>null), await stats().catch(()=>null), errors);
-  await page.screenshot({path:resolve(output,'failure.png'),fullPage:true});
+  await page.screenshot({path:resolve(output,'failure.png'),fullPage:true}).catch(capture=>console.error('Failure screenshot unavailable:',capture.message));
   throw error;
 } finally { await browser.close(); }

@@ -93,7 +93,7 @@ try {
   check(await surface(left).locator('ol').count() === 1 && await surface(left).locator('ol strong').count() === 1, 'numbered-list shortcut converts a multi-block selection and preserves rich text');
   await select(2); await chooseBlockType(left, 'numbered-list'); await waitTags(['LI', 'LI', 'LI']);
   await select(0, 0, 5); await left.getByRole('toolbar').waitFor();
-  check((await left.getByRole('button', { name: 'Turn into', exact: true }).textContent()).includes('Numbered list'), 'selection toolbar identifies the list type');
+  check(await left.getByRole('toolbar').getByRole('button', { name: 'Turn into', exact: true }).count()===0, 'list text selections keep block conversion in the block menu');
   await select(1); await chooseBlockType(left, 'paragraph'); await waitTags(['LI', 'P', 'LI']);
   check(await surface(left).locator('ol').count() === 2, 'a paragraph splits adjacent ordered lists into independent sequences');
   await select(1); await chooseBlockType(left, 'numbered-list'); await waitTags(['LI', 'LI', 'LI']);
@@ -149,9 +149,10 @@ try {
   check(marker.display === 'list-item' && marker.type === 'decimal', 'ordered markers come from native list layout');
   await page.screenshot({ path: resolve(output, 'desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 1000 });
-  await select(3); await surface(left).locator('li').nth(3).hover(); await left.locator('[data-block-rail]').waitFor(); await frames();
+  await select(3); await surface(left).locator('li').nth(3).hover(); await frames();
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'wrapped lists and block controls fit a narrow viewport');
-  const rail = await left.locator('[data-block-rail]').boundingBox();
+  const hoveredId = await surface(left).locator('li').nth(3).locator('[data-block-id]').getAttribute('data-block-id');
+  const rail = await left.locator(`[data-block-rail=${JSON.stringify(hoveredId)}]`).boundingBox();
   const item = await surface(left).locator('li').nth(3).boundingBox();
   check(rail.x + rail.width < item.x - 12 && Math.abs(rail.y - item.y) < 1.1, 'block controls leave the list marker gutter clear');
   await page.screenshot({ path: resolve(output, 'mobile.png'), fullPage: true });

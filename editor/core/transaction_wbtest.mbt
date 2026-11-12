@@ -95,7 +95,10 @@ test "split and merge keep marks and create unique IDs across edits" {
   assert_eq(state.current.document.leaves()[1].id, "b")
   assert_eq(state.current.document.leaves()[2].kind, Paragraph)
   assert_eq(state.current.document.leaves()[2].runs[0].marks, [Bold])
-  assert_eq(state.apply(Backspace).current.document, make().current.document)
+  assert_eq(
+    state.apply(Replace(8, 9, "")).current.document,
+    make().current.document,
+  )
   let next = state.apply(Undo).apply(Insert("\n"))
   assert_true(
     state.current.document.leaves()[2].id !=
