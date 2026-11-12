@@ -206,6 +206,7 @@ test "block action plans and conversions reflect structural capabilities" {
   })
   assert_eq(
     block_type(converted.snapshot(), converted.snapshot().document.leaves()[0]),
-    "quote",
+    "heading1",
   )
+  assert_false(converted.snapshot().document.quote_paths()["h"].is_empty())
 }

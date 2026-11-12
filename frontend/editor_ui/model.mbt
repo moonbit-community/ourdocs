@@ -189,9 +189,6 @@ fn type_commands(
   }
   let quoted = !snapshot.document.quote_paths()[block].is_empty()
   if choice == "quote" {
-    if leaf.kind != Paragraph {
-      commands.push(SetKind(Paragraph))
-    }
     if !quoted {
       commands.push(ToggleQuote)
     }

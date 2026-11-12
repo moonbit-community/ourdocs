@@ -70,7 +70,10 @@ fn conversion_ids(
     [
       "paragraph", "heading1", "heading2", "heading3", "quote", "bulleted-list",
       "numbered-list", "code-block",
-    ].filter(id => id != block_type(snapshot, leaf))
+    ].filter(id => {
+      id != block_type(snapshot, leaf) &&
+      (id != "quote" || snapshot.document.quote_paths()[leaf.id].is_empty())
+    })
   }
 }
 
