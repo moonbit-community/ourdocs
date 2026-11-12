@@ -52,6 +52,7 @@ fn decode(raw : String) -> Event? {
   let wire : Wire = @json.from_json(@json.parse(raw)) catch { _ => return None }
   match wire.kind {
     "open" => Some(Open(wire.item, wire.key == "ArrowUp"))
+    "preview" => Some(Preview(wire.item))
     "hover" => Some(Hover(wire.depth, wire.item))
     "outside" => Some(Dismiss(false))
     "key" =>
@@ -86,9 +87,19 @@ extern "js" fn attach(
   #| const abort=new AbortController(),options={signal:abort.signal};
   #| const root=()=>document.getElementById(id),host=()=>document.getElementById(owner);
   #| const emit=(kind,extra={})=>callback(JSON.stringify({kind,key:'',item:'',depth:0,time:performance.now(),...extra}));
-  #| let pointerX=null,pointerY=null,hoveredItem=null;
+  #| let pointerX=null,pointerY=null,hoveredItem=null,hoverTimer=0,pendingTrigger=null,rootTrigger=null,triggerName='';
+  #| const cancelHover=()=>{clearTimeout(hoverTimer);hoverTimer=0;pendingTrigger=null;};
+  #| const clearTrigger=()=>{if(rootTrigger){rootTrigger.style.anchorName=triggerName;rootTrigger=null;}};
+  #| document.addEventListener('pointerover',event=>{
+  #|   const trigger=event.target.closest?.('[data-menu-trigger]');if(trigger?.dataset.menuTrigger!==id||trigger.contains(event.relatedTarget)||event.buttons||trigger.disabled||suspended())return;
+  #|   cancelHover();const target=trigger.dataset.menuTarget||'';pendingTrigger=trigger;
+  #|   hoverTimer=setTimeout(()=>{hoverTimer=0;pendingTrigger=null;if(trigger.isConnected&&trigger.dataset.menuTarget===target&&!suspended()&&!document.documentElement.classList.contains('editor-is-dragging')&&(!root()||root().dataset.menuTarget!==target))emit('preview',{item:target});},200);
+  #| },options);
+  #| document.addEventListener('pointerout',event=>{if(pendingTrigger?.contains(event.target)&&!pendingTrigger.contains(event.relatedTarget))cancelHover();},options);
+  #| document.addEventListener('pointercancel',cancelHover,options);
+  #| window.addEventListener('blur',cancelHover,options);
   #| document.addEventListener('keydown',event=>{
-  #|   const trigger=event.target.closest?.('[data-menu-trigger]');
+  #|   cancelHover();const trigger=event.target.closest?.('[data-menu-trigger]');
   #|   if(trigger?.dataset.menuTrigger===id&&['ArrowDown','ArrowUp'].includes(event.key)&&!suspended()){event.preventDefault();event.stopImmediatePropagation();emit('open',{item:trigger.dataset.menuTarget||'',key:event.key});return;}
   #|   const menu=root();if(!menu||suspended()||event.isComposing||event.keyCode===229||event.ctrlKey||event.metaKey||event.altKey)return;
   #|   if(!menu.contains(event.target)&&!host()?.contains(event.target))return;
@@ -105,17 +116,25 @@ extern "js" fn attach(
   #|   emit('hover',{item:item.dataset.menuItem,depth:Number(item.closest('[data-menu-depth]').dataset.menuDepth)});
   #| },options);
   #| document.addEventListener('pointerdown',event=>{
-  #|   const menu=root();if(!menu)return;if(event.target.closest?.('[data-menu-trigger]')?.dataset.menuTrigger===id)return;if(menu.contains(event.target)){event.preventDefault();return;}
+  #|   cancelHover();const menu=root();if(!menu)return;if(event.target.closest?.('[data-menu-trigger]')?.dataset.menuTrigger===id)return;if(menu.contains(event.target)){event.preventDefault();return;}
   #|   emit('outside');
   #| },{...options,capture:true});
   #| document.addEventListener('focusin',event=>{const menu=root();if(menu&&!menu.contains(event.target)&&!host()?.contains(event.target)&&event.target.closest?.('[data-menu-trigger]')?.dataset.menuTrigger!==id)emit('outside');},options);
   #| let frame=0;const schedule=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;sync();});};
-  #| const native=CSS.supports('anchor-name','--menu-test')&&CSS.supports('top','anchor(top)')&&CSS.supports('position-try-fallbacks','flip-inline');
+  #| const native=CSS.supports('anchor-name','--menu-test')&&CSS.supports('anchor-scope','--menu-test')&&CSS.supports('position-area','bottom span-left')&&CSS.supports('top','anchor(top)')&&CSS.supports('position-try-fallbacks','flip-inline');
   #| const set=(element,key,value)=>{if(element.style.getPropertyValue(key)!==value)element.style.setProperty(key,value);};
   #| const sync=()=>{
   #|   const menu=root(),ownerEl=host();
-  #|   if(!menu){if(ownerEl?.getAttribute('aria-controls')===id){ownerEl.removeAttribute('aria-controls');ownerEl.removeAttribute('aria-expanded');ownerEl.removeAttribute('aria-activedescendant');}return;}
+  #|   if(!menu){clearTrigger();if(ownerEl?.getAttribute('aria-controls')===id){ownerEl.removeAttribute('aria-controls');ownerEl.removeAttribute('aria-expanded');ownerEl.removeAttribute('aria-activedescendant');}return;}
   #|   const panels=[menu,...menu.querySelectorAll('[data-menu-depth]')],suggestions=menu.dataset.menuMode==='suggestions';
+  #|   if(menu.dataset.menuAnchor==='trigger'){
+  #|     const trigger=[...document.querySelectorAll('[data-menu-trigger]')].find(el=>el.dataset.menuTrigger===id&&el.dataset.menuTarget===menu.dataset.menuTarget);
+  #|     if(!trigger){menu.style.visibility='hidden';return;}
+  #|     menu.dataset.positioning=native?'anchor':'fallback';const box=menu.getBoundingClientRect();set(menu,'--ui-menu-width',`${box.width}px`);
+  #|     if(native){if(rootTrigger!==trigger){clearTrigger();rootTrigger=trigger;triggerName=trigger.style.anchorName;trigger.style.anchorName=`--${id}-trigger`;}set(menu,'--ui-menu-anchor',`--${id}-trigger`);}
+  #|     else{const target=trigger.getBoundingClientRect(),host=menu.offsetParent,base=host.getBoundingClientRect();let top=target.bottom+6;if(top+box.height>innerHeight-8)top=Math.max(8,target.top-box.height-6);set(menu,'left',`${Math.max(8,Math.min(target.left,innerWidth-box.width-8))-base.left+host.scrollLeft}px`);set(menu,'top',`${top-base.top+host.scrollTop}px`);}
+  #|     menu.style.visibility='visible';
+  #|   }
   #|   for(const panel of panels){
   #|     const active=document.getElementById(panel.getAttribute('aria-activedescendant'));
   #|     if(active&&panel.dataset.lastActive!==active.id){panel.dataset.lastActive=active.id;const list=active.parentElement,a=active.getBoundingClientRect(),b=list.getBoundingClientRect();if(a.top<b.top)list.scrollTop+=a.top-b.top;else if(a.bottom>b.bottom)list.scrollTop+=a.bottom-b.bottom;}
@@ -133,14 +152,14 @@ extern "js" fn attach(
   #|   const focused=panels.find(panel=>panel.dataset.menuDepth===menu.dataset.navigationDepth)||menu;
   #|   ownerEl?.setAttribute('aria-controls',id);ownerEl?.setAttribute('aria-expanded','true');
   #|   if(suggestions){const active=focused.getAttribute('aria-activedescendant');if(active)ownerEl?.setAttribute('aria-activedescendant',active);else ownerEl?.removeAttribute('aria-activedescendant');}
-  #|   else if(document.activeElement!==focused)focused.focus({preventScroll:true});
+  #|   else if(menu.dataset.menuFocus!=='pointer'&&document.activeElement!==focused)focused.focus({preventScroll:true});
   #| };
   #| const resize=new ResizeObserver(schedule);let observed=[];
   #| const refresh=()=>{const menu=root(),panels=menu?[menu,...menu.querySelectorAll('[data-menu-depth]')]:[];if(panels.length!==observed.length||panels.some((panel,i)=>observed[i]!==panel)){resize.disconnect();observed=panels;panels.forEach(panel=>resize.observe(panel));}sync();};
   #| if(!native)window.addEventListener('scroll',schedule,{...options,capture:true,passive:true});
   #| window.addEventListener('resize',schedule,options);
   #| const registry=document[Symbol.for('ourdocs.menu.v1')] ||= new Map();registry.set(id,refresh);
-  #| return {dispose(){abort.abort();resize.disconnect();cancelAnimationFrame(frame);registry.delete(id);const el=host();if(el?.getAttribute('aria-controls')===id){el.removeAttribute('aria-controls');el.removeAttribute('aria-expanded');el.removeAttribute('aria-activedescendant');}}};
+  #| return {dispose(){cancelHover();clearTrigger();abort.abort();resize.disconnect();cancelAnimationFrame(frame);registry.delete(id);const el=host();if(el?.getAttribute('aria-controls')===id){el.removeAttribute('aria-controls');el.removeAttribute('aria-expanded');el.removeAttribute('aria-activedescendant');}}};
   #|}
 
 ///|

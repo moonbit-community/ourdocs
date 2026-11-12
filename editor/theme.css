@@ -245,3 +245,6 @@
 .ui-submenu[data-positioning="fallback"] { position: absolute; }
 
 .editor-clipboard-error { margin: 4px 0 0; padding: 8px; max-width: 300px; border-radius: 4px; color: var(--blocks-error, #a9262c); background: var(--blocks-paper, #fff); font-size: 12px; pointer-events: auto; }
+
+.ui-menu[data-menu-anchor="trigger"][data-positioning="anchor"] { position-anchor: var(--ui-menu-anchor); inset: auto; left: clamp(8px, anchor(left), calc(100vw - var(--ui-menu-width) - 8px)); top: calc(anchor(bottom) + 6px); position-try-fallbacks: flip-block, --ui-menu-root-viewport; position-visibility: anchors-visible; }
+@position-try --ui-menu-root-viewport { top: 8px; bottom: auto; }

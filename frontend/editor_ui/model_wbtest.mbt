@@ -123,6 +123,7 @@ fn test_chrome(
     clipboard_busy: false,
     clipboard_error: false,
     menu: @menu.State::new(),
+    menu_pointer: false,
     address: "",
     invalid: false,
     dismissed: "",

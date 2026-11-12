@@ -41,6 +41,7 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|   placeRail(owner,root,state);
   #|   const panel=root?.querySelector('[data-floating-panel]');
   #|   if(!owner||!state||state.readOnly||state.composing||!panel){anchor?.remove();anchor=null;return;}
+  #|   if(panel.dataset.menuAnchor==='trigger'){anchor?.remove();anchor=null;return;}
   #|   const block=panel.dataset.anchorBlock;
   #|   const target=block?[...owner.querySelectorAll('[data-block-id]')].find(element=>element.dataset.blockId===block):null;
   #|   const rect=block?target?.getBoundingClientRect():document[Symbol.for('ourdocs.blocks.input.v1')].geometry(id);

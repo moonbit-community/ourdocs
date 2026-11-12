@@ -57,6 +57,7 @@ pub fn State::new() -> State {
 #derive(Eq, Debug)
 pub(all) enum Event {
   Open(String, Bool)
+  Preview(String)
   Next
   Previous
   First
@@ -193,6 +194,7 @@ pub fn update(items : Array[Item], state : State, event : Event) -> Transition {
   let state = state.reconcile(items)
   let none = fn(next) { Transition::{ state: next, effect: None, } }
   match event {
+    Preview(_) => none(State::new())
     Open(_, last) =>
       update(items, State::new(), if last { Last } else { First })
     Dismiss(restore) => { state: State::new(), effect: Close(restore), }

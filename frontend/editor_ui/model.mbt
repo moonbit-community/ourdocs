@@ -18,6 +18,7 @@ priv struct Chrome {
   clipboard_error : Bool
   focused : Bool
   menu : @menu.State
+  menu_pointer : Bool
   address : String
   invalid : Bool
   dismissed : String

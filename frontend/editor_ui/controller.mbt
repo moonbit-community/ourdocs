@@ -14,6 +14,7 @@ pub fn chrome(
           clipboard_busy: false,
           clipboard_error: false,
           menu: @menu.State::new(),
+          menu_pointer: false,
           address: "",
           invalid: false,
           dismissed: "",
@@ -190,11 +191,26 @@ fn update_chrome(
         },
       )
     Menu(event) => {
+      if event is Preview(block) {
+        if is_composing(editor.id) {
+          return (state, @rabbita.none)
+        }
+        return (
+          {
+            ..state,
+            surface: BlockMenu(block),
+            menu: @menu.State::new(),
+            menu_pointer: true,
+          },
+          position,
+        )
+      }
       if event is Open(block, last) {
         let next = {
           ..state,
           surface: BlockMenu(block),
           menu: @menu.State::new(),
+          menu_pointer: false,
         }
         let items = command_tree(
           next,
@@ -229,7 +245,11 @@ fn update_chrome(
         state.menu,
         event,
       )
-      let next = { ..state, menu: result.state, }
+      let next = {
+        ..state,
+        menu: result.state,
+        menu_pointer: event is Hover(_, _),
+      }
       match result.effect {
         Run(action) => execute_action(editor, next, action)
         Close(restore) =>

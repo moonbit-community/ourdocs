@@ -153,11 +153,11 @@ fn execute_action(
     } else {
       snapshot.selection.focus.block
     }
-    if state.surface == BlockMenu(block) {
+    if state.surface == BlockMenu(block) && !state.menu_pointer {
       return (close, editor.focus)
     }
     return (
-      { ..state, surface: BlockMenu(block), menu: @menu.State::new(), },
+      { ..state, surface: BlockMenu(block), menu: @menu.State::new(), menu_pointer: false, },
       @cmd.custom_cmd(_ => place_surface(editor.id), kind=@cmd.after_render),
     )
   }

@@ -24,6 +24,23 @@ fn command_menu(
     class_="editor-floating editor-command-menu",
     attrs=panel_attrs("menu")
       .data_set("anchor-block", block)
+      .data_set("menu-target", block)
+      .data_set(
+        "menu-anchor",
+        if block.is_empty() {
+          "selection"
+        } else {
+          "trigger"
+        },
+      )
+      .data_set(
+        "menu-focus",
+        if state.menu_pointer {
+          "pointer"
+        } else {
+          "keyboard"
+        },
+      )
       .data_set("command-menu", ""),
     suggestions=state.surface is Slash(_, _, _, _),
     label=@i18n.text(
