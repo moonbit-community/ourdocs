@@ -1,0 +1,85 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ourdocs/frontend/menu"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn update(Array[Item], State, Event) -> Transition
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Effect {
+  None
+  Run(String)
+  Close(Bool)
+}
+pub fn Effect::equal(Self, Self) -> Bool
+pub fn Effect::not_equal(Self, Self) -> Bool
+pub fn Effect::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Event {
+  Next
+  Previous
+  First
+  Last
+  OpenChild
+  Back
+  Activate
+  Hover(Int32, String)
+  Click(Int32, String)
+  Search(String, Double)
+  Dismiss(Bool)
+}
+pub fn Event::equal(Self, Self) -> Bool
+pub fn Event::not_equal(Self, Self) -> Bool
+pub fn Event::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Item {
+  id : String
+  label : String
+  detail : String
+  icon : String
+  disabled : Bool
+  separator : Bool
+  children : Array[Item]
+}
+pub fn Item::equal(Self, Self) -> Bool
+pub fn Item::new(String, String, detail? : String, icon? : String, disabled? : Bool, children? : Array[Self]) -> Self
+pub fn Item::not_equal(Self, Self) -> Bool
+pub fn Item::separator() -> Self
+pub fn Item::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct State {
+  active : Array[String]
+  expanded : Array[String]
+  depth : Int32
+  search : String
+  searched_at : Double
+}
+pub fn State::active_id(Self, Int32) -> String
+pub fn State::equal(Self, Self) -> Bool
+pub fn State::items(Self, Array[Item], Int32) -> Array[Item]
+pub fn State::new() -> Self
+pub fn State::not_equal(Self, Self) -> Bool
+pub fn State::reconcile(Self, Array[Item]) -> Self
+pub fn State::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Transition {
+  state : State
+  effect : Effect
+}
+pub fn Transition::equal(Self, Self) -> Bool
+pub fn Transition::not_equal(Self, Self) -> Bool
+pub fn Transition::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits
