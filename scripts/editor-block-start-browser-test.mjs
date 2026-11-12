@@ -21,7 +21,7 @@ try{
   check(converted.leaves.at(-1).text==='Keep 中文😀'&&converted.leaves.at(-1).language===''&&await surface.locator(`[data-block-id="${leaf.id}"]`).evaluate(el=>el.tagName)==='P','first Backspace converts '+command+' to prose without deleting source');
   await page.keyboard.press('Backspace');await frames();check((await state()).leaves.length===original.leaves.length-1,'second Backspace joins the ordinary paragraph');
   await page.keyboard.press('ControlOrMeta+z');await frames();check((await state()).leaves.at(-1).id===leaf.id,'undo restores paragraph identity');
-  await page.keyboard.press('ControlOrMeta+z');await frames();check(await surface.locator(command==='code-block'?'.blocks-code-block':command.replace('heading','h')).count()===1,'undo restores '+command+' type');
+  await page.keyboard.press('ControlOrMeta+z');await frames();check(await surface.locator(`[data-block-id=${JSON.stringify(leaf.id)}]`).evaluate((el,command)=>command==='code-block'?el.matches('.blocks-code-block'):el.tagName.toLowerCase()===command.replace('heading','h'),command),'undo restores '+command+' type');
  }
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log(`Block-start Backspace passed (${assertions} assertions${process.env.OURDOCS_EDITOR_POLYFILL==='1'?'; compatibility':''}).`);
 }finally{await context.close();await browser.close();}
