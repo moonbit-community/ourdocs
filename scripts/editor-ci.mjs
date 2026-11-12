@@ -13,6 +13,8 @@ const log = await open(logPath, 'w');
 const port = process.env.OURDOCS_EDITOR_PORT || '4501';
 const env = { ...process.env, OURDOCS_EDITOR_PORT: port, OURDOCS_EDITOR_URL: 'http://127.0.0.1:' + port };
 const dependencies = resolve(root, '.preview/editor-ci-deps');
+const reaper = process.platform === 'linux' && existsSync(resolve(dependencies, 'root/usr/bin/tini'))
+  ? resolve(dependencies, 'root/usr/bin/tini') : null;
 if (process.platform === 'linux' && existsSync(resolve(dependencies, 'root'))) {
   const architecture = process.arch === 'arm64' ? 'aarch64-linux-gnu' : 'x86_64-linux-gnu';
   env.LD_LIBRARY_PATH = [resolve(dependencies, 'root/usr/lib', architecture), resolve(dependencies, 'root/lib', architecture), env.LD_LIBRARY_PATH].filter(Boolean).join(':');
@@ -33,14 +35,18 @@ async function run(script, overrides = {}) {
   console.log('Running ' + script + ' ' + JSON.stringify(overrides));
   const diagnostics = ['editor-trailing-browser-test.mjs', 'editor-markdown-browser-test.mjs'].includes(script)
     ? { DEBUG: [env.DEBUG, 'pw:browser'].filter(Boolean).join(',') } : {};
-  child = spawn(process.execPath, ['scripts/' + script], {
+  // Each browser owns descendants outside Node's direct child list. Adopt and
+  // reap them per suite so a long matrix cannot exhaust the runner's PID limit.
+  const command = reaper || process.execPath;
+  const args = reaper ? ['-s', '-g', '--', process.execPath, 'scripts/' + script] : ['scripts/' + script];
+  child = spawn(command, args, {
     cwd: root, env: { ...env, ...diagnostics, ...overrides }, stdio: 'inherit',
   });
   const [code, signal] = await once(child, 'exit');
   child = undefined;
   if (code !== 0) {
     if (process.platform === 'linux') {
-      for (const file of ['/proc/meminfo', '/sys/fs/cgroup/memory.events', '/sys/fs/cgroup/memory.current', '/sys/fs/cgroup/memory.max']) {
+      for (const file of ['/proc/meminfo', '/sys/fs/cgroup/memory.events', '/sys/fs/cgroup/memory.current', '/sys/fs/cgroup/memory.max', '/sys/fs/cgroup/pids.events', '/sys/fs/cgroup/pids.current', '/sys/fs/cgroup/pids.max']) {
         console.error(file + ': ' + await readFile(file, 'utf8').catch(error => error.message));
       }
     }
