@@ -11,6 +11,8 @@ pub fn chrome(
           surface: Closed,
           hovered: "",
           focused: false,
+          clipboard_busy: false,
+          clipboard_error: false,
           menu: @menu.State::new(),
           address: "",
           invalid: false,
@@ -20,8 +22,8 @@ pub fn chrome(
         @rabbita.none,
       )
     },
-    update=(state, current_language, msg, _) => {
-      update_chrome(editor, state, msg, current_language)
+    update=(state, current_language, msg, emit) => {
+      update_chrome(editor, state, msg, current_language, emit)
     },
     subscriptions=(_, _, emit) => {
       @sub.batch([
@@ -55,7 +57,15 @@ pub fn chrome(
         @html.nothing
       } else {
         match state.surface {
-          Selection => selection_toolbar(language, view, state.last_color, emit)
+          Selection =>
+            selection_toolbar(
+              language,
+              view,
+              state.last_color,
+              emit,
+              clipboard_busy=state.clipboard_busy,
+              clipboard_error=state.clipboard_error,
+            )
           ColorEditor(_, _) =>
             selection_toolbar(
               language,
@@ -63,6 +73,8 @@ pub fn chrome(
               state.last_color,
               emit,
               colors_open=true,
+              clipboard_busy=state.clipboard_busy,
+              clipboard_error=state.clipboard_error,
             )
           Slash(_, _, _, _) | BlockMenu(_) =>
             command_menu(
@@ -87,6 +99,7 @@ fn update_chrome(
   state : Chrome,
   msg : ChromeMsg,
   language : String,
+  emit : @rabbita.Emit[ChromeMsg],
 ) -> (Chrome, @rabbita.Cmd) {
   let snapshot = (editor.read)()
   let position : @rabbita.Cmd = @cmd.custom_cmd(
@@ -156,6 +169,26 @@ fn update_chrome(
         position,
       )
     }
+    Clipboard(action) => {
+      if state.clipboard_busy ||
+        is_composing(editor.id) ||
+        !["cut", "copy", "paste"].contains(action) {
+        return (state, @rabbita.none)
+      }
+      (
+        { ..state, clipboard_busy: true, clipboard_error: false, },
+        (editor.clipboard)(action, emit.map(ok => ClipboardDone(ok))),
+      )
+    }
+    ClipboardDone(ok) =>
+      (
+        { ..state, clipboard_busy: false, clipboard_error: !ok, },
+        if editor_focused(editor.id) || chrome_owns_focus(editor.id) {
+          editor.focus
+        } else {
+          @rabbita.none
+        },
+      )
     Menu(event) => {
       if event is Open(block, last) {
         let next = {

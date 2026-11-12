@@ -120,6 +120,8 @@ fn test_chrome(
     surface,
     hovered,
     focused,
+    clipboard_busy: false,
+    clipboard_error: false,
     menu: @menu.State::new(),
     address: "",
     invalid: false,

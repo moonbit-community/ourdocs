@@ -64,10 +64,12 @@ try{
  await menu(first);await panel.locator('[data-command-id=turn]').click();await panel.locator('[data-menu-depth="1"] [data-command-id=code-block]').click();await panel.locator('[data-command-menu]').waitFor({state:'hidden'});
  await menu(first);check(await panel.locator('[data-command-id=indent-list]').count()===0,'code block menu excludes list commands');await page.keyboard.press('Escape');
  await select(0,5);await panel.getByRole('toolbar').waitFor();
+ check(await panel.getByRole('toolbar').getByRole('button').count()===3&&await panel.getByRole('toolbar').locator('[data-clipboard-action]').count()===3,'code selection shows only applicable clipboard actions');
  await page.keyboard.press('Escape');await select((await state()).leaves[1].start);await chooseBlockType(panel,'divider');
  const divider=surface.locator('[data-block-atomic=divider]');await divider.click();await frames();
  const atomicId=await divider.getAttribute('data-block-id');await page.mouse.move(5,5);await frames();
  check(await panel.locator(`[data-block-rail=${JSON.stringify(atomicId)}]`).count()===1,'selected object retains its handle away from hover');
+ await panel.getByRole('toolbar').waitFor();check(await panel.getByRole('toolbar').getByRole('button').count()===3,'object selection excludes text formatting');
  await menu(atomicId);check(await panel.locator('[data-command-id=turn]').count()===0,'atomic block menu excludes text conversion');await page.keyboard.press('Escape');await panel.locator('[data-command-menu]').waitFor({state:'hidden'});
  await panel.locator(`[data-block-rail=${JSON.stringify(atomicId)}] [data-drag-handle]`).focus();await page.keyboard.press('ArrowUp');await panel.locator('[data-command-menu]').waitFor();await frames();
  check(await panel.locator('[data-command-menu] > .ui-menu-items [data-active=true]').getAttribute('data-command-id')==='delete','ArrowUp on a menu trigger opens at the last action');

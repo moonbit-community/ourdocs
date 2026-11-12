@@ -13,6 +13,7 @@ pub(all) struct Editor {
   focus : @rabbita.Cmd
   images_enabled : Bool
   choose_image : (String) -> @rabbita.Cmd
+  clipboard : (String, @rabbita.Emit[Bool]) -> @rabbita.Cmd
 }
 
 ///|
@@ -361,6 +362,7 @@ pub fn create(
   })
   {
     id,
+    clipboard: (action, done) => clipboard_command(id, session, action, done),
     choose_image,
     images_enabled,
     group: emit.map(commands => Group(commands)),

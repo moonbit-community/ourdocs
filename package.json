@@ -19,6 +19,7 @@
     "test:editor:sorting": "node scripts/editor-sorting-browser-test.mjs",
     "test:editor:drop-indicators": "node scripts/editor-drop-indicators-browser-test.mjs",
     "test:editor:ci": "node scripts/editor-ci.mjs",
+    "test:editor:toolbar-clipboard": "node scripts/editor-toolbar-clipboard-browser-test.mjs",
     "test:editor:clipboard": "node scripts/editor-clipboard-browser-test.mjs",
     "test:editor:nested-lists": "node scripts/editor-nested-lists-browser-test.mjs",
     "test:editor:lists": "node scripts/editor-lists-browser-test.mjs",

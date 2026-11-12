@@ -158,8 +158,6 @@
 @media (max-width: 600px) {
   .editor-selection-toolbar { gap: 0; }
   .editor-selection-toolbar .editor-tool { min-width: 30px; padding-inline: 6px; }
-  .editor-selection-toolbar .editor-type-button { min-width: 82px; gap: 3px; }
-  .editor-selection-toolbar .editor-type-button .editor-glyph { width: 14px; }
   .editor-selection-toolbar .editor-tool-divider { margin-inline: 2px; }
   .editor-selection-toolbar .editor-color-apply { padding-inline: 4px; }
   .editor-selection-toolbar .editor-color-menu { min-width: 24px; width: 24px; padding-inline: 0; }
@@ -172,7 +170,6 @@
 .editor-tool code { font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; color: inherit; }
 .editor-tool-divider { height: 18px; width: 1px; margin-inline: 3px; background: var(--editor-chrome-hover, #e4e7ed); }
 .editor-glyph { display: inline-flex; width: 18px; height: 18px; align-items: center; justify-content: center; flex-shrink: 0; }
-.editor-type-button { min-width: 92px; justify-content: space-between; }
 .editor-command-menu { width: 280px; padding: 6px; }
 .ui-menu-heading { display: flex; align-items: center; gap: 8px; padding: 6px 10px 9px; color: var(--editor-chrome-muted, #646a73); font-size: 11px; font-weight: 600; }
 .ui-menu-items { max-height: min(390px, 60vh); overflow: auto; overscroll-behavior: contain; }
@@ -243,3 +240,5 @@
 @position-try --ui-menu-left { left: auto; right: calc(anchor(left) + 4px); }
 @position-try --ui-menu-aligned { left: clamp(8px, anchor(left), calc(100vw - var(--ui-menu-width) - 8px)); right: auto; }
 .ui-submenu[data-positioning="fallback"] { position: absolute; }
+
+.editor-clipboard-error { margin: 4px 0 0; padding: 8px; max-width: 300px; border-radius: 4px; color: var(--blocks-error, #a9262c); background: var(--blocks-paper, #fff); font-size: 12px; pointer-events: auto; }

@@ -104,6 +104,9 @@ fn execute_action(
     )
   }
   if action == "link" {
+    if !snapshot.supports_inline_formatting() {
+      return (state, @rabbita.none)
+    }
     let (start, end) = link_range(snapshot)
     let (anchor, focus) = (editor.capture)(start, end)
     let address = snapshot.marks

@@ -5,8 +5,9 @@ fn selection_toolbar(
   last_color : ColorChoice,
   emit : @rabbita.Emit[ChromeMsg],
   colors_open~ : Bool = false,
+  clipboard_busy~ : Bool = false,
+  clipboard_error~ : Bool = false,
 ) -> @html.Html {
-  let leaf = active_leaf(view.snapshot)
   let marks = view.snapshot.selection_marks()
   let active_color = mark_color(marks, last_color.is_background())
   let preview = mark_color_css(marks, last_color.is_background()).unwrap_or(
@@ -45,136 +46,141 @@ fn selection_toolbar(
           .role("toolbar")
           .aria_label(@i18n.text(language, "editor.toolbar")),
         [
-          @html.button(
-            class="editor-tool editor-type-button",
-            on_click=emit(Action("turn")),
-            attrs=@html.Attrs::build().aria_label(
-              @i18n.text(language, "editor.turnInto"),
-            ),
-            [
-              @html.text(
-                @i18n.text(
-                  language,
-                  match leaf.kind.list_base() {
-                    Paragraph => "editor.paragraph"
-                    Heading(1) => "editor.heading1"
-                    Heading(2) => "editor.heading2"
-                    BulletedList => "editor.bulletedList"
-                    NumberedList => "editor.numberedList"
-                    CodeBlock(_) => "editor.codeBlock"
-                    Divider => "editor.divider"
-                    Image(_) => "editor.image"
-                    _ => "editor.heading3"
-                  },
-                ),
+          if selection_context(view.snapshot) == RichText {
+            @html.fragment([
+              format_tool(
+                language,
+                "editor.bold",
+                "bold",
+                @html.strong("B"),
+                marks.contains(Bold),
+                disabled,
+                emit,
               ),
-              glyph("chevron"),
-            ],
-          ),
-          @html.span(
-            class="editor-tool-divider",
-            attrs=@html.Attrs::build().aria_hidden("true"),
-            @html.nothing,
-          ),
-          format_tool(
-            language,
-            "editor.bold",
-            "bold",
-            @html.strong("B"),
-            marks.contains(Bold),
-            disabled,
-            emit,
-          ),
-          format_tool(
-            language,
-            "editor.italic",
-            "italic",
-            @html.em("I"),
-            marks.contains(Italic),
-            disabled,
-            emit,
-          ),
-          format_tool(
-            language,
-            "editor.underline",
-            "underline",
-            glyph("underline"),
-            marks.contains(Underline),
-            disabled,
-            emit,
-          ),
-          format_tool(
-            language,
-            "editor.code",
-            "code",
-            @html.code("</>"),
-            marks.contains(Code),
-            disabled,
-            emit,
-          ),
-          @html.button(
-            class="editor-tool",
-            disabled~,
-            title=@i18n.text(language, "editor.link"),
-            on_click=emit(Action("link")),
-            attrs=@html.Attrs::build()
-              .aria_label(@i18n.text(language, "editor.link"))
-              .aria_keyshortcuts("Control+k Meta+k"),
-            glyph("link"),
-          ),
-          @html.span(
-            class="editor-tool-divider",
-            attrs=@html.Attrs::build().aria_hidden("true"),
-            @html.nothing,
-          ),
-          @html.div(
-            class="editor-color-split",
-            attrs=@html.Attrs::build()
-              .role("group")
-              .aria_label(@i18n.text(language, "editor.colors")),
-            [
+              format_tool(
+                language,
+                "editor.italic",
+                "italic",
+                @html.em("I"),
+                marks.contains(Italic),
+                disabled,
+                emit,
+              ),
+              format_tool(
+                language,
+                "editor.underline",
+                "underline",
+                glyph("underline"),
+                marks.contains(Underline),
+                disabled,
+                emit,
+              ),
+              format_tool(
+                language,
+                "editor.code",
+                "code",
+                @html.code("</>"),
+                marks.contains(Code),
+                disabled,
+                emit,
+              ),
               @html.button(
-                class="editor-tool editor-color-apply",
+                class="editor-tool",
                 disabled~,
-                title=primary_label,
-                on_click=emit(Action("apply-color")),
+                title=@i18n.text(language, "editor.link"),
+                on_click=emit(Action("link")),
                 attrs=@html.Attrs::build()
-                  .aria_label(primary_label)
-                  .aria_pressed(
-                    if active_color is Some(_) {
-                      "true"
+                  .aria_label(@i18n.text(language, "editor.link"))
+                  .aria_keyshortcuts("Control+k Meta+k"),
+                glyph("link"),
+              ),
+              @html.span(
+                class="editor-tool-divider",
+                attrs=@html.Attrs::build().aria_hidden("true"),
+                @html.nothing,
+              ),
+              @html.div(
+                class="editor-color-split",
+                attrs=@html.Attrs::build()
+                  .role("group")
+                  .aria_label(@i18n.text(language, "editor.colors")),
+                [
+                  @html.button(
+                    class="editor-tool editor-color-apply",
+                    disabled~,
+                    title=primary_label,
+                    on_click=emit(Action("apply-color")),
+                    attrs=@html.Attrs::build()
+                      .aria_label(primary_label)
+                      .aria_pressed(
+                        if active_color is Some(_) {
+                          "true"
+                        } else {
+                          "false"
+                        },
+                      ),
+                    if last_color.is_background() {
+                      @html.span(
+                        class="editor-color-sample",
+                        attrs=@html.Attrs::build()
+                          .aria_hidden("true")
+                          .style("color", "var(--blocks-ink, #1f2329)")
+                          .style("background-color", preview),
+                        glyph("text-color"),
+                      )
                     } else {
-                      "false"
+                      text_color_sample(preview)
                     },
                   ),
-                if last_color.is_background() {
-                  @html.span(
-                    class="editor-color-sample",
+                  @html.button(
+                    class="editor-tool editor-color-menu",
+                    disabled~,
+                    title=@i18n.text(language, "editor.colors"),
+                    on_click=emit(Action("colors")),
                     attrs=@html.Attrs::build()
-                      .aria_hidden("true")
-                      .style("color", "var(--blocks-ink, #1f2329)")
-                      .style("background-color", preview),
-                    glyph("text-color"),
-                  )
-                } else {
-                  text_color_sample(preview)
-                },
+                      .aria_label(@i18n.text(language, "editor.colors"))
+                      .aria_haspopup("dialog")
+                      .aria_expanded(if colors_open { "true" } else { "false" }),
+                    glyph("chevron"),
+                  ),
+                ],
               ),
-              @html.button(
-                class="editor-tool editor-color-menu",
-                disabled~,
-                title=@i18n.text(language, "editor.colors"),
-                on_click=emit(Action("colors")),
-                attrs=@html.Attrs::build()
-                  .aria_label(@i18n.text(language, "editor.colors"))
-                  .aria_haspopup("dialog")
-                  .aria_expanded(if colors_open { "true" } else { "false" }),
-                glyph("chevron"),
-              ),
-            ],
-          ),
+            ])
+          } else {
+            @html.nothing
+          },
+          if selection_context(view.snapshot) == RichText {
+            @html.span(
+              class="editor-tool-divider",
+              attrs=@html.Attrs::build().aria_hidden("true"),
+              @html.nothing,
+            )
+          } else {
+            @html.nothing
+          },
+          ..["cut", "copy", "paste"].map(action => {
+            @html.button(
+              class="editor-tool",
+              disabled=view.read_only || view.composing || clipboard_busy,
+              title=@i18n.text(language, "editor." + action),
+              on_click=emit(Clipboard(action)),
+              attrs=@html.Attrs::build()
+                .aria_label(@i18n.text(language, "editor." + action))
+                .data_set("clipboard-action", action),
+              glyph(action),
+            )
+          }),
         ],
       ),
+      if clipboard_error {
+        @html.p(
+          class="editor-clipboard-error",
+          attrs=@html.Attrs::build().role("alert"),
+          @i18n.text(language, "editor.clipboardFailed"),
+        )
+      } else {
+        @html.nothing
+      },
     ],
   )
   @html.fragment([

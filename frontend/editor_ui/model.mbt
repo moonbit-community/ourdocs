@@ -14,6 +14,8 @@ priv enum Surface {
 priv struct Chrome {
   surface : Surface
   hovered : String
+  clipboard_busy : Bool
+  clipboard_error : Bool
   focused : Bool
   menu : @menu.State
   address : String
@@ -62,6 +64,8 @@ fn ColorChoice::command(
 priv enum ChromeMsg {
   Tick
   Menu(@menu.Event)
+  Clipboard(String)
+  ClipboardDone(Bool)
   Event(String)
   Action(String)
   Address(String)
