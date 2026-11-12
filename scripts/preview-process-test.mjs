@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { once } from 'node:events';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -58,21 +60,25 @@ test('preview bounds shutdown of a child and its unresponsive descendants', { ti
   const running = f.run(`
     process.on('SIGINT', () => {});
     const descendant = require('node:child_process').spawn(process.execPath, ['-e',
-      "process.on('SIGINT', () => {}); process.stdout.write('ready'); setInterval(() => {}, 1000);"
+      "process.on('SIGINT', () => {}); const server = require('node:net').createServer(); server.listen(0, '127.0.0.1', () => process.stdout.write(JSON.stringify({pid: process.pid, port: server.address().port})));"
     ], { stdio: ['ignore', 'pipe', 'inherit'] });
-    descendant.stdout.once('data', () => require('node:fs').writeFileSync(process.env.READY, JSON.stringify(descendant.pid)));
+    descendant.stdout.once('data', data => require('node:fs').writeFileSync(process.env.READY, data));
     setInterval(() => {}, 1000);
   `);
   const descendant = await f.ready();
   f.processes.stop('SIGINT');
   assert.match((await running).message, /SIGKILL/);
   assert.equal(escalations, 1);
-  // Reaping an orphan can lag behind the direct child's exit notification.
+  // Socket release proves the descendant stopped even if a container's init
+  // process has not reaped its zombie yet.
   for (let i = 0; i < 100; i++) {
-    try { process.kill(descendant, 0); } catch (error) { assert.equal(error.code, 'ESRCH'); return; }
+    const socket = connect(descendant.port, '127.0.0.1');
+    try { await once(socket, 'connect'); }
+    catch (error) { assert.equal(error.code, 'ECONNREFUSED'); return; }
+    finally { socket.destroy(); }
     await delay(10);
   }
-  assert.fail('Preview left a descendant running.');
+  assert.fail(`Preview left descendant ${descendant.pid} running.`);
 });
 
 test('a repeated interrupt immediately stops an unresponsive child', { timeout: 5000 }, async t => {

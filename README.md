@@ -64,7 +64,7 @@ moon fmt --check
 
 Frontend catalog tests check translation coverage, named placeholders, locale fallback, and plural rules, including a language with additional plural categories. Native tests use an in-memory SQLite database and cover membership, shared access, isolation, ordered blocks, password verification, import idempotency, session revocation and expiry, and main-space foreign key consistency.
 
-`npm run test:preview` checks bounded process shutdown and runs browser acceptance with an isolated preview directory, fresh SQLite fixtures and an automatically selected port. It interrupts startup, tests shutdown before/after document input with a live WebSocket, checks direct backend SIGINT/SIGTERM handling, verifies runner lock removal, and restarts to verify saved content and sessions. Logs and databases stay under ignored `.preview/preview-shutdown-*`. Install Playwright Chromium first, or set `PLAYWRIGHT_CHANNEL=chrome` to use installed Chrome.
+`npm run test:preview` checks bounded process shutdown and runs browser acceptance with an isolated preview directory, fresh SQLite fixtures and an automatically selected port. It interrupts startup, tests shutdown before/after document input with a live WebSocket, checks direct backend SIGINT/SIGTERM handling, verifies runner lock removal, and restarts to verify saved content and sessions. Editor CI runs this suite and uploads its server logs. Logs and databases stay under ignored `.preview/preview-shutdown-*`. Install Playwright Chromium first, or set `PLAYWRIGHT_CHANNEL=chrome` to use installed Chrome.
 
 For browser acceptance tests, start the local preview in another terminal, then run:
 
