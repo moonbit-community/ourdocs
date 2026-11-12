@@ -14,6 +14,7 @@ test "image document saves require same-document attachment identities and prote
       attachment_id: pending.id,
       alt: "Diagram",
       width_percent: 100,
+      dimensions: None,
     }),
   )
   assert_eq(session.required_schema(), 7)
@@ -116,7 +117,7 @@ test "image document saves require same-document attachment identities and prote
 
 ///|
 test "image representation commits are immutable authorized and quota checked" {
-  let (store, alice, _, charlie) = attachment_test_setup()
+  let (store, alice, bob, charlie) = attachment_test_setup()
   defer store.close()
   let attachment = test_reserve(store, alice, "a".repeat(32), 1000L)
   let original = store.begin_attachment_upload(
@@ -182,6 +183,14 @@ test "image representation commits are immutable authorized and quota checked" {
     1003L,
   )
   assert_eq(image.width, 1)
+  assert_eq(
+    store.document_image_dimensions(charlie, "welcome")[attachment.id],
+    { width: 1, height: 1, },
+  )
+  assert_true(store.document_image_dimensions(bob, "welcome").is_empty())
+  assert_true(
+    store.document_image_dimensions(alice, "product-notes").is_empty(),
+  )
   assert_eq(
     store.image_content(charlie, "welcome", attachment.id, 1003L).1.id,
     attempt.id,

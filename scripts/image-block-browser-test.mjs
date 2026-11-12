@@ -7,7 +7,7 @@ import {chromium, request} from 'playwright';
 import {syntaxAssets} from './syntax-assets.mjs';
 import {shellAssets} from './shell-assets.mjs';
 import {chooseBlockType} from './editor-test-actions.mjs';
-import {testPng} from './image-test-fixtures.mjs';
+import {testPng,pngPixelSamples} from './image-test-fixtures.mjs';
 import {stopChildServer, closeBrowser} from './browser-test-cleanup.mjs';
 
 const root=resolve(import.meta.dirname,'..');
@@ -36,10 +36,15 @@ async function open(username){const context=await browser.newContext({viewport:{
 async function insertImage(page){const chooser=page.waitForEvent('filechooser');await chooseBlockType(page,'image');await(await chooser).setFiles(file);await page.locator('[data-image-attachment]').last().waitFor();}
 async function ready(page,id){await page.locator(`[data-image-attachment="${id}"]`).scrollIntoViewIfNeeded();await page.locator(`[data-image-attachment="${id}"][data-image-status="ready"]`).waitFor();await page.waitForFunction(id=>{const img=document.querySelector(`[data-image-attachment="${id}"] img`);return img?.complete&&img.naturalWidth>0;},id);}
 async function imageAction(page,id,action){const block=page.locator(`[data-image-attachment="${id}"]`);await block.hover();await page.getByRole('button',{name:'Block actions',exact:true}).click();await page.locator(`[data-command-id="${action}"]`).click();await page.locator('[data-command-menu]').waitFor({state:'hidden'});}
+async function imageGeometry(page,id){return page.locator(`[data-image-attachment="${id}"]`).evaluate(el=>{const r=el.getBoundingClientRect();return {width:r.width,height:r.height,nextTop:el.nextElementSibling?.getBoundingClientRect().top,top:r.top};});}
+function correctRatio(box,width,height){return Math.abs(box.height-box.width*height/width)<1;}
 try{
  await start();
  const alice=await open('alice'),charlie=await open('charlie');
  await surface(alice).click();await alice.keyboard.press('ControlOrMeta+Home');
+ let releaseFirstUpload;
+ const firstUpload=new Promise(resolve=>{releaseFirstUpload=resolve;});
+ await alice.route('**/attachments/*/content',async route=>{if(route.request().method()==='PUT')await firstUpload;await route.continue();});
  // Insert from the plus menu without replacing the hovered paragraph.
  await surface(alice).locator('[data-block-id]').first().hover();
  await alice.getByRole('button',{name:'Insert block below',exact:true}).click();
@@ -49,8 +54,54 @@ try{
  await alice.locator('[data-image-attachment]').first().waitFor();
  const image=alice.locator('[data-image-attachment]').first();
  const id=await image.getAttribute('data-image-attachment');
+ await alice.locator('[data-image-status="uploading"]').waitFor();
+ const pending=await imageGeometry(alice,id);
+ check(correctRatio(pending,600,240),'upload placeholder reserves the selected image ratio before any bytes are uploaded');
+ await charlie.locator(`[data-image-attachment="${id}"]`).waitFor();
+ check(correctRatio(await imageGeometry(charlie,id),600,240),'a collaborator uses the shared image dimensions before preparation');
+ await alice.screenshot({path:join(directory,'image-placeholder-desktop.png'),fullPage:true});
+ await alice.setViewportSize({width:390,height:844});await image.scrollIntoViewIfNeeded();
+ check(correctRatio(await imageGeometry(alice,id),600,240),'narrow upload placeholder is not enlarged by minimum content height');
+ await alice.screenshot({path:join(directory,'image-placeholder-mobile.png')});
+ await alice.setViewportSize({width:1440,height:1000});
+ releaseFirstUpload();
  await ready(alice,id);await ready(charlie,id);await saved(alice);await saved(charlie);
+ await alice.unroute('**/attachments/*/content');
+ const loaded=await imageGeometry(alice,id);
+ check(Math.abs(loaded.height-pending.height)<1,'completing upload preserves the placeholder height');
  check(await image.getAttribute('data-block-atomic')==='image','image is an atomic block');
+ const unselectedPixels=pngPixelSamples(await image.locator('img').screenshot());
+ await image.click();await alice.waitForFunction(id=>document.querySelector(`[data-image-attachment="${id}"]`)?.hasAttribute('data-block-selected'),id);
+ const selectedPixels=await image.locator('img').screenshot({path:join(directory,'image-selected-pixels.png')});
+ check(JSON.stringify(unselectedPixels)===JSON.stringify(pngPixelSamples(selectedPixels)),'selecting an image preserves its visible pixels');
+ await alice.screenshot({path:join(directory,'image-selected-desktop.png'),fullPage:true});
+ // Small pointer movement during a click must not collapse atomic selection.
+ const clickBox=await image.boundingBox();
+ await alice.mouse.move(clickBox.x+clickBox.width*.7,clickBox.y+clickBox.height*.6);
+ await alice.mouse.down();await alice.mouse.move(clickBox.x+clickBox.width*.7+2,clickBox.y+clickBox.height*.6+1);await alice.mouse.up();
+ check(await image.getAttribute('data-block-selected')!==null,'a slightly moving click keeps the whole image selected');
+ await alice.mouse.move(clickBox.x+clickBox.width*.15,clickBox.y+clickBox.height*.3);await alice.mouse.down();
+ await alice.mouse.move(clickBox.x+clickBox.width*.8,clickBox.y+clickBox.height*.7,{steps:8});await alice.mouse.up();
+ check(await image.getAttribute('data-block-selected')!==null,'dragging within the image keeps the whole atomic selection');
+ for(const [x,y]of [[.05,.15],[.5,.5],[.95,.85]]){
+   await surface(alice).locator('[data-block-id]').first().click();
+   const box=await image.boundingBox();await alice.mouse.click(box.x+box.width*x,box.y+box.height*y);
+   check(await image.getAttribute('data-block-selected')!==null,'clicking any image region selects the image');
+ }
+ await alice.screenshot({path:join(directory,'image-selected-desktop.png'),fullPage:true});
+ await alice.setViewportSize({width:390,height:844});await image.scrollIntoViewIfNeeded();
+ await surface(alice).locator('[data-block-id]').first().click();
+ const narrowUnselectedPixels=pngPixelSamples(await image.locator('img').screenshot());
+ await image.click();await alice.waitForFunction(id=>document.querySelector(`[data-image-attachment="${id}"]`)?.hasAttribute('data-block-selected'),id);
+ check(JSON.stringify(narrowUnselectedPixels)===JSON.stringify(pngPixelSamples(await image.locator('img').screenshot())),'narrow selected images remain visible');
+ await alice.screenshot({path:join(directory,'image-selected-mobile.png')});await alice.setViewportSize({width:1440,height:1000});
+ const peerImage=charlie.locator(`[data-image-attachment="${id}"] img`);
+ await peerImage.scrollIntoViewIfNeeded();
+ await charlie.waitForFunction(()=>[...document.querySelectorAll('[data-peer-anchor]')].some(el=>el.dataset.peerAnchor!==el.dataset.peerFocus));
+ check(JSON.stringify(unselectedPixels)===JSON.stringify(pngPixelSamples(await peerImage.screenshot())),'a collaborator selection cannot cover the image pixels');
+ await surface(alice).focus();await alice.keyboard.press('ControlOrMeta+a');
+ check(JSON.stringify(unselectedPixels)===JSON.stringify(pngPixelSamples(await image.locator('img').screenshot())),'a text selection spanning the image also preserves its pixels');
+ await image.click();
  // A second instance may fail after a signature expires; the first instance's
  // decoded pixels and source must remain unchanged throughout renewal/failure.
  const originalBlock=await image.getAttribute('data-block-id');
@@ -96,9 +147,33 @@ try{
  await alice.keyboard.insertText('After the image');
  await alice.waitForFunction(()=>document.querySelector('.blocks-surface').textContent.includes('After the image'));
  check(await image.count()===1,'Enter preserves the image and creates prose');
+ const prose=surface(alice).locator('[data-block-id]').filter({hasText:'After the image'});
+ await prose.click();await alice.keyboard.press('Home');await alice.keyboard.press('Backspace');
+ await alice.waitForFunction(id=>document.querySelector(`[data-image-attachment="${id}"]`)?.hasAttribute('data-block-selected'),id);
+ check(await image.count()===1&&await prose.textContent()==='After the image','first Backspace at the following paragraph selects the image without changing prose');
+ await saved(alice);check(await charlie.locator(`[data-image-attachment="${id}"]`).count()===1,'selecting an image does not delete it for collaborators');
+ await alice.keyboard.press('Backspace');await image.waitFor({state:'hidden'});
+ check(await prose.textContent()==='After the image','second Backspace deletes only the selected image');
+ await charlie.locator(`[data-image-attachment="${id}"]`).waitFor({state:'hidden'});
+ await alice.keyboard.press('ControlOrMeta+z');await ready(alice,id);await ready(charlie,id);
+ check(await image.getAttribute('data-block-id')===blockId,'one undo restores the same image after two-step keyboard deletion');
  await imageAction(alice,id,'delete');await alice.locator(`[data-image-attachment="${id}"]`).waitFor({state:'hidden'});
  await alice.keyboard.press('ControlOrMeta+z');await ready(alice,id);await ready(charlie,id);
  check(await image.count()===1,'undo restores image identity and content');
+ let releaseAccess;
+ const accessGate=new Promise(resolve=>{releaseAccess=resolve;});
+ await alice.route('**/attachment-access',async route=>{await accessGate;await route.continue();});
+ await saved(alice);await alice.reload();await image.waitFor();
+ check(await image.locator('img').count()===0&&correctRatio(await imageGeometry(alice,id),600,240),'reload reserves the saved ratio before access metadata or image bytes arrive');
+ releaseAccess();await ready(alice,id);await alice.unroute('**/attachment-access');
+ // Persisted dimensions from the document response take priority before image
+ // access, including when a block came from an older image-v1 writer.
+ await alice.route('**/api/documents/welcome',async route=>{
+   const response=await route.fetch(),body=await response.json();
+   check(body.image_dimensions?.[id]?.width===600&&body.image_dimensions?.[id]?.height===240,'document responses include prepared image dimensions');
+   await route.fulfill({response,json:body});
+ });
+ await saved(alice);await alice.reload();await ready(alice,id);await alice.unroute('**/api/documents/welcome');
  await saved(alice);await alice.reload();await ready(alice,id);
  check(await alice.locator(`[data-image-attachment="${id}"]`).getAttribute('data-block-id')===blockId,'reload restores the same block ID');
  // A failed fetch gets one forced renewal, and repeated failure stops.
@@ -125,6 +200,29 @@ try{
  await alice.setViewportSize({width:390,height:844});await alice.locator(`[data-image-attachment="${id}"]`).scrollIntoViewIfNeeded();
  check(await alice.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'image fits mobile width');
  await alice.screenshot({path:join(directory,'image-mobile.png')});await alice.setViewportSize({width:1440,height:1000});
+ // A very wide image must not inherit the loading label's minimum height.
+ const panorama=join(directory,'panorama.png');await writeFile(panorama,testPng(600,60));
+ let releasePanorama;
+ const panoramaGate=new Promise(resolve=>{releasePanorama=resolve;});
+ await alice.route('**/attachments/*/content',async route=>{if(route.request().method()==='PUT')await panoramaGate;await route.continue();});
+ await surface(alice).click();await alice.keyboard.press('ControlOrMeta+End');await alice.keyboard.press('Enter');
+ const panoramaChooser=alice.waitForEvent('filechooser');await chooseBlockType(alice,'image');await(await panoramaChooser).setFiles(panorama);
+ const uploadingWide=alice.locator('[data-image-status="uploading"]').last();await uploadingWide.waitFor();
+ const wideId=await uploadingWide.getAttribute('data-image-attachment');
+ const wide=alice.locator(`[data-image-attachment="${wideId}"]`);
+ check(correctRatio(await imageGeometry(alice,wideId),600,60),'a wide uploading image keeps its shallow desktop ratio');
+ await alice.setViewportSize({width:390,height:844});await wide.scrollIntoViewIfNeeded();
+ const narrowWide=await imageGeometry(alice,wideId);
+ check(correctRatio(narrowWide,600,60)&&narrowWide.height<40,'a wide narrow-screen placeholder has no artificial minimum height');
+ let rejectPanorama=true;
+ await alice.route(`**/attachments/${wideId}/image`,async route=>{if(rejectPanorama&&route.request().method()==='GET')await route.abort();else await route.continue();});
+ releasePanorama();
+ await wide.locator('.blocks-image-error').waitFor();
+ check(await wide.getByRole('button',{name:'Try again',exact:true}).evaluate(button=>{const block=button.closest('[data-image-attachment]').getBoundingClientRect(),r=button.getBoundingClientRect();return r.top>=block.top&&r.bottom<=block.bottom;}),'a shallow failed image still exposes its complete retry control');
+ rejectPanorama=false;await wide.getByRole('button',{name:'Try again',exact:true}).click();
+ await ready(alice,wideId);await alice.unroute(`**/attachments/${wideId}/image`);await alice.unroute('**/attachments/*/content');
+ check(Math.abs((await imageGeometry(alice,wideId)).height-narrowWide.height)<1,'a wide image does not shift surrounding blocks when its pixels arrive');
+ await imageAction(alice,wideId,'delete');await alice.setViewportSize({width:1440,height:1000});
  // Fail one upload before it reaches the backend, then retry the same identity.
  await surface(alice).click();await alice.keyboard.press('ControlOrMeta+End');
  let fail=true;await alice.route('**/attachments/*/content',async route=>{if(route.request().method()==='PUT'&&fail){fail=false;await route.abort();}else await route.continue();});

@@ -120,6 +120,7 @@ fn mounted_document_editor(
     data.document.id,
     owner,
     language,
+    data.image_dimensions.unwrap_or(Map([])),
   )
   let editor = @browser.create(
     session,

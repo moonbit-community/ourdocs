@@ -39,6 +39,7 @@ struct SpaceData {
 struct DocumentData {
   document : Document
   content : StoredState
+  image_dimensions : Map[String, @core.ImageDimensions]?
 }
 
 ///|

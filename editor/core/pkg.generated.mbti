@@ -142,6 +142,7 @@ pub(all) struct ImageAttributes {
   attachment_id : String
   alt : String
   width_percent : Int32
+  dimensions : ImageDimensions?
 }
 pub fn ImageAttributes::equal(Self, Self) -> Bool
 pub fn ImageAttributes::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
@@ -149,6 +150,18 @@ pub fn ImageAttributes::not_equal(Self, Self) -> Bool
 pub fn ImageAttributes::to_json(Self) -> @json.Json
 pub fn ImageAttributes::to_repr(Self) -> @debug.Repr
 pub fn ImageAttributes::valid(Self) -> Bool
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ImageDimensions {
+  width : Int32
+  height : Int32
+}
+pub fn ImageDimensions::equal(Self, Self) -> Bool
+pub fn ImageDimensions::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn ImageDimensions::not_equal(Self, Self) -> Bool
+pub fn ImageDimensions::to_json(Self) -> @json.Json
+pub fn ImageDimensions::to_repr(Self) -> @debug.Repr
+pub fn ImageDimensions::valid(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Leaf {

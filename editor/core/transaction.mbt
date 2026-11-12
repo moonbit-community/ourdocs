@@ -644,9 +644,18 @@ fn State::apply_literal(self : State, command : Command) -> State {
         .length()
       let leaf = leaves[index]
       if command == Backspace &&
+        leaf.kind is Image(_) &&
+        self.current.selection.focus.offset == 1 {
+        return self.apply(Select(leaf.start, leaf.start + 1))
+      }
+      if command == Backspace &&
         self.current.selection.focus.offset == 0 &&
         index > 0 &&
         leaves[index - 1].kind.is_atomic() {
+        if leaves[index - 1].kind is Image(_) {
+          let image = leaves[index - 1]
+          return self.apply(Select(image.start, image.start + 1))
+        }
         return delete_block(self, leaves[index - 1].id)
       }
       if command == DeleteForward &&

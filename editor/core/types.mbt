@@ -325,6 +325,24 @@ pub(all) struct ImageAttributes {
   attachment_id : String
   alt : String
   width_percent : Int32
+  dimensions : ImageDimensions?
+}
+
+///|
+/// Optional layout hints; attachment preparation remains the pixel authority.
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct ImageDimensions {
+  width : Int32
+  height : Int32
+}
+
+///|
+pub fn ImageDimensions::valid(self : ImageDimensions) -> Bool {
+  self.width > 0 &&
+  self.height > 0 &&
+  self.width <= 16384 &&
+  self.height <= 16384 &&
+  self.width.to_int64() * self.height.to_int64() <= 16777216L
 }
 
 ///|
@@ -342,7 +360,8 @@ pub fn ImageAttributes::valid(self : ImageAttributes) -> Bool {
   self.alt.length() <= 1000 &&
   !self.alt.contains("\u0000") &&
   self.width_percent >= 10 &&
-  self.width_percent <= 100
+  self.width_percent <= 100 &&
+  self.dimensions.map(size => size.valid()).unwrap_or(true)
 }
 
 ///|
@@ -353,6 +372,18 @@ pub extend ImageAttributes with ToJson::{to_json}
 
 ///|
 pub extend ImageAttributes with @json.FromJson::{from_json}
+
+///|
+pub extend ImageDimensions with Eq::{equal, not_equal}
+
+///|
+pub extend ImageDimensions with @debug.Debug::{to_repr}
+
+///|
+pub extend ImageDimensions with ToJson::{to_json}
+
+///|
+pub extend ImageDimensions with @json.FromJson::{from_json}
 
 ///|
 pub extend ImageAttributes with @debug.Debug::{to_repr}

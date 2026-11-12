@@ -331,7 +331,13 @@ async fn main {
         return
       }
       res.send_json(
-        { "document": document.to_json(), "content": content.to_json() },
+        {
+          "document": document.to_json(),
+          "content": content.to_json(),
+          "image_dimensions": @json.to_json(
+            db.document_image_dimensions(user, id),
+          ),
+        },
         headers=private_headers(),
       )
     })

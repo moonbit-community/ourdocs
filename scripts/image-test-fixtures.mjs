@@ -1,4 +1,4 @@
-import { deflateSync } from 'node:zlib';
+import { deflateSync, inflateSync } from 'node:zlib';
 
 // Deterministic PNG fixtures exercise the real decoder without checked-in media.
 function crc32(bytes) {
@@ -28,6 +28,27 @@ export function testPng(width = 600, height = 240) {
     pixels.set([...color, 255], offset);
   }
   return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), imageHeader(width, height), chunk('tEXt', Buffer.from('Comment\0Fixture metadata')), chunk('IDAT', deflateSync(pixels)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+// Inspect rendered screenshots rather than source pixels: text highlights can
+// obscure a successfully loaded <img> without changing its natural dimensions.
+export function pngPixelSamples(bytes) {
+  const width=bytes.readUInt32BE(16),height=bytes.readUInt32BE(20),type=bytes[25];
+  if(bytes[24]!==8||![2,6].includes(type))throw new Error('Expected RGB/RGBA screenshot');
+  const channels=type===6?4:3,chunks=[];
+  for(let offset=8;offset<bytes.length;){const length=bytes.readUInt32BE(offset);if(bytes.toString('ascii',offset+4,offset+8)==='IDAT')chunks.push(bytes.subarray(offset+8,offset+8+length));offset+=length+12;}
+  const packed=inflateSync(Buffer.concat(chunks)),stride=width*channels,pixels=Buffer.alloc(height*stride);
+  function paeth(a,b,c){const p=a+b-c,da=Math.abs(p-a),db=Math.abs(p-b),dc=Math.abs(p-c);return da<=db&&da<=dc?a:db<=dc?b:c;}
+  for(let y=0;y<height;y++)for(let x=0;x<stride;x++){
+    const index=y*stride+x,filter=packed[y*(stride+1)],left=x>=channels?pixels[index-channels]:0,up=y?pixels[index-stride]:0,corner=y&&x>=channels?pixels[index-stride-channels]:0;
+    const prediction=[0,left,up,Math.floor((left+up)/2),paeth(left,up,corner)][filter];
+    if(prediction===undefined)throw new Error('Unknown PNG filter');
+    pixels[index]=(packed[y*(stride+1)+1+x]+prediction)&255;
+  }
+  return [[.185,.5],[.505,.5],[.825,.5],[.5,.88]].map(([x,y])=>{
+    const offset=(Math.floor(y*height)*width+Math.floor(x*width))*channels;
+    return [...pixels.subarray(offset,offset+3)];
+  });
 }
 
 export const webpFixtures = [
