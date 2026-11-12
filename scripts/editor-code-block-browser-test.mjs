@@ -21,6 +21,7 @@ async function waitSyntax() { await page.waitForFunction(id=>{const s=document[S
 async function select(anchor,focus=anchor){await surface.evaluate((el,{anchor,focus})=>{el.focus({preventScroll:true});document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).callback(JSON.stringify({kind:'select',anchor,focus,start:0,end:0,text:''}));},{anchor,focus});await frames();}
 async function converge(){await page.waitForFunction(()=>{const entries=[...document[Symbol.for('ourdocs.blocks.input.v1')].entries.values()];return entries.length===2&&JSON.stringify(entries[0].state.leaves)===JSON.stringify(entries[1].state.leaves);});}
 async function insertBelowCode(fromMenu = false) {
+  for(let attempt=0;attempt<4&&await panel.locator('[data-command-menu]').count();attempt++){await surface.press('Escape');await frames();}
   const before = await state();
   const index = before.leaves.findIndex(leaf => leaf.language);
   const original = before.leaves[index];

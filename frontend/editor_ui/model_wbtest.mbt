@@ -134,7 +134,7 @@ fn test_chrome(
 }
 
 ///|
-test "one handle prioritizes hover then an open menu then the editing target" {
+test "one handle pins an open menu otherwise prioritizes hover over the editing target" {
   let document : @core.Document = {
     blocks: [
       Text("h", Heading(1), [{ text: "Title", marks: [], }]),
@@ -163,7 +163,7 @@ test "one handle prioritizes hover then an open menu then the editing target" {
       test_chrome(surface=BlockMenu("h"), hovered="p"),
       state.snapshot(),
     ),
-    ["p"],
+    ["h"],
   )
   assert_eq(rail_blocks(test_chrome(hovered="deleted"), state.snapshot()), ["h"])
   assert_eq(block_type(state.snapshot(), document.leaves()[0]), "heading1")

@@ -86,14 +86,16 @@ extern "js" fn attach(
   #|(id,owner,suspended,callback)=>{
   #| const abort=new AbortController(),options={signal:abort.signal};
   #| const root=()=>document.getElementById(id),host=()=>document.getElementById(owner);
+  #| const triggerLocks=document[Symbol.for('ourdocs.menu.trigger-locks.v1')] ||= new Map();
+  #| const locked=()=>{for(const [key,value] of triggerLocks){if(!document.getElementById(key))triggerLocks.delete(key);else return value;}return null;};
   #| const emit=(kind,extra={})=>callback(JSON.stringify({kind,key:'',item:'',depth:0,time:performance.now(),...extra}));
   #| let pointerX=null,pointerY=null,hoveredItem=null,hoverTimer=0,pendingTrigger=null,rootTrigger=null,triggerName='';
   #| const cancelHover=()=>{clearTimeout(hoverTimer);hoverTimer=0;pendingTrigger=null;};
   #| const clearTrigger=()=>{if(rootTrigger){rootTrigger.style.anchorName=triggerName;rootTrigger=null;}};
   #| document.addEventListener('pointerover',event=>{
-  #|   const trigger=event.target.closest?.('[data-menu-trigger]');if(trigger?.dataset.menuTrigger!==id||trigger.contains(event.relatedTarget)||event.buttons||trigger.disabled||suspended())return;
+  #|   const trigger=event.target.closest?.('[data-menu-trigger]');if(locked()||root()||trigger?.dataset.menuTrigger!==id||trigger.contains(event.relatedTarget)||event.buttons||trigger.disabled||suspended())return;
   #|   cancelHover();const target=trigger.dataset.menuTarget||'';pendingTrigger=trigger;
-  #|   hoverTimer=setTimeout(()=>{hoverTimer=0;pendingTrigger=null;if(trigger.isConnected&&trigger.dataset.menuTarget===target&&!suspended()&&!document.documentElement.classList.contains('editor-is-dragging')&&(!root()||root().dataset.menuTarget!==target))emit('preview',{item:target});},400);
+  #|   hoverTimer=setTimeout(()=>{hoverTimer=0;pendingTrigger=null;if(!locked()&&!root()&&trigger.isConnected&&trigger.dataset.menuTarget===target&&!suspended()&&!document.documentElement.classList.contains('editor-is-dragging')&&(!root()||root().dataset.menuTarget!==target))emit('preview',{item:target});},400);
   #| },options);
   #| document.addEventListener('pointerout',event=>{if(pendingTrigger?.contains(event.target)&&!pendingTrigger.contains(event.relatedTarget))cancelHover();},options);
   #| document.addEventListener('pointercancel',cancelHover,options);
@@ -125,9 +127,10 @@ extern "js" fn attach(
   #| const set=(element,key,value)=>{if(element.style.getPropertyValue(key)!==value)element.style.setProperty(key,value);};
   #| const sync=()=>{
   #|   const menu=root(),ownerEl=host();
-  #|   if(!menu){clearTrigger();if(ownerEl?.getAttribute('aria-controls')===id){ownerEl.removeAttribute('aria-controls');ownerEl.removeAttribute('aria-expanded');ownerEl.removeAttribute('aria-activedescendant');}return;}
+  #|   if(!menu){triggerLocks.delete(id);clearTrigger();if(ownerEl?.getAttribute('aria-controls')===id){ownerEl.removeAttribute('aria-controls');ownerEl.removeAttribute('aria-expanded');ownerEl.removeAttribute('aria-activedescendant');}return;}
   #|   const panels=[menu,...menu.querySelectorAll('[data-menu-depth]')],suggestions=menu.dataset.menuMode==='suggestions';
   #|   if(menu.dataset.menuAnchor==='trigger'){
+  #|     triggerLocks.set(id,{owner,target:menu.dataset.menuTarget});cancelHover();
   #|     const trigger=[...document.querySelectorAll('[data-menu-trigger]')].find(el=>el.dataset.menuTrigger===id&&el.dataset.menuTarget===menu.dataset.menuTarget);
   #|     if(!trigger){menu.style.visibility='hidden';return;}
   #|     menu.dataset.positioning=native?'anchor':'fallback';const box=menu.getBoundingClientRect();set(menu,'--ui-menu-width',`${box.width}px`);
@@ -159,7 +162,7 @@ extern "js" fn attach(
   #| if(!native)window.addEventListener('scroll',schedule,{...options,capture:true,passive:true});
   #| window.addEventListener('resize',schedule,options);
   #| const registry=document[Symbol.for('ourdocs.menu.v1')] ||= new Map();registry.set(id,refresh);
-  #| return {dispose(){cancelHover();clearTrigger();abort.abort();resize.disconnect();cancelAnimationFrame(frame);registry.delete(id);const el=host();if(el?.getAttribute('aria-controls')===id){el.removeAttribute('aria-controls');el.removeAttribute('aria-expanded');el.removeAttribute('aria-activedescendant');}}};
+  #| return {dispose(){cancelHover();clearTrigger();triggerLocks.delete(id);abort.abort();resize.disconnect();cancelAnimationFrame(frame);registry.delete(id);const el=host();if(el?.getAttribute('aria-controls')===id){el.removeAttribute('aria-controls');el.removeAttribute('aria-expanded');el.removeAttribute('aria-activedescendant');}}};
   #|}
 
 ///|
@@ -169,3 +172,9 @@ extern "js" fn detach(bridge : Bridge) -> Unit =
 ///|
 pub extern "js" fn sync(id : String) -> Unit =
   #|id=>document[Symbol.for('ourdocs.menu.v1')]?.get(id)?.()
+
+///|
+/// An open menu pins its trigger across all pointer-driven host affordances.
+/// Click/focus may deliberately transfer ownership; hover never does.
+pub extern "js" fn trigger_hover_allowed() -> Bool =
+  #|()=>{const locks=document[Symbol.for('ourdocs.menu.trigger-locks.v1')];if(!locks)return true;for(const [id] of locks){if(document.getElementById(id))return false;locks.delete(id);}return true;}

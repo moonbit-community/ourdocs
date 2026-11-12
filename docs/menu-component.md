@@ -15,3 +15,5 @@ Menu navigation cancels browser key scrolling and focuses panels with `preventSc
 Triggers support a cancellable 400 ms hover preview without stealing input focus. Clicking opens immediately and enters keyboard navigation. Pointer leave/cancel, pointer down, dragging, read-only/IME suspension and disposal cancel delayed opens. A trigger-anchored root menu uses its actual handle anchor and the shared component owns viewport fallbacks, independently of document selection geometry.
 
 A parent may declare a default action as well as children. Pointer click and Enter/Space run that default action; hover previews the children and Right enters them. Items without a default action retain ordinary submenu behavior.
+
+An open trigger menu locks its source against hover-driven transfers, including other mounted menu hosts. The shared browser adapter cancels pending hover opens and publishes a scoped trigger lock; hosts respect that lock before changing pointer-owned affordances. Closing/unmounting retires the lock, while deliberate click/focus may transfer ownership.

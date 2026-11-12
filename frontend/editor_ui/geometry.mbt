@@ -83,6 +83,7 @@ extern "js" fn attach_chrome(
   #|    else emit('outside');
   #|  },{...options,capture:true});
   #|  document.addEventListener('pointermove',event=>{
+  #|    const locks=document[Symbol.for('ourdocs.menu.trigger-locks.v1')];if(locks&&[...locks.keys()].some(key=>document.getElementById(key)))return;
   #|    const rail=event.target.closest?.('[data-block-rail]');if(rail&&root()?.contains(rail)){claimRail();emit('hover',{block:rail.dataset.blockRail});return;}
   #|    const element = event.target.closest?.('[data-block-id]');
   #|    if (element && surface()?.contains(element)) {

@@ -1,6 +1,7 @@
 // Browser acceptance helpers exercise the same contextual controls as a writer.
 export async function chooseBlockType(scope, command) {
   const surface=scope.locator('.blocks-surface');
+  for(let attempt=0;attempt<4&&await scope.locator('[data-command-menu]').count();attempt++){await surface.press('Escape');await scope.page().evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));}
   const block=await surface.evaluate(element=>{
     const state=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id).state;
     return state.leaves.find(leaf=>state.focus<=leaf.start+leaf.text.length)?.id||state.leaves.at(-1).id;

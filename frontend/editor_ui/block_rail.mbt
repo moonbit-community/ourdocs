@@ -1,5 +1,5 @@
 ///|
-/// One handle: hover wins, then an open menu target, then the editing target.
+/// An open menu pins its handle; otherwise hover wins over the editing target.
 fn rail_blocks(state : Chrome, snapshot : @core.Snapshot) -> Array[String] {
   let valid = snapshot.document.leaves().map(leaf => leaf.id)
   let menu = match state.surface {
@@ -16,7 +16,7 @@ fn rail_blocks(state : Chrome, snapshot : @core.Snapshot) -> Array[String] {
   } else {
     ""
   }
-  for id in [state.hovered, menu, focused] {
+  for id in [menu, state.hovered, focused] {
     if valid.contains(id) {
       return [id]
     }
