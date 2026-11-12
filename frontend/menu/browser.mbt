@@ -103,8 +103,10 @@ extern "js" fn attach(
   #| document.addEventListener('keydown',event=>{
   #|   cancelHover();const trigger=event.target.closest?.('[data-menu-trigger]');
   #|   if(trigger?.dataset.menuTrigger===id&&['ArrowDown','ArrowUp'].includes(event.key)&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.isComposing&&!suspended()){event.preventDefault();event.stopImmediatePropagation();emit('open',{item:trigger.dataset.menuTarget||'',key:event.key});return;}
-  #|   const menu=root();if(!menu||suspended()||event.isComposing||event.keyCode===229||event.ctrlKey||event.metaKey||event.altKey)return;
+  #|   const menu=root();if(!menu||suspended()||event.isComposing||event.keyCode===229)return;
   #|   if(!menu.contains(event.target)&&!host()?.contains(event.target))return;
+  #|   if(menu.dataset.menuFocus==='pointer'&&host()?.contains(event.target)&&!menu.contains(event.target)&&(event.key.length===1||['Backspace','Delete'].includes(event.key)||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey&&event.key.startsWith('Arrow'))){emit('outside');return;}
+  #|   if(event.ctrlKey||event.metaKey||event.altKey)return;
   #|   const suggestion=menu.dataset.menuMode==='suggestions';
   #|   const navigation=['ArrowDown','ArrowUp','Home','End','Enter','Escape','Tab'];
   #|   const handled=navigation.includes(event.key)||!suggestion&&(['ArrowLeft','ArrowRight',' '].includes(event.key)||event.key.length===1);

@@ -24,6 +24,10 @@ try{
 
  await menu.getByRole('menuitem',{name:'Duplicate block',exact:true}).hover();await page.waitForTimeout(250);check(await menu.isVisible(),'moving into the menu keeps it open');
  await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
+ await select(1);await handle.hover();await menu.waitFor();
+ const beforeTyping=await surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.text);
+ await page.keyboard.type('x');await menu.waitFor({state:'hidden'});await frames();
+ check(await surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.text.length)===beforeTyping.length+1,'typing closes a hover preview without swallowing editor input');
  await select(1);await handle.click();await menu.waitFor();await anchorCheck('click opens at the same trigger anchor');
  check(await menu.evaluate(el=>el===document.activeElement),'click opening focuses the command menu');
  await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
