@@ -440,12 +440,22 @@ pub fn Store::attachment_origin_object(
 pub fn Store::expired_attachment_attempts(
   self : Store,
   now : Int64,
+  storage_id? : String,
 ) -> Array[AttachmentAttempt] raise {
+  let (query, values) : (String, Array[@moondb.Value]) = match storage_id {
+    Some(id) =>
+      (
+        "SELECT t.* FROM attachment_upload_attempts t WHERE t.expires_at <= ? AND t.storage_id = ? AND NOT EXISTS (SELECT 1 FROM attachment_objects o WHERE o.storage_id = t.storage_id AND o.object_key = t.object_key) ORDER BY t.expires_at, t.rowid LIMIT 100",
+        [Int64(now - 3600L), Text(id)],
+      )
+    None =>
+      (
+        "SELECT t.* FROM attachment_upload_attempts t WHERE t.expires_at <= ? AND NOT EXISTS (SELECT 1 FROM attachment_objects o WHERE o.storage_id = t.storage_id AND o.object_key = t.object_key) ORDER BY t.expires_at, t.rowid LIMIT 100",
+        [Int64(now - 3600L)],
+      )
+  }
   self.db
-  .query(
-    "SELECT t.* FROM attachment_upload_attempts t WHERE t.expires_at <= ? AND NOT EXISTS (SELECT 1 FROM attachment_objects o WHERE o.storage_id = t.storage_id AND o.object_key = t.object_key) LIMIT 100",
-    [Int64(now - 3600L)],
-  )
+  .query(query, values)
   .map(row => {
     id: row.text_by("id"),
     attachment_id: row.text_by("attachment_id"),

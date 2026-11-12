@@ -269,6 +269,7 @@ async function s3Fixture(t) {
   const objects = new Map();
   const failures = [];
   const counts = { PUT: 0, GET: 0, HEAD: 0, DELETE: 0 };
+  const state = { deleteUnavailable: false };
   let origin;
   const server = createServer(async (req, res) => {
     try {
@@ -281,7 +282,10 @@ async function s3Fixture(t) {
         assert.equal(req.headers['x-amz-meta-sha256'], hash(body));
         if (objects.has(url.pathname)) { res.writeHead(412).end(); return; }
         objects.set(url.pathname, body); res.writeHead(200).end();
-      } else if (req.method === 'DELETE') { objects.delete(url.pathname); res.writeHead(204).end(); }
+      } else if (req.method === 'DELETE') {
+        if (state.deleteUnavailable) { res.writeHead(503).end(); return; }
+        objects.delete(url.pathname); res.writeHead(204).end();
+      }
       else if (objects.has(url.pathname)) {
         const bytes = objects.get(url.pathname);
         res.writeHead(200, { 'Content-Length': bytes.length, 'x-amz-meta-sha256': hash(bytes) });
@@ -291,7 +295,7 @@ async function s3Fixture(t) {
   });
   origin = await listen(server);
   t.after(() => closeServer(server));
-  return { origin, objects, failures, counts };
+  return { origin, objects, failures, counts, state };
 }
 
 test('S3 API contract verifies signatures, immutable upload, HEAD confirmation, proxy and signed delivery', { timeout: 30000 }, async t => {
@@ -329,6 +333,38 @@ test('S3 API contract verifies signatures, immutable upload, HEAD confirmation, 
   assert.equal(s3.failures.length, 1, s3.failures.map(String).join('\n'));
   await download(f, alice, attachment.id);
   console.log(`S3 attachment evidence: ${f.dir}`);
+});
+
+test('unavailable S3 cleanup cannot starve local cleanup or forget retryable objects', { timeout: 30000 }, async t => {
+  const s3 = await s3Fixture(t);
+  const f = await fixture(t, config => {
+    config.stores.s3 = { driver: 's3', endpoint: s3.origin, region: 'us-east-1', bucket: 'attachment-tests' };
+  });
+  const alice = await f.login();
+  const local = await f.reserve(alice);
+  sql(f, "CREATE TRIGGER fail_attachment BEFORE INSERT ON attachment_objects BEGIN SELECT RAISE(ABORT, 'test failure'); END");
+  assert.equal((await f.request(contentPath(local.id), { cookie: alice, method: 'PUT', body: sample })).status, 503);
+  const [localAttempt, localKey] = sql(f, 'SELECT id, object_key FROM attachment_upload_attempts')[0];
+  sql(f, 'DROP TRIGGER fail_attachment');
+  for (let i = 0; i < 100; i++) {
+    const remoteKey = 'objects/' + i.toString(16).padStart(64, '0');
+    sql(f, `INSERT INTO attachment_upload_attempts VALUES ('remote-failed-${i}', 'missing', 's3', '${remoteKey}', 0)`);
+  }
+  sql(f, `DELETE FROM attachment_upload_attempts WHERE id = '${localAttempt}'`);
+  sql(f, `INSERT INTO attachment_upload_attempts VALUES ('${localAttempt}', '${local.id}', 'local', '${localKey}', 0)`);
+  s3.state.deleteUnavailable = true;
+  await f.stop(); await f.start();
+  for (let i = 0; i < 100 && sql(f, "SELECT COUNT(*) FROM attachment_upload_attempts WHERE storage_id = 'local'")[0][0]; i++) await delay(20);
+  assert.equal(sql(f, "SELECT COUNT(*) FROM attachment_upload_attempts WHERE storage_id = 'local'")[0][0], 0);
+  assert.equal(sql(f, "SELECT COUNT(*) FROM attachment_upload_attempts WHERE storage_id = 's3'")[0][0], 100);
+  assert.equal(s3.counts.DELETE, 1);
+  const missing = await readFile(join(f.config.stores.local.root, localKey)).then(() => false, error => error.code === 'ENOENT');
+  assert.ok(missing, 'Healthy FS object must be collected despite S3 failure');
+  s3.state.deleteUnavailable = false;
+  await f.stop(); await f.start();
+  for (let i = 0; i < 100 && sql(f, 'SELECT COUNT(*) FROM attachment_upload_attempts')[0][0]; i++) await delay(20);
+  assert.equal(sql(f, 'SELECT COUNT(*) FROM attachment_upload_attempts')[0][0], 0);
+  assert.equal(s3.failures.length, 0, s3.failures.map(String).join('\n'));
 });
 
 test('CloudFront signatures and FS origin enforce resource, expiration and independent origin authorization', { timeout: 30000 }, async t => {

@@ -32,13 +32,29 @@ async fn AttachmentService::new(
 async fn AttachmentService::clean(self : AttachmentService) -> Unit {
   let now = @attachment_storage.now_seconds()
   self.config.clean_staging(now)
-  for attempt in self.db.expired_attachment_attempts(now) {
-    let store = self.config.store(attempt.storage_id)
-    try {
-      @async.with_timeout(30000, () => store.delete(attempt.object_key))
-      self.db.forget_attachment_attempt(attempt.id)
-    } catch {
-      _ => break
+  // Give every store its own bounded share, even when a failed store has
+  // enough old attempts to fill the entire query batch.
+  let budget = 30000L / self.config.stores.length().to_int64()
+  for id, store in self.config.stores {
+    let deadline = @async.now() + budget
+    for attempt in self.db.expired_attachment_attempts(now, storage_id=id) {
+      let remaining = deadline - @async.now()
+      if remaining <= 0L {
+        break
+      }
+      try {
+        @async.with_timeout(
+          if remaining < 5000L {
+            remaining.to_int()
+          } else {
+            5000
+          },
+          () => store.delete(attempt.object_key),
+        )
+        self.db.forget_attachment_attempt(attempt.id)
+      } catch {
+        _ => break
+      }
     }
   }
 }

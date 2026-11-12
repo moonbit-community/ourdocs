@@ -136,7 +136,7 @@ pub fn Store::document(Self, User, String) -> (Document, Array[Block])? raise
 pub fn Store::document_metadata(Self, User, String) -> Document? raise
 pub fn Store::document_state(Self, User, String) -> DocumentState? raise
 pub fn Store::documents(Self, User, String) -> Array[Document] raise
-pub fn Store::expired_attachment_attempts(Self, Int64) -> Array[AttachmentAttempt] raise
+pub fn Store::expired_attachment_attempts(Self, Int64, storage_id? : String) -> Array[AttachmentAttempt] raise
 pub fn Store::forget_attachment_attempt(Self, String) -> Unit raise
 pub fn Store::login(Self, String, String) -> (User, String)? raise
 pub fn Store::logout(Self, String) -> Unit raise

@@ -40,3 +40,4 @@ CREATE TABLE IF NOT EXISTS attachment_upload_attempts (
   expires_at INTEGER NOT NULL,
   UNIQUE(storage_id, object_key)
 );
+CREATE INDEX IF NOT EXISTS attachment_attempts_expiry ON attachment_upload_attempts(storage_id, expires_at);
