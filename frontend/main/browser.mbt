@@ -80,8 +80,9 @@ extern "js" fn prepare_offline_shell() -> Unit =
   #| const pageBuild=document.querySelector('meta[name="ourdocs-build"]')?.content;
   #| if (/^[a-f0-9]{64}$/.test(pageBuild||'')) {
   #|   const state=window[Symbol.for('ourdocs.shell-update')]={ready:'',checking:false};
+  #|   let recheck=false;
   #|   const check=async()=>{
-  #|     if(state.checking)return;state.checking=true;
+  #|     if(state.checking){recheck=true;return;}state.checking=true;
   #|     try{
   #|       const response=await fetch('/shell.json?__ourdocs_shell=1',{cache:'no-store',signal:AbortSignal.timeout(10000)});
   #|       if(!response.ok){state.ready='';return;}const manifest=await response.json();
@@ -101,7 +102,7 @@ extern "js" fn prepare_offline_shell() -> Unit =
   #|         if(await complete()){state.ready=manifest.build!==pageBuild?manifest.build:'';break;}
   #|         await new Promise(resolve=>setTimeout(resolve,250));
   #|       }
-  #|     }catch(_){state.ready='';}finally{state.checking=false;}
+  #|     }catch(_){state.ready='';}finally{state.checking=false;if(recheck){recheck=false;void check();}}
   #|   };
   #|   check();setInterval(check,60000);
   #|   addEventListener('online',check);

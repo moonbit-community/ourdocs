@@ -74,3 +74,35 @@ test('shell readiness waits for the requested worker to activate and control the
   assert.equal(messages, 1);
   assert.equal(state.checking, false);
 });
+
+test('a reconnect during an in-flight shell check is retried after that check finishes', async () => {
+  const moonbit = await readFile(new URL('../frontend/main/browser.mbt', import.meta.url), 'utf8');
+  const source = moonbit.split('extern "js" fn prepare_offline_shell() -> Unit =')[1].split('\n///|')[0]
+    .split('\n').filter(line => line.trimStart().startsWith('#|')).map(line => line.trimStart().slice(2)).join('\n');
+  const previous = 'a'.repeat(64), expected = 'b'.repeat(64), events = new Map(), window = {};
+  let release, requests = 0;
+  const first = new Promise(resolve => { release = resolve; });
+  const serviceWorker = { controller: null, register: async url => {
+    const active = { state: 'activated', scriptURL: 'https://ourdocs.test' + url,
+      postMessage: (_, ports) => queueMicrotask(() => ports[0].reply({ data: true })) };
+    serviceWorker.controller = active;
+    return { active };
+  } };
+  class Channel {
+    constructor() { this.port1 = { close() {} }; this.port2 = { reply: event => this.port1.onmessage?.(event) }; }
+  }
+  const response = build => ({ ok: true, json: async () => ({ version: 3, build }) });
+  runInNewContext('(' + source + ')()', {
+    window, navigator: { serviceWorker }, crypto: { subtle: {} }, URL, AbortSignal,
+    document: { querySelector: () => ({ content: previous }), addEventListener() {} },
+    fetch: async () => ++requests === 1 ? first : response(expected),
+    MessageChannel: Channel, addEventListener: (name, callback) => events.set(name, callback),
+    setInterval() {}, setTimeout: () => 1, clearTimeout() {},
+  });
+  events.get('online')(); events.get('online')();
+  release(response(previous));
+  await new Promise(setImmediate);
+  assert.equal(requests, 2, 'coalesce wake events into one new manifest request');
+  assert.equal(window[Symbol.for('ourdocs.shell-update')].ready, expected);
+  assert.equal(window[Symbol.for('ourdocs.shell-update')].checking, false);
+});
