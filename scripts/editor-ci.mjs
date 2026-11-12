@@ -33,6 +33,7 @@ process.once('SIGTERM', terminate);
 
 async function run(script, overrides = {}) {
   console.log('Running ' + script + ' ' + JSON.stringify(overrides));
+  if (process.platform === 'linux') console.log('PID usage before suite: ' + (await readFile('/sys/fs/cgroup/pids.current', 'utf8').catch(() => 'unavailable')).trim());
   const diagnostics = ['editor-trailing-browser-test.mjs', 'editor-markdown-browser-test.mjs'].includes(script)
     ? { DEBUG: [env.DEBUG, 'pw:browser'].filter(Boolean).join(',') } : {};
   // Each browser owns descendants outside Node's direct child list. Adopt and
