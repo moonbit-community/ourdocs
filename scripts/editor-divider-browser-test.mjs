@@ -34,6 +34,10 @@ try{
  check(copied.text==='---'&&copied.html.includes('<hr>')&&copied.internal.includes('Divider'),'copy exports exact native divider structure and useful plain text');
  await page.keyboard.press('Backspace');await expectDividers(0);check((await state()).leaves.length===1&&(await state()).text==='after 中文😀','Backspace removes only the selected divider');
  await page.keyboard.press('ControlOrMeta+z');await expectDividers(1);check((await state()).leaves[1].text==='after 中文😀','undo restores divider with neighboring text intact');
+ await select((await state()).leaves[1].start);await page.keyboard.press('Backspace');await frames();
+ check(await divider.count()===1&&(await state()).anchor===0&&(await state()).focus===1,'first boundary Backspace selects the divider without deleting it');
+ await page.keyboard.press('Backspace');await expectDividers(0);check((await state()).leaves[0].text==='after 中文😀','second boundary Backspace deletes only the selected divider');
+ await page.keyboard.press('ControlOrMeta+z');await expectDividers(1);
  await divider.click();await page.keyboard.press('Enter');await expectDividers(1);current=await state();check(current.leaves.length===3&&current.focus===2,'Enter on a divider inserts and focuses a following paragraph');
  await page.keyboard.insertText('middle');await converge();check((await state()).leaves[1].text==='middle','new paragraph receives input');
  await chooseBlockType(panel,'divider');await expectDividers(2);check((await state()).leaves[1].text==='middle','block-menu insertion retains populated paragraph');
@@ -51,7 +55,7 @@ try{
  await page.keyboard.press('ArrowLeft');await frames();check((await state()).anchor===6&&(await state()).focus===6,'a second ArrowLeft leaves the divider for preceding text');
  await divider.click();await page.keyboard.press('ArrowDown');await frames();check((await state()).focus===current.leaves[2].start,'ArrowDown leaves the divider for following text');
  await divider.click();await page.keyboard.press('ArrowUp');await frames();check((await state()).focus===6,'ArrowUp leaves the divider for preceding text');
- await select(current.leaves[2].start);await page.keyboard.press('Backspace');await expectDividers(0);check((await state()).leaves.map(l=>l.text).join('|')==='before|after','Backspace at the following paragraph removes the divider without merging text');
+ await select(current.leaves[2].start);await page.keyboard.press('Backspace');await frames();check((await state()).anchor===current.leaves[1].start&&(await state()).focus===current.leaves[1].start+1,'boundary Backspace first selects the divider');await page.keyboard.press('Backspace');await expectDividers(0);check((await state()).leaves.map(l=>l.text).join('|')==='before|after','Backspace at the following paragraph removes the divider without merging text');
  await page.keyboard.press('ControlOrMeta+z');await expectDividers(1);current=await state();await select(current.leaves[0].text.length);await page.keyboard.press('Delete');await expectDividers(0);check((await state()).leaves.map(l=>l.text).join('|')==='before|after','Delete at preceding text removes only the divider');
  await page.keyboard.press('ControlOrMeta+z');await expectDividers(1);current=await state();await select(current.leaves[0].text.length);await page.keyboard.press('ArrowRight');await frames();current=await state();check(current.anchor===7&&current.focus===8,'horizontal navigation selects the divider atomically');
  await page.keyboard.insertText('replacement');await expectDividers(0);check((await state()).leaves.some(l=>l.text==='replacement'),'typing replaces a selected divider with prose');

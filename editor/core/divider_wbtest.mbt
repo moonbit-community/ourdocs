@@ -87,7 +87,7 @@ test "divider deletion typing and Enter never create hidden content" {
     "new",
   )
   assert_eq(
-    state.apply(Select(9, 9)).apply(Backspace).snapshot().document
+    state.apply(Select(9, 9)).apply(Backspace).apply(Backspace).snapshot().document
     .leaves()
     .map(leaf => leaf.id),
     ["a", "b"],
