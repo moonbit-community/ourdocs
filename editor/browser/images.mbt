@@ -30,8 +30,10 @@ fn render_image(
   action : (String, String) -> @rabbita.Cmd,
 ) -> @html.Html {
   let display = sources
-    .get(attrs.attachment_id)
-    .unwrap_or(ImageDisplay::empty())
+    .get("block:" + id + ":" + attrs.attachment_id)
+    .unwrap_or_else(() => {
+      sources.get(attrs.attachment_id).unwrap_or(ImageDisplay::empty())
+    })
   @html.div(
     class="blocks-image",
     attrs=@html.Attrs::build()
@@ -56,7 +58,7 @@ fn render_image(
           if display.status == "failed" {
             @html.button(
               class="blocks-image-retry",
-              on_click=action(attrs.attachment_id, "retry"),
+              on_click=action(id, "retry"),
               labels.retry,
             )
           } else {
@@ -81,7 +83,7 @@ fn render_image(
           @html.span(attrs=@html.Attrs::build().role("status"), labels.failed),
           @html.button(
             class="blocks-image-retry",
-            on_click=action(attrs.attachment_id, "retry"),
+            on_click=action(id, "retry"),
             labels.retry,
           ),
         ])

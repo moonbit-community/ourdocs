@@ -131,7 +131,7 @@ fn mounted_document_editor(
       retry: @i18n.text(language, "action.retry"),
     }),
     choose_image=block => image_emit(PickImage(block)),
-    image_action=(id, kind) => image_emit(ImageEvent(id, kind)),
+    image_action=(id, kind) => image_emit(ImageEvent("", id, kind)),
     code_language=language.map(language => {
       @i18n.text(language, "editor.codeLanguage")
     }),

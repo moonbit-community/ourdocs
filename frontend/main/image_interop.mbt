@@ -35,7 +35,7 @@ extern "js" fn prepare_image_response(
 
 ///|
 extern "js" fn visible_image_ids(editor : String) -> String =
-  #|id => JSON.stringify(document.hidden?[]:[...(document.getElementById(id)?.querySelectorAll('[data-image-attachment]')||[])].filter(el=>{const r=el.getBoundingClientRect();return r.bottom>=-400&&r.top<=innerHeight+400;}).map(el=>el.dataset.imageAttachment))
+  #|id => JSON.stringify(document.hidden?[]:[...(document.getElementById(id)?.querySelectorAll('[data-image-attachment]')||[])].filter(el=>{const r=el.getBoundingClientRect();return r.bottom>=-400&&r.top<=innerHeight+400;}).map(el=>({block:el.dataset.blockId,attachment:el.dataset.imageAttachment})))
 
 ///|
 #external
@@ -44,12 +44,12 @@ priv type ImageEvents
 ///|
 extern "js" fn listen_images(
   editor : () -> String,
-  callback : (String, String) -> Unit,
+  callback : (String, String, String) -> Unit,
 ) -> ImageEvents =
   #|(editorId,callback) => {
   #| const abort=new AbortController(),options={capture:true,signal:abort.signal};
-  #| for(const kind of ['load','error'])document.addEventListener(kind,event=>{const el=event.target;if(el?.matches?.('[data-image-source]')&&document.getElementById(editorId())?.contains(el))callback(el.dataset.imageSource,kind);},options);
-  #| addEventListener('online',()=>callback('','wake'),{signal:abort.signal});document.addEventListener('visibilitychange',()=>{if(!document.hidden)callback('','wake');},{signal:abort.signal});
+  #| for(const kind of ['load','error'])document.addEventListener(kind,event=>{const el=event.target;if(el?.matches?.('[data-image-source]')&&document.getElementById(editorId())?.contains(el))callback(el.dataset.imageSource,el.closest('[data-block-id]')?.dataset.blockId||'',kind);},options);
+  #| addEventListener('online',()=>callback('','','wake'),{signal:abort.signal});document.addEventListener('visibilitychange',()=>{if(!document.hidden)callback('','','wake');},{signal:abort.signal});
   #| return abort;
   #| }
 
@@ -68,8 +68,5 @@ extern "js" fn empty_image_file() -> ImageFile =
 ///|
 /// A renewed proxy address can be identical. Reassign only failed elements so
 /// already decoded instances of the same attachment keep their current pixels.
-extern "js" fn reload_failed_images(
-  editor : String,
-  attachment : String,
-) -> Unit =
-  #|(id,attachment) => { for(const image of document.getElementById(id)?.querySelectorAll('[data-image-source]')||[]){if(image.dataset.imageSource===attachment&&image.complete&&!image.naturalWidth)image.src=image.getAttribute('src');} }
+extern "js" fn reload_failed_image(editor : String, block : String) -> Unit =
+  #|(id,block) => { for(const el of document.getElementById(id)?.querySelectorAll('[data-block-id]')||[]){if(el.dataset.blockId===block){const image=el.querySelector('[data-image-source]');if(image?.complete&&!image.naturalWidth)image.src=image.getAttribute('src');}} }

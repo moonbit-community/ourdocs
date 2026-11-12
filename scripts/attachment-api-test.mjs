@@ -500,7 +500,7 @@ test('image decoder handles JPEG and lossy/lossless WebP, strips metadata and re
   const f=await fixture(t);const alice=await f.login();
   const input=join(f.dir,'source.png');await writeFile(input,testPng());
   const jpeg=join(f.dir,'source.jpg');
-  const encoded=spawnSync(f.env.OURDOCS_FFMPEG,['-nostdin','-v','error','-i',input,'-frames:v','1','-c:v','mjpeg','-y',jpeg],{encoding:'utf8',timeout:15000});
+  const encoded=spawnSync(f.env.OURDOCS_FFMPEG,['-nostdin','-v','error','-i',input,'-frames:v','1','-c:v','mjpeg','-y',jpeg],{encoding:'utf8',timeout:15000,env:{...process.env,LD_LIBRARY_PATH:f.env.OURDOCS_IMAGE_LIBRARY_PATH||process.env.LD_LIBRARY_PATH||''}});
   assert.equal(encoded.status,0,encoded.stderr);
   const fixtures=[{bytes:await readFile(input),name:'source.png',type:'image/png',width:600,height:240},{bytes:await readFile(jpeg),name:'photo.jpg',type:'image/jpeg',width:600,height:240},
     ...webpFixtures.map((bytes,index)=>({bytes,name:'pixel-'+index+'.webp',type:'image/webp',width:1,height:1}))];

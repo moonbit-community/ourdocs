@@ -50,3 +50,66 @@ test "image URLs reject active and unrelated same-origin resources" {
   assert_false(safe_image_url("data:image/svg+xml,<svg>"))
   assert_false(safe_image_url("/api/me"))
 }
+
+///|
+test "image instance display is isolated across duplicate blocks and attachment replacements" {
+  let first : @core.ImageAttributes = {
+    attachment_id: "att-" + "a".repeat(32),
+    alt: "First",
+    width_percent: 100,
+  }
+  let second : @core.ImageAttributes = {
+    attachment_id: "att-" + "b".repeat(32),
+    alt: "Second",
+    width_percent: 100,
+  }
+  let session = @collab.Session::new(client_id=901UL, initial={
+    blocks: [Text("p", Image(first), []), Text("copy", Image(first), [])],
+  }).unwrap()
+  defer session.destroy()
+  let sources : Map[String, @browser.ImageDisplay] = Map([])
+  sources[first.attachment_id] = {
+    url: "https://cdn.example.com/new",
+    status: "loading",
+    width: 20,
+    height: 10,
+  }
+  sources["block:p:" + first.attachment_id] = {
+    url: "https://cdn.example.com/decoded",
+    status: "ready",
+    width: 20,
+    height: 10,
+  }
+  sources["block:copy:" + first.attachment_id] = {
+    url: "https://cdn.example.com/new",
+    status: "failed",
+    width: 20,
+    height: 10,
+  }
+  let images : Images = {
+    session,
+    document_id: "doc",
+    owner: "alice",
+    sources,
+    jobs: Map([]),
+    cache: Map([]),
+    editor_id: "",
+    notice: "",
+    access_started: 0,
+    access_busy: false,
+    disposed: false,
+  }
+  assert_eq(images.image_display("p", first.attachment_id).status, "ready")
+  assert_eq(images.image_display("copy", first.attachment_id).status, "failed")
+  assert_eq(images.image_display("p", second.attachment_id).url, "")
+  assert_eq(images.image_attachment("p"), Some(first.attachment_id))
+  session.dispatch(Select(0, 1))
+  session.dispatch(SetKind(Paragraph))
+  session.dispatch(InsertImage(second))
+  assert_eq(images.image_attachment("p"), Some(second.attachment_id))
+  assert_eq(images.image_display("p", second.attachment_id).url, "")
+  assert_eq(
+    images.image_display("copy", first.attachment_id).url,
+    "https://cdn.example.com/new",
+  )
+}

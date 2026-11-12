@@ -51,6 +51,34 @@ try{
  const id=await image.getAttribute('data-image-attachment');
  await ready(alice,id);await ready(charlie,id);await saved(alice);await saved(charlie);
  check(await image.getAttribute('data-block-atomic')==='image','image is an atomic block');
+ // A second instance may fail after a signature expires; the first instance's
+ // decoded pixels and source must remain unchanged throughout renewal/failure.
+ const originalBlock=await image.getAttribute('data-block-id');
+ const originalImage=alice.locator(`[data-block-id="${originalBlock}"] img`);
+ const originalSource=await originalImage.getAttribute('src');
+ let duplicateFailures=0;
+ await alice.route('**/attachment-access',async route=>{
+   const response=await route.fetch();const body=await response.json();
+   const access=body.attachments?.[id]?.access;if(access)access.url+='?renewed=duplicate';
+   await route.fulfill({response,json:body});
+ });
+ await alice.route(`**/attachments/${id}/image*`,async route=>{
+   if(route.request().method()==='GET'){duplicateFailures++;await route.abort();}else await route.continue();
+ });
+ await imageAction(alice,id,'duplicate');
+ await alice.waitForFunction(({id,originalBlock})=>[...document.querySelectorAll('[data-image-attachment]')].some(el=>el.dataset.imageAttachment===id&&el.dataset.blockId!==originalBlock),{id,originalBlock});
+ const duplicateBlock=await alice.locator(`[data-image-attachment="${id}"]`).evaluateAll((elements,originalBlock)=>elements.find(el=>el.dataset.blockId!==originalBlock).dataset.blockId,originalBlock);
+ const second=alice.locator(`[data-block-id="${duplicateBlock}"]`);await second.scrollIntoViewIfNeeded();
+ await second.locator('.blocks-image-error').waitFor();
+ check(duplicateFailures===2,'a repeated-instance load failure receives only one renewal');
+ check(await originalImage.getAttribute('src')===originalSource,'renewing a failed duplicate preserves the decoded instance source');
+ check(await alice.locator(`[data-block-id="${originalBlock}"]`).getAttribute('data-image-status')==='ready'&&await originalImage.evaluate(img=>img.complete&&img.naturalWidth>0),'a failed duplicate cannot cover an already loaded instance with an error');
+ await alice.unroute(`**/attachments/${id}/image*`);await alice.unroute('**/attachment-access');
+ await second.getByRole('button',{name:'Try again',exact:true}).click();
+ await second.locator('img').waitFor();await alice.waitForFunction(block=>document.querySelector(`[data-block-id="${block}"]`)?.dataset.imageStatus==='ready',duplicateBlock);
+ await second.click();await alice.keyboard.press('Backspace');await second.waitFor({state:'hidden'});
+ check(await originalImage.getAttribute('src')===originalSource,'retry and deletion of a duplicate preserve the original source');
+
  const source=await image.locator('img').getAttribute('src');check(source.includes('/attachments/'+id+'/image'),'image uses authorized representation');
  check(await image.locator('img').getAttribute('alt')==='diagram.png','image has accessible alt text');
  const blockId=await image.getAttribute('data-block-id');

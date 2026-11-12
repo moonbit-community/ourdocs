@@ -17,7 +17,6 @@ priv struct ImageJob {
 ///|
 priv struct ImageCache {
   mut next_request : Double
-  mut loaded : Bool
   mut retried : Bool
   mut retryable : Bool
   mut waiting_since : Double
@@ -50,7 +49,7 @@ priv enum ImageMsg {
   PreparedImage(String, Response)
   AccessImages(Array[String], Response)
   MetadataImage(String, Response)
-  ImageEvent(String, String)
+  ImageEvent(String, String, String)
 }
 
 ///|
@@ -102,7 +101,6 @@ fn Images::path(self : Images, id : String, suffix : String) -> String {
 fn Images::entry(self : Images, id : String) -> ImageCache {
   self.cache.get_or_init(id, () => {
     next_request: 0.0,
-    loaded: false,
     retried: false,
     retryable: false,
     waiting_since: now_ms(),
@@ -117,6 +115,17 @@ fn Images::failed(
 ) -> Unit {
   let previous = self.sources.get(id).unwrap_or(@browser.ImageDisplay::empty())
   self.sources[id] = { ..previous, status: "failed", }
+  for leaf in self.session.view().snapshot.document.leaves() {
+    if leaf.kind is Image(attrs) && attrs.attachment_id == id {
+      let display = self.image_display(leaf.id, id)
+      if display.status != "ready" {
+        self.sources["block:" + leaf.id + ":" + id] = {
+          ..display,
+          status: "failed",
+        }
+      }
+    }
+  }
   self.entry(id).next_request = 1.0 / 0.0
   self.entry(id).retryable = retryable
 }
@@ -131,6 +140,13 @@ fn Images::send_upload(
     return @rabbita.none
   }
   job.busy = true
+  for leaf in self.session.view().snapshot.document.leaves() {
+    if leaf.kind is Image(attrs) &&
+      attrs.attachment_id == id &&
+      self.image_display(leaf.id, id).status != "ready" {
+      self.sources.remove("block:" + leaf.id + ":" + id) |> ignore
+    }
+  }
   self.sources[id] = {
     ..self.sources.get(id).unwrap_or(@browser.ImageDisplay::empty()),
     status: "uploading",
@@ -151,15 +167,21 @@ fn Images::tick(self : Images, emit : @rabbita.Emit[ImageMsg]) -> @rabbita.Cmd {
   if self.disposed || self.access_busy {
     return @rabbita.none
   }
-  let visible : Array[String] = @json.from_json(
+  let visible : Array[VisibleImage] = @json.from_json(
     @json.parse(visible_image_ids(self.editor_id)),
   ) catch {
     _ => []
   }
   let wanted : Array[String] = []
-  for id in visible {
+  for item in visible {
+    guard self.image_attachment(item.block) == Some(item.attachment) else {
+      continue
+    }
+    let id = item.attachment
     let entry = self.entry(id)
-    if !entry.loaded &&
+    let display = self.image_display(item.block, id)
+    if display.status != "ready" &&
+      display.status != "failed" &&
       entry.next_request <= now_ms() &&
       !wanted.contains(id) &&
       self.jobs.get(id).map(job => job.busy) != Some(true) {
@@ -344,6 +366,13 @@ fn Images::update(
         return @rabbita.none
       }
       self.jobs.remove(id) |> ignore
+      for leaf in self.session.view().snapshot.document.leaves() {
+        if leaf.kind is Image(attrs) &&
+          attrs.attachment_id == id &&
+          self.image_display(leaf.id, id).status != "ready" {
+          self.sources.remove("block:" + leaf.id + ":" + id) |> ignore
+        }
+      }
       self.entry(id).next_request = 0
       self.sources[id] = {
         ..self.sources.get(id).unwrap_or(@browser.ImageDisplay::empty()),
@@ -377,23 +406,31 @@ fn Images::update(
             self.failed(id)
             continue
           }
-          let previous_url = self.sources
-            .get(id)
-            .map(display => display.url)
-            .unwrap_or("")
-          self.sources[id] = {
+          let next : @browser.ImageDisplay = {
             url: access.url,
             status: "loading",
             width: dimensions.width,
             height: dimensions.height,
           }
-          if previous_url == access.url && !previous_url.is_empty() {
-            commands.push(
-              @cmd.custom_cmd(
-                _ => reload_failed_images(self.editor_id, id),
-                kind=@cmd.after_render,
-              ),
-            )
+          self.sources[id] = next
+          for leaf in self.session.view().snapshot.document.leaves() {
+            if leaf.kind is Image(attrs) && attrs.attachment_id == id {
+              let previous = self.sources.get("block:" + leaf.id + ":" + id)
+              if previous
+                .map(display => {
+                  display.status == "ready" || display.status == "failed"
+                })
+                .unwrap_or(false) {
+                continue
+              }
+              self.sources["block:" + leaf.id + ":" + id] = next
+              commands.push(
+                @cmd.custom_cmd(
+                  _ => reload_failed_image(self.editor_id, leaf.id),
+                  kind=@cmd.after_render,
+                ),
+              )
+            }
           }
           entry.next_request = now_ms() +
             access.refresh_after
@@ -442,45 +479,67 @@ fn Images::update(
       self.failed(id)
       @rabbita.none
     }
-    ImageEvent(id, kind) => {
+    ImageEvent(requested_id, block, kind) => {
       if kind == "wake" {
-        for _, entry in self.cache {
-          if entry.retryable && !entry.loaded {
+        for id, entry in self.cache {
+          if entry.retryable {
             entry.next_request = 0
+            for leaf in self.session.view().snapshot.document.leaves() {
+              if leaf.kind is Image(attrs) && attrs.attachment_id == id {
+                let display = self.image_display(leaf.id, id)
+                if display.status == "failed" {
+                  self.sources["block:" + leaf.id + ":" + id] = {
+                    ..display,
+                    status: "loading",
+                  }
+                }
+              }
+            }
           }
         }
         return self.tick(emit)
       }
+      guard self.image_attachment(block) is Some(id) &&
+        (requested_id.is_empty() || requested_id == id) else {
+        return @rabbita.none
+      }
+      let instance = self.entry("block:" + block + ":" + id)
       let entry = self.entry(id)
+      let display = self.image_display(block, id)
       if kind == "load" {
-        entry.loaded = true
-        if self.sources.get(id) is Some(display) {
-          self.sources[id] = { ..display, status: "ready", }
+        self.sources["block:" + block + ":" + id] = {
+          ..display,
+          status: "ready",
         }
         return @rabbita.none
       }
       if kind == "retry" {
-        entry.retried = false
-        entry.loaded = false
+        instance.retried = false
         entry.waiting_since = now_ms()
         entry.next_request = 0
+        self.sources["block:" + block + ":" + id] = {
+          ..display,
+          status: "loading",
+        }
         if self.jobs.contains(id) {
           return self.send_upload(id, emit)
         }
       } else if kind == "error" {
-        if entry.retried {
-          self.failed(id)
+        if instance.retried {
+          self.sources["block:" + block + ":" + id] = {
+            ..display,
+            status: "failed",
+          }
           return @rabbita.none
         }
-        entry.retried = true
-        entry.loaded = false
+        instance.retried = true
         entry.next_request = 0
+        self.sources["block:" + block + ":" + id] = {
+          ..display,
+          status: "loading",
+        }
       } else {
         return @rabbita.none
-      }
-      self.sources[id] = {
-        ..self.sources.get(id).unwrap_or(@browser.ImageDisplay::empty()),
-        status: "loading",
       }
       self.tick(emit)
     }
@@ -502,8 +561,8 @@ fn load_image_binding(
   images.session.observe("images:" + images.document_id, () => {
     scheduler.add(tagger(RefreshImages))
   })
-  let events = listen_images(() => images.editor_id, (id, kind) => {
-    scheduler.add(tagger(ImageEvent(id, kind)))
+  let events = listen_images(() => images.editor_id, (id, block, kind) => {
+    scheduler.add(tagger(ImageEvent(id, block, kind)))
   })
   Some({
     unload: _ => {
@@ -593,4 +652,38 @@ fn image_json_number(value : Json) -> Double? {
     Number(value, ..) => Some(value)
     _ => None
   }
+}
+
+///|
+#derive(@json.FromJson)
+priv struct VisibleImage {
+  block : String
+  attachment : String
+}
+
+///|
+fn Images::image_attachment(self : Images, block : String) -> String? {
+  self.session.view().snapshot.document
+  .leaves()
+  .iter()
+  .find_first(leaf => leaf.id == block)
+  .bind(leaf => {
+    match leaf.kind {
+      Image(attrs) => Some(attrs.attachment_id)
+      _ => None
+    }
+  })
+}
+
+///|
+fn Images::image_display(
+  self : Images,
+  block : String,
+  attachment : String,
+) -> @browser.ImageDisplay {
+  self.sources
+  .get("block:" + block + ":" + attachment)
+  .unwrap_or_else(() => {
+    self.sources.get(attachment).unwrap_or(@browser.ImageDisplay::empty())
+  })
 }

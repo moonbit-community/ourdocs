@@ -34,7 +34,7 @@ Image responses use `image/png`, inline disposition and nosniff. FS proxy delive
 
 ## Access URL lifetime
 
-One document-scoped MoonBit controller shares sources and in-flight access requests across repeated references to an attachment. It asks for at most 32 visible/nearby attachments per batch, scans within a 400px viewport margin, and leaves offscreen media as placeholders. PNG width/height and CSS aspect ratio reserve layout space before the image bytes load. The browser uses lazy loading and asynchronous decode.
+One document-scoped MoonBit controller shares authorization and in-flight access requests across repeated references to an attachment. Each block retains its own loaded source, retry budget and display status, so a failed or newly mounted duplicate cannot reload or cover a successfully decoded image. It asks for at most 32 visible/nearby attachments per batch, scans within a 400px viewport margin, and leaves offscreen media as placeholders. PNG width/height and CSS aspect ratio reserve layout space before the image bytes load. The browser uses lazy loading and asynchronous decode.
 
 The controller interprets numeric server timestamps explicitly, including null expiry for proxy access. It derives local deadlines with a monotonic clock, subtracts request latency, and refreshes an unloaded resource when needed. Loaded images keep their `src` and do not refetch when a signature expires. An image load error invalidates its URL and forces one access refresh; a second error becomes a manual retry state. Reconnect/background resume revisits transient access failures, while denied/missing attachments stop automatic retries. Component disposal detaches events/observers, releases file references and ignores late callbacks.
 
