@@ -155,3 +155,5 @@ The component files are separated into controller/lifecycle, pure model and sear
 ## Markdown typing
 
 [Markdown input shortcuts](markdown-input.md) convert typed heading/list/quote prefixes, fences, dividers and inline emphasis/code/links into the existing native model. The shared input planner excludes paste, arbitrary replacement, code, active composition and read-only input. Each conversion is a separate undo item after its literal trigger: one Undo restores the complete source rather than deleting the trigger.
+
+Candidate geometry is shared across the native and compatibility input paths. Replacing a noncollapsed selection anchors at its ordered insertion start regardless of selection direction. During composition, the active preedit endpoint supplies a caret-sized rectangle. Geometry is refreshed only against matching rendered text; native selection bounds no longer use the first rectangle of a possibly multiline range. The compatibility textarea still exposes its normalized native selection end row without rewriting its composition buffer.
