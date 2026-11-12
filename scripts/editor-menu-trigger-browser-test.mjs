@@ -11,8 +11,8 @@ async function select(index){await surface.evaluate((el,index)=>{el.focus({preve
 async function anchorCheck(label){await frames();const h=await handle.boundingBox(),m=await menu.boundingBox();check(Math.abs(m.x-h.x)<1.1&&Math.abs(m.y-(h.y+h.height+6))<1.1,label+': '+JSON.stringify({h,m}));}
 try{
  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');await surface.waitFor();await select(1);await handle.waitFor();
- await handle.hover();await page.waitForTimeout(75);check(await menu.count()===0,'hover does not open the menu immediately');
- await page.mouse.move(5,5);await page.waitForTimeout(250);check(await menu.count()===0,'leaving the trigger cancels pending hover opening');
+ await handle.hover();await page.waitForTimeout(250);check(await menu.count()===0,'hover does not open the menu immediately');
+ await page.mouse.move(5,5);await page.waitForTimeout(450);check(await menu.count()===0,'leaving the trigger cancels pending hover opening');
  await handle.hover();await menu.waitFor();await anchorCheck('hover menu anchors to its handle');
  check(await surface.evaluate(el=>el===document.activeElement),'hover opening preserves the text input focus');
  await menu.getByRole('menuitem',{name:'Duplicate block',exact:true}).hover();await page.waitForTimeout(250);check(await menu.isVisible(),'moving into the menu keeps it open');
@@ -20,9 +20,9 @@ try{
  await select(1);await handle.click();await menu.waitFor();await anchorCheck('click opens at the same trigger anchor');
  check(await menu.evaluate(el=>el===document.activeElement),'click opening focuses the command menu');
  await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
- await select(1);await handle.hover();await handle.dispatchEvent('pointercancel');await page.waitForTimeout(250);check(await menu.count()===0,'pointer cancellation cancels a delayed open');
+ await select(1);await handle.hover();await handle.dispatchEvent('pointercancel');await page.waitForTimeout(450);check(await menu.count()===0,'pointer cancellation cancels a delayed open');
  await select(1);const box=await handle.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+80,box.y+70,{steps:5});await page.waitForTimeout(250);
  check(await menu.count()===0,'dragging a handle cannot trigger delayed menu opening');await page.keyboard.press('Escape');await page.mouse.up();
- await select(1);await handle.hover();await panel.getByRole('button',{name:'Make read-only',exact:true}).click();await page.waitForTimeout(250);check(await menu.count()===0,'read-only changes retire pending trigger opens');
+ await select(1);await handle.hover();await panel.getByRole('button',{name:'Make read-only',exact:true}).click();await page.waitForTimeout(450);check(await menu.count()===0,'read-only changes retire pending trigger opens');
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log(`Menu triggers passed (${assertions} assertions; ${engine}${fallback?'; fallback':''}).`);
 }finally{await context.close();await browser.close();}

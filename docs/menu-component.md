@@ -12,6 +12,6 @@ Submenus anchor directly to their parent item using unique CSS anchor names per 
 
 Menu navigation cancels browser key scrolling and focuses panels with `preventScroll`. Revealing an active item adjusts only its own option list, never calls `scrollIntoView`, and never changes the page or an enclosing editor scroller. Menu scroll containers also contain wheel scroll chaining. Browser acceptance verifies root and nested menus against both page and nested editor scroll offsets.
 
-Triggers support a cancellable 200 ms hover preview without stealing input focus. Clicking opens immediately and enters keyboard navigation. Pointer leave/cancel, pointer down, dragging, read-only/IME suspension and disposal cancel delayed opens. A trigger-anchored root menu uses its actual handle anchor and the shared component owns viewport fallbacks, independently of document selection geometry.
+Triggers support a cancellable 400 ms hover preview without stealing input focus. Clicking opens immediately and enters keyboard navigation. Pointer leave/cancel, pointer down, dragging, read-only/IME suspension and disposal cancel delayed opens. A trigger-anchored root menu uses its actual handle anchor and the shared component owns viewport fallbacks, independently of document selection geometry.
 
 A parent may declare a default action as well as children. Pointer click and Enter/Space run that default action; hover previews the children and Right enters them. Items without a default action retain ordinary submenu behavior.
