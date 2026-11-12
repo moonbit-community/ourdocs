@@ -5,6 +5,7 @@ priv enum Surface {
   Selection
   Slash(String, String, Int32, Int32)
   BlockMenu(String)
+  InsertMenu(String)
   LinkEditor(Bytes, Bytes)
   ColorEditor(Bytes, Bytes)
 }
@@ -75,7 +76,11 @@ priv struct Choice {
 }
 
 ///|
-fn block_choices(language : String, query~ : String = "") -> Array[Choice] {
+fn block_choices(
+  language : String,
+  query~ : String = "",
+  images~ : Bool = false,
+) -> Array[Choice] {
   let items = [
     (
       "paragraph", "editor.paragraph", "editor.paragraphHint", "paragraph", "text paragraph 正文 文本",
@@ -102,6 +107,9 @@ fn block_choices(language : String, query~ : String = "") -> Array[Choice] {
       "code-block", "editor.codeBlock", "editor.codeBlockHint", "code-block", "code snippet source 代码 代码块",
     ),
     (
+      "image", "editor.image", "editor.imageHint", "image", "image picture photo 图片 图像",
+    ),
+    (
       "divider", "editor.divider", "editor.dividerHint", "divider", "divider separator horizontal rule 分割线 分隔线",
     ),
   ]
@@ -110,6 +118,9 @@ fn block_choices(language : String, query~ : String = "") -> Array[Choice] {
   .iter()
   .filter_map(item => {
     let (id, key, hint, icon, search) = item
+    if id == "image" && !images {
+      return None
+    }
     let label = @i18n.text(language, key)
     if query.is_empty() ||
       label.to_lower().has_prefix(query) ||
@@ -135,7 +146,7 @@ fn slash_state(snapshot : @core.Snapshot) -> Surface {
     return Closed
   }
   let leaf = active_leaf(snapshot)
-  if leaf.kind is CodeBlock(_) {
+  if leaf.kind is CodeBlock(_) || leaf.kind.is_atomic() {
     return Closed
   }
   let prefix = leaf.text[:snapshot.selection.focus.offset].to_owned()
@@ -202,11 +213,13 @@ fn menu_items(
   chrome : Chrome,
   language : String,
   snapshot : @core.Snapshot,
+  images~ : Bool = false,
 ) -> Array[Choice] {
   match chrome.surface {
-    Slash(_, query, _, _) => block_choices(language, query~)
+    Slash(_, query, _, _) => block_choices(language, query~, images~)
+    InsertMenu(_) => block_choices(language, images~)
     BlockMenu(block) => {
-      let items = block_choices(language)
+      let items = block_choices(language, images~)
       if snapshot.document
         .leaves()
         .any(leaf => leaf.id == block && leaf.kind.is_list()) {

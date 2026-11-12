@@ -74,6 +74,7 @@ pub(all) enum Command {
   DeleteForward
   SetKind(TextKind)
   InsertDivider
+  InsertImage(ImageAttributes)
   EnsureTrailingParagraph
   IndentList
   OutdentList
@@ -135,6 +136,19 @@ pub fn Fragment::plain_text(Self) -> String
 pub fn Fragment::to_json(Self) -> @json.Json
 pub fn Fragment::to_repr(Self) -> @debug.Repr
 pub fn Fragment::validate(Self) -> Bool
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ImageAttributes {
+  attachment_id : String
+  alt : String
+  width_percent : Int32
+}
+pub fn ImageAttributes::equal(Self, Self) -> Bool
+pub fn ImageAttributes::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn ImageAttributes::not_equal(Self, Self) -> Bool
+pub fn ImageAttributes::to_json(Self) -> @json.Json
+pub fn ImageAttributes::to_repr(Self) -> @debug.Repr
+pub fn ImageAttributes::valid(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Leaf {
@@ -283,9 +297,11 @@ pub(all) enum TextKind {
   NestedList(Bool, Int32)
   CodeBlock(String)
   Divider
+  Image(ImageAttributes)
 }
 pub fn TextKind::equal(Self, Self) -> Bool
 pub fn TextKind::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn TextKind::is_atomic(Self) -> Bool
 pub fn TextKind::is_list(Self) -> Bool
 pub fn TextKind::list_base(Self) -> Self
 pub fn TextKind::list_depth(Self) -> Int32

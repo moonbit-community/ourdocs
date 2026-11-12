@@ -1,6 +1,6 @@
 # Document attachment service
 
-Attachments are private document resources with immutable file contents. The editor will persist an `attachment_id`; it must never persist local paths, object keys, signed URLs, binary contents or upload progress. This service provides the backend foundation. Image blocks, image decoding, dimensions, inline delivery and the browser access manager are separate work.
+Attachments are private document resources with immutable file contents. The editor will persist an `attachment_id`; it must never persist local paths, object keys, signed URLs, binary contents or upload progress. The [image block integration](images.md) adds separate validated PNG representations, trusted dimensions, inline delivery and a browser access controller. Originals retain this download contract.
 
 ## API contract
 
@@ -47,7 +47,7 @@ Times are numeric Unix seconds. `expires_at` on attachment metadata is the reser
 
 Default limits are 10 MiB per file, 32 pending reservations per user, 1 GiB of pending plus completed attachment bytes per space, a 24-hour reservation deadline, four simultaneous uploads per process and a 120-second upload timeout. Space quota is reserved transactionally before accepting bytes. Expired and cancelled reservations release quota. Completed attachments continue to consume it.
 
-The service checks actual streamed size, SHA-256 and PNG/JPEG/WebP magic bytes with bounded memory, regardless of Content-Length. These checks do not establish that an image decodes successfully. This release serves downloads as `application/octet-stream`, `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`, with a restrictive CSP on proxied responses. SVG and arbitrary file types are rejected. Image blocks must add full decoder validation, pixel limits and trustworthy dimensions before exposing inline image delivery.
+The service checks actual streamed size, SHA-256 and PNG/JPEG/WebP magic bytes with bounded memory, regardless of Content-Length. These checks do not establish that an image decodes successfully. This release serves downloads as `application/octet-stream`, `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`, with a restrictive CSP on proxied responses. SVG and arbitrary file types are rejected. The separate image representation API supplies decoder validation, pixel limits and trustworthy dimensions before inline delivery; see [Image blocks](images.md).
 
 ## Access URLs and renewal
 
@@ -75,7 +75,7 @@ Batch input is `{ "attachment_ids": ["att-..."] }`. Duplicate IDs share one resu
 
 The default signed URL TTL is 120 seconds. `refresh_after` is halfway through the actual lifetime. S3 temporary credential expiration clamps both times. Proxy access returns the stable authorized content endpoint and null expiration/refresh values; each download requires a current session and document membership. Authorization responses are never cached.
 
-The future browser access manager should key entries by account/document/attachment, merge requests, fetch before loading, check after reconnect or background resume, and force renewal at most once after a load failure. Already displayed images need not change `src` on every renewal. Access URLs and their expiration stay outside the CRDT and undo history. Every renewal rechecks document membership; signed URLs remain bearer credentials until they expire. Choose proxy delivery when authorization must be checked for each new download.
+The image browser access manager scopes entries to the current account/document/attachment, merges requests, fetches before loading, checks after reconnect or background resume, and forces renewal at most once after a load failure. Already displayed images need not change `src` on every renewal. Access URLs and their expiration stay outside the CRDT and undo history. Every renewal rechecks document membership; signed URLs remain bearer credentials until they expire. Choose proxy delivery when authorization must be checked for each new download.
 
 ## Storage and delivery configuration
 

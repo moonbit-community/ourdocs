@@ -27,7 +27,7 @@ fn selection_toolbar(
   let disabled = view.read_only ||
     view.composing ||
     leaf.kind is CodeBlock(_) ||
-    leaf.kind == Divider
+    leaf.kind.is_atomic()
   @html.div(
     class="editor-floating editor-formatting-stack",
     attrs=panel_attrs("selection"),
@@ -56,6 +56,7 @@ fn selection_toolbar(
                     NumberedList => "editor.numberedList"
                     CodeBlock(_) => "editor.codeBlock"
                     Divider => "editor.divider"
+                    Image(_) => "editor.image"
                     _ => "editor.heading3"
                   },
                 ),

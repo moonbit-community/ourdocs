@@ -1,0 +1,596 @@
+///|
+priv struct ImageFileInfo {
+  name : String
+  size : Int32
+}
+
+///|
+priv struct ImageJob {
+  file : ImageFile
+  info : ImageFileInfo
+  request_id : String
+  target : String
+  previous_text : String
+  mut busy : Bool
+}
+
+///|
+priv struct ImageCache {
+  mut next_request : Double
+  mut loaded : Bool
+  mut retried : Bool
+  mut retryable : Bool
+  mut waiting_since : Double
+}
+
+///|
+priv struct Images {
+  session : @collab.Session
+  document_id : String
+  owner : String
+  sources : Map[String, @browser.ImageDisplay]
+  jobs : Map[String, ImageJob]
+  cache : Map[String, ImageCache]
+  mut editor_id : String
+  mut notice : String
+  mut access_started : Double
+  mut access_busy : Bool
+  mut disposed : Bool
+}
+
+///|
+priv enum ImageMsg {
+  TickImages
+  RefreshImages
+  PickImage(String)
+  PickedImage(String, ImageFile)
+  HashedImage(String, ImageFile, String)
+  ReservedImage(ImageJob, Response)
+  UploadedImage(String, Response)
+  PreparedImage(String, Response)
+  AccessImages(Array[String], Response)
+  MetadataImage(String, Response)
+  ImageEvent(String, String)
+}
+
+///|
+#derive(@json.FromJson)
+priv struct ImageAccess {
+  url : String
+  expires_at : Json?
+  refresh_after : Json?
+  server_time : Double
+}
+
+///|
+#derive(@json.FromJson)
+priv struct ImageDimensions {
+  width : Int32
+  height : Int32
+}
+
+///|
+#derive(@json.FromJson)
+priv struct ImageAccessError {
+  status : Int32
+}
+
+///|
+#derive(@json.FromJson)
+priv struct ImageAccessEntry {
+  access : ImageAccess?
+  image : ImageDimensions?
+  error : ImageAccessError?
+}
+
+///|
+#derive(@json.FromJson)
+priv struct ImageAccessBatch {
+  attachments : Map[String, ImageAccessEntry]
+}
+
+///|
+fn Images::path(self : Images, id : String, suffix : String) -> String {
+  "/api/documents/" +
+  encoded(self.document_id) +
+  "/attachments/" +
+  encoded(id) +
+  suffix
+}
+
+///|
+fn Images::entry(self : Images, id : String) -> ImageCache {
+  self.cache.get_or_init(id, () => {
+    next_request: 0.0,
+    loaded: false,
+    retried: false,
+    retryable: false,
+    waiting_since: now_ms(),
+  })
+}
+
+///|
+fn Images::failed(
+  self : Images,
+  id : String,
+  retryable~ : Bool = false,
+) -> Unit {
+  let previous = self.sources.get(id).unwrap_or(@browser.ImageDisplay::empty())
+  self.sources[id] = { ..previous, status: "failed", }
+  self.entry(id).next_request = 1.0 / 0.0
+  self.entry(id).retryable = retryable
+}
+
+///|
+fn Images::send_upload(
+  self : Images,
+  id : String,
+  emit : @rabbita.Emit[ImageMsg],
+) -> @rabbita.Cmd {
+  guard self.jobs.get(id) is Some(job) && !job.busy else {
+    return @rabbita.none
+  }
+  job.busy = true
+  self.sources[id] = {
+    ..self.sources.get(id).unwrap_or(@browser.ImageDisplay::empty()),
+    status: "uploading",
+  }
+  @rabbita.perform(response => emit(UploadedImage(id, response)), () => {
+    @json.from_json(
+      @json.parse(
+        upload_image_file(self.path(id, "/content"), job.file, self.owner).wait(),
+      ),
+    ) catch {
+      _ => { status: 0, data: Json::null(), }
+    }
+  })
+}
+
+///|
+fn Images::tick(self : Images, emit : @rabbita.Emit[ImageMsg]) -> @rabbita.Cmd {
+  if self.disposed || self.access_busy {
+    return @rabbita.none
+  }
+  let visible : Array[String] = @json.from_json(
+    @json.parse(visible_image_ids(self.editor_id)),
+  ) catch {
+    _ => []
+  }
+  let wanted : Array[String] = []
+  for id in visible {
+    let entry = self.entry(id)
+    if !entry.loaded &&
+      entry.next_request <= now_ms() &&
+      !wanted.contains(id) &&
+      self.jobs.get(id).map(job => job.busy) != Some(true) {
+      wanted.push(id)
+      if wanted.length() == 32 {
+        break
+      }
+    }
+  }
+  if wanted.is_empty() {
+    return @rabbita.none
+  }
+  self.access_busy = true
+  self.access_started = now_ms()
+  request(
+    "/api/documents/" + encoded(self.document_id) + "/attachment-access",
+    "POST",
+    { "attachment_ids": Json(wanted), "representation": "image" },
+    emit.map(response => AccessImages(wanted, response)),
+    owner=self.owner,
+  )
+}
+
+///|
+fn Images::update(
+  self : Images,
+  msg : ImageMsg,
+  emit : @rabbita.Emit[ImageMsg],
+) -> @rabbita.Cmd {
+  if self.disposed {
+    return @rabbita.none
+  }
+  match msg {
+    RefreshImages | TickImages => self.tick(emit)
+    PickImage(block) => {
+      if self.session.view().read_only || self.session.view().composing {
+        return @rabbita.none
+      }
+      @rabbita.perform(file => emit(PickedImage(block, file)), () => {
+        pick_image_file().wait() catch {
+          _ => empty_image_file()
+        }
+      })
+    }
+    PickedImage(block, file) => {
+      if image_file_size(file) == 0 {
+        return @rabbita.none
+      }
+      if image_file_size(file) > 10485760 {
+        self.notice = "image.invalid"
+        return @rabbita.none
+      }
+      self.notice = "image.preparing"
+      @rabbita.perform(raw => emit(HashedImage(block, file, raw)), () => {
+        image_file_info(file).wait() catch {
+          _ => ""
+        }
+      })
+    }
+    HashedImage(block, file, raw) => {
+      // File.type is metadata, never authority; the backend validates every byte.
+      let json = @json.parse(raw) catch {
+        _ => {
+          self.notice = "image.failed"
+          return @rabbita.none
+        }
+      }
+      guard json
+        is {
+          "name": String(name),
+          "size": Number(size, ..),
+          "type": String(type_),
+          "sha256": String(sha256),
+          ..
+        } &&
+        ["image/png", "image/jpeg", "image/webp"].contains(type_) else {
+        self.notice = "image.invalid"
+        return @rabbita.none
+      }
+      guard self.session.view().snapshot.document
+        .leaves()
+        .iter()
+        .find_first(leaf => leaf.id == block)
+        is Some(leaf) else {
+        self.notice = ""
+        return @rabbita.none
+      }
+      let info : ImageFileInfo = { name, size: size.to_int(), }
+      let job : ImageJob = {
+        file,
+        info,
+        request_id: document_request_id(),
+        target: block,
+        previous_text: leaf.text,
+        busy: false,
+      }
+      request(
+        "/api/documents/" + encoded(self.document_id) + "/attachments",
+        "POST",
+        {
+          "request_id": Json(job.request_id),
+          "filename": Json(name),
+          "size": Json(info.size),
+          "sha256": Json(sha256),
+          "content_type": Json(type_),
+        },
+        emit.map(response => ReservedImage(job, response)),
+        owner=self.owner,
+      )
+    }
+    ReservedImage(job, response) => {
+      guard response.status == 200 || response.status == 201 else {
+        self.notice = "image.failed"
+        return @rabbita.none
+      }
+      guard response.data is { "id": String(id), .. } else {
+        self.notice = "image.failed"
+        return @rabbita.none
+      }
+      let view = self.session.view()
+      guard !view.read_only &&
+        !view.composing &&
+        view.snapshot.document
+        .leaves()
+        .iter()
+        .find_first(leaf => leaf.id == job.target)
+        is Some(leaf) else {
+        self.notice = ""
+        return request(
+          self.path(id, ""),
+          "DELETE",
+          Json::null(),
+          emit.map(_ => RefreshImages),
+          owner=self.owner,
+        )
+      }
+      self.jobs[id] = job
+      self.sources[id] = {
+        ..@browser.ImageDisplay::empty(),
+        status: "uploading",
+      }
+      let commands : Array[@core.Command] = [Select(leaf.start, leaf.start)]
+      if leaf.text == job.previous_text &&
+        leaf.text.has_prefix("/") &&
+        !leaf.text.contains(" ") {
+        commands.push(Replace(leaf.start, leaf.start + leaf.text.length(), ""))
+      }
+      commands.push(
+        InsertImage({
+          attachment_id: id,
+          alt: job.info.name,
+          width_percent: 100,
+        }),
+      )
+      self.session.dispatch_group(commands)
+      self.notice = ""
+      self.send_upload(id, emit)
+    }
+    UploadedImage(id, response) => {
+      guard self.jobs.get(id) is Some(job) else { return @rabbita.none }
+      if response.status != 200 {
+        job.busy = false
+        self.failed(id)
+        return @rabbita.none
+      }
+      @rabbita.perform(response => emit(PreparedImage(id, response)), () => {
+        @json.from_json(
+          @json.parse(
+            prepare_image_response(self.path(id, "/image"), self.owner).wait(),
+          ),
+        ) catch {
+          _ => { status: 0, data: Json::null(), }
+        }
+      })
+    }
+    PreparedImage(id, response) => {
+      if self.jobs.get(id) is Some(job) {
+        job.busy = false
+      }
+      if response.status != 200 {
+        self.failed(id)
+        return @rabbita.none
+      }
+      self.jobs.remove(id) |> ignore
+      self.entry(id).next_request = 0
+      self.sources[id] = {
+        ..self.sources.get(id).unwrap_or(@browser.ImageDisplay::empty()),
+        status: "loading",
+      }
+      self.tick(emit)
+    }
+    AccessImages(ids, response) => {
+      self.access_busy = false
+      let batch : ImageAccessBatch? = if response.status == 200 {
+        Some(@json.from_json(response.data)) catch {
+          _ => None
+        }
+      } else {
+        None
+      }
+      let commands = []
+      for id in ids {
+        let entry = self.entry(id)
+        let result = batch.bind(batch => batch.attachments.get(id))
+        if result is Some({ access: Some(access), image: Some(dimensions), .. }) &&
+          dimensions.width > 0 &&
+          dimensions.height > 0 &&
+          safe_image_url(access.url) {
+          let elapsed = (now_ms() - self.access_started) / 1000
+          let remaining = access.expires_at
+            .bind(image_json_number)
+            .map(expiration => expiration - access.server_time - elapsed)
+            .unwrap_or(3600.0)
+          if remaining <= 2 {
+            self.failed(id)
+            continue
+          }
+          let previous_url = self.sources
+            .get(id)
+            .map(display => display.url)
+            .unwrap_or("")
+          self.sources[id] = {
+            url: access.url,
+            status: "loading",
+            width: dimensions.width,
+            height: dimensions.height,
+          }
+          if previous_url == access.url && !previous_url.is_empty() {
+            commands.push(
+              @cmd.custom_cmd(
+                _ => reload_failed_images(self.editor_id, id),
+                kind=@cmd.after_render,
+              ),
+            )
+          }
+          entry.next_request = now_ms() +
+            access.refresh_after
+            .bind(image_json_number)
+            .map(refresh => refresh - access.server_time - elapsed)
+            .unwrap_or(3600.0) *
+            1000
+        } else if result.bind(result => result.error).map(error => error.status) ==
+          Some(409) &&
+          now_ms() - entry.waiting_since < 60000 {
+          entry.next_request = now_ms() + 1500
+          commands.push(
+            request(
+              self.path(id, ""),
+              "GET",
+              Json::null(),
+              emit.map(response => MetadataImage(id, response)),
+              owner=self.owner,
+            ),
+          )
+        } else {
+          self.failed(
+            id,
+            retryable=response.status == 0 ||
+              response.status >= 500 ||
+              result
+              .bind(result => result.error)
+              .map(error => error.status >= 500 || error.status == 409)
+              .unwrap_or(false),
+          )
+        }
+      }
+      @rabbita.batch(commands)
+    }
+    MetadataImage(id, response) => {
+      if response.status == 200 &&
+        response.data is { "status": String(status), .. } {
+        if status == "pending" {
+          self.entry(id).waiting_since = now_ms()
+          return @rabbita.none
+        }
+        if status == "ready" {
+          return @rabbita.none
+        }
+      }
+      self.failed(id)
+      @rabbita.none
+    }
+    ImageEvent(id, kind) => {
+      if kind == "wake" {
+        for _, entry in self.cache {
+          if entry.retryable && !entry.loaded {
+            entry.next_request = 0
+          }
+        }
+        return self.tick(emit)
+      }
+      let entry = self.entry(id)
+      if kind == "load" {
+        entry.loaded = true
+        if self.sources.get(id) is Some(display) {
+          self.sources[id] = { ..display, status: "ready", }
+        }
+        return @rabbita.none
+      }
+      if kind == "retry" {
+        entry.retried = false
+        entry.loaded = false
+        entry.waiting_since = now_ms()
+        entry.next_request = 0
+        if self.jobs.contains(id) {
+          return self.send_upload(id, emit)
+        }
+      } else if kind == "error" {
+        if entry.retried {
+          self.failed(id)
+          return @rabbita.none
+        }
+        entry.retried = true
+        entry.loaded = false
+        entry.next_request = 0
+      } else {
+        return @rabbita.none
+      }
+      self.sources[id] = {
+        ..self.sources.get(id).unwrap_or(@browser.ImageDisplay::empty()),
+        status: "loading",
+      }
+      self.tick(emit)
+    }
+  }
+}
+
+///|
+suberror ImageBinding {
+  ImageBinding(Images, @rabbita.Emit[ImageMsg])
+}
+
+///|
+fn load_image_binding(
+  payload : Error,
+  scheduler : &@cmd.Scheduler,
+) -> @sub.RunningSub? {
+  guard payload is ImageBinding(images, emit) else { return None }
+  let mut tagger = emit
+  images.session.observe("images:" + images.document_id, () => {
+    scheduler.add(tagger(RefreshImages))
+  })
+  let events = listen_images(() => images.editor_id, (id, kind) => {
+    scheduler.add(tagger(ImageEvent(id, kind)))
+  })
+  Some({
+    unload: _ => {
+      images.disposed = true
+      stop_image_events(events)
+      images.session.unobserve("images:" + images.document_id)
+      images.jobs.clear()
+      images.sources.clear()
+      images.cache.clear()
+    },
+    update_tagger: payload => {
+      if payload is ImageBinding(_, updated) {
+        tagger = updated
+      }
+    },
+  })
+}
+
+///|
+fn image_component(
+  session : @collab.Session,
+  document_id : String,
+  owner : String,
+  language : @rabbita.Val[String],
+) -> (
+  Images,
+  @rabbita.Val[Map[String, @browser.ImageDisplay]],
+  @rabbita.Emit[ImageMsg],
+  @rabbita.Val[@html.Html],
+) {
+  let images : Images = {
+    session,
+    document_id,
+    owner,
+    sources: Map([]),
+    jobs: Map([]),
+    cache: Map([]),
+    editor_id: "",
+    notice: "",
+    access_busy: false,
+    access_started: 0.0,
+    disposed: false,
+  }
+  let (state, emit) = @rabbita.create_state_with_init(
+    init=_ => ((Map([]), ""), @rabbita.none),
+    update=(_, msg, emit) => {
+      let command = images.update(msg, emit)
+      ((images.sources.copy(), images.notice), command)
+    },
+    subscriptions=(_, emit) => {
+      @sub.batch([
+        @sub.every(1000, emit(TickImages)),
+        @sub.custom_sub(
+          "images:" + document_id,
+          Local,
+          ImageBinding(images, emit),
+          @sub.SubLoader(load_image_binding),
+        ),
+      ])
+    },
+  )
+  let sources = state.map(state => state.0)
+  let notice = state.view2(language, (state, language) => {
+    if state.1.is_empty() {
+      @html.nothing
+    } else {
+      @html.p(
+        class="image-upload-notice",
+        attrs=@html.Attrs::build().role("status"),
+        @i18n.text(language, state.1),
+      )
+    }
+  })
+  (images, sources, emit, notice)
+}
+
+///|
+fn safe_image_url(url : String) -> Bool {
+  (url.has_prefix("/api/documents/") && !url.contains("\\")) ||
+  url.has_prefix("https://") ||
+  url.has_prefix("http://127.0.0.1:")
+}
+
+///|
+fn image_json_number(value : Json) -> Double? {
+  match value {
+    Number(value, ..) => Some(value)
+    _ => None
+  }
+}

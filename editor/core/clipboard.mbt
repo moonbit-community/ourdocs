@@ -29,7 +29,7 @@ pub fn Snapshot::fragment(self : Snapshot) -> Fragment? {
       active = true
     }
     if active &&
-      (leaf.kind != Divider || (leaf.start < end && leaf.start + 1 > start)) {
+      (!leaf.kind.is_atomic() || (leaf.start < end && leaf.start + 1 > start)) {
       selected.add(leaf.id)
     }
     if leaf.id == right.block {
@@ -177,7 +177,7 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
     .iter()
     .find_first(leaf => leaf.id == right.block)
     .unwrap()
-  if first.kind == Divider && left.offset == 1 && left.block != right.block {
+  if first.kind.is_atomic() && left.offset == 1 && left.block != right.block {
     let leaves = doc.leaves()
     let next = leaves[leaves.filter(leaf => leaf.start <= first.start).length()]
     return paste_fragment(
@@ -185,7 +185,7 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
       fragment,
     )
   }
-  if last.kind == Divider && right.offset == 0 && left.block != right.block {
+  if last.kind.is_atomic() && right.offset == 0 && left.block != right.block {
     let leaves = doc.leaves()
     let previous = leaves[leaves
       .filter(leaf => leaf.start < last.start)
@@ -203,23 +203,23 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
       fragment,
     )
   }
-  if first.kind == Divider {
+  if first.kind.is_atomic() {
     let paragraph = if start == end {
       insert_sibling(state, first.id, Paragraph, left.offset == 1)
     } else {
-      divider_to_paragraph(state, first.id)
+      atomic_to_paragraph(state, first.id)
     }
     let next = paste_fragment(paragraph, fragment)
     return { ..next, operations: [..paragraph.operations, ..next.operations], }
   }
   let inline = incoming.length() == 1 &&
-    incoming[0].kind != Divider &&
+    !incoming[0].kind.is_atomic() &&
     (fragment.open_start || fragment.open_end)
   let before = !inline && !fragment.open_start && left.offset > 0
   let after = !inline && !fragment.open_end && right.offset < last.text.length()
   let value = (if before { "\n" } else { "" }) +
     incoming
-    .map(leaf => if leaf.kind == Divider { "" } else { leaf.text })
+    .map(leaf => if leaf.kind.is_atomic() { "" } else { leaf.text })
     .join("\n") +
     (if after { "\n" } else { "" })
   if first.kind is CodeBlock(_) {
@@ -227,7 +227,7 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
       state,
       start,
       end,
-      if incoming.any(leaf => leaf.kind == Divider) {
+      if incoming.any(leaf => leaf.kind.is_atomic()) {
         fragment.plain_text()
       } else {
         source.plain_text()
@@ -235,7 +235,7 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
     )
   }
   let parts = incoming.map(leaf => {
-    if leaf.kind == Divider {
+    if leaf.kind.is_atomic() {
       ""
     } else {
       leaf.text
@@ -327,14 +327,14 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
     runs.append(
       slice_runs(
         target.runs,
-        run_start + (if item.kind == Divider { 0 } else { item.text.length() }),
+        run_start + (if item.kind.is_atomic() { 0 } else { item.text.length() }),
         target.text.length(),
       ),
     )
     leaves[at] = {
       ..target,
       kind,
-      runs: if kind == Divider {
+      runs: if kind.is_atomic() {
         []
       } else {
         normalize_runs(runs)
@@ -398,10 +398,10 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
 ///|
 fn clipboard_escape(value : String) -> String {
   value
-  .replace(old="&", new="&amp;")
-  .replace(old="<", new="&lt;")
-  .replace(old=">", new="&gt;")
-  .replace(old="\"", new="&quot;")
+  .replace_all(old="&", new="&amp;")
+  .replace_all(old="<", new="&lt;")
+  .replace_all(old=">", new="&gt;")
+  .replace_all(old="\"", new="&quot;")
 }
 
 ///|
@@ -496,6 +496,11 @@ pub fn Fragment::html(self : Fragment) -> String {
             cursor += 1
             continue
           }
+          if kind is Image(attrs) {
+            out.push("<p>" + clipboard_escape(attrs.alt) + "</p>")
+            cursor += 1
+            continue
+          }
           if kind == Divider {
             out.push("<hr>")
             cursor += 1
@@ -535,6 +540,11 @@ pub fn Fragment::plain_text(self : Fragment) -> String {
         }
         Text(_, kind, runs) => {
           let depth = kind.list_depth()
+          if kind is Image(attrs) {
+            lines.push(attrs.alt)
+            counts.clear()
+            continue
+          }
           if kind == Divider {
             lines.push(if quoted { "> ---" } else { "---" })
             counts.clear()

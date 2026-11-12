@@ -1,5 +1,12 @@
 ///|
 let en_messages : Map[String, String] = {
+  "editor.image": "Image",
+  "editor.imageHint": "Upload a PNG, JPEG or WebP image",
+  "image.loading": "Loading image…",
+  "image.uploading": "Uploading image…",
+  "image.failed": "This image could not be loaded. Try again.",
+  "image.invalid": "Choose a PNG, JPEG or WebP image up to 10 MiB.",
+  "image.preparing": "Preparing image…",
   "editor.divider": "Divider",
   "editor.dividerHint": "Separate sections with a horizontal line",
   "editor.codeBlock": "Code block",

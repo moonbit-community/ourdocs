@@ -86,6 +86,7 @@ async fn S3Config::put(
   path : String,
   size : Int32,
   sha256 : String,
+  content_type : String,
 ) -> Unit {
   let (origin, request_path, headers) = self.authorize(
     "PUT",
@@ -94,8 +95,12 @@ async fn S3Config::put(
     now_seconds(),
   )
   headers["Content-Length"] = size.to_string()
-  headers["Content-Type"] = "application/octet-stream"
-  headers["Content-Disposition"] = "attachment"
+  headers["Content-Type"] = content_type
+  headers["Content-Disposition"] = if content_type == "image/png" {
+    "inline"
+  } else {
+    "attachment"
+  }
   headers["Cache-Control"] = "private, no-store"
   let client = @http.Client(origin)
   defer client.close()
@@ -130,6 +135,7 @@ pub async fn ObjectStore::put(
   path : String,
   size : Int32,
   sha256 : String,
+  image~ : Bool = false,
 ) -> Unit {
   guard valid_object_key(key) else { raise InvalidObjectKey }
   try {
@@ -138,7 +144,18 @@ pub async fn ObjectStore::put(
     }
     match self.driver {
       Fs(root) => fs_publish(root, key, path)
-      S3(s3) => s3.put(key, path, size, sha256)
+      S3(s3) =>
+        s3.put(
+          key,
+          path,
+          size,
+          sha256,
+          if image {
+            "image/png"
+          } else {
+            "application/octet-stream"
+          },
+        )
     }
   } catch {
     _ => raise StorageUnavailable

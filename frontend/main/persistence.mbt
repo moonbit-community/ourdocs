@@ -50,7 +50,7 @@ fn mounted_document_editor(
   records : DraftBundle,
 ) -> @rabbita.Val[@html.Html] {
   let initial = try {
-    if data.content.schema_version < 1 || data.content.schema_version > 6 {
+    if data.content.schema_version < 1 || data.content.schema_version > 7 {
       fail("Incompatible document schema")
     }
     @base64.decode(data.content.state)
@@ -115,8 +115,23 @@ fn mounted_document_editor(
       ])
     },
   )
+  let (images, image_sources, image_emit, image_notice) = image_component(
+    session,
+    data.document.id,
+    owner,
+    language,
+  )
   let editor = @browser.create(
     session,
+    images=image_sources,
+    image_labels=language.map(language => {
+      loading: @i18n.text(language, "image.loading"),
+      uploading: @i18n.text(language, "image.uploading"),
+      failed: @i18n.text(language, "image.failed"),
+      retry: @i18n.text(language, "action.retry"),
+    }),
+    choose_image=block => image_emit(PickImage(block)),
+    image_action=(id, kind) => image_emit(ImageEvent(id, kind)),
     code_language=language.map(language => {
       @i18n.text(language, "editor.codeLanguage")
     }),
@@ -130,6 +145,7 @@ fn mounted_document_editor(
       @i18n.text(language, "editor.unsupported")
     }),
   )
+  images.editor_id = editor.id
   let (metadata, set_metadata) = @rabbita.create_variable(data.document)
   let title = document_title_component(
     data.document,
@@ -153,8 +169,8 @@ fn mounted_document_editor(
     update=(value, _ : Unit, _) => (value, @rabbita.none),
   )
   let component = @editor_ui.view(editor, language)
-  let body = component.view2(initial_focus, (view, _) => {
-    div(class="document-editing", [view])
+  let body = component.view3(initial_focus, image_notice, (view, _, notice) => {
+    div(class="document-editing", [notice, view])
   })
   let status = saved.view3(language, editor.state, (saved, language, view) => {
     let dirty = saved.dirty

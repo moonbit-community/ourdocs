@@ -11,6 +11,8 @@ pub(all) struct Editor {
   dispatch : @rabbita.Emit[@core.Command]
   read : () -> @core.Snapshot
   focus : @rabbita.Cmd
+  images_enabled : Bool
+  choose_image : (String) -> @rabbita.Cmd
 }
 
 ///|
@@ -72,7 +74,7 @@ fn wire(state : @collab.View) -> String {
       start: leaf.start,
       text: leaf.text,
       list: leaf.kind.is_list(),
-      is_atom: leaf.kind == Divider,
+      is_atom: leaf.kind.is_atomic(),
       language: match leaf.kind {
         CodeBlock(language) => language
         _ => ""
@@ -210,6 +212,10 @@ pub fn create(
   copy_code? : @rabbita.Val[String],
   plain_text? : @rabbita.Val[String],
   continue_writing? : @rabbita.Val[String],
+  images? : @rabbita.Val[Map[String, ImageDisplay]],
+  image_labels? : @rabbita.Val[ImageLabels],
+  choose_image~ : (String) -> @rabbita.Cmd = _ => @rabbita.none,
+  image_action~ : (String, String) -> @rabbita.Cmd = (_, _) => @rabbita.none,
 ) -> Editor {
   let initial = session.view()
   let id = next_editor_id()
@@ -275,11 +281,23 @@ pub fn create(
     continue_writing.unwrap_or(label.map(_ => "Click to continue writing")),
     (code, writing) => (code, writing),
   )
-  let view = state.view4(label, unsupported, labels, (
+  let images_enabled = images is Some(_)
+  let image_labels = image_labels.unwrap_or(
+    label.map(_ => {
+      loading: "Loading image…",
+      uploading: "Uploading image…",
+      failed: "Image could not be loaded.",
+      retry: "Try again",
+    }),
+  )
+  let images = images.unwrap_or(label.map(_ => Map([])))
+  let view = state.view6(label, unsupported, labels, images, image_labels, (
     state,
     label,
     unsupported,
     labels,
+    images,
+    image_labels,
   ) => {
     let (code_labels, writing) = labels
     if !supported() {
@@ -312,6 +330,9 @@ pub fn create(
               emit,
               code_labels,
               state.read_only || state.composing,
+              images,
+              image_labels,
+              image_action,
             ),
             if !state.read_only &&
               !state.composing &&
@@ -341,6 +362,8 @@ pub fn create(
   })
   {
     id,
+    choose_image,
+    images_enabled,
     group: emit.map(commands => Group(commands)),
     capture: (start, end) => session.selection_range_anchors(start~, end~),
     resolve: (anchor, focus) => {
@@ -411,6 +434,9 @@ fn render_blocks(
   emit : @rabbita.Emit[Msg],
   labels : (String, String, String),
   disabled : Bool,
+  images : Map[String, ImageDisplay],
+  image_labels : ImageLabels,
+  image_action : (String, String) -> @rabbita.Cmd,
 ) -> Array[@html.Html] {
   let output : Array[@html.Html] = []
   let mut cursor = 0
@@ -419,6 +445,9 @@ fn render_blocks(
     kind : @core.TextKind,
     runs : Array[@core.Run],
   ) -> @html.Html {
+    if kind is Image(attrs) {
+      return render_image(id, attrs, images, image_labels, image_action)
+    }
     if kind == Divider {
       return @html.div(
         attrs=@html.Attrs::build()
@@ -550,7 +579,9 @@ fn render_blocks(
         output.push(
           @html.blockquote(
             attrs=@html.Attrs::build().data_set("quote-id", id),
-            render_blocks(children, emit, labels, disabled),
+            render_blocks(
+              children, emit, labels, disabled, images, image_labels, image_action,
+            ),
           ),
         )
         cursor += 1

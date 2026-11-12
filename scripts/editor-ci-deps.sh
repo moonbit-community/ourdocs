@@ -20,7 +20,7 @@ apt-get -o Dir::State::lists="$dependency_root/lists" \
   libcups2 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0 libnspr4 libnss3 \
   libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 \
   libxfixes3 libxkbcommon0 libxrandr2 fonts-liberation fonts-noto-color-emoji \
-  fonts-wqy-zenhei
+  fonts-wqy-zenhei ffmpeg
 for package in "$dependency_root"/archives/*.deb; do
   [ -f "$package" ] || continue
   dpkg-deb --extract "$package" "$dependency_root/root"

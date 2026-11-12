@@ -1,0 +1,75 @@
+///|
+#external
+priv type ImageFile
+
+///|
+extern "js" fn pick_image_file() -> @js.Promise[ImageFile] =
+  #|() => new Promise(resolve => {
+  #| const input=document.createElement('input');input.type='file';input.accept='image/png,image/jpeg,image/webp';input.hidden=true;input.dataset.imagePicker='';document.body.append(input);
+  #| const finish=file=>{input.remove();resolve(file||{size:0,type:'',name:''});};
+  #| input.addEventListener('change',()=>finish(input.files?.[0]),{once:true});input.addEventListener('cancel',()=>finish(null),{once:true});input.click();
+  #| })
+
+///|
+extern "js" fn image_file_size(file : ImageFile) -> Double =
+  #|file => file.size
+
+///|
+extern "js" fn image_file_info(file : ImageFile) -> @js.Promise[String] =
+  #|file => file.arrayBuffer().then(async bytes => JSON.stringify({name:file.name,size:file.size,type:file.type,sha256:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),byte=>byte.toString(16).padStart(2,'0')).join('')}))
+
+///|
+extern "js" fn upload_image_file(
+  path : String,
+  file : ImageFile,
+  owner : String,
+) -> @js.Promise[String] =
+  #|(path,file,owner) => fetch(path,{method:'PUT',credentials:'same-origin',headers:{'X-Ourdocs-Request':'1','X-Ourdocs-User':owner,'Content-Type':'application/octet-stream'},body:file,signal:AbortSignal.timeout(125000)}).then(async response=>JSON.stringify({status:response.status,data:await response.json()})).catch(()=>JSON.stringify({status:0,data:null}))
+
+///|
+extern "js" fn prepare_image_response(
+  path : String,
+  owner : String,
+) -> @js.Promise[String] =
+  #|(path,owner) => fetch(path,{method:'POST',credentials:'same-origin',headers:{'X-Ourdocs-Request':'1','X-Ourdocs-User':owner},signal:AbortSignal.timeout(35000)}).then(async response=>JSON.stringify({status:response.status,data:await response.json()})).catch(()=>JSON.stringify({status:0,data:null}))
+
+///|
+extern "js" fn visible_image_ids(editor : String) -> String =
+  #|id => JSON.stringify(document.hidden?[]:[...(document.getElementById(id)?.querySelectorAll('[data-image-attachment]')||[])].filter(el=>{const r=el.getBoundingClientRect();return r.bottom>=-400&&r.top<=innerHeight+400;}).map(el=>el.dataset.imageAttachment))
+
+///|
+#external
+priv type ImageEvents
+
+///|
+extern "js" fn listen_images(
+  editor : () -> String,
+  callback : (String, String) -> Unit,
+) -> ImageEvents =
+  #|(editorId,callback) => {
+  #| const abort=new AbortController(),options={capture:true,signal:abort.signal};
+  #| for(const kind of ['load','error'])document.addEventListener(kind,event=>{const el=event.target;if(el?.matches?.('[data-image-source]')&&document.getElementById(editorId())?.contains(el))callback(el.dataset.imageSource,kind);},options);
+  #| addEventListener('online',()=>callback('','wake'),{signal:abort.signal});document.addEventListener('visibilitychange',()=>{if(!document.hidden)callback('','wake');},{signal:abort.signal});
+  #| return abort;
+  #| }
+
+///|
+extern "js" fn stop_image_events(events : ImageEvents) -> Unit =
+  #|events => events.abort()
+
+///|
+extern "js" fn now_ms() -> Double =
+  #|() => performance.now()
+
+///|
+extern "js" fn empty_image_file() -> ImageFile =
+  #|() => ({size:0,type:'',name:''})
+
+///|
+/// A renewed proxy address can be identical. Reassign only failed elements so
+/// already decoded instances of the same attachment keep their current pixels.
+extern "js" fn reload_failed_images(
+  editor : String,
+  attachment : String,
+) -> Unit =
+  #|(id,attachment) => { for(const image of document.getElementById(id)?.querySelectorAll('[data-image-source]')||[]){if(image.dataset.imageSource===attachment&&image.complete&&!image.naturalWidth)image.src=image.getAttribute('src');} }

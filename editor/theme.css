@@ -208,3 +208,14 @@
 .editor-drop-indicator { position: fixed; height: 3px; z-index: 115; background: #245bdb; pointer-events: none; border-radius: 2px; }
 .editor-drop-indicator[data-list-item]::before { content: ''; position: absolute; left: calc(-1 * var(--editor-drop-marker-offset)); width: max(0px, calc(var(--editor-drop-marker-offset) - 8px)); height: 100%; background: inherit; border-radius: inherit; }
 .editor-drop-indicator[hidden] { display: none; }
+
+/* Image atoms keep their intrinsic ratio while loading and during selection. */
+.blocks-image { position:relative; max-width:100%; margin:18px 0; min-height:40px; border-radius:4px; overflow:hidden; background:var(--blocks-inline-code-background); }
+.blocks-image img { display:block; width:100%; height:100%; object-fit:contain; user-select:none; }
+.blocks-image-placeholder { display:flex; align-items:center; justify-content:center; flex-direction:column; gap:12px; min-height:160px; height:100%; padding:20px; box-sizing:border-box; color:var(--editor-chrome-muted); font:inherit; font-size:14px; line-height:1.5; }
+.blocks-image-retry { border:1px solid currentColor; border-radius:4px; padding:6px 12px; background:transparent; color:inherit; cursor:pointer; font:inherit; }
+.blocks-image-retry:focus-visible { outline:2px solid var(--blocks-accent); outline-offset:3px; }
+.blocks-image[data-block-selected] { outline:2px solid var(--blocks-accent); outline-offset:3px; }
+@media (max-width:600px) { .blocks-image { margin:14px 0; } .blocks-image-retry { min-height:44px; } }
+
+.blocks-image-error { position:absolute; inset:auto 0 0; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px; background:var(--blocks-paper); color:var(--editor-chrome-muted); font-size:14px; line-height:1.5; }

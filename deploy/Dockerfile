@@ -4,7 +4,7 @@ ARG MOONBIT_VERSION=0.10.19+bee578715
 ENV MOON_HOME=/opt/moon
 ENV PATH=/opt/moon/bin:$PATH
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential ca-certificates curl git libssl-dev openssl python3 \
+    && apt-get install -y --no-install-recommends build-essential ca-certificates curl git libssl-dev openssl ffmpeg python3 \
     && rm -rf /var/lib/apt/lists/*
 RUN curl --fail --silent --show-error --location --connect-timeout 30 --max-time 120 --retry 2 \
       https://cli.moonbitlang.com/install/unix.sh --output /tmp/install-moonbit.sh \

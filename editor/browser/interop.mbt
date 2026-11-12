@@ -122,7 +122,7 @@ extern "js" fn register(
   #|    };
   #|    const matchesRender = entry => {
   #|      const rendered = leaves(entry);
-  #|      return rendered.length === entry.state.leaves.length && rendered.every((element, index) => { const leaf=entry.state.leaves[index]; return element.dataset.blockId===leaf.id && element.textContent===(leaf.is_atom?'':leaf.language ? leaf.text : leaf.text.replace(/\u2028/g, '\n')); });
+  #|      return rendered.length === entry.state.leaves.length && rendered.every((element, index) => { const leaf=entry.state.leaves[index]; return element.dataset.blockId===leaf.id && (leaf.is_atom ? element.hasAttribute('data-block-atomic') : element.textContent===(leaf.language ? leaf.text : leaf.text.replace(/\u2028/g, '\n'))); });
   #|    };
   #|    const bounds = entry => {
   #|      if (manager.active !== entry || !manager.context || entry.state.readOnly) return;
@@ -392,7 +392,7 @@ extern "js" fn register(
   #|      send(entry, 'select', { anchor, focus });
   #|    };
   #|    const keydown = (entry, event) => {
-  #|      if(event.target.closest?.(".blocks-code-controls"))return;
+  #|      if(event.target.closest?.(".blocks-code-controls,.blocks-image button"))return;
   #|      if (manager.active === entry && !entry.state.readOnly) manager.context.focus?.();
   #|      if (event.isComposing || manager.composing) return;
   #|      const modifier = event.metaKey || event.ctrlKey;
@@ -626,6 +626,7 @@ extern "js" fn register(
   #|          if (!trailing) select(entry, anchor, focus);
   #|        };
   #|        element.addEventListener('pointerdown', event => {
+  #|          if(event.target.closest?.('.blocks-image button'))return;
   #|          if(event.target.closest?.(".blocks-code-controls"))return;
   #|          if (event.button !== 0) return;
   #|          // pointerdown.detail is zero. Keep mouse compatibility events so
