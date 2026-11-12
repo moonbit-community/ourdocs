@@ -6,7 +6,7 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #| const key=Symbol.for('ourdocs.chrome.position.v1');
   #| const placements=document[key] ||= new Map();
   #| const abort=new AbortController(),options={signal:abort.signal};
-  #| const native=CSS.supports('anchor-name','--editor-anchor')&&CSS.supports('position-anchor','--editor-anchor')&&CSS.supports('top','anchor(bottom)')&&CSS.supports('position-try-fallbacks','flip-block');
+  #| const native=CSS.supports('anchor-name','--editor-anchor')&&CSS.supports('anchor-scope','--editor-color-toolbar')&&CSS.supports('position-anchor','--editor-anchor')&&CSS.supports('position-area','bottom span-left')&&CSS.supports('top','anchor(bottom)')&&CSS.supports('position-try-fallbacks','flip-block');
   #| const name=`--${id}-floating`;
   #| let anchor=null,frame=0,disposed=false,railBlock=null,railName='';
   #| const set=(element,key,value)=>{if(element.style.getPropertyValue(key)!==value)element.style.setProperty(key,value);};
@@ -57,13 +57,25 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|     set(panel,'top',`${Math.max(gap,top)-hostBox.top+host.scrollTop}px`);
   #|   }
   #|   set(panel,'visibility','visible');
+  #|   // Native color panels use their toolbar's scoped CSS anchor. Only the
+  #|   // existing compatibility path computes independent popup coordinates.
+  #|   const colors=root.querySelector('[data-color-dialog]');
+  #|   if(colors)colors.dataset.positioning=native?'anchor':'fallback';
+  #|   if(colors&&!native){
+  #|     const toolbar=panel.querySelector('.editor-selection-toolbar').getBoundingClientRect(),box=colors.getBoundingClientRect(),gap=6;
+  #|     const host=colors.offsetParent,origin=host.getBoundingClientRect();
+  #|     const top=toolbar.bottom+gap+box.height<=innerHeight-8?toolbar.bottom+gap:Math.max(8,toolbar.top-box.height-gap);
+  #|     set(colors,'left',`${Math.max(8,Math.min(toolbar.right-box.width,innerWidth-box.width-8))-origin.left+host.scrollLeft}px`);
+  #|     set(colors,'top',`${top-origin.top+host.scrollTop}px`);
+  #|   }
+  #|   if(colors)set(colors,'visibility','visible');
   #| };
   #| const schedule=()=>{if(!frame&&!disposed)frame=requestAnimationFrame(()=>{frame=0;place();});};
   #| if(!native)window.addEventListener('scroll',schedule,{...options,capture:true,passive:true});
   #| window.addEventListener('resize',schedule,options);
   #| const resize=new ResizeObserver(schedule);
-  #| let observed=null,observedPanel=null;
-  #| const refresh=()=>{const element=document.getElementById(id),panel=document.querySelector(`[data-editor-chrome="${id}"] [data-floating-panel]`);if(element!==observed||panel!==observedPanel){resize.disconnect();observed=element;observedPanel=panel;if(element)resize.observe(element);if(panel)resize.observe(panel);}place();};
+  #| let observed=null,observedPanel=null,observedColors=null;
+  #| const refresh=()=>{const element=document.getElementById(id),root=document.querySelector(`[data-editor-chrome="${id}"]`),panel=root?.querySelector('[data-floating-panel]'),colors=root?.querySelector('[data-color-dialog]');if(element!==observed||panel!==observedPanel||colors!==observedColors){resize.disconnect();observed=element;observedPanel=panel;observedColors=colors;if(element)resize.observe(element);if(panel)resize.observe(panel);if(colors&&!native)resize.observe(colors);}place();};
   #| const api={place:refresh,dispose:()=>{disposed=true;abort.abort();resize.disconnect();cancelAnimationFrame(frame);anchor?.remove();clearRail();placements.delete(id);}};
   #| placements.set(id,api);schedule();return api;
   #|}

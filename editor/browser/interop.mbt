@@ -19,6 +19,7 @@ extern "js" fn register(
   #|      if (entry && !entry.disposed) entry.callback(JSON.stringify({ kind, start: 0, end: 0, text: '', anchor: 0, focus: 0, ...values }));
   #|    };
   #|    const leaves = entry => [...entry.element.querySelectorAll('[data-block-id]')];
+  #|    const chromeOwnsFocus = entry => !!document.querySelector(`[data-editor-chrome="${entry.id}"]`)?.contains(document.activeElement);
   #|    const clearAtomSelection = entry => entry.element?.querySelectorAll('[data-block-selected]').forEach(el=>el.removeAttribute('data-block-selected'));
   #|    const leafElement = (entry, id) => leaves(entry).find(element => element.dataset.blockId === id);
   #|    const location = (entry, offset) => {
@@ -210,7 +211,7 @@ extern "js" fn register(
   #|        return;
   #|      }
   #|      for(const atom of entry.state.leaves.filter(leaf=>leaf.is_atom)){
-  #|        leafElement(entry,atom.id)?.toggleAttribute('data-block-selected',document.activeElement===entry.element&&document.hasFocus()&&Math.min(anchor,focus)<=atom.start&&Math.max(anchor,focus)>=atom.start+1);
+  #|        leafElement(entry,atom.id)?.toggleAttribute('data-block-selected',(document.activeElement===entry.element||chromeOwnsFocus(entry))&&document.hasFocus()&&Math.min(anchor,focus)<=atom.start&&Math.max(anchor,focus)>=atom.start+1);
   #|      }
   #|      if (anchor !== focus && !manager.composing) {
   #|        replaceHighlight(selectionName, highlightRanges(entry, Math.min(anchor, focus), Math.max(anchor, focus)));
@@ -274,6 +275,7 @@ extern "js" fn register(
   #|    };
   #|    const activate = entry => {
   #|      if (manager.active === entry) {
+  #|        if(!entry.state.readOnly&&manager.attached!==entry){manager.attached=entry;attachContext(entry);}
   #|        updateContext(entry);
   #|        if (!entry.state.readOnly) manager.context.focus?.();
   #|        schedule(entry);
@@ -546,24 +548,33 @@ extern "js" fn register(
   #|        const abort = new AbortController();
   #|        const options = { signal: abort.signal };
   #|        element.addEventListener('focus', () => { activate(entry); send(entry, 'focus'); }, options);
-  #|        element.addEventListener('blur', () => {
-  #|          // Focus retargets to the shadow host; wait for the new focus target.
-  #|          setTimeout(() => {
+  #|        const updateFocus = () => {
+  #|            if(entry.disposed)return;
   #|            if (document.activeElement === element || manager.context.ownsFocus?.(element)) return;
-  #|            clearAtomSelection(entry);
   #|            endSelection();
   #|            finishComposition(entry);
   #|            send(entry, 'blur');
+  #|            if (manager.attached === entry) { detachContext(entry); manager.attached = null; }
+  #|            const caret = element.parentElement?.querySelector('[data-blocks-caret]');
+  #|            if (caret) caret.hidden = true;
+  #|            // The toolbar and its forms still own this editor's selection.
+  #|            // Preserve visible ranges while swatches receive keyboard focus.
+  #|            if(chromeOwnsFocus(entry)){schedule(entry);return;}
+  #|            clearAtomSelection(entry);
   #|            if (manager.active === entry) {
   #|              manager.active = null;
   #|              clearHighlight(selectionName);
   #|              clearHighlight(imeName);
   #|            }
-  #|            if (manager.attached === entry) { detachContext(entry); manager.attached = null; }
-  #|            const caret = element.parentElement?.querySelector('[data-blocks-caret]');
-  #|            if (caret) caret.hidden = true;
-  #|          }, 0);
-  #|        }, options);
+  #|        };
+  #|        // Focus retargets to the shadow host; wait for the new focus target.
+  #|        element.addEventListener('blur', () => setTimeout(updateFocus,0), options);
+  #|        document.addEventListener('focusin', () => {if(manager.active===entry)setTimeout(updateFocus,0);},options);
+  #|        document.addEventListener('focusout', () => {if(manager.active===entry)setTimeout(updateFocus,0);},options);
+  #|        document.addEventListener('pointerdown', event => {
+  #|          const chrome=document.querySelector(`[data-editor-chrome="${id}"]`);
+  #|          if(manager.active===entry&&!element.contains(event.target)&&!chrome?.contains(event.target))setTimeout(updateFocus,0);
+  #|        },{...options,capture:true});
   #|        element.addEventListener('keydown', event => {
   #|          entry.plainPaste = (event.ctrlKey || event.metaKey) && event.shiftKey && (event.code === 'KeyV' || event.key.toLowerCase() === 'v');
   #|          keydown(entry, event);

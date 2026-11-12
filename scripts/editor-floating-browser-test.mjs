@@ -84,6 +84,21 @@ try {
   check(pageScroll.error <= 1, `selection toolbar follows every scroll frame: ${JSON.stringify(pageScroll)}`);
   check(pageScroll.anchorWrites === 0, 'scrolling leaves the content anchor coordinates unchanged');
   await page.screenshot({ path: resolve(output, 'selection-scroll.png') });
+  const toolbarBeforeColors=await toolbar.boundingBox();
+  await left.getByRole('button',{name:'Text and background color',exact:true}).click();
+  const colors=left.locator('[data-color-dialog]');await colors.waitFor();await frames();
+  const toolbarAfterColors=await toolbar.boundingBox(),colorsBox=await colors.boundingBox();
+  check(Math.abs(toolbarBeforeColors.y-toolbarAfterColors.y)<=1&&Math.abs(toolbarBeforeColors.x-toolbarAfterColors.x)<=1,'opening colors never repositions its selection toolbar');
+  check(colorsBox.y>=toolbarAfterColors.y+toolbarAfterColors.height+5||colorsBox.y+colorsBox.height<=toolbarAfterColors.y-5,'the color panel sits outside the toolbar');
+  if(!fallback){
+    const nativeColors=await colors.evaluate(panel=>({position:getComputedStyle(panel).position,anchor:getComputedStyle(panel).positionAnchor,left:panel.style.left,top:panel.style.top}));
+    check(nativeColors.position==='fixed'&&nativeColors.anchor==='--editor-color-toolbar'&&!nativeColors.left&&!nativeColors.top,'CSS Anchor owns color placement without JavaScript coordinates');
+  }
+  const colorScroll=await measure(left,12,false,'[data-color-dialog]');
+  check(colorScroll.error<=1,'the independently anchored color panel follows page scrolling: '+JSON.stringify(colorScroll));
+  check(colorScroll.anchorWrites===0,'color panel scrolling never rewrites selection anchor coordinates');
+  await page.screenshot({path:resolve(output,'colors-scroll.png')});
+  await page.keyboard.press('Escape');await colors.waitFor({state:'hidden'});
   await surface(left).locator('[data-block-id]').nth(12).hover();
   await left.locator('[data-block-rail]').waitFor(); await frames();
   const railScroll = await measure(left, 12, false, '[data-block-rail]');
@@ -129,14 +144,31 @@ try {
   await selectBlock(left, 6); await toolbar.waitFor(); await frames();
   const nested = await measure(left, 6, true);
   check(nested.error <= 1, `nested scrolling preserves selection alignment: ${JSON.stringify(nested)}`);
+  const nestedToolbarBefore=await toolbar.boundingBox();
+  await left.getByRole('button',{name:'Text and background color',exact:true}).click();await colors.waitFor();await frames();
+  check(Math.abs((await toolbar.boundingBox()).y-nestedToolbarBefore.y)<=1,'nested color panels do not move their toolbar');
+  const nestedColors=await measure(left,6,true,'[data-color-dialog]');
+  check(nestedColors.error<=1,'color panels follow a nested editor scroller: '+JSON.stringify(nestedColors));
+  await page.keyboard.press('Escape');await colors.waitFor({state:'hidden'});
   await surface(left).locator('[data-block-id]').nth(6).hover();
   await left.locator('[data-block-rail]').waitFor(); await frames();
   const nestedRail = await measure(left, 6, true, '[data-block-rail]');
   check(nestedRail.error <= 1, `nested scrolling preserves block control alignment: ${JSON.stringify(nestedRail)}`);
   await left.evaluate(element => { element.style.removeProperty('height'); element.style.removeProperty('overflow'); element.scrollTop = 0; });
 
+  // Flipping the palette must not move the already-positioned toolbar.
+  await selectBlock(left,12);
+  await surface(left).evaluate(element=>{const rect=document[Symbol.for('ourdocs.blocks.input.v1')].geometry(element.id);scrollBy(0,rect.top-innerHeight+40);});
+  await frames();const lowToolbar=await toolbar.boundingBox();
+  await left.getByRole('button',{name:'Text and background color',exact:true}).click();await colors.waitFor();await frames();
+  const aboveColors=await colors.boundingBox();
+  check(aboveColors.y>=7&&aboveColors.y+aboveColors.height<=lowToolbar.y-5,'near the viewport bottom the palette flips above its toolbar: '+JSON.stringify({lowToolbar,aboveColors,scroll:await page.evaluate(()=>scrollY)}));
+  check(Math.abs((await toolbar.boundingBox()).y-lowToolbar.y)<=1,'palette flipping leaves its toolbar at the existing selection anchor');
+  await page.screenshot({path:resolve(output,'colors-flipped.png')});
+  await page.keyboard.press('Escape');await colors.waitFor({state:'hidden'});
+
   await page.setViewportSize({ width: 390, height: 844 });
-  await selectBlock(left, 12); await toolbar.waitFor(); await frames();
+  await selectBlock(left, 13); await toolbar.waitFor(); await frames();
   const narrow = await toolbar.boundingBox();
   check(narrow.x >= 7 && narrow.x + narrow.width <= 383, 'CSS-anchor positioning keeps the toolbar inside the narrow viewport');
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the selection anchor introduces no horizontal overflow');
@@ -148,11 +180,20 @@ try {
   await frames();
   const flipped = await toolbar.boundingBox();
   check(flipped.y >= 7 && flipped.y + flipped.height <= 837, 'the toolbar flips below a selection near the viewport top');
+  await left.getByRole('button',{name:'Text and background color',exact:true}).click();await colors.waitFor();await frames();
+  const narrowColors=await colors.boundingBox(),unchangedToolbar=await toolbar.boundingBox();
+  check(Math.abs(unchangedToolbar.y-flipped.y)<=1,'a viewport-edge color panel preserves the toolbar position');
+  check(narrowColors.x>=7&&narrowColors.x+narrowColors.width<=383&&narrowColors.y>=7&&narrowColors.y+narrowColors.height<=837,'the independent color panel stays within the narrow viewport');
+  check(narrowColors.y>=unchangedToolbar.y+unchangedToolbar.height+5||narrowColors.y+narrowColors.height<=unchangedToolbar.y-5,'viewport fallback never places the palette over its toolbar: '+JSON.stringify({narrowColors,unchangedToolbar,style:await colors.evaluate(el=>({top:getComputedStyle(el).top,bottom:getComputedStyle(el).bottom,fallbacks:getComputedStyle(el).positionTryFallbacks,anchor:getComputedStyle(el).positionAnchor}))}));
+  await page.screenshot({path:resolve(output,'narrow-colors.png')});
+  await page.keyboard.press('Escape');await colors.waitFor({state:'hidden'});
 
   await left.getByRole('button', { name: 'Make read-only', exact: true }).click();
+  await page.waitForFunction(id=>document.getElementById(id).getAttribute('aria-readonly')==='true',await surface(left).getAttribute('id'));
+  await frames();
   await page.waitForFunction(() => !document.querySelector('[data-editor-anchor]'));
   check(await page.locator('[data-editor-anchor]').count() === 0, 'read-only mode retires the selection anchor');
-  check(await surface(left).locator('[style*="anchor-name"]').count() === 0, 'read-only mode restores block anchor styles');
+  check(await surface(left).locator('[style*="anchor-name"]').count() === 0, 'read-only mode restores block anchor styles: '+JSON.stringify(await surface(left).locator('[style*="anchor-name"]').evaluateAll(elements=>elements.map(el=>({id:el.dataset.blockId,style:el.getAttribute('style')})))));
   await left.getByRole('button', { name: 'Enable editing', exact: true }).click();
 
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -164,6 +205,6 @@ try {
   await page.waitForFunction(() => !document.querySelector('[data-editor-anchor]'));
   check(await page.locator('[data-editor-anchor]').count() === 0, 'unmount disposes selection anchors and positioning subscriptions');
   check(errors.length === 0, `no browser exceptions: ${errors.join(', ')}`);
-  await writeFile(resolve(output, 'scroll-metrics.json'), JSON.stringify({ pageScroll, railScroll, linkScroll, menuScroll, nested, nestedRail }, null, 2));
+  await writeFile(resolve(output, 'scroll-metrics.json'), JSON.stringify({ pageScroll, colorScroll, railScroll, linkScroll, menuScroll, nested, nestedColors, nestedRail }, null, 2));
   console.log(`Floating editor positioning passed (${assertions} assertions; ${engine}${fallback ? ', fallback' : ', CSS anchor'}). Evidence: ${output}`);
 } finally { await context.close(); await browser.close(); }

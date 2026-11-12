@@ -28,7 +28,7 @@ fn selection_toolbar(
     view.composing ||
     leaf.kind is CodeBlock(_) ||
     leaf.kind.is_atomic()
-  @html.div(
+  let toolbar = @html.div(
     class="editor-floating editor-formatting-stack",
     attrs=panel_attrs("selection"),
     [
@@ -168,13 +168,16 @@ fn selection_toolbar(
           ),
         ],
       ),
-      if colors_open {
-        color_popover(language, view.snapshot, emit)
-      } else {
-        @html.nothing
-      },
     ],
   )
+  @html.fragment([
+    toolbar,
+    if colors_open {
+      color_popover(language, view.snapshot, emit)
+    } else {
+      @html.nothing
+    },
+  ])
 }
 
 ///|

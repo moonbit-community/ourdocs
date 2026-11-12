@@ -91,7 +91,7 @@ fn color_popover(
 ) -> @html.Html {
   let marks = snapshot.selection_marks()
   @html.div(
-    class="editor-color-popover",
+    class="editor-floating editor-color-popover",
     attrs=@html.Attrs::build()
       .role("dialog")
       .aria_label(@i18n.text(language, "editor.colors"))
