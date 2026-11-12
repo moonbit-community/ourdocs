@@ -22,6 +22,7 @@ try{
    await select(index);await page.mouse.move(5,5);await frames();const value=await geometry(index);
    check(value.rail.right<=value.quote.left-2&&Math.abs(value.rail.top-value.block.top)<1.1,'quoted handle stays outside its decoration and aligned to its own line: '+JSON.stringify(value));
    check(value.icon==='quote','quoted prose has the quote type icon');
+   check(await panel.locator('.editor-rail-type').isVisible(),'type icons remain visible in the compact gutter');
    await surface.locator('[data-block-id]').nth(index).hover();await frames();const hovered=await geometry(index);check(Math.abs(hovered.rail.top-value.rail.top)<1.1&&Math.abs(hovered.rail.left-value.rail.left)<1.1,'hover and caret use the same quoted block anchor');
   }
   await page.screenshot({path:resolve(output,`quote-${width}.png`)});

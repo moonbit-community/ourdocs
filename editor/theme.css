@@ -187,8 +187,11 @@
 .editor-block-rail[data-positioning="fallback"] { position: absolute; }
 .editor-rail-button { display: flex; align-items: center; justify-content: center; gap: 2px; width: 52px; height: 30px; padding: 3px; border: 1px solid var(--editor-chrome-border, #e4e7ed); border-radius: 4px; color: #8a909a; background: var(--blocks-paper, #fff); }
 .editor-rail-type { display: flex; color: var(--blocks-accent, #245bdb); }
-.editor-block-rail[data-compact="true"] .editor-rail-type { display: none; }
-.editor-block-rail[data-compact="true"] .editor-rail-button { width: 24px; min-width: 24px; }
+.editor-block-rail[data-compact="true"] .editor-rail-type .editor-glyph { width: 16px; }
+.editor-block-rail[data-compact="true"] .editor-rail-type svg { width: 16px; }
+.editor-block-rail[data-compact="true"] .editor-rail-button > .editor-glyph { width: 10px; }
+.editor-block-rail[data-compact="true"] .editor-rail-button > .editor-glyph svg { width: 12px; }
+.editor-block-rail[data-compact="true"] .editor-rail-button { width: 36px; min-width: 36px; gap: 1px; padding: 2px; }
 .editor-link-popover { width: 320px; padding: 12px; }
 .editor-link-heading { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
 .editor-link-popover input { box-sizing: border-box; width: 100%; min-height: 36px; border: 1px solid #c4cad4; border-radius: 4px; padding: 6px 9px; background: var(--blocks-paper, #fff); color: var(--blocks-ink, #1f2329); font: inherit; }

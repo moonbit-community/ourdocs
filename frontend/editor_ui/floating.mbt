@@ -22,7 +22,7 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|     // The horizontal gutter starts outside the quote decoration; the leaf
   #|     // remains the vertical anchor so each quoted paragraph keeps its line.
   #|     for(let parent=block.parentElement;parent&&parent!==owner;parent=parent.parentElement){if(parent.matches('blockquote'))edge=Math.min(edge,parent.getBoundingClientRect().left);}
-  #|     const compact=edge<62,offset=rect.left-edge+(compact?28:58);
+  #|     const compact=edge<62,offset=rect.left-edge+(compact?42:58);
   #|     rail.dataset.compact=String(compact);rail.dataset.positioning=native?'anchor':'fallback';
   #|     if(native){
   #|       if(!rails.has(block)){const anchor=`${name}-block-${++railCounter}`;rails.set(block,{original:block.style.anchorName,anchor});block.style.anchorName=anchor;}
