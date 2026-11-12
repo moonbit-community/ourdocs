@@ -100,7 +100,7 @@ extern "js" fn attach(
   #| window.addEventListener('blur',cancelHover,options);
   #| document.addEventListener('keydown',event=>{
   #|   cancelHover();const trigger=event.target.closest?.('[data-menu-trigger]');
-  #|   if(trigger?.dataset.menuTrigger===id&&['ArrowDown','ArrowUp'].includes(event.key)&&!suspended()){event.preventDefault();event.stopImmediatePropagation();emit('open',{item:trigger.dataset.menuTarget||'',key:event.key});return;}
+  #|   if(trigger?.dataset.menuTrigger===id&&['ArrowDown','ArrowUp'].includes(event.key)&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.isComposing&&!suspended()){event.preventDefault();event.stopImmediatePropagation();emit('open',{item:trigger.dataset.menuTarget||'',key:event.key});return;}
   #|   const menu=root();if(!menu||suspended()||event.isComposing||event.keyCode===229||event.ctrlKey||event.metaKey||event.altKey)return;
   #|   if(!menu.contains(event.target)&&!host()?.contains(event.target))return;
   #|   const suggestion=menu.dataset.menuMode==='suggestions';
