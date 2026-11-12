@@ -20,7 +20,7 @@ npm ci --ignore-scripts
 node scripts/preview.mjs
 ```
 
-Open `http://127.0.0.1:4500`. The runner builds the frontend and native backend, imports sample data into `.preview/ourdocs.sqlite` if it is empty, and serves both the UI and API from one local origin. Ctrl+C stops the server. Restarting preserves the data and existing sessions.
+Open `http://127.0.0.1:4500`. The runner builds the frontend and native backend, imports sample data into `.preview/ourdocs.sqlite` if it is empty, and serves both the UI and API from one local origin. Ctrl+C stops the server, including open document collaboration connections. The runner allows five seconds for child processes to stop, then terminates its remaining processes; a second interrupt terminates them immediately. Restarting preserves the data and existing sessions.
 
 | Username | Password | Main space |
 | --- | --- | --- |
@@ -35,9 +35,10 @@ node scripts/preview.mjs --reset   # Replace the local preview database with fre
 node scripts/preview.mjs --prepare # Build and seed without starting the server.
 OURDOCS_PORT=4600 node scripts/preview.mjs
 OURDOCS_DB=/path/to/preview.sqlite node scripts/preview.mjs
+OURDOCS_PREVIEW_DIR=.preview/isolated OURDOCS_PORT=4600 node scripts/preview.mjs
 ```
 
-`--reset` deletes the configured preview SQLite database, including sessions. Stop an active runner first. The runner refuses concurrent invocations in the same checkout. The server binds to `127.0.0.1`. This command is intended for local evaluation.
+`--reset` deletes the configured preview SQLite database, including sessions. Stop an active runner first. The runner refuses concurrent invocations sharing its preview directory. `OURDOCS_PREVIEW_DIR` selects an independent asset directory, runner lock and default database; it defaults to `.preview/`. Separate previews also need different ports, and an explicit `OURDOCS_DB` overrides the default database. The server binds to `127.0.0.1`. This command is intended for local evaluation.
 
 Private document attachments support configurable FS/S3 stores, authorized downloads and expiring S3/CDN access URLs. Image blocks now use validated PNG representations with collaborative insertion, retry, movement and undo; see [Image blocks](docs/images.md). See [Attachment service](docs/attachments.md) for configuration, permissions and verification.
 
@@ -62,6 +63,8 @@ moon fmt --check
 ```
 
 Frontend catalog tests check translation coverage, named placeholders, locale fallback, and plural rules, including a language with additional plural categories. Native tests use an in-memory SQLite database and cover membership, shared access, isolation, ordered blocks, password verification, import idempotency, session revocation and expiry, and main-space foreign key consistency.
+
+`npm run test:preview` checks bounded process shutdown and runs browser acceptance with an isolated preview directory, fresh SQLite fixtures and an automatically selected port. It interrupts startup, tests shutdown before/after document input with a live WebSocket, checks direct backend SIGINT/SIGTERM handling, verifies runner lock removal, and restarts to verify saved content and sessions. Editor CI runs this suite and uploads its server logs. Logs and databases stay under ignored `.preview/preview-shutdown-*`. Install Playwright Chromium first, or set `PLAYWRIGHT_CHANNEL=chrome` to use installed Chrome.
 
 For browser acceptance tests, start the local preview in another terminal, then run:
 

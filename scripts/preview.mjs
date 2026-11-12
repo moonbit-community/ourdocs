@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, writeFile, rm, copyFile } from 'node:fs/promises';
 import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { syntaxAssets } from './syntax-assets.mjs';
 import { shellAssets } from './shell-assets.mjs';
+import { previewProcesses } from './preview-process.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const preview = join(root, '.preview');
+const preview = resolve(process.env.OURDOCS_PREVIEW_DIR || join(root, '.preview'));
 const args = new Set(process.argv.slice(2));
 for (const arg of args) {
   if (!['--reset', '--prepare'].includes(arg)) throw new Error(`Unknown argument: ${arg}`);
@@ -24,29 +25,18 @@ for (const [name, tool] of [['OURDOCS_FFMPEG', 'ffmpeg'], ['OURDOCS_FFPROBE', 'f
     if (found.status === 0) env[name] = found.stdout.trim();
   }
 }
-let child;
-let stopping = false;
 let ownsLock = false;
+const processes = previewProcesses({
+  cwd: root,
+  env,
+  onEscalate: () => console.error('Preview did not stop within 5 seconds; terminating its remaining processes.'),
+});
 
 async function cleanup() {
   if (ownsLock) await rm(lock, { force: true });
 }
-function stop(signal) {
-  stopping = true;
-  if (child) child.kill(signal);
-}
-process.on('SIGINT', () => stop('SIGINT'));
-process.on('SIGTERM', () => stop('SIGTERM'));
-
-async function run(command, commandArgs, cwd = root) {
-  if (stopping) throw new Error('Preview startup interrupted.');
-  child = spawn(command, commandArgs, { cwd, env, stdio: 'inherit' });
-  await new Promise((resolve, reject) => {
-    child.once('error', reject);
-    child.once('exit', (code, signal) => code === 0 ? resolve() : reject(new Error(`${command} exited with ${signal || code}.`)));
-  });
-  child = undefined;
-}
+process.on('SIGINT', () => processes.stop('SIGINT'));
+process.on('SIGTERM', () => processes.stop('SIGTERM'));
 
 try {
   await mkdir(preview, { recursive: true });
@@ -64,23 +54,23 @@ try {
     console.log('Reset local preview data.');
   }
   console.log('Building MoonBit frontend and native backend…');
-  await run('moon', ['build', '--release']);
+  await processes.run('moon', ['build', '--release']);
   await mkdir(assets, { recursive: true });
   await copyFile(join(root, 'editor/theme.css'), join(assets, 'editor.css'));
   await syntaxAssets(assets);
   for (const file of ['index.html', 'styles.css', 'favicon.svg', 'offline-worker.js']) await copyFile(join(root, 'frontend/public', file), join(assets, file));
   await copyFile(join(root, '_build/js/release/build/ourdocs/frontend/main/main.js'), join(assets, 'app.js'));
   await shellAssets(assets);
-  await run(join(root, '_build/native/release/build/ourdocs/backend/seed/seed.exe'), []);
+  await processes.run(join(root, '_build/native/release/build/ourdocs/backend/seed/seed.exe'), []);
   if (!args.has('--prepare')) {
     console.log(`Preview URL: http://127.0.0.1:${port}`);
     console.log('Test usernames: alice, bob, charlie | Password: Ourdocs123!');
     console.log(`SQLite: ${db}`);
     console.log('Press Ctrl+C to stop. Restarting preserves data; use --reset to reset fixtures.');
-    await run(join(root, '_build/native/release/build/ourdocs/backend/server/server.exe'), []);
+    await processes.run(join(root, '_build/native/release/build/ourdocs/backend/server/server.exe'), []);
   }
 } catch (error) {
-  if (!stopping) { console.error(error.message); process.exitCode = 1; }
+  if (!processes.stopping) { console.error(error.message); process.exitCode = 1; }
 } finally {
   await cleanup();
 }
