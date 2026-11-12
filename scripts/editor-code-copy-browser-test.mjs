@@ -5,6 +5,7 @@ let assertions=0;const check=(value,message)=>{assert.ok(value,message);assertio
 try{
  for(const mode of ['native','fallback','failure']){
   const context=await browser.newContext({viewport:{width:1440,height:1000},...(mode==='native'&&engine==='chromium'?{permissions:['clipboard-read','clipboard-write']}:{})});
+  if(mode==='native'&&engine==='webkit')await context.addInitScript(()=>{const write=navigator.clipboard.writeText.bind(navigator.clipboard);Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:source=>{window.__nativeCopySource=source;return write(source);}});});
   if(mode!=='native')await context.addInitScript(mode=>{
    window.__codeFallback=[];Object.defineProperty(navigator.clipboard,'writeText',{value:async()=>{throw new DOMException('Denied','NotAllowedError');},configurable:true});
    const execute=document.execCommand.bind(document);document.execCommand=(command,...args)=>{if(command==='copy'){window.__codeFallback.push(document.activeElement?.value);return mode==='failure'?false:execute(command,...args);}return execute(command,...args);};
@@ -18,7 +19,8 @@ try{
    check(await button.getAttribute('aria-label')==='Copy code','icon retains a localized action label');
    const snapshot=await surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state),scroll=await page.evaluate(()=>scrollY);
    await button.click();await page.waitForFunction(status=>document.querySelector('[data-editor-panel="editor.left"] [data-copy-code]')?.dataset.copyStatus===status,mode==='failure'?'failed':'copied');
-   if(mode==='native')check(await page.evaluate(()=>navigator.clipboard.readText())===source,'real clipboard contains exact code including tabs Unicode and newline');
+   if(mode==='native'&&engine==='chromium')check(await page.evaluate(()=>navigator.clipboard.readText())===source,'real clipboard contains exact code including tabs Unicode and newline');
+   else if(mode==='native')check(await page.evaluate(()=>window.__nativeCopySource)===source,'native clipboard write receives exact code including tabs Unicode and newline');
    else check(await page.evaluate(()=>window.__codeFallback.at(-1))===source,'fallback copies exact source rather than control labels');
    const after=await surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state);
    check(after.text===snapshot.text&&after.anchor===snapshot.anchor&&after.focus===snapshot.focus,'copy attempts preserve document and logical selection');
