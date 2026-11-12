@@ -60,7 +60,7 @@ At content offset zero, Backspace first converts a heading or code block into a 
 
 Selection toolbar placement follows selection direction: forward ranges prefer above the selected text, while backward ranges prefer below it, away from the moving selection endpoint. CSS Anchor Positioning owns the preferred side and viewport flipping; the existing compatibility path follows the same direction rule.
 
-Block handles combine the semantic block type icon and drag affordance in one menu button. At most one handle is shown: an open menu pins its target; otherwise a hovered block takes priority over the focused caret block or singly selected object. Leaving hover restores the editing target. The handle and CSS anchor use the selected block identity. Block insertion is available through the block menu.
+Block handles combine the semantic block type icon and drag affordance in one menu button. At most one handle is shown: the hovered block takes priority, then an open menu target, then the focused caret block or singly selected object. Leaving hover restores the menu or editing target. The handle and CSS anchor use the selected block identity. Block insertion is available through the block menu.
 
 Block actions are derived from the target block capabilities and available movement targets. The menu labels its current block type and keeps text conversions in a CSS-anchored submenu with keyboard navigation and viewport fallbacks. Atomic blocks exclude text conversion; list indentation is offered only for list items. Slash insertion remains separate from type conversion, so media insertion never appears as a destructive conversion.
 
