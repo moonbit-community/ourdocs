@@ -144,29 +144,22 @@ fn execute_action(
     return (close, editor.commands(commands))
   }
 
-  if action == "turn" {
-    let block = match state.surface {
-      BlockMenu(id) | TypeMenu(id) => id
-      _ => snapshot.selection.focus.block
-    }
-    return (
-      { ..state, surface: TypeMenu(block), selected: 0, },
-      @cmd.custom_cmd(_ => place_surface(editor.id), kind=@cmd.after_render),
-    )
-  }
   if action == "block" || action.has_prefix("block:") {
     let block = if action.has_prefix("block:") {
       action[6:].to_owned()
     } else {
       snapshot.selection.focus.block
     }
+    if state.surface == BlockMenu(block) {
+      return (close, editor.focus)
+    }
     return (
-      { ..state, surface: BlockMenu(block), selected: 0, },
+      { ..state, surface: BlockMenu(block), menu: @menu.State::new(), },
       @cmd.custom_cmd(_ => place_surface(editor.id), kind=@cmd.after_render),
     )
   }
   let block = match state.surface {
-    Slash(id, _, _, _) | BlockMenu(id) | TypeMenu(id) => id
+    Slash(id, _, _, _) | BlockMenu(id) => id
     _ =>
       if state.hovered.is_empty() {
         snapshot.selection.focus.block
@@ -249,7 +242,7 @@ fn execute_action(
       "paragraph", "heading1", "heading2", "heading3", "quote", "bulleted-list",
       "numbered-list", "code-block", "divider",
     ].contains(action) {
-    if state.surface is TypeMenu(_) &&
+    if state.surface is BlockMenu(_) &&
       !conversion_ids(snapshot, leaf).contains(action) {
       return (close, editor.focus)
     }

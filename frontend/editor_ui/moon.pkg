@@ -1,4 +1,5 @@
 import {
+  "ourdocs/frontend/menu",
   "ourdocs/blocks/collab",
   "moonbit-community/rabbita/svg",
   "moonbit-community/rabbita/sub",

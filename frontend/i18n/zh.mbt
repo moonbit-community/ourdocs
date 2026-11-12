@@ -195,7 +195,7 @@ let zh_messages : Map[String, String] = {
   "editor.blockTypes": "块类型",
   "editor.insertBlock": "添加块",
   "editor.noResults": "没有匹配的块",
-  "editor.blockMenuKeys": "↑ ↓ 选择 · Enter 应用 · Esc 关闭",
+  "editor.blockMenuKeys": "↑ ↓ 选择 · → 展开 · ← 返回 · Enter 应用 · Esc 关闭",
   "editor.menuKeys": "↑ ↓ 选择 · Enter 插入 · Esc 关闭",
   "editor.duplicateBlock": "复制块",
   "editor.deleteBlock": "删除块",

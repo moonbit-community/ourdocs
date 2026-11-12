@@ -26,7 +26,7 @@ async function insertBelowCode(fromMenu = false) {
   const original = before.leaves[index];
   await surface.locator(`[data-block-id=${JSON.stringify(original.id)}]`).hover();
   await panel.locator(`[data-block-rail=${JSON.stringify(original.id)}] [data-drag-handle]`).click();
-  await panel.getByRole('option', { name: 'Insert block below', exact: true }).click();
+  await panel.getByRole('menuitem', { name: 'Insert block below', exact: true }).click();
   await settle(); await converge();
   const inserted = await state();
   check(await surface.locator('.blocks-code-block').count() === 1,

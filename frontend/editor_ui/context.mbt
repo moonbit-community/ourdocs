@@ -98,3 +98,42 @@ fn block_action_ids(
   ids.append(["insert", "duplicate", "delete"])
   ids
 }
+
+///|
+fn command_tree(
+  chrome : Chrome,
+  language : String,
+  snapshot : @core.Snapshot,
+  images~ : Bool = false,
+) -> Array[@menu.Item] {
+  menu_items(chrome, language, snapshot, images~).map(choice => {
+    let children = if choice.id == "turn" && chrome.surface is BlockMenu(block) {
+      match
+        snapshot.document.leaves().iter().find_first(leaf => leaf.id == block) {
+        Some(leaf) => {
+          let allowed = conversion_ids(snapshot, leaf)
+          block_choices(language)
+          .filter(item => allowed.contains(item.id))
+          .map(item => {
+            @menu.Item::new(
+              item.id,
+              item.label,
+              detail=item.detail,
+              icon=item.icon,
+            )
+          })
+        }
+        None => []
+      }
+    } else {
+      []
+    }
+    @menu.Item::new(
+      choice.id,
+      choice.label,
+      detail=choice.detail,
+      icon=choice.icon,
+      children~,
+    )
+  })
+}

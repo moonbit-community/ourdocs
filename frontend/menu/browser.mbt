@@ -1,0 +1,152 @@
+///|
+priv suberror Binding {
+  Binding(String, String, @rabbita.Emit[Event], () -> Bool)
+}
+
+///|
+pub fn subscription(
+  id : String,
+  owner : String,
+  emit : @rabbita.Emit[Event],
+  suspended~ : () -> Bool = () => false,
+) -> @sub.Sub {
+  @sub.custom_sub(
+    "menu:" + id,
+    Local,
+    Binding(id, owner, emit, suspended),
+    @sub.SubLoader(load),
+  )
+}
+
+///|
+fn load(payload : Error, scheduler : &@cmd.Scheduler) -> @sub.RunningSub? {
+  guard payload is Binding(id, owner, emit, suspended) else { return None }
+  let mut tagger = emit
+  let bridge = attach(id, owner, suspended, raw => {
+    if decode(raw) is Some(event) {
+      scheduler.add(tagger(event))
+    }
+  })
+  Some({
+    unload: _ => detach(bridge),
+    update_tagger: payload => {
+      if payload is Binding(_, _, next, _) {
+        tagger = next
+      }
+    },
+  })
+}
+
+///|
+#derive(FromJson)
+priv struct Wire {
+  kind : String
+  key : String
+  item : String
+  depth : Int32
+  time : Double
+}
+
+///|
+fn decode(raw : String) -> Event? {
+  let wire : Wire = @json.from_json(@json.parse(raw)) catch { _ => return None }
+  match wire.kind {
+    "open" => Some(Open(wire.item, wire.key == "ArrowUp"))
+    "hover" => Some(Hover(wire.depth, wire.item))
+    "outside" => Some(Dismiss(false))
+    "key" =>
+      match wire.key {
+        "ArrowDown" => Some(Next)
+        "ArrowUp" => Some(Previous)
+        "Home" => Some(First)
+        "End" => Some(Last)
+        "ArrowRight" => Some(OpenChild)
+        "ArrowLeft" => Some(Parent)
+        "Enter" | " " => Some(Activate)
+        "Escape" => Some(Back)
+        "Tab" => Some(Dismiss(false))
+        _ => Some(Search(wire.key, wire.time))
+      }
+    _ => None
+  }
+}
+
+///|
+#external
+priv type Bridge
+
+///|
+extern "js" fn attach(
+  id : String,
+  owner : String,
+  suspended : () -> Bool,
+  callback : (String) -> Unit,
+) -> Bridge =
+  #|(id,owner,suspended,callback)=>{
+  #| const abort=new AbortController(),options={signal:abort.signal};
+  #| const root=()=>document.getElementById(id),host=()=>document.getElementById(owner);
+  #| const emit=(kind,extra={})=>callback(JSON.stringify({kind,key:'',item:'',depth:0,time:performance.now(),...extra}));
+  #| let pointerX=null,pointerY=null,hoveredItem=null;
+  #| document.addEventListener('keydown',event=>{
+  #|   const trigger=event.target.closest?.('[data-menu-trigger]');
+  #|   if(trigger?.dataset.menuTrigger===id&&['ArrowDown','ArrowUp'].includes(event.key)&&!suspended()){event.preventDefault();event.stopImmediatePropagation();emit('open',{item:trigger.dataset.menuTarget||'',key:event.key});return;}
+  #|   const menu=root();if(!menu||suspended()||event.isComposing||event.keyCode===229||event.ctrlKey||event.metaKey||event.altKey)return;
+  #|   if(!menu.contains(event.target)&&!host()?.contains(event.target))return;
+  #|   const suggestion=menu.dataset.menuMode==='suggestions';
+  #|   const navigation=['ArrowDown','ArrowUp','Home','End','Enter','Escape','Tab'];
+  #|   const handled=navigation.includes(event.key)||!suggestion&&(['ArrowLeft','ArrowRight',' '].includes(event.key)||event.key.length===1);
+  #|   if(!handled)return;
+  #|   if(event.key!=='Tab')event.preventDefault();event.stopImmediatePropagation();hoveredItem=null;emit('key',{key:event.key});
+  #| },{...options,capture:true});
+  #| document.addEventListener('pointermove',event=>{
+  #|   const moved=event.clientX!==pointerX||event.clientY!==pointerY;pointerX=event.clientX;pointerY=event.clientY;if(!moved)return;
+  #|   const menu=root(),item=event.target.closest?.('[data-menu-item]');
+  #|   if(!menu?.contains(item)||item===hoveredItem||item.disabled)return;hoveredItem=item;
+  #|   emit('hover',{item:item.dataset.menuItem,depth:Number(item.closest('[data-menu-depth]').dataset.menuDepth)});
+  #| },options);
+  #| document.addEventListener('pointerdown',event=>{
+  #|   const menu=root();if(!menu)return;if(event.target.closest?.('[data-menu-trigger]')?.dataset.menuTrigger===id)return;if(menu.contains(event.target)){event.preventDefault();return;}
+  #|   emit('outside');
+  #| },{...options,capture:true});
+  #| document.addEventListener('focusin',event=>{const menu=root();if(menu&&!menu.contains(event.target)&&!host()?.contains(event.target)&&event.target.closest?.('[data-menu-trigger]')?.dataset.menuTrigger!==id)emit('outside');},options);
+  #| let frame=0;const schedule=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;sync();});};
+  #| const native=CSS.supports('anchor-name','--menu-test')&&CSS.supports('top','anchor(top)')&&CSS.supports('position-try-fallbacks','flip-inline');
+  #| const set=(element,key,value)=>{if(element.style.getPropertyValue(key)!==value)element.style.setProperty(key,value);};
+  #| const sync=()=>{
+  #|   const menu=root(),ownerEl=host();
+  #|   if(!menu){if(ownerEl?.getAttribute('aria-controls')===id){ownerEl.removeAttribute('aria-controls');ownerEl.removeAttribute('aria-expanded');ownerEl.removeAttribute('aria-activedescendant');}return;}
+  #|   const panels=[menu,...menu.querySelectorAll('[data-menu-depth]')],suggestions=menu.dataset.menuMode==='suggestions';
+  #|   for(const panel of panels){
+  #|     const active=document.getElementById(panel.getAttribute('aria-activedescendant'));
+  #|     if(active&&panel.dataset.lastActive!==active.id){panel.dataset.lastActive=active.id;const list=active.parentElement,a=active.getBoundingClientRect(),b=list.getBoundingClientRect();if(a.top<b.top)list.scrollTop+=a.top-b.top;else if(a.bottom>b.bottom)list.scrollTop+=a.bottom-b.bottom;}
+  #|     if(panel===menu)continue;
+  #|     panel.dataset.positioning=native?'anchor':'fallback';
+  #|     const box=panel.getBoundingClientRect();set(panel,'--ui-menu-height',`${box.height}px`);set(panel,'--ui-menu-width',`${box.width}px`);
+  #|     if(!native){
+  #|       const depth=Number(panel.dataset.menuDepth),trigger=menu.querySelector(`[aria-controls="${id}-level-${depth}"]`);if(!trigger)continue;
+  #|       const target=trigger.getBoundingClientRect(),base=panel.offsetParent.getBoundingClientRect();let left=target.right+4;if(left+box.width>innerWidth-8)left=target.left-box.width-4;
+  #|       set(panel,'left',`${Math.max(8,Math.min(left,innerWidth-box.width-8))-base.left+panel.offsetParent.scrollLeft}px`);
+  #|       set(panel,'top',`${Math.max(8,Math.min(target.top,innerHeight-box.height-8))-base.top+panel.offsetParent.scrollTop}px`);
+  #|     }
+  #|     panel.style.visibility='visible';
+  #|   }
+  #|   const focused=panels.find(panel=>panel.dataset.menuDepth===menu.dataset.navigationDepth)||menu;
+  #|   ownerEl?.setAttribute('aria-controls',id);ownerEl?.setAttribute('aria-expanded','true');
+  #|   if(suggestions){const active=focused.getAttribute('aria-activedescendant');if(active)ownerEl?.setAttribute('aria-activedescendant',active);else ownerEl?.removeAttribute('aria-activedescendant');}
+  #|   else if(document.activeElement!==focused)focused.focus({preventScroll:true});
+  #| };
+  #| const resize=new ResizeObserver(schedule);let observed=[];
+  #| const refresh=()=>{const menu=root(),panels=menu?[menu,...menu.querySelectorAll('[data-menu-depth]')]:[];if(panels.length!==observed.length||panels.some((panel,i)=>observed[i]!==panel)){resize.disconnect();observed=panels;panels.forEach(panel=>resize.observe(panel));}sync();};
+  #| if(!native)window.addEventListener('scroll',schedule,{...options,capture:true,passive:true});
+  #| window.addEventListener('resize',schedule,options);
+  #| const registry=document[Symbol.for('ourdocs.menu.v1')] ||= new Map();registry.set(id,refresh);
+  #| return {dispose(){abort.abort();resize.disconnect();cancelAnimationFrame(frame);registry.delete(id);const el=host();if(el?.getAttribute('aria-controls')===id){el.removeAttribute('aria-controls');el.removeAttribute('aria-expanded');el.removeAttribute('aria-activedescendant');}}};
+  #|}
+
+///|
+extern "js" fn detach(bridge : Bridge) -> Unit =
+  #|bridge=>bridge.dispose()
+
+///|
+pub extern "js" fn sync(id : String) -> Unit =
+  #|id=>document[Symbol.for('ourdocs.menu.v1')]?.get(id)?.()

@@ -3,7 +3,7 @@
 fn rail_blocks(state : Chrome, snapshot : @core.Snapshot) -> Array[String] {
   let valid = snapshot.document.leaves().map(leaf => leaf.id)
   let menu = match state.surface {
-    BlockMenu(id) | TypeMenu(id) => id
+    BlockMenu(id) => id
     _ => ""
   }
   let selected = snapshot.selected_leaves()
@@ -26,6 +26,7 @@ fn rail_blocks(state : Chrome, snapshot : @core.Snapshot) -> Array[String] {
 
 ///|
 fn block_rail(
+  id : String,
   state : Chrome,
   snapshot : @core.Snapshot,
   language : String,
@@ -54,12 +55,13 @@ fn block_rail(
             attrs=@html.Attrs::build()
               .aria_label(@i18n.text(language, "editor.blockActions"))
               .data_set("drag-handle", "")
+              .data_set("menu-trigger", "\{id}-commands")
+              .data_set("menu-target", block)
               .data_set("block-type", type_)
               .aria_keyshortcuts("Alt+Shift+ArrowUp Alt+Shift+ArrowDown")
-              .aria_haspopup("listbox")
+              .aria_haspopup("menu")
               .aria_expanded(
-                if state.surface == BlockMenu(block) ||
-                  state.surface == TypeMenu(block) {
+                if state.surface == BlockMenu(block) {
                   "true"
                 } else {
                   "false"

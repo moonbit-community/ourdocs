@@ -5,7 +5,6 @@ priv enum Surface {
   Selection
   Slash(String, String, Int32, Int32)
   BlockMenu(String)
-  TypeMenu(String)
   LinkEditor(Bytes, Bytes)
   ColorEditor(Bytes, Bytes)
 }
@@ -16,7 +15,7 @@ priv struct Chrome {
   surface : Surface
   hovered : String
   focused : Bool
-  selected : Int32
+  menu : @menu.State
   address : String
   invalid : Bool
   dismissed : String
@@ -62,6 +61,7 @@ fn ColorChoice::command(
 ///|
 priv enum ChromeMsg {
   Tick
+  Menu(@menu.Event)
   Event(String)
   Action(String)
   Address(String)
@@ -221,17 +221,6 @@ fn menu_items(
 ) -> Array[Choice] {
   match chrome.surface {
     Slash(_, query, _, _) => block_choices(language, query~, images~)
-    TypeMenu(block) => {
-      guard snapshot.document
-        .leaves()
-        .iter()
-        .find_first(leaf => leaf.id == block)
-        is Some(leaf) else {
-        return []
-      }
-      let allowed = conversion_ids(snapshot, leaf)
-      block_choices(language).filter(item => allowed.contains(item.id))
-    }
     BlockMenu(block) => {
       guard snapshot.document
         .leaves()

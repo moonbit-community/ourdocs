@@ -98,3 +98,14 @@ test "dynamic removal and filtering discard stale identities and expansion" {
   )
   assert_eq(update(items, State::new(), Hover(99, "copy")).state, State::new())
 }
+
+///|
+test "invalid pointer targets never activate a fallback command" {
+  let items = fixture()
+  assert_eq(update(items, State::new(), Click(0, "")).effect, None)
+  assert_eq(update(items, State::new(), Parent).effect, None)
+  assert_eq(
+    update(items, State::new(), Open("target", true)).state.active_id(0),
+    "delete",
+  )
+}

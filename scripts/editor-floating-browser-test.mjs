@@ -138,7 +138,7 @@ try {
   const initialScroll = await page.evaluate(() => scrollY);
   await page.keyboard.press('End'); await frames();
   check(await page.evaluate(() => scrollY) === initialScroll, 'menu keyboard navigation scrolls only the option list');
-  check(await surface(left).getAttribute('aria-activedescendant') === await menu.locator('[aria-selected="true"]').getAttribute('id'), 'menu navigation keeps its active option accessible');
+  check(await menu.getAttribute('aria-activedescendant') === await menu.locator('[data-active="true"]').getAttribute('id'), 'menu navigation keeps its active option accessible');
   await page.keyboard.press('Home'); await frames();
   const menuScroll = await measure(left, 12);
   check(menuScroll.error <= 1, `block menu stays anchored while the document scrolls: ${JSON.stringify(menuScroll)}`);

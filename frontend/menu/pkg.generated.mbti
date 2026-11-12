@@ -2,11 +2,20 @@
 package "ourdocs/frontend/menu"
 
 import {
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/html",
+  "moonbit-community/rabbita/sub",
   "moonbitlang/core/debug",
 }
 
 // Values
+pub fn subscription(String, String, @cmd.Emit[Event], suspended? : () -> Bool) -> @sub.Sub
+
+pub fn sync(String) -> Unit
+
 pub fn update(Array[Item], State, Event) -> Transition
+
+pub fn view(String, Array[Item], State, @cmd.Emit[Event], label~ : String, heading~ : @html.Html, footer? : @html.Html, empty? : @html.Html, icon~ : (String) -> @html.Html, suggestions? : Bool, attrs? : @html.Attrs, class_? : String) -> @html.Html
 
 // Errors
 
@@ -23,12 +32,14 @@ pub fn Effect::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Event {
+  Open(String, Bool)
   Next
   Previous
   First
   Last
   OpenChild
   Back
+  Parent
   Activate
   Hover(Int32, String)
   Click(Int32, String)

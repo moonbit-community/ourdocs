@@ -56,12 +56,14 @@ pub fn State::new() -> State {
 ///|
 #derive(Eq, Debug)
 pub(all) enum Event {
+  Open(String, Bool)
   Next
   Previous
   First
   Last
   OpenChild
   Back
+  Parent
   Activate
   Hover(Int32, String)
   Click(Int32, String)
@@ -191,8 +193,11 @@ pub fn update(items : Array[Item], state : State, event : Event) -> Transition {
   let state = state.reconcile(items)
   let none = fn(next) { Transition::{ state: next, effect: None, } }
   match event {
+    Open(_, last) =>
+      update(items, State::new(), if last { Last } else { First })
     Dismiss(restore) => { state: State::new(), effect: Close(restore), }
-    Back =>
+    Parent if state.depth == 0 && state.expanded.is_empty() => none(state)
+    Back | Parent =>
       if state.depth > 0 || !state.expanded.is_empty() {
         let depth = if state.depth > 0 { state.depth - 1 } else { 0 }
         none({
@@ -207,6 +212,11 @@ pub fn update(items : Array[Item], state : State, event : Event) -> Transition {
       }
     Hover(depth, id) => none(state.choose(items, depth, id))
     Click(depth, id) => {
+      if !state
+        .items(items, depth)
+        .any(item => item.id == id && !item.disabled && !item.separator) {
+        return none(state)
+      }
       let chosen = state.choose(items, depth, id)
       if chosen.active_id(depth) != id {
         return none(state)

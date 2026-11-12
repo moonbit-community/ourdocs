@@ -46,6 +46,7 @@ extern "js" fn attach_chrome(
   #|  const keys = event => {
   #|    if(event.target.closest?.(".blocks-code-controls"))return;
   #|    const menu = root()?.querySelector('[data-command-menu]');
+  #|    if(menu)return;
   #|    const input=document[Symbol.for('ourdocs.blocks.input.v1')];
   #|    if (event.isComposing || input?.entries.get(id)?.state.composing || input?.composing && input?.owner?.id===id) return;
   #|    const owner = inside(event.target);
@@ -66,9 +67,6 @@ extern "js" fn attach_chrome(
   #|    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); event.stopImmediatePropagation(); emit('link'); return; }
   #|    if ((surface()?.contains(event.target)||event.target.closest?.('[data-drag-handle]'))&&event.altKey&&event.shiftKey&&['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit(event.key==='ArrowUp'?'moveup':'movedown',{block:event.target.closest?.('[data-block-rail]')?.dataset.blockRail||''});return;}
   #|    if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); emit('escape'); return; }
-  #|    if (menu && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Tab','Home','End'].includes(event.key)) {
-  #|      event.preventDefault(); event.stopImmediatePropagation(); emit(event.key);
-  #|    }
   #|    if (!menu && surface()?.contains(event.target) && event.altKey && event.key === 'F10') { event.preventDefault(); event.stopImmediatePropagation(); emit('block'); }
   #|  };
   #|  document.addEventListener('keydown',keys,{...options,capture:true});
@@ -117,9 +115,7 @@ extern "js" fn place_surface(id : String) -> Unit =
   #|  const owner=document.getElementById(id);
   #|  document[Symbol.for('ourdocs.chrome.position.v1')]?.get(id)?.place();
   #|  if(!state || state.readOnly || state.composing){owner?.removeAttribute('aria-controls');owner?.removeAttribute('aria-expanded');owner?.removeAttribute('aria-activedescendant');return;}
-  #|  const menu=root?.querySelector('[data-command-menu]'), element=document.getElementById(id);
-  #|  if(menu){menu.id=`${id}-commands`;let i=0;for(const option of menu.querySelectorAll('[role=option]'))option.id=`${id}-option-${i++}`;element?.setAttribute('aria-controls',menu.id);element?.setAttribute('aria-expanded','true');const active=menu.querySelector('[aria-selected="true"]');if(active)element?.setAttribute('aria-activedescendant',active.id);else element?.removeAttribute('aria-activedescendant');if(active&&menu.dataset.activeOption!==active.id){menu.dataset.activeOption=active.id;const list=active.parentElement,a=active.getBoundingClientRect(),b=list.getBoundingClientRect();if(a.top<b.top)list.scrollTop+=a.top-b.top;else if(a.bottom>b.bottom)list.scrollTop+=a.bottom-b.bottom;}}
-  #|  else{element?.removeAttribute('aria-controls');element?.removeAttribute('aria-activedescendant');element?.removeAttribute('aria-expanded');}
+  #|  document[Symbol.for('ourdocs.menu.v1')]?.get(`${id}-commands`)?.();
   #|}
 
 ///|

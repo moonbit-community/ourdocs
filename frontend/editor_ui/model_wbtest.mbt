@@ -120,7 +120,7 @@ fn test_chrome(
     surface,
     hovered,
     focused,
-    selected: 0,
+    menu: @menu.State::new(),
     address: "",
     invalid: false,
     dismissed: "",
@@ -193,7 +193,9 @@ test "block action plans and conversions reflect structural capabilities" {
     ["move-up", "move-down", "insert", "duplicate", "delete"],
   )
   assert_true(
-    menu_items(test_chrome(surface=TypeMenu("d")), "en", snapshot).is_empty(),
+    command_tree(test_chrome(surface=BlockMenu("d")), "en", snapshot).all(item => {
+      item.children.is_empty()
+    }),
   )
   let quote = @core.State::new(document).unwrap()
   let commands = type_commands(snapshot, "h", "quote")
