@@ -23,7 +23,9 @@ try{
  check(await panel.locator(`[data-block-rail=${JSON.stringify(first)}] [data-block-type=heading1]`).count()===1,'focused heading keeps its semantic type handle');
  check(await panel.locator('[data-block-rail] button').count()===1,'the redundant plus button is removed');
  await surface.locator(`[data-block-id=${JSON.stringify(second)}]`).hover();await frames();
- check(await panel.locator('[data-block-rail]').count()===2,'hovering another block preserves the focused handle');
+ check(await panel.locator('[data-block-rail]').count()===1&&await panel.locator(`[data-block-rail=${JSON.stringify(second)}]`).count()===1,'hover overrides the focused target with a single handle');
+ await page.mouse.move(5,5);await frames();
+ check(await panel.locator('[data-block-rail]').count()===1&&await panel.locator(`[data-block-rail=${JSON.stringify(first)}]`).count()===1,'leaving hover restores only the focused handle');
  await menu(first);
  check(await panel.locator('[data-command-menu] > .editor-menu-heading').innerText()==='Heading 1','block menu labels the target type');
  check(await panel.locator('[data-command-menu] [data-command-id=heading2]').count()===0,'conversions stay collapsed in the default block menu');

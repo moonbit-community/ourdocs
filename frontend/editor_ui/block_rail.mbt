@@ -1,35 +1,27 @@
 ///|
-/// Keep the editing target visible independently of the hovered block.
+/// One handle: pin an open menu, then prefer hover over the editing target.
 fn rail_blocks(state : Chrome, snapshot : @core.Snapshot) -> Array[String] {
-  let ids : Array[String] = []
-  match state.surface {
-    BlockMenu(block) | TypeMenu(block) => ids.push(block)
-    _ => ()
+  let valid = snapshot.document.leaves().map(leaf => leaf.id)
+  let menu = match state.surface {
+    BlockMenu(id) | TypeMenu(id) => id
+    _ => ""
   }
-  if state.focused {
-    let selected = snapshot.selected_leaves()
-    if selection_context(snapshot) == Caret ||
-      (selection_context(snapshot) == Objects && selected.length() == 1) {
-      ids.push(
-        if selection_context(snapshot) == Objects {
-          selected[0].id
-        } else {
-          snapshot.selection.focus.block
-        },
-      )
+  let selected = snapshot.selected_leaves()
+  let focused = if state.focused && selection_context(snapshot) == Caret {
+    snapshot.selection.focus.block
+  } else if state.focused &&
+    selection_context(snapshot) == Objects &&
+    selected.length() == 1 {
+    selected[0].id
+  } else {
+    ""
+  }
+  for id in [menu, state.hovered, focused] {
+    if valid.contains(id) {
+      return [id]
     }
   }
-  if !state.hovered.is_empty() {
-    ids.push(state.hovered)
-  }
-  let result : Array[String] = []
-  for id in ids {
-    if !result.contains(id) &&
-      snapshot.document.leaves().any(leaf => leaf.id == id) {
-      result.push(id)
-    }
-  }
-  result
+  []
 }
 
 ///|

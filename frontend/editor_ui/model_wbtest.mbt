@@ -129,7 +129,7 @@ fn test_chrome(
 }
 
 ///|
-test "focused and hovered handles remain independent and use semantic block types" {
+test "one handle prioritizes an open menu then hover then the editing target" {
   let document : @core.Document = {
     blocks: [
       Text("h", Heading(1), [{ text: "Title", marks: [], }]),
@@ -138,7 +138,7 @@ test "focused and hovered handles remain independent and use semantic block type
     ],
   }
   let state = @core.State::new(document).unwrap()
-  assert_eq(rail_blocks(test_chrome(hovered="p"), state.snapshot()), ["h", "p"])
+  assert_eq(rail_blocks(test_chrome(hovered="p"), state.snapshot()), ["p"])
   assert_eq(rail_blocks(test_chrome(focused=false), state.snapshot()), [])
   assert_eq(rail_blocks(test_chrome(hovered="h"), state.snapshot()), ["h"])
   assert_eq(rail_blocks(test_chrome(), state.apply(Select(0, 5)).snapshot()), [])
@@ -153,6 +153,14 @@ test "focused and hovered handles remain independent and use semantic block type
     ),
     ["p"],
   )
+  assert_eq(
+    rail_blocks(
+      test_chrome(surface=BlockMenu("h"), hovered="p"),
+      state.snapshot(),
+    ),
+    ["h"],
+  )
+  assert_eq(rail_blocks(test_chrome(hovered="deleted"), state.snapshot()), ["h"])
   assert_eq(block_type(state.snapshot(), document.leaves()[0]), "heading1")
 }
 
