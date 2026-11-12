@@ -34,6 +34,8 @@ jobs:
       - name: Install pinned Chromium
         timeout-minutes: 5
         run: npx playwright install --only-shell chromium
+      - name: Build release application for browser tests
+        run: moon build --release
       - name: Test preview shutdown lifecycle
         timeout-minutes: 3
         run: |
