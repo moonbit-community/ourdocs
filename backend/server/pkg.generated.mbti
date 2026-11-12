@@ -6,6 +6,8 @@ package "ourdocs/backend/server"
 // Errors
 
 // Types and methods
+type AttachmentService
+
 type Outbound
 
 type Peer

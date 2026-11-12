@@ -39,6 +39,8 @@ OURDOCS_DB=/path/to/preview.sqlite node scripts/preview.mjs
 
 `--reset` deletes the configured preview SQLite database, including sessions. Stop an active runner first. The runner refuses concurrent invocations in the same checkout. The server binds to `127.0.0.1`. This command is intended for local evaluation.
 
+Private document attachments support configurable FS/S3 stores, authorized downloads and expiring S3/CDN access URLs. The service API is ready for image-block integration; see [Attachment service](docs/attachments.md) for configuration, permissions and verification.
+
 ## Editor playground
 
 ```sh

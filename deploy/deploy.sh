@@ -83,10 +83,56 @@ fi
 if [ -f "$OURDOCS_DATABASE" ]; then
   backup="$OURDOCS_ROOT/backups/$(date -u +%Y%m%dT%H%M%SZ)-$revision.sqlite"
   python3 - "$OURDOCS_DATABASE" "$backup" <<'PY'
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
 import sqlite3
 import sys
-with sqlite3.connect(sys.argv[1]) as source, sqlite3.connect(sys.argv[2]) as target:
+
+snapshot = Path(sys.argv[2])
+with sqlite3.connect(sys.argv[1]) as source, sqlite3.connect(snapshot) as target:
     source.backup(target)
+    os.chmod(snapshot, 0o600)
+    tables = {row[0] for row in target.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if {"attachment_objects", "attachment_stores"}.issubset(tables):
+        directory = Path(str(snapshot) + ".attachments")
+        directory.mkdir(mode=0o700)
+        stores = dict(target.execute("SELECT id, identity FROM attachment_stores"))
+        manifest = []
+        for object_id, store_id, key, size, digest in target.execute(
+            "SELECT id, storage_id, object_key, size, sha256 FROM attachment_objects ORDER BY id"
+        ):
+            if not re.fullmatch(r"[A-Za-z0-9-]{1,63}", store_id) or not re.fullmatch(r"objects/[a-f0-9]{64}", key):
+                raise RuntimeError("Invalid attachment identity in database backup")
+            identity = json.loads(stores[store_id])
+            entry = dict(id=object_id, storage_id=store_id, object_key=key, size=size, sha256=digest)
+            if identity[0] == "fs":
+                destination = directory / store_id / key
+                destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                actual_digest = hashlib.sha256()
+                actual_size = 0
+                with open(Path(identity[1]) / key, "rb") as input_file, open(destination, "xb") as output_file:
+                    os.chmod(destination, 0o600)
+                    while chunk := input_file.read(1024 * 1024):
+                        actual_size += len(chunk)
+                        actual_digest.update(chunk)
+                        output_file.write(chunk)
+                    output_file.flush()
+                    os.fsync(output_file.fileno())
+                if actual_size != size or actual_digest.hexdigest() != digest:
+                    raise RuntimeError("Attachment backup failed integrity verification")
+                entry["backup_path"] = str(destination.relative_to(directory))
+            elif identity[0] != "s3":
+                raise RuntimeError("Unknown attachment storage in database backup")
+            manifest.append(entry)
+        manifest_path = directory / "manifest.json"
+        with open(manifest_path, "x") as output_file:
+            os.chmod(manifest_path, 0o600)
+            json.dump(dict(stores={key: json.loads(value) for key, value in stores.items()}, objects=manifest), output_file, indent=2)
+            output_file.flush()
+            os.fsync(output_file.fileno())
 PY
   chmod 600 "$backup"
 fi

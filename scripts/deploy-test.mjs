@@ -157,3 +157,59 @@ test('pipeline deploys only its pinned current main commit and retries explicitl
   assert.match(result.stdout, new RegExp('OURDOCS_DEPLOY_OK:' + nextSha));
   assert.equal(f.current(), join(f.root, 'releases', nextSha));
 });
+
+test('database backups include verified private FS attachments and an S3 retention manifest', t => {
+  const f = fixture(t);
+  const database = join(f.dir, 'live.sqlite');
+  const objects = join(f.dir, 'attachment-store');
+  mkdirSync(join(objects, 'objects'), { recursive: true });
+  const key = 'objects/' + 'a'.repeat(64);
+  writeFileSync(join(objects, key), 'attachment bytes');
+  const setup = spawnSync('python3', ['-c', `
+import hashlib,json,sqlite3,sys
+c=sqlite3.connect(sys.argv[1])
+c.executescript('CREATE TABLE attachment_stores(id TEXT PRIMARY KEY, identity TEXT); CREATE TABLE attachment_objects(id TEXT PRIMARY KEY, storage_id TEXT, object_key TEXT, size INTEGER, sha256 TEXT);')
+c.execute('INSERT INTO attachment_stores VALUES (?, ?)', ('local', json.dumps(['fs', sys.argv[2]])))
+c.execute('INSERT INTO attachment_stores VALUES (?, ?)', ('s3', json.dumps(['s3', 'https://s3.example.com', 'us-west-2', 'bucket', '', 'true'])))
+c.execute('INSERT INTO attachment_objects VALUES (?, ?, ?, ?, ?)', ('fs-object', 'local', sys.argv[3], len(b'attachment bytes'), hashlib.sha256(b'attachment bytes').hexdigest()))
+c.execute('INSERT INTO attachment_objects VALUES (?, ?, ?, ?, ?)', ('s3-object', 's3', sys.argv[3], 12, 'b'*64))
+c.commit()
+`, database, objects, key], { encoding: 'utf8' });
+  assert.equal(setup.status, 0, setup.stderr);
+  writeFileSync(f.config, readFileSync(f.config, 'utf8') + `OURDOCS_DATABASE='${database}'\n`);
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr);
+  const backups = spawnSync('python3', ['-c', 'from pathlib import Path; import sys; print(next(Path(sys.argv[1]).glob("*.sqlite.attachments")))', join(f.root, 'backups')], { encoding: 'utf8' });
+  assert.equal(backups.status, 0, backups.stderr);
+  const directory = backups.stdout.trim();
+  assert.equal(readFileSync(join(directory, 'local', key), 'utf8'), 'attachment bytes');
+  assert.equal(statSync(join(directory, 'local', key)).mode & 0o777, 0o600);
+  const manifest = JSON.parse(readFileSync(join(directory, 'manifest.json'), 'utf8'));
+  assert.equal(manifest.objects.length, 2);
+  assert.equal(manifest.objects[0].backup_path, 'local/' + key);
+  assert.equal(manifest.objects[1].storage_id, 's3');
+  assert.equal(manifest.objects[1].backup_path, undefined);
+});
+
+test('missing or corrupt FS attachments prevent backup activation', t => {
+  for (const corrupt of [false, true]) {
+    const f = fixture(t);
+    const database = join(f.dir, 'live.sqlite');
+    const store = join(f.dir, 'objects'); mkdirSync(join(store, 'objects'), { recursive: true });
+    const key = 'objects/' + 'c'.repeat(64);
+    if (corrupt) writeFileSync(join(store, key), 'wrong bytes');
+    const setup = spawnSync('python3', ['-c', `
+import sqlite3,json,sys
+c=sqlite3.connect(sys.argv[1])
+c.executescript('CREATE TABLE attachment_stores(id TEXT PRIMARY KEY, identity TEXT); CREATE TABLE attachment_objects(id TEXT PRIMARY KEY, storage_id TEXT, object_key TEXT, size INTEGER, sha256 TEXT);')
+c.execute('INSERT INTO attachment_stores VALUES (?, ?)', ('local', json.dumps(['fs',sys.argv[2]])))
+c.execute('INSERT INTO attachment_objects VALUES (?, ?, ?, ?, ?)', ('object', 'local', sys.argv[3], 11, '0'*64))
+c.commit()
+`, database, store, key], { encoding: 'utf8' });
+    assert.equal(setup.status, 0, setup.stderr);
+    writeFileSync(f.config, readFileSync(f.config, 'utf8') + `OURDOCS_DATABASE='${database}'\n`);
+    const result = f.run(); assert.equal(result.status, 1);
+    assert.equal(f.current(), join(f.root, 'releases', oldSha));
+    assert.doesNotMatch(f.events(), /service:restart/);
+  }
+});

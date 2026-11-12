@@ -52,6 +52,7 @@ pub fn Store::open(path : String) -> Store raise {
   }
   db.exec_script("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;")
   db.exec_script(schema)
+  db.exec_script(attachment_schema)
   // Opening a release must not migrate an existing database irreversibly.
   // Order support is activated transactionally by the first sorted save.
   if version < 2 {

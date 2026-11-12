@@ -18,7 +18,7 @@ The installed controller reads `/etc/ourdocs/deploy.env` and the local MoonHub b
 
 A dedicated `ourdocs-cd` BuildKit container is limited to 2 CPU and 4 GiB, with separate cache and no application data, host credentials or Docker socket mounted into the build. `deploy/Dockerfile` pins the compiler and build image, runs check/format, 25 JavaScript and 6 backend native tests, 21 native editor tests, deployment regressions and the release build. The builder stops after an attempt while retaining its cache. The Runner checks remain separately visible in the pipeline before host deployment begins. The Python-dependent controller/SQLite-backup regressions run in the isolated host build, which explicitly installs Python; the generic Runner runs the Node-only SSM client suite.
 
-The release contains MoonBit native server/seeder executables, compiled frontend assets, `REVISION` and `/version.json`. Before activation, SQLite's online backup API creates a root-private consistent backup. The controller atomically changes `current`, restarts only `ourdocs.service`, and checks `/api/health` and the exact revision. Build failure preserves the running release; failed restart/health restores the previous symlink. Automatic rollback keeps the live database, so migrations must remain compatible with the retained binary.
+The release contains MoonBit native server/seeder executables, compiled frontend assets, `REVISION` and `/version.json`. Before activation, SQLite's online backup API creates a root-private consistent backup. The attachment-aware controller also copies and verifies referenced FS objects and writes a storage manifest beside that snapshot; S3 objects require separate object-store backup/retention. See [Attachment service](attachments.md). The controller atomically changes `current`, restarts only `ourdocs.service`, and checks `/api/health` and the exact revision. Build failure preserves the running release; failed restart/health restores the previous symlink. Automatic rollback keeps the live database, so migrations must remain compatible with the retained binary.
 
 Frontend releases contain a verified shell.json and immutable /shell/<build>/ resources. The updated controller carries previous public build directories into the next release so open pages can finish loading their pinned assets. Install the updated controller through the operator procedure when adopting this change on an existing host; the application workflow does not replace root-owned controller scripts. See [Public application updates](shell-updates.md) for online refresh, offline fallback and existing-profile migration.
 
@@ -39,6 +39,7 @@ The workflow has no personal AWS keys, no GitHub mirror and no management SSH ac
 | `/srv/ourdocs/releases/<SHA>` | Immutable artifacts |
 | `/srv/ourdocs/current` | Active release symlink |
 | `/var/lib/ourdocs/ourdocs.sqlite` | Persistent database and sessions |
+| `/var/lib/ourdocs/attachments` | Default private attachment objects and upload staging |
 | `/srv/ourdocs/backups/<timestamp>-<SHA>.sqlite` | Restricted online database backup |
 | `/var/lib/ourdocs-cd` | Deployment lock, failure record and pause marker |
 | `/etc/ourdocs` | Root-private deployment/runtime settings |
@@ -86,3 +87,9 @@ For a manual compatible-binary rollback, pause CD, wait for active SSM commands 
 `npm run test:deploy` runs the real Bash controller against isolated build/service boundaries plus the pipeline client tests. Coverage includes pinned-revision gating, superseded builds, lock/pause behavior, failure propagation, retry/backoff, health rollback, SQLite integrity/mode, SSM signing/polling, redaction, command confirmation and no blind command resubmission. `bash -n deploy/deploy.sh deploy/install.sh deploy/ssm-deploy.sh` validates shell syntax. End-to-end acceptance requires a visible successful main **push** run, matching public revision, healthy HTTPS/WebSocket behavior and preserved database/session state. A provisioned workflow alone is not acceptance.
 
 [List blocks](list-blocks.md) similarly activate database version 4 on the first accepted list save. Ordinary startup leaves the current database version unchanged. Once activated, retain a version-4-capable recovery binary; rolling back to a sorting-only binary cannot open that database.
+
+## Attachment runtime configuration
+
+The server defaults to a private FS store next to the database. `OURDOCS_ATTACHMENTS_CONFIG` selects a protected JSON file with named FS/S3 stores and optional S3/CloudFront delivery; see [Attachment service](attachments.md). Keep FS roots and staging under systemd's writable state directory, or explicitly extend the unit for other mounts. Make configured credential/CDN key files readable by the service without exposing them to application assets. CloudFront signing requires `/usr/bin/openssl` (or its configured absolute path).
+
+The updated nginx source allows 10 MiB streaming uploads on attachment-content paths while keeping the existing 3 MiB limit elsewhere. Align that location with a custom `max_bytes`/upload timeout when needed. Installing the nginx changes and attachment-aware backup controller is an operator step; ordinary application deployments do not update either host file. Retain storage volumes across deployments and restore SQLite together with its attachment snapshot/object-store retention.
