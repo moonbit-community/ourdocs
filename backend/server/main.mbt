@@ -44,6 +44,11 @@ async fn main {
   let origin = @env.get_env_var("OURDOCS_ORIGIN").unwrap_or(
     "http://127.0.0.1:\{port}",
   )
+  let origins = collaboration_origins(
+    origin,
+    port,
+    @env.get_env_var("OURDOCS_PREVIEW") == Some("1"),
+  )
   // The configured public origin controls cookie transport behind TLS proxies.
   let secure_cookie = if origin.has_prefix("https://") {
     "; Secure"
@@ -311,7 +316,7 @@ async fn main {
     ctx.get(
       "/api/documents/:id/sync",
       @moonback.cancel_on_shutdown().apply((req, res) => {
-        rooms.serve(db, req, res, origin)
+        rooms.serve(db, req, res, origins)
       }),
     )
     ctx.get("/api/documents/:id", (req, res) => {
