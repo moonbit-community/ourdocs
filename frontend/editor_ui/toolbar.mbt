@@ -26,8 +26,7 @@ fn selection_toolbar(
   )
   let disabled = view.read_only ||
     view.composing ||
-    leaf.kind is CodeBlock(_) ||
-    leaf.kind.is_atomic()
+    selection_context(view.snapshot) != RichText
   let toolbar = @html.div(
     class="editor-floating editor-formatting-stack",
     attrs=panel_attrs("selection"),

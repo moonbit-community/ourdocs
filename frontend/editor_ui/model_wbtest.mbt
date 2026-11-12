@@ -11,6 +11,29 @@ fn menu_snapshot(text : String, offset : Int32) -> @core.Snapshot {
 }
 
 ///|
+test "selection context and conversion capabilities distinguish prose source and objects" {
+  let document : @core.Document = {
+    blocks: [
+      @core.Block::paragraph("p", "Text"),
+      Text("c", CodeBlock("moonbit"), [{ text: "code", marks: [], }]),
+      Text("d", Divider, []),
+    ],
+  }
+  let state = @core.State::new(document).unwrap()
+  assert_true(selection_context(state.snapshot()) is Caret)
+  assert_true(
+    selection_context(state.apply(Select(0, 4)).snapshot()) is RichText,
+  )
+  assert_true(
+    selection_context(state.apply(Select(5, 9)).snapshot()) is SourceText,
+  )
+  assert_true(
+    selection_context(state.apply(Select(10, 11)).snapshot()) is Objects,
+  )
+  assert_true(selection_context(state.apply(Select(0, 11)).snapshot()) is Mixed)
+}
+
+///|
 test "the primary color action clears existing backgrounds and fills mixed selections" {
   let document : @core.Document = {
     blocks: [

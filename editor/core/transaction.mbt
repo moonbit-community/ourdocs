@@ -345,16 +345,7 @@ fn format(
   enable~ : Bool = false,
 ) -> State {
   let (start, end) = selected_bounds(state.current)
-  if state.current.document
-    .leaves()
-    .any(leaf => {
-      (leaf.kind is CodeBlock(_) || leaf.kind.is_atomic()) &&
-      (if start == end {
-        leaf.id == state.current.selection.focus.block
-      } else {
-        leaf.start < end && leaf.start + leaf.text.length() >= start
-      })
-    }) {
+  if !state.current.supports_inline_formatting() {
     return state
   }
   if mark is Link(url) && !safe_link(url) && !force_remove {
