@@ -39,24 +39,13 @@ pub async fn decode_image(
     validate_image_container(source)
     let probe = image_tool("OURDOCS_FFPROBE", "/usr/bin/ffprobe")
     let decoder = image_tool("OURDOCS_FFMPEG", "/usr/bin/ffmpeg")
-    let (status, result, _) = @process.collect_output(
-      probe,
-      [
-        "-v", "error", "-max_alloc", "134217728", "-protocol_whitelist", "file,pipe",
-        "-max_pixels", "16777216", "-select_streams", "v:0", "-show_entries", "stream=codec_name,width,height",
-        "-of", "json", source,
-      ],
-      inherit_env=false,
-      extra_env={
-        "LD_LIBRARY_PATH": @env.get_env_var("OURDOCS_IMAGE_LIBRARY_PATH").unwrap_or(
-          "",
-        ),
-      },
-    )
-    guard status == 0 && result.binary().length() <= 4096 else {
-      raise UploadInvalid
-    }
-    let info : Probe = @json.from_json(result.json()) catch {
+    let (status, result) = run_image_tool(probe, [
+      "-v", "error", "-max_alloc", "134217728", "-protocol_whitelist", "file,pipe",
+      "-max_pixels", "16777216", "-select_streams", "v:0", "-show_entries", "stream=codec_name,width,height",
+      "-of", "json", source,
+    ])
+    guard status == 0 && result.length() <= 4096 else { raise UploadInvalid }
+    let info : Probe = @json.from_json(@json.parse(@utf8.decode(result))) catch {
       _ => raise UploadInvalid
     }
     guard info.streams.length() == 1 else { raise UploadInvalid }
@@ -65,22 +54,13 @@ pub async fn decode_image(
       valid_image_size(stream.width, stream.height) else {
       raise UploadInvalid
     }
-    let (status, _, _) = @process.collect_output(
-      decoder,
-      [
-        "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror", "-max_alloc",
-        "134217728", "-max_pixels", "16777216", "-threads", "1", "-err_detect", "explode",
-        "-protocol_whitelist", "file,pipe", "-i", source, "-map", "0:v:0", "-frames:v",
-        "1", "-an", "-sn", "-dn", "-map_metadata", "-1", "-vf", "format=rgba", "-threads",
-        "1", "-c:v", "png", "-f", "image2", "-update", "1", "-n", output,
-      ],
-      inherit_env=false,
-      extra_env={
-        "LD_LIBRARY_PATH": @env.get_env_var("OURDOCS_IMAGE_LIBRARY_PATH").unwrap_or(
-          "",
-        ),
-      },
-    )
+    let (status, _) = run_image_tool(decoder, [
+      "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror", "-max_alloc",
+      "134217728", "-max_pixels", "16777216", "-threads", "1", "-err_detect", "explode",
+      "-protocol_whitelist", "file,pipe", "-i", source, "-map", "0:v:0", "-frames:v",
+      "1", "-an", "-sn", "-dn", "-map_metadata", "-1", "-vf", "format=rgba", "-threads",
+      "1", "-c:v", "png", "-f", "image2", "-update", "1", "-n", output,
+    ])
     guard status == 0 else { raise UploadInvalid }
     let file = @fs.open(output, mode=ReadOnly)
     defer file.close()
@@ -216,5 +196,53 @@ async fn validate_image_container(path : String) -> Unit {
     guard length + 8L == size else { raise UploadInvalid }
   } else {
     raise UploadInvalid
+  }
+}
+
+///|
+async fn image_tool_output(reader : &@io.Reader, limit : Int32) -> Bytes {
+  let output = @buffer.Buffer()
+  while reader.read_some(max_len=4096) is Some(chunk) {
+    guard chunk.length() <= limit - output.length() else { raise UploadInvalid }
+    output.write_bytes(chunk[:])
+  }
+  output.to_bytes()
+}
+
+///|
+/// Collect bounded pipes concurrently. Overflow cancels the process and both
+/// readers through the task group, so diagnostic output cannot grow unchecked.
+async fn run_image_tool(
+  command : String,
+  arguments : Array[String],
+) -> (Int32, Bytes) {
+  let (stdout, stdout_target) = @process.read_from_process()
+  let (stderr, stderr_target) = @process.read_from_process()
+  defer stdout.close()
+  defer stderr.close()
+  @async.with_task_group() <| group => {
+    let process = group.spawn(() => {
+      @process.run(
+        command,
+        arguments[:],
+        stdout=stdout_target,
+        stderr=stderr_target,
+        inherit_env=false,
+        extra_env={
+          "LD_LIBRARY_PATH": @env.get_env_var("OURDOCS_IMAGE_LIBRARY_PATH").unwrap_or(
+            "",
+          ),
+        },
+        cancel_handler=@process.hard_cancel(),
+      )
+    })
+    let output = group.spawn(() => image_tool_output(stdout, 4096))
+    let diagnostics = group.spawn(() => {
+      image_tool_output(stderr, 65536) |> ignore
+    })
+    let status = process.wait()
+    let bytes = output.wait()
+    diagnostics.wait()
+    (status, bytes)
   }
 }
