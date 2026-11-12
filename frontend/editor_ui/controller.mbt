@@ -29,7 +29,14 @@ pub fn chrome(
       let (next, command) = update_chrome(
         editor, state, msg, current_language, emit,
       )
-      (rail_presence(next, (editor.read)(), msg is Tick), command)
+      (
+        if rail_is_owner(editor.id) {
+          rail_presence(next, (editor.read)(), msg is Tick)
+        } else {
+          { ..next, rail: "", rail_retiring: 0, }
+        },
+        command,
+      )
     },
     subscriptions=(_, _, emit) => {
       @sub.batch([
@@ -310,6 +317,19 @@ fn update_chrome(
               "move-down"
             },
           )
+        "rail-lost" =>
+          (
+            {
+              ..state,
+              hovered: "",
+              focused: false,
+              rail: "",
+              rail_retiring: 0,
+              surface: Closed,
+            },
+            position,
+          )
+        "rail-focus" => ({ ..state, focused: true, }, position)
         "hover" => ({ ..state, hovered: event.block, }, position)
         "surfaceclick" =>
           ({ ..state, surface: Closed, dismissed: "", }, position)

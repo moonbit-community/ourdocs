@@ -7,14 +7,25 @@ try{
   const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion});const page=await context.newPage();
   try{
    await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');const panel=page.locator('[data-editor-panel="editor.left"]'),surface=panel.locator('.blocks-surface');await surface.waitFor();
-   await surface.locator('[data-block-id]').nth(1).hover();const handle=panel.locator('[data-drag-handle]');await handle.waitFor();
+   await surface.locator('[data-block-id]').nth(1).hover();const handle=panel.locator('[data-drag-handle]');await handle.waitFor();await page.waitForTimeout(280);
    await handle.hover();await page.mouse.move(5,5);await panel.locator('[data-presence=retiring]').waitFor();
    await page.waitForTimeout(reducedMotion==='reduce'?30:170);
    const retiring=await handle.evaluate(el=>({opacity:Number(getComputedStyle(el).opacity),disabled:el.disabled}));
-   check(retiring.opacity<1&&retiring.opacity>0&&retiring.disabled,'handle remains present during its non-interactive fade out');
+   check(retiring.opacity<1&&retiring.opacity>0&&retiring.disabled,'handle remains present during its non-interactive fade out: '+JSON.stringify({reducedMotion,retiring}));
    check(await panel.locator('[data-block-rail]').count()===1,'retiring presence never duplicates the handle');
    await panel.locator('[data-block-rail]').waitFor({state:'detached'});
    await surface.locator('[data-block-id]').nth(1).hover();await handle.waitFor();
+   const firstTarget=await handle.evaluate(el=>{window.__persistentHandle=el;return el.getBoundingClientRect().toJSON();});
+   await surface.locator('[data-block-id]').nth(3).hover();
+   await page.waitForFunction(()=>{const handle=document.querySelector('[data-editor-panel="editor.left"] [data-drag-handle]'),block=document.querySelectorAll('[data-editor-panel="editor.left"] [data-block-id]')[3];return handle?.closest('[data-block-rail]').dataset.blockRail===block?.dataset.blockId;});
+   check(await handle.evaluate(el=>el===window.__persistentHandle),'moving to another block retains the same handle node');
+   if(reducedMotion==='no-preference')check(await handle.evaluate(el=>el.parentElement.getAnimations().some(animation=>animation.playState==='running')),'block changes slide the persistent handle');
+   else check(await handle.evaluate(el=>el.parentElement.getAnimations().length===0),'reduced motion changes targets without spatial sliding');
+   await page.waitForTimeout(280);
+   const lastTarget=await handle.boundingBox();check(Math.abs(lastTarget.y-firstTarget.top)>20,'handle finishes at the new block');
+   const peer=page.locator('[data-editor-panel="editor.right"]');await peer.locator('[data-block-id]').nth(1).hover();await page.waitForTimeout(80);
+   check(await page.locator('[data-block-rail]').count()===1,'switching editors retains only one global handle');
+   await surface.locator('[data-block-id]').nth(3).hover();await handle.waitFor();await page.waitForTimeout(280);
    const motion=await handle.evaluate(el=>({animation:getComputedStyle(el).animationName,duration:getComputedStyle(el).animationDuration,parentTransform:getComputedStyle(el.parentElement).transform}));
    check(motion.animation===(reducedMotion==='reduce'?'editor-surface-reveal':'editor-handle-reveal'),'handle uses the motion variant appropriate to the user preference');
    check(motion.parentTransform==='none','handle geometry anchor remains untransformed');

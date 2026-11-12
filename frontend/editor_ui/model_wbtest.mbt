@@ -233,3 +233,23 @@ test "handle presence gives fading time without duplicating nodes and cancels on
   }
   assert_eq(retired.rail, "")
 }
+
+///|
+test "quoted headings and lists can return to the same unquoted text kind" {
+  for kind in [@core.Heading(1), @core.BulletedList] {
+    let doc : @core.Document = {
+      blocks: [Quote("q", [Text("a", kind, [{ text: "Keep", marks: [], }])])],
+    }
+    let state = @core.State::new(doc).unwrap()
+    let leaf = doc.leaves()[0]
+    let id = if kind is Heading(_) { "heading1" } else { "bulleted-list" }
+    assert_true(conversion_ids(state.snapshot(), leaf).contains(id))
+    let next = type_commands(state.snapshot(), "a", id).fold(init=state, (
+      state,
+      command,
+    ) => state.apply(command))
+    assert_true(next.snapshot().document.quote_paths()["a"].is_empty())
+    assert_eq(next.snapshot().document.leaves()[0].kind, kind)
+    assert_eq(next.snapshot().document.leaves()[0].text, "Keep")
+  }
+}

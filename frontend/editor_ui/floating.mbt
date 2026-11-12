@@ -8,7 +8,8 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #| const abort=new AbortController(),options={signal:abort.signal};
   #| const native=CSS.supports('anchor-name','--editor-anchor')&&CSS.supports('anchor-scope','--editor-color-toolbar')&&CSS.supports('position-anchor','--editor-anchor')&&CSS.supports('position-area','bottom span-left')&&CSS.supports('top','anchor(bottom)')&&CSS.supports('position-try-fallbacks','flip-block');
   #| const name=`--${id}-floating`;
-  #| let anchor=null,frame=0,disposed=false,rails=new Map(),railCounter=0;
+  #| let anchor=null,frame=0,disposed=false,rails=new Map(),railCounter=0,railMotion=null;
+  #| const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
   #| const set=(element,key,value)=>{if(element.style.getPropertyValue(key)!==value)element.style.setProperty(key,value);};
   #| const clearRail=()=>{for(const [block,value] of rails)block.style.anchorName=value.original;rails.clear();};
   #| const placeRail=(owner,root,state)=>{
@@ -17,6 +18,10 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|   for(const rail of controls){
   #|     const block=[...owner.querySelectorAll('[data-block-id]')].find(element=>element.dataset.blockId===rail.dataset.blockRail);
   #|     if(!block)continue;visible.add(block);
+  #|     const shared=document[Symbol.for('ourdocs.rail-owner.v1')];
+  #|     if(shared?.id!==id){rail.style.visibility='hidden';continue;}
+  #|     const changed=rail.dataset.motionTarget!==block.dataset.blockId,before=changed?(rail.dataset.motionTarget?rail.getBoundingClientRect():shared.rect):null;
+  #|     if(changed){railMotion?.cancel();railMotion=null;}
   #|     const rect=block.getBoundingClientRect();
   #|     let edge=rect.left-(block.hasAttribute('data-list-depth')?26:0);
   #|     // The horizontal gutter starts outside the quote decoration; the leaf
@@ -31,6 +36,16 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|       const host=rail.offsetParent,base=host.getBoundingClientRect();
   #|       set(rail,'left',`${Math.max(0,rect.left-offset)-base.left+host.scrollLeft}px`);set(rail,'top',`${rect.top-base.top+host.scrollTop}px`);
   #|     }
+  #|     rail.style.visibility='visible';
+  #|     const targetRect=rail.getBoundingClientRect();
+  #|     if(changed){
+  #|       rail.dataset.motionTarget=block.dataset.blockId;
+  #|       if(before&&before.width&&targetRect.width&&!reduceMotion.matches){
+  #|         const dx=before.left-targetRect.left,dy=before.top-targetRect.top;
+  #|         if(Math.abs(dx)+Math.abs(dy)>1){railMotion=rail.animate([{translate:`${dx}px ${dy}px`},{translate:'0px 0px'}],{duration:240,easing:'cubic-bezier(.16,1,.3,1)'});}
+  #|       }
+  #|     }
+  #|     shared.rect={left:targetRect.left,top:targetRect.top,width:targetRect.width,height:targetRect.height};
   #|   }
   #|   for(const [block,value] of rails){if(!visible.has(block)){block.style.anchorName=value.original;rails.delete(block);}}
   #| };
@@ -86,7 +101,7 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #| const resize=new ResizeObserver(schedule);
   #| let observed=null,observedPanel=null,observedColors=null;
   #| const refresh=()=>{const element=document.getElementById(id),root=document.querySelector(`[data-editor-chrome="${id}"]`),panel=root?.querySelector('[data-floating-panel]'),colors=root?.querySelector('[data-color-dialog]');if(element!==observed||panel!==observedPanel||colors!==observedColors){resize.disconnect();observed=element;observedPanel=panel;observedColors=colors;if(element)resize.observe(element);if(panel)resize.observe(panel);if(colors&&!native)resize.observe(colors);}place();};
-  #| const api={place:refresh,dispose:()=>{disposed=true;abort.abort();resize.disconnect();cancelAnimationFrame(frame);anchor?.remove();clearRail();placements.delete(id);}};
+  #| const api={place:refresh,dispose:()=>{disposed=true;railMotion?.cancel();railMotion=null;abort.abort();resize.disconnect();cancelAnimationFrame(frame);anchor?.remove();clearRail();placements.delete(id);}};
   #| placements.set(id,api);schedule();return api;
   #|}
 

@@ -42,6 +42,9 @@ extern "js" fn attach_chrome(
   #|  const root = () => document.querySelector(`[data-editor-chrome="${id}"]`);
   #|  const emit = (kind, extra={}) => callback(JSON.stringify({kind, block:'', target:'',after:false,...extra}));
   #|  let hovered = null;
+  #|  const railOwner=document[Symbol.for('ourdocs.rail-owner.v1')] ||= {id:'',rect:null};
+  #|  const claimRail=()=>{if(railOwner.id!==id){railOwner.id=id;for(const rail of document.querySelectorAll('[data-block-rail]'))if(rail.closest('[data-editor-chrome]')?.dataset.editorChrome!==id)rail.style.visibility='hidden';document.dispatchEvent(new CustomEvent('ourdocs-rail-owner',{detail:id}));}};
+  #|  document.addEventListener('ourdocs-rail-owner',event=>{if(event.detail!==id){hovered=null;emit('rail-lost');}},options);
   #|  const inside = target => surface()?.contains(target) || root()?.contains(target);
   #|  const keys = event => {
   #|    if(event.target.closest?.(".blocks-code-controls"))return;
@@ -76,19 +79,19 @@ extern "js" fn attach_chrome(
   #|      if (event.target.closest('button') && !event.target.closest('[data-link-dialog]')) event.preventDefault();
   #|      return;
   #|    }
-  #|    if (surface()?.contains(event.target)) emit('surfaceclick');
+  #|    if (surface()?.contains(event.target)){claimRail();emit('surfaceclick');}
   #|    else emit('outside');
   #|  },{...options,capture:true});
   #|  document.addEventListener('pointermove',event=>{
-  #|    const rail=event.target.closest?.('[data-block-rail]');if(rail&&root()?.contains(rail)){emit('hover',{block:rail.dataset.blockRail});return;}
+  #|    const rail=event.target.closest?.('[data-block-rail]');if(rail&&root()?.contains(rail)){claimRail();emit('hover',{block:rail.dataset.blockRail});return;}
   #|    const element = event.target.closest?.('[data-block-id]');
   #|    if (element && surface()?.contains(element)) {
   #|      const rect = element.getBoundingClientRect();
-  #|      hovered={left:rect.left,top:rect.top,bottom:rect.bottom};
+  #|      claimRail();hovered={left:rect.left,top:rect.top,bottom:rect.bottom};
   #|      emit('hover',{block:element.dataset.blockId});
   #|    } else if (!root()?.contains(event.target) && !(hovered && event.clientX>=Math.min(hovered.left-64,root()?.querySelector('[data-block-rail]')?.getBoundingClientRect().left??hovered.left-64) && event.clientX<=hovered.left && event.clientY>=hovered.top && event.clientY<=hovered.bottom)) {hovered=null;emit('unhover');}
   #|  },options);
-  #|  document.addEventListener('focusin',event=>{if(!inside(event.target))emit('outside');},options);
+  #|  document.addEventListener('focusin',event=>{if(inside(event.target)){claimRail();emit('rail-focus');}else emit('outside');},options);
   #|  return {abort,id};
   #|}
 
@@ -140,3 +143,7 @@ extern "js" fn is_composing(id : String) -> Bool =
 fn panel_attrs(kind : String) -> @html.Attrs {
   @html.Attrs::build().data_set("floating-panel", kind)
 }
+
+///|
+extern "js" fn rail_is_owner(id : String) -> Bool =
+  #|id=>document[Symbol.for('ourdocs.rail-owner.v1')]?.id===id
