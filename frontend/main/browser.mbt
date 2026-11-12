@@ -90,7 +90,8 @@ extern "js" fn prepare_offline_shell() -> Unit =
   #|       const registration=await navigator.serviceWorker.register('/offline-worker.js?release='+manifest.build,{scope:'/',updateViaCache:'none'});
   #|       const candidate=registration.installing||registration.waiting||registration.active;
   #|       const complete=()=>new Promise(resolve=>{
-  #|         const worker=registration.active;if(!worker||worker.state!=='activated')return resolve(false);
+  #|         const worker=registration.active;
+  #|         if(!worker||worker.state!=='activated'||new URL(worker.scriptURL).searchParams.get('release')!==manifest.build||navigator.serviceWorker.controller!==worker)return resolve(false);
   #|         const channel=new MessageChannel(),timeout=setTimeout(()=>{channel.port1.close();resolve(false);},2000);
   #|         channel.port1.onmessage=event=>{clearTimeout(timeout);channel.port1.close();resolve(event.data===true);};
   #|         worker.postMessage({kind:'SHELL_READY',build:manifest.build},[channel.port2]);

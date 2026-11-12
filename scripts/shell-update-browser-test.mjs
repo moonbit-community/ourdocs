@@ -94,6 +94,10 @@ async function saved(tab) { await tab.locator('[data-save-status="saved"]').wait
 async function update(tab) {
   await tab.evaluate(() => dispatchEvent(new Event('online')));
   await tab.locator('[data-shell-update]').waitFor({ timeout: 25000 });
+  check(await tab.evaluate(() => {
+    const worker = navigator.serviceWorker.controller;
+    return worker?.state === 'activated' && new URL(worker.scriptURL).searchParams.get('release') === window[Symbol.for('ourdocs.shell-update')]?.ready;
+  }), 'update readiness belongs to the activated worker controlling this page');
 }
 try {
   for (let i = 0; i < 100; i++) {

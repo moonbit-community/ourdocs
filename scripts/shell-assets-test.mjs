@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { runInNewContext } from 'node:vm';
 import { shellAssets } from './shell-assets.mjs';
 
 test('shell publishing binds immutable HTML/assets and is deterministic', async t => {
@@ -28,4 +29,48 @@ test('shell publishing binds immutable HTML/assets and is deterministic', async 
   const next = await shellAssets(dir);
   assert.notEqual(next.build, manifest.build);
   assert.equal(await readFile(join(dir, 'shell', manifest.build, 'app.js'), 'utf8'), 'app');
+});
+
+test('shell readiness waits for the requested worker to activate and control the page', async () => {
+  const moonbit = await readFile(new URL('../frontend/main/browser.mbt', import.meta.url), 'utf8');
+  const declaration = moonbit.split('extern "js" fn prepare_offline_shell() -> Unit =')[1].split('\n///|')[0];
+  const source = declaration.split('\n').filter(line => line.trimStart().startsWith('#|')).map(line => line.trimStart().slice(2)).join('\n');
+  const previous = 'a'.repeat(64), expected = 'b'.repeat(64), timers = new Map();
+  let nextTimer = 0, messages = 0;
+  function worker(build) {
+    return { state: 'activated', scriptURL: 'https://ourdocs.test/offline-worker.js?release=' + build,
+      postMessage: (_, ports) => { messages++; queueMicrotask(() => ports[0].reply({ data: true })); } };
+  }
+  const old = worker(previous), next = worker(expected);
+  const registration = { active: old, installing: next }, serviceWorker = { controller: old, register: async () => registration };
+  const window = {};
+  class Channel {
+    constructor() { this.port1 = { close() {} }; this.port2 = { reply: event => this.port1.onmessage?.(event) }; }
+  }
+  runInNewContext('(' + source + ')()', {
+    window, navigator: { serviceWorker }, crypto: { subtle: {} }, URL, AbortSignal,
+    document: { querySelector: () => ({ content: previous }), addEventListener() {} },
+    fetch: async () => ({ ok: true, json: async () => ({ version: 3, build: expected }) }),
+    MessageChannel: Channel, addEventListener() {}, setInterval() {},
+    setTimeout: (callback, delay) => { timers.set(++nextTimer, { callback, delay }); return nextTimer; },
+    clearTimeout: id => timers.delete(id),
+  });
+  const settle = () => new Promise(setImmediate);
+  const poll = async () => {
+    const timer = [...timers].find(([, timer]) => timer.delay === 250);
+    assert.ok(timer, 'readiness continues polling during worker replacement');
+    timers.delete(timer[0]); timer[1].callback(); await settle();
+  };
+  await settle();
+  const state = window[Symbol.for('ourdocs.shell-update')];
+  assert.equal(state.ready, '', 'the previous worker cannot acknowledge a new cached release');
+  assert.equal(messages, 0);
+  registration.active = next; registration.installing = null;
+  await poll();
+  assert.equal(state.ready, '', 'activation alone does not mean the current page is controlled');
+  serviceWorker.controller = next;
+  await poll();
+  assert.equal(state.ready, expected);
+  assert.equal(messages, 1);
+  assert.equal(state.checking, false);
 });
