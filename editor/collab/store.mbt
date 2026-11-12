@@ -45,6 +45,7 @@ fn kind_value(kind : @core.TextKind) -> @yrs.Any {
       NestedList(_, _) => 0L
       CodeBlock(_) => 6L
       Divider => 7L
+      Image(_) => 8L
     },
   )
 }
@@ -52,7 +53,9 @@ fn kind_value(kind : @core.TextKind) -> @yrs.Any {
 ///|
 /// Minimum reader capability for the shared state, including ordered fragments.
 pub fn Session::required_schema(self : Session) -> Int32 {
-  if entries(self.store).any(item => item.kind == Divider) {
+  if entries(self.store).any(item => item.kind is Image(_)) {
+    7
+  } else if entries(self.store).any(item => item.kind == Divider) {
     6
   } else if entries(self.store).any(item => item.kind is CodeBlock(_)) {
     5
@@ -74,6 +77,13 @@ fn marker_attributes(
 ) -> Array[(String, @yrs.Any)] {
   [
     ("block-kind", kind_value(kind)),
+    (
+      "image",
+      match kind {
+        Image(attrs) => @yrs.String(attrs.to_json().stringify())
+        _ => Null
+      },
+    ),
     (
       "code-language",
       match kind {
@@ -110,6 +120,7 @@ fn inline_attributes(marks : Array[@core.Mark]) -> Array[(String, @yrs.Any)] {
     ("code", Null),
     ("link", Null),
     ("block-kind", Null),
+    ("image", Null),
     ("code-language", Null),
     ("list-depth", Null),
     ("quote-path", Null),
@@ -174,6 +185,8 @@ fn entries(store : Store) -> Array[Entry] {
           let mut kind : @core.TextKind = Paragraph
           let mut depth = 0
           let mut language = "text"
+          let mut image : @core.ImageAttributes? = None
+          let mut is_image = false
           let mut parent : String? = None
           let mut path : Array[String] = []
           for (key, value) in chunk.attributes {
@@ -187,6 +200,11 @@ fn entries(store : Store) -> Array[Entry] {
               ("block-kind", Integer(5L)) => kind = NumberedList
               ("block-kind", Integer(6L)) => kind = CodeBlock("text")
               ("block-kind", Integer(7L)) => kind = Divider
+              ("block-kind", Integer(8L)) => is_image = true
+              ("image", String(value)) =>
+                image = Some(@json.from_json(@json.parse(value))) catch {
+                  _ => None
+                }
               ("code-language", String(value)) => language = value
               ("quote-path", Array(values)) =>
                 path = values
@@ -203,7 +221,13 @@ fn entries(store : Store) -> Array[Entry] {
           }
           output.push({
             id,
-            kind: if kind is CodeBlock(_) {
+            kind: if is_image {
+              match image {
+                Some(attrs) => Image(attrs)
+                None =>
+                  Image({ attachment_id: "", alt: "", width_percent: 100, })
+              }
+            } else if kind is CodeBlock(_) {
               CodeBlock(language)
             } else {
               kind.with_list_depth(depth)
@@ -273,7 +297,7 @@ fn Store::document(self : Store) -> @core.Document {
         Text(id, kind, runs) =>
           Text(
             id,
-            if kind == Divider && runs.any(run => !run.text.is_empty()) {
+            if kind.is_atomic() && runs.any(run => !run.text.is_empty()) {
               Paragraph
             } else {
               kind
@@ -299,7 +323,7 @@ fn Store::document(self : Store) -> @core.Document {
 fn raw_offset(store : Store, point : @core.Point) -> Int32 {
   for item in ordered_entries(store) {
     if item.id == point.block {
-      if item.kind == Divider && item.runs.all(run => run.text.is_empty()) {
+      if item.kind.is_atomic() && item.runs.all(run => run.text.is_empty()) {
         return item.marker + point.offset.max(0).min(1)
       }
       let mut remaining = point.offset.max(0)
@@ -325,7 +349,7 @@ fn domain_point(
 ) -> @core.Point {
   let physical = entries(store)
   for item in ordered_entries(store) {
-    if item.kind == Divider &&
+    if item.kind.is_atomic() &&
       item.runs.all(run => run.text.is_empty()) &&
       (raw == item.marker || raw == item.marker + 1) &&
       anchor.id() ==
@@ -381,7 +405,7 @@ fn point_anchor(
     .iter()
     .find_first(leaf => leaf.id == point.block)
     .unwrap()
-  let assoc = if leaf.kind == Divider &&
+  let assoc = if leaf.kind.is_atomic() &&
     leaf.runs.all(run => run.text.is_empty()) {
     if point.offset == 0 {
       @yrs.After
@@ -389,7 +413,7 @@ fn point_anchor(
       Before
     }
   } else if entries(store).any(item => {
-      item.kind == Divider && item.marker == raw
+      item.kind.is_atomic() && item.marker == raw
     }) {
     Before
   } else {
@@ -604,7 +628,16 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
             }
             at += run.text.length()
           }
-          store.text.format(piece.marker, 1, [("block-kind", kind_value(kind))])
+          store.text.format(piece.marker, 1, [
+            ("block-kind", kind_value(kind)),
+            (
+              "image",
+              match kind {
+                Image(attrs) => @yrs.String(attrs.to_json().stringify())
+                _ => Null
+              },
+            ),
+          ])
           store.text.format(piece.marker, 1, [
             (
               "code-language",

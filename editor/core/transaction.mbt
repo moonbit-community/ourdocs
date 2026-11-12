@@ -102,11 +102,11 @@ fn replace_text(
   let first = leaves.filter(leaf => leaf.id == left.block)[0]
   let last = leaves.filter(leaf => leaf.id == right.block)[0]
   // A half-open range may touch an atom without selecting its input unit.
-  if first.kind == Divider && left.offset == 1 && left.block != right.block {
+  if first.kind.is_atomic() && left.offset == 1 && left.block != right.block {
     let next = leaves[leaves.filter(leaf => leaf.start <= first.start).length()]
     return replace_text(state, next.start, end, value, parts?)
   }
-  if last.kind == Divider && right.offset == 0 && left.block != right.block {
+  if last.kind.is_atomic() && right.offset == 0 && left.block != right.block {
     let previous = leaves[leaves
       .filter(leaf => leaf.start < last.start)
       .length() -
@@ -120,13 +120,13 @@ fn replace_text(
     )
   }
   if value.is_empty() &&
-    first.kind == Divider &&
+    first.kind.is_atomic() &&
     left.block == right.block &&
     left.offset == 0 &&
     right.offset == 1 {
     return delete_block(state, first.id)
   }
-  if first.kind == Divider {
+  if first.kind.is_atomic() {
     let selected = { ..state, current: select(state.current, start, end), }
     if start == end && !value.is_empty() {
       let paragraph = insert_sibling(
@@ -144,7 +144,7 @@ fn replace_text(
         operations: [..paragraph.operations, ..next.operations],
       }
     }
-    let paragraph = divider_to_paragraph(selected, first.id)
+    let paragraph = atomic_to_paragraph(selected, first.id)
     let (a, b) = selected_bounds(paragraph.current)
     let next = replace_text(paragraph, a, b, value, parts?)
     return { ..next, operations: [..paragraph.operations, ..next.operations], }
@@ -348,7 +348,7 @@ fn format(
   if state.current.document
     .leaves()
     .any(leaf => {
-      (leaf.kind is CodeBlock(_) || leaf.kind == Divider) &&
+      (leaf.kind is CodeBlock(_) || leaf.kind.is_atomic()) &&
       (if start == end {
         leaf.id == state.current.selection.focus.block
       } else {
@@ -390,7 +390,7 @@ fn format(
       match block {
         Quote(id, children) => Quote(id, walk(children))
         Text(id, kind, runs) => {
-          let length = if kind == Divider {
+          let length = if kind.is_atomic() {
             1
           } else {
             runs.map(run => run.text).join("").length()
@@ -580,9 +580,9 @@ fn State::apply_literal(self : State, command : Command) -> State {
         .find_first(leaf => leaf.id == self.current.selection.focus.block)
         .unwrap()
       if text == "\n" &&
-        active.kind == Divider &&
+        active.kind.is_atomic() &&
         self.current.selection.anchor.block == active.id {
-        return exit_divider(self)
+        return exit_atomic(self)
       }
       if text == "\n" && start == end {
         let leaf = self.current.document
@@ -646,13 +646,13 @@ fn State::apply_literal(self : State, command : Command) -> State {
       if command == Backspace &&
         self.current.selection.focus.offset == 0 &&
         index > 0 &&
-        leaves[index - 1].kind == Divider {
+        leaves[index - 1].kind.is_atomic() {
         return delete_block(self, leaves[index - 1].id)
       }
       if command == DeleteForward &&
         self.current.selection.focus.offset == leaf.text.length() &&
         index + 1 < leaves.length() &&
-        leaves[index + 1].kind == Divider {
+        leaves[index + 1].kind.is_atomic() {
         return delete_block(self, leaves[index + 1].id)
       }
       if command == Backspace {
@@ -687,6 +687,9 @@ fn State::apply_literal(self : State, command : Command) -> State {
     SetKind(kind) => {
       if kind == Divider {
         return insert_divider(self)
+      }
+      if kind is Image(attrs) {
+        return insert_image(self, attrs)
       }
       if kind is CodeBlock(language) && !code_languages.contains(language) {
         return self
@@ -757,6 +760,7 @@ fn State::apply_literal(self : State, command : Command) -> State {
         enable=true,
       )
     InsertDivider => insert_divider(self)
+    InsertImage(attrs) => insert_image(self, attrs)
     EnsureTrailingParagraph => ensure_trailing_paragraph(self)
     IndentList if self.composing => self
     OutdentList if self.composing => self

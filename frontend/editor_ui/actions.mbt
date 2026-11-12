@@ -157,7 +157,13 @@ fn execute_action(
   }
 
   let block = match state.surface {
-    Slash(id, _, _, _) | BlockMenu(id) if action != "insert-hovered" => id
+    Slash(id, _, _, _) | BlockMenu(id) | InsertMenu(id) if action !=
+      "insert-hovered" =>
+      if id.is_empty() {
+        snapshot.selection.focus.block
+      } else {
+        id
+      }
     _ =>
       if state.hovered.is_empty() {
         snapshot.selection.focus.block
@@ -199,7 +205,7 @@ fn execute_action(
         editor.commands([Select(leaf.start, leaf.start), ExitCode]),
       )
     }
-    if leaf.kind == Divider {
+    if leaf.kind.is_atomic() {
       return (
         close,
         editor.commands([Select(leaf.start, leaf.start), Insert("\n")]),
@@ -223,7 +229,17 @@ fn execute_action(
     } else {
       commands.push(SetKind(Paragraph))
     }
-    return (close, editor.commands(commands))
+    return (
+      if action == "insert-hovered" {
+        { ..close, surface: InsertMenu(""), }
+      } else {
+        close
+      },
+      editor.commands(commands),
+    )
+  }
+  if action == "image" {
+    return (close, (editor.choose_image)(block))
   }
   if action == "duplicate" {
     return (close, editor.commands([DuplicateBlock(block)]))

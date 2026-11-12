@@ -8,6 +8,8 @@ import {
 // Values
 
 // Errors
+type ImageBinding
+
 type LiveBinding
 
 type TitleGuard

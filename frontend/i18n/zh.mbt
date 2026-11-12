@@ -1,5 +1,12 @@
 ///|
 let zh_messages : Map[String, String] = {
+  "editor.image": "图片",
+  "editor.imageHint": "上传 PNG、JPEG 或 WebP 图片",
+  "image.loading": "正在加载图片…",
+  "image.uploading": "正在上传图片…",
+  "image.failed": "图片加载失败，请重试。",
+  "image.invalid": "请选择不超过 10 MiB 的 PNG、JPEG 或 WebP 图片。",
+  "image.preparing": "正在准备图片…",
   "editor.divider": "分割线",
   "editor.dividerHint": "用水平线分隔内容",
   "editor.codeBlock": "代码块",

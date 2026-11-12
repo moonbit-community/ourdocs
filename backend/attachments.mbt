@@ -205,10 +205,7 @@ pub fn Store::reserve_attachment(
     "SELECT COUNT(*) FROM document_attachments WHERE creator_id = ? AND status = 'pending'",
     [Text(user.id)],
   )[0].int(0)
-  let used = self.db.query(
-    "SELECT COALESCE(SUM(a.size), 0) FROM document_attachments a JOIN documents d ON d.id = a.document_id WHERE d.space_id = ? AND a.status IN ('pending', 'ready')",
-    [Text(document.space_id)],
-  )[0].int64(0)
+  let used = self.attachment_space_bytes(document.space_id, now)
   guard pending < limits.pending_per_user &&
     size.to_int64() <= limits.space_bytes - used else {
     raise AttachmentLimit
@@ -427,7 +424,7 @@ pub fn Store::attachment_origin_object(
   object_key : String,
 ) -> AttachmentObject raise {
   let rows = self.db.query(
-    "SELECT o.* FROM attachment_objects o WHERE o.storage_id = ? AND o.object_key = ? AND EXISTS (SELECT 1 FROM document_attachments a WHERE a.object_id = o.id AND a.status = 'ready')",
+    "SELECT o.* FROM attachment_objects o WHERE o.storage_id = ? AND o.object_key = ? AND (EXISTS (SELECT 1 FROM document_attachments a WHERE a.object_id = o.id AND a.status = 'ready') OR EXISTS (SELECT 1 FROM attachment_images i JOIN document_attachments a ON a.id = i.attachment_id WHERE i.object_id = o.id AND a.status = 'ready'))",
     [Text(storage_id), Text(object_key)],
   )
   guard rows.length() == 1 else { raise AttachmentMissing }

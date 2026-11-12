@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { testPng, imageHeader, webpFixtures } from './image-test-fixtures.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -90,6 +91,10 @@ async function fixture(t, configure) {
   await writeFile(configFile, JSON.stringify(config));
   const port = await freePort();
   const env = { ...process.env, OURDOCS_DB: join(dir, 'db.sqlite'), OURDOCS_PORT: port, OURDOCS_ORIGIN: `http://127.0.0.1:${port}`, OURDOCS_ASSETS: join(dir, 'assets'), OURDOCS_ATTACHMENTS_CONFIG: configFile, AWS_ACCESS_KEY_ID: accessKey, AWS_SECRET_ACCESS_KEY: secretKey, AWS_SESSION_TOKEN: '', AWS_CREDENTIALS_EXPIRES_AT: '', OURDOCS_TEST_CDN_ORIGIN: originSecret };
+  for (const [name, executable] of [['OURDOCS_FFMPEG', 'ffmpeg'], ['OURDOCS_FFPROBE', 'ffprobe']]) {
+    const found = spawnSync('which', [executable], {encoding:'utf8'});
+    if (!env[name] && found.status === 0) env[name] = found.stdout.trim();
+  }
   delete env.AWS_SESSION_TOKEN;
   delete env.AWS_CREDENTIALS_EXPIRES_AT;
   const seeded = spawnSync(seed, [], { cwd: root, env, encoding: 'utf8' });
@@ -397,6 +402,13 @@ test('CloudFront signatures and FS origin enforce resource, expiration and indep
   url.searchParams.set('Expires', String(now() + 10000)); assert.equal((await fetch(url)).status, 403);
   const uncommitted = '/api/attachment-origin/local/objects/' + '0'.repeat(64);
   assert.equal((await fetch(f.origin + uncommitted, { headers: { 'X-Ourdocs-CDN-Origin': originSecret } })).status, 404);
+  const preparedImage=await f.request(metadataPath(attachment.id)+'/image',{cookie:alice,method:'POST'});
+  assert.equal(preparedImage.status,200,await preparedImage.clone().text());
+  const imageAccess=await f.request('/api/documents/welcome/attachment-access',{cookie:alice,method:'POST',json:{attachment_ids:[attachment.id],representation:'image'}});
+  const signedImage=(await imageAccess.json()).attachments[attachment.id];
+  const inline=await fetch(signedImage.access.url);assert.equal(inline.status,200);
+  assert.equal(inline.headers.get('content-type'),'image/png');assert.equal(inline.headers.get('content-disposition'),'inline');
+  assert.equal(signedImage.image.width,1);
   console.log(`CloudFront attachment evidence: ${f.dir}`);
 });
 
@@ -437,6 +449,76 @@ if (process.env.OURDOCS_TEST_MINIO === '1') {
     assert.equal(sql(f, 'SELECT COUNT(*) FROM attachment_upload_attempts')[0][0], 0);
     assert.equal((await signedRequest(orphan, 'HEAD')).status, 404);
     await download(f, alice, attachment.id);
+    const preparedImage=await f.request(metadataPath(attachment.id)+'/image',{cookie:alice,method:'POST'});
+    assert.equal(preparedImage.status,200,await preparedImage.clone().text());
+    const accessImage=await f.request('/api/documents/welcome/attachment-access',{cookie:alice,method:'POST',json:{attachment_ids:[attachment.id],representation:'image'}});
+    const inlineImage=await fetch((await accessImage.json()).attachments[attachment.id].access.url);
+    assert.equal(inlineImage.status,200,await inlineImage.clone().text());
+    assert.equal(inlineImage.headers.get('content-type'),'image/png');
+    assert.equal(inlineImage.headers.get('content-disposition'),'inline');
     console.log(`MinIO attachment evidence: ${f.dir}`);
   });
 }
+
+test('validated images decode to immutable inline PNG with trusted size, authorization and renewal metadata', { timeout: 30000 }, async t => {
+  const f = await fixture(t);
+  const alice = await f.login(), bob = await f.login('bob'), charlie = await f.login('charlie');
+  const attachment = await f.reserve(alice); await upload(f, alice, attachment);
+  const path = metadataPath(attachment.id) + '/image';
+  assert.equal((await f.request(path, { cookie: charlie, method: 'POST' })).status, 404);
+  let response = await f.request(path, { cookie: alice, method: 'POST' });
+  assert.equal(response.status, 200, await response.clone().text());
+  assert.deepEqual(await response.json(), { attachment_id: attachment.id, width: 1, height: 1 });
+  assert.equal((await f.request(path, { cookie: alice, method: 'POST' })).status, 200);
+  assert.equal((await f.request(path, { cookie: charlie, method: 'POST' })).status, 200);
+  response = await f.request(path, { cookie: charlie });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'image/png');
+  assert.equal(response.headers.get('content-disposition'), 'inline');
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assert.deepEqual(bytes.subarray(0,8), sample.subarray(0,8));
+  assert.equal((await f.request(path, { cookie: bob })).status, 404);
+  const access = await f.request('/api/documents/welcome/attachment-access', { cookie: alice, method: 'POST', json: {attachment_ids:[attachment.id],representation:'image'} });
+  const item = (await access.json()).attachments[attachment.id];
+  assert.equal(item.access.url, path);
+  assert.equal(item.image.width, 1); assert.equal(item.image.height, 1);
+  assert.equal(sql(f, 'SELECT COUNT(*) FROM attachment_objects')[0][0], 2);
+  await download(f, alice, attachment.id);
+  const corruptBytes = Buffer.from('\x89PNG\r\n\x1a\ninvalid payload', 'binary');
+  const corrupt = await f.reserve(alice, corruptBytes); await upload(f, alice, corrupt, corruptBytes);
+  assert.equal((await f.request(metadataPath(corrupt.id) + '/image', { cookie: alice, method:'POST' })).status, 422);
+  assert.equal((await f.request(metadataPath(corrupt.id) + '/image', { cookie: alice })).status, 409);
+  assert.equal(sql(f, 'SELECT COUNT(*) FROM attachment_images')[0][0], 1);
+  await f.stop(); await f.start();
+  assert.equal((await f.request(path, { cookie: alice })).status, 200);
+  console.log(`Validated image evidence: ${f.dir}`);
+});
+
+
+test('image decoder handles JPEG and lossy/lossless WebP, strips metadata and rejects oversize pixels', {timeout:45000}, async t => {
+  const f=await fixture(t);const alice=await f.login();
+  const input=join(f.dir,'source.png');await writeFile(input,testPng());
+  const jpeg=join(f.dir,'source.jpg');
+  const encoded=spawnSync(f.env.OURDOCS_FFMPEG,['-nostdin','-v','error','-i',input,'-frames:v','1','-c:v','mjpeg','-y',jpeg],{encoding:'utf8',timeout:15000,env:{...process.env,LD_LIBRARY_PATH:f.env.OURDOCS_IMAGE_LIBRARY_PATH||process.env.LD_LIBRARY_PATH||''}});
+  assert.equal(encoded.status,0,encoded.stderr);
+  const fixtures=[{bytes:await readFile(input),name:'source.png',type:'image/png',width:600,height:240},{bytes:await readFile(jpeg),name:'photo.jpg',type:'image/jpeg',width:600,height:240},
+    ...webpFixtures.map((bytes,index)=>({bytes,name:'pixel-'+index+'.webp',type:'image/webp',width:1,height:1}))];
+  for(const fixture of fixtures){
+    const attachment=await f.reserve(alice,fixture.bytes,{filename:fixture.name,content_type:fixture.type});await upload(f,alice,attachment,fixture.bytes);
+    const path=metadataPath(attachment.id)+'/image';const prepared=await f.request(path,{cookie:alice,method:'POST'});
+    assert.equal(prepared.status,200,await prepared.clone().text());
+    assert.deepEqual(await prepared.json(),{attachment_id:attachment.id,width:fixture.width,height:fixture.height});
+    const result=Buffer.from(await(await f.request(path,{cookie:alice})).arrayBuffer());
+    assert.ok(!result.includes(Buffer.from('Fixture metadata')));
+  }
+  for(const [bytes,type]of [[(await readFile(input)).subarray(0,(await readFile(input)).length-12),'image/png'],[(await readFile(jpeg)).subarray(0,(await readFile(jpeg)).length-2),'image/jpeg'],[webpFixtures[0].subarray(0,webpFixtures[0].length-2),'image/webp']]){
+    const incomplete=await f.reserve(alice,bytes,{content_type:type});await upload(f,alice,incomplete,bytes);
+    assert.equal((await f.request(metadataPath(incomplete.id)+'/image',{cookie:alice,method:'POST'})).status,422);
+  }
+  const small=testPng(1,1);
+  const tooLarge=Buffer.concat([small.subarray(0,8),imageHeader(20000,20000),small.subarray(33)]);
+  const attachment=await f.reserve(alice,tooLarge);await upload(f,alice,attachment,tooLarge);
+  assert.equal((await f.request(metadataPath(attachment.id)+'/image',{cookie:alice,method:'POST'})).status,422);
+  assert.equal(sql(f,'SELECT COUNT(*) FROM attachment_images')[0][0],4);
+});

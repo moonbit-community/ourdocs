@@ -39,6 +39,14 @@ pub(all) struct AttachmentAttempt {
   object_key : String
 }
 
+#derive(@json.ToJson)
+pub(all) struct AttachmentImage {
+  attachment_id : String
+  width : Int32
+  height : Int32
+}
+pub fn AttachmentImage::to_json(Self) -> @json.Json
+
 pub(all) struct AttachmentLimits {
   max_bytes : Int32
   pending_per_user : Int32
@@ -122,13 +130,16 @@ pub struct Store {
 pub fn Store::apply_document_update(Self, User, String, Bytes, supported_schema? : Int32) -> SaveResult raise
 pub fn Store::attachment(Self, User, String, String, Int64) -> Attachment raise
 pub fn Store::attachment_content(Self, User, String, String, Int64) -> AttachmentObject raise
+pub fn Store::attachment_image(Self, User, String, String, Int64) -> AttachmentImage? raise
 pub fn Store::attachment_origin_object(Self, String, String) -> AttachmentObject raise
 pub fn Store::attachment_store_ids(Self) -> Array[String] raise
 pub fn Store::attachment_upload(Self, User, String, String, Int64) -> Attachment raise
 pub fn Store::begin_attachment_upload(Self, User, String, String, String, Int32, Int64) -> AttachmentAttempt raise
+pub fn Store::begin_image_upload(Self, User, String, String, String, Int64) -> AttachmentAttempt raise
 pub fn Store::cancel_attachment(Self, User, String, String, Int64) -> Attachment raise
 pub fn Store::close(Self) -> Unit
 pub fn Store::complete_attachment_upload(Self, User, String, AttachmentAttempt, Int64) -> Attachment raise
+pub fn Store::complete_image_upload(Self, User, String, String, AttachmentAttempt, Int32, Int32, Int32, String, Int64, Int64) -> AttachmentImage raise
 pub fn Store::configure_attachment_stores(Self, Map[String, String]) -> Unit raise
 pub fn Store::create_document(Self, User, String, String, String) -> CreateDocumentResult raise
 pub fn Store::current_user(Self, String) -> User? raise
@@ -138,6 +149,8 @@ pub fn Store::document_state(Self, User, String) -> DocumentState? raise
 pub fn Store::documents(Self, User, String) -> Array[Document] raise
 pub fn Store::expired_attachment_attempts(Self, Int64, storage_id? : String) -> Array[AttachmentAttempt] raise
 pub fn Store::forget_attachment_attempt(Self, String) -> Unit raise
+pub fn Store::image_content(Self, User, String, String, Int64) -> (AttachmentImage, AttachmentObject) raise
+pub fn Store::is_image_object(Self, String) -> Bool raise
 pub fn Store::login(Self, String, String) -> (User, String)? raise
 pub fn Store::logout(Self, String) -> Unit raise
 pub fn Store::open(String) -> Self raise

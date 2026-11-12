@@ -33,7 +33,8 @@
     "test:shell-update:browser": "moon build --release && node scripts/shell-update-browser-test.mjs",
     "test:realtime:browser": "moon build --release && node scripts/realtime-browser-test.mjs",
     "test:deploy": "node --test scripts/deploy-test.mjs scripts/deploy-pipeline-test.mjs",
-    "test:attachments": "moon build backend/server backend/seed --release && node --test scripts/attachment-api-test.mjs"
+    "test:attachments": "moon build backend/server backend/seed --release && node --test scripts/attachment-api-test.mjs",
+    "test:images:browser": "moon build --release && node scripts/image-block-browser-test.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

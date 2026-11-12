@@ -13,7 +13,7 @@ A standalone `ourdocs/blocks` editor now provides rich text, a tree document mod
 
 ## Local preview
 
-Install the MoonBit toolchain (tested with `moon 0.1.20261102`), a native C toolchain, and Node.js 22 or newer. Install the pinned npm dependencies for syntax-highlighting assets before running either preview. No external database is required. The first build downloads MoonBit dependencies.
+Install FFmpeg (including FFprobe) for image preparation. Install the MoonBit toolchain (tested with `moon 0.1.20261102`), a native C toolchain, and Node.js 22 or newer. Install the pinned npm dependencies for syntax-highlighting assets before running either preview. No external database is required. The first build downloads MoonBit dependencies.
 
 ```sh
 npm ci --ignore-scripts
@@ -39,7 +39,7 @@ OURDOCS_DB=/path/to/preview.sqlite node scripts/preview.mjs
 
 `--reset` deletes the configured preview SQLite database, including sessions. Stop an active runner first. The runner refuses concurrent invocations in the same checkout. The server binds to `127.0.0.1`. This command is intended for local evaluation.
 
-Private document attachments support configurable FS/S3 stores, authorized downloads and expiring S3/CDN access URLs. The service API is ready for image-block integration; see [Attachment service](docs/attachments.md) for configuration, permissions and verification.
+Private document attachments support configurable FS/S3 stores, authorized downloads and expiring S3/CDN access URLs. Image blocks now use validated PNG representations with collaborative insertion, retry, movement and undo; see [Image blocks](docs/images.md). See [Attachment service](docs/attachments.md) for configuration, permissions and verification.
 
 ## Editor playground
 

@@ -564,7 +564,25 @@ fn clipboard_request(session : @collab.Session, raw : String) -> String {
     }
   }
   if fragment is Some(fragment) {
-    session.dispatch(PasteFragment(fragment))
+    let allowed : Set[String] = Set([])
+    for leaf in view.snapshot.document.leaves() {
+      if leaf.kind is Image(attrs) {
+        allowed.add(attrs.attachment_id)
+      }
+    }
+    fn safe_images(blocks : Array[@core.Block]) -> Array[@core.Block] {
+      blocks.map(block => {
+        match block {
+          Quote(id, children) => Quote(id, safe_images(children))
+          Text(id, Image(attrs), _) if !allowed.contains(attrs.attachment_id) =>
+            @core.Block::paragraph(id, attrs.alt)
+          _ => block
+        }
+      })
+    }
+    session.dispatch(
+      PasteFragment({ ..fragment, blocks: safe_images(fragment.blocks), }),
+    )
   } else if !request.text.is_empty() &&
     request.text.length() <= @core.clipboard_limit {
     session.dispatch(PasteText(request.text))

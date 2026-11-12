@@ -35,8 +35,11 @@ pub fn Document::validate(self : Document) -> String? {
             return Some(error)
           }
         Text(_, kind, runs) => {
-          if kind == Divider && !runs.is_empty() {
-            return Some("A divider cannot contain text runs.")
+          if kind is Image(attrs) && !attrs.valid() {
+            return Some("Invalid image attributes.")
+          }
+          if kind.is_atomic() && !runs.is_empty() {
+            return Some("An atomic block cannot contain text runs.")
           }
           if kind is NestedList(_, depth) &&
             (depth < 1 || depth > max_list_depth) {
@@ -152,7 +155,7 @@ pub fn Document::leaves(self : Document) -> Array[Leaf] {
         Quote(_, children) => walk(children)
         Text(id, kind, runs) => {
           // Atomic blocks occupy one logical input position, never shared text.
-          let text = if kind == Divider {
+          let text = if kind.is_atomic() {
             "\uFFFC"
           } else {
             runs.map(run => run.text).join("")

@@ -170,6 +170,7 @@ fn s3_presign(
   key : String,
   now : Int64,
   ttl : Int32,
+  image~ : Bool = false,
 ) -> String raise {
   let (origin, host, path) = s3.location(key)
   let (day, stamp) = date_stamp(now)
@@ -181,8 +182,22 @@ fn s3_presign(
     ("X-Amz-Expires", ttl.to_string()),
     ("X-Amz-SignedHeaders", "host"),
     ("response-cache-control", "private, no-store"),
-    ("response-content-disposition", "attachment"),
-    ("response-content-type", "application/octet-stream"),
+    (
+      "response-content-disposition",
+      if image {
+        "inline"
+      } else {
+        "attachment"
+      },
+    ),
+    (
+      "response-content-type",
+      if image {
+        "image/png"
+      } else {
+        "application/octet-stream"
+      },
+    ),
   ]
   if credentials.session_token is Some(token) {
     params.push(("X-Amz-Security-Token", token))
@@ -338,6 +353,7 @@ pub async fn ObjectStore::access(
   proxy_url : String,
   ttl : Int32,
   now : Int64,
+  image~ : Bool = false,
 ) -> Access {
   guard valid_object_key(key) else { raise InvalidObjectKey }
   match self.delivery {
@@ -362,7 +378,7 @@ pub async fn ObjectStore::access(
       }
       guard ttl > 5 else { raise CredentialsExpired }
       {
-        url: s3_presign(s3, credentials, key, now, ttl),
+        url: s3_presign(s3, credentials, key, now, ttl, image~),
         expires_at: Some(now + ttl.to_int64()),
         refresh_after: Some(now + (ttl / 2).to_int64()),
         server_time: now,

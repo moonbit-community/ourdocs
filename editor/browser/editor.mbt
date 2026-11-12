@@ -11,6 +11,8 @@ pub(all) struct Editor {
   dispatch : @rabbita.Emit[@core.Command]
   read : () -> @core.Snapshot
   focus : @rabbita.Cmd
+  images_enabled : Bool
+  choose_image : (String) -> @rabbita.Cmd
 }
 
 ///|
@@ -72,7 +74,7 @@ fn wire(state : @collab.View) -> String {
       start: leaf.start,
       text: leaf.text,
       list: leaf.kind.is_list(),
-      is_atom: leaf.kind == Divider,
+      is_atom: leaf.kind.is_atomic(),
       language: match leaf.kind {
         CodeBlock(language) => language
         _ => ""
@@ -210,6 +212,10 @@ pub fn create(
   copy_code? : @rabbita.Val[String],
   plain_text? : @rabbita.Val[String],
   continue_writing? : @rabbita.Val[String],
+  images? : @rabbita.Val[Map[String, ImageDisplay]],
+  image_labels? : @rabbita.Val[ImageLabels],
+  choose_image~ : (String) -> @rabbita.Cmd = _ => @rabbita.none,
+  image_action~ : (String, String) -> @rabbita.Cmd = (_, _) => @rabbita.none,
 ) -> Editor {
   let initial = session.view()
   let id = next_editor_id()
@@ -275,11 +281,23 @@ pub fn create(
     continue_writing.unwrap_or(label.map(_ => "Click to continue writing")),
     (code, writing) => (code, writing),
   )
-  let view = state.view4(label, unsupported, labels, (
+  let images_enabled = images is Some(_)
+  let image_labels = image_labels.unwrap_or(
+    label.map(_ => {
+      loading: "Loading image…",
+      uploading: "Uploading image…",
+      failed: "Image could not be loaded.",
+      retry: "Try again",
+    }),
+  )
+  let images = images.unwrap_or(label.map(_ => Map([])))
+  let view = state.view6(label, unsupported, labels, images, image_labels, (
     state,
     label,
     unsupported,
     labels,
+    images,
+    image_labels,
   ) => {
     let (code_labels, writing) = labels
     if !supported() {
@@ -306,17 +324,20 @@ pub fn create(
               snapshot.document.has_trailing_paragraph().to_string(),
             )
             .data_set("blocks-editor", id),
-          [
-            ..render_blocks(
+          {
+            let children = render_blocks(
               snapshot.document.blocks,
               emit,
               code_labels,
               state.read_only || state.composing,
-            ),
+              images,
+              image_labels,
+              image_action,
+            )
             if !state.read_only &&
               !state.composing &&
               !snapshot.document.has_trailing_paragraph() {
-              @html.div(
+              children["trailing:"] = @html.div(
                 class="blocks-trailing-area",
                 attrs=@html.Attrs::build()
                   .data_set("trailing-area", "")
@@ -324,10 +345,9 @@ pub fn create(
                   .aria_hidden("true"),
                 @html.nothing,
               )
-            } else {
-              @html.nothing
-            },
-          ],
+            }
+            children
+          },
         ),
         @html.div(
           class="blocks-caret",
@@ -341,6 +361,8 @@ pub fn create(
   })
   {
     id,
+    choose_image,
+    images_enabled,
     group: emit.map(commands => Group(commands)),
     capture: (start, end) => session.selection_range_anchors(start~, end~),
     resolve: (anchor, focus) => {
@@ -411,14 +433,20 @@ fn render_blocks(
   emit : @rabbita.Emit[Msg],
   labels : (String, String, String),
   disabled : Bool,
-) -> Array[@html.Html] {
-  let output : Array[@html.Html] = []
+  images : Map[String, ImageDisplay],
+  image_labels : ImageLabels,
+  image_action : (String, String) -> @rabbita.Cmd,
+) -> Map[String, @html.Html] {
+  let output : Map[String, @html.Html] = Map([])
   let mut cursor = 0
   fn content(
     id : String,
     kind : @core.TextKind,
     runs : Array[@core.Run],
   ) -> @html.Html {
+    if kind is Image(attrs) {
+      return render_image(id, attrs, images, image_labels, image_action)
+    }
     if kind == Divider {
       return @html.div(
         attrs=@html.Attrs::build()
@@ -508,7 +536,7 @@ fn render_blocks(
     }
   }
   fn list(depth : Int32, kind : @core.TextKind) -> @html.Html {
-    let items : Array[@html.Html] = []
+    let items : Map[String, @html.Html] = Map([])
     while cursor < blocks.length() {
       guard blocks[cursor] is Text(id, item_kind, runs) &&
         item_kind.is_list() &&
@@ -526,7 +554,7 @@ fn render_blocks(
         }
         children.push(list(child_kind.list_depth(), child_kind.list_base()))
       }
-      items.push(@html.node("li", @html.Attrs::build(), children))
+      items["item:" + id] = @html.node("li", @html.Attrs::build(), children)
     }
     @html.node(
       if kind == BulletedList {
@@ -540,17 +568,17 @@ fn render_blocks(
   }
   while cursor < blocks.length() {
     match blocks[cursor] {
-      Text(_, kind, _) if kind.is_list() =>
-        output.push(list(kind.list_depth(), kind.list_base()))
+      Text(id, kind, _) if kind.is_list() =>
+        output["list:" + id] = list(kind.list_depth(), kind.list_base())
       Text(id, kind, runs) => {
-        output.push(content(id, kind, runs))
+        output["block:" + id] = content(id, kind, runs)
         cursor += 1
       }
       Quote(id, children) => {
-        output.push(
-          @html.blockquote(
-            attrs=@html.Attrs::build().data_set("quote-id", id),
-            render_blocks(children, emit, labels, disabled),
+        output["quote:" + id] = @html.blockquote(
+          attrs=@html.Attrs::build().data_set("quote-id", id),
+          render_blocks(
+            children, emit, labels, disabled, images, image_labels, image_action,
           ),
         )
         cursor += 1

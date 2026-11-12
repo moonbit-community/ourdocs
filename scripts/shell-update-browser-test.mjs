@@ -51,6 +51,8 @@ phase('launching browser');
 const browser = await chromium.launch({ headless: true, timeout: 30000 });
 phase('browser launched');
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
+context.setDefaultTimeout(30000);
+context.setDefaultNavigationTimeout(30000);
 if (compatibility) await context.addInitScript(() => Object.defineProperty(window, 'EditContext', { value: undefined, configurable: true }));
 const errors = []; context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
 await context.addInitScript(() => {
@@ -92,6 +94,10 @@ async function saved(tab) { await tab.locator('[data-save-status="saved"]').wait
 async function update(tab) {
   await tab.evaluate(() => dispatchEvent(new Event('online')));
   await tab.locator('[data-shell-update]').waitFor({ timeout: 25000 });
+  check(await tab.evaluate(() => {
+    const worker = navigator.serviceWorker.controller;
+    return worker?.state === 'activated' && new URL(worker.scriptURL).searchParams.get('release') === window[Symbol.for('ourdocs.shell-update')]?.ready;
+  }), 'update readiness belongs to the activated worker controlling this page');
 }
 try {
   for (let i = 0; i < 100; i++) {
@@ -136,15 +142,19 @@ try {
   await page.evaluate(() => { window.__holdShellAcks = true; });
   await surface(page).focus(); await page.keyboard.press('ControlOrMeta+Home');
   await page.keyboard.insertText('Saved before update 中文😀 ');
+  phase('waiting for a held acknowledgment');
   await page.waitForFunction(() => window.__shellAcks.length > 0);
   await page.getByRole('button', { name: 'Save and refresh', exact: true }).click();
+  phase('checking refresh waits for acknowledgment');
   await page.waitForTimeout(1100);
   check(await build(page) === a.build, 'save-and-refresh waits for the current server acknowledgment');
   check(await page.getByRole('button', { name: 'Save and refresh', exact: true }).isDisabled(), 'the update action exposes its saving state');
+  phase('releasing held acknowledgments');
   await page.evaluate(() => {
     window.__holdShellAcks = false;
     for (const [socket, data] of window.__shellAcks.splice(0)) socket.dispatchEvent(new MessageEvent('message', { data }));
   });
+  phase('waiting for release B');
   await page.waitForFunction(expected => document.querySelector('meta[name="ourdocs-build"]')?.content === expected, b.build);
   await surface(page).waitFor(); await saved(page);
   check((await surface(page).textContent()).includes('Saved before update 中文😀 '), 'saved body edits survive the update reload');

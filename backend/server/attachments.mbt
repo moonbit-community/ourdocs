@@ -152,6 +152,7 @@ priv struct AttachmentReservation {
 #derive(@json.FromJson)
 priv struct AttachmentAccessRequest {
   attachment_ids : Array[String]
+  representation : String?
 }
 
 ///|
@@ -260,12 +261,17 @@ async fn AttachmentService::content(
   res : @moonback.Responder,
   object : @store.AttachmentObject,
   origin~ : Bool = false,
+  image~ : Bool = false,
 ) -> Unit {
   let store = self.config.store(object.storage_id)
   store.read(object.object_key, object.size, reader => {
     let headers = private_headers()
-    headers["Content-Type"] = "application/octet-stream"
-    headers["Content-Disposition"] = "attachment"
+    headers["Content-Type"] = if image {
+      "image/png"
+    } else {
+      "application/octet-stream"
+    }
+    headers["Content-Disposition"] = if image { "inline" } else { "attachment" }
     headers["Content-Length"] = object.size.to_string()
     headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
     if origin {
@@ -291,6 +297,7 @@ fn AttachmentService::routes(
   self : AttachmentService,
   ctx : @moonback.ModuleContext,
 ) -> Unit raise {
+  self.image_routes(ctx)
   ctx.post("/api/documents/:id/attachments", (req, res) => {
     guard attachment_user(self.db, req, res, mutation=true) is Some(user) else {
       return
@@ -396,22 +403,41 @@ fn AttachmentService::routes(
         request.attachment_ids.iter().all(id => id.length() <= 128) else {
         raise @store.AttachmentInvalid
       }
+      let image = request.representation == Some("image")
+      guard request.representation is None ||
+        request.representation == Some("original") ||
+        image else {
+        raise @store.AttachmentInvalid
+      }
       let document_id = req.params["id"].to_owned()
       let entries : Map[String, Json] = Map([])
       for id in request.attachment_ids {
         if !entries.contains(id) {
           let entry : Json = try {
-            let object = self.db.attachment_content(
-              user,
-              document_id,
-              id,
-              @attachment_storage.now_seconds(),
-            )
+            let (dimensions, object) = if image {
+              let (metadata, object) = self.db.image_content(
+                user,
+                document_id,
+                id,
+                @attachment_storage.now_seconds(),
+              )
+              (metadata.to_json(), object)
+            } else {
+              (
+                Json::null(),
+                self.db.attachment_content(
+                  user,
+                  document_id,
+                  id,
+                  @attachment_storage.now_seconds(),
+                ),
+              )
+            }
             let proxy_url = "/api/documents/" +
               document_id +
               "/attachments/" +
               id +
-              "/content"
+              (if image { "/image" } else { "/content" })
             let access = self.config
               .store(object.storage_id)
               .access(
@@ -419,8 +445,13 @@ fn AttachmentService::routes(
                 proxy_url,
                 self.config.url_ttl_seconds,
                 @attachment_storage.now_seconds(),
+                image~,
               )
-            { "attachment_id": Json(id), "access": access.to_json() }
+            {
+              "attachment_id": Json(id),
+              "access": access.to_json(),
+              "image": dimensions,
+            }
           } catch {
             error => {
               let (status, message) = attachment_failure(error)
@@ -460,6 +491,11 @@ fn AttachmentService::routes(
         return
       }
     }
-    self.content(res, object, origin=true)
+    self.content(
+      res,
+      object,
+      origin=true,
+      image=self.db.is_image_object(object.id),
+    )
   })
 }

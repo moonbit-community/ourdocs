@@ -8,6 +8,7 @@ pub(all) enum TextKind {
   NestedList(Bool, Int32)
   CodeBlock(String)
   Divider
+  Image(ImageAttributes)
 }
 
 ///|
@@ -135,6 +136,7 @@ pub(all) enum Command {
   DeleteForward
   SetKind(TextKind)
   InsertDivider
+  InsertImage(ImageAttributes)
   EnsureTrailingParagraph
   IndentList
   OutdentList
@@ -316,3 +318,41 @@ pub extend Leaf with @debug.Debug::{to_repr}
 
 ///|
 pub extend Command with @debug.Debug::{to_repr}
+
+///|
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct ImageAttributes {
+  attachment_id : String
+  alt : String
+  width_percent : Int32
+}
+
+///|
+pub fn TextKind::is_atomic(self : TextKind) -> Bool {
+  self is Divider || self is Image(_)
+}
+
+///|
+pub fn ImageAttributes::valid(self : ImageAttributes) -> Bool {
+  self.attachment_id.length() == 36 &&
+  self.attachment_id.has_prefix("att-") &&
+  self.attachment_id[4:]
+  .iter()
+  .all(ch => ch.is_ascii_digit() || (ch >= 'a' && ch <= 'f')) &&
+  self.alt.length() <= 1000 &&
+  !self.alt.contains("\u0000") &&
+  self.width_percent >= 10 &&
+  self.width_percent <= 100
+}
+
+///|
+pub extend ImageAttributes with Eq::{equal, not_equal}
+
+///|
+pub extend ImageAttributes with ToJson::{to_json}
+
+///|
+pub extend ImageAttributes with @json.FromJson::{from_json}
+
+///|
+pub extend ImageAttributes with @debug.Debug::{to_repr}

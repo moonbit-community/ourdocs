@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub async fn decode_image(String, String, Int32) -> DecodedImage
+
 pub fn new_staging_name() -> String
 
 pub fn now_seconds() -> Int64
@@ -60,6 +62,13 @@ pub async fn Config::clean_staging(Self, Int64) -> Unit
 pub async fn Config::load(String) -> Self
 pub fn Config::store(Self, String) -> ObjectStore raise
 
+pub(all) struct DecodedImage {
+  width : Int32
+  height : Int32
+  size : Int32
+  sha256 : String
+}
+
 pub(all) enum Delivery {
   Proxy
   S3Signed
@@ -76,11 +85,11 @@ pub(all) struct ObjectStore {
   driver : Driver
   delivery : Delivery
 }
-pub async fn ObjectStore::access(Self, String, String, Int32, Int64) -> Access
+pub async fn ObjectStore::access(Self, String, String, Int32, Int64, image? : Bool) -> Access
 pub fn ObjectStore::allows_origin(Self, String) -> Bool
 pub async fn ObjectStore::delete(Self, String) -> Unit
 pub fn ObjectStore::identity(Self) -> String
-pub async fn ObjectStore::put(Self, String, String, Int32, String) -> Unit
+pub async fn ObjectStore::put(Self, String, String, Int32, String, image? : Bool) -> Unit
 pub async fn ObjectStore::read(Self, String, Int32, async (&@io.Reader) -> Unit) -> Unit
 
 pub(all) struct S3Config {

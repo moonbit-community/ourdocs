@@ -50,8 +50,14 @@ pub fn chrome(
               emit,
               colors_open=true,
             )
-          Slash(_, _, _, _) | BlockMenu(_) =>
-            command_menu(state, language, view.snapshot, emit)
+          Slash(_, _, _, _) | BlockMenu(_) | InsertMenu(_) =>
+            command_menu(
+              state,
+              language,
+              view.snapshot,
+              emit,
+              editor.images_enabled,
+            )
           LinkEditor(_, _) => link_popover(state, language, emit)
           Closed => @html.nothing
         }
@@ -87,6 +93,14 @@ fn update_chrome(
       }
       let next = match state.surface {
         LinkEditor(_, _) | ColorEditor(_, _) => state.surface
+        InsertMenu(block) =>
+          if block.is_empty() {
+            InsertMenu(snapshot.selection.focus.block)
+          } else if snapshot.document.leaves().any(leaf => leaf.id == block) {
+            state.surface
+          } else {
+            Closed
+          }
         BlockMenu(block) =>
           if snapshot.document.leaves().any(leaf => leaf.id == block) {
             state.surface
@@ -187,7 +201,12 @@ fn update_chrome(
             "block",
           )
         "Enter" | "Tab" => {
-          let items = menu_items(state, language, snapshot)
+          let items = menu_items(
+            state,
+            language,
+            snapshot,
+            images=editor.images_enabled,
+          )
           if items.is_empty() {
             (state, @rabbita.none)
           } else {
@@ -199,7 +218,12 @@ fn update_chrome(
           }
         }
         "ArrowDown" | "ArrowUp" | "Home" | "End" => {
-          let count = menu_items(state, language, snapshot).length()
+          let count = menu_items(
+            state,
+            language,
+            snapshot,
+            images=editor.images_enabled,
+          ).length()
           if count == 0 {
             return (state, @rabbita.none)
           }

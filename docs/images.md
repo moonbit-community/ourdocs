@@ -1,0 +1,67 @@
+# Image blocks
+
+Image blocks reference private document attachments. The domain model uses `Text(id, Image(attributes), [])`, where attributes contain `attachment_id`, `alt` and `width_percent`. Original/derived object keys, binary contents, signed URLs, upload progress and decode state never enter the document, CRDT or undo history. Width defaults to 100% of the document column; this release does not expose resize handles or alt-text editing.
+
+## Insertion and editing
+
+Use `/image` at the start of a paragraph, or the block rail's plus button followed by Image. The plus button retains its paragraph insertion and opens the insertion menu; code blocks retain their immediate exit-to-paragraph behavior. The block actions menu also offers Image. The standalone editor playground does not offer image uploads because it has no authenticated attachment service.
+
+Choose PNG, JPEG or WebP up to 10 MiB. The browser hashes the selected file, reserves a stable attachment ID, inserts an image placeholder, and uploads the original. An empty insertion paragraph becomes the image; existing prose is preserved before a new image. A following paragraph receives the logical caret. A slash prefix is removed with insertion only if it still matches the captured text. Cancelling the file picker does not insert an image.
+
+Uploads and validation occur outside document transactions. Local upload/validation failure exposes a retry button that reuses the same reservation and file while this document component remains mounted. Successfully prepared files are released from the local retry map. Pending file bytes are not persisted across page reloads in this release; offline upload recovery follows separately. A collaborator sees the shared placeholder and polls the attachment's image representation while upload/validation finishes.
+
+Images reuse the editor's atomic-block projection: one logical U+FFFC input unit with two selection boundaries, no shared text runs, and a stable block marker. Clicking selects the image; keyboard navigation, Backspace/Delete, Enter into a following paragraph, block menu movement, pointer sorting, duplication, deletion and local undo/redo reuse the same machinery as dividers. Input over a selected image replaces it with prose. Concurrent text cannot be hidden by an image conversion: the projection exposes that text as a paragraph. Upload completion only changes local media state; it cannot recreate a deleted/undone block or change its position.
+
+Internal same-document clipboard fragments preserve image attributes when the attachment is already represented in the target document. Image HTML/plain-text export contains escaped alt text and no private/signed media URL. Images from another document become alt text on paste until authorized cross-document attachment linking is implemented. The backend independently rejects references to attachments outside the document.
+
+## Validated image representations
+
+The [attachment service](attachments.md) retains originals as immutable downloads. Image presentation is a separate immutable PNG object associated through `attachment_images`:
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| POST | `/api/documents/:id/attachments/:attachment/image` | Prepare a validated image from an uploaded original; retry-safe |
+| GET | `/api/documents/:id/attachments/:attachment/image` | Authorized inline PNG download |
+| POST | `/api/documents/:id/attachment-access` | With `representation: "image"`, return access URLs and trusted image dimensions |
+
+Preparation requires current document membership and reservation ownership. An already prepared representation can be queried by other current members. Every new attempt has a fresh tracked object key and a lease. The service copies the original through the storage adapter, rechecks its SHA-256, probes its codec/dimensions, decodes one still frame, and re-encodes PNG without input metadata. It checks current session/membership again before publishing metadata. Concurrent preparations return a retryable busy response; failed objects remain tracked for delayed cleanup.
+
+MoonBit owns authorization, limits, state, storage and subprocess orchestration. FFprobe and FFmpeg supply native image parsing and decoding. Only PNG, JPEG and WebP codecs are accepted. Dimensions are capped at 16,384 per axis and 16,777,216 total pixels, including the decoder's `max_pixels` option. Each codec subprocess uses a 128 MiB single-allocation limit, one decode/encode thread, strict decode errors and only local file/pipe protocols. PNG chunk CRCs/IEND, JPEG end markers and WebP RIFF length are checked before codec decoding, so a decoder cannot silently accept a truncated container. Probe stdout is capped at 4 KiB and each subprocess diagnostic stream at 64 KiB; overflow cancels the codec process. The probe/decode phase has a 15-second deadline; the full copy/decode/publication phase has a 30-second deadline. The allocation flag is not a total-process memory limit. Encoded presentation objects must fit the configured single-file limit; the representation contains one still frame and animated-image playback is not supported.
+
+Presentation metadata comes from the successfully encoded PNG. Dimensions in the browser or input headers are not trusted as stored presentation metadata. Original and presentation bytes both count toward space quota; publication checks the current total transactionally. A ready attachment without a prepared representation remains an attachment download and cannot be served inline through this API.
+
+Image responses use `image/png`, inline disposition and nosniff. FS proxy delivery rechecks document authorization. S3 signs the canonical PNG with inline/image response overrides. CloudFront uses the canonical object's key and protected origin; only objects registered in `attachment_images` receive inline origin headers. Original attachments retain download disposition. Backup includes both original and canonical objects using the existing attachment-object manifest.
+
+## Access URL lifetime
+
+One document-scoped MoonBit controller shares authorization and in-flight access requests across repeated references to an attachment. Each block retains its own loaded source, retry budget and display status, so a failed or newly mounted duplicate cannot reload or cover a successfully decoded image. It asks for at most 32 visible/nearby attachments per batch, scans within a 400px viewport margin, and leaves offscreen media as placeholders. PNG width/height and CSS aspect ratio reserve layout space before the image bytes load. The browser uses lazy loading and asynchronous decode.
+
+The controller interprets numeric server timestamps explicitly, including null expiry for proxy access. It derives local deadlines with a monotonic clock, subtracts request latency, and refreshes an unloaded resource when needed. Loaded images keep their `src` and do not refetch when a signature expires. An image load error invalidates its URL and forces one access refresh; a second error becomes a manual retry state. Reconnect/background resume revisits transient access failures, while denied/missing attachments stop automatic retries. Component disposal detaches events/observers, releases file references and ignores late callbacks.
+
+This release does not persist a private image cache or offline upload queue. The public application service worker does not intercept these API resources.
+
+## Compatibility and durability
+
+Images require document schema 7 and Hello capability `awareness-v1;block-order-v1;list-v2;code-v1;divider-v1;image-v1`. Divider-only peers remain schema-6 readers and cannot overwrite image documents. The first accepted image state activates database version 8 in the same transaction; failed saves roll back feature activation. Stored schemas remain monotonic after deletion/undo. Startup adds representation tables without advancing an unused document schema. Recovery after image activation requires a database-version-8-capable server and schema-7-capable clients.
+
+A pending/failed reservation may appear in a collaborative placeholder, but the identity must already belong to that document. References to fabricated or cross-document attachment IDs are rejected before a durable CRDT update is acknowledged. Deleting blocks does not delete completed original/presentation objects, preserving undo and collaborative history.
+
+## Runtime and verification
+
+Install FFmpeg/FFprobe on the runtime host before enabling image preparation. Defaults are `/usr/bin/ffmpeg` and `/usr/bin/ffprobe`; `OURDOCS_FFMPEG` and `OURDOCS_FFPROBE` can select other absolute paths. The local preview runner discovers installed tools. `OURDOCS_IMAGE_LIBRARY_PATH` is reserved for an isolated decoder library tree in unprivileged CI. The subprocess does not inherit unrelated runtime secrets. Missing decoder tools leave ordinary attachments/documents operational and return a retryable preparation failure.
+
+The deployment builder installs FFmpeg for acceptance tests; exported releases still require the host runtime dependency. `deploy/install.sh` checks both tools. The Debian 12 CI helper downloads verified distribution packages into the job workspace, records every extracted shared-library directory (including private PulseAudio/BLAS paths), and checks that both decoder tools start with this isolated library path before image acceptance. The production host controller/nginx installation remains an operator step.
+
+```sh
+moon check
+moon fmt --check
+moon test
+moon test editor/core editor/collab editor/sync --target native --release --strip -j 2
+moon build --release
+node --test scripts/attachment-api-test.mjs
+OURDOCS_TEST_MINIO=1 node --test scripts/attachment-api-test.mjs
+node scripts/image-block-browser-test.mjs
+OURDOCS_FORCE_FALLBACK=1 node scripts/image-block-browser-test.mjs
+```
+
+Core/collaboration tests cover atom insertion/replacement, sole deletion, clipboard escaping, stable IDs, relative positions, moves, undo/redo, reload and concurrent prose. Backend tests cover attachment-reference authorization, old writers, transactional migration rollback, representation ownership/immutability and quotas. API tests cover PNG/JPEG/lossy-WebP/lossless-WebP, corrupted and oversized input, metadata stripping, inline proxy delivery, CloudFront and real MinIO. Browser acceptance covers plus/slash insertion, two collaborating users, Enter/prose, movement, delete/undo, reload/restart, upload failure retry, deletion while upload is in flight, responsive layout and outsider access. Captures remain in `.preview/image-blocks-*` and are included in CI evidence.

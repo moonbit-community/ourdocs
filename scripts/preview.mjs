@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdir, readFile, writeFile, rm, copyFile } from 'node:fs/promises';
 import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +18,12 @@ const db = resolve(process.env.OURDOCS_DB || join(preview, 'ourdocs.sqlite'));
 const assets = join(preview, 'public');
 const lock = join(preview, 'runner.json');
 const env = { ...process.env, OURDOCS_DB: db, OURDOCS_ASSETS: assets, OURDOCS_PORT: String(port) };
+for (const [name, tool] of [['OURDOCS_FFMPEG', 'ffmpeg'], ['OURDOCS_FFPROBE', 'ffprobe']]) {
+  if (!env[name]) {
+    const found = spawnSync('which', [tool], { encoding: 'utf8' });
+    if (found.status === 0) env[name] = found.stdout.trim();
+  }
+}
 let child;
 let stopping = false;
 let ownsLock = false;

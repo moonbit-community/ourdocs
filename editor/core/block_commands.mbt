@@ -7,7 +7,7 @@ fn delete_block(state : State, id : String) -> State {
     return state
   }
   let group = doc.list_subtree(id)
-  if leaves.length() == 1 && target.kind == Divider {
+  if leaves.length() == 1 && target.kind.is_atomic() {
     let document : Document = { blocks: [Block::paragraph(id, "")], }
     let point : Point = { block: id, offset: 0, }
     return record(

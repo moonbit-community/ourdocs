@@ -44,7 +44,7 @@ let schema : String =
   #|CREATE TABLE IF NOT EXISTS document_states (
   #|  document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
   #|  state BLOB NOT NULL,
-  #|  schema_version INTEGER NOT NULL CHECK (schema_version IN (1, 2, 3, 4, 5, 6)),
+  #|  schema_version INTEGER NOT NULL CHECK (schema_version IN (1, 2, 3, 4, 5, 6, 7)),
   #|  revision INTEGER NOT NULL CHECK (revision > 0),
   #|  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
   #|);
@@ -173,3 +173,23 @@ let attachment_schema : String =
   #|  UNIQUE(storage_id, object_key)
   #|);
   #|CREATE INDEX IF NOT EXISTS attachment_attempts_expiry ON attachment_upload_attempts(storage_id, expires_at);
+  #|CREATE TABLE IF NOT EXISTS attachment_images (
+  #|  attachment_id TEXT PRIMARY KEY REFERENCES document_attachments(id) ON DELETE CASCADE,
+  #|  object_id TEXT NOT NULL REFERENCES attachment_objects(id),
+  #|  width INTEGER NOT NULL CHECK (width > 0 AND width <= 16384),
+  #|  height INTEGER NOT NULL CHECK (height > 0 AND height <= 16384)
+  #|);
+
+///|
+let image_migration : String =
+  #|ALTER TABLE document_states RENAME TO document_states_v7;
+  #|CREATE TABLE document_states (
+  #|  document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+  #|  state BLOB NOT NULL,
+  #|  schema_version INTEGER NOT NULL CHECK (schema_version IN (1, 2, 3, 4, 5, 6, 7)),
+  #|  revision INTEGER NOT NULL CHECK (revision > 0),
+  #|  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+  #|);
+  #|INSERT INTO document_states SELECT * FROM document_states_v7;
+  #|DROP TABLE document_states_v7;
+  #|PRAGMA user_version = 8;

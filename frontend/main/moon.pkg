@@ -1,4 +1,5 @@
 import {
+  "ourdocs/blocks/core",
   "ourdocs/blocks/sync",
   "ourdocs/frontend/editor_ui",
   "moonbitlang/core/encoding/base64",

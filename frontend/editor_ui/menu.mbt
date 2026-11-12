@@ -4,8 +4,9 @@ fn command_menu(
   language : String,
   snapshot : @core.Snapshot,
   emit : @rabbita.Emit[ChromeMsg],
+  images : Bool,
 ) -> @html.Html {
-  let items = menu_items(state, language, snapshot)
+  let items = menu_items(state, language, snapshot, images~)
   @html.div(
     class="editor-floating editor-command-menu",
     attrs=panel_attrs("menu")
@@ -13,6 +14,12 @@ fn command_menu(
         "anchor-block",
         match state.surface {
           BlockMenu(block) => block
+          InsertMenu(block) =>
+            if block.is_empty() {
+              snapshot.selection.focus.block
+            } else {
+              block
+            }
           _ => ""
         },
       )
@@ -24,7 +31,8 @@ fn command_menu(
         class="editor-menu-heading",
         @i18n.text(
           language,
-          if state.surface is Slash(_, _, _, _) {
+          if state.surface is Slash(_, _, _, _) ||
+            state.surface is InsertMenu(_) {
             "editor.insertBlock"
           } else {
             "editor.blockActions"

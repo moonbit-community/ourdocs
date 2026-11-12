@@ -103,7 +103,7 @@ pub fn Store::save_document_state(
     return TooLarge
   }
   let bytes = @base64.decode(state) catch { _ => return Invalid }
-  if (schema_version < 1 || schema_version > 6) || revision < 1 {
+  if (schema_version < 1 || schema_version > 7) || revision < 1 {
     return Invalid
   }
   self.commit_document_update(user, id, bytes, Some(revision), schema_version)
@@ -116,7 +116,7 @@ pub fn Store::apply_document_update(
   user : User,
   id : String,
   update : Bytes,
-  supported_schema~ : Int32 = 6,
+  supported_schema~ : Int32 = 7,
 ) -> SaveResult raise {
   self.commit_document_update(user, id, update, None, supported_schema)
 }
@@ -163,6 +163,20 @@ fn Store::commit_document_update(
     incoming.view().snapshot.document.validate() is Some(_) {
     return Invalid
   }
+  for leaf in incoming.view().snapshot.document.leaves() {
+    if leaf.kind is Image(attrs) {
+      // Pending/failed identities remain valid for collaborative placeholders;
+      // only same-document reservations may enter durable content.
+      if self.db
+        .query(
+          "SELECT id FROM document_attachments WHERE id = ? AND document_id = ?",
+          [@moondb.Text(attrs.attachment_id), @moondb.Text(id)],
+        )
+        .is_empty() {
+        return Invalid
+      }
+    }
+  }
   let merged = incoming.export_update()
   if merged.length() > 2097152 {
     return TooLarge
@@ -180,7 +194,10 @@ fn Store::commit_document_update(
   // Activate feature storage only with its first accepted state, in this
   // same transaction. Startup alone must not prevent the previous binary
   // from reopening a database that has not accepted the new feature.
-  if schema_version == 6 &&
+  if schema_version == 7 &&
+    self.db.query("PRAGMA user_version", [])[0].int(0) < 8 {
+    self.db.exec_script(image_migration)
+  } else if schema_version == 6 &&
     self.db.query("PRAGMA user_version", [])[0].int(0) < 7 {
     self.db.exec_script(divider_migration)
   } else if schema_version == 5 &&

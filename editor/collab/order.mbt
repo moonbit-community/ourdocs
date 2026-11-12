@@ -315,7 +315,7 @@ fn replace_physical_range(
     .unwrap()
   let end = raw_offset(store, right) +
     (if left.block != right.block &&
-      right_item.kind == Divider &&
+      right_item.kind.is_atomic() &&
       right.offset == 0 {
       1
     } else {

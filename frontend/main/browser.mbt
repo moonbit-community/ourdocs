@@ -80,8 +80,9 @@ extern "js" fn prepare_offline_shell() -> Unit =
   #| const pageBuild=document.querySelector('meta[name="ourdocs-build"]')?.content;
   #| if (/^[a-f0-9]{64}$/.test(pageBuild||'')) {
   #|   const state=window[Symbol.for('ourdocs.shell-update')]={ready:'',checking:false};
+  #|   let recheck=false;
   #|   const check=async()=>{
-  #|     if(state.checking)return;state.checking=true;
+  #|     if(state.checking){recheck=true;return;}state.checking=true;
   #|     try{
   #|       const response=await fetch('/shell.json?__ourdocs_shell=1',{cache:'no-store',signal:AbortSignal.timeout(10000)});
   #|       if(!response.ok){state.ready='';return;}const manifest=await response.json();
@@ -90,7 +91,8 @@ extern "js" fn prepare_offline_shell() -> Unit =
   #|       const registration=await navigator.serviceWorker.register('/offline-worker.js?release='+manifest.build,{scope:'/',updateViaCache:'none'});
   #|       const candidate=registration.installing||registration.waiting||registration.active;
   #|       const complete=()=>new Promise(resolve=>{
-  #|         const worker=registration.active;if(!worker||worker.state!=='activated')return resolve(false);
+  #|         const worker=registration.active;
+  #|         if(!worker||worker.state!=='activated'||new URL(worker.scriptURL).searchParams.get('release')!==manifest.build||navigator.serviceWorker.controller!==worker)return resolve(false);
   #|         const channel=new MessageChannel(),timeout=setTimeout(()=>{channel.port1.close();resolve(false);},2000);
   #|         channel.port1.onmessage=event=>{clearTimeout(timeout);channel.port1.close();resolve(event.data===true);};
   #|         worker.postMessage({kind:'SHELL_READY',build:manifest.build},[channel.port2]);
@@ -100,7 +102,7 @@ extern "js" fn prepare_offline_shell() -> Unit =
   #|         if(await complete()){state.ready=manifest.build!==pageBuild?manifest.build:'';break;}
   #|         await new Promise(resolve=>setTimeout(resolve,250));
   #|       }
-  #|     }catch(_){state.ready='';}finally{state.checking=false;}
+  #|     }catch(_){state.ready='';}finally{state.checking=false;if(recheck){recheck=false;void check();}}
   #|   };
   #|   check();setInterval(check,60000);
   #|   addEventListener('online',check);
