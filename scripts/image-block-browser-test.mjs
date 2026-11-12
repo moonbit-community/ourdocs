@@ -76,6 +76,8 @@ try{
  check(await image.getAttribute('data-block-atomic')==='image','image is an atomic block');
  const unselectedPixels=pngPixelSamples(await image.locator('img').screenshot());
  await image.click();await alice.waitForFunction(id=>document.querySelector(`[data-image-attachment="${id}"]`)?.hasAttribute('data-block-selected'),id);
+ await alice.getByRole('toolbar').waitFor();
+ check(await alice.getByRole('toolbar').getByRole('button').count()===3&&await alice.getByRole('toolbar').locator('[data-clipboard-action]').count()===3,'image selection exposes clipboard actions without text formatting');
  const selectedPixels=await image.locator('img').screenshot({path:join(directory,'image-selected-pixels.png')});
  check(JSON.stringify(unselectedPixels)===JSON.stringify(pngPixelSamples(selectedPixels)),'selecting an image preserves its visible pixels');
  await alice.screenshot({path:join(directory,'image-selected-desktop.png'),fullPage:true});
