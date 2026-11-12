@@ -80,6 +80,11 @@ try {
     return { selectionTop: selection.top, panelBottom: box.bottom, panelHeight: box.height };
   });
   check(initialPlacement.selectionTop > initialPlacement.panelHeight + 16 && initialPlacement.panelBottom <= initialPlacement.selectionTop - 7, 'selection toolbar prefers above the selection when space permits');
+  await surface(left).evaluate(element=>{const entry=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id),{anchor,focus}=entry.state;entry.callback(JSON.stringify({kind:'select',anchor:focus,focus:anchor,start:0,end:0,text:''}));});
+  await frames();
+  const reversePlacement=await toolbar.evaluate(panel=>{const owner=document.getElementById(panel.closest('[data-editor-chrome]').dataset.editorChrome),rect=document[Symbol.for('ourdocs.blocks.input.v1')].geometry(owner.id);return {bottom:rect.bottom,top:panel.getBoundingClientRect().top};});
+  check(reversePlacement.top>=reversePlacement.bottom+7,'backward selection prefers the toolbar below the selection');
+  await selectBlock(left,12);await frames();
   const pageScroll = await measure(left, 12);
   check(pageScroll.error <= 1, `selection toolbar follows every scroll frame: ${JSON.stringify(pageScroll)}`);
   check(pageScroll.anchorWrites === 0, 'scrolling leaves the content anchor coordinates unchanged');

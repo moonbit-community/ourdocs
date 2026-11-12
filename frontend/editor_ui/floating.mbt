@@ -46,7 +46,7 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|   for(const [property,value] of Object.entries({left:rect.left-base.left+parent.scrollLeft,top:rect.top-base.top+parent.scrollTop,width:rect.right-rect.left,height:rect.bottom-rect.top}))set(anchor,property,`${Math.round(value*64)/64}px`);
   #|   panel.dataset.positioning=native?'anchor':'fallback';
   #|   set(panel,'--editor-anchor',name);
-  #|   const box=panel.getBoundingClientRect(),above=panel.dataset.floatingPanel==='selection';
+  #|   const box=panel.getBoundingClientRect(),above=panel.dataset.floatingPanel==='selection'&&panel.dataset.selectionDirection!=='backward';
   #|   set(panel,'--editor-panel-width',`${box.width}px`);
   #|   if(!native){
   #|     const gap=8,host=panel.offsetParent,hostBox=host.getBoundingClientRect();

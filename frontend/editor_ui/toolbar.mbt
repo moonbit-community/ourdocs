@@ -29,7 +29,15 @@ fn selection_toolbar(
     selection_context(view.snapshot) != RichText
   let toolbar = @html.div(
     class="editor-floating editor-formatting-stack",
-    attrs=panel_attrs("selection"),
+    attrs=panel_attrs("selection").data_set(
+      "selection-direction",
+      if view.snapshot.document.offset_of(view.snapshot.selection.anchor) <=
+        view.snapshot.document.offset_of(view.snapshot.selection.focus) {
+        "forward"
+      } else {
+        "backward"
+      },
+    ),
     [
       @html.div(
         class="editor-selection-toolbar",
