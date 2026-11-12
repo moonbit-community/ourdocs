@@ -31,12 +31,21 @@ process.once('SIGTERM', terminate);
 
 async function run(script, overrides = {}) {
   console.log('Running ' + script + ' ' + JSON.stringify(overrides));
+  const diagnostics = ['editor-trailing-browser-test.mjs', 'editor-markdown-browser-test.mjs'].includes(script)
+    ? { DEBUG: [env.DEBUG, 'pw:browser'].filter(Boolean).join(',') } : {};
   child = spawn(process.execPath, ['scripts/' + script], {
-    cwd: root, env: { ...env, ...overrides }, stdio: 'inherit',
+    cwd: root, env: { ...env, ...diagnostics, ...overrides }, stdio: 'inherit',
   });
   const [code, signal] = await once(child, 'exit');
   child = undefined;
-  if (code !== 0) throw new Error(script + ' failed: ' + (signal || code));
+  if (code !== 0) {
+    if (process.platform === 'linux') {
+      for (const file of ['/proc/meminfo', '/sys/fs/cgroup/memory.events', '/sys/fs/cgroup/memory.current', '/sys/fs/cgroup/memory.max']) {
+        console.error(file + ': ' + await readFile(file, 'utf8').catch(error => error.message));
+      }
+    }
+    throw new Error(script + ' failed: ' + (signal || code));
+  }
 }
 
 try {

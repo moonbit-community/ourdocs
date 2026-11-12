@@ -249,7 +249,8 @@ try {
   await writeFile(resolve(output, 'result.json'), JSON.stringify({ engine, compatibility, assertions, errors }, null, 2));
   console.log('Trailing paragraph acceptance passed (' + assertions + ' assertions; ' + engine + (compatibility ? ', compatibility' : '') + ').');
 } catch (error) {
+  console.error('Trailing failure', error);
   console.error('Trailing diagnostic', await state().catch(() => null), await tree().catch(() => null), errors);
-  await page.screenshot({ path: resolve(output, 'failure.png'), fullPage: true });
+  await page.screenshot({ path: resolve(output, 'failure.png'), fullPage: true }).catch(capture => console.error('Failure screenshot unavailable:', capture.message));
   throw error;
 } finally { await browser.close(); }
