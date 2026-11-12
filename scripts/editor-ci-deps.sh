@@ -25,6 +25,13 @@ for package in "$dependency_root"/archives/*.deb; do
   [ -f "$package" ] || continue
   dpkg-deb --extract "$package" "$dependency_root/root"
 done
+# Some decoder dependencies live in private subdirectories (for example PulseAudio
+# and BLAS). Record the complete extracted library tree instead of one arch dir.
+find "$dependency_root/root" -type f -name '*.so*' -printf '%h\n' | sort -u | paste -sd: - > "$dependency_root/library-path"
+image_libraries=$(cat "$dependency_root/library-path")
+for decoder in ffmpeg ffprobe; do
+  env -i LD_LIBRARY_PATH="$image_libraries" "$dependency_root/root/usr/bin/$decoder" -version > /dev/null
+done
 cat > "$dependency_root/fonts.conf" <<'EOF'
 <?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">

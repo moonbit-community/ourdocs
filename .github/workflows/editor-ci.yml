@@ -52,7 +52,7 @@ jobs:
         run: |
           export OURDOCS_FFMPEG="$PWD/.preview/editor-ci-deps/root/usr/bin/ffmpeg"
           export OURDOCS_FFPROBE="$PWD/.preview/editor-ci-deps/root/usr/bin/ffprobe"
-          export OURDOCS_IMAGE_LIBRARY_PATH="$PWD/.preview/editor-ci-deps/root/usr/lib/$(uname -m)-linux-gnu"
+          export OURDOCS_IMAGE_LIBRARY_PATH="$(cat .preview/editor-ci-deps/library-path)"
           moon build backend/server backend/seed --release
           node --test scripts/attachment-api-test.mjs
       - name: Test image blocks and collaborative uploads
@@ -60,7 +60,7 @@ jobs:
         run: |
           export OURDOCS_FFMPEG="$PWD/.preview/editor-ci-deps/root/usr/bin/ffmpeg"
           export OURDOCS_FFPROBE="$PWD/.preview/editor-ci-deps/root/usr/bin/ffprobe"
-          export OURDOCS_IMAGE_LIBRARY_PATH="$PWD/.preview/editor-ci-deps/root/usr/lib/$(uname -m)-linux-gnu"
+          export OURDOCS_IMAGE_LIBRARY_PATH="$(cat .preview/editor-ci-deps/library-path)"
           browser_arch="$(uname -m)-linux-gnu"
           export LD_LIBRARY_PATH="$OURDOCS_IMAGE_LIBRARY_PATH:$PWD/.preview/editor-ci-deps/root/lib/$browser_arch${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           export FONTCONFIG_FILE="$PWD/.preview/editor-ci-deps/fonts.conf"
