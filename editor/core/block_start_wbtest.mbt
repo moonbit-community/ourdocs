@@ -68,7 +68,7 @@ test "Backspace at an atomic boundary selects before deleting for images and div
     dimensions: None,
   }
   for kind in [Divider, Image(image)] {
-    for suffix in ["", "Keep"] {
+    for suffix in ["Keep", " "] {
       let state = State::new({
         blocks: [Text("object", kind, []), Block::paragraph("after", suffix)],
       }).unwrap()
@@ -91,4 +91,119 @@ test "Backspace at an atomic boundary selects before deleting for images and div
       assert_eq(at_end.snapshot().selection, selected.snapshot().selection)
     }
   }
+}
+
+///|
+test "empty paragraphs after any atom are removed as the atom is selected" {
+  for kind in [Divider, Image(test_image_attrs())] {
+    for trailing in [false, true] {
+      let blocks = [
+        Block::paragraph("before", "Before"),
+        Text("atom", kind, []),
+        Block::paragraph("empty", ""),
+      ]
+      if trailing {
+        blocks.push(Block::paragraph("after", "After"))
+      }
+      let state = State::new({ blocks, }).unwrap()
+      let empty = state.snapshot().document.leaves()[2]
+      let selected = state
+        .apply(Select(empty.start, empty.start))
+        .apply(Backspace)
+      assert_eq(
+        selected.snapshot().document.leaves().map(leaf => leaf.id),
+        if trailing {
+          ["before", "atom", "after"]
+        } else {
+          ["before", "atom"]
+        },
+      )
+      assert_eq(selected.operations(), [RemoveTextBlock("empty")])
+      assert_eq(selected.snapshot().selection, {
+        anchor: { block: "atom", offset: 0, },
+        focus: { block: "atom", offset: 1, },
+      })
+      assert_eq(selected.snapshot().document.leaves()[1].kind, kind)
+      assert_eq(selected.snapshot().document.validate(), None)
+      let removed = selected.apply(Backspace)
+      assert_eq(
+        removed.snapshot().document.leaves().map(leaf => leaf.id),
+        if trailing {
+          ["before", "after"]
+        } else {
+          ["before"]
+        },
+      )
+    }
+  }
+}
+
+///|
+test "removing the empty paragraph preserves a sole atom until the second Backspace" {
+  for kind in [Divider, Image(test_image_attrs())] {
+    let state = State::new({
+      blocks: [Text("atom", kind, []), Block::paragraph("empty", "")],
+    }).unwrap()
+    let selected = state.apply(Select(2, 2)).apply(Backspace)
+    assert_eq(selected.snapshot().document.blocks, [Text("atom", kind, [])])
+    assert_eq(selected.snapshot().selection.anchor.block, "atom")
+    assert_eq(selected.snapshot().selection.focus.offset, 1)
+    assert_eq(selected.apply(Backspace).snapshot().document.blocks, [
+      Block::paragraph("atom", ""),
+    ])
+  }
+}
+
+///|
+test "text kind and quote exit rules precede empty atomic-boundary deletion" {
+  for kind in [Heading(1), CodeBlock("moonbit"), BulletedList] {
+    let state = State::new({
+        blocks: [Text("atom", Divider, []), Text("empty", kind, [])],
+      })
+      .unwrap()
+      .apply(Select(2, 2))
+    let reset = state.apply(Backspace)
+    assert_eq(reset.snapshot().document.leaves().map(leaf => leaf.id), [
+      "atom", "empty",
+    ])
+    assert_eq(reset.snapshot().document.leaves()[1].kind, Paragraph)
+    assert_eq(
+      reset.apply(Backspace).snapshot().document.leaves().map(leaf => leaf.id),
+      ["atom"],
+    )
+  }
+  let quoted = State::new({
+      blocks: [
+        Text("atom", Divider, []),
+        Quote("q", [Block::paragraph("empty", "")]),
+      ],
+    })
+    .unwrap()
+    .apply(Select(2, 2))
+  let lifted = quoted.apply(Backspace)
+  assert_eq(lifted.snapshot().document.blocks, [
+    Text("atom", Divider, []),
+    Block::paragraph("empty", ""),
+  ])
+  assert_eq(
+    lifted.apply(Backspace).snapshot().document.leaves().map(leaf => leaf.id),
+    ["atom"],
+  )
+}
+
+///|
+test "adjacent atoms are selected without deleting their neighbor" {
+  let state = State::new({
+    blocks: [
+      Text("first", Divider, []),
+      Text("second", Image(test_image_attrs()), []),
+    ],
+  }).unwrap()
+  let next = state.apply(Select(2, 2)).apply(Backspace)
+  assert_eq(next.snapshot().document, state.snapshot().document)
+  assert_eq(next.snapshot().selection, {
+    anchor: { block: "first", offset: 0, },
+    focus: { block: "first", offset: 1, },
+  })
+  assert_true(next.operations().is_empty())
 }

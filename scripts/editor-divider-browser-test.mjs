@@ -24,6 +24,14 @@ try{
  await reset('/divider');await panel.locator('[data-command-id="divider"]').click();await expectDividers(1);
  let current=await state();check(current.leaves.length===2&&current.leaves[0].is_atom&&!current.leaves[1].is_atom,'slash command creates an atomic divider followed by prose');
  check(current.focus===2,'insertion focuses the following paragraph');
+ const emptyFollower=current.leaves[1].id,initialLeaves=JSON.stringify(current.leaves);
+ await page.keyboard.press('Backspace');await frames();await converge();current=await state();
+ check(current.leaves.length===1&&current.leaves[0].is_atom&&current.leaves[0].id!==emptyFollower,'Backspace removes an empty following paragraph while preserving the divider');
+ check(current.anchor===0&&current.focus===1&&await divider.getAttribute('data-block-selected')!==null,'the same Backspace selects the surviving divider');
+ await page.keyboard.press('Backspace');await expectDividers(0);check((await state()).leaves[0].text==='','second Backspace deletes the selected divider');
+ await page.keyboard.press('ControlOrMeta+z');await expectDividers(1);check((await state()).leaves.length===1,'undo restores the divider before restoring the removed empty follower');
+ await page.keyboard.press('ControlOrMeta+z');await converge();check(JSON.stringify((await state()).leaves)===initialLeaves,'a second undo restores the same empty paragraph identity');
+
  check(await divider.getAttribute('role')==='separator'&&await divider.locator('hr').count()===1,'divider uses horizontal-rule semantics');
  check(await divider.textContent()==='','divider has no text or placeholder DOM characters');
  await page.keyboard.insertText('after 中文😀');await converge();check((await state()).leaves[1].text==='after 中文😀','typing after insertion does not alter the divider');

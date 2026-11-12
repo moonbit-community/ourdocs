@@ -157,6 +157,16 @@ try{
  check(await image.getAttribute('data-block-id')===blockId,'pointer drag preserves the image block identity');
 
  await image.click();await alice.keyboard.press('Enter');
+ const emptyImageFollower=await surface(alice).evaluate(el=>{const state=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state;return state.leaves.find(leaf=>leaf.start===state.focus).id;});
+ await alice.keyboard.press('Backspace');await alice.locator(`[data-block-id="${emptyImageFollower}"]`).waitFor({state:'detached'});
+ await alice.waitForFunction(id=>document.querySelector(`[data-image-attachment="${id}"]`)?.hasAttribute('data-block-selected'),id);
+ check(await image.count()===1,'Backspace on the empty image follower deletes only that paragraph and selects the image');
+ await saved(alice);await charlie.locator(`[data-block-id="${emptyImageFollower}"]`).waitFor({state:'detached'});
+ check(await charlie.locator(`[data-image-attachment="${id}"]`).count()===1,'empty follower removal preserves the shared image for collaborators');
+ await alice.keyboard.press('Backspace');await image.waitFor({state:'hidden'});
+ await alice.keyboard.press('ControlOrMeta+z');await ready(alice,id);check(await alice.locator(`[data-block-id="${emptyImageFollower}"]`).count()===0,'one undo restores the selected image without restoring the removed paragraph');
+ await alice.keyboard.press('ControlOrMeta+z');await alice.locator(`[data-block-id="${emptyImageFollower}"]`).waitFor();
+ check(await alice.locator(`[data-block-id="${emptyImageFollower}"]`).textContent()==='','a second undo restores the original empty follower');
  await alice.keyboard.insertText('After the image');
  await alice.waitForFunction(()=>document.querySelector('.blocks-surface').textContent.includes('After the image'));
  check(await image.count()===1,'Enter preserves the image and creates prose');

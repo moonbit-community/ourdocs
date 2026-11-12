@@ -39,3 +39,53 @@ test "divider boundary selection is local and only the second Backspace creates 
   a.dispatch(Undo)
   assert_eq(a.view().snapshot.document, doc)
 }
+
+///|
+test "empty atomic followers and the selected atom delete as independent undo steps" {
+  let image : @core.ImageAttributes = {
+    attachment_id: "att-" + "a".repeat(32),
+    alt: "Image",
+    width_percent: 100,
+    dimensions: None,
+  }
+  for kind in [@core.Divider, @core.Image(image)] {
+    let doc : @core.Document = {
+      blocks: [
+        Text("atom", kind, []),
+        @core.Block::paragraph("empty", ""),
+        @core.Block::paragraph("after", "Keep"),
+      ],
+    }
+    let a = Session::new(client_id=73UL, initial=doc).unwrap()
+    let b = Session::join(client_id=74UL, a.export_update()).unwrap()
+    defer a.destroy()
+    defer b.destroy()
+    a.dispatch(Select(2, 2))
+    a.dispatch(Backspace)
+    b.receive(a.export_update()).unwrap()
+    let selected = a.view().snapshot
+    assert_eq(selected.document.leaves().map(leaf => leaf.id), ["atom", "after"])
+    assert_eq(selected.document, b.view().snapshot.document)
+    assert_eq(selected.selection.anchor, { block: "atom", offset: 0, })
+    assert_eq(selected.selection.focus, { block: "atom", offset: 1, })
+    a.dispatch(Backspace)
+    b.receive(a.export_update()).unwrap()
+    assert_eq(a.view().snapshot.document.leaves().map(leaf => leaf.id), [
+      "after",
+    ])
+    a.dispatch(Undo)
+    assert_eq(a.view().snapshot.document, selected.document)
+    assert_eq(a.view().snapshot.selection.focus.block, "atom")
+    a.dispatch(Undo)
+    assert_eq(a.view().snapshot.document, doc)
+    assert_eq(a.view().snapshot.selection.focus, { block: "empty", offset: 0, })
+    a.dispatch(Redo)
+    assert_eq(a.view().snapshot.document, selected.document)
+    a.dispatch(Redo)
+    b.receive(a.export_update()).unwrap()
+    assert_eq(a.view().snapshot.document, b.view().snapshot.document)
+    assert_eq(a.view().snapshot.document.leaves().map(leaf => leaf.id), [
+      "after",
+    ])
+  }
+}

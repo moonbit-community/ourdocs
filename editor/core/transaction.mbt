@@ -626,6 +626,9 @@ fn State::apply_literal(self : State, command : Command) -> State {
       if start != end {
         return replace_text(self, start, end, "")
       }
+      if command == Backspace && backspace_boundary(self) is Some(next) {
+        return next
+      }
       let text = self.current.document.plain_text()
       let leaves = self.current.document.leaves()
       let index = leaves
@@ -634,30 +637,6 @@ fn State::apply_literal(self : State, command : Command) -> State {
         })
         .length()
       let leaf = leaves[index]
-      if command == Backspace && self.current.selection.focus.offset == 0 {
-        if leaf.kind is Heading(_) || leaf.kind is CodeBlock(_) {
-          return self.apply(SetKind(Paragraph))
-        }
-        if leaf.kind.is_list() {
-          return indent_list(self, true)
-        }
-        if leaf.kind == Paragraph &&
-          !self.current.document.quote_paths()[leaf.id].is_empty() {
-          return exit_quote_block(self, leaf.id)
-        }
-      }
-      if command == Backspace &&
-        leaf.kind.is_atomic() &&
-        self.current.selection.focus.offset == 1 {
-        return self.apply(Select(leaf.start, leaf.start + 1))
-      }
-      if command == Backspace &&
-        self.current.selection.focus.offset == 0 &&
-        index > 0 &&
-        leaves[index - 1].kind.is_atomic() {
-        let object = leaves[index - 1]
-        return self.apply(Select(object.start, object.start + 1))
-      }
       if command == DeleteForward &&
         self.current.selection.focus.offset == leaf.text.length() &&
         index + 1 < leaves.length() &&
