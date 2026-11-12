@@ -1,7 +1,9 @@
 ///|
+#derive(@json.FromJson)
 priv struct ImageFileInfo {
   name : String
   size : Int32
+  dimensions : @core.ImageDimensions
 }
 
 ///|
@@ -269,7 +271,16 @@ fn Images::update(
         self.notice = ""
         return @rabbita.none
       }
-      let info : ImageFileInfo = { name, size: size.to_int(), }
+      let info : ImageFileInfo = @json.from_json(json) catch {
+        _ => {
+          self.notice = "image.invalid"
+          return @rabbita.none
+        }
+      }
+      guard info.size == size.to_int() && info.dimensions.valid() else {
+        self.notice = "image.invalid"
+        return @rabbita.none
+      }
       let job : ImageJob = {
         file,
         info,
@@ -322,6 +333,8 @@ fn Images::update(
       self.sources[id] = {
         ..@browser.ImageDisplay::empty(),
         status: "uploading",
+        width: job.info.dimensions.width,
+        height: job.info.dimensions.height,
       }
       let commands : Array[@core.Command] = [Select(leaf.start, leaf.start)]
       if leaf.text == job.previous_text &&
@@ -334,6 +347,7 @@ fn Images::update(
           attachment_id: id,
           alt: job.info.name,
           width_percent: 100,
+          dimensions: Some(job.info.dimensions),
         }),
       )
       self.session.dispatch_group(commands)
@@ -587,17 +601,28 @@ fn image_component(
   document_id : String,
   owner : String,
   language : @rabbita.Val[String],
+  dimensions : Map[String, @core.ImageDimensions],
 ) -> (
   Images,
   @rabbita.Val[Map[String, @browser.ImageDisplay]],
   @rabbita.Emit[ImageMsg],
   @rabbita.Val[@html.Html],
 ) {
+  let sources : Map[String, @browser.ImageDisplay] = Map([])
+  for id, size in dimensions {
+    if size.valid() {
+      sources[id] = {
+        ..@browser.ImageDisplay::empty(),
+        width: size.width,
+        height: size.height,
+      }
+    }
+  }
   let images : Images = {
     session,
     document_id,
     owner,
-    sources: Map([]),
+    sources,
     jobs: Map([]),
     cache: Map([]),
     editor_id: "",
@@ -607,7 +632,7 @@ fn image_component(
     disposed: false,
   }
   let (state, emit) = @rabbita.create_state_with_init(
-    init=_ => ((Map([]), ""), @rabbita.none),
+    init=_ => ((sources.copy(), ""), @rabbita.none),
     update=(_, msg, emit) => {
       let command = images.update(msg, emit)
       ((images.sources.copy(), images.notice), command)

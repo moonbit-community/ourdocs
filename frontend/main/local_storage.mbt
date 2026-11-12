@@ -185,6 +185,9 @@ async fn cached_response(path : String, owner : String) -> Response noraise {
                 data: {
                   "document": @json.ToJson::to_json(document),
                   "content": @json.ToJson::to_json(data.content),
+                  "image_dimensions": @json.ToJson::to_json(
+                    data.image_dimensions.unwrap_or(Map([])),
+                  ),
                 },
               }
             }
@@ -232,9 +235,14 @@ fn merged_baseline(previous : String, incoming : String) -> String {
     } else {
       next.content
     }
+    let dimensions = old.image_dimensions.unwrap_or(Map([])).copy()
+    for id, size in next.image_dimensions.unwrap_or(Map([])) {
+      dimensions[id] = size
+    }
     Json::object({
       "document": @json.ToJson::to_json(document),
       "content": @json.ToJson::to_json(content),
+      "image_dimensions": @json.ToJson::to_json(dimensions),
     }).stringify()
   } catch {
     _ => incoming

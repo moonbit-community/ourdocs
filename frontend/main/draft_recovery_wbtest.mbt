@@ -67,16 +67,21 @@ test "cached baselines retain independently newer body and title revisions" {
   }
   let older : DocumentData = {
     document,
+    image_dimensions: Some({ "image": { width: 600, height: 240, } }),
     content: { state: "older", schema_version: 1, revision: 3, updated_at: "", },
   }
   let newer : DocumentData = {
     document: { ..document, title: "Stale title", title_revision: 2, },
+    image_dimensions: None,
     content: { state: "newer", schema_version: 1, revision: 7, updated_at: "", },
   }
   fn json(data : DocumentData) -> String {
     Json::object({
       "document": @json.ToJson::to_json(data.document),
       "content": @json.ToJson::to_json(data.content),
+      "image_dimensions": @json.ToJson::to_json(
+        data.image_dimensions.unwrap_or(Map([])),
+      ),
     }).stringify()
   }
   let first : DocumentData = @json.from_json(
@@ -88,5 +93,9 @@ test "cached baselines retain independently newer body and title revisions" {
   assert_eq(first.content.revision, 7)
   assert_eq(first.document.title_revision, 9)
   assert_eq(first.document.title, "Latest title")
+  assert_eq(first.image_dimensions.unwrap()["image"], {
+    width: 600,
+    height: 240,
+  })
   assert_true(first == reversed)
 }

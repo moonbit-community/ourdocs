@@ -4,6 +4,7 @@ package "ourdocs/backend"
 import {
   "moonbitlang/core/json",
   "moonbitstack/moonsqlite",
+  "ourdocs/blocks/core",
 }
 
 // Values
@@ -144,6 +145,7 @@ pub fn Store::configure_attachment_stores(Self, Map[String, String]) -> Unit rai
 pub fn Store::create_document(Self, User, String, String, String) -> CreateDocumentResult raise
 pub fn Store::current_user(Self, String) -> User? raise
 pub fn Store::document(Self, User, String) -> (Document, Array[Block])? raise
+pub fn Store::document_image_dimensions(Self, User, String) -> Map[String, @core.ImageDimensions] raise
 pub fn Store::document_metadata(Self, User, String) -> Document? raise
 pub fn Store::document_state(Self, User, String) -> DocumentState? raise
 pub fn Store::documents(Self, User, String) -> Array[Document] raise

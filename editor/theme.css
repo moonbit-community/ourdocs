@@ -210,9 +210,11 @@
 .editor-drop-indicator[hidden] { display: none; }
 
 /* Image atoms keep their intrinsic ratio while loading and during selection. */
-.blocks-image { position:relative; max-width:100%; margin:18px 0; min-height:40px; border-radius:4px; overflow:hidden; background:var(--blocks-inline-code-background); }
+.blocks-image { position:relative; max-width:100%; margin:18px 0; border-radius:4px; overflow:hidden; cursor:default; background:var(--blocks-inline-code-background); }
+.blocks-image[data-image-sized="false"], .blocks-image[data-image-status="failed"] { min-height:96px; }
 .blocks-image img { display:block; width:100%; height:100%; object-fit:contain; user-select:none; }
-.blocks-image-placeholder { display:flex; align-items:center; justify-content:center; flex-direction:column; gap:12px; min-height:160px; height:100%; padding:20px; box-sizing:border-box; color:var(--editor-chrome-muted); font:inherit; font-size:14px; line-height:1.5; }
+.blocks-image-placeholder { display:flex; align-items:center; justify-content:center; flex-direction:column; gap:12px; min-height:96px; padding:20px; box-sizing:border-box; color:var(--editor-chrome-muted); font:inherit; font-size:14px; line-height:1.5; }
+.blocks-image[data-image-sized="true"] > img, .blocks-image[data-image-sized="true"] > .blocks-image-placeholder { position:absolute; inset:0; width:100%; height:100%; min-height:0; }
 .blocks-image-retry { border:1px solid currentColor; border-radius:4px; padding:6px 12px; background:transparent; color:inherit; cursor:pointer; font:inherit; }
 .blocks-image-retry:focus-visible { outline:2px solid var(--blocks-accent); outline-offset:3px; }
 .blocks-image[data-block-selected] { outline:2px solid var(--blocks-accent); outline-offset:3px; }

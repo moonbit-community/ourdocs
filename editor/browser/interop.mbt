@@ -84,6 +84,19 @@ extern "js" fn register(
   #|        endContainer: current.endContainer, endOffset: current.endOffset,
   #|      });
   #|    };
+  #|    // Replaced image elements must not enter text highlights: Chromium can
+  #|    // paint their entire rectangle with the opaque selection background.
+  #|    const highlightRanges = (entry, start, end) => {
+  #|      const ranges=[];
+  #|      let cursor=start;
+  #|      for(const leaf of entry.state.leaves){
+  #|        if(!leaf.is_atom||leaf.start+1<=cursor||leaf.start>=end)continue;
+  #|        if(cursor<leaf.start){const range=highlightRange(entry,cursor,leaf.start);if(range)ranges.push(range);}
+  #|        cursor=leaf.start+1;
+  #|      }
+  #|      if(cursor<end){const range=highlightRange(entry,cursor,end);if(range)ranges.push(range);}
+  #|      return ranges;
+  #|    };
   #|    const caretRect = (entry, offset, affinity = entry.caretAffinity) => {
   #|      const position = location(entry, offset);
   #|      const element = position?.node.nodeType === Node.TEXT_NODE ? position.node.parentElement : position?.node;
@@ -155,8 +168,7 @@ extern "js" fn register(
   #|        const color = peer.color;
   #|        if (!Number.isInteger(color) || color < 0 || color >= 6) continue;
   #|        if (peer.anchor !== peer.focus) {
-  #|          const selected = highlightRange(entry, Math.min(peer.anchor, peer.focus), Math.max(peer.anchor, peer.focus));
-  #|          if (selected) ranges[color].push(selected);
+  #|          ranges[color].push(...highlightRanges(entry, Math.min(peer.anchor, peer.focus), Math.max(peer.anchor, peer.focus)));
   #|        }
   #|        const rect = caretRect(entry, peer.focus, null);
   #|        const caret = document.createElement('span');
@@ -201,8 +213,7 @@ extern "js" fn register(
   #|        leafElement(entry,atom.id)?.toggleAttribute('data-block-selected',document.activeElement===entry.element&&document.hasFocus()&&Math.min(anchor,focus)<=atom.start&&Math.max(anchor,focus)>=atom.start+1);
   #|      }
   #|      if (anchor !== focus && !manager.composing) {
-  #|        const selected = highlightRange(entry, Math.min(anchor, focus), Math.max(anchor, focus));
-  #|        replaceHighlight(selectionName, selected ? [selected] : []);
+  #|        replaceHighlight(selectionName, highlightRanges(entry, Math.min(anchor, focus), Math.max(anchor, focus)));
   #|      } else {
   #|        clearHighlight(selectionName);
   #|      }
@@ -429,6 +440,7 @@ extern "js" fn register(
   #|          const leaf = entry.state.leaves.find(leaf => focus === leaf.start);
   #|          if(start===end){
   #|            const index=entry.state.leaves.findIndex(leaf=>focus<=leaf.start+leaf.text.length),current=entry.state.leaves[index];
+  #|            if(backwards&&current.is_atom&&focus===current.start+current.text.length){send(entry,'backspace');return;}
   #|            if(backwards&&focus===current.start&&entry.state.leaves[index-1]?.is_atom){send(entry,'backspace');return;}
   #|            if(!backwards&&focus===current.start+current.text.length&&entry.state.leaves[index+1]?.is_atom){send(entry,'delete-forward');return;}
   #|          }
@@ -608,20 +620,22 @@ extern "js" fn register(
   #|          if (pointerId !== undefined && element.hasPointerCapture(pointerId)) element.releasePointerCapture(pointerId);
   #|        };
   #|        const beginSelection = (event, pointerId, clicks) => {
+  #|          const hit=event.target.closest?.('[data-block-atomic]');
+  #|          const clickedAtom=hit&&element.contains(hit)?entry.state.leaves.find(leaf=>leaf.is_atom&&leaf.id===hit.dataset.blockId):null;
   #|          const trailing = clicks === 1 && trailingAllowed(event) && trailingHit(event.clientX, event.clientY);
   #|          element.focus({ preventScroll: true });
   #|          activate(entry);
-  #|          const offset = offsetAt(entry, event.clientX, event.clientY);
+  #|          const offset = clickedAtom?.start??offsetAt(entry, event.clientX, event.clientY);
   #|          let anchor = event.shiftKey ? entry.state.anchor : offset;
   #|          let focus = offset;
   #|          const granularity = clicks >= 3 ? 'paragraph' : clicks === 2 ? 'word' : 'character';
   #|          const atom=entry.state.leaves.find(leaf=>leaf.is_atom&&offset===leaf.start);
   #|          if(atom&&!event.shiftKey){anchor=atom.start;focus=atom.start+1;}
-  #|          if (granularity !== 'character') {
+  #|          if (!atom && granularity !== 'character') {
   #|            const unit = selectionUnit(entry, event.clientX, event.clientY, granularity);
   #|            anchor = unit.start; focus = unit.end;
   #|          }
-  #|          drag = { anchor, end:focus, granularity, id:pointerId, trailing: trailing ? {x:event.clientX,y:event.clientY} : null };
+  #|          drag = { anchor, end:focus, granularity, id:pointerId, atom:atom&&!event.shiftKey?atom:null, origin:{x:event.clientX,y:event.clientY}, moved:false, trailing: trailing ? {x:event.clientX,y:event.clientY} : null };
   #|          element.setPointerCapture(pointerId);
   #|          if (!trailing) select(entry, anchor, focus);
   #|        };
@@ -636,6 +650,7 @@ extern "js" fn register(
   #|          beginSelection(event, event.pointerId, 1);
   #|        }, options);
   #|        element.addEventListener('mousedown', event => {
+  #|          if(event.target.closest?.('.blocks-image button'))return;
   #|          if(event.target.closest?.(".blocks-code-controls"))return;
   #|          if (event.button !== 0 || mousePointer === null) return;
   #|          event.preventDefault();
@@ -650,7 +665,14 @@ extern "js" fn register(
   #|            if (Math.hypot(event.clientX-drag.trailing.x,event.clientY-drag.trailing.y) <= 4) return;
   #|            drag.trailing = null;
   #|          }
-  #|          if (drag.granularity === 'character') select(entry, drag.anchor, offsetAt(entry, event.clientX, event.clientY));
+  #|          if(drag.atom){
+  #|            if(!drag.moved&&Math.hypot(event.clientX-drag.origin.x,event.clientY-drag.origin.y)<=4)return;
+  #|            drag.moved=true;
+  #|            const offset=offsetAt(entry,event.clientX,event.clientY),atom=drag.atom;
+  #|            if(offset<atom.start)select(entry,atom.start+1,offset);
+  #|            else select(entry,atom.start,Math.max(atom.start+1,offset));
+  #|          }
+  #|          else if (drag.granularity === 'character') select(entry, drag.anchor, offsetAt(entry, event.clientX, event.clientY));
   #|          else {
   #|            const unit = selectionUnit(entry, event.clientX, event.clientY, drag.granularity);
   #|            if (unit.start < drag.anchor) select(entry, drag.end, unit.start);

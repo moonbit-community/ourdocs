@@ -471,6 +471,8 @@ test('validated images decode to immutable inline PNG with trusted size, authori
   assert.deepEqual(await response.json(), { attachment_id: attachment.id, width: 1, height: 1 });
   assert.equal((await f.request(path, { cookie: alice, method: 'POST' })).status, 200);
   assert.equal((await f.request(path, { cookie: charlie, method: 'POST' })).status, 200);
+  const document=await(await f.request('/api/documents/welcome',{cookie:charlie})).json();
+  assert.deepEqual(document.image_dimensions[attachment.id],{width:1,height:1});
   response = await f.request(path, { cookie: charlie });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('content-type'), 'image/png');

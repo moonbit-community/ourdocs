@@ -4,6 +4,7 @@ fn test_image_attrs() -> ImageAttributes {
     attachment_id: "att-" + "a".repeat(32),
     alt: "Diagram",
     width_percent: 100,
+    dimensions: None,
   }
 }
 
@@ -82,4 +83,65 @@ test "image alt text remains escaped in exported HTML" {
   assert_false(html.contains("<img"))
   assert_true(html.contains("&lt;img"))
   assert_true(html.contains("&amp; &amp;"))
+}
+
+///|
+test "Backspace after an image selects it before deleting and preserves following prose" {
+  for following in ["", "After image"] {
+    let doc : Document = {
+      blocks: [
+        Text("image", Image(test_image_attrs()), []),
+        Block::paragraph("p", following),
+      ],
+    }
+    let state = State::new(doc).unwrap().apply(Select(2, 2))
+    let selected = state.apply(Backspace)
+    assert_eq(selected.snapshot().document, doc)
+    assert_eq(selected.snapshot().selection.anchor, {
+      block: "image",
+      offset: 0,
+    })
+    assert_eq(selected.snapshot().selection.focus, {
+      block: "image",
+      offset: 1,
+    })
+    assert_true(selected.operations.is_empty())
+    assert_eq(selected.apply(Backspace).snapshot().document.blocks, [
+      Block::paragraph("p", following),
+    ])
+  }
+  let state = State::new({
+    blocks: [Text("image", Image(test_image_attrs()), [])],
+  }).unwrap()
+  let selected = state.apply(Select(1, 1)).apply(Backspace)
+  assert_eq(selected.snapshot().document, state.snapshot().document)
+  assert_eq(selected.snapshot().selection.anchor.offset, 0)
+  assert_eq(selected.snapshot().selection.focus.offset, 1)
+  assert_eq(selected.apply(Backspace).snapshot().document.blocks, [
+    Block::paragraph("image", ""),
+  ])
+}
+
+///|
+test "image dimension hints are optional bounded and round-trip without a schema change" {
+  let legacy : ImageAttributes = @json.from_json({
+    "attachment_id": "att-" + "a".repeat(32),
+    "alt": "Diagram",
+    "width_percent": 100,
+  })
+  assert_true(legacy.dimensions is None)
+  assert_true(legacy.valid())
+  let current = { ..legacy, dimensions: Some({ width: 600, height: 240, }), }
+  assert_true(current.valid())
+  let restored : ImageAttributes = @json.from_json(current.to_json())
+  assert_eq(restored, current)
+  for
+    dimensions in [
+      { width: 0, height: 240, },
+      { width: 600, height: -1, },
+      { width: 16385, height: 1, },
+      { width: 8192, height: 8192, },
+    ] {
+    assert_false({ ..legacy, dimensions: Some(dimensions), }.valid())
+  }
 }

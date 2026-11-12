@@ -16,7 +16,21 @@ extern "js" fn image_file_size(file : ImageFile) -> Double =
 
 ///|
 extern "js" fn image_file_info(file : ImageFile) -> @js.Promise[String] =
-  #|file => file.arrayBuffer().then(async bytes => JSON.stringify({name:file.name,size:file.size,type:file.type,sha256:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),byte=>byte.toString(16).padStart(2,'0')).join('')}))
+  #|async file => {
+  #| const url=URL.createObjectURL(file), image=new Image();
+  #| let timer;
+  #| try {
+  #|   const dimensions=await new Promise((resolve,reject)=>{
+  #|     image.onload=()=>resolve({width:image.naturalWidth,height:image.naturalHeight});
+  #|     image.onerror=()=>reject(new Error('Image dimensions unavailable'));
+  #|     timer=setTimeout(()=>reject(new Error('Image dimensions timed out')),10000);
+  #|     image.src=url;
+  #|   });
+  #|   const bytes=await file.arrayBuffer();
+  #|   const digest=await crypto.subtle.digest('SHA-256',bytes);
+  #|   return JSON.stringify({name:file.name,size:file.size,type:file.type,dimensions,sha256:Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('')});
+  #| }finally{clearTimeout(timer);image.onload=image.onerror=null;image.removeAttribute('src');URL.revokeObjectURL(url);}
+  #| }
 
 ///|
 extern "js" fn upload_image_file(

@@ -225,7 +225,12 @@ fn entries(store : Store) -> Array[Entry] {
               match image {
                 Some(attrs) => Image(attrs)
                 None =>
-                  Image({ attachment_id: "", alt: "", width_percent: 100, })
+                  Image({
+                    attachment_id: "",
+                    alt: "",
+                    width_percent: 100,
+                    dimensions: None,
+                  })
               }
             } else if kind is CodeBlock(_) {
               CodeBlock(language)

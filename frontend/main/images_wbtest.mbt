@@ -57,11 +57,13 @@ test "image instance display is isolated across duplicate blocks and attachment 
     attachment_id: "att-" + "a".repeat(32),
     alt: "First",
     width_percent: 100,
+    dimensions: None,
   }
   let second : @core.ImageAttributes = {
     attachment_id: "att-" + "b".repeat(32),
     alt: "Second",
     width_percent: 100,
+    dimensions: None,
   }
   let session = @collab.Session::new(client_id=901UL, initial={
     blocks: [Text("p", Image(first), []), Text("copy", Image(first), [])],

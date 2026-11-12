@@ -1,6 +1,11 @@
 ///|
 fn collab_image_attrs() -> @core.ImageAttributes {
-  { attachment_id: "att-" + "b".repeat(32), alt: "图示", width_percent: 100, }
+  {
+    attachment_id: "att-" + "b".repeat(32),
+    alt: "图示",
+    width_percent: 100,
+    dimensions: Some({ width: 600, height: 240, }),
+  }
 }
 
 ///|
@@ -58,4 +63,34 @@ test "concurrent prose cannot be hidden by an image conversion" {
     alice.view().snapshot.document.plain_text().contains("Remote words"),
   )
   assert_true(alice.view().snapshot.document.validate() is None)
+}
+
+///|
+test "selecting the preceding image is local and only its second Backspace is undoable" {
+  let initial : @core.Document = {
+    blocks: [
+      Text("image", Image(collab_image_attrs()), []),
+      @core.Block::paragraph("p", "After image"),
+    ],
+  }
+  let alice = Session::new(client_id=721UL, initial~).unwrap()
+  defer alice.destroy()
+  let bob = Session::join(client_id=722UL, alice.export_update()).unwrap()
+  defer bob.destroy()
+  let before = alice.export_update()
+  alice.dispatch(Select(2, 2))
+  alice.dispatch(Backspace)
+  assert_eq(alice.export_update(), before)
+  assert_eq(alice.view().snapshot.selection.anchor.block, "image")
+  assert_eq(alice.view().snapshot.selection.anchor.offset, 0)
+  assert_eq(alice.view().snapshot.selection.focus.offset, 1)
+  alice.dispatch(Backspace)
+  bob.receive(alice.export_update()).unwrap()
+  assert_eq(alice.view().snapshot.document, bob.view().snapshot.document)
+  assert_eq(alice.view().snapshot.document.blocks, [
+    @core.Block::paragraph("p", "After image"),
+  ])
+  alice.dispatch(Undo)
+  assert_eq(alice.view().snapshot.document, initial)
+  assert_eq(alice.required_schema(), 7)
 }
