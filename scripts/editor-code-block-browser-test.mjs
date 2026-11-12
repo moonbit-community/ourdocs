@@ -68,6 +68,8 @@ try {
   check(first.leaves[0].text.includes('\n  println'), 'code block preserves embedded LF and indentation');
   check(initial.some(s => s.full === 1 && s.incremental >= 0), 'visible code keeps exactly one initial full syntax parse');
   check(await panel.locator('[data-code-language-select]').count() === 1, 'code block exposes a language selector');
+  assert.deepEqual(await panel.locator('[data-code-language-select] option').evaluateAll(options=>options.map(option=>[option.value,option.label])),[['text','Plain text'],['moonbit','MoonBit'],['javascript','JavaScript'],['typescript','TypeScript'],['json','JSON'],['python','Python'],['bash','Bash']],'language selector shows names while preserving parser identifiers');assertions++;
+
   check(await panel.locator('[data-copy-code]').count() === 1, 'code block exposes a copy action');
   await panel.locator('[data-copy-code]').click();await page.waitForFunction(()=>window.__copiedCode.length>0);
   check(await page.evaluate(()=>window.__copiedCode.at(-1))===first.text,'copy action copies exact source without controls');

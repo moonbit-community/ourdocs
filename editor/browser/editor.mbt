@@ -513,11 +513,7 @@ fn render_blocks(
                 @html.option(
                   value~,
                   selected=value == language,
-                  if value == "text" {
-                    labels.2
-                  } else {
-                    value
-                  },
+                  code_language_name(value, labels.2),
                 )
               }),
             ),
