@@ -31,6 +31,10 @@ Each sign-in generates a cryptographically random 256-bit token. Only its SHA-25
 
 The cookie omits Secure for the HTTP loopback preview. Production transport, rate limiting, account provisioning, and deployment configuration are outside this local milestone.
 
+## Document attachments
+
+The private [attachment service](attachments.md) reserves stable document-scoped identities, validates streamed uploads and publishes immutable objects through FS or S3 storage. Metadata uses moondb with document membership authorization. Named stores retain old object locations when the default changes; proxy, S3 signed and CloudFront delivery share an expiring access contract. The editor has no attachment block yet.
+
 ## Browser routes and localization
 
 `/login` and `/` restore the session and enter its main space. `/spaces/:id` lists an accessible space. `/documents/:id` preserves a direct link across sign-in and reload. The server supplies the SPA entry point for these routes.

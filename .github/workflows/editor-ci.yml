@@ -47,6 +47,11 @@ jobs:
       - name: Test native and compatibility editor input
         timeout-minutes: 10
         run: npm run test:editor:ci
+      - name: Test attachment API and private delivery
+        timeout-minutes: 3
+        run: |
+          moon build backend/server backend/seed --release
+          node --test scripts/attachment-api-test.mjs
       - name: Test document creation and titles
         timeout-minutes: 5
         run: |

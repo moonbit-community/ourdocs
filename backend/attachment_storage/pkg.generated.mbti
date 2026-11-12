@@ -1,0 +1,101 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ourdocs/backend/attachment_storage"
+
+import {
+  "moonbitlang/async/io",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn new_staging_name() -> String
+
+pub fn now_seconds() -> Int64
+
+pub async fn receive(&@io.Reader, String, Int32, Int32, String, String) -> Unit
+
+pub fn valid_object_key(String) -> Bool
+
+// Errors
+pub(all) suberror StorageError {
+  InvalidStorageConfig(String)
+  StorageUnavailable
+  InvalidObjectKey
+  CredentialsExpired
+}
+
+pub(all) suberror UploadError {
+  UploadTooLarge
+  UploadInvalid
+}
+
+// Types and methods
+pub(all) struct Access {
+  url : String
+  expires_at : Int64?
+  refresh_after : Int64?
+  server_time : Int64
+}
+pub fn Access::to_json(Self) -> @json.Json
+
+pub(all) struct CloudfrontConfig {
+  base_url : String
+  key_pair_id : String
+  private_key_file : String
+  openssl : String
+  origin_secret : String?
+}
+
+pub(all) struct Config {
+  default_store : String
+  stores : Map[String, ObjectStore]
+  temp_root : String
+  max_bytes : Int32
+  pending_per_user : Int32
+  space_bytes : Int64
+  reservation_seconds : Int32
+  upload_timeout_seconds : Int32
+  url_ttl_seconds : Int32
+}
+pub async fn Config::clean_staging(Self, Int64) -> Unit
+pub async fn Config::load(String) -> Self
+pub fn Config::store(Self, String) -> ObjectStore raise
+
+pub(all) enum Delivery {
+  Proxy
+  S3Signed
+  Cloudfront(CloudfrontConfig)
+}
+
+pub(all) enum Driver {
+  Fs(String)
+  S3(S3Config)
+}
+
+pub(all) struct ObjectStore {
+  id : String
+  driver : Driver
+  delivery : Delivery
+}
+pub async fn ObjectStore::access(Self, String, String, Int32, Int64) -> Access
+pub fn ObjectStore::allows_origin(Self, String) -> Bool
+pub async fn ObjectStore::delete(Self, String) -> Unit
+pub fn ObjectStore::identity(Self) -> String
+pub async fn ObjectStore::put(Self, String, String, Int32, String) -> Unit
+pub async fn ObjectStore::read(Self, String, Int32, async (&@io.Reader) -> Unit) -> Unit
+
+pub(all) struct S3Config {
+  endpoint : String
+  region : String
+  bucket : String
+  prefix : String
+  path_style : Bool
+  credentials_file : String?
+  access_key_env : String
+  secret_key_env : String
+  session_token_env : String
+  expires_at_env : String
+}
+
+// Type aliases
+
+// Traits

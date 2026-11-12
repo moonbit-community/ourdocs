@@ -1,0 +1,17 @@
+{
+  "default_store": "local",
+  "temp_root": "/var/lib/ourdocs/attachments/tmp",
+  "max_bytes": 10485760,
+  "pending_per_user": 32,
+  "space_bytes": 1073741824,
+  "reservation_seconds": 86400,
+  "upload_timeout_seconds": 120,
+  "url_ttl_seconds": 120,
+  "stores": {
+    "local": {
+      "driver": "fs",
+      "root": "/var/lib/ourdocs/attachments",
+      "delivery": { "mode": "proxy" }
+    }
+  }
+}

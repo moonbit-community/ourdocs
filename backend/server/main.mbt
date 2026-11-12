@@ -29,9 +29,10 @@ async fn metadata_body(req : @moonback.Request) -> Json? {
 
 ///|
 async fn main {
-  let db = @store.Store::open(
-    @env.get_env_var("OURDOCS_DB").unwrap_or("../.preview/ourdocs.sqlite"),
+  let db_path = @env.get_env_var("OURDOCS_DB").unwrap_or(
+    "../.preview/ourdocs.sqlite",
   )
+  let db = @store.Store::open(db_path)
   defer db.close()
   let port = @string.parse_uint(
     @env.get_env_var("OURDOCS_PORT").unwrap_or("4500"),
@@ -49,6 +50,7 @@ async fn main {
   } else {
     ""
   }
+  let attachments = AttachmentService::new(db, db_path)
   let app = @moonback.App(ctx => {
     ctx.add_middleware(
       @moonback.Middleware(next => {
@@ -423,6 +425,7 @@ async fn main {
           )
       }
     })
+    attachments.routes(ctx)
     // Never serve the SPA as a successful response to a missing API endpoint.
     ctx.get("/api/*path", (_req, res) => {
       res.send_json(
@@ -444,7 +447,17 @@ async fn main {
   defer app.close()
   let server = @moonback.listen(host="127.0.0.1", port=port.to_uint16())
   println("Ourdocs: http://127.0.0.1:\{port}")
-  app.serve(server)
+  @async.with_task_group() <| group => {
+    group.spawn_bg(no_wait=true, () => {
+      while true {
+        attachments.clean() catch {
+          _ => ()
+        }
+        @async.sleep(60000)
+      }
+    })
+    app.serve(server)
+  }
 }
 
 ///|

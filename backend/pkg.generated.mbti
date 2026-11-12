@@ -9,8 +9,53 @@ import {
 // Values
 
 // Errors
+pub(all) suberror AttachmentError {
+  AttachmentMissing
+  AttachmentInvalid
+  AttachmentConflict
+  AttachmentLimit
+  AttachmentInactive
+  AttachmentBusy
+}
 
 // Types and methods
+pub(all) struct Attachment {
+  id : String
+  document_id : String
+  filename : String
+  size : Int32
+  sha256 : String
+  content_type : String
+  status : String
+  created_at : Int64
+  expires_at : Int64
+}
+pub fn Attachment::to_json(Self) -> @json.Json
+
+pub(all) struct AttachmentAttempt {
+  id : String
+  attachment_id : String
+  storage_id : String
+  object_key : String
+}
+
+pub(all) struct AttachmentLimits {
+  max_bytes : Int32
+  pending_per_user : Int32
+  space_bytes : Int64
+  reservation_seconds : Int32
+  upload_lease_seconds : Int32
+}
+
+pub(all) struct AttachmentObject {
+  id : String
+  storage_id : String
+  object_key : String
+  size : Int32
+  sha256 : String
+  content_type : String
+}
+
 #derive(@json.ToJson)
 pub(all) struct Block {
   id : String
@@ -75,17 +120,31 @@ pub struct Store {
   db : @moonsqlite.SqliteDriver
 }
 pub fn Store::apply_document_update(Self, User, String, Bytes, supported_schema? : Int32) -> SaveResult raise
+pub fn Store::attachment(Self, User, String, String, Int64) -> Attachment raise
+pub fn Store::attachment_content(Self, User, String, String, Int64) -> AttachmentObject raise
+pub fn Store::attachment_origin_object(Self, String, String) -> AttachmentObject raise
+pub fn Store::attachment_store_ids(Self) -> Array[String] raise
+pub fn Store::attachment_upload(Self, User, String, String, Int64) -> Attachment raise
+pub fn Store::begin_attachment_upload(Self, User, String, String, String, Int32, Int64) -> AttachmentAttempt raise
+pub fn Store::cancel_attachment(Self, User, String, String, Int64) -> Attachment raise
 pub fn Store::close(Self) -> Unit
+pub fn Store::complete_attachment_upload(Self, User, String, AttachmentAttempt, Int64) -> Attachment raise
+pub fn Store::configure_attachment_stores(Self, Map[String, String]) -> Unit raise
 pub fn Store::create_document(Self, User, String, String, String) -> CreateDocumentResult raise
 pub fn Store::current_user(Self, String) -> User? raise
 pub fn Store::document(Self, User, String) -> (Document, Array[Block])? raise
 pub fn Store::document_metadata(Self, User, String) -> Document? raise
 pub fn Store::document_state(Self, User, String) -> DocumentState? raise
 pub fn Store::documents(Self, User, String) -> Array[Document] raise
+pub fn Store::expired_attachment_attempts(Self, Int64, storage_id? : String) -> Array[AttachmentAttempt] raise
+pub fn Store::forget_attachment_attempt(Self, String) -> Unit raise
 pub fn Store::login(Self, String, String) -> (User, String)? raise
 pub fn Store::logout(Self, String) -> Unit raise
 pub fn Store::open(String) -> Self raise
+pub fn Store::register_attachment_store(Self, String, String) -> Unit raise
+pub fn Store::release_attachment_attempt(Self, String, Int64) -> Unit raise
 pub fn Store::rename_document(Self, User, String, String, Int32) -> RenameDocumentResult raise
+pub fn Store::reserve_attachment(Self, User, String, String, String, Int32, String, String, AttachmentLimits, Int64) -> (Attachment, Bool) raise
 pub fn Store::save_document_state(Self, User, String, String, Int32, Int32) -> SaveResult raise
 pub fn Store::seed(Self) -> Unit raise
 pub fn Store::space(Self, User, String) -> Space? raise

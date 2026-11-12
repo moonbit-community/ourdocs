@@ -1,0 +1,17 @@
+{
+  "default_store": "local",
+  "temp_root": "/var/lib/ourdocs/attachments/tmp",
+  "stores": {
+    "local": {
+      "driver": "fs",
+      "root": "/var/lib/ourdocs/attachments",
+      "delivery": {
+        "mode": "cloudfront",
+        "base_url": "https://assets.example.com",
+        "key_pair_id": "EXAMPLEKEYID",
+        "private_key_file": "/etc/ourdocs/cdn-key.pem",
+        "origin_secret_env": "OURDOCS_CDN_ORIGIN_SECRET"
+      }
+    }
+  }
+}

@@ -32,7 +32,8 @@
     "test:offline-shell": "node --test scripts/offline-worker-test.mjs scripts/shell-assets-test.mjs",
     "test:shell-update:browser": "moon build --release && node scripts/shell-update-browser-test.mjs",
     "test:realtime:browser": "moon build --release && node scripts/realtime-browser-test.mjs",
-    "test:deploy": "node --test scripts/deploy-test.mjs scripts/deploy-pipeline-test.mjs"
+    "test:deploy": "node --test scripts/deploy-test.mjs scripts/deploy-pipeline-test.mjs",
+    "test:attachments": "moon build backend/server backend/seed --release && node --test scripts/attachment-api-test.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
