@@ -8,22 +8,26 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #| const abort=new AbortController(),options={signal:abort.signal};
   #| const native=CSS.supports('anchor-name','--editor-anchor')&&CSS.supports('anchor-scope','--editor-color-toolbar')&&CSS.supports('position-anchor','--editor-anchor')&&CSS.supports('position-area','bottom span-left')&&CSS.supports('top','anchor(bottom)')&&CSS.supports('position-try-fallbacks','flip-block');
   #| const name=`--${id}-floating`;
-  #| let anchor=null,frame=0,disposed=false,railBlock=null,railName='';
+  #| let anchor=null,frame=0,disposed=false,rails=new Map(),railCounter=0;
   #| const set=(element,key,value)=>{if(element.style.getPropertyValue(key)!==value)element.style.setProperty(key,value);};
-  #| const clearRail=()=>{if(railBlock){railBlock.style.anchorName=railName;railBlock=null;}};
+  #| const clearRail=()=>{for(const [block,value] of rails)block.style.anchorName=value.original;rails.clear();};
   #| const placeRail=(owner,root,state)=>{
-  #|   const rail=root?.querySelector('[data-block-rail]');
-  #|   const block=owner&&[...owner.querySelectorAll('[data-block-id]')].find(element=>element.dataset.blockId===rail?.dataset.blockRail);
-  #|   if(!rail||!block||!state||state.readOnly||state.composing){clearRail();return;}
-  #|   const rect=block.getBoundingClientRect(),marker=block.hasAttribute('data-list-depth')?26:0,compact=rect.left-marker<62,offset=(compact?28:58)+marker;
-  #|   rail.dataset.compact=String(compact);rail.dataset.positioning=native?'anchor':'fallback';
-  #|   if(native){
-  #|     if(railBlock!==block){clearRail();railBlock=block;railName=block.style.anchorName;block.style.anchorName=`${name}-block`;}
-  #|     set(rail,'--editor-anchor',`${name}-block`);set(rail,'--editor-rail-offset',`${offset}px`);
-  #|   }else{
-  #|     const host=rail.offsetParent,base=host.getBoundingClientRect();
-  #|     set(rail,'left',`${Math.max(0,rect.left-offset)-base.left+host.scrollLeft}px`);set(rail,'top',`${rect.top-base.top+host.scrollTop}px`);
+  #|   const controls=[...(root?.querySelectorAll('[data-block-rail]')||[])],visible=new Set();
+  #|   if(!owner||!state||state.readOnly||state.composing){clearRail();return;}
+  #|   for(const rail of controls){
+  #|     const block=[...owner.querySelectorAll('[data-block-id]')].find(element=>element.dataset.blockId===rail.dataset.blockRail);
+  #|     if(!block)continue;visible.add(block);
+  #|     const rect=block.getBoundingClientRect(),marker=block.hasAttribute('data-list-depth')?26:0,compact=rect.left-marker<62,offset=(compact?28:58)+marker;
+  #|     rail.dataset.compact=String(compact);rail.dataset.positioning=native?'anchor':'fallback';
+  #|     if(native){
+  #|       if(!rails.has(block)){const anchor=`${name}-block-${++railCounter}`;rails.set(block,{original:block.style.anchorName,anchor});block.style.anchorName=anchor;}
+  #|       set(rail,'--editor-anchor',rails.get(block).anchor);set(rail,'--editor-rail-offset',`${offset}px`);
+  #|     }else{
+  #|       const host=rail.offsetParent,base=host.getBoundingClientRect();
+  #|       set(rail,'left',`${Math.max(0,rect.left-offset)-base.left+host.scrollLeft}px`);set(rail,'top',`${rect.top-base.top+host.scrollTop}px`);
+  #|     }
   #|   }
+  #|   for(const [block,value] of rails){if(!visible.has(block)){block.style.anchorName=value.original;rails.delete(block);}}
   #| };
   #| const place=()=>{
   #|   if(disposed)return;

@@ -9,7 +9,7 @@ export async function chooseBlockType(scope, command) {
     const el=elements.find(el=>el.dataset.blockId===block);el?.scrollIntoView({block:'nearest'});
   },block);
   await surface.locator(`[data-block-id=${JSON.stringify(block)}]`).hover();
-  await scope.getByRole('button',{name:'Block actions',exact:true}).click();
+  await scope.locator(`[data-block-rail=${JSON.stringify(block)}] [data-drag-handle]`).click();
   await scope.locator(`[data-command-menu] [data-command-id=${JSON.stringify(command)}]`).click();
   // A command click queues rendering; the old menu can still capture Enter.
   await scope.locator('[data-command-menu]').waitFor({state:'hidden'});

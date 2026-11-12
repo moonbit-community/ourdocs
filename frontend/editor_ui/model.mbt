@@ -15,6 +15,7 @@ priv enum Surface {
 priv struct Chrome {
   surface : Surface
   hovered : String
+  focused : Bool
   selected : Int32
   address : String
   invalid : Bool

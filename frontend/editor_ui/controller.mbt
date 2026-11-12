@@ -10,6 +10,7 @@ pub fn chrome(
         {
           surface: Closed,
           hovered: "",
+          focused: false,
           selected: 0,
           address: "",
           invalid: false,
@@ -36,7 +37,13 @@ pub fn chrome(
   )
   state.view3(language, editor.state, (state, language, view) => {
     @html.div(attrs=@html.Attrs::build().data_set("editor-chrome", editor.id), [
-      block_rail(state, language, view.read_only || view.composing, emit),
+      block_rail(
+        state,
+        view.snapshot,
+        language,
+        view.read_only || view.composing,
+        emit,
+      ),
       if view.read_only || view.composing {
         @html.nothing
       } else {
@@ -129,6 +136,7 @@ fn update_chrome(
           ..state,
           surface: next,
           hovered,
+          focused: editor_focused(editor.id) || chrome_owns_focus(editor.id),
           selected: if next == state.surface {
             state.selected
           } else {

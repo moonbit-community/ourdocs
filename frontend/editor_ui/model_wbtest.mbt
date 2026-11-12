@@ -109,3 +109,49 @@ test "link editing expands a collapsed cursor to its marked text range" {
   }
   assert_eq(link_range(snapshot), (7, 11))
 }
+
+///|
+fn test_chrome(
+  surface~ : Surface = Closed,
+  hovered~ : String = "",
+  focused~ : Bool = true,
+) -> Chrome {
+  {
+    surface,
+    hovered,
+    focused,
+    selected: 0,
+    address: "",
+    invalid: false,
+    dismissed: "",
+    last_color: Highlight(default_highlight_color),
+  }
+}
+
+///|
+test "focused and hovered handles remain independent and use semantic block types" {
+  let document : @core.Document = {
+    blocks: [
+      Text("h", Heading(1), [{ text: "Title", marks: [], }]),
+      @core.Block::paragraph("p", "Prose"),
+      Text("d", Divider, []),
+    ],
+  }
+  let state = @core.State::new(document).unwrap()
+  assert_eq(rail_blocks(test_chrome(hovered="p"), state.snapshot()), ["h", "p"])
+  assert_eq(rail_blocks(test_chrome(focused=false), state.snapshot()), [])
+  assert_eq(rail_blocks(test_chrome(hovered="h"), state.snapshot()), ["h"])
+  assert_eq(rail_blocks(test_chrome(), state.apply(Select(0, 5)).snapshot()), [])
+  assert_eq(
+    rail_blocks(test_chrome(), state.apply(Select(12, 13)).snapshot()),
+    ["d"],
+  )
+  assert_eq(
+    rail_blocks(
+      test_chrome(surface=BlockMenu("p"), focused=false),
+      state.snapshot(),
+    ),
+    ["p"],
+  )
+  assert_eq(block_type(state.snapshot(), document.leaves()[0]), "heading1")
+}

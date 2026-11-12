@@ -132,7 +132,7 @@ try {
   await first.scrollIntoViewIfNeeded();
   await first.hover();
   await frames();
-  const railBounds = await left.locator('[data-block-rail]').boundingBox();
+  const railBounds = await handleFor(await first.getAttribute('data-block-id')).boundingBox();
   const textBounds = await first.boundingBox();
   check(railBounds.x + railBounds.width <= textBounds.x, 'compact block controls leave the first line unobstructed');
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'block handle fits the narrow document layout');

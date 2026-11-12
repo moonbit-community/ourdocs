@@ -149,9 +149,10 @@ try {
   check(marker.display === 'list-item' && marker.type === 'decimal', 'ordered markers come from native list layout');
   await page.screenshot({ path: resolve(output, 'desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 1000 });
-  await select(3); await surface(left).locator('li').nth(3).hover(); await left.locator('[data-block-rail]').waitFor(); await frames();
+  await select(3); await surface(left).locator('li').nth(3).hover(); await frames();
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'wrapped lists and block controls fit a narrow viewport');
-  const rail = await left.locator('[data-block-rail]').boundingBox();
+  const hoveredId = await surface(left).locator('li').nth(3).locator('[data-block-id]').getAttribute('data-block-id');
+  const rail = await left.locator(`[data-block-rail=${JSON.stringify(hoveredId)}]`).boundingBox();
   const item = await surface(left).locator('li').nth(3).boundingBox();
   check(rail.x + rail.width < item.x - 12 && Math.abs(rail.y - item.y) < 1.1, 'block controls leave the list marker gutter clear');
   await page.screenshot({ path: resolve(output, 'mobile.png'), fullPage: true });

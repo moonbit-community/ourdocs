@@ -144,8 +144,10 @@ fn execute_action(
     return (close, editor.commands(commands))
   }
 
-  if action == "block" || action == "turn" {
-    let block = if action == "turn" || state.hovered.is_empty() {
+  if action == "block" || action == "turn" || action.has_prefix("block:") {
+    let block = if action.has_prefix("block:") {
+      action[6:].to_owned()
+    } else if action == "turn" || state.hovered.is_empty() {
       snapshot.selection.focus.block
     } else {
       state.hovered

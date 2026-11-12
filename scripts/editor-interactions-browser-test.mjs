@@ -29,7 +29,7 @@ async function synced(expected) {
  }, expected);
 }
 async function menu(panel){await panel.locator('[data-command-menu]').waitFor();}
-async function blockMenu(panel){await surface(panel).locator('[data-block-id]').first().hover();await panel.getByRole('button',{name:'Block actions',exact:true}).click();await menu(panel);}
+async function blockMenu(panel){const block=surface(panel).locator('[data-block-id]').first();await block.hover();const id=await block.getAttribute('data-block-id');await panel.locator(`[data-block-rail=${JSON.stringify(id)}] [data-drag-handle]`).click();await menu(panel);}
 try{
  await page.goto(target);await surface(left).waitFor();
  check(await left.locator('.format-toolbar,.link-form').count()===0,'no permanent formatting bar or link form');
@@ -57,12 +57,12 @@ try{
  await frames();
  check(await rail.count() === 1, 'moving through the block gutter keeps its controls reachable');
  await page.mouse.move(emptyGeometry.block.left + 40, emptyGeometry.block.bottom + 35);
- await left.locator('[data-block-rail]').waitFor({state:'hidden'});
- check(await left.locator('[data-block-rail]').count() === 0, 'unused editor space below the last block has no handle');
+ await frames();
+ check(await rail.count() === 1, 'focused empty paragraph retains its handle away from hover');
  await trailing.hover(); await rail.waitFor();
  await page.mouse.move(emptyGeometry.block.left - 3, emptyGeometry.block.bottom + 35);
- await left.locator('[data-block-rail]').waitFor({state:'hidden'});
- check(await left.locator('[data-block-rail]').count() === 0, 'the gutter below the final line has no phantom handle');
+ await frames();
+ check(await rail.count() === 1, 'focused handle persists while moving through the gutter');
  await replace(left,'Shared words, clearly written.');await select(left,0,12);await left.getByRole('toolbar').waitFor();const selectionBox=await left.getByRole('toolbar').boundingBox();const surfaceBox=await surface(left).boundingBox();check(selectionBox.x>=surfaceBox.x-10&&selectionBox.y>surfaceBox.y-65,'floating toolbar is anchored to the document selection');await page.screenshot({path:output+'/selection-toolbar.png',fullPage:true});
  await replace(left,'/h2');await menu(left);check(await left.getByRole('option').count()===1,'slash filters block types');
  await page.keyboard.press('Enter');await surface(left).locator('h2').waitFor();check(await surface(left).textContent()==='','slash trigger is removed on conversion');
@@ -80,7 +80,7 @@ try{
  await blockMenu(left);await left.getByRole('option',{name:'Duplicate block',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('[data-editor-panel="editor.left"] [data-block-id]').length===2);check(await surface(left).locator('h2 strong').count()===2&&await surface(left).locator('h2 a').count()===2,'duplicate preserves heading, marks and links');await synced(['Alpha beta','Alpha beta'].join(String.fromCharCode(10)));
  const originalId=await surface(left).locator('[data-block-id]').first().getAttribute('data-block-id');const duplicateId=await surface(left).locator('[data-block-id]').last().getAttribute('data-block-id');
  await blockMenu(left);await left.getByRole('option',{name:'Delete block',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('[data-editor-panel="editor.left"] [data-block-id]').length===1);check(await surface(left).locator('[data-block-id]').getAttribute('data-block-id')===duplicateId&&duplicateId!==originalId,'delete removes its own identity rather than merging the neighbor');await synced('Alpha beta');
- await surface(left).locator('[data-block-id]').first().hover();await left.getByRole('button',{name:'Insert block below',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('[data-editor-panel="editor.left"] [data-block-id]').length===2);check(await surface(left).locator('p').count()===1,'plus inserts a new paragraph below the hovered block');
+ await blockMenu(left);await left.getByRole('option',{name:'Insert block below',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('[data-editor-panel="editor.left"] [data-block-id]').length===2);check(await surface(left).locator('p').count()===1,'block menu inserts a new paragraph below the target');
  await replace(left,'Alpha beta');await synced('Alpha beta');
  await page.getByRole('button',{name:'Pause sync',exact:true}).click();
  await select(left,0,5);await left.getByRole('toolbar').waitFor();await page.keyboard.press('ControlOrMeta+k');await left.getByRole('dialog').waitFor();check(await left.getByRole('textbox',{name:'Link address',exact:true}).evaluate(el=>el===document.activeElement),'link shortcut focuses the isolated form');
