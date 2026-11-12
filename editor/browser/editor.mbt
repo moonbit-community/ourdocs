@@ -352,9 +352,7 @@ pub fn create(
                 wrap_label,
                 state.composing,
               )
-              if !state.read_only &&
-                !state.composing &&
-                !snapshot.document.has_trailing_paragraph() {
+              if !state.read_only && !snapshot.document.has_trailing_paragraph() {
                 children["trailing:"] = @html.div(
                   class="blocks-trailing-area",
                   attrs=@html.Attrs::build()

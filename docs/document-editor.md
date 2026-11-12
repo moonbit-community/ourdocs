@@ -85,3 +85,5 @@ Slash insertion is an explicit local input session. Typing a leading slash opens
 Code-copy controls use an accessible icon button and report pending/success/failure per block. The browser clipboard path copies exact source, with a temporary native textarea fallback when clipboard access is unavailable or rejected. The fallback restores focus and native selection without scrolling, and copying remains available in read-only mode. Language selectors display language names independently of persisted parser identifiers.
 
 Each code block offers a local Word wrap toggle, including in read-only mode. It defaults to horizontal scrolling and changes only the current editor view, preserving raw source, selection, parser identity, syntax trees and document undo. Enabling wrapping exposes long physical lines as visual rows; pointer hit testing and vertical navigation use their rendered geometry.
+
+Composition keeps the code block trailing whitespace node mounted. Entering, updating and confirming an IME preedit does not remove the writing space or move the writing hint; insertion hit testing remains disabled while composition owns input.

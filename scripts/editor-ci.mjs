@@ -73,6 +73,7 @@ try {
     await run('editor-code-block-browser-test.mjs', input);
     await run('editor-code-copy-browser-test.mjs', input);
     await run('editor-code-wrap-browser-test.mjs', input);
+    await run('editor-composition-layout-browser-test.mjs', input);
     await run('editor-trailing-browser-test.mjs', input);
     await run('editor-divider-browser-test.mjs', input);
     await run('editor-markdown-browser-test.mjs', input);
