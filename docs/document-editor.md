@@ -77,3 +77,5 @@ Handles, selection tools and floating surfaces use brief visual feedback without
 Handle visibility uses a retained presence state: 260 ms entrance, a 100 ms leave buffer, then a 220 ms fade before removing the single node. Moving between blocks retains that node and uses an interruptible 240 ms translation instead of replaying the entrance. A document-wide interaction owner ensures only the current editor can render a handle. Returning to the target cancels retirement; inactive retiring controls cannot open a menu. Reduced motion uses a shorter opacity-only fade.
 
 Backspace before a divider follows the same two-step atomic deletion rule as an image: first select the previous atom, then delete the selected atom. The first step changes only local selection; the deletion remains one undoable collaboration operation.
+
+Quoted text leaves apply a shared 0.68 opacity after foreground/background marks are painted, so both text and highlight backgrounds soften together. Nested quotes do not compound the fade. The neutral quote border, media atoms and floating controls retain independent rendering; stored color marks and clipboard HTML remain unchanged.

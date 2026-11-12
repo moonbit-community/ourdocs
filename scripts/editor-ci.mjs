@@ -74,6 +74,7 @@ try {
     await run('editor-divider-browser-test.mjs', input);
     await run('editor-markdown-browser-test.mjs', input);
   }
+  await run('editor-quote-style-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
   await run('editor-motion-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
   await run('editor-syntax-worker-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
   await run('editor-floating-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium', OURDOCS_EDITOR_POLYFILL: '0', OURDOCS_ANCHOR_FALLBACK: '0' });
