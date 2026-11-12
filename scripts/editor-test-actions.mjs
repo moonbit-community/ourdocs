@@ -18,7 +18,8 @@ export async function chooseBlockType(scope, command) {
     await scope.locator('[data-command-menu]').waitFor({state:'hidden'});return;
   }
   const current=await scope.locator(`[data-block-rail=${JSON.stringify(block)}] [data-drag-handle]`).getAttribute('data-block-type');
-  if(current===command){await surface.press('Escape');return;}
+  const quoted=await surface.locator(`[data-block-id=${JSON.stringify(block)}]`).evaluate(el=>!!el.closest('blockquote'));
+  if(current===command&&!quoted){await surface.press('Escape');return;}
   await scope.locator('[data-command-id=turn]').click();
   await scope.locator(`[data-menu-depth="1"] [data-command-id=${JSON.stringify(command)}]`).click();
   // A command click queues rendering; the old menu can still capture Enter.
