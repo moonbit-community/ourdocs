@@ -21,6 +21,8 @@ try{
   check(await surface.locator(`[data-block-id=${JSON.stringify(current.leaves[index].id)}]`).evaluate(el=>el.tagName)==='P','default insertion is paragraph regardless of reference type');await undo(original);
   for(const type of ['heading1','heading2','heading3','bulleted-list','numbered-list','code-block','quote','divider']){
    await menu(reference);await panel.locator(`[data-command-id=${parent}]`).hover();await panel.locator('[data-menu-depth="1"]').waitFor();
+   const trigger=await panel.locator(`[data-command-id=${parent}]`).boundingBox(),child=await panel.locator('[data-menu-depth="1"]').boundingBox();
+   check(Math.abs(child.y-Math.max(8,Math.min(trigger.y,1000-child.height-8)))<=1.1,'insertion submenu anchors to its own parent');
    await panel.locator(`[data-command-id="${parent}:${type}"]`).click();await panel.locator('[data-command-menu]').waitFor({state:'hidden'});await frames();current=await state();
    const inserted=current.leaves[index],element=surface.locator(`[data-block-id=${JSON.stringify(inserted.id)}]`);
    check(current.leaves.length===4&&JSON.stringify(current.leaves[after?1:2])===JSON.stringify({...original[1],start:current.leaves[after?1:2].start}),type+' insertion preserves source identity and text');

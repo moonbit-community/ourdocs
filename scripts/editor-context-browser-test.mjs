@@ -35,6 +35,7 @@ try{
  const primary=await panel.locator('[data-command-menu]').boundingBox(),types=await panel.locator('[data-menu-depth="1"]').boundingBox();
  const trigger=await panel.locator('[data-command-id=turn]').boundingBox();
  check(types.x>=trigger.x+trigger.width+3,'type submenu opens beside its trigger: '+JSON.stringify({primary,types,trigger}));
+ check(Math.abs(types.y-Math.max(8,Math.min(trigger.y,1000-types.height-8)))<=1.1,'conversion submenu tracks its own trigger vertically');
  check(await panel.locator('[data-command-id=turn]').getAttribute('aria-expanded')==='true','hovering the conversion item automatically opens the submenu');
  await panel.locator('[data-menu-depth="1"] [data-command-id=heading2]').hover();await frames();
  check(await panel.locator('[data-menu-depth="1"]').isVisible(),'the submenu remains open while moving from its parent');

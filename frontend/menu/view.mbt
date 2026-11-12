@@ -27,15 +27,22 @@ pub fn view(
         active = "\{id}-item-\{depth}-\{index}"
       }
     }
+    let mut parent_index = -1
+    if depth > 0 {
+      for index, item in state.items(items, depth - 1) {
+        if item.id == state.expanded[depth - 1] {
+          parent_index = index
+        }
+      }
+    }
     let base = if depth == 0 {
       attrs
       .data_set("menu-component", id)
       .data_set("menu-mode", if suggestions { "suggestions" } else { "menu" })
     } else {
-      @html.Attrs::build().style(
-        "position-anchor",
-        "--\{id}-trigger-\{depth - 1}",
-      )
+      @html.Attrs::build()
+      .data_set("menu-parent-item", "\{id}-item-\{depth - 1}-\{parent_index}")
+      .style("position-anchor", "--\{id}-trigger-\{depth - 1}-\{parent_index}")
     }
     let base = base
       .id(panel_id)
@@ -103,7 +110,7 @@ pub fn view(
               .aria_haspopup("menu")
               .aria_expanded(expanded.to_string())
               .aria_controls("\{id}-level-\{depth + 1}")
-              .style("anchor-name", "--\{id}-trigger-\{depth}")
+              .style("anchor-name", "--\{id}-trigger-\{depth}-\{index}")
             }
             @html.button(
               class=if active { "ui-menu-item active" } else { "ui-menu-item" },

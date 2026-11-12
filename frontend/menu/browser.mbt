@@ -142,7 +142,7 @@ extern "js" fn attach(
   #|     panel.dataset.positioning=native?'anchor':'fallback';
   #|     const box=panel.getBoundingClientRect();set(panel,'--ui-menu-height',`${box.height}px`);set(panel,'--ui-menu-width',`${box.width}px`);
   #|     if(!native){
-  #|       const depth=Number(panel.dataset.menuDepth),trigger=menu.querySelector(`[aria-controls="${id}-level-${depth}"]`);if(!trigger)continue;
+  #|       const trigger=document.getElementById(panel.dataset.menuParentItem);if(!trigger)continue;
   #|       const target=trigger.getBoundingClientRect(),base=panel.offsetParent.getBoundingClientRect();let left=target.right+4;if(left+box.width>innerWidth-8)left=target.left-box.width-4;
   #|       set(panel,'left',`${Math.max(8,Math.min(left,innerWidth-box.width-8))-base.left+panel.offsetParent.scrollLeft}px`);
   #|       set(panel,'top',`${Math.max(8,Math.min(target.top,innerHeight-box.height-8))-base.top+panel.offsetParent.scrollTop}px`);
