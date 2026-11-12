@@ -56,14 +56,14 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|   for(const [property,value] of Object.entries({left:rect.left-base.left+parent.scrollLeft,top:rect.top-base.top+parent.scrollTop,width:rect.right-rect.left,height:rect.bottom-rect.top}))set(anchor,property,`${Math.round(value*64)/64}px`);
   #|   panel.dataset.positioning=native?'anchor':'fallback';
   #|   set(panel,'--editor-anchor',name);
-  #|   const box=panel.getBoundingClientRect(),above=panel.dataset.floatingPanel==='selection'&&panel.dataset.selectionDirection!=='backward';
+  #|   const box=panel.getBoundingClientRect(),backward=panel.dataset.floatingPanel==='selection'&&panel.dataset.selectionDirection==='backward',above=panel.dataset.floatingPanel==='selection'&&!backward;
   #|   set(panel,'--editor-panel-width',`${box.width}px`);
   #|   if(!native){
   #|     const gap=8,host=panel.offsetParent,hostBox=host.getBoundingClientRect();
   #|     let top=above?rect.top-box.height-gap:rect.bottom+gap;
   #|     if(top<gap)top=rect.bottom+gap;
   #|     if(top+box.height>innerHeight-gap)top=Math.max(gap,rect.top-box.height-gap);
-  #|     set(panel,'left',`${Math.max(gap,Math.min(rect.left,innerWidth-box.width-gap))-hostBox.left+host.scrollLeft}px`);
+  #|     set(panel,'left',`${Math.max(gap,Math.min(backward?rect.right-box.width:rect.left,innerWidth-box.width-gap))-hostBox.left+host.scrollLeft}px`);
   #|     set(panel,'top',`${Math.max(gap,top)-hostBox.top+host.scrollTop}px`);
   #|   }
   #|   set(panel,'visibility','visible');

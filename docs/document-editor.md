@@ -58,7 +58,7 @@ The contextual-editing increment passed 26 assertions each in native Chromium, f
 
 At content offset zero, Backspace first converts a heading or code block into a paragraph, preserving all source text and the stable block identity. A later Backspace follows ordinary paragraph merging/deletion. List items retain hierarchical outdent behavior; quoted prose lifts only the active block from its innermost quote without unquoting siblings. Image boundary selection remains a separate two-step deletion rule. These transitions are core commands, shared across browser input modes and collaboration, and each structural step is independently undoable.
 
-Selection toolbar placement follows selection direction: forward ranges prefer above the selected text, while backward ranges prefer below it, away from the moving selection endpoint. CSS Anchor Positioning owns the preferred side and viewport flipping; the existing compatibility path follows the same direction rule.
+Selection toolbar placement follows selection direction: forward ranges prefer above the selected text, while backward ranges prefer below its right edge and extend left, away from the moving selection endpoint. CSS Anchor Positioning owns the preferred side and viewport flipping; the existing compatibility path follows the same direction rule.
 
 Block handles combine the semantic block type icon and drag affordance in one menu button. At most one handle is shown: the hovered block takes priority, then an open menu target, then the focused caret block or singly selected object. Leaving hover restores the menu or editing target. The handle and CSS anchor use the selected block identity. Block insertion is available through the block menu.
 
