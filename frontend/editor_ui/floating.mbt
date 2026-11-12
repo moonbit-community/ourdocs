@@ -17,7 +17,12 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|   for(const rail of controls){
   #|     const block=[...owner.querySelectorAll('[data-block-id]')].find(element=>element.dataset.blockId===rail.dataset.blockRail);
   #|     if(!block)continue;visible.add(block);
-  #|     const rect=block.getBoundingClientRect(),marker=block.hasAttribute('data-list-depth')?26:0,compact=rect.left-marker<62,offset=(compact?28:58)+marker;
+  #|     const rect=block.getBoundingClientRect();
+  #|     let edge=rect.left-(block.hasAttribute('data-list-depth')?26:0);
+  #|     // The horizontal gutter starts outside the quote decoration; the leaf
+  #|     // remains the vertical anchor so each quoted paragraph keeps its line.
+  #|     for(let parent=block.parentElement;parent&&parent!==owner;parent=parent.parentElement){if(parent.matches('blockquote'))edge=Math.min(edge,parent.getBoundingClientRect().left);}
+  #|     const compact=edge<62,offset=rect.left-edge+(compact?28:58);
   #|     rail.dataset.compact=String(compact);rail.dataset.positioning=native?'anchor':'fallback';
   #|     if(native){
   #|       if(!rails.has(block)){const anchor=`${name}-block-${++railCounter}`;rails.set(block,{original:block.style.anchorName,anchor});block.style.anchorName=anchor;}

@@ -10,6 +10,7 @@
     "test:browser": "node scripts/browser-test.mjs",
     "preview:editor": "node scripts/editor-preview.mjs",
     "test:editor:browser": "node scripts/editor-browser-test.mjs",
+    "test:editor:quote-handle": "node scripts/editor-quote-handle-browser-test.mjs",
     "test:editor:context": "node scripts/editor-context-browser-test.mjs",
     "test:editor:interactions": "node scripts/editor-interactions-browser-test.mjs",
     "test:editor:navigation": "node scripts/editor-navigation-browser-test.mjs",

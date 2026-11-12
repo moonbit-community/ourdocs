@@ -85,7 +85,7 @@ extern "js" fn attach_chrome(
   #|      const rect = element.getBoundingClientRect();
   #|      hovered={left:rect.left,top:rect.top,bottom:rect.bottom};
   #|      emit('hover',{block:element.dataset.blockId});
-  #|    } else if (!root()?.contains(event.target) && !(hovered && event.clientX>=hovered.left-64 && event.clientX<=hovered.left && event.clientY>=hovered.top && event.clientY<=hovered.bottom)) {hovered=null;emit('unhover');}
+  #|    } else if (!root()?.contains(event.target) && !(hovered && event.clientX>=Math.min(hovered.left-64,root()?.querySelector('[data-block-rail]')?.getBoundingClientRect().left??hovered.left-64) && event.clientX<=hovered.left && event.clientY>=hovered.top && event.clientY<=hovered.bottom)) {hovered=null;emit('unhover');}
   #|  },options);
   #|  document.addEventListener('focusin',event=>{if(!inside(event.target))emit('outside');},options);
   #|  return {abort,id};
