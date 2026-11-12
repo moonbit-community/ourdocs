@@ -50,9 +50,26 @@ async function reset(text = 'Alpha 中文😀\nBeta') {
   await select(0, 5);
 }
 async function palette() {
+  await left.locator('[data-floating-panel="selection"][data-positioning]').waitFor({state:'visible'});
+  await frames();
+  await page.waitForFunction(id=>{
+    const element=document.getElementById(id),rect=document[Symbol.for('ourdocs.blocks.input.v1')].geometry(id);
+    const anchor=element.parentElement.querySelector('[data-editor-anchor]')?.getBoundingClientRect();
+    return rect&&anchor&&Math.abs(anchor.left-rect.left)<=1&&Math.abs(anchor.top-rect.top)<=1&&Math.abs(anchor.bottom-rect.bottom)<=1;
+  },await surface(left).getAttribute('id'));
+  const toolbar=left.getByRole('toolbar');
+  const before=await toolbar.boundingBox(),selected=await state();
   await left.getByRole('button', { name: 'Text and background color', exact: true }).click();
   const dialog = left.getByRole('dialog', { name: 'Text and background color', exact: true });
-  await dialog.waitFor();
+  await dialog.waitFor();await frames();
+  const after=await toolbar.boundingBox();
+  check(Math.abs(before.x-after.x)<=1&&Math.abs(before.y-after.y)<=1&&Math.abs(before.height-after.height)<=1,'opening colors leaves the toolbar at its original position: '+JSON.stringify({before,after}));
+  equal([(await state()).anchor,(await state()).focus],[selected.anchor,selected.focus],'opening colors preserves the logical selection');
+  check(await surface(left).evaluate(el=>{
+    const entry=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id);
+    const ranges=[...(CSS.highlights.get('ourdocs-blocks-selection')||[])];
+    return entry.state.anchor===entry.state.focus||ranges.some(range=>range.startContainer.isConnected&&range.endContainer.isConnected&&el.contains(range.startContainer)&&el.contains(range.endContainer));
+  }),'selected text stays visibly highlighted while a color swatch owns focus');
   return dialog;
 }
 async function color(label) {
@@ -216,15 +233,21 @@ try {
   dialog = await palette(); await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
   check(await surface(left).evaluate(el => el === document.activeElement), 'Escape returns input focus to the editor');
+  await page.keyboard.insertText('Typed after palette');await frames();
+  equal((await state()).text,'Typed after palette','returning from a palette reattaches the input connection for typing');
+  await page.keyboard.press('ControlOrMeta+z');await frames();
+  equal((await state()).text,'Alpha','typing after palette focus remains one undoable text edit');
   await select(0, 5); dialog = await palette();
   await page.getByRole('heading', { name: 'Blocks playground', exact: true }).click();
   await dialog.waitFor({ state: 'hidden' });
+  await frames();
+  check(await page.evaluate(()=>!(CSS.highlights.get('ourdocs-blocks-selection')?.size)),'clicking outside retires the editor selection highlight');
   equal(await firstMarks(), [['Foreground', 'red']], 'outside clicks dismiss without changing the document');
 
   await select(0, 5);
   await page.setViewportSize({ width: 390, height: 844 });
   dialog = await palette(); await frames();
-  const box = await left.locator('[data-floating-panel]').boundingBox();
+  const box = await dialog.boundingBox();
   check(box.x >= 7 && box.x + box.width <= 383 && box.y >= 7 && box.y + box.height <= 837, 'the full palette stays inside the narrow viewport');
   check((await left.getByRole('toolbar').boundingBox()).height <= 44, 'the narrow toolbar keeps its controls in one compact row');
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'formatting controls introduce no horizontal overflow');
