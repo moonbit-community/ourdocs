@@ -13,8 +13,10 @@ const log = await open(logPath, 'w');
 const port = process.env.OURDOCS_EDITOR_PORT || '4501';
 const env = { ...process.env, OURDOCS_EDITOR_PORT: port, OURDOCS_EDITOR_URL: 'http://127.0.0.1:' + port };
 const dependencies = resolve(root, '.preview/editor-ci-deps');
-const reaper = process.platform === 'linux' && existsSync(resolve(dependencies, 'root/usr/bin/tini'))
-  ? resolve(dependencies, 'root/usr/bin/tini') : null;
+const reaper = process.platform === 'linux'
+  ? [resolve(dependencies, 'root/usr/bin/tini'), '/usr/bin/tini', '/bin/tini'].find(path => existsSync(path)) : null;
+if (process.platform === 'linux' && !reaper) throw new Error('Linux browser CI requires tini for child reaping.');
+if (reaper) console.log('Browser child reaper: ' + reaper);
 if (process.platform === 'linux' && existsSync(resolve(dependencies, 'root'))) {
   const architecture = process.arch === 'arm64' ? 'aarch64-linux-gnu' : 'x86_64-linux-gnu';
   env.LD_LIBRARY_PATH = [resolve(dependencies, 'root/usr/lib', architecture), resolve(dependencies, 'root/lib', architecture), env.LD_LIBRARY_PATH].filter(Boolean).join(':');
