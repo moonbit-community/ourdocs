@@ -61,6 +61,14 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|     set(panel,'top',`${Math.max(gap,top)-hostBox.top+host.scrollTop}px`);
   #|   }
   #|   set(panel,'visibility','visible');
+  #|   const types=root.querySelector('[data-type-menu]');
+  #|   if(types&&!native){
+  #|     const trigger=panel.querySelector('[data-command-id=turn]').getBoundingClientRect(),box=types.getBoundingClientRect(),host=types.offsetParent,origin=host.getBoundingClientRect();
+  #|     let left=trigger.right+6;
+  #|     if(left+box.width>innerWidth-8)left=trigger.left-box.width-6;
+  #|     const top=Math.max(8,Math.min(trigger.top,innerHeight-box.height-8));
+  #|     set(types,'position','absolute');set(types,'left',`${Math.max(8,Math.min(left,innerWidth-box.width-8))-origin.left+host.scrollLeft}px`);set(types,'top',`${top-origin.top+host.scrollTop}px`);set(types,'visibility','visible');
+  #|   }
   #|   // Native color panels use their toolbar's scoped CSS anchor. Only the
   #|   // existing compatibility path computes independent popup coordinates.
   #|   const colors=root.querySelector('[data-color-dialog]');

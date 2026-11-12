@@ -2,8 +2,9 @@
 /// Keep the editing target visible independently of the hovered block.
 fn rail_blocks(state : Chrome, snapshot : @core.Snapshot) -> Array[String] {
   let ids : Array[String] = []
-  if state.surface is BlockMenu(block) {
-    ids.push(block)
+  match state.surface {
+    BlockMenu(block) | TypeMenu(block) => ids.push(block)
+    _ => ()
   }
   if state.focused {
     let selected = snapshot.selected_leaves()
@@ -65,7 +66,8 @@ fn block_rail(
               .aria_keyshortcuts("Alt+Shift+ArrowUp Alt+Shift+ArrowDown")
               .aria_haspopup("listbox")
               .aria_expanded(
-                if state.surface == BlockMenu(block) {
+                if state.surface == BlockMenu(block) ||
+                  state.surface == TypeMenu(block) {
                   "true"
                 } else {
                   "false"

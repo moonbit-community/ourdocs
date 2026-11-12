@@ -66,7 +66,7 @@ extern "js" fn attach_chrome(
   #|    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); event.stopImmediatePropagation(); emit('link'); return; }
   #|    if ((surface()?.contains(event.target)||event.target.closest?.('[data-drag-handle]'))&&event.altKey&&event.shiftKey&&['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit(event.key==='ArrowUp'?'moveup':'movedown',{block:event.target.closest?.('[data-block-rail]')?.dataset.blockRail||''});return;}
   #|    if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); emit('escape'); return; }
-  #|    if (menu && ['ArrowUp','ArrowDown','Enter','Tab','Home','End'].includes(event.key)) {
+  #|    if (menu && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Tab','Home','End'].includes(event.key)) {
   #|      event.preventDefault(); event.stopImmediatePropagation(); emit(event.key);
   #|    }
   #|    if (!menu && surface()?.contains(event.target) && event.altKey && event.key === 'F10') { event.preventDefault(); event.stopImmediatePropagation(); emit('block'); }

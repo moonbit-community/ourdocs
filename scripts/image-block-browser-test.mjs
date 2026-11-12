@@ -35,7 +35,7 @@ async function saved(page){await page.locator('[data-connection-status="connecte
 async function open(username){const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});contexts.push(context);if(process.env.OURDOCS_FORCE_FALLBACK==='1')await context.addInitScript(()=>Object.defineProperty(window,'EditContext',{value:undefined,configurable:true}));const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));page.on('response',async response=>{if(response.url().includes('/attachment'))network.push({path:new URL(response.url()).pathname,status:response.status(),body:response.request().resourceType()==='image'?'<image bytes>':await response.text().catch(()=>'<unavailable>')});});page.on('requestfailed',req=>network.push({path:new URL(req.url()).pathname,error:req.failure()}));await page.goto(baseURL+'/documents/welcome');await page.getByLabel('Username',{exact:true}).fill(username);await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await surface(page).waitFor();await saved(page);return page;}
 async function insertImage(page){const chooser=page.waitForEvent('filechooser');await chooseBlockType(page,'image');await(await chooser).setFiles(file);await page.locator('[data-image-attachment]').last().waitFor();}
 async function ready(page,id){await page.locator(`[data-image-attachment="${id}"]`).scrollIntoViewIfNeeded();await page.locator(`[data-image-attachment="${id}"][data-image-status="ready"]`).waitFor();await page.waitForFunction(id=>{const img=document.querySelector(`[data-image-attachment="${id}"] img`);return img?.complete&&img.naturalWidth>0;},id);}
-async function imageAction(page,id,action){const block=page.locator(`[data-image-attachment="${id}"]`);await block.hover();await page.getByRole('button',{name:'Block actions',exact:true}).click();await page.locator(`[data-command-id="${action}"]`).click();await page.locator('[data-command-menu]').waitFor({state:'hidden'});}
+async function imageAction(page,id,action){const block=page.locator(`[data-image-attachment="${id}"]`);await block.hover();const blockId=await block.getAttribute('data-block-id');await page.locator(`[data-block-rail=${JSON.stringify(blockId)}] [data-drag-handle]`).click();await page.locator(`[data-command-id="${action}"]`).click();await page.locator('[data-command-menu]').waitFor({state:'hidden'});}
 async function imageGeometry(page,id){return page.locator(`[data-image-attachment="${id}"]`).evaluate(el=>{const r=el.getBoundingClientRect();return {width:r.width,height:r.height,nextTop:el.nextElementSibling?.getBoundingClientRect().top,top:r.top};});}
 function correctRatio(box,width,height){return Math.abs(box.height-box.width*height/width)<1;}
 try{
@@ -45,9 +45,13 @@ try{
  let releaseFirstUpload;
  const firstUpload=new Promise(resolve=>{releaseFirstUpload=resolve;});
  await alice.route('**/attachments/*/content',async route=>{if(route.request().method()==='PUT')await firstUpload;await route.continue();});
- // Insert from the plus menu without replacing the hovered paragraph.
+ // Insert below from the block menu, then use the insertion command palette.
  await surface(alice).locator('[data-block-id]').first().hover();
- await alice.getByRole('button',{name:'Insert block below',exact:true}).click();
+ const firstBlockId=await surface(alice).locator('[data-block-id]').first().getAttribute('data-block-id');
+ await alice.locator(`[data-block-rail=${JSON.stringify(firstBlockId)}] [data-drag-handle]`).click();
+ await alice.locator('[data-command-id=insert]').click();
+ await alice.locator('[data-command-menu]').waitFor({state:'hidden'});
+ await alice.keyboard.type('/image');
  const firstChooser=alice.waitForEvent('filechooser');
  await alice.locator('[data-command-id="image"]').click();
  await(await firstChooser).setFiles(file);

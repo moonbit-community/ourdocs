@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import { chromium, webkit } from 'playwright';
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { chooseBlockType } from './editor-test-actions.mjs';
+const engine=process.env.OURDOCS_EDITOR_BROWSER||'chromium',fallback=process.env.OURDOCS_EDITOR_POLYFILL==='1';
+const browser=await ({chromium,webkit}[engine]).launch({headless:true}),context=await browser.newContext({viewport:{width:1440,height:1000}});
+if(fallback)await context.addInitScript(()=>Object.defineProperty(window,'EditContext',{value:undefined,configurable:true}));
+const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
+const panel=page.locator('[data-editor-panel="editor.left"]'),surface=panel.locator('.blocks-surface');
+const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+const state=()=>surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state);
+const output=resolve(`.preview/editor-context-${engine}${fallback?'-fallback':''}`);await mkdir(output,{recursive:true});
+let assertions=0;const check=(value,message)=>{assert.ok(value,message);assertions++;};
+async function select(anchor,focus=anchor){await surface.evaluate((el,{anchor,focus})=>{el.focus();document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).callback(JSON.stringify({kind:'select',anchor,focus,start:0,end:0,text:''}));},{anchor,focus});await frames();}
+async function menu(id){await surface.locator(`[data-block-id=${JSON.stringify(id)}]`).hover();await panel.locator(`[data-block-rail=${JSON.stringify(id)}] [data-drag-handle]`).click();await panel.locator('[data-command-menu]').waitFor();await frames();}
+try{
+ await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');await surface.waitFor();
+ await surface.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText('Title\nProse\nLast');await frames();
+ await select(0);await chooseBlockType(panel,'heading1');await select(0);
+ let leaves=(await state()).leaves;const first=leaves[0].id,second=leaves[1].id;
+ await page.mouse.move(5,5);await frames();
+ check(await panel.locator(`[data-block-rail=${JSON.stringify(first)}] [data-block-type=heading1]`).count()===1,'focused heading keeps its semantic type handle');
+ check(await panel.locator('[data-block-rail] button').count()===1,'the redundant plus button is removed');
+ await surface.locator(`[data-block-id=${JSON.stringify(second)}]`).hover();await frames();
+ check(await panel.locator('[data-block-rail]').count()===2,'hovering another block preserves the focused handle');
+ await menu(first);
+ check(await panel.locator('[data-command-menu] > .editor-menu-heading').innerText()==='Heading 1','block menu labels the target type');
+ check(await panel.locator('[data-command-menu] [data-command-id=heading2]').count()===0,'conversions stay collapsed in the default block menu');
+ check(await panel.locator('[data-command-id=move-up]').count()===0,'unavailable movement is omitted');
+ check(await panel.locator('[data-command-menu] > .editor-menu-items').evaluate(el=>el.scrollHeight<=el.clientHeight),'default block actions fit without scrolling');
+ await page.keyboard.press('Home');await page.keyboard.press('ArrowRight');await panel.locator('[data-type-menu]').waitFor();await frames();
+ const primary=await panel.locator('[data-command-menu]').boundingBox(),types=await panel.locator('[data-type-menu]').boundingBox();
+ check(types.x>=primary.x+primary.width-1,'type submenu opens beside its parent');
+ check(await panel.locator('[data-type-menu] [data-command-id=heading1]').count()===0,'conversion choices omit the current type');
+ check(await panel.locator('[data-type-menu] [data-command-id=divider],[data-type-menu] [data-command-id=image]').count()===0,'conversions exclude media insertion');
+ await page.screenshot({path:resolve(output,'type-menu.png')});
+ await page.keyboard.press('Escape');await panel.locator('[data-type-menu]').waitFor({state:'hidden'});
+ check(await panel.locator('[data-command-menu]').isVisible(),'Escape returns from the submenu to block actions');
+ await panel.locator('[data-command-id=turn]').click();await panel.locator('[data-type-menu] [data-command-id=heading2]').click();await panel.locator('[data-command-menu]').waitFor({state:'hidden'});
+ check(await surface.locator('h2').innerText()==='Title','submenu conversion preserves source');
+ await menu(first);await panel.locator('[data-command-id=turn]').click();await panel.locator('[data-type-menu] [data-command-id=code-block]').click();await panel.locator('[data-command-menu]').waitFor({state:'hidden'});
+ await menu(first);check(await panel.locator('[data-command-id=indent-list]').count()===0,'code block menu excludes list commands');await page.keyboard.press('Escape');
+ await select(0,5);await panel.getByRole('toolbar').waitFor();
+ await page.keyboard.press('Escape');await select((await state()).leaves[1].start);await chooseBlockType(panel,'divider');
+ const divider=surface.locator('[data-block-atomic=divider]');await divider.click();await frames();
+ const atomicId=await divider.getAttribute('data-block-id');await page.mouse.move(5,5);await frames();
+ check(await panel.locator(`[data-block-rail=${JSON.stringify(atomicId)}]`).count()===1,'selected object retains its handle away from hover');
+ await menu(atomicId);check(await panel.locator('[data-command-id=turn]').count()===0,'atomic block menu excludes text conversion');await page.keyboard.press('Escape');
+ await select(0);await chooseBlockType(panel,'paragraph');
+ await page.setViewportSize({width:390,height:844});await menu(first);await panel.locator('[data-command-id=turn]').click();await panel.locator('[data-type-menu]').waitFor();await frames();
+ const narrow=await panel.locator('[data-type-menu]').boundingBox();check(narrow.x>=7&&narrow.x+narrow.width<=383&&narrow.y>=7&&narrow.y+narrow.height<=837,'submenu stays within a narrow viewport: '+JSON.stringify(narrow));
+ await page.screenshot({path:resolve(output,'type-menu-mobile.png')});
+ check(errors.length===0,'no browser errors: '+errors.join('; '));console.log(`Contextual editor controls passed (${assertions} assertions; ${engine}${fallback?'; compatibility':''}). Evidence: ${output}`);
+}finally{await context.close();await browser.close();}

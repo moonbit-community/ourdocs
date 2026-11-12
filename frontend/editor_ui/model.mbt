@@ -5,7 +5,7 @@ priv enum Surface {
   Selection
   Slash(String, String, Int32, Int32)
   BlockMenu(String)
-  InsertMenu(String)
+  TypeMenu(String)
   LinkEditor(Bytes, Bytes)
   ColorEditor(Bytes, Bytes)
 }
@@ -185,6 +185,9 @@ fn type_commands(
   }
   let quoted = !snapshot.document.quote_paths()[block].is_empty()
   if choice == "quote" {
+    if leaf.kind != Paragraph {
+      commands.push(SetKind(Paragraph))
+    }
     if !quoted {
       commands.push(ToggleQuote)
     }
@@ -218,60 +221,38 @@ fn menu_items(
 ) -> Array[Choice] {
   match chrome.surface {
     Slash(_, query, _, _) => block_choices(language, query~, images~)
-    InsertMenu(_) => block_choices(language, images~)
-    BlockMenu(block) => {
-      let items = block_choices(language, images~)
-      if snapshot.document
+    TypeMenu(block) => {
+      guard snapshot.document
         .leaves()
-        .any(leaf => leaf.id == block && leaf.kind.is_list()) {
-        if snapshot.document.can_indent_list(block) {
-          items.push({
-            id: "indent-list",
-            label: @i18n.text(language, "editor.indentList"),
-            detail: "Tab",
-            icon: "right",
-          })
-        }
-        items.push({
-          id: "outdent-list",
-          label: @i18n.text(language, "editor.outdentList"),
-          detail: "Shift+Tab",
-          icon: "left",
-        })
+        .iter()
+        .find_first(leaf => leaf.id == block)
+        is Some(leaf) else {
+        return []
       }
-      items.append([
-        {
-          id: "move-up",
-          label: @i18n.text(language, "editor.moveUp"),
-          detail: "Alt+Shift+↑",
-          icon: "up",
-        },
-        {
-          id: "move-down",
-          label: @i18n.text(language, "editor.moveDown"),
-          detail: "Alt+Shift+↓",
-          icon: "down",
-        },
-        {
-          id: "insert",
-          label: @i18n.text(language, "editor.insertBelow"),
-          detail: "",
-          icon: "plus",
-        },
-        {
-          id: "duplicate",
-          label: @i18n.text(language, "editor.duplicateBlock"),
-          detail: "",
-          icon: "copy",
-        },
-        {
-          id: "delete",
-          label: @i18n.text(language, "editor.deleteBlock"),
-          detail: "",
-          icon: "delete",
-        },
-      ])
-      items
+      let allowed = conversion_ids(snapshot, leaf)
+      block_choices(language).filter(item => allowed.contains(item.id))
+    }
+    BlockMenu(block) => {
+      guard snapshot.document
+        .leaves()
+        .iter()
+        .find_first(leaf => leaf.id == block)
+        is Some(leaf) else {
+        return []
+      }
+      block_action_ids(snapshot, leaf).map(id => {
+        let (label, detail, icon) = match id {
+          "turn" => ("editor.turnInto", "", "paragraph")
+          "indent-list" => ("editor.indentList", "Tab", "right")
+          "outdent-list" => ("editor.outdentList", "Shift+Tab", "left")
+          "move-up" => ("editor.moveUp", "Alt+Shift+↑", "up")
+          "move-down" => ("editor.moveDown", "Alt+Shift+↓", "down")
+          "insert" => ("editor.insertBelow", "", "plus")
+          "duplicate" => ("editor.duplicateBlock", "", "copy")
+          _ => ("editor.deleteBlock", "", "delete")
+        }
+        { id, label: @i18n.text(language, label), detail, icon, }
+      })
     }
     _ => []
   }

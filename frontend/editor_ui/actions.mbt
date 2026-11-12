@@ -144,28 +144,29 @@ fn execute_action(
     return (close, editor.commands(commands))
   }
 
-  if action == "block" || action == "turn" || action.has_prefix("block:") {
+  if action == "turn" {
+    let block = match state.surface {
+      BlockMenu(id) | TypeMenu(id) => id
+      _ => snapshot.selection.focus.block
+    }
+    return (
+      { ..state, surface: TypeMenu(block), selected: 0, },
+      @cmd.custom_cmd(_ => place_surface(editor.id), kind=@cmd.after_render),
+    )
+  }
+  if action == "block" || action.has_prefix("block:") {
     let block = if action.has_prefix("block:") {
       action[6:].to_owned()
-    } else if action == "turn" || state.hovered.is_empty() {
-      snapshot.selection.focus.block
     } else {
-      state.hovered
+      snapshot.selection.focus.block
     }
     return (
       { ..state, surface: BlockMenu(block), selected: 0, },
       @cmd.custom_cmd(_ => place_surface(editor.id), kind=@cmd.after_render),
     )
   }
-
   let block = match state.surface {
-    Slash(id, _, _, _) | BlockMenu(id) | InsertMenu(id) if action !=
-      "insert-hovered" =>
-      if id.is_empty() {
-        snapshot.selection.focus.block
-      } else {
-        id
-      }
+    Slash(id, _, _, _) | BlockMenu(id) | TypeMenu(id) => id
     _ =>
       if state.hovered.is_empty() {
         snapshot.selection.focus.block
@@ -173,6 +174,7 @@ fn execute_action(
         state.hovered
       }
   }
+
   let leaves = snapshot.document.leaves()
   guard leaves.iter().find_first(leaf => leaf.id == block) is Some(leaf) else {
     return (close, @rabbita.none)
@@ -200,7 +202,7 @@ fn execute_action(
       ]),
     )
   }
-  if action == "insert" || action == "insert-hovered" {
+  if action == "insert" {
     if leaf.kind is CodeBlock(_) {
       return (
         close,
@@ -231,15 +233,9 @@ fn execute_action(
     } else {
       commands.push(SetKind(Paragraph))
     }
-    return (
-      if action == "insert-hovered" {
-        { ..close, surface: InsertMenu(""), }
-      } else {
-        close
-      },
-      editor.commands(commands),
-    )
+    return (close, editor.commands(commands))
   }
+
   if action == "image" {
     return (close, (editor.choose_image)(block))
   }
@@ -253,6 +249,10 @@ fn execute_action(
       "paragraph", "heading1", "heading2", "heading3", "quote", "bulleted-list",
       "numbered-list", "code-block", "divider",
     ].contains(action) {
+    if state.surface is TypeMenu(_) &&
+      !conversion_ids(snapshot, leaf).contains(action) {
+      return (close, editor.focus)
+    }
     let commands : Array[@core.Command] = []
     if state.surface is Slash(id, query, start, end) {
       if snapshot.selection.focus.block != id ||

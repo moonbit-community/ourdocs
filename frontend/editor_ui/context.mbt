@@ -57,3 +57,44 @@ fn block_type_label(type_ : String) -> String {
     _ => "editor.paragraph"
   }
 }
+
+///|
+/// Text conversions preserve source; atomic media is never replaced by a type action.
+fn conversion_ids(
+  snapshot : @core.Snapshot,
+  leaf : @core.Leaf,
+) -> Array[String] {
+  if leaf.kind.is_atomic() {
+    []
+  } else {
+    [
+      "paragraph", "heading1", "heading2", "heading3", "quote", "bulleted-list",
+      "numbered-list", "code-block",
+    ].filter(id => id != block_type(snapshot, leaf))
+  }
+}
+
+///|
+fn block_action_ids(
+  snapshot : @core.Snapshot,
+  leaf : @core.Leaf,
+) -> Array[String] {
+  let ids = []
+  if !conversion_ids(snapshot, leaf).is_empty() {
+    ids.push("turn")
+  }
+  if leaf.kind.is_list() {
+    if snapshot.document.can_indent_list(leaf.id) {
+      ids.push("indent-list")
+    }
+    ids.push("outdent-list")
+  }
+  if snapshot.document.list_move_target(leaf.id, false) is Some(_) {
+    ids.push("move-up")
+  }
+  if snapshot.document.list_move_target(leaf.id, true) is Some(_) {
+    ids.push("move-down")
+  }
+  ids.append(["insert", "duplicate", "delete"])
+  ids
+}

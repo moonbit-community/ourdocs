@@ -56,6 +56,7 @@ try {
     await run('editor-browser-test.mjs', input);
     await run('editor-interactions-browser-test.mjs', input);
     await run('editor-block-start-browser-test.mjs', input);
+    await run('editor-context-browser-test.mjs', input);
     await run('editor-navigation-browser-test.mjs', input);
     await run('editor-pointer-selection-browser-test.mjs', input);
     await run('editor-sorting-browser-test.mjs', input);

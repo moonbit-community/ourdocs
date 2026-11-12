@@ -199,6 +199,7 @@ let en_messages : Map[String, String] = {
   "editor.blockTypes": "Block types",
   "editor.insertBlock": "Add a block",
   "editor.noResults": "No matching blocks",
+  "editor.blockMenuKeys": "↑ ↓ to choose · Enter to apply · Esc to close",
   "editor.menuKeys": "↑ ↓ to choose · Enter to insert · Esc to close",
   "editor.duplicateBlock": "Duplicate block",
   "editor.deleteBlock": "Delete block",

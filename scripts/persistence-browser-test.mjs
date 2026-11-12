@@ -432,7 +432,8 @@ try {
   check((await trailingState()).leaves[0].text === code && (await trailingState()).leaves[1].text === 'After code click',
     'typing in the appended paragraph persists independently of code');
   await surface(a).locator('[data-block-id]').last().hover();
-  await a.getByRole('button', { name: 'Block actions', exact: true }).click();
+  const lastBlockId=await surface(a).locator('[data-block-id]').last().getAttribute('data-block-id');
+  await a.locator(`[data-block-rail=${JSON.stringify(lastBlockId)}] [data-drag-handle]`).click();
   await a.locator('[data-command-id="delete"]').click(); await saved(a);
   await chooseBlockType(a, 'divider');
   await surface(a).locator('[data-block-atomic="divider"]').waitFor();

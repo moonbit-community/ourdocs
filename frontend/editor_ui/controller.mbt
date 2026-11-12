@@ -57,7 +57,7 @@ pub fn chrome(
               emit,
               colors_open=true,
             )
-          Slash(_, _, _, _) | BlockMenu(_) | InsertMenu(_) =>
+          Slash(_, _, _, _) | BlockMenu(_) | TypeMenu(_) =>
             command_menu(
               state,
               language,
@@ -100,15 +100,7 @@ fn update_chrome(
       }
       let next = match state.surface {
         LinkEditor(_, _) | ColorEditor(_, _) => state.surface
-        InsertMenu(block) =>
-          if block.is_empty() {
-            InsertMenu(snapshot.selection.focus.block)
-          } else if snapshot.document.leaves().any(leaf => leaf.id == block) {
-            state.surface
-          } else {
-            Closed
-          }
-        BlockMenu(block) =>
+        BlockMenu(block) | TypeMenu(block) =>
           if snapshot.document.leaves().any(leaf => leaf.id == block) {
             state.surface
           } else {
@@ -192,6 +184,22 @@ fn update_chrome(
           ({ ..state, surface: Closed, dismissed: "", }, position)
         "changed" => ({ ..state, dismissed: "", }, @rabbita.none)
         "unhover" => ({ ..state, hovered: "", }, @rabbita.none)
+        "ArrowLeft" | "escape" if state.surface is TypeMenu(block) =>
+          ({ ..state, surface: BlockMenu(block), selected: 0, }, position)
+        "ArrowRight" => {
+          let items = menu_items(
+            state,
+            language,
+            snapshot,
+            images=editor.images_enabled,
+          )
+          if !items.is_empty() &&
+            items[state.selected.min(items.length() - 1)].id == "turn" {
+            execute_action(editor, state, "turn")
+          } else {
+            (state, @rabbita.none)
+          }
+        }
         "outside" | "escape" =>
           (
             { ..state, surface: Closed, dismissed: selection_key(snapshot), },

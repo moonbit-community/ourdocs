@@ -25,12 +25,8 @@ async function insertBelowCode(fromMenu = false) {
   const index = before.leaves.findIndex(leaf => leaf.language);
   const original = before.leaves[index];
   await surface.locator(`[data-block-id=${JSON.stringify(original.id)}]`).hover();
-  if (fromMenu) {
-    await panel.getByRole('button', { name: 'Block actions', exact: true }).click();
-    await panel.getByRole('option', { name: 'Insert block below', exact: true }).click();
-  } else {
-    await panel.getByRole('button', { name: 'Insert block below', exact: true }).click();
-  }
+  await panel.locator(`[data-block-rail=${JSON.stringify(original.id)}] [data-drag-handle]`).click();
+  await panel.getByRole('option', { name: 'Insert block below', exact: true }).click();
   await settle(); await converge();
   const inserted = await state();
   check(await surface.locator('.blocks-code-block').count() === 1,
@@ -38,7 +34,7 @@ async function insertBelowCode(fromMenu = false) {
   assert.deepEqual(inserted.leaves[index], original, 'code identity, language and exact source survive insertion'); assertions++;
   check(inserted.leaves.length === before.leaves.length + 1 &&
     inserted.leaves[index + 1].language === '' && inserted.leaves[index + 1].text === '',
-    'the plus action creates one empty paragraph immediately after the code block');
+    'the block menu creates one empty paragraph immediately after the code block');
   check(inserted.anchor === inserted.focus && inserted.focus === inserted.leaves[index + 1].start,
     'the new paragraph owns the collapsed caret');
   assert.deepEqual(inserted.leaves.slice(index + 2).map(leaf => [leaf.id, leaf.language, leaf.text]),
@@ -47,7 +43,7 @@ async function insertBelowCode(fromMenu = false) {
   await page.keyboard.insertText('Below code'); await settle(); await converge();
   const typed = await state();
   check(typed.leaves[index].text === original.text && typed.leaves[index + 1].text === 'Below code',
-    'typing after clicking plus edits the new paragraph without changing code');
+    'typing after inserting below edits the new paragraph without changing code');
   await page.screenshot({ path: resolve(output, `insert-${fromMenu ? 'menu' : 'plus'}-${page.viewportSize().width}.png`), fullPage: true });
   await page.keyboard.press('ControlOrMeta+z'); await settle();
   await page.keyboard.press('ControlOrMeta+z'); await settle(); await converge();
@@ -97,7 +93,8 @@ try {
   await select((await state()).leaves.at(-1).start, (await state()).text.length);
   await page.keyboard.press('Backspace'); await settle();
   await surface.locator('[data-block-id]').last().hover();
-  await panel.getByRole('button', { name: 'Block actions', exact: true }).click();
+  const lastId=await surface.locator('[data-block-id]').last().getAttribute('data-block-id');
+  await panel.locator(`[data-block-rail=${JSON.stringify(lastId)}] [data-drag-handle]`).click();
   await panel.locator('[data-command-menu]').waitFor();
   await insertBelowCode();
   await panel.locator('[data-code-language-select]').selectOption('javascript'); await settle();

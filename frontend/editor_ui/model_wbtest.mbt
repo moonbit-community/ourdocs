@@ -155,3 +155,45 @@ test "focused and hovered handles remain independent and use semantic block type
   )
   assert_eq(block_type(state.snapshot(), document.leaves()[0]), "heading1")
 }
+
+///|
+test "block action plans and conversions reflect structural capabilities" {
+  let document : @core.Document = {
+    blocks: [
+      Text("h", Heading(1), [{ text: "Title", marks: [], }]),
+      Text("c", CodeBlock("text"), [{ text: "source", marks: [], }]),
+      Text("d", Divider, []),
+      Text("l", BulletedList, [{ text: "item", marks: [], }]),
+    ],
+  }
+  let snapshot = @core.State::new(document).unwrap().snapshot()
+  let leaves = document.leaves()
+  assert_false(block_action_ids(snapshot, leaves[0]).contains("move-up"))
+  assert_false(block_action_ids(snapshot, leaves[3]).contains("move-down"))
+  assert_false(block_action_ids(snapshot, leaves[2]).contains("turn"))
+  assert_false(block_action_ids(snapshot, leaves[1]).contains("indent-list"))
+  assert_true(block_action_ids(snapshot, leaves[3]).contains("outdent-list"))
+  assert_false(conversion_ids(snapshot, leaves[0]).contains("heading1"))
+  assert_false(conversion_ids(snapshot, leaves[0]).contains("image"))
+  assert_false(conversion_ids(snapshot, leaves[0]).contains("divider"))
+  assert_true(conversion_ids(snapshot, leaves[1]).contains("paragraph"))
+  assert_true(conversion_ids(snapshot, leaves[2]).is_empty())
+  assert_eq(
+    menu_items(test_chrome(surface=BlockMenu("d")), "en", snapshot).map(item => {
+      item.id
+    }),
+    ["move-up", "move-down", "insert", "duplicate", "delete"],
+  )
+  assert_true(
+    menu_items(test_chrome(surface=TypeMenu("d")), "en", snapshot).is_empty(),
+  )
+  let quote = @core.State::new(document).unwrap()
+  let commands = type_commands(snapshot, "h", "quote")
+  let converted = commands.fold(init=quote, (state, command) => {
+    state.apply(command)
+  })
+  assert_eq(
+    block_type(converted.snapshot(), converted.snapshot().document.leaves()[0]),
+    "quote",
+  )
+}
