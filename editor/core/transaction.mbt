@@ -760,6 +760,7 @@ fn State::apply_literal(self : State, command : Command) -> State {
         color is None,
         enable=true,
       )
+    InsertBlock(insertion) => insert_block(self, insertion)
     InsertDivider => insert_divider(self)
     InsertImage(attrs) => insert_image(self, attrs)
     EnsureTrailingParagraph => ensure_trailing_paragraph(self)

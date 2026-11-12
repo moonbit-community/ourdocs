@@ -193,11 +193,11 @@ test "block action plans and conversions reflect structural capabilities" {
     menu_items(test_chrome(surface=BlockMenu("d")), "en", snapshot).map(item => {
       item.id
     }),
-    ["move-up", "move-down", "insert", "duplicate", "delete"],
+    ["move-up", "move-down", "insert-before", "insert", "duplicate", "delete"],
   )
   assert_true(
     command_tree(test_chrome(surface=BlockMenu("d")), "en", snapshot).all(item => {
-      item.children.is_empty()
+      item.id != "turn"
     }),
   )
   let quote = @core.State::new(document).unwrap()

@@ -93,7 +93,7 @@ try {
   check(await surface(left).locator('ol').count() === 1 && await surface(left).locator('ol strong').count() === 1, 'numbered-list shortcut converts a multi-block selection and preserves rich text');
   await select(2); await chooseBlockType(left, 'numbered-list'); await waitTags(['LI', 'LI', 'LI']);
   await select(0, 0, 5); await left.getByRole('toolbar').waitFor();
-  check((await left.getByRole('button', { name: 'Turn into', exact: true }).textContent()).includes('Numbered list'), 'selection toolbar identifies the list type');
+  check(await left.getByRole('toolbar').getByRole('button', { name: 'Turn into', exact: true }).count()===0, 'list text selections keep block conversion in the block menu');
   await select(1); await chooseBlockType(left, 'paragraph'); await waitTags(['LI', 'P', 'LI']);
   check(await surface(left).locator('ol').count() === 2, 'a paragraph splits adjacent ordered lists into independent sequences');
   await select(1); await chooseBlockType(left, 'numbered-list'); await waitTags(['LI', 'LI', 'LI']);

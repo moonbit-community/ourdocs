@@ -198,6 +198,7 @@ let en_messages : Map[String, String] = {
   "editor.turnInto": "Turn into",
   "editor.indentList": "Indent list item",
   "editor.outdentList": "Outdent list item",
+  "editor.insertAbove": "Insert block above",
   "editor.insertBelow": "Insert block below",
   "editor.blockActions": "Block actions",
   "editor.blockTypes": "Block types",

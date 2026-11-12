@@ -251,6 +251,22 @@ try{
  await alice.keyboard.press('ControlOrMeta+z');await ready(alice,deletedId);
  check(await alice.locator(`[data-image-attachment="${deletedId}"]`).count()===1,'undo after upload completion restores the finished image');
  await alice.unroute('**/attachments/*/content');await saved(alice);
+ // Typed image insertion captures a stable before/after reference through file selection.
+ const typedTarget=await surface(alice).locator('[data-block-id]').first().getAttribute('data-block-id');
+ for(const after of [false,true]){
+  const parent=after?'insert':'insert-before',beforeIds=await surface(alice).locator('[data-block-id]').evaluateAll(elements=>elements.map(el=>el.dataset.blockId));
+  const originalTarget=await surface(alice).locator(`[data-block-id="${typedTarget}"]`).innerHTML();
+  await surface(alice).locator(`[data-block-id="${typedTarget}"]`).hover();await alice.locator(`[data-block-rail="${typedTarget}"] [data-drag-handle]`).click();
+  await alice.locator(`[data-command-id="${parent}"]`).hover();await alice.locator('[data-menu-depth="1"]').waitFor();
+  const choose=alice.waitForEvent('filechooser');await alice.locator(`[data-command-id="${parent}:image"]`).click();await(await choose).setFiles(file);
+  await alice.waitForFunction(expected=>document.querySelectorAll('.blocks-surface [data-block-id]').length===expected,beforeIds.length+1);
+  const ids=await surface(alice).locator('[data-block-id]').evaluateAll(elements=>elements.map(el=>el.dataset.blockId));
+  const inserted=ids.find(id=>!beforeIds.includes(id)),referenceIndex=ids.indexOf(typedTarget);
+  check(ids.indexOf(inserted)===referenceIndex+(after?1:-1),'typed image insertion respects the requested side');
+  check(await surface(alice).locator(`[data-block-id="${typedTarget}"]`).innerHTML()===originalTarget,'typed image insertion preserves its reference content');
+  const attachment=await alice.locator(`[data-block-id="${inserted}"]`).getAttribute('data-image-attachment');await ready(alice,attachment);await saved(alice);
+  await imageAction(alice,attachment,'delete');await saved(alice);
+ }
  const api=await request.newContext({baseURL,extraHTTPHeaders:{'X-Ourdocs-Request':'1'}});
  await api.post('/api/login',{data:{username:'alice',password:'Ourdocs123!'}});
  const doc=await(await api.get('/api/documents/welcome')).json();

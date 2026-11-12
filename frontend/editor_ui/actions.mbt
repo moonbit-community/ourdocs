@@ -157,7 +157,12 @@ fn execute_action(
       return (close, editor.focus)
     }
     return (
-      { ..state, surface: BlockMenu(block), menu: @menu.State::new(), menu_pointer: false, },
+      {
+        ..state,
+        surface: BlockMenu(block),
+        menu: @menu.State::new(),
+        menu_pointer: false,
+      },
       @cmd.custom_cmd(_ => place_surface(editor.id), kind=@cmd.after_render),
     )
   }
@@ -198,42 +203,48 @@ fn execute_action(
       ]),
     )
   }
-  if action == "insert" {
-    if leaf.kind is CodeBlock(_) {
-      return (
-        close,
-        editor.commands([Select(leaf.start, leaf.start), ExitCode]),
-      )
-    }
-    if leaf.kind.is_atomic() {
-      return (
-        close,
-        editor.commands([Select(leaf.start, leaf.start), Insert("\n")]),
-      )
-    }
-    let group = snapshot.document.list_subtree(block)
-    let last = leaves
-      .iter()
-      .find_first(item => item.id == group[group.length() - 1])
-      .unwrap()
-    let at = last.start + last.text.length()
-    let commands : Array[@core.Command] = [
-      Select(at, at),
-      Replace(at, at, "\n"),
-    ]
-    if leaf.kind.is_list() {
-      for _ in leaf.kind.list_depth()..<last.kind.list_depth() {
-        commands.push(OutdentList)
-      }
-      commands.push(SetKind(leaf.kind.list_base()))
+  if action == "insert" ||
+    action == "insert-before" ||
+    action.has_prefix("insert:") ||
+    action.has_prefix("insert-before:") {
+    let after = action == "insert" || action.has_prefix("insert:")
+    let choice = if action.has_prefix("insert-before:") {
+      action[14:].to_owned()
+    } else if action.has_prefix("insert:") {
+      action[7:].to_owned()
     } else {
-      commands.push(SetKind(Paragraph))
+      "paragraph"
     }
-    return (close, editor.commands(commands))
+    if choice == "image" {
+      return (
+        close,
+        (editor.choose_image)(
+          if after {
+            AfterBlock(block)
+          } else {
+            BeforeBlock(block)
+          },
+        ),
+      )
+    }
+    guard insertion_kind(choice) is Some(kind) else {
+      return (state, @rabbita.none)
+    }
+    return (
+      close,
+      editor.command(
+        InsertBlock({
+          reference: block,
+          kind,
+          after,
+          quoted: choice == "quote",
+        }),
+      ),
+    )
   }
 
   if action == "image" {
-    return (close, (editor.choose_image)(block))
+    return (close, (editor.choose_image)(AtCursor(block)))
   }
   if action == "duplicate" {
     return (close, editor.commands([DuplicateBlock(block)]))
@@ -270,4 +281,19 @@ fn execute_action(
     _ => None
   }
   (state, command.map(cmd => editor.command(cmd)).unwrap_or(@rabbita.none))
+}
+
+///|
+fn insertion_kind(choice : String) -> @core.TextKind? {
+  match choice {
+    "paragraph" | "quote" => Some(Paragraph)
+    "heading1" => Some(Heading(1))
+    "heading2" => Some(Heading(2))
+    "heading3" => Some(Heading(3))
+    "bulleted-list" => Some(BulletedList)
+    "numbered-list" => Some(NumberedList)
+    "code-block" => Some(CodeBlock("moonbit"))
+    "divider" => Some(Divider)
+    _ => None
+  }
 }

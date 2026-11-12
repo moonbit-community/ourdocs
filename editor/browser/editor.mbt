@@ -12,7 +12,7 @@ pub(all) struct Editor {
   read : () -> @core.Snapshot
   focus : @rabbita.Cmd
   images_enabled : Bool
-  choose_image : (String) -> @rabbita.Cmd
+  choose_image : (ImagePlacement) -> @rabbita.Cmd
   clipboard : (String, @rabbita.Emit[Bool]) -> @rabbita.Cmd
 }
 
@@ -215,7 +215,7 @@ pub fn create(
   continue_writing? : @rabbita.Val[String],
   images? : @rabbita.Val[Map[String, ImageDisplay]],
   image_labels? : @rabbita.Val[ImageLabels],
-  choose_image~ : (String) -> @rabbita.Cmd = _ => @rabbita.none,
+  choose_image~ : (ImagePlacement) -> @rabbita.Cmd = _ => @rabbita.none,
   image_action~ : (String, String) -> @rabbita.Cmd = (_, _) => @rabbita.none,
 ) -> Editor {
   let initial = session.view()

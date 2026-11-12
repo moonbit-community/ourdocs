@@ -238,6 +238,7 @@ fn menu_items(
           "outdent-list" => ("editor.outdentList", "Shift+Tab", "left")
           "move-up" => ("editor.moveUp", "Alt+Shift+↑", "up")
           "move-down" => ("editor.moveDown", "Alt+Shift+↓", "down")
+          "insert-before" => ("editor.insertAbove", "", "plus")
           "insert" => ("editor.insertBelow", "", "plus")
           "duplicate" => ("editor.duplicateBlock", "", "copy")
           _ => ("editor.deleteBlock", "", "delete")

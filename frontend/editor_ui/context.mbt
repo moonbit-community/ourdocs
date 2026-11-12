@@ -98,7 +98,7 @@ fn block_action_ids(
   if snapshot.document.list_move_target(leaf.id, true) is Some(_) {
     ids.push("move-down")
   }
-  ids.append(["insert", "duplicate", "delete"])
+  ids.append(["insert-before", "insert", "duplicate", "delete"])
   ids
 }
 
@@ -128,6 +128,15 @@ fn command_tree(
         }
         None => []
       }
+    } else if choice.id == "insert" || choice.id == "insert-before" {
+      block_choices(language, images~).map(item => {
+        @menu.Item::new(
+          choice.id + ":" + item.id,
+          item.label,
+          detail=item.detail,
+          icon=item.icon,
+        )
+      })
     } else {
       []
     }
@@ -137,6 +146,11 @@ fn command_tree(
       detail=choice.detail,
       icon=choice.icon,
       children~,
+      default_action=if choice.id == "insert" || choice.id == "insert-before" {
+        Some(choice.id + ":paragraph")
+      } else {
+        None
+      },
     )
   })
 }

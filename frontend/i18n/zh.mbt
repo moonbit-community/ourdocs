@@ -194,6 +194,7 @@ let zh_messages : Map[String, String] = {
   "editor.turnInto": "转换为",
   "editor.indentList": "增加列表缩进",
   "editor.outdentList": "减少列表缩进",
+  "editor.insertAbove": "在上方插入块",
   "editor.insertBelow": "在下方插入块",
   "editor.blockActions": "块操作",
   "editor.blockTypes": "块类型",

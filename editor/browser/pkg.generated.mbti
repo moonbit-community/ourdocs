@@ -10,7 +10,7 @@ import {
 }
 
 // Values
-pub fn create(@collab.Session, label~ : @rabbita.Val[String], unsupported~ : @rabbita.Val[String], on_change? : @cmd.Emit[@core.Document], code_language? : @rabbita.Val[String], copy_code? : @rabbita.Val[String], plain_text? : @rabbita.Val[String], continue_writing? : @rabbita.Val[String], images? : @rabbita.Val[Map[String, ImageDisplay]], image_labels? : @rabbita.Val[ImageLabels], choose_image? : (String) -> @cmd.Cmd, image_action? : (String, String) -> @cmd.Cmd) -> Editor
+pub fn create(@collab.Session, label~ : @rabbita.Val[String], unsupported~ : @rabbita.Val[String], on_change? : @cmd.Emit[@core.Document], code_language? : @rabbita.Val[String], copy_code? : @rabbita.Val[String], plain_text? : @rabbita.Val[String], continue_writing? : @rabbita.Val[String], images? : @rabbita.Val[Map[String, ImageDisplay]], image_labels? : @rabbita.Val[ImageLabels], choose_image? : (ImagePlacement) -> @cmd.Cmd, image_action? : (String, String) -> @cmd.Cmd) -> Editor
 
 pub fn selection_bounds(String) -> String
 
@@ -30,7 +30,7 @@ pub(all) struct Editor {
   read : () -> @core.Snapshot
   focus : @cmd.Cmd
   images_enabled : Bool
-  choose_image : (String) -> @cmd.Cmd
+  choose_image : (ImagePlacement) -> @cmd.Cmd
   clipboard : (String, @cmd.Emit[Bool]) -> @cmd.Cmd
 }
 pub fn Editor::command(Self, @core.Command) -> @cmd.Cmd
@@ -56,6 +56,16 @@ pub(all) struct ImageLabels {
 }
 pub fn ImageLabels::equal(Self, Self) -> Bool
 pub fn ImageLabels::not_equal(Self, Self) -> Bool
+
+#derive(Eq)
+pub(all) enum ImagePlacement {
+  AtCursor(String)
+  BeforeBlock(String)
+  AfterBlock(String)
+}
+pub fn ImagePlacement::equal(Self, Self) -> Bool
+pub fn ImagePlacement::not_equal(Self, Self) -> Bool
+pub fn ImagePlacement::reference(Self) -> String
 
 // Type aliases
 
