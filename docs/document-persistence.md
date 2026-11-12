@@ -51,6 +51,8 @@ A client sends Hello with its state vector. Current clients advertise `awareness
 
 Rooms hold peers and the last broadcast vector, not a second mutable CRDT authority. One bounded queue serializes writes per peer. There are at most 64 queued messages or 4,326,000 queued bytes, 64 peers per document and 1,024 peers per server. Slow peers disconnect and recover through a new handshake. Empty rooms are removed; server restarts recover from SQLite.
 
+The collaboration route uses MoonBack's `cancel_on_shutdown` middleware. SIGINT/SIGTERM cancels the long-lived reader, writer and heartbeat tasks when shutdown begins, closes their sockets and removes room peers without occupying the HTTP request grace period. Acknowledged edits are already committed to SQLite; reconnecting clients recover them after restart.
+
 ## Browser lifecycle
 
 Each document component owns one fresh replica ID, editor session and live provider. A 100 ms tick drains incoming packets and flushes committed edits, with at most one Update awaiting Ack. `Save now` flushes immediately when ready; otherwise it reconnects. There is no competing HTTP autosave path. Connection status and saved/unsaved/saving/error status are localized in English and Chinese.

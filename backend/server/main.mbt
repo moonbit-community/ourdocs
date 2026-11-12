@@ -308,9 +308,12 @@ async fn main {
           )
       }
     })
-    ctx.get("/api/documents/:id/sync", (req, res) => {
-      rooms.serve(db, req, res, origin)
-    })
+    ctx.get(
+      "/api/documents/:id/sync",
+      @moonback.cancel_on_shutdown().apply((req, res) => {
+        rooms.serve(db, req, res, origin)
+      }),
+    )
     ctx.get("/api/documents/:id", (req, res) => {
       guard current_user(db, req) is Some(user) else {
         res.send_json(
