@@ -57,6 +57,7 @@ try {
     await run('editor-interactions-browser-test.mjs', input);
     await run('editor-block-start-browser-test.mjs', input);
     await run('editor-context-browser-test.mjs', input);
+    await run('editor-slash-browser-test.mjs', input);
     await run('editor-insertion-browser-test.mjs', input);
     await run('editor-menu-trigger-browser-test.mjs', input);
     await run('editor-quote-handle-browser-test.mjs', input);

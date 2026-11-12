@@ -216,15 +216,15 @@ fn execute_action(
       "paragraph"
     }
     if choice == "image" {
-      return (
-        close,
-        (editor.choose_image)(
-          if after {
-            AfterBlock(block)
-          } else {
-            BeforeBlock(block)
-          },
-        ),
+      return choose_image(
+        editor,
+        state,
+        snapshot,
+        if after {
+          AfterBlock(block)
+        } else {
+          BeforeBlock(block)
+        },
       )
     }
     guard insertion_kind(choice) is Some(kind) else {
@@ -244,7 +244,7 @@ fn execute_action(
   }
 
   if action == "image" {
-    return (close, (editor.choose_image)(AtCursor(block)))
+    return choose_image(editor, state, snapshot, AtCursor(block))
   }
   if action == "duplicate" {
     return (close, editor.commands([DuplicateBlock(block)]))

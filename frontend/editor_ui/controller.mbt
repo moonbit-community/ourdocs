@@ -41,6 +41,7 @@ pub fn chrome(
     subscriptions=(_, _, emit) => {
       @sub.batch([
         @sub.every(60, emit(Tick)),
+        @browser.input_events(editor.id, emit.map(event => Input(event))),
         @menu.subscription(
           "\{editor.id}-commands",
           editor.id,
@@ -140,21 +141,23 @@ fn update_chrome(
           } else {
             Closed
           }
-        _ =>
+        Slash(block, _, _, _) =>
           if !editor_focused(editor.id) && !chrome_owns_focus(editor.id) {
-            Closed
-          } else if state.dismissed == selection_key(snapshot) {
             Closed
           } else {
             match slash_state(snapshot) {
-              Closed =>
-                if snapshot.selection.anchor != snapshot.selection.focus {
-                  Selection
-                } else {
-                  Closed
-                }
-              slash => slash
+              Slash(id, _, _, _) as next if id == block => next
+              _ => Closed
             }
+          }
+        _ =>
+          if (!editor_focused(editor.id) && !chrome_owns_focus(editor.id)) ||
+            state.dismissed == selection_key(snapshot) {
+            Closed
+          } else if snapshot.selection.anchor != snapshot.selection.focus {
+            Selection
+          } else {
+            Closed
           }
       }
       (
@@ -177,6 +180,43 @@ fn update_chrome(
             } else {
               @menu.State::new()
             }
+          },
+        },
+        position,
+      )
+    }
+    Input(event) => {
+      if is_composing(editor.id) {
+        return ({ ..state, surface: Closed, }, position)
+      }
+      if state.surface is LinkEditor(_, _) ||
+        state.surface is ColorEditor(_, _) ||
+        state.surface is BlockMenu(_) {
+        return (state, @rabbita.none)
+      }
+      let next = slash_input(state.surface, event, snapshot)
+      (
+        {
+          ..state,
+          surface: next,
+          dismissed: if next is Slash(_, _, _, _) {
+            ""
+          } else {
+            state.dismissed
+          },
+          menu: if next == state.surface {
+            state.menu
+          } else {
+            @menu.update(
+              command_tree(
+                { ..state, surface: next, },
+                language,
+                snapshot,
+                images=editor.images_enabled,
+              ),
+              @menu.State::new(),
+              First,
+            ).state
           },
         },
         position,

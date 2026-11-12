@@ -79,3 +79,5 @@ Handle visibility uses a retained presence state: 260 ms entrance, a 100 ms leav
 Backspace before a divider follows the same two-step atomic deletion rule as an image: first select the previous atom, then delete the selected atom. The first step changes only local selection; the deletion remains one undoable collaboration operation.
 
 Quoted text leaves apply a shared 0.68 opacity after foreground/background marks are painted, so both text and highlight backgrounds soften together. Nested quotes do not compound the fade. The neutral quote border, media atoms and floating controls retain independent rendering; stored color marks and clipboard HTML remain unchanged.
+
+Slash insertion is an explicit local input session. Typing a leading slash opens suggestions and subsequent query edits filter that session. Moving or refocusing the caret in existing slash text, undo/redo, pasted text and remote updates do not activate suggestions. Moving away or dismissing a session leaves its prefix literal. Choosing an image closes suggestions before opening the native file picker; pending/cancelled file selection does not reopen them or reset document scroll.

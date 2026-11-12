@@ -53,8 +53,15 @@ try{
  await alice.locator('[data-command-menu]').waitFor({state:'hidden'});
  await alice.keyboard.type('/image');
  const firstChooser=alice.waitForEvent('filechooser');
+ await alice.locator('[data-command-id="image"]').scrollIntoViewIfNeeded();
+ const beforePickerScroll=await alice.evaluate(()=>({x:scrollX,y:scrollY}));
  await alice.locator('[data-command-id="image"]').click();
- await(await firstChooser).setFiles(file);
+ const firstPicker=await firstChooser;
+ check(await alice.locator('[data-command-menu]').count()===0,'slash menu is already removed when the native picker opens');
+ await alice.waitForTimeout(250);
+ check(await alice.locator('[data-command-menu]').count()===0,'choosing an image keeps the slash menu closed while the system picker is pending');
+ check(JSON.stringify(await alice.evaluate(()=>({x:scrollX,y:scrollY})))===JSON.stringify(beforePickerScroll),'opening the image picker preserves the document scroll position');
+ await firstPicker.setFiles(file);
  await alice.locator('[data-image-attachment]').first().waitFor();
  const image=alice.locator('[data-image-attachment]').first();
  const id=await image.getAttribute('data-image-attachment');
@@ -251,6 +258,19 @@ try{
  await alice.keyboard.press('ControlOrMeta+z');await ready(alice,deletedId);
  check(await alice.locator(`[data-image-attachment="${deletedId}"]`).count()===1,'undo after upload completion restores the finished image');
  await alice.unroute('**/attachments/*/content');await saved(alice);
+ // Cancelling a native picker keeps the slash source literal and its menu dismissed.
+ await surface(alice).focus();await alice.keyboard.press('ControlOrMeta+End');await alice.keyboard.press('Enter');await alice.keyboard.type('/image');
+ await alice.locator('[data-command-id="image"]').waitFor();await alice.locator('[data-command-id="image"]').scrollIntoViewIfNeeded();
+ const beforeCancel=await surface(alice).evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.text),cancelScroll=await alice.evaluate(()=>scrollY);
+ check(cancelScroll>0,'picker cancellation regression starts from a scrolled document');
+ const cancelledChooser=alice.waitForEvent('filechooser');await alice.locator('[data-command-id="image"]').click();const cancelledPicker=await cancelledChooser;
+ await alice.waitForTimeout(200);check(await alice.locator('[data-command-menu]').count()===0,'slash menu remains closed during a pending picker');
+ await cancelledPicker.setFiles([]);await alice.waitForTimeout(200);
+ check(await alice.locator('[data-command-menu]').count()===0,'cancelling the picker does not reactivate the slash menu');
+ check(await surface(alice).evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.text)===beforeCancel,'cancelling preserves the literal trigger and document');
+ check(await alice.evaluate(()=>scrollY)===cancelScroll,'cancelling the picker preserves page scroll');
+ await surface(alice).focus();await alice.keyboard.press('ArrowLeft');await alice.keyboard.press('ArrowRight');await alice.waitForTimeout(150);
+ check(await alice.locator('[data-command-menu]').count()===0,'moving back into the cancelled image trigger does not reopen insertion');
  // Typed image insertion captures a stable before/after reference through file selection.
  const typedTarget=await surface(alice).locator('[data-block-id]').first().getAttribute('data-block-id');
  for(const after of [false,true]){

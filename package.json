@@ -15,6 +15,7 @@
     "test:editor:menu-trigger": "node scripts/editor-menu-trigger-browser-test.mjs",
     "test:editor:insertion": "node scripts/editor-insertion-browser-test.mjs",
     "test:editor:motion": "node scripts/editor-motion-browser-test.mjs",
+    "test:editor:slash": "node scripts/editor-slash-browser-test.mjs",
     "test:editor:context": "node scripts/editor-context-browser-test.mjs",
     "test:editor:interactions": "node scripts/editor-interactions-browser-test.mjs",
     "test:editor:navigation": "node scripts/editor-navigation-browser-test.mjs",

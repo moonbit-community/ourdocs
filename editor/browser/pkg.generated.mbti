@@ -5,12 +5,16 @@ import {
   "moonbit-community/rabbita",
   "moonbit-community/rabbita/cmd",
   "moonbit-community/rabbita/html",
+  "moonbit-community/rabbita/sub",
+  "moonbitlang/core/json",
   "ourdocs/blocks/collab",
   "ourdocs/blocks/core",
 }
 
 // Values
 pub fn create(@collab.Session, label~ : @rabbita.Val[String], unsupported~ : @rabbita.Val[String], on_change? : @cmd.Emit[@core.Document], code_language? : @rabbita.Val[String], copy_code? : @rabbita.Val[String], plain_text? : @rabbita.Val[String], continue_writing? : @rabbita.Val[String], images? : @rabbita.Val[Map[String, ImageDisplay]], image_labels? : @rabbita.Val[ImageLabels], choose_image? : (ImagePlacement) -> @cmd.Cmd, image_action? : (String, String) -> @cmd.Cmd) -> Editor
+
+pub fn input_events(String, @cmd.Emit[InputEvent]) -> @sub.Sub
 
 pub fn selection_bounds(String) -> String
 
@@ -66,6 +70,17 @@ pub(all) enum ImagePlacement {
 pub fn ImagePlacement::equal(Self, Self) -> Bool
 pub fn ImagePlacement::not_equal(Self, Self) -> Bool
 pub fn ImagePlacement::reference(Self) -> String
+
+#derive(@json.FromJson)
+pub(all) struct InputEvent {
+  kind : String
+  start : Int32
+  end : Int32
+  text : String
+  anchor : Int32
+  focus : Int32
+}
+pub fn InputEvent::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
 
 // Type aliases
 

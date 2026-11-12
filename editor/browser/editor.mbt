@@ -41,7 +41,7 @@ priv struct Wire {
 
 ///|
 #derive(FromJson)
-priv struct BrowserEvent {
+pub(all) struct InputEvent {
   kind : String
   start : Int32
   end : Int32
@@ -107,7 +107,7 @@ fn load_binding(
     initial,
     raw => {
       try {
-        let event : BrowserEvent = @json.from_json(@json.parse(raw))
+        let event : InputEvent = @json.from_json(@json.parse(raw))
         // EditContext and rapid key events need the new logical selection before
         // the next animation frame. Rabbita renders the committed session later.
         apply_input(session, event)
@@ -118,6 +118,7 @@ fn load_binding(
         } else {
           suspend_peer_bridge(id)
         }
+        notify_input_event(id, raw)
       } catch {
         _ => ()
       }
@@ -155,7 +156,7 @@ fn synchronize(id : String, session : @collab.Session) -> @rabbita.Cmd {
 }
 
 ///|
-fn apply_input(session : @collab.Session, event : BrowserEvent) -> Unit {
+fn apply_input(session : @collab.Session, event : InputEvent) -> Unit {
   match event.kind {
     "focus" => session.set_focused(true)
     "blur" => session.set_focused(false)
@@ -609,3 +610,6 @@ pub extern "js" fn selection_bounds(id : String) -> String =
 ///|
 extern "js" fn copy_source(source : String) -> Unit =
   #|source => { navigator.clipboard?.writeText(source).catch(() => {}); }
+
+///|
+pub extend InputEvent with FromJson::{from_json}
