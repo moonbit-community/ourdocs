@@ -109,3 +109,22 @@ test "invalid pointer targets never activate a fallback command" {
     "delete",
   )
 }
+
+///|
+test "a parent may run a default action while right and hover expose children" {
+  let items = [
+    Item::new("insert", "Insert", default_action=Some("insert:paragraph"), children=[
+      Item::new("insert:code", "Code"),
+    ]),
+  ]
+  let active = update(items, State::new(), First).state
+  assert_eq(active.expanded, ["insert"])
+  assert_eq(update(items, active, Activate).effect, Run("insert:paragraph"))
+  assert_eq(
+    update(items, active, Click(0, "insert")).effect,
+    Run("insert:paragraph"),
+  )
+  let child = update(items, active, OpenChild).state
+  assert_eq(child.depth, 1)
+  assert_eq(update(items, child, Activate).effect, Run("insert:code"))
+}

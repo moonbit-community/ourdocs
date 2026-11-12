@@ -60,9 +60,10 @@ pub(all) struct Item {
   disabled : Bool
   separator : Bool
   children : Array[Item]
+  default_action : String?
 }
 pub fn Item::equal(Self, Self) -> Bool
-pub fn Item::new(String, String, detail? : String, icon? : String, disabled? : Bool, children? : Array[Self]) -> Self
+pub fn Item::new(String, String, detail? : String, icon? : String, disabled? : Bool, children? : Array[Self], default_action? : String?) -> Self
 pub fn Item::not_equal(Self, Self) -> Bool
 pub fn Item::separator() -> Self
 pub fn Item::to_repr(Self) -> @debug.Repr

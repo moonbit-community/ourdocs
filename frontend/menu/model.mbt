@@ -9,6 +9,7 @@ pub(all) struct Item {
   disabled : Bool
   separator : Bool
   children : Array[Item]
+  default_action : String?
 }
 
 ///|
@@ -19,8 +20,18 @@ pub fn Item::new(
   icon~ : String = "",
   disabled~ : Bool = false,
   children~ : Array[Item] = [],
+  default_action~ : String? = None,
 ) -> Item {
-  { id, label, detail, icon, disabled, separator: false, children, }
+  {
+    id,
+    label,
+    detail,
+    icon,
+    disabled,
+    separator: false,
+    children,
+    default_action,
+  }
 }
 
 ///|
@@ -33,6 +44,7 @@ pub fn Item::separator() -> Item {
     disabled: true,
     separator: true,
     children: [],
+    default_action: None,
   }
 }
 
@@ -235,6 +247,8 @@ pub fn update(items : Array[Item], state : State, event : Event) -> Transition {
           !item.disabled && !item.separator && (id.is_empty() || item.id == id)
         })
       match item {
+        Some(item) if item.default_action is Some(action) =>
+          { state, effect: Run(action), }
         Some(item) if !item.children.is_empty() => none(state.enter(items))
         Some(item) => { state, effect: Run(item.id), }
         None => none(state)
