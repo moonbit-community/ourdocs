@@ -167,6 +167,7 @@ try {
 
   await reset('First\nLast');
   const stable = await state();
+  equal(stable.leaves.map(leaf=>leaf.text), ['First', 'Last'], 'the spacing fixture has two complete paragraphs before pointer checks');
   let blank = await blankPoint();
   await select(0);
   await page.keyboard.down('Shift'); await page.mouse.click(blank.x, blank.y); await page.keyboard.up('Shift'); await converge();
