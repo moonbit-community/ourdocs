@@ -18,7 +18,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('OURDOC
 const db = resolve(process.env.OURDOCS_DB || join(preview, 'ourdocs.sqlite'));
 const assets = join(preview, 'public');
 const lock = join(preview, 'runner.json');
-const env = { ...process.env, OURDOCS_DB: db, OURDOCS_ASSETS: assets, OURDOCS_PORT: String(port) };
+const env = { ...process.env, OURDOCS_DB: db, OURDOCS_ASSETS: assets, OURDOCS_PORT: String(port), OURDOCS_PREVIEW: '1' };
 for (const [name, tool] of [['OURDOCS_FFMPEG', 'ffmpeg'], ['OURDOCS_FFPROBE', 'ffprobe']]) {
   if (!env[name]) {
     const found = spawnSync('which', [tool], { encoding: 'utf8' });

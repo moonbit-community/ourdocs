@@ -154,10 +154,11 @@ async fn Rooms::serve(
   db : @store.Store,
   req : @moonback.Request,
   res : @moonback.Responder,
-  origin : String,
+  origins : Array[String],
 ) -> Unit {
   // Browser cookies alone are not a cross-origin WebSocket authorization rule.
-  guard req.headers.get("Origin") == Some(origin) else {
+  guard req.headers.get("Origin") is Some(origin) &&
+    origins.contains(origin.to_owned()) else {
     res.send_json(
       { "message": "Invalid WebSocket origin." },
       status=403,

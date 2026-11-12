@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test:preview:origins": "node scripts/preview-origins-browser-test.mjs",
     "preview": "node scripts/preview.mjs",
     "test:preview": "node --test scripts/preview-process-test.mjs && node scripts/preview-shutdown-test.mjs",
     "check": "moon check && moon fmt --check",

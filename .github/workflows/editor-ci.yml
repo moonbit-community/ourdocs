@@ -34,15 +34,15 @@ jobs:
       - name: Install pinned Chromium
         timeout-minutes: 5
         run: npx playwright install --only-shell chromium
-      - name: Build release application for browser tests
-        run: moon build --release
-      - name: Test preview shutdown lifecycle
-        timeout-minutes: 3
+      - name: Test preview lifecycle and local collaboration
+        timeout-minutes: 5
         run: |
           browser_arch="$(uname -m)-linux-gnu"
           export LD_LIBRARY_PATH="$PWD/.preview/editor-ci-deps/root/usr/lib/$browser_arch:$PWD/.preview/editor-ci-deps/root/lib/$browser_arch${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           export FONTCONFIG_FILE="$PWD/.preview/editor-ci-deps/fonts.conf"
+          moon build --release
           npm run test:preview
+          npm run test:preview:origins
       - name: Test shell update UI
         timeout-minutes: 5
         run: |

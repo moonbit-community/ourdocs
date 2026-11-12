@@ -36,6 +36,10 @@ All private endpoints require the existing authenticated session. Reads and writ
 
 `GET /api/documents/:id/sync` upgrades an authenticated member connection. The exact `Origin` must match `OURDOCS_ORIGIN`, which defaults to `http://127.0.0.1:${OURDOCS_PORT}` (port 4500 by default). Configure the public origin when using a reverse proxy; it must forward WebSocket upgrades. Cookie authentication alone does not authorize a cross-origin connection. Authentication and membership are rechecked for inbound messages, before outbound data, and every five seconds while idle.
 
+The local preview runner sets `OURDOCS_PREVIEW=1`. When the configured origin is either `http://127.0.0.1:${OURDOCS_PORT}` or `http://localhost:${OURDOCS_PORT}`, this permits both exact loopback origins on that port. Other schemes, ports and hostnames remain rejected. A custom public origin and a directly launched backend retain the exact-origin rule. Both local addresses share server documents, but their browser sessions and local drafts remain separate; preserve the original address when recovering unsynchronized work.
+
+`npm run test:preview:origins` uses an isolated database and port to reproduce a rejected localhost handshake, retain a local edit, and reconnect the same page through the preview runner. It verifies bidirectional collaboration and presence across both local origins, edits made during a server restart, durable recovery, and rejected origins, anonymous sessions, account mismatches and unauthorized documents. `OURDOCS_BROWSER=webkit` and `OURDOCS_FORCE_FALLBACK=1` select compatibility coverage.
+
 The pure `ourdocs/blocks/sync` package implements a custom binary protocol, separate from y-websocket. Every envelope contains:
 
 | Field | Encoding |

@@ -22,6 +22,8 @@ node scripts/preview.mjs
 
 Open `http://127.0.0.1:4500`. The runner builds the frontend and native backend, imports sample data into `.preview/ourdocs.sqlite` if it is empty, and serves both the UI and API from one local origin. Ctrl+C stops the server, including open document collaboration connections. The runner allows five seconds for child processes to stop, then terminates its remaining processes; a second interrupt terminates them immediately. Restarting preserves the data and existing sessions.
 
+`http://localhost:4500` also supports collaboration. The runner sets `OURDOCS_PREVIEW=1` to allow both exact loopback origins on the selected port; a custom public `OURDOCS_ORIGIN` remains exact. Browser sessions and local recovery drafts belong to each origin separately. Keep using the same address while edits are awaiting synchronization.
+
 | Username | Password | Main space |
 | --- | --- | --- |
 | `alice` | `Ourdocs123!` | Product & Design |
