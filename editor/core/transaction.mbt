@@ -634,6 +634,18 @@ fn State::apply_literal(self : State, command : Command) -> State {
         })
         .length()
       let leaf = leaves[index]
+      if command == Backspace && self.current.selection.focus.offset == 0 {
+        if leaf.kind is Heading(_) || leaf.kind is CodeBlock(_) {
+          return self.apply(SetKind(Paragraph))
+        }
+        if leaf.kind.is_list() {
+          return indent_list(self, true)
+        }
+        if leaf.kind == Paragraph &&
+          !self.current.document.quote_paths()[leaf.id].is_empty() {
+          return exit_quote_block(self, leaf.id)
+        }
+      }
       if command == Backspace &&
         leaf.kind is Image(_) &&
         self.current.selection.focus.offset == 1 {
@@ -656,17 +668,6 @@ fn State::apply_literal(self : State, command : Command) -> State {
         return delete_block(self, leaves[index + 1].id)
       }
       if command == Backspace {
-        let leaf = self.current.document
-          .leaves()
-          .filter(leaf => leaf.id == self.current.selection.focus.block)[0]
-        if self.current.selection.focus.offset == 0 &&
-          leaf.kind is CodeBlock(_) &&
-          leaf.text.is_empty() {
-          return self.apply(SetKind(Paragraph))
-        }
-        if self.current.selection.focus.offset == 0 && leaf.kind.is_list() {
-          return indent_list(self, true)
-        }
         if start == 0 {
           return self
         }

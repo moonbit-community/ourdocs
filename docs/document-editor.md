@@ -53,3 +53,7 @@ Composition takes priority over menu key routing. Editing chrome closes for IME 
 
 
 The contextual-editing increment passed 26 assertions each in native Chromium, forced compatibility Chromium and WebKit. Existing editor acceptance passed 74 Chromium and 164 WebKit assertions. Persistence/workspace acceptance passed 52 and 53 assertions, and realtime/awareness acceptance passed 48. Later increments add [block sorting](block-sorting.md) and [nested bulleted and numbered lists](list-blocks.md), with their own browser/core coverage and realtime persistence checks. Table/code-block document types and native mobile keyboard certification remain outside scope.
+
+## Backspace at a block boundary
+
+At content offset zero, Backspace first converts a heading or code block into a paragraph, preserving all source text and the stable block identity. A later Backspace follows ordinary paragraph merging/deletion. List items retain hierarchical outdent behavior; quoted prose lifts only the active block from its innermost quote without unquoting siblings. Image boundary selection remains a separate two-step deletion rule. These transitions are core commands, shared across browser input modes and collaboration, and each structural step is independently undoable.

@@ -446,7 +446,8 @@ extern "js" fn register(
   #|            if(backwards&&focus===current.start&&entry.state.leaves[index-1]?.is_atom){send(entry,'backspace');return;}
   #|            if(!backwards&&focus===current.start+current.text.length&&entry.state.leaves[index+1]?.is_atom){send(entry,'delete-forward');return;}
   #|          }
-  #|          if (backwards && start === end && (leaf?.list || leaf?.language && !leaf.text)) { send(entry, 'backspace'); return; }
+  #|          // Block-start behavior belongs to the MoonBit command planner.
+  #|          if (backwards && start === end && leaf) { send(entry, 'backspace'); return; }
   #|          const from = start !== end ? start : backwards ? step(entry, focus, -1, modifier || event.altKey) : focus;
   #|          const to = start !== end ? end : backwards ? focus : step(entry, focus, 1, modifier || event.altKey);
   #|          send(entry, 'replace', { start: from, end: to, text: '' });
