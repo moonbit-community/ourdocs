@@ -72,11 +72,12 @@
 .blocks-editor { position: relative; color: var(--blocks-ink, #1f2329); background: var(--blocks-paper, #fff); }
 /* EditContext can retain a native DOM caret; the positioned caret owns painting. */
 .blocks-surface { min-height: 420px; padding: 36px; outline: none; cursor: text; caret-color: transparent; user-select: none; white-space: break-spaces; overflow-wrap: anywhere; font: 16px/1.85 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
-/* Keep the writing space stable when its hint becomes an empty paragraph. */
-.blocks-trailing-area, .blocks-surface[data-trailing-paragraph="true"] > p:last-child { min-height: 72px; margin-bottom: 0; }
+/* The trailing affordance reserves writing space independently of line height. */
+.blocks-trailing-area { min-height: 72px; margin-bottom: 0; }
 .blocks-trailing-area { white-space: normal; }
 .blocks-trailing-area::before { content: attr(data-placeholder); color: #646a73; visibility: hidden; }
 .blocks-surface[data-trailing-hover] .blocks-trailing-area::before { visibility: visible; }
+.blocks-surface[data-trailing-paragraph="true"] .blocks-trailing-area::before { visibility: hidden; }
 @media (hover: none) { .blocks-trailing-area::before { visibility: visible; } }
 .blocks-surface p { margin: 0 0 20px; min-height: 1.85em; }
 .blocks-divider { display: flex; align-items: center; min-height: 30px; margin-block: 10px 20px; cursor: default; }
