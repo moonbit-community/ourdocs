@@ -175,7 +175,7 @@
 .editor-type-button { min-width: 92px; justify-content: space-between; }
 .editor-command-menu { width: 280px; padding: 6px; }
 .ui-menu-heading { display: flex; align-items: center; gap: 8px; padding: 6px 10px 9px; color: var(--editor-chrome-muted, #646a73); font-size: 11px; font-weight: 600; }
-.ui-menu-items { max-height: min(390px, 60vh); overflow: auto; }
+.ui-menu-items { max-height: min(390px, 60vh); overflow: auto; overscroll-behavior: contain; }
 .ui-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border: 0; border-radius: 5px; text-align: left; color: var(--blocks-ink, #373c43); background: transparent; }
 .ui-menu-item:hover, .ui-menu-item.active { background: #f1f3f6; }
 .ui-menu-item[data-command-id="delete"] { color: #a9262c; }
