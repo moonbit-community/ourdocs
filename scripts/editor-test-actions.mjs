@@ -1,7 +1,7 @@
 // Browser acceptance helpers exercise the same contextual controls as a writer.
 export async function chooseBlockType(scope, command) {
-  const surface=scope.locator('.blocks-surface');
-  for(let attempt=0;attempt<4&&await scope.locator('[data-command-menu]').count();attempt++){await surface.press('Escape');await scope.page().evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));}
+  const surface=scope.locator('.blocks-surface'),page=typeof scope.page==='function'?scope.page():scope;
+  for(let attempt=0;attempt<4&&await scope.locator('[data-command-menu]').count();attempt++){await surface.press('Escape');await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));}
   const block=await surface.evaluate(element=>{
     const state=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id).state;
     return state.leaves.find(leaf=>state.focus<=leaf.start+leaf.text.length)?.id||state.leaves.at(-1).id;
@@ -11,6 +11,10 @@ export async function chooseBlockType(scope, command) {
   },block);
   await surface.locator(`[data-block-id=${JSON.stringify(block)}]`).hover();
   await scope.locator(`[data-block-rail=${JSON.stringify(block)}] [data-drag-handle]`).click();
+  if(['duplicate','delete','indent-list','outdent-list','move-up','move-down','insert','insert-before'].includes(command)){
+    await scope.locator(`[data-command-menu] > .ui-menu-items [data-command-id=${JSON.stringify(command)}]`).click();
+    await scope.locator('[data-command-menu]').waitFor({state:'hidden'});return;
+  }
   if(command==='divider'||command==='image'){
     await scope.locator('[data-command-id=insert]').click();
     await scope.locator('[data-command-menu]').waitFor({state:'hidden'});
@@ -21,6 +25,7 @@ export async function chooseBlockType(scope, command) {
   const current=await scope.locator(`[data-block-rail=${JSON.stringify(block)}] [data-drag-handle]`).getAttribute('data-block-type');
   const quoted=await surface.locator(`[data-block-id=${JSON.stringify(block)}]`).evaluate(el=>!!el.closest('blockquote'));
   if(current===command&&!quoted){await surface.press('Escape');return;}
+  if(command==='quote'&&quoted)command=current==='quote'?'paragraph':current;
   await scope.locator('[data-command-id=turn]').click();
   await scope.locator(`[data-menu-depth="1"] [data-command-id=${JSON.stringify(command)}]`).click();
   // A command click queues rendering; the old menu can still capture Enter.
