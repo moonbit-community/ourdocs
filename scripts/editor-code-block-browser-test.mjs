@@ -132,6 +132,10 @@ try {
   check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'code controls fit a narrow viewport');
   await insertBelowCode();
   await page.screenshot({path:resolve(output,'narrow.png'),fullPage:true});
+  const finalStats=await stats();
+  // The unsupported-browser scenario is independent. Release both live
+  // editors and their workers before allocating its separate browser context.
+  await context.close();
   const unsupported=await browser.newContext();
   await unsupported.addInitScript(()=>Object.defineProperty(CSS,'highlights',{value:undefined,configurable:true}));
   const unsupportedPage=await unsupported.newPage();unsupportedPage.on('pageerror',e=>errors.push(e.message));
@@ -141,11 +145,12 @@ try {
   await unsupportedPage.waitForFunction(()=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.size===1);
   check(true,'unsupported Highlight API still allows safe component disposal');
   await unsupported.close();
-  await writeFile(resolve(output,'result.json'),JSON.stringify({engine,assertions,stats:await stats(),errors},null,2));
+  await writeFile(resolve(output,'result.json'),JSON.stringify({engine,assertions,stats:finalStats,errors},null,2));
   check(errors.length === 0, `no uncaught browser errors: ${errors.join(', ')}`);
   console.log(`Code block acceptance passed (${assertions} assertions; ${engine}${process.env.OURDOCS_EDITOR_POLYFILL === '1' ? ', forced polyfill' : ''}).`);
 } catch(error) {
+  console.error('Code failure', error);
   console.error('Code diagnostic', await state().catch(()=>null), await stats().catch(()=>null), errors);
-  await page.screenshot({path:resolve(output,'failure.png'),fullPage:true});
+  await page.screenshot({path:resolve(output,'failure.png'),fullPage:true}).catch(capture=>console.error('Failure screenshot unavailable:',capture.message));
   throw error;
 } finally { await browser.close(); }
