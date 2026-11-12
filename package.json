@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "preview": "node scripts/preview.mjs",
+    "test:preview": "node --test scripts/preview-process-test.mjs && node scripts/preview-shutdown-test.mjs",
     "check": "moon check && moon fmt --check",
     "test": "moon test",
     "test:browser": "node scripts/browser-test.mjs",
