@@ -284,12 +284,14 @@
 .editor-rail-button {
   opacity: 1;
   translate: 0;
-  animation: editor-handle-reveal var(--editor-handle-enter-duration) var(--editor-reveal-ease);
   transition: opacity var(--editor-handle-exit-duration) ease-out,
     translate var(--editor-handle-exit-duration) var(--editor-reveal-ease),
     background-color var(--editor-feedback-duration) ease-out,
     border-color var(--editor-feedback-duration) ease-out;
 }
+/* Entrance feedback is only for a globally absent-to-present handle. */
+.editor-block-rail[data-motion="enter"] .editor-rail-button { animation: editor-handle-reveal var(--editor-handle-enter-duration) var(--editor-reveal-ease); }
+.editor-block-rail[data-motion="move"][data-presence="shown"] .editor-rail-button { animation: none; opacity: 1; translate: 0; transition: background-color var(--editor-feedback-duration) ease-out, border-color var(--editor-feedback-duration) ease-out; }
 .editor-block-rail[data-presence="retiring"] { pointer-events: none; }
 .editor-block-rail[data-presence="retiring"] .editor-rail-button { opacity: 0; translate: -3px 0; transition-delay: 100ms, 100ms, 0ms, 0ms; }
 /* Menus contain fixed anchored submenus: keep their roots free of transforms. */
@@ -311,7 +313,8 @@
   to { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .editor-rail-button { animation: editor-surface-reveal 100ms linear; transition: opacity 100ms linear, background-color 70ms linear, border-color 70ms linear; }
+  .editor-block-rail[data-motion="enter"] .editor-rail-button { animation: editor-surface-reveal 100ms linear; }
+  .editor-rail-button { transition: opacity 100ms linear, background-color 70ms linear, border-color 70ms linear; }
   .editor-block-rail[data-presence="retiring"] .editor-rail-button { translate: 0; transition-delay: 0ms; }
   .ui-menu[data-positioning],
   .editor-color-popover[data-positioning],

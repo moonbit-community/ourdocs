@@ -14,13 +14,14 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #| const clearRail=()=>{for(const [block,value] of rails)block.style.anchorName=value.original;rails.clear();};
   #| const placeRail=(owner,root,state)=>{
   #|   const controls=[...(root?.querySelectorAll('[data-block-rail]')||[])],visible=new Set();
-  #|   if(!owner||!state||state.readOnly||state.composing){clearRail();return;}
+  #|   if(!owner||!state||state.readOnly||state.composing){clearRail();const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}return;}
+  #|   if(!controls.length){railMotion?.cancel();railMotion=null;const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}}
   #|   for(const rail of controls){
   #|     const block=[...owner.querySelectorAll('[data-block-id]')].find(element=>element.dataset.blockId===rail.dataset.blockRail);
   #|     if(!block)continue;visible.add(block);
   #|     const shared=document[Symbol.for('ourdocs.rail-owner.v1')];
   #|     if(shared?.id!==id){rail.style.visibility='hidden';continue;}
-  #|     const changed=rail.dataset.motionTarget!==block.dataset.blockId,before=changed?(rail.dataset.motionTarget?rail.getBoundingClientRect():shared.rect):null;
+  #|     const changed=rail.dataset.motionTarget!==block.dataset.blockId,before=changed?(rail.dataset.motionTarget?rail.getBoundingClientRect():shared.visible?shared.rect:null):null;
   #|     if(changed){railMotion?.cancel();railMotion=null;}
   #|     const rect=block.getBoundingClientRect();
   #|     let edge=rect.left-(block.hasAttribute('data-list-depth')?26:0);
@@ -40,12 +41,16 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|     const targetRect=rail.getBoundingClientRect();
   #|     if(changed){
   #|       rail.dataset.motionTarget=block.dataset.blockId;
+  #|       rail.dataset.motion=before?'move':'enter';
+  #|       // A target change ends entrance feedback before translating the rail.
+  #|       // New editor owners also inherit the existing visible handle's motion.
+  #|       if(before)rail.querySelector('button')?.getAnimations().filter(animation=>['editor-handle-reveal','editor-surface-reveal'].includes(animation.animationName)).forEach(animation=>animation.cancel());
   #|       if(before&&before.width&&targetRect.width&&!reduceMotion.matches){
   #|         const dx=before.left-targetRect.left,dy=before.top-targetRect.top;
   #|         if(Math.abs(dx)+Math.abs(dy)>1){railMotion=rail.animate([{translate:`${dx}px ${dy}px`},{translate:'0px 0px'}],{duration:240,easing:'cubic-bezier(.16,1,.3,1)'});}
   #|       }
   #|     }
-  #|     shared.rect={left:targetRect.left,top:targetRect.top,width:targetRect.width,height:targetRect.height};
+  #|     shared.visible=true;shared.element=rail;shared.rect={left:targetRect.left,top:targetRect.top,width:targetRect.width,height:targetRect.height};
   #|   }
   #|   for(const [block,value] of rails){if(!visible.has(block)){block.style.anchorName=value.original;rails.delete(block);}}
   #| };
@@ -101,7 +106,7 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #| const resize=new ResizeObserver(schedule);
   #| let observed=null,observedPanel=null,observedColors=null;
   #| const refresh=()=>{const element=document.getElementById(id),root=document.querySelector(`[data-editor-chrome="${id}"]`),panel=root?.querySelector('[data-floating-panel]'),colors=root?.querySelector('[data-color-dialog]');if(element!==observed||panel!==observedPanel||colors!==observedColors){resize.disconnect();observed=element;observedPanel=panel;observedColors=colors;if(element)resize.observe(element);if(panel)resize.observe(panel);if(colors&&!native)resize.observe(colors);}place();};
-  #| const api={place:refresh,dispose:()=>{disposed=true;railMotion?.cancel();railMotion=null;abort.abort();resize.disconnect();cancelAnimationFrame(frame);anchor?.remove();clearRail();placements.delete(id);}};
+  #| const api={place:refresh,dispose:()=>{disposed=true;railMotion?.cancel();railMotion=null;const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}abort.abort();resize.disconnect();cancelAnimationFrame(frame);anchor?.remove();clearRail();placements.delete(id);}};
   #| placements.set(id,api);schedule();return api;
   #|}
 

@@ -43,7 +43,7 @@ extern "js" fn attach_chrome(
   #|  const emit = (kind, extra={}) => callback(JSON.stringify({kind, block:'', target:'',after:false,...extra}));
   #|  let hovered = null;
   #|  const railOwner=document[Symbol.for('ourdocs.rail-owner.v1')] ||= {id:'',rect:null};
-  #|  const claimRail=()=>{if(railOwner.id!==id){railOwner.id=id;for(const rail of document.querySelectorAll('[data-block-rail]'))if(rail.closest('[data-editor-chrome]')?.dataset.editorChrome!==id)rail.style.visibility='hidden';document.dispatchEvent(new CustomEvent('ourdocs-rail-owner',{detail:id}));}};
+  #|  const claimRail=()=>{if(railOwner.id!==id){if(railOwner.element?.isConnected&&railOwner.visible){const rect=railOwner.element.getBoundingClientRect();railOwner.rect={left:rect.left,top:rect.top,width:rect.width,height:rect.height};}railOwner.id=id;for(const rail of document.querySelectorAll('[data-block-rail]'))if(rail.closest('[data-editor-chrome]')?.dataset.editorChrome!==id)rail.style.visibility='hidden';document.dispatchEvent(new CustomEvent('ourdocs-rail-owner',{detail:id}));}};
   #|  document.addEventListener('ourdocs-rail-owner',event=>{if(event.detail!==id){hovered=null;emit('rail-lost');}},options);
   #|  const inside = target => surface()?.contains(target) || root()?.contains(target);
   #|  const keys = event => {
