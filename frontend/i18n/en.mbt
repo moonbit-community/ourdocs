@@ -12,6 +12,8 @@ let en_messages : Map[String, String] = {
   "editor.codeBlock": "Code block",
   "editor.codeBlockHint": "Plain source with incremental syntax highlighting",
   "editor.codeLanguage": "Code language",
+  "editor.codeCopied": "Copied",
+  "editor.codeCopyFailed": "Copy failed. Try again or select the code and copy it.",
   "editor.copyCode": "Copy code",
   "editor.plainText": "Plain text",
   "editor.dragBlock": "Drag to move, click for block actions",

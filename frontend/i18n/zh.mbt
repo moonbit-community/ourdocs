@@ -12,6 +12,8 @@ let zh_messages : Map[String, String] = {
   "editor.codeBlock": "代码块",
   "editor.codeBlockHint": "保留源码并增量更新语法高亮",
   "editor.codeLanguage": "代码语言",
+  "editor.codeCopied": "已复制",
+  "editor.codeCopyFailed": "复制失败，请重试或选中代码后复制。",
   "editor.copyCode": "复制代码",
   "editor.plainText": "纯文本",
   "editor.dragBlock": "拖动调整顺序，点击打开块操作",

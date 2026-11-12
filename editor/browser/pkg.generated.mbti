@@ -12,7 +12,7 @@ import {
 }
 
 // Values
-pub fn create(@collab.Session, label~ : @rabbita.Val[String], unsupported~ : @rabbita.Val[String], on_change? : @cmd.Emit[@core.Document], code_language? : @rabbita.Val[String], copy_code? : @rabbita.Val[String], plain_text? : @rabbita.Val[String], continue_writing? : @rabbita.Val[String], images? : @rabbita.Val[Map[String, ImageDisplay]], image_labels? : @rabbita.Val[ImageLabels], choose_image? : (ImagePlacement) -> @cmd.Cmd, image_action? : (String, String) -> @cmd.Cmd) -> Editor
+pub fn create(@collab.Session, label~ : @rabbita.Val[String], unsupported~ : @rabbita.Val[String], on_change? : @cmd.Emit[@core.Document], code_language? : @rabbita.Val[String], copy_code? : @rabbita.Val[String], copy_feedback? : @rabbita.Val[CodeCopyLabels], plain_text? : @rabbita.Val[String], continue_writing? : @rabbita.Val[String], images? : @rabbita.Val[Map[String, ImageDisplay]], image_labels? : @rabbita.Val[ImageLabels], choose_image? : (ImagePlacement) -> @cmd.Cmd, image_action? : (String, String) -> @cmd.Cmd) -> Editor
 
 pub fn input_events(String, @cmd.Emit[InputEvent]) -> @sub.Sub
 
@@ -23,6 +23,14 @@ pub fn supported() -> Bool
 // Errors
 
 // Types and methods
+#derive(Eq)
+pub(all) struct CodeCopyLabels {
+  copied : String
+  failed : String
+}
+pub fn CodeCopyLabels::equal(Self, Self) -> Bool
+pub fn CodeCopyLabels::not_equal(Self, Self) -> Bool
+
 pub(all) struct Editor {
   id : String
   group : @cmd.Emit[Array[@core.Command]]

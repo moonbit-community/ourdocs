@@ -1,4 +1,5 @@
 import {
+  "moonbit-community/rabbita/svg",
   "ourdocs/blocks/core",
   "ourdocs/blocks/collab",
   "moonbit-community/rabbita",

@@ -328,3 +328,12 @@
   .editor-tool:active > .editor-glyph,
   .ui-menu-item:active > .ui-menu-icon { scale: 1; }
 }
+
+.blocks-code-container { position: relative; }
+.blocks-code-controls .blocks-code-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; padding: 4px; border-radius: 4px; cursor: pointer; }
+.blocks-code-icon-button:hover { background: var(--editor-chrome-hover, #f0f2f5); }
+.blocks-code-icon-button[data-copy-status="copied"] { color: var(--blocks-accent, #245bdb); }
+.blocks-code-icon-button[data-copy-status="failed"] { color: #a9262c; }
+.blocks-code-icon-button:disabled { cursor: wait; opacity: .6; }
+.blocks-code-copy-feedback { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.blocks-code-copy-feedback[role="alert"] { position: static; display: block; width: auto; height: auto; margin: 0; padding: 4px 12px; clip-path: none; color: #a9262c; background: var(--blocks-paper, #fff); font-size: 12px; white-space: normal; }
