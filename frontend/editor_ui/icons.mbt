@@ -1,21 +1,5 @@
 ///|
 fn glyph(name : String) -> @html.Html {
-  if name == "handle" {
-    return @html.span(
-      class="editor-glyph editor-grip-glyph",
-      attrs=@html.Attrs::build().aria_hidden("true"),
-      @svg.svg(
-        view_box="0 0 12 18",
-        width=12,
-        height=18,
-        attrs=@svg.Attrs::build().fill("currentColor").stroke("none"),
-        [3, 9, 15]
-        .iter()
-        .flat_map(y => [4, 8].iter().map(x => @svg.circle(cx=x, cy=y, r=1)))
-        .to_array(),
-      ),
-    )
-  }
   let path = match name {
     "underline" => "M6 4v7a6 6 0 0 0 12 0V4 M4 21h16"
     "text-color" => "m5 19 7-14 7 14 M8 13h8"
@@ -25,6 +9,7 @@ fn glyph(name : String) -> @html.Html {
     "left" => "m14 6-6 6 6 6"
     "down" => "m6 10 6 6 6-6"
     "plus" => "M12 5v14 M5 12h14"
+    "handle" => "M9 5h.01 M15 5h.01 M9 12h.01 M15 12h.01 M9 19h.01 M15 19h.01"
     "paragraph" => "M5 6h14 M12 6v14 M8 20h8"
     "table" => "M3 4h18v16H3z M3 9h18 M9 4v16 M15 4v16 M3 15h18"
     "table-header-row" =>
