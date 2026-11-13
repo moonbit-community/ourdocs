@@ -194,7 +194,8 @@
 .ui-menu-detail, .ui-menu-footer, .ui-menu-empty { font-size: 11px; color: var(--editor-chrome-muted, #646a73); }
 .ui-menu-footer { border-top: 1px solid #edf0f3; margin-top: 5px; padding: 9px 8px 3px; }
 .ui-menu-empty { padding: 16px 10px; }
-.editor-block-rail { position: fixed; z-index: 90; display: flex; gap: 1px; }
+.editor-block-rail { position: fixed; z-index: 90; display: flex; gap: 1px; visibility: hidden; }
+.editor-block-rail[data-motion="move"] { transition: top 200ms cubic-bezier(.34,.69,.1,1), left 40ms cubic-bezier(.34,.69,.1,1); }
 .editor-block-rail[data-positioning="anchor"] { position-anchor: var(--editor-anchor); inset: auto; left: max(0px, calc(anchor(left) - var(--editor-rail-offset))); top: anchor(top); position-visibility: anchors-visible; }
 .editor-block-rail[data-positioning="fallback"] { position: absolute; }
 .editor-rail-button { display: flex; align-items: center; justify-content: center; gap: 2px; width: 52px; height: 30px; padding: 3px; border: 1px solid var(--editor-chrome-border, #e4e7ed); border-radius: 4px; color: #8a909a; background: var(--blocks-paper, #fff); }
@@ -317,6 +318,7 @@
   to { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .editor-block-rail[data-motion="move"] { transition: none; }
   .editor-block-rail[data-motion="enter"] .editor-rail-button { animation: editor-surface-reveal 100ms linear; }
   .editor-rail-button { transition: opacity 100ms linear, background-color 70ms linear, border-color 70ms linear; }
   .editor-block-rail[data-presence="retiring"] .editor-rail-button { translate: 0; transition-delay: 0ms; }

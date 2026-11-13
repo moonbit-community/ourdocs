@@ -8,49 +8,47 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #| const abort=new AbortController(),options={signal:abort.signal};
   #| const native=CSS.supports('anchor-name','--editor-anchor')&&CSS.supports('anchor-scope','--editor-color-toolbar')&&CSS.supports('position-anchor','--editor-anchor')&&CSS.supports('position-area','bottom span-left')&&CSS.supports('top','anchor(bottom)')&&CSS.supports('position-try-fallbacks','flip-block');
   #| const name=`--${id}-floating`;
-  #| let anchor=null,frame=0,disposed=false,rails=new Map(),railCounter=0,railMotion=null;
-  #| const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  #| let anchor=null,frame=0,disposed=false,rails=new Map(),railCounter=0;
   #| const set=(element,key,value)=>{if(element.style.getPropertyValue(key)!==value)element.style.setProperty(key,value);};
   #| const clearRail=()=>{for(const [block,value] of rails)block.style.anchorName=value.original;rails.clear();};
   #| const placeRail=(owner,root,state)=>{
   #|   const controls=[...(root?.querySelectorAll('[data-block-rail]')||[])],visible=new Set();
   #|   if(!owner||!state||state.readOnly||state.composing){clearRail();const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}return;}
-  #|   if(!controls.length){railMotion?.cancel();railMotion=null;const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}}
+  #|   if(!controls.length){const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}}
   #|   for(const rail of controls){
   #|     const block=[...owner.querySelectorAll('[data-block-id],[data-quote-id]')].find(element=>(element.dataset.blockId||element.dataset.quoteId)===rail.dataset.blockRail);
   #|     if(!block)continue;visible.add(block);
   #|     const shared=document[Symbol.for('ourdocs.rail-owner.v1')];
   #|     if(shared?.id!==id){rail.style.visibility='hidden';continue;}
   #|     const blockId=block.dataset.blockId||block.dataset.quoteId;
-  #|     const changed=rail.dataset.motionTarget!==blockId,before=changed?(rail.dataset.motionTarget?rail.getBoundingClientRect():shared.visible?shared.rect:null):null;
-  #|     if(changed){railMotion?.cancel();railMotion=null;}
+  #|     const initialized=!!rail.dataset.motionTarget,changed=rail.dataset.motionTarget!==blockId;
+  #|     const previous=!initialized&&shared.visible?shared.rect:null;
   #|     const rect=block.getBoundingClientRect();
   #|     let edge=rect.left-(block.hasAttribute('data-list-depth')?26:0);
   #|     // Container and child handles retain their own nested gutter coordinate.
   #|     const compact=edge<62,offset=rect.left-edge+(compact?42:58);
   #|     rail.dataset.compact=String(compact);rail.dataset.positioning=native?'anchor':'fallback';
+  #|     // Only a new editor owner needs an explicit starting position. Repeated
+  #|     // target changes keep one CSS transition and the browser's current value.
+  #|     if(previous){
+  #|       rail.dataset.motion='enter';
+  #|       const host=native?null:rail.offsetParent,base=host?.getBoundingClientRect();
+  #|       set(rail,'left',`${previous.left-(base?.left||0)+(host?.scrollLeft||0)}px`);
+  #|       set(rail,'top',`${previous.top-(base?.top||0)+(host?.scrollTop||0)}px`);
+  #|       rail.getBoundingClientRect();
+  #|     }
+  #|     if(changed){rail.dataset.motionTarget=blockId;rail.dataset.motion=initialized||previous?'move':'enter';}
   #|     if(native){
   #|       if(!rails.has(block)){const anchor=`${name}-block-${++railCounter}`;rails.set(block,{original:block.style.anchorName,anchor});block.style.anchorName=anchor;}
   #|       set(rail,'--editor-anchor',rails.get(block).anchor);set(rail,'--editor-rail-offset',`${offset}px`);
+  #|       rail.style.removeProperty('left');rail.style.removeProperty('top');
   #|     }else{
   #|       const host=rail.offsetParent,base=host.getBoundingClientRect();
   #|       set(rail,'left',`${Math.max(0,rect.left-offset)-base.left+host.scrollLeft}px`);set(rail,'top',`${rect.top-base.top+host.scrollTop}px`);
   #|     }
   #|     rail.style.visibility='visible';
-  #|     // Read the unanimated anchor destination even when retargeting a flight.
-  #|     const targetRect=rail.getBoundingClientRect();
-  #|     if(changed){
-  #|       rail.dataset.motionTarget=blockId;
-  #|       rail.dataset.motion=before?'move':'enter';
-  #|       // A target change ends entrance feedback before translating the rail.
-  #|       // New editor owners also inherit the existing visible handle's motion.
-  #|       if(before)rail.querySelector('button')?.getAnimations().filter(animation=>['editor-handle-reveal','editor-surface-reveal'].includes(animation.animationName)).forEach(animation=>animation.cancel());
-  #|       if(before&&before.width&&targetRect.width&&!reduceMotion.matches){
-  #|         const dx=before.left-targetRect.left,dy=before.top-targetRect.top;
-  #|         if(Math.abs(dx)+Math.abs(dy)>1){railMotion=rail.animate([{translate:`${dx}px ${dy}px`},{translate:'0px 0px'}],{duration:200,easing:'cubic-bezier(.34,.69,.1,1)'});}
-  #|       }
-  #|     }
-  #|     shared.visible=true;shared.element=rail;shared.rect={left:targetRect.left,top:targetRect.top,width:targetRect.width,height:targetRect.height};
+  #|     const current=rail.getBoundingClientRect();
+  #|     shared.visible=true;shared.element=rail;shared.rect={left:current.left,top:current.top,width:current.width,height:current.height};
   #|   }
   #|   for(const [block,value] of rails){if(!visible.has(block)){block.style.anchorName=value.original;rails.delete(block);}}
   #| };
@@ -106,7 +104,7 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #| const resize=new ResizeObserver(schedule);
   #| let observed=null,observedPanel=null,observedColors=null;
   #| const refresh=()=>{const element=document.getElementById(id),root=document.querySelector(`[data-editor-chrome="${id}"]`),panel=root?.querySelector('[data-floating-panel]'),colors=root?.querySelector('[data-color-dialog]');if(element!==observed||panel!==observedPanel||colors!==observedColors){resize.disconnect();observed=element;observedPanel=panel;observedColors=colors;if(element)resize.observe(element);if(panel)resize.observe(panel);if(colors&&!native)resize.observe(colors);}place();};
-  #| const api={place:refresh,dispose:()=>{disposed=true;railMotion?.cancel();railMotion=null;const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}abort.abort();resize.disconnect();cancelAnimationFrame(frame);anchor?.remove();clearRail();placements.delete(id);}};
+  #| const api={place:refresh,dispose:()=>{disposed=true;const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}abort.abort();resize.disconnect();cancelAnimationFrame(frame);anchor?.remove();clearRail();placements.delete(id);}};
   #| placements.set(id,api);schedule();return api;
   #|}
 

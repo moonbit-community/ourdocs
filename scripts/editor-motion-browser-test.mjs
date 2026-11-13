@@ -26,7 +26,7 @@ try{
    await page.waitForFunction(()=>{const handle=document.querySelector('[data-editor-panel="editor.left"] [data-drag-handle]'),block=document.querySelectorAll('[data-editor-panel="editor.left"] [data-block-id]')[3];return handle?.closest('[data-block-rail]').dataset.blockRail===block?.dataset.blockId;});
    check(await handle.evaluate(el=>el===window.__persistentHandle),'moving to another block retains the same handle node');
    check(await handle.evaluate(el=>el.getAnimations().every(animation=>!['editor-handle-reveal','editor-surface-reveal'].includes(animation.animationName))&&getComputedStyle(el).translate==='0px'&&getComputedStyle(el).opacity==='1'),'target changes cancel entrance feedback and only translate the rail');
-   if(reducedMotion==='no-preference')check(await handle.evaluate(el=>el.parentElement.getAnimations().some(animation=>animation.playState==='running')),'block changes slide the persistent handle');
+   if(reducedMotion==='no-preference')check(await handle.evaluate(el=>{const animations=el.parentElement.getAnimations();return animations.some(animation=>animation instanceof CSSTransition&&animation.transitionProperty==='top')&&animations.every(animation=>animation instanceof CSSTransition);}), 'block changes use native CSS position transitions rather than scripted animations');
    else check(await handle.evaluate(el=>el.parentElement.getAnimations().length===0),'reduced motion changes targets without spatial sliding');
    await page.waitForTimeout(280);
    const lastTarget=await handle.boundingBox();check(Math.abs(lastTarget.y-firstTarget.top)>20,'handle finishes at the new block');
@@ -60,6 +60,18 @@ try{
     const samples=await page.evaluate(()=>{cancelAnimationFrame(window.__motionFrame);return window.__motionSamples;});
     check(samples.every((value,i)=>i===0||value<=samples[i-1]+1),'retargeting an upward flight never jumps backward to an intermediate anchor');
     check(Math.abs(samples.at(-1)-(targets[0].y-8))<1,'an interrupted flight finishes at the latest destination');
+    await handle.evaluate(el=>{el.parentElement.animate=()=>{throw new Error('Handle movement must use CSS transitions');};});
+    for(let round=0;round<4;round++){
+     const indices=round%2?[8,5,2,0]:[2,5,8,10];
+     await page.evaluate(()=>{window.__repeatedFlight=[];const tick=()=>{const rail=document.querySelector('[data-editor-panel="editor.left"] [data-block-rail]');window.__repeatedFlight.push({id:rail.dataset.blockRail,y:rail.getBoundingClientRect().top,target:document.querySelector(`[data-editor-panel="editor.left"] [data-block-id="${CSS.escape(rail.dataset.blockRail)}"]`).getBoundingClientRect().top});window.__repeatedFrame=requestAnimationFrame(tick);};window.__repeatedFrame=requestAnimationFrame(tick);});
+     for(const index of indices){const target=targets[index];await page.mouse.move(target.x,target.y);await page.waitForTimeout(85);}
+     await page.waitForTimeout(230);
+     const flight=await page.evaluate(()=>{cancelAnimationFrame(window.__repeatedFrame);return window.__repeatedFlight;});
+     const direction=round%2?-1:1;
+     check(flight.every((sample,i)=>i===0||(sample.y-flight[i-1].y)*direction>=-.75),'repeated interrupted flights stay monotonic without an end bounce, round '+round);
+     check(Math.abs(flight.at(-1).y-(targets[indices.at(-1)].y-8))<1,'repeated flights settle exactly at their latest anchor, round '+round);
+     check(await handle.evaluate(el=>el.parentElement.getAnimations().length===0&&getComputedStyle(el.parentElement).translate==='none'),'settled flights retain no motion objects or translation offsets, round '+round);
+    }
    }
   }finally{await context.close();}
  }
