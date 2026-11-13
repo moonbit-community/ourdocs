@@ -958,3 +958,98 @@ test "explicit resizing fixes a fill column and row heights merge with text inde
   assert_true(next.plain_text().contains("Content expands naturally"))
   assert_eq(next.validate(), None)
 }
+
+///|
+test "filling a rectangle copies rich blocks with independent identities in one undo item" {
+  let a = table_fixture()
+  defer a.destroy()
+  a.dispatch(ToggleMark(Bold))
+  a.dispatch(Insert("Copy me"))
+  a.dispatch(Insert("\nSecond block"))
+  let before = a.view().snapshot.document
+  let id = before.blocks[0].id()
+  let data = before.table(id).unwrap()
+  let b = Session::join(client_id=952UL, a.export_update()).unwrap()
+  defer b.destroy()
+  a.dispatch(
+    FillTableCells(
+      id,
+      data.rows[0],
+      data.columns[0].id,
+      data.rows,
+      data.columns.map(c => c.id),
+    ),
+  )
+  exchange(a, b)
+  let filled = a.view().snapshot.document
+  assert_eq(filled, b.view().snapshot.document)
+  assert_eq(filled.validate(), None)
+  for row in data.rows {
+    for column in data.columns {
+      let cell = filled.table(id).unwrap().cell(id, row, column.id)
+      assert_eq(
+        @core.Document::{ blocks: cell, }.plain_text(),
+        "Copy me\nSecond block",
+      )
+      assert_true(
+        @core.Document::{ blocks: cell, }.leaves()[0].runs[0].marks.contains(
+          Bold,
+        ),
+      )
+    }
+  }
+  let reload = Session::join(client_id=953UL, a.export_update()).unwrap()
+  defer reload.destroy()
+  assert_eq(reload.view().snapshot.document, filled)
+  a.dispatch(Undo)
+  assert_eq(a.view().snapshot.document, before)
+}
+
+///|
+test "cell fill copies nested containers while retaining destination cell styles" {
+  let a = table_fixture()
+  defer a.destroy()
+  a.dispatch(
+    PasteFragment({
+      version: 1,
+      blocks: [
+        Quote("source-quote", [
+          @core.Block::paragraph("source-text", "Quoted content"),
+        ]),
+      ],
+      open_start: false,
+      open_end: false,
+    }),
+  )
+  let before = a.view().snapshot.document
+  let id = before.blocks[0].id()
+  let data = before.table(id).unwrap()
+  a.dispatch(
+    TableAction(
+      id,
+      SetCellsAlignment([data.rows[1]], [data.columns[1].id], Right),
+    ),
+  )
+  a.dispatch(
+    FillTableCells(
+      id,
+      data.rows[0],
+      data.columns[0].id,
+      data.rows[:2].to_owned(),
+      data.columns[:2].map(c => c.id),
+    ),
+  )
+  let filled = a.view().snapshot.document
+  assert_eq(filled.validate(), None)
+  assert_true(
+    filled.table(id).unwrap().cell(id, data.rows[1], data.columns[1].id)[0]
+    is Quote(_, _),
+  )
+  assert_eq(
+    filled.table(id).unwrap().cell_style(id, data.rows[1], data.columns[1].id).horizontal,
+    Right,
+  )
+  let restored = Session::join(client_id=954UL, a.export_update()).unwrap()
+  defer restored.destroy()
+  assert_eq(restored.view().snapshot.document, filled)
+}

@@ -581,6 +581,7 @@ fn State::apply_literal(self : State, command : Command) -> State {
     InsertTable(_, _)
     | TableAction(_, _)
     | ClearTableCells(_, _, _)
+    | FillTableCells(_, _, _, _, _)
     | FormatTableCells(_, _, _, _, _)
     | SubmitTableCell
     | NavigateTable(_) if self.composing || self.read_only => self
@@ -588,6 +589,8 @@ fn State::apply_literal(self : State, command : Command) -> State {
     TableAction(id, edit) => table_action(self, id, edit)
     ClearTableCells(id, rows, columns) =>
       clear_table_cells(self, id, rows, columns)
+    FillTableCells(id, source_row, source_column, rows, columns) =>
+      fill_table_cells(self, id, source_row, source_column, rows, columns)
     FormatTableCells(id, rows, columns, mark, enabled) =>
       format_table_cells(self, id, rows, columns, mark, enabled)
     NavigateTable(backwards) => navigate_table(self, backwards)

@@ -158,6 +158,7 @@ pub(all) enum Command {
   InsertTable(String, Bool)
   TableAction(String, TableEdit)
   ClearTableCells(String, Array[String], Array[String])
+  FillTableCells(String, String, String, Array[String], Array[String])
   FormatTableCells(String, Array[String], Array[String], Mark, Bool)
   NavigateTable(Bool)
   SubmitTableCell
