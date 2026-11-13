@@ -227,3 +227,71 @@ test "noninitial empty paragraphs delete inside their scope and boundaries never
     doc,
   )
 }
+
+///|
+test "moving the final child retains an empty source container for every block type" {
+  for
+    kind in [
+      Paragraph,
+      Heading(2),
+      BulletedList,
+      CodeBlock("text"),
+      Divider,
+      Image(test_image_attrs()),
+    ] {
+    for depth in 1..<4 {
+      for after in [false, true] {
+        let original = deletion_target(kind)
+        let doc : Document = {
+          blocks: [
+            deletion_scope(original, depth),
+            Block::paragraph("destination", "Destination"),
+          ],
+        }
+        let state = State::new(doc).unwrap()
+        let moved = state.apply(MoveBlock("target", "destination", after))
+        let document = moved.snapshot().document
+        let placeholder = document
+          .leaves()
+          .iter()
+          .find_first(leaf => leaf.id != "target" && leaf.id != "destination")
+          .unwrap()
+        assert_eq(placeholder.kind, Paragraph)
+        assert_eq(placeholder.text, "")
+        assert_eq(
+          document.quote_paths()[placeholder.id],
+          doc.quote_paths()["target"],
+        )
+        assert_eq(document.quote_paths()["target"], [])
+        assert_eq(
+          document
+          .leaves()
+          .iter()
+          .find_first(leaf => leaf.id == "target")
+          .unwrap().runs,
+          state.snapshot().document.leaves()[0].runs,
+        )
+        assert_eq(document.validate(), None)
+        assert_eq(moved.snapshot().selection, state.snapshot().selection)
+      }
+    }
+  }
+}
+
+///|
+test "same-container reordering does not create a placeholder" {
+  let state = State::new({
+    blocks: [
+      Quote("q", [Block::paragraph("a", "A"), Block::paragraph("b", "B")]),
+    ],
+  }).unwrap()
+  let moved = state.apply(MoveBlock("a", "b", true))
+  assert_eq(moved.snapshot().document.blocks, [
+    Quote("q", [Block::paragraph("b", "B"), Block::paragraph("a", "A")]),
+  ])
+  assert_false(
+    moved
+    .operations()
+    .any(operation => operation is InsertTextBlock(_, _, _, _)),
+  )
+}

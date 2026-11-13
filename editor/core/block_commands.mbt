@@ -175,14 +175,7 @@ fn move_block(
           )
           None
         }
-        Quote(key, children) => {
-          let rest = remove(children)
-          if rest.is_empty() {
-            None
-          } else {
-            Some(Quote(key, rest))
-          }
-        }
+        Quote(key, children) => Some(Quote(key, remove(children)))
         _ => Some(block)
       }
     })
@@ -211,11 +204,19 @@ fn move_block(
     }
     out
   }
-  let document : Document = { blocks: insert(rest), }
+  let mut next_id = state.next_id
+  let placeholders : Array[Operation] = []
+  let document = retain_empty_containers({ blocks: insert(rest), }, () => {
+    let (placeholder, counter) = fresh_id(doc, next_id, state.prefix)
+    next_id = counter
+    placeholders.push(InsertTextBlock(id, placeholder, Paragraph, false))
+    Block::paragraph(placeholder, "")
+  })
   if document == doc {
     return state
   }
   let operations : Array[Operation] = [
+    ..placeholders,
     if group.length() > 1 {
       MoveListSubtree(group, target, after)
     } else {
@@ -228,5 +229,5 @@ fn move_block(
     }
   }
   operations.append(path_operations(doc, document))
-  record(state, { ..state.current, document, }, state.next_id, operations)
+  record(state, { ..state.current, document, }, next_id, operations)
 }

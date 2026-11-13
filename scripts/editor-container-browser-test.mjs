@@ -39,6 +39,12 @@ try{
  await fixture('<p>Before</p><blockquote><p>Quoted</p></blockquote><p>After</p>');
  const boundary=JSON.stringify(await tree());await select(6);await page.keyboard.press('Delete');await converge();check(JSON.stringify(await tree())===boundary,'forward Delete does not merge an unrelated container');
  const after=(await state()).leaves.at(-1);await select(after.start);await page.keyboard.press('Backspace');await converge();check(JSON.stringify(await tree())===boundary,'Backspace outside a quote does not merge its last child');
+ await fixture('<blockquote><p>Move this</p></blockquote><p>Destination</p>');
+ const moveOriginal=await tree(),child=surface.locator('blockquote [data-block-id]'),childId=await child.getAttribute('data-block-id');
+ await child.hover();await left.locator(`[data-block-rail=${JSON.stringify(childId)}] button`).click();await left.locator('[data-command-id=move-down]').click();await converge();
+ check(await surface.locator('blockquote p').count()===1&&await surface.locator('blockquote p').textContent()==='','moving the only child leaves one empty paragraph in the original quote');
+ check(await surface.locator(`:scope > [data-block-id=${JSON.stringify(childId)}]`).textContent()==='Move this','the moved child retains its identity and exact text outside the source container');
+ await page.keyboard.press('ControlOrMeta+z');await converge();check(JSON.stringify(await tree())===JSON.stringify(moveOriginal),'one undo restores the moved child and removes only its source placeholder');
  check(errors.length===0,'no browser errors: '+errors.join('; '));await page.screenshot({path:resolve(output,'container-boundaries.png'),fullPage:true});
  console.log(`Container editing passed (${assertions} assertions; ${engine}${fallback?'; compatibility':''}).`);
 }finally{await context.close();await browser.close();}

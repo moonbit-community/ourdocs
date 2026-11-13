@@ -81,3 +81,52 @@ test "container child removal converges and restores contents with one undo" {
     }
   }
 }
+
+///|
+test "moving the last child preserves the source container through collaboration and undo" {
+  for
+    kind in [
+      @core.Paragraph,
+      @core.Heading(2),
+      @core.CodeBlock("text"),
+      @core.Divider,
+      @core.Image(collab_image_attrs()),
+    ] {
+    let doc : @core.Document = {
+      blocks: [
+        Quote("outer", [
+          Quote("inner", [
+            Text(
+              "target",
+              kind,
+              if kind.is_atomic() {
+                []
+              } else {
+                [{ text: "Keep", marks: [], }]
+              },
+            ),
+          ]),
+        ]),
+        @core.Block::paragraph("destination", "Destination"),
+      ],
+    }
+    let a = Session::new(client_id=814UL, initial=doc).unwrap()
+    let b = Session::join(client_id=815UL, a.export_update()).unwrap()
+    defer a.destroy()
+    defer b.destroy()
+    a.dispatch(MoveBlock("target", "destination", true))
+    exchange(a, b)
+    let expected = @core.State::new(doc, prefix="814")
+      .unwrap()
+      .apply(MoveBlock("target", "destination", true))
+      .snapshot().document
+    assert_eq(a.view().snapshot.document, expected)
+    assert_eq(b.view().snapshot.document, expected)
+    a.dispatch(Undo)
+    exchange(a, b)
+    assert_eq(a.view().snapshot.document, doc)
+    a.dispatch(Redo)
+    exchange(a, b)
+    assert_eq(a.view().snapshot.document, expected)
+  }
+}
