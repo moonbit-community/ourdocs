@@ -373,8 +373,9 @@
 .blocks-surface .blocks-code-block[data-word-wrap="true"] { white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; overflow-x: hidden; }
 
 /* Tables share one document input root; axis chrome never contributes text. */
-.blocks-table { --blocks-table-axis-size: 20px; --blocks-table-axis-gap: 3px; position: relative; margin-block: 18px; white-space: normal; }
-.blocks-table-scroller { position: relative; overflow-x: auto; overscroll-behavior-inline: contain; padding: 24px 12px 12px 25px; margin-inline: -25px -12px; scrollbar-width: thin; scrollbar-color: #c4cad4 transparent; }
+.blocks-table { --blocks-table-axis-size: 20px; --blocks-table-axis-gap: 3px; --blocks-table-chrome-top: 24px; --blocks-table-chrome-bottom: 12px; display: flow-root; position: relative; margin-block: var(--blocks-text-block-gap, 12px); white-space: normal; }
+/* Keep scroll-clipped chrome paintable without adding its reserve to block flow. */
+.blocks-table-scroller { position: relative; overflow-x: auto; overscroll-behavior-inline: contain; padding: var(--blocks-table-chrome-top) 12px var(--blocks-table-chrome-bottom) 25px; margin: calc(-1 * var(--blocks-table-chrome-top)) -12px calc(-1 * var(--blocks-table-chrome-bottom)) -25px; scrollbar-width: thin; scrollbar-color: #c4cad4 transparent; }
 .blocks-table table { table-layout: fixed; border-collapse: separate; border-spacing: 0; color: inherit; font: inherit; }
 .blocks-table table[data-table-alignment="center"] { margin-inline: auto; }
 .blocks-table td, .blocks-table th { box-sizing: border-box; position: relative; padding: 9px 12px; vertical-align: top; text-align: start; font-weight: 400; border-right: 1px solid var(--editor-chrome-border); border-bottom: 1px solid var(--editor-chrome-border); background: var(--blocks-paper); }
@@ -382,6 +383,7 @@
 .blocks-table tr > :first-child { border-left: 1px solid var(--editor-chrome-border); }
 .blocks-table th { background: var(--editor-chrome-hover); font-weight: 600; }
 .blocks-table-cell-content { --blocks-text-block-gap: 6px; position: relative; min-height: 26px; }
+.blocks-table-cell-content .blocks-table { z-index: 1; }
 .blocks-table-cell-select { position: absolute; z-index: 6; left: 1px; top: 1px; width: 12px; height: 12px; padding: 0; border: 0; border-radius: 2px; background: var(--editor-chrome-border); opacity: 0; touch-action: none; transition: opacity 140ms ease-out 120ms; }
 .blocks-table :is([data-table-cell-select], [data-table-axis]) { cursor: crosshair; }
 .blocks-table :is(td,th)[data-cell-hover] > .blocks-table-cell-select, .blocks-table-cell-select:focus-visible { opacity: 1; }

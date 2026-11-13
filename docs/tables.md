@@ -8,6 +8,8 @@ The slash menu and shared block insertion menus offer Table. A new table has thr
 
 Tables, quotes, and text use the same capability-derived block menu. Insert above/below operates beside the selected structural block. A table handle targets its complete subtree; a cell's child blocks use the existing global handle and container rules. Moving the last child out leaves an empty paragraph in the source cell.
 
+Table borders follow the same block spacing as nearby paragraphs. Scrollable padding keeps axis controls paintable, but is compensated outside the flow so it adds no extra top or bottom whitespace. Revealing controls does not change document layout. Cell content retains its existing compact paragraph spacing.
+
 Enter creates a paragraph inside the cell. Tab and Shift+Tab navigate visible cells. Tab from the final cell enters the following block, creating a trailing paragraph if necessary. Cmd/Ctrl+Enter in a top-level cell text block advances to the next column; at a row boundary it inserts a row below and enters its first cell. Text deletion cannot merge neighboring cell scopes accidentally.
 
 ## Width and cell styles
