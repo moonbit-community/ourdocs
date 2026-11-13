@@ -1043,7 +1043,18 @@ extern "js" fn attach_tables(
   #| };
   #| const boundaryGuide=document.createElement('div');boundaryGuide.className='blocks-table-boundary-guide';boundaryGuide.dataset.hoverAffordance='';document.body.append(boundaryGuide);
   #| let hoverTable=null,hoverCell=null,showHover=0,hideHover=0,boundaryTimer=0,boundaryKey='';
-  #| const tableHover=event=>{if(!hoverAllowed()){clearTimeout(showHover);clearTimeout(hideHover);hideHover=0;tableHover.pending=null;return;}if(event.buttons)return;const cell=event.target.closest?.('[data-table-cell]');if(cell!==hoverCell){hoverCell?.removeAttribute('data-cell-hover');hoverCell=cell&&owner()?.contains(cell)?cell:null;if(hoverCell)hoverCell.dataset.cellHover='';}const chromeOwner=event.target.closest?.('[data-table-owner]')?.dataset.tableOwner,block=event.target.closest?.('[data-table-id]')||[...(owner()?.querySelectorAll('[data-table-id]')||[])].find(block=>block.dataset.tableId===chromeOwner);if(block&&owner()?.contains(block)){clearTimeout(hideHover);hideHover=0;if(block===hoverTable||block===tableHover.pending)return;clearTimeout(showHover);tableHover.pending=block;showHover=setTimeout(()=>{tableHover.pending=null;if(!hoverAllowed()||!block.isConnected)return;hoverTable?.removeAttribute('data-table-hover');hoverTable=block;block.dataset.tableHover='';},100);}else{clearTimeout(showHover);tableHover.pending=null;if(hoverTable&&!hideHover)hideHover=setTimeout(()=>{hoverTable?.removeAttribute('data-table-hover');hoverTable=null;hideHover=0;},180);}};
+  #| // Content reveals chrome; its controls retain an already visible owner only.
+  #| const tableHover=event=>{
+  #|   if(!hoverAllowed()){clearTimeout(showHover);clearTimeout(hideHover);hideHover=0;tableHover.pending=null;return;}
+  #|   if(event.buttons)return;
+  #|   const cell=event.target.closest?.('[data-table-cell]');
+  #|   if(cell!==hoverCell){hoverCell?.removeAttribute('data-cell-hover');hoverCell=cell&&owner()?.contains(cell)?cell:null;if(hoverCell)hoverCell.dataset.cellHover='';}
+  #|   const controls=event.target.closest?.('[data-table-axis-controls],[data-block-rail]'),controlOwner=controls?.dataset.tableAxisControls||controls?.dataset.tableOwner;
+  #|   const content=controls?null:event.target.closest?.('[data-table-content]'),block=content?.closest('[data-table-id]');
+  #|   if(!block&&controlOwner&&hoverTable?.dataset.tableId===controlOwner){clearTimeout(showHover);tableHover.pending=null;clearTimeout(hideHover);hideHover=0;return;}
+  #|   if(block&&owner()?.contains(block)){clearTimeout(hideHover);hideHover=0;if(block===hoverTable||block===tableHover.pending)return;clearTimeout(showHover);tableHover.pending=block;showHover=setTimeout(()=>{tableHover.pending=null;if(!hoverAllowed()||!block.isConnected)return;hoverTable?.removeAttribute('data-table-hover');hoverTable=block;block.dataset.tableHover='';},100);}
+  #|   else{clearTimeout(showHover);tableHover.pending=null;if(hoverTable&&!hideHover)hideHover=setTimeout(()=>{hoverTable?.removeAttribute('data-table-hover');hoverTable=null;hideHover=0;},180);}
+  #| };
   #| const boundaryAt=event=>{
   #|   const root=owner(),source=event.target;
   #|   if(!root?.contains(source)||source.closest?.('[data-table-cell-select],[data-table-axis],[data-table-insert],button')||!hoverAllowed())return null;

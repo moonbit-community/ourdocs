@@ -40,6 +40,8 @@ One unmerged cell selection exposes a bottom-right fill square. Dragging it prev
 
 Menus and selection tools publish the shared hover lock. Passive block and table affordances obey it, including cell selectors, insertion points, and resize hints. Axis selectors remain explicit controls for their structural table owner: a grid selection, selected cell text, the table block menu, or any descendant block menu. Other tables stay locked. Hover entrance is delayed, exit retains a short grace period, and active pointer gestures preserve presence to avoid flicker.
 
+Only a real hit on table content starts revealing passive axis controls. Their gutter, selectors, and block handle retain an already visible table but cannot reveal hidden axis controls. Container block handles separately use the shared DOM-owned hover region, so hovering a row or column selector still targets that table's block handle.
+
 Resize, fill, and block/axis drags lease platform input through the shared editor bridge. The lease detaches EditContext or its textarea adapter, releases text focus, and rejects text input and paste without changing the logical selection. The final lease release restores typing after completion or cancellation. This avoids leaving an active, blinking text cursor underneath a pointer editing gesture.
 
 The table block menu includes the reusable tips component. Each opening starts at a random tip, then advances every 15 seconds while unpaused. All tips share the largest message footprint, so rotation does not move the menu. Hover pauses the timer and reveals translucent previous/copy buttons. Both native text selection and copying the complete tip, including its light-bulb emoji, are supported. Shortcuts use shared platform-aware keycaps.

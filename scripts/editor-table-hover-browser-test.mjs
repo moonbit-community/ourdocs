@@ -13,9 +13,19 @@ try{
  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4503');
  await surface.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText('/table');await panel.locator('[data-command-id=table]').click();await table.waitFor();
  await page.mouse.move(5,5);await page.waitForTimeout(400);
+ for(const region of ['column','row','corner']){
+  const box=await surface.locator('[data-table-handle-zone='+region+']').boundingBox();
+  await page.mouse.move(box.x+box.width*.75,box.y+box.height*.75);await page.waitForTimeout(300);
+  check(await table.getAttribute('data-table-hover')===null&&await opacity(axis)===0,'hidden '+region+' control region never reveals row and column handles');
+ }
+ await page.mouse.move(5,5);await page.waitForTimeout(400);
  const box=await cells.nth(3).boundingBox();await page.mouse.move(box.x+40,box.y+20);await page.waitForTimeout(30);
  check(await table.getAttribute('data-table-hover')===null,'briefly crossing a table does not immediately reveal axis controls');
  await page.waitForTimeout(250);check(await opacity(axis)===1,'settling over a table reveals its controls smoothly');
+ for(const region of ['column','row']){
+  const selector=surface.locator('[data-table-axis='+region+']').last();await selector.hover();await page.waitForTimeout(300);
+  check(await table.getAttribute('data-table-hover')!==null&&await opacity(axis)===1,'visible '+region+' handles retain their table chrome on hover');
+ }
  const edgeX=box.x+box.width-1,edgeY=box.y+box.height/2;
  await page.mouse.move(edgeX,edgeY);await page.waitForTimeout(40);
  check(await page.locator('.blocks-table-boundary-guide[data-visible=true]').count()===0,'resize feedback waits before appearing');
