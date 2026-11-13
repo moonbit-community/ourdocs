@@ -35,7 +35,7 @@ pub(all) struct Cursor {
   focus : String
 }
 pub fn Cursor::equal(Self, Self) -> Bool
-pub fn Cursor::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Cursor::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Cursor::not_equal(Self, Self) -> Bool
 pub fn Cursor::to_json(Self) -> @json.Json
 
@@ -63,7 +63,7 @@ pub(all) struct Member {
   cursor : Cursor
 }
 pub fn Member::equal(Self, Self) -> Bool
-pub fn Member::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Member::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Member::not_equal(Self, Self) -> Bool
 pub fn Member::to_json(Self) -> @json.Json
 
@@ -85,7 +85,7 @@ pub(all) struct Roster {
   members : Array[Member]
 }
 pub fn Roster::equal(Self, Self) -> Bool
-pub fn Roster::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Roster::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Roster::not_equal(Self, Self) -> Bool
 pub fn Roster::to_json(Self) -> @json.Json
 

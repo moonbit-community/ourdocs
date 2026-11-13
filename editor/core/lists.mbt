@@ -133,6 +133,7 @@ fn indent_list(state : State, outdent : Bool) -> State {
     blocks.map(block => {
       match block {
         Quote(id, children) => Quote(id, walk(children))
+        Table(id, data) => Table(id, data.map_cells(id, walk))
         Text(id, kind, runs) if changed.contains(id) => {
           let depth = kind.list_depth()
           let next = if outdent && depth == 0 {

@@ -14,6 +14,7 @@ fn delete_container(state : State, id : String) -> State {
       } else {
         match block {
           Quote(key, children) => Some(Quote(key, remove(children)))
+          Table(key, data) => Some(Table(key, data.map_cells(key, remove)))
           _ => Some(block)
         }
       }
@@ -45,6 +46,10 @@ fn delete_container(state : State, id : String) -> State {
       SetBlockKind(first.id, Paragraph),
       SetQuotePath(first.id, path),
     ])
+  }
+  for
+    table, _ in Document::{ blocks: [doc.block(id).unwrap()], }.table_definitions() {
+    operations.push(EditTable(table, Remove))
   }
   for leaf in group {
     if !retained || leaf.id != first.id {
@@ -79,6 +84,32 @@ fn duplicate_container(state : State, id : String) -> State {
     match block {
       Quote(_, children) => Quote(key, children.map(copy))
       Text(_, kind, runs) => Text(key, kind, runs)
+      Table(old, data) => {
+        let rows = data.rows.mapi((i, _) => key + ":r\{i}")
+        let columns = data.columns.mapi((i, column) => {
+          ..column,
+          id: key + ":c\{i}",
+        })
+        let cells = Map([])
+        for r, row in rows {
+          for c, column in columns {
+            cells[table_cell_id(key, row, column.id)] = data
+              .cell(old, data.rows[r], data.columns[c].id)
+              .map(copy)
+          }
+        }
+        Table(key, {
+          ..data,
+          rows,
+          columns,
+          cells,
+          fill_column: data.fill_column.bind(id => {
+            data.columns.search_by(c => c.id == id).map(i => columns[i].id)
+          }),
+          cell_styles: data.rekey_alignments(old, key, rows, columns),
+          merges: data.rekey_merges(rows, columns),
+        })
+      }
     }
   }
   let duplicate = copy(source)
@@ -88,6 +119,7 @@ fn duplicate_container(state : State, id : String) -> State {
       match block {
         _ if block.id() == id => out.append([block, duplicate])
         Quote(key, children) => out.push(Quote(key, insert(children)))
+        Table(key, data) => out.push(Table(key, data.map_cells(key, insert)))
         _ => out.push(block)
       }
     }
@@ -95,9 +127,24 @@ fn duplicate_container(state : State, id : String) -> State {
   }
   let document : Document = { blocks: insert(doc.blocks), }
   let leaves = doc.block_leaves(id)
-  let operations = leaves.map(leaf => {
-    Operation::DuplicateTextBlock(leaf.id, ids[leaf.id])
-  })
+  let operations : Array[Operation] = []
+  for table, data in document.table_definitions() {
+    if doc.table(table) is None {
+      operations.append([
+        EditTable(table, Create(data.rows, data.columns)),
+        EditTable(table, SetHeaderRow(data.header_row)),
+        EditTable(table, SetHeaderColumn(data.header_column)),
+        EditTable(table, SetFillColumn(data.fill_column)),
+        EditTable(table, SetAlignment(data.alignment)),
+      ])
+      for edit in data.alignment_edits(table) {
+        operations.push(EditTable(table, edit))
+      }
+    }
+  }
+  operations.append(
+    leaves.map(leaf => Operation::DuplicateTextBlock(leaf.id, ids[leaf.id])),
+  )
   operations.push(
     MoveListSubtree(
       leaves.map(leaf => ids[leaf.id]),

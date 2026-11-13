@@ -64,7 +64,7 @@ fn move_block_to(
   fn remove(blocks : Array[Block]) -> Array[Block] {
     let out = []
     for block in blocks {
-      if block.id() == id && block is Quote(_, _) {
+      if block.id() == id && block is (Quote(_, _) | Table(_, _)) {
         moved.push(block)
       } else {
         match block {
@@ -81,6 +81,7 @@ fn move_block_to(
               ),
             )
           Quote(key, children) => out.push(Quote(key, remove(children)))
+          Table(key, data) => out.push(Table(key, data.map_cells(key, remove)))
           _ => out.push(block)
         }
       }
@@ -128,6 +129,7 @@ fn move_block_to(
       } else {
         match block {
           Quote(key, children) => out.push(Quote(key, insert(children)))
+          Table(key, data) => out.push(Table(key, data.map_cells(key, insert)))
           _ => out.push(block)
         }
       }

@@ -15,6 +15,8 @@ pub let max_list_depth : Int32
 
 pub fn safe_link(String) -> Bool
 
+pub fn table_cell_id(String, String, String) -> String
+
 // Errors
 
 // Types and methods
@@ -40,7 +42,7 @@ pub fn BackgroundColor::css_value(Self) -> String
 pub fn BackgroundColor::dark_hex(Self) -> String
 pub fn BackgroundColor::equal(Self, Self) -> Bool
 pub fn BackgroundColor::from_css(String) -> Self?
-pub fn BackgroundColor::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn BackgroundColor::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn BackgroundColor::from_key(String) -> Self?
 pub fn BackgroundColor::key(Self) -> String
 pub fn BackgroundColor::light_hex(Self) -> String
@@ -54,9 +56,10 @@ pub impl @json.ToJson for BackgroundColor
 pub(all) enum Block {
   Text(String, TextKind, Array[Run])
   Quote(String, Array[Block])
+  Table(String, TableData)
 }
 pub fn Block::equal(Self, Self) -> Bool
-pub fn Block::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Block::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Block::id(Self) -> String
 pub fn Block::not_equal(Self, Self) -> Bool
 pub fn Block::paragraph(String, String) -> Self
@@ -83,6 +86,43 @@ pub(all) struct BlockInsertion {
 pub fn BlockInsertion::equal(Self, Self) -> Bool
 pub fn BlockInsertion::not_equal(Self, Self) -> Bool
 pub fn BlockInsertion::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum CellAlignment {
+  Left
+  Center
+  Right
+}
+pub fn CellAlignment::css_value(Self) -> String
+pub fn CellAlignment::equal(Self, Self) -> Bool
+pub fn CellAlignment::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CellAlignment::not_equal(Self, Self) -> Bool
+pub fn CellAlignment::to_json(Self) -> @json.Json
+pub fn CellAlignment::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct CellStyle {
+  horizontal : CellAlignment
+  vertical : CellVerticalAlignment
+}
+pub fn CellStyle::equal(Self, Self) -> Bool
+pub fn CellStyle::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CellStyle::not_equal(Self, Self) -> Bool
+pub fn CellStyle::to_json(Self) -> @json.Json
+pub fn CellStyle::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum CellVerticalAlignment {
+  Top
+  Middle
+  Bottom
+}
+pub fn CellVerticalAlignment::css_value(Self) -> String
+pub fn CellVerticalAlignment::equal(Self, Self) -> Bool
+pub fn CellVerticalAlignment::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CellVerticalAlignment::not_equal(Self, Self) -> Bool
+pub fn CellVerticalAlignment::to_json(Self) -> @json.Json
+pub fn CellVerticalAlignment::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Command {
@@ -113,6 +153,12 @@ pub(all) enum Command {
   DuplicateBlock(String)
   MoveBlock(String, String, Bool)
   MoveBlockTo(String, BlockDestination)
+  InsertTable(String, Bool)
+  TableAction(String, TableEdit)
+  ClearTableCells(String, Array[String], Array[String])
+  FormatTableCells(String, Array[String], Array[String], Mark, Bool)
+  NavigateTable(Bool)
+  SubmitTableCell
   Undo
   Redo
   BeginComposition
@@ -135,7 +181,7 @@ pub fn Document::can_indent_list(Self, String) -> Bool
 pub fn Document::copy(Self) -> Self
 pub fn Document::empty() -> Self
 pub fn Document::equal(Self, Self) -> Bool
-pub fn Document::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Document::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Document::has_trailing_paragraph(Self) -> Bool
 pub fn Document::leaves(Self) -> Array[Leaf]
 pub fn Document::list_move_target(Self, String, Bool) -> String?
@@ -146,6 +192,10 @@ pub fn Document::offset_of(Self, Point) -> Int32
 pub fn Document::plain_text(Self) -> String
 pub fn Document::point_at(Self, Int32) -> Point
 pub fn Document::quote_paths(Self) -> Map[String, Array[String]]
+pub fn Document::restore_tables(Self, Map[String, TableData]) -> Self
+pub fn Document::table(Self, String) -> TableData?
+pub fn Document::table_definitions(Self) -> Map[String, TableData]
+pub fn Document::table_location(Self, String) -> (String, String, String)?
 pub fn Document::to_json(Self) -> @json.Json
 pub fn Document::to_repr(Self) -> @debug.Repr
 pub fn Document::validate(Self) -> String?
@@ -158,13 +208,39 @@ pub(all) struct Fragment {
   open_end : Bool
 }
 pub fn Fragment::equal(Self, Self) -> Bool
-pub fn Fragment::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Fragment::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Fragment::html(Self) -> String
 pub fn Fragment::not_equal(Self, Self) -> Bool
 pub fn Fragment::plain_text(Self) -> String
 pub fn Fragment::to_json(Self) -> @json.Json
 pub fn Fragment::to_repr(Self) -> @debug.Repr
 pub fn Fragment::validate(Self) -> Bool
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct GridSelection {
+  mode : GridSelectionMode
+  anchor_row : String
+  anchor_column : String
+  focus_row : String
+  focus_column : String
+}
+pub fn GridSelection::equal(Self, Self) -> Bool
+pub fn GridSelection::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn GridSelection::not_equal(Self, Self) -> Bool
+pub fn GridSelection::to_json(Self) -> @json.Json
+pub fn GridSelection::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum GridSelectionMode {
+  Rows
+  Columns
+  Cells
+}
+pub fn GridSelectionMode::equal(Self, Self) -> Bool
+pub fn GridSelectionMode::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn GridSelectionMode::not_equal(Self, Self) -> Bool
+pub fn GridSelectionMode::to_json(Self) -> @json.Json
+pub fn GridSelectionMode::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ImageAttributes {
@@ -174,7 +250,7 @@ pub(all) struct ImageAttributes {
   dimensions : ImageDimensions?
 }
 pub fn ImageAttributes::equal(Self, Self) -> Bool
-pub fn ImageAttributes::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn ImageAttributes::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn ImageAttributes::not_equal(Self, Self) -> Bool
 pub fn ImageAttributes::to_json(Self) -> @json.Json
 pub fn ImageAttributes::to_repr(Self) -> @debug.Repr
@@ -186,7 +262,7 @@ pub(all) struct ImageDimensions {
   height : Int32
 }
 pub fn ImageDimensions::equal(Self, Self) -> Bool
-pub fn ImageDimensions::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn ImageDimensions::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn ImageDimensions::not_equal(Self, Self) -> Bool
 pub fn ImageDimensions::to_json(Self) -> @json.Json
 pub fn ImageDimensions::to_repr(Self) -> @debug.Repr
@@ -215,7 +291,7 @@ pub(all) enum Mark {
   Link(String)
 }
 pub fn Mark::equal(Self, Self) -> Bool
-pub fn Mark::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Mark::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Mark::not_equal(Self, Self) -> Bool
 pub fn Mark::to_json(Self) -> @json.Json
 pub fn Mark::to_repr(Self) -> @debug.Repr
@@ -234,6 +310,7 @@ pub(all) enum Operation {
   AppendRootParagraph(String, String)
   MoveTextBlock(String, String, Bool)
   MoveListSubtree(Array[String], String, Bool)
+  EditTable(String, TableEdit)
 }
 pub fn Operation::equal(Self, Self) -> Bool
 pub fn Operation::not_equal(Self, Self) -> Bool
@@ -245,7 +322,7 @@ pub(all) struct Point {
   offset : Int32
 }
 pub fn Point::equal(Self, Self) -> Bool
-pub fn Point::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Point::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Point::not_equal(Self, Self) -> Bool
 pub fn Point::to_json(Self) -> @json.Json
 pub fn Point::to_repr(Self) -> @debug.Repr
@@ -256,7 +333,7 @@ pub(all) struct Run {
   marks : Array[Mark]
 }
 pub fn Run::equal(Self, Self) -> Bool
-pub fn Run::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Run::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Run::not_equal(Self, Self) -> Bool
 pub fn Run::to_json(Self) -> @json.Json
 pub fn Run::to_repr(Self) -> @debug.Repr
@@ -267,7 +344,7 @@ pub(all) struct Selection {
   focus : Point
 }
 pub fn Selection::equal(Self, Self) -> Bool
-pub fn Selection::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Selection::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Selection::not_equal(Self, Self) -> Bool
 pub fn Selection::to_json(Self) -> @json.Json
 pub fn Selection::to_repr(Self) -> @debug.Repr
@@ -280,7 +357,7 @@ pub(all) struct Snapshot {
 }
 pub fn Snapshot::equal(Self, Self) -> Bool
 pub fn Snapshot::fragment(Self) -> Fragment?
-pub fn Snapshot::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Snapshot::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Snapshot::not_equal(Self, Self) -> Bool
 pub fn Snapshot::selected_leaves(Self) -> Array[Leaf]
 pub fn Snapshot::selection_marks(Self) -> Array[Mark]
@@ -308,6 +385,108 @@ pub fn State::operations(Self) -> Array[Operation]
 pub fn State::refresh(Self, Document, Selection) -> Self
 pub fn State::snapshot(Self) -> Snapshot
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum TableAlignment {
+  Left
+  Center
+}
+pub fn TableAlignment::equal(Self, Self) -> Bool
+pub fn TableAlignment::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn TableAlignment::not_equal(Self, Self) -> Bool
+pub fn TableAlignment::to_json(Self) -> @json.Json
+pub fn TableAlignment::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TableColumn {
+  id : String
+  width : Int32
+}
+pub fn TableColumn::equal(Self, Self) -> Bool
+pub fn TableColumn::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn TableColumn::not_equal(Self, Self) -> Bool
+pub fn TableColumn::to_json(Self) -> @json.Json
+pub fn TableColumn::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TableData {
+  rows : Array[String]
+  columns : Array[TableColumn]
+  cells : Map[String, Array[Block]]
+  header_row : Bool
+  header_column : Bool
+  fill_column : String?
+  alignment : TableAlignment
+  cell_styles : Map[String, CellStyle]
+  merges : Array[TableMerge]
+}
+pub fn TableData::alignment_edits(Self, String) -> Array[TableEdit]
+pub fn TableData::can_merge(Self, Array[String], Array[String]) -> Bool
+pub fn TableData::cell(Self, String, String, String) -> Array[Block]
+pub fn TableData::cell_alignment(Self, String, String, String) -> CellAlignment
+pub fn TableData::cell_owner(Self, String, String) -> (String, String)
+pub fn TableData::cell_span(Self, String, String) -> (Int32, Int32)
+pub fn TableData::cell_style(Self, String, String, String) -> CellStyle
+pub fn TableData::cell_visible(Self, String, String) -> Bool
+pub fn TableData::children(Self, String) -> Array[Block]
+pub fn TableData::equal(Self, Self) -> Bool
+pub fn TableData::expand_axis(Self, Array[String], Bool) -> Array[String]
+pub fn TableData::expand_cells(Self, Array[String], Array[String]) -> (Array[String], Array[String])
+pub fn TableData::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn TableData::insert_merge_axis(Self, String, String, Bool, Bool) -> Array[TableMerge]
+pub fn TableData::map_cells(Self, String, (Array[Block]) -> Array[Block]) -> Self
+pub fn TableData::merge_region(Self, String, String) -> TableMerge?
+pub fn TableData::normalize_merged_content(Self, String) -> Self
+pub fn TableData::not_equal(Self, Self) -> Bool
+pub fn TableData::region_axes(Self, TableMerge) -> (Array[String], Array[String])
+pub fn TableData::rekey_alignments(Self, String, String, Array[String], Array[TableColumn]) -> Map[String, CellStyle]
+pub fn TableData::rekey_merges(Self, Array[String], Array[TableColumn]) -> Array[TableMerge]
+pub fn TableData::reordered_axes(Self, Array[String], String, Bool, Bool) -> Array[String]
+pub fn TableData::selected_runs(Self, String, Array[String], Array[String]) -> Array[Run]
+pub fn TableData::selection_alignment(Self, String, Array[String], Array[String]) -> CellAlignment?
+pub fn TableData::selection_cells(Self, GridSelection) -> (Array[String], Array[String])
+pub fn TableData::selection_vertical_alignment(Self, String, Array[String], Array[String]) -> CellVerticalAlignment?
+pub fn TableData::to_json(Self) -> @json.Json
+pub fn TableData::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum TableEdit {
+  Create(Array[String], Array[TableColumn])
+  InsertRow(String, String, Bool)
+  InsertColumn(String, TableColumn, Bool)
+  DeleteRow(String)
+  DeleteColumn(String)
+  ResizeColumn(String, Int32)
+  SetHeaderRow(Bool)
+  SetHeaderColumn(Bool)
+  SetFillColumn(String?)
+  SetAlignment(TableAlignment)
+  SetCellsAlignment(Array[String], Array[String], CellAlignment)
+  SetCellsVerticalAlignment(Array[String], Array[String], CellVerticalAlignment)
+  Remove
+  MoveRow(String, String, Bool)
+  MoveColumn(String, String, Bool)
+  MergeCells(Array[String], Array[String])
+  SplitCells(Array[String], Array[String])
+  MoveRows(Array[String], String, Bool)
+  MoveColumns(Array[String], String, Bool)
+}
+pub fn TableEdit::equal(Self, Self) -> Bool
+pub fn TableEdit::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn TableEdit::not_equal(Self, Self) -> Bool
+pub fn TableEdit::to_json(Self) -> @json.Json
+pub fn TableEdit::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TableMerge {
+  rows : Array[String]
+  columns : Array[String]
+}
+pub fn TableMerge::equal(Self, Self) -> Bool
+pub fn TableMerge::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn TableMerge::not_equal(Self, Self) -> Bool
+pub fn TableMerge::to_json(Self) -> @json.Json
+pub fn TableMerge::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, @debug.Debug)
 pub(all) enum TextColor {
   Gray
@@ -322,7 +501,7 @@ pub fn TextColor::css_value(Self) -> String
 pub fn TextColor::dark_hex(Self) -> String
 pub fn TextColor::equal(Self, Self) -> Bool
 pub fn TextColor::from_css(String) -> Self?
-pub fn TextColor::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn TextColor::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn TextColor::from_key(String) -> Self?
 pub fn TextColor::key(Self) -> String
 pub fn TextColor::light_hex(Self) -> String
@@ -344,7 +523,7 @@ pub(all) enum TextKind {
   Image(ImageAttributes)
 }
 pub fn TextKind::equal(Self, Self) -> Bool
-pub fn TextKind::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn TextKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn TextKind::is_atomic(Self) -> Bool
 pub fn TextKind::is_list(Self) -> Bool
 pub fn TextKind::list_base(Self) -> Self

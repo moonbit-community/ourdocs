@@ -80,6 +80,14 @@ pub fn Snapshot::fragment(self : Snapshot) -> Fragment? {
             }
           }
         }
+        Table(id, data) => {
+          let children = Document::{ blocks: data.children(id), }.leaves()
+          if children.all(leaf => selected.contains(leaf.id)) {
+            result.push(block)
+          } else {
+            result.append(slice(data.children(id)))
+          }
+        }
         _ => ()
       }
     }
@@ -95,6 +103,21 @@ pub fn Snapshot::fragment(self : Snapshot) -> Fragment? {
       match block {
         Text(_, kind, runs) => Text(id, kind, normalize_runs(runs))
         Quote(_, children) => Quote(id, rekey(children))
+        Table(old, data) => {
+          let cells = Map([])
+          for row in data.rows {
+            for column in data.columns {
+              cells[table_cell_id(id, row, column.id)] = rekey(
+                data.cell(old, row, column.id),
+              )
+            }
+          }
+          Table(id, {
+            ..data,
+            cells,
+            cell_styles: data.rekey_alignments(old, id, data.rows, data.columns),
+          })
+        }
       }
     })
   }
@@ -289,6 +312,34 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
       }
     }
   }
+  let definitions = doc.table_definitions()
+  for table, data in source.table_definitions() {
+    let target = quotes[table]
+    definitions[target] = {
+      ..data,
+      cells: Map([]),
+      cell_styles: data.rekey_alignments(table, target, data.rows, data.columns),
+    }
+    operations.append([
+      EditTable(target, Create(data.rows, data.columns)),
+      EditTable(target, SetHeaderRow(data.header_row)),
+      EditTable(target, SetHeaderColumn(data.header_column)),
+      EditTable(target, SetFillColumn(data.fill_column)),
+      EditTable(target, SetAlignment(data.alignment)),
+    ])
+    for edit in data.alignment_edits(table) {
+      operations.push(EditTable(target, edit))
+    }
+    for row in data.rows {
+      for column in data.columns {
+        quotes[table_cell_id(table, row, column.id)] = table_cell_id(
+          target,
+          row,
+          column.id,
+        )
+      }
+    }
+  }
   for index, item in incoming {
     let at = first_index + offset + index
     let target = leaves[at]
@@ -376,7 +427,9 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
     paths[target.id] = original_paths[last.id]
     operations.push(SetQuotePath(target.id, paths[target.id]))
   }
-  let document = clipboard_document(leaves, paths).normalize_lists()
+  let document = clipboard_document(leaves, paths)
+    .restore_tables(definitions)
+    .normalize_lists()
   let caret_leaf = leaves[first_index + offset + incoming.length() - 1]
   let caret : Point = {
     block: caret_leaf.id,
@@ -474,6 +527,40 @@ pub fn Fragment::html(self : Fragment) -> String {
     let mut cursor = 0
     while cursor < blocks.length() {
       match blocks[cursor] {
+        Table(id, data) => {
+          let rows = []
+          for row in data.rows {
+            let cells = []
+            for column in data.columns {
+              if !data.cell_visible(row, column.id) {
+                continue
+              }
+              let (row_span, column_span) = data.cell_span(row, column.id)
+              let tag = if (row == data.rows[0] && data.header_row) ||
+                (column.id == data.columns[0].id && data.header_column) {
+                "th"
+              } else {
+                "td"
+              }
+              cells.push(
+                "<" +
+                tag +
+                " rowspan=\"" +
+                row_span.to_string() +
+                "\" colspan=\"" +
+                column_span.to_string() +
+                "\">" +
+                render(data.cell(id, row, column.id)) +
+                "</" +
+                tag +
+                ">",
+              )
+            }
+            rows.push("<tr>" + cells.join("") + "</tr>")
+          }
+          out.push("<table>" + rows.join("") + "</table>")
+          cursor += 1
+        }
         Quote(_, children) => {
           out.push("<blockquote>\{render(children)}</blockquote>")
           cursor += 1
@@ -534,6 +621,16 @@ pub fn Fragment::plain_text(self : Fragment) -> String {
     let counts : Map[Int32, Int32] = Map([])
     for block in blocks {
       match block {
+        Table(id, data) =>
+          for row in data.rows {
+            lines.push(
+              data.columns
+              .map(column => {
+                Document::{ blocks: data.cell(id, row, column.id), }.plain_text()
+              })
+              .join("\t"),
+            )
+          }
         Quote(_, children) => {
           counts.clear()
           walk(children, true)

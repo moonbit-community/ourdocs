@@ -15,10 +15,7 @@ fn insert_block(state : State, insertion : BlockInsertion) -> State {
     return state
   }
   let doc = state.current.document
-  guard doc.leaves().iter().find_first(leaf => leaf.id == insertion.reference)
-    is Some(source) else {
-    return state
-  }
+  guard doc.block(insertion.reference) is Some(source) else { return state }
   let kind = insertion.kind
   if (kind is Heading(level) && (level < 1 || level > 3)) ||
     (kind is CodeBlock(language) && !code_languages.contains(language)) ||
@@ -26,15 +23,15 @@ fn insert_block(state : State, insertion : BlockInsertion) -> State {
     (kind is NestedList(_, depth) && (depth < 1 || depth > max_list_depth)) {
     return state
   }
-  let reference = if insertion.after {
-    doc.list_subtree(source.id).last().unwrap()
+  let reference = if source is Text(id, _, _) && insertion.after {
+    doc.list_subtree(id).last().unwrap()
   } else {
-    source.id
+    insertion.reference
   }
-  let kind = if kind.is_list() && source.kind.is_list() {
-    kind.with_list_depth(source.kind.list_depth())
-  } else {
-    kind
+  let kind = match source {
+    Text(_, previous, _) if kind.is_list() && previous.is_list() =>
+      kind.with_list_depth(previous.list_depth())
+    _ => kind
   }
   let inserted = insert_sibling(state, reference, kind, insertion.after)
   if !insertion.quoted {
@@ -48,6 +45,7 @@ fn insert_block(state : State, insertion : BlockInsertion) -> State {
       match block {
         Text(key, _, _) if key == id => Quote(quote, [block])
         Quote(key, children) => Quote(key, wrap(children))
+        Table(key, data) => Table(key, data.map_cells(key, wrap))
         _ => block
       }
     })

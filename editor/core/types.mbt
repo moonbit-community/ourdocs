@@ -40,6 +40,7 @@ pub(all) struct Run {
 pub(all) enum Block {
   Text(String, TextKind, Array[Run])
   Quote(String, Array[Block])
+  Table(String, TableData)
 }
 
 ///|
@@ -108,6 +109,7 @@ pub(all) enum Operation {
   AppendRootParagraph(String, String)
   MoveTextBlock(String, String, Bool)
   MoveListSubtree(Array[String], String, Bool)
+  EditTable(String, TableEdit)
 }
 
 ///|
@@ -153,6 +155,12 @@ pub(all) enum Command {
   DuplicateBlock(String)
   MoveBlock(String, String, Bool)
   MoveBlockTo(String, BlockDestination)
+  InsertTable(String, Bool)
+  TableAction(String, TableEdit)
+  ClearTableCells(String, Array[String], Array[String])
+  FormatTableCells(String, Array[String], Array[String], Mark, Bool)
+  NavigateTable(Bool)
+  SubmitTableCell
   Undo
   Redo
   BeginComposition

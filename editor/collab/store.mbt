@@ -31,6 +31,7 @@ pub struct Store {
   doc : @yrs.Doc
   text : @yrs.Text
   order : @yrs.ArrayRef
+  tables : @yrs.ArrayRef
   mut undo : @yrs.UndoManager[Anchors?]
 }
 
@@ -53,7 +54,9 @@ fn kind_value(kind : @core.TextKind) -> @yrs.Any {
 ///|
 /// Minimum reader capability for the shared state, including ordered fragments.
 pub fn Session::required_schema(self : Session) -> Int32 {
-  if entries(self.store).any(item => item.kind is Image(_)) {
+  if self.store.tables.length() > 0 {
+    8
+  } else if entries(self.store).any(item => item.kind is Image(_)) {
     7
   } else if entries(self.store).any(item => item.kind == Divider) {
     6
@@ -249,10 +252,22 @@ fn entries(store : Store) -> Array[Entry] {
       _ => offset = offset + 1
     }
   }
+  let combined : Array[Entry] = []
   for item in output {
-    item.pieces.push({ id: item.id, marker: item.marker, runs: item.runs, })
+    let piece = { id: item.id, marker: item.marker, runs: item.runs, }
+    if item.id.contains("|p") &&
+      combined.search_by(value => value.id == item.id) is Some(index) {
+      let previous = combined[index]
+      combined[index] = {
+        ..previous,
+        runs: [..previous.runs, ..item.runs],
+        pieces: [..previous.pieces, piece],
+      }
+    } else {
+      combined.push({ ..item, pieces: [piece], })
+    }
   }
-  output
+  combined
 }
 
 ///|
@@ -265,31 +280,78 @@ fn Store::document(self : Store) -> @core.Document {
     return @core.Document::empty()
   }
   let used : Set[String] = Set::from_array(items.map(item => item.id))
-  fn build(start : Int32, end : Int32, depth : Int32) -> Array[@core.Block] {
+  let definitions = table_definitions(self)
+  fn build(items : Array[Entry], depth : Int32) -> Array[@core.Block] {
     let output : Array[@core.Block] = []
-    let mut cursor = start
-    while cursor < end {
+    let mut cursor = 0
+    while cursor < items.length() {
       let item = items[cursor]
       if item.path.length() <= depth || depth >= 32 {
         output.push(Text(item.id, item.kind, item.runs))
-        cursor = cursor + 1
+        cursor += 1
       } else {
         let original = item.path[depth]
         let mut next = cursor + 1
-        while next < end &&
+        while next < items.length() &&
               items[next].path.length() > depth &&
               items[next].path[depth] == original {
-          next = next + 1
+          next += 1
         }
-        let mut id = original
-        if used.contains(id) {
-          id = "\{original}~\{item.id}~\{depth}"
+        if definitions.get(original) is Some(data) {
+          if data.rows.is_empty() {
+            cursor = next
+            continue
+          }
+          let cells = Map([])
+          let keys = Set::from_array(
+            data.rows
+            .iter()
+            .flat_map(row => {
+              data.columns
+              .iter()
+              .map(column => @core.table_cell_id(original, row, column.id))
+            })
+            .to_array(),
+          )
+          for region in data.merges {
+            for row in region.rows {
+              for column in region.columns {
+                keys.add(@core.table_cell_id(original, row, column))
+              }
+            }
+          }
+          for cell in keys {
+            let content = items.filter(entry => {
+              entry.path.length() > depth + 1 &&
+              entry.path[depth] == original &&
+              entry.path[depth + 1] == cell
+            })
+            if !content.is_empty() {
+              cells[cell] = build(content, depth + 2)
+            }
+          }
+          if !used.contains(original) {
+            used.add(original)
+            output.push(
+              Table(
+                original,
+                { ..data, cells, }.normalize_merged_content(original),
+              ),
+            )
+          }
+        } else {
+          let mut id = original
+          if used.contains(id) {
+            id = "\{original}~\{item.id}~\{depth}"
+          }
+          while used.contains(id) {
+            id += "~"
+          }
+          used.add(id)
+          output.push(
+            Quote(id, build(items[cursor:next].to_owned(), depth + 1)),
+          )
         }
-        while used.contains(id) {
-          id = id + "~"
-        }
-        used.add(id)
-        output.push(Quote(id, build(cursor, next, depth + 1)))
         cursor = next
       }
     }
@@ -299,6 +361,7 @@ fn Store::document(self : Store) -> @core.Document {
     blocks.map(block => {
       match block {
         Quote(id, children) => Quote(id, source_text(children))
+        Table(id, data) => Table(id, data.map_cells(id, source_text))
         Text(id, kind, runs) =>
           Text(
             id,
@@ -319,7 +382,7 @@ fn Store::document(self : Store) -> @core.Document {
       }
     })
   }
-  @core.Document::{ blocks: source_text(build(0, items.length(), 0)), }
+  @core.Document::{ blocks: source_text(build(items, 0)), }
   .copy()
   .normalize_lists()
 }
@@ -377,7 +440,7 @@ fn domain_point(
     let mut offset = 0
     for piece in item.pieces {
       let length = piece.runs.map(run => run.text).join("").length()
-      if piece.id == current.id {
+      if piece.marker == current.marker {
         return {
           block: item.id,
           offset: offset + (raw - piece.marker - 1).max(0).min(length),
@@ -405,6 +468,7 @@ fn point_anchor(
   point : @core.Point,
   association : @yrs.Assoc,
 ) -> @yrs.StickyIndex {
+  ensure_table_paragraph(store, point)
   let raw = raw_offset(store, point)
   let leaf = ordered_entries(store)
     .iter()
@@ -497,14 +561,29 @@ fn Store::new(
     )
   }
   let order = doc.get_or_insert_array("ourdocs.block-order.v1")
-  let undo = history(text, order)
-  Ok({ doc, text, order, undo, })
+  let tables = doc.get_or_insert_array("ourdocs.tables.v1")
+  let undo = history(text, order, tables)
+  let store = { doc, text, order, tables, undo, }
+  if initial is Some(document) {
+    for id, data in document.table_definitions() {
+      edit_table(store, id, Create(data.rows, data.columns))
+      edit_table(store, id, SetHeaderRow(data.header_row))
+      edit_table(store, id, SetHeaderColumn(data.header_column))
+      edit_table(store, id, SetFillColumn(data.fill_column))
+      edit_table(store, id, SetAlignment(data.alignment))
+      for edit in data.alignment_edits(id) {
+        edit_table(store, id, edit)
+      }
+    }
+  }
+  Ok(store)
 }
 
 ///|
 fn history(
   text : @yrs.Text,
   order : @yrs.ArrayRef,
+  tables : @yrs.ArrayRef,
   undo_items~ : Array[@yrs.StackItem[Anchors?]] = [],
   redo_items~ : Array[@yrs.StackItem[Anchors?]] = [],
 ) -> @yrs.UndoManager[Anchors?] {
@@ -518,12 +597,14 @@ fn history(
   )
   undo.expand_scope(Text(text))
   undo.expand_scope(Array(order))
+  undo.expand_scope(Array(tables))
   undo
 }
 
 ///|
 fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
   match operation {
+    EditTable(id, edit) => edit_table(store, id, edit)
     ReplaceRange(left, right, value, marks, ids) =>
       replace_ordered_range(
         store,
@@ -874,6 +955,24 @@ fn Store::commit(
   if !composing {
     self.undo.reset()
   }
+  ensure_table_paragraph(self, before.anchor)
+  ensure_table_paragraph(self, before.focus)
+  for operation in operations {
+    let references = match operation {
+      InsertTextBlock(reference, _, _, _) | DuplicateTextBlock(reference, _) =>
+        [reference]
+      MoveTextBlock(source, target, _) => [source, target]
+      MoveListSubtree(_, target, _) => [target]
+      SetBlockKind(id, _) | SetQuotePath(id, _) => [id]
+      FormatRange(left, right, _, _)
+      | ReplaceRange(left, right, _, _, _)
+      | ReplaceParts(left, right, _, _, _) => [left.block, right.block]
+      _ => []
+    }
+    for reference in references {
+      ensure_table_paragraph(self, { block: reference, offset: 0, })
+    }
+  }
   let repairs = list_depth_repairs(self, operations)
   let quote_repairs = quote_path_repairs(self, operations)
   let anchors = {
@@ -951,6 +1050,7 @@ fn Store::undo(self : Store, current : @core.Selection) -> @core.Selection {
     self.undo = history(
       self.text,
       self.order,
+      self.tables,
       undo_items=remaining,
       redo_items~,
     )
