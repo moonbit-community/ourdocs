@@ -75,10 +75,10 @@ try{
  for(const alignment of ['center','left']){
   menu=await openTableActions(block);await menu.locator('[data-command-id=table-alignment]').hover();await menu.locator(`[data-command-id=table-align-${alignment}]`).click();await converge();
   await peer.locator(`[data-table-content][data-table-alignment=${alignment}]`).waitFor();
-  const geometry=await table.evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right,parent:el.closest('.blocks-table-scroller').getBoundingClientRect().toJSON()}));
+  const geometry=await table.evaluate(el=>{const parent=el.closest('.blocks-table-scroller'),style=getComputedStyle(parent);return{left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right,parent:parent.getBoundingClientRect().toJSON(),paddingLeft:parseFloat(style.paddingLeft),paddingRight:parseFloat(style.paddingRight)};});
   check(await table.getAttribute('data-table-alignment')===alignment&&await peer.locator('[data-table-content]').getAttribute('data-table-alignment')===alignment,'table alignment is saved and synced');
-  if(alignment==='center')check(Math.abs(geometry.left-(geometry.parent.left+25)-(geometry.parent.right-12-geometry.right))<2,'fixed-width table is centered in its available document width');
-  else check(Math.abs(geometry.left-geometry.parent.left-25)<2,'fixed-width table can return to left alignment');
+  if(alignment==='center')check(Math.abs(geometry.left-(geometry.parent.left+geometry.paddingLeft)-(geometry.parent.right-geometry.paddingRight-geometry.right))<2,'fixed-width table is centered in its available document width');
+  else check(Math.abs(geometry.left-geometry.parent.left-geometry.paddingLeft)<2,'fixed-width table can return to left alignment');
  }
  await axis('column',2,'fill');await clearGrid();
  await cells.last().locator('p').click();await page.keyboard.press('Tab');await converge();check(await table.locator('tr').count()===3,'Tab at the final cell exits the table without adding a row');
@@ -151,7 +151,7 @@ try{
  await toolbar.locator('[data-grid-action=split]').click();await converge();check(await cells.count()===9&&await cells.first().getAttribute('colspan')==='1','split restores the rectangular grid');check((await cells.first().textContent()).includes('Name')&&(await cells.first().textContent()).includes('More detail'),'split keeps combined content in its top-left cell');await clearGrid();
  await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();check(await cells.count()===6,'split is one undo step');await page.keyboard.press('ControlOrMeta+z');await converge();check(await cells.count()===9,'merge is one undo step');
  for(const axisName of ['column','row']){
-  const point=await surface.locator(`[data-table-insert=${axisName}][data-insert-after=true]`).evaluate((el,axis)=>{const r=el.getBoundingClientRect(),grid=el.closest('[data-table-id]').querySelector('table').getBoundingClientRect(),icon=getComputedStyle(el,'::before');return {edge:axis==='column'?r.right:r.bottom,expected:axis==='column'?grid.right:grid.bottom};},axisName);
+  const point=await surface.locator(`[data-table-insert=${axisName}][data-insert-after=true]`).evaluate((el,axis)=>{const r=el.getBoundingClientRect(),grid=el.closest('[data-table-id]').querySelector('table').getBoundingClientRect();return {edge:axis==='column'?(r.left+r.right)/2:(r.top+r.bottom)/2,expected:axis==='column'?grid.right:grid.bottom};},axisName);
   check(Math.abs(point.edge-point.expected)<2,'terminal insertion point aligns with the grid outer boundary');
  }
  const fullTools=await selectWholeTable(block),wholeGrip=fullTools.locator('[data-block-drag]');const whole=await wholeGrip.boundingBox(),following=await surface.locator(':scope > p').last().boundingBox();await page.mouse.move(whole.x+whole.width/2,whole.y+whole.height/2);await page.mouse.down();await page.mouse.move(following.x+30,following.y+following.height-2,{steps:6});
