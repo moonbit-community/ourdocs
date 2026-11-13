@@ -147,13 +147,14 @@
 .editor-formatting-stack > .editor-selection-toolbar, .editor-color-popover { pointer-events: auto; }
 .editor-formatting-stack .editor-selection-toolbar { flex-wrap: wrap; }
 .editor-color-split { display: inline-flex; align-items: stretch; border-radius: 4px; }
-.editor-color-split:hover { background: var(--editor-chrome-hover, #f0f2f5); }
+.editor-color-split:has(.editor-color-menu:hover) { background: var(--editor-chrome-hover, #f0f2f5); }
+.editor-color-split:has(.editor-color-menu[aria-expanded="true"]) { background: var(--editor-chrome-pressed, #eaf0ff); }
 .editor-color-split .editor-color-apply { min-width: 32px; padding: 5px; border-radius: 4px 0 0 4px; }
 .editor-color-split .editor-color-menu { position: relative; min-width: 24px; width: 24px; padding: 5px 0; border-radius: 0 4px 4px 0; }
-.editor-color-menu::before { content: ''; position: absolute; top: 8px; bottom: 8px; left: 0; width: 1px; background: var(--editor-chrome-border, #dce2e9); }
 .editor-color-menu > .editor-glyph { width: 12px; }
-.editor-color-split .editor-tool:hover { background: var(--editor-chrome-hover, #e4e7ed); }
-.editor-color-split .editor-color-menu[aria-expanded="true"] { background: var(--editor-chrome-pressed, #eaf0ff); }
+.editor-color-split .editor-color-apply:hover { background: var(--editor-chrome-hover, #f0f2f5); }
+.editor-color-split .editor-color-menu:hover { background: transparent; }
+.editor-color-split:has(.editor-color-menu:hover) .editor-tool, .editor-color-split:has(.editor-color-menu[aria-expanded="true"]) .editor-tool { background: transparent; }
 .editor-color-sample, .editor-background-swatch { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 3px; }
 .editor-background-swatch { box-shadow: inset 0 0 0 1px #1f23290a; }
 .editor-color-popover { position: fixed; z-index: 101; box-sizing: border-box; width: 232px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; margin: 0; padding: 10px; color: var(--blocks-ink, #1f2329); background: var(--blocks-paper, #fff); border-radius: 6px; box-shadow: 0 5px 24px #1f232922, 0 0 0 1px #1f23290f; }

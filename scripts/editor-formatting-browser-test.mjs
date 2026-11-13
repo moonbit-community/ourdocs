@@ -121,6 +121,15 @@ try {
   equal(await surface(left).locator('code').evaluate(code => ({ code: getComputedStyle(code).backgroundColor, highlight: getComputedStyle(code.closest('[data-background-color]')).backgroundColor })), { code: 'rgba(0, 0, 0, 0)', highlight: 'rgb(81, 75, 40)' }, 'explicit inline-code highlights remain visible in dark mode');
   await reset('Alpha Beta');
   const applyColor = left.locator('.editor-color-apply');
+  const split=left.locator('.editor-color-split'),colorMenu=left.locator('.editor-color-menu');
+  await applyColor.hover();await page.waitForTimeout(150);
+  equal(await split.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','hovering the primary split action leaves the group unhighlighted');
+  equal(await applyColor.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(240, 242, 245)','hovering the primary action highlights only that action');
+  equal(await colorMenu.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','the dropdown half stays transparent during primary hover');
+  await colorMenu.hover();await page.waitForTimeout(150);
+  equal(await split.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(240, 242, 245)','hovering the dropdown highlights the complete split group');
+  equal(await applyColor.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','dropdown hover paints both halves through the common group background');
+  equal(await colorMenu.evaluate(el=>getComputedStyle(el,'::before').content),'none','the split control has no internal divider');
   const highlightSelection = await state();
   await applyColor.click(); await frames();
   equal(await firstMarks(), [['Background', 'lightYellow']], 'the primary split action immediately applies yellow highlight by default');
