@@ -80,6 +80,7 @@ try {
     await run('editor-table-fill-browser-test.mjs', input);
     await run('editor-table-clipboard-browser-test.mjs', input);
     await run('editor-nested-tables-browser-test.mjs', input);
+    await run('editor-nested-table-caret-browser-test.mjs', input);
     await run('editor-table-selection-threshold-browser-test.mjs', input);
     await run('editor-table-layout-browser-test.mjs', input);
     await run('editor-table-spacing-browser-test.mjs', input);

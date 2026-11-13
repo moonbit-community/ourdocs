@@ -16,6 +16,7 @@
     "test:editor:table-fill": "node scripts/editor-table-fill-browser-test.mjs",
     "test:editor:table-clipboard": "node scripts/editor-table-clipboard-browser-test.mjs",
     "test:editor:nested-tables": "node scripts/editor-nested-tables-browser-test.mjs",
+    "test:editor:nested-table-caret": "node scripts/editor-nested-table-caret-browser-test.mjs",
     "test:editor:tips": "node scripts/editor-tips-browser-test.mjs",
     "test:editor:table-hover": "node scripts/editor-table-hover-browser-test.mjs",
     "test:editor:table-handle-hits": "node scripts/editor-table-handle-hit-browser-test.mjs",
