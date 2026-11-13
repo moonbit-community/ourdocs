@@ -56,3 +56,48 @@ test "container moves retain complete subtrees and reject cycles" {
     doc,
   )
 }
+
+///|
+test "explicit list-child destinations create the first child and preserve list subtrees" {
+  for kind in [Paragraph, Heading(2), BulletedList, NumberedList] {
+    let doc : Document = {
+      blocks: [
+        deletion_target(kind),
+        Text("parent", NumberedList, [{ text: "Parent", marks: [], }]),
+      ],
+    }
+    let moved = State::new(doc)
+      .unwrap()
+      .apply(MoveBlockTo("target", InsideList("parent")))
+      .snapshot().document
+    assert_eq(moved.leaves().map(leaf => leaf.id), ["parent", "target"])
+    assert_eq(moved.leaves()[1].kind.list_depth(), 1)
+    assert_eq(
+      moved.leaves()[1].kind.list_base(),
+      if kind.is_list() {
+        kind
+      } else {
+        NumberedList
+      },
+    )
+    assert_eq(moved.leaves()[1].runs, doc.leaves()[0].runs)
+    assert_eq(moved.validate(), None)
+  }
+  let doc : Document = {
+    blocks: [
+      Text("a", BulletedList, []),
+      Text("child", NestedList(false, 1), []),
+      Text("parent", NumberedList, []),
+    ],
+  }
+  let moved = State::new(doc)
+    .unwrap()
+    .apply(MoveBlockTo("a", InsideList("parent")))
+    .snapshot().document
+  assert_eq(moved.leaves().map(leaf => leaf.kind.list_depth()), [0, 1, 2])
+  let state = State::new(doc).unwrap()
+  assert_eq(
+    state.apply(MoveBlockTo("a", InsideList("child"))).snapshot(),
+    state.snapshot(),
+  )
+}

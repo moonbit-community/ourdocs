@@ -341,7 +341,9 @@ fn update_chrome(
             editor.commands([
               MoveBlockTo(
                 event.block,
-                if event.after {
+                if event.placement == Some("inside-list") {
+                  InsideList(event.target)
+                } else if event.after {
                   After(event.target)
                 } else {
                   Before(event.target)

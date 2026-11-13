@@ -56,6 +56,17 @@ try{
   check(await quote.locator('p').textContent()===''&&await surface.evaluate(el=>el.firstElementChild.matches('p'))===!after,'the quote retains its empty paragraph on the requested side');
   await page.keyboard.press('ControlOrMeta+z');await converge();check(JSON.stringify(await tree())===JSON.stringify(original),'container-boundary movement is one undo action');
  }
+ for(const sourceHtml of ['<p>Make a child</p>','<ul><li>Make a child</li></ul>']){
+  await fixture(sourceHtml+'<ol><li>Parent without children</li></ol>');
+  const original=await tree(),source=surface.locator('[data-block-id]').first(),target=surface.locator('ol [data-block-id]').first(),id=await source.getAttribute('data-block-id');
+  await source.hover();const handle=await left.locator(`[data-block-rail=${JSON.stringify(id)}] button`).boundingBox(),box=await target.boundingBox();
+  await page.mouse.move(handle.x+handle.width/2,handle.y+handle.height/2);await page.mouse.down();await page.mouse.move(box.x+125,box.y+box.height-2,{steps:12});await page.locator('.editor-drop-indicator').waitFor();await frames();
+  check(await page.locator('.editor-drop-indicator').getAttribute('data-drop-placement')==='inside-list','the indented lower region creates an explicit child destination');
+  check(await page.locator('.editor-drop-indicator').evaluate((el,x)=>Math.abs(el.getBoundingClientRect().left-x-26)<1,box.x),'the child indicator previews one additional indentation level');
+  await page.mouse.up();await converge();const child=surface.locator(`[data-block-id=${JSON.stringify(id)}]`);
+  check(await child.getAttribute('data-list-depth')==='1'&&await child.evaluate(el=>el.parentElement.parentElement.parentElement.matches('li')),'dropping creates the first nested item with unchanged identity');
+  await page.keyboard.press('ControlOrMeta+z');await converge();check(JSON.stringify(await tree())===JSON.stringify(original),'list-child conversion and movement undo together');
+ }
  check(errors.length===0,'no browser errors: '+errors.join('; '));await page.screenshot({path:resolve(output,'container-boundaries.png'),fullPage:true});
  console.log(`Container editing passed (${assertions} assertions; ${engine}${fallback?'; compatibility':''}).`);
 }finally{await context.close();await browser.close();}

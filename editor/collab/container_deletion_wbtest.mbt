@@ -168,3 +168,26 @@ test "real container destinations and complete quote moves converge and undo" {
     assert_eq(a.view().snapshot.document, expected)
   }
 }
+
+///|
+test "first list-child drop converges without losing source text or undo identity" {
+  let doc : @core.Document = {
+    blocks: [
+      @core.Block::paragraph("source", "Keep"),
+      Text("parent", NumberedList, [{ text: "Parent", marks: [], }]),
+    ],
+  }
+  let a = Session::new(client_id=818UL, initial=doc).unwrap()
+  let b = Session::join(client_id=819UL, a.export_update()).unwrap()
+  defer a.destroy()
+  defer b.destroy()
+  a.dispatch(MoveBlockTo("source", InsideList("parent")))
+  exchange(a, b)
+  assert_eq(a.view().snapshot.document.leaves().map(leaf => leaf.kind), [
+    NumberedList,
+    NestedList(true, 1),
+  ])
+  a.dispatch(Undo)
+  exchange(a, b)
+  assert_eq(a.view().snapshot.document, doc)
+}

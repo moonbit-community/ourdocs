@@ -130,6 +130,7 @@ priv struct ChromeEvent {
   target : String
   after : Bool
   block : String
+  placement : String?
 }
 
 ///|

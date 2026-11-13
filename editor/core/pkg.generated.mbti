@@ -67,6 +67,7 @@ pub fn Block::to_repr(Self) -> @debug.Repr
 pub(all) enum BlockDestination {
   Before(String)
   After(String)
+  InsideList(String)
 }
 pub fn BlockDestination::equal(Self, Self) -> Bool
 pub fn BlockDestination::not_equal(Self, Self) -> Bool

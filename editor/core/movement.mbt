@@ -4,6 +4,7 @@
 pub(all) enum BlockDestination {
   Before(String)
   After(String)
+  InsideList(String)
 }
 
 ///|
@@ -16,6 +17,7 @@ fn move_block_to(
   let (target, after) = match destination {
     Before(id) => (id, false)
     After(id) => (id, true)
+    InsideList(id) => (id, true)
   }
   guard id != target &&
     doc.block(id) is Some(source) &&
@@ -23,6 +25,18 @@ fn move_block_to(
     return state
   }
   let source_leaves = doc.block_leaves(id)
+  let nesting = destination is InsideList(_)
+  let nested_kind = if nesting {
+    guard source is Text(_, source_kind, _) &&
+      source_kind.supports_inline_formatting() &&
+      target_block is Text(_, parent_kind, _) &&
+      parent_kind.is_list() else {
+      return state
+    }
+    Some(parent_kind.list_base())
+  } else {
+    None
+  }
   let group = source_leaves.map(leaf => leaf.id)
   if group.contains(target) ||
     (
@@ -33,10 +47,13 @@ fn move_block_to(
   }
   let reference_leaves = doc.block_leaves(target)
   let depth = match target_block {
-    Text(_, kind, _) => kind.list_depth()
+    Text(_, kind, _) => kind.list_depth() + (if nesting { 1 } else { 0 })
     _ => 0
   }
   let delta = depth - source_leaves[0].kind.list_depth()
+  if depth > max_list_depth {
+    return state
+  }
   if source is Text(_, _, _) &&
     source_leaves.any(leaf => {
       leaf.kind.is_list() && leaf.kind.list_depth() + delta > max_list_depth
@@ -53,7 +70,15 @@ fn move_block_to(
         match block {
           Text(key, kind, runs) if group.contains(key) =>
             moved.push(
-              Text(key, kind.with_list_depth(kind.list_depth() + delta), runs),
+              Text(
+                key,
+                if key == id && nested_kind is Some(base) && !kind.is_list() {
+                  base.with_list_depth(depth)
+                } else {
+                  kind.with_list_depth(kind.list_depth() + delta)
+                },
+                runs,
+              ),
             )
           Quote(key, children) => out.push(Quote(key, remove(children)))
           _ => out.push(block)
@@ -74,12 +99,15 @@ fn move_block_to(
   })
   let reference = rest.block_leaves(target)
   guard !reference.is_empty() else { return state }
-  let anchor = if after {
+  let anchor = if nesting {
+    target
+  } else if after {
     reference.last().unwrap().id
   } else {
     reference[0].id
   }
-  let insertion_target = if after &&
+  let insertion_target = if !nesting &&
+    after &&
     target_block is Text(_, kind, _) &&
     kind.is_list() {
     reference_leaves.last().unwrap().id
@@ -119,6 +147,10 @@ fn move_block_to(
     },
   ]
   if source is Text(_, _, _) {
+    if nested_kind is Some(base) && !source_leaves[0].kind.is_list() {
+      operations.push(SetBlockKind(id, base))
+      operations.push(SetListDepth(id, depth))
+    }
     for leaf in source_leaves {
       if leaf.kind.is_list() && delta != 0 {
         operations.push(SetListDepth(leaf.id, leaf.kind.list_depth() + delta))
