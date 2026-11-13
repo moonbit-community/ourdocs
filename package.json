@@ -31,6 +31,7 @@
     "test:editor:placeholders": "node scripts/editor-placeholder-browser-test.mjs",
     "test:editor:quote-style": "node scripts/editor-quote-style-browser-test.mjs",
     "test:editor:quote-handle": "node scripts/editor-quote-handle-browser-test.mjs",
+    "test:editor:handle-hover-gap": "node scripts/editor-handle-hover-gap-browser-test.mjs",
     "test:editor:menu-trigger": "node scripts/editor-menu-trigger-browser-test.mjs",
     "test:editor:insertion": "node scripts/editor-insertion-browser-test.mjs",
     "test:editor:motion": "node scripts/editor-motion-browser-test.mjs",

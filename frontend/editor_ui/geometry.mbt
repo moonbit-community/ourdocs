@@ -101,6 +101,9 @@ extern "js" fn attach_chrome(
   #|  },{...options,capture:true});
   #|  document.addEventListener('pointermove',event=>{
   #|    if(!hoverAllowed()){cancelHover();return;}
+  #|    // The visual gutter is hover-only: never intercept clicks or drags.
+  #|    const current=root()?.querySelector('[data-block-rail][data-presence="shown"]'),button=current?.querySelector('[data-drag-handle]');
+  #|    if(button){const box=button.getBoundingClientRect(),css=getComputedStyle(current),scale=box.width/(parseFloat(getComputedStyle(button).width)||box.width),gap=(parseFloat(css.getPropertyValue('--editor-rail-hover-gap'))||4)*scale;if(css.visibility!=='hidden'&&railOwner.id===id&&event.clientX>=box.right&&event.clientX<box.right+gap&&event.clientY>=box.top&&event.clientY<=box.bottom){hoverBlock(current.dataset.blockRail,true);return;}}
   #|    const rail=event.target.closest?.('[data-block-rail]');if(rail&&root()?.contains(rail)){
   #|      // A child handle can overlap an ancestor gutter. The left half keeps
   #|      // the container reachable without changing the handle button's action.
