@@ -1,0 +1,169 @@
+///|
+/// Content removal must not implicitly remove its editing scope. Structural
+/// exits (such as unquoting) deliberately use their own container rules.
+fn retain_empty_containers(
+  document : Document,
+  paragraph : (Array[String]) -> Block,
+) -> Document {
+  fn walk(blocks : Array[Block], path : Array[String]) -> Array[Block] {
+    if blocks.is_empty() {
+      return [paragraph(path)]
+    }
+    blocks.map(block => {
+      match block {
+        Quote(id, children) => Quote(id, walk(children, [..path, id]))
+        _ => block
+      }
+    })
+  }
+  { blocks: walk(document.blocks, []), }
+}
+
+///|
+pub fn Block::id(self : Block) -> String {
+  match self {
+    Text(id, _, _) | Quote(id, _) => id
+  }
+}
+
+///|
+pub fn Document::block(self : Document, id : String) -> Block? {
+  fn find(blocks : Array[Block]) -> Block? {
+    for block in blocks {
+      if block.id() == id {
+        return Some(block)
+      }
+      if block is Quote(_, children) && find(children) is Some(found) {
+        return Some(found)
+      }
+    }
+    None
+  }
+  find(self.blocks)
+}
+
+///|
+pub fn Document::block_ids(self : Document) -> Array[String] {
+  let ids = []
+  fn walk(blocks : Array[Block]) {
+    for block in blocks {
+      ids.push(block.id())
+      if block is Quote(_, children) {
+        walk(children)
+      }
+    }
+  }
+  walk(self.blocks)
+  ids
+}
+
+///|
+pub fn Document::block_leaves(self : Document, id : String) -> Array[Leaf] {
+  match self.block(id) {
+    Some(Quote(_, children)) => {
+      let ids = Document::{ blocks: children, }.leaves().map(leaf => leaf.id)
+      self.leaves().filter(leaf => ids.contains(leaf.id))
+    }
+    Some(Text(_, _, _)) =>
+      self.leaves().filter(leaf => self.list_subtree(id).contains(leaf.id))
+    None => []
+  }
+}
+
+///|
+/// Find a neighboring structural node, keeping containers and list subtrees
+/// intact. At a quote boundary, continue among its parent's siblings.
+pub fn Document::block_move_target(
+  self : Document,
+  id : String,
+  after : Bool,
+) -> String? {
+  fn depth(block : Block) -> Int32 {
+    match block {
+      Text(_, kind, _) => kind.list_depth()
+      _ => 0
+    }
+  }
+  fn neighbor(blocks : Array[Block], index : Int32) -> String? {
+    let level = depth(blocks[index])
+    let step = if after { 1 } else { -1 }
+    for i = index + step; i >= 0 && i < blocks.length(); i = i + step {
+      let candidate = blocks[i]
+      let candidate_level = depth(candidate)
+      if candidate_level < level {
+        return None
+      }
+      if candidate_level == level {
+        return Some(candidate.id())
+      }
+    }
+    None
+  }
+  fn find(blocks : Array[Block]) -> (String?, Bool)? {
+    for index, block in blocks {
+      if block.id() == id {
+        return Some((neighbor(blocks, index), depth(block) == 0))
+      }
+      if block is Quote(_, children) && find(children) is Some(result) {
+        let (target, can_exit) = result
+        if target is Some(_) || !can_exit {
+          return Some(result)
+        }
+        return Some((neighbor(blocks, index), true))
+      }
+    }
+    None
+  }
+  find(self.blocks).bind(result => result.0)
+}
+
+///|
+fn unwrap_container(state : State, id : String) -> State {
+  let before = state.current.document
+  fn walk(blocks : Array[Block]) -> Array[Block] {
+    let out = []
+    for block in blocks {
+      match block {
+        Quote(key, children) if key == id => out.append(children)
+        Quote(key, children) => out.push(Quote(key, walk(children)))
+        _ => out.push(block)
+      }
+    }
+    out
+  }
+  let document : Document = { blocks: walk(before.blocks), }
+  record(
+    state,
+    { ..state.current, document, },
+    state.next_id,
+    path_operations(before, document),
+  )
+}
+
+///|
+/// Block boundaries are editable only within one immediate container. A
+/// nested container is a separate scope even when its leaf is adjacent.
+fn Document::same_editing_scope(
+  self : Document,
+  left : String,
+  right : String,
+) -> Bool {
+  let paths = self.quote_paths()
+  paths.get(left) == paths.get(right)
+}
+
+///|
+fn Document::editing_scope(self : Document, id : String) -> Array[Block] {
+  fn find(blocks : Array[Block]) -> Array[Block]? {
+    if blocks.any(block => block is Text(key, _, _) && key == id) {
+      return Some(blocks)
+    }
+    for block in blocks {
+      if block is Quote(_, children) && find(children) is Some(scope) {
+        return Some(scope)
+      }
+    }
+    None
+  }
+  find(self.blocks).unwrap_or([])
+}

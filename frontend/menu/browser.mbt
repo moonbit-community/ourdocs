@@ -87,7 +87,7 @@ extern "js" fn attach(
   #| const abort=new AbortController(),options={signal:abort.signal};
   #| const root=()=>document.getElementById(id),host=()=>document.getElementById(owner);
   #| const triggerLocks=document[Symbol.for('ourdocs.menu.trigger-locks.v1')] ||= new Map();
-  #| const locked=()=>{for(const [key,value] of triggerLocks){if(!document.getElementById(key))triggerLocks.delete(key);else return value;}return null;};
+  #| const locked=()=>{const surface=document.querySelector('[data-hover-lock]');if(surface)return surface;for(const [key,value] of triggerLocks){if(!document.getElementById(key))triggerLocks.delete(key);else return value;}return null;};
   #| const emit=(kind,extra={})=>callback(JSON.stringify({kind,key:'',item:'',depth:0,time:performance.now(),...extra}));
   #| let pointerX=null,pointerY=null,hoveredItem=null,hoverTimer=0,pendingTrigger=null,rootTrigger=null,triggerName='';
   #| const cancelHover=()=>{clearTimeout(hoverTimer);hoverTimer=0;pendingTrigger=null;};
@@ -135,7 +135,7 @@ extern "js" fn attach(
   #|     triggerLocks.set(id,{owner,target:menu.dataset.menuTarget});cancelHover();
   #|     const trigger=[...document.querySelectorAll('[data-menu-trigger]')].find(el=>el.dataset.menuTrigger===id&&el.dataset.menuTarget===menu.dataset.menuTarget);
   #|     if(!trigger){menu.style.visibility='hidden';return;}
-  #|     menu.dataset.positioning=native?'anchor':'fallback';const box=menu.getBoundingClientRect();set(menu,'--ui-menu-width',`${box.width}px`);
+  #|     menu.dataset.positioning=native?'anchor':'fallback';const box=menu.getBoundingClientRect();set(menu,'--ui-menu-width',`${box.width}px`);set(menu,'--ui-menu-height',`${box.height}px`);
   #|     if(native){if(rootTrigger!==trigger){clearTrigger();rootTrigger=trigger;triggerName=trigger.style.anchorName;trigger.style.anchorName=`--${id}-trigger`;}set(menu,'--ui-menu-anchor',`--${id}-trigger`);}
   #|     else{const target=trigger.getBoundingClientRect(),host=menu.offsetParent,base=host.getBoundingClientRect();let top=target.bottom+6;if(top+box.height>innerHeight-8)top=Math.max(8,target.top-box.height-6);set(menu,'left',`${Math.max(8,Math.min(target.left,innerWidth-box.width-8))-base.left+host.scrollLeft}px`);set(menu,'top',`${top-base.top+host.scrollTop}px`);}
   #|     menu.style.visibility='visible';
@@ -176,7 +176,7 @@ pub extern "js" fn sync(id : String) -> Unit =
   #|id=>document[Symbol.for('ourdocs.menu.v1')]?.get(id)?.()
 
 ///|
-/// An open menu pins its trigger across all pointer-driven host affordances.
+/// An open menu or a host hover-lock surface pins pointer-driven affordances.
 /// Click/focus may deliberately transfer ownership; hover never does.
 pub extern "js" fn trigger_hover_allowed() -> Bool =
-  #|()=>{const locks=document[Symbol.for('ourdocs.menu.trigger-locks.v1')];if(!locks)return true;for(const [id] of locks){if(document.getElementById(id))return false;locks.delete(id);}return true;}
+  #|()=>{if(document.querySelector('[data-hover-lock]'))return false;const locks=document[Symbol.for('ourdocs.menu.trigger-locks.v1')];if(!locks)return true;for(const [id] of locks){if(document.getElementById(id))return false;locks.delete(id);}return true;}

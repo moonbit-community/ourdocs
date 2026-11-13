@@ -71,6 +71,8 @@ try {
     entry.callback(JSON.stringify({ kind: 'text', start: 0, end: entry.state.text.length, text, anchor: 0, focus: 0 }));
   });
   await selectBlock(left, 12);
+  // Direction assertions require room on both sides of the selected line.
+  await surface(left).evaluate(element=>{const rect=document[Symbol.for('ourdocs.blocks.input.v1')].geometry(element.id);scrollBy(0,rect.top-innerHeight*.45);});
   const toolbar = left.locator('[data-floating-panel="selection"]'); await toolbar.waitFor(); await frames();
   check(await toolbar.getAttribute('data-positioning') === (fallback ? 'fallback' : 'anchor'), 'the expected CSS-anchor or compatibility path is active');
   const initialPlacement = await toolbar.evaluate(panel => {
@@ -106,12 +108,13 @@ try {
   check(colorScroll.anchorWrites===0,'color panel scrolling never rewrites selection anchor coordinates');
   await page.screenshot({path:resolve(output,'colors-scroll.png')});
   await page.keyboard.press('Escape');await colors.waitFor({state:'hidden'});
+  await selectBlock(left,12,false);
   await surface(left).locator('[data-block-id]').nth(12).hover();
   await left.locator('[data-block-rail]').waitFor(); await frames();
   const railScroll = await measure(left, 12, false, '[data-block-rail]');
   check(railScroll.error <= 1, `block controls follow every scroll frame: ${JSON.stringify(railScroll)}`);
 
-  await page.keyboard.press('ControlOrMeta+k');
+  await selectBlock(left,12);await page.keyboard.press('ControlOrMeta+k');
   await left.getByRole('dialog').waitFor(); await frames();
   const linkScroll = await measure(left, 12);
   check(linkScroll.error <= 1, `link form follows its selection while the input owns focus: ${JSON.stringify(linkScroll)}`);
@@ -159,6 +162,7 @@ try {
   // A nested editor scroller shares its scroll chain with the DOM anchor.
   await left.evaluate(element => { element.style.height = '620px'; element.style.overflow = 'auto'; });
   await selectBlock(left, 6); await toolbar.waitFor(); await frames();
+  await surface(left).evaluate(element=>{const rect=document[Symbol.for('ourdocs.blocks.input.v1')].geometry(element.id);scrollBy(0,rect.top-innerHeight*.4);});await frames();
   const nested = await measure(left, 6, true);
   check(nested.error <= 1, `nested scrolling preserves selection alignment: ${JSON.stringify(nested)}`);
   await page.keyboard.press('Escape');await selectBlock(left,6,false);await page.keyboard.press('Alt+F10');await menu.waitFor();await frames();
@@ -172,6 +176,7 @@ try {
   const nestedColors=await measure(left,6,true,'[data-color-dialog]');
   check(nestedColors.error<=1,'color panels follow a nested editor scroller: '+JSON.stringify(nestedColors));
   await page.keyboard.press('Escape');await colors.waitFor({state:'hidden'});
+  await selectBlock(left,6,false);
   await surface(left).locator('[data-block-id]').nth(6).hover();
   await left.locator('[data-block-rail]').waitFor(); await frames();
   const nestedRail = await measure(left, 6, true, '[data-block-rail]');

@@ -455,6 +455,7 @@ extern "js" fn register(
   #|            if(backwards&&current.is_atom&&focus===current.start+current.text.length){send(entry,'backspace');return;}
   #|            if(backwards&&focus===current.start&&entry.state.leaves[index-1]?.is_atom){send(entry,'backspace');return;}
   #|            if(!backwards&&focus===current.start+current.text.length&&entry.state.leaves[index+1]?.is_atom){send(entry,'delete-forward');return;}
+  #|            if(!backwards&&focus===current.start+current.text.length){send(entry,'delete-forward');return;}
   #|          }
   #|          // Block-start behavior belongs to the MoonBit command planner.
   #|          if (backwards && start === end && leaf) { send(entry, 'backspace'); return; }

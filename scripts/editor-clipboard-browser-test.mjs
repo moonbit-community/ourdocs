@@ -77,6 +77,9 @@ async function converged() {
     const content = surface => {
       const clone = surface.cloneNode(true);
       for (const node of clone.querySelectorAll('[style]')) node.removeAttribute('style');
+      // A caret hint is local UI; document structure and inline content still
+      // have to agree on both peers.
+      for (const node of clone.querySelectorAll('[data-paragraph-placeholder]')) node.removeAttribute('data-paragraph-placeholder');
       return clone.innerHTML;
     };
     return surfaces.length === 2 && content(surfaces[0]) === content(surfaces[1]);

@@ -45,6 +45,7 @@ async function beginDrag(source, target, after = true) {
   await block(left, source).hover();
   const handle = handleFor(source);
   await handle.waitFor();
+  await handle.hover();
   const from = await handle.boundingBox();
   const to = await block(left, target).boundingBox();
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);

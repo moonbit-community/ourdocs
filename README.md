@@ -32,6 +32,8 @@ Open `http://127.0.0.1:4500`. The runner builds the frontend and native backend,
 
 These credentials appear on the sign-in page. Accounts and documents are synthetic preview fixtures. English and Chinese interface choices do not translate user-authored document content.
 
+Fresh preview databases include five working documents: a welcome note, product direction, design principles, team notes, and engineering conventions. Their headings, lists, quotes, emphasis, links, dividers and source examples follow the content rather than a feature checklist. The application seeder imports canonical editor state and a readable legacy text projection atomically. It only runs on an empty database; restarting never replaces existing edits, passwords or sessions. Backend migration tests can explicitly retain the paragraph-only fixture through `Store::seed()`; the application executable selects `rich_documents=true`.
+
 ```sh
 node scripts/preview.mjs --reset   # Replace the local preview database with fresh fixtures.
 node scripts/preview.mjs --prepare # Build and seed without starting the server.

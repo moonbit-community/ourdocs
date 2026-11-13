@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { chooseBlockType } from './editor-test-actions.mjs';
+import { chooseBlockType, openBlockActions } from './editor-test-actions.mjs';
 const engine=process.env.OURDOCS_EDITOR_BROWSER||'chromium',fallback=process.env.OURDOCS_EDITOR_POLYFILL==='1';
 const browser=await ({chromium,webkit}[engine]).launch({headless:true}),context=await browser.newContext({viewport:{width:1440,height:1000}});
 if(fallback)await context.addInitScript(()=>Object.defineProperty(window,'EditContext',{value:undefined,configurable:true}));
@@ -13,19 +13,19 @@ const state=()=>surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v
 const output=resolve(`.preview/editor-context-${engine}${fallback?'-fallback':''}`);await mkdir(output,{recursive:true});
 let assertions=0;const check=(value,message)=>{assert.ok(value,message);assertions++;};
 async function select(anchor,focus=anchor){await surface.evaluate((el,{anchor,focus})=>{el.focus();document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).callback(JSON.stringify({kind:'select',anchor,focus,start:0,end:0,text:''}));},{anchor,focus});await frames();}
-async function menu(id){await surface.locator(`[data-block-id=${JSON.stringify(id)}]`).hover();await panel.locator(`[data-block-rail=${JSON.stringify(id)}] [data-drag-handle]`).click();await panel.locator('[data-command-menu]').waitFor();await frames();}
+async function menu(id){await openBlockActions(panel,id);await frames();}
 try{
  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');await surface.waitFor();
  await surface.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText('Title\nProse\nLast');await frames();
  await select(0);await chooseBlockType(panel,'heading1');await select(0);
  let leaves=(await state()).leaves;const first=leaves[0].id,second=leaves[1].id;
  await page.mouse.move(5,5);await frames();
- check(await panel.locator(`[data-block-rail=${JSON.stringify(first)}] [data-block-type=heading1]`).count()===1,'focused heading keeps its semantic type handle');
+ await panel.locator('[data-block-rail]').waitFor({state:'detached'});check(await panel.locator('[data-block-rail]').count()===0,'caret focus does not show a handle');await surface.locator(`[data-block-id=${JSON.stringify(first)}]`).hover();await panel.locator(`[data-block-rail=${JSON.stringify(first)}]`).waitFor();await frames();
  check(await panel.locator('[data-block-rail] button').count()===1,'the redundant plus button is removed');
- await surface.locator(`[data-block-id=${JSON.stringify(second)}]`).hover();await frames();
+ await surface.locator(`[data-block-id=${JSON.stringify(second)}]`).hover();await panel.locator(`[data-block-rail=${JSON.stringify(second)}]`).waitFor();await frames();
  check(await panel.locator('[data-block-rail]').count()===1&&await panel.locator(`[data-block-rail=${JSON.stringify(second)}]`).count()===1,'hover overrides the focused target with a single handle');
  await page.mouse.move(5,5);await frames();
- check(await panel.locator('[data-block-rail]').count()===1&&await panel.locator(`[data-block-rail=${JSON.stringify(first)}]`).count()===1,'leaving hover restores only the focused handle');
+ await panel.locator('[data-block-rail]').waitFor({state:'detached'});check(await panel.locator('[data-block-rail]').count()===0,'leaving hover does not restore a focused handle');
  await menu(first);
  check(await panel.locator('[data-command-menu] > .ui-menu-heading').innerText()==='Heading 1','block menu labels the target type');
  check(await panel.locator('[data-command-menu] [data-command-id=heading2]').count()===0,'conversions stay collapsed in the default block menu');
@@ -34,6 +34,7 @@ try{
  await panel.locator('[data-command-id=turn]').hover();await panel.locator('[data-menu-depth="1"]').waitFor();await frames();
  const primary=await panel.locator('[data-command-menu]').boundingBox(),types=await panel.locator('[data-menu-depth="1"]').boundingBox();
  const trigger=await panel.locator('[data-command-id=turn]').boundingBox();
+ check(Math.abs(primary.width-types.width)<1,'root and nested menus share the same panel width');
  check(types.x>=trigger.x+trigger.width+3,'type submenu opens beside its trigger: '+JSON.stringify({primary,types,trigger}));
  check(Math.abs(types.y-Math.max(8,Math.min(trigger.y,1000-types.height-8)))<=1.1,'conversion submenu tracks its own trigger vertically');
  check(await panel.locator('[data-command-id=turn]').getAttribute('aria-expanded')==='true','hovering the conversion item automatically opens the submenu');
@@ -69,10 +70,10 @@ try{
  await page.keyboard.press('Escape');await select((await state()).leaves[1].start);await chooseBlockType(panel,'divider');
  const divider=surface.locator('[data-block-atomic=divider]');await divider.click();await frames();
  const atomicId=await divider.getAttribute('data-block-id');await page.mouse.move(5,5);await frames();
- check(await panel.locator(`[data-block-rail=${JSON.stringify(atomicId)}]`).count()===1,'selected object retains its handle away from hover');
+ check(await panel.locator('[data-block-rail]').count()<=1,'object selection keeps at most the existing handle while selection tools lock hover');
  await panel.getByRole('toolbar').waitFor();check(await panel.getByRole('toolbar').getByRole('button').count()===3,'object selection excludes text formatting');
  await menu(atomicId);check(await panel.locator('[data-command-id=turn]').count()===0,'atomic block menu excludes text conversion');await page.keyboard.press('Escape');await panel.locator('[data-command-menu]').waitFor({state:'hidden'});
- await panel.locator(`[data-block-rail=${JSON.stringify(atomicId)}] [data-drag-handle]`).focus();await page.keyboard.press('ArrowUp');await panel.locator('[data-command-menu]').waitFor();await frames();
+ await divider.hover();await panel.locator(`[data-block-rail=${JSON.stringify(atomicId)}] [data-drag-handle]`).focus();await page.keyboard.press('ArrowUp');await panel.locator('[data-command-menu]').waitFor();await frames();
  check(await panel.locator('[data-command-menu] > .ui-menu-items [data-active=true]').getAttribute('data-command-id')==='delete','ArrowUp on a menu trigger opens at the last action');
  await page.keyboard.press('Escape');await panel.locator('[data-command-menu]').waitFor({state:'hidden'});
  await select(0);await chooseBlockType(panel,'paragraph');

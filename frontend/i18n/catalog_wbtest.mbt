@@ -95,3 +95,18 @@ test "new locales can add plural categories without modifying views" {
   assert_eq(translate(incomplete, "documents.count", count=0), "0 documents")
   assert_eq(translate(incomplete, "documents.count", count=1), "1 document")
 }
+
+///|
+test "interpolation preserves complete Unicode literal spans" {
+  assert_eq(interpolate("💡 Tips 😀", {}), "💡 Tips 😀")
+  assert_eq(
+    interpolate("💡{tip}😀 {missing} 🚀{tip}💡", {
+      "tip": "提示 {raw}",
+    }),
+    "💡提示 {raw}😀 {missing} 🚀提示 {raw}💡",
+  )
+  assert_eq(
+    interpolate("é 👩‍💻 {tip}", { "tip": "中文" }),
+    "é 👩‍💻 中文",
+  )
+}

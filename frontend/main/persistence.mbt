@@ -148,6 +148,9 @@ fn mounted_document_editor(
     continue_writing=language.map(language => {
       @i18n.text(language, "editor.continueWriting")
     }),
+    paragraph_placeholder=language.map(language => {
+      @i18n.text(language, "editor.writingHint")
+    }),
     label=language.map(language => @i18n.text(language, "save.body")),
     unsupported=language.map(language => {
       @i18n.text(language, "editor.unsupported")

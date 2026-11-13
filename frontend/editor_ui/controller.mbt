@@ -126,9 +126,7 @@ fn update_chrome(
       if disabled {
         return ({ ..state, surface: Closed, hovered: "", }, position)
       }
-      let hovered = if snapshot.document
-        .leaves()
-        .any(leaf => leaf.id == state.hovered) {
+      let hovered = if snapshot.document.block(state.hovered) is Some(_) {
         state.hovered
       } else {
         ""
@@ -136,7 +134,7 @@ fn update_chrome(
       let next = match state.surface {
         LinkEditor(_, _) | ColorEditor(_, _) => state.surface
         BlockMenu(block) =>
-          if snapshot.document.leaves().any(leaf => leaf.id == block) {
+          if snapshot.document.block(block) is Some(_) {
             state.surface
           } else {
             Closed
@@ -338,7 +336,18 @@ fn update_chrome(
         "drop" =>
           (
             { ..state, surface: Closed, hovered: event.block, },
-            editor.commands([MoveBlock(event.block, event.target, event.after)]),
+            editor.commands([
+              MoveBlockTo(
+                event.block,
+                if event.placement == Some("inside-list") {
+                  InsideList(event.target)
+                } else if event.after {
+                  After(event.target)
+                } else {
+                  Before(event.target)
+                },
+              ),
+            ]),
           )
         "moveup" | "movedown" =>
           execute_action(

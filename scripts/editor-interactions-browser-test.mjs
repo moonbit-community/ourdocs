@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {openBlockActions} from './editor-test-actions.mjs';
 import { chromium, firefox, webkit } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -29,7 +30,7 @@ async function synced(expected) {
  }, expected);
 }
 async function menu(panel){await panel.locator('[data-command-menu]').waitFor();}
-async function blockMenu(panel){const block=surface(panel).locator('[data-block-id]').first();await block.hover();const id=await block.getAttribute('data-block-id');await panel.locator(`[data-block-rail=${JSON.stringify(id)}] [data-drag-handle]`).click();await menu(panel);}
+async function blockMenu(panel){const id=await surface(panel).locator('[data-block-id]').first().getAttribute('data-block-id');await openBlockActions(panel,id);}
 try{
  await page.goto(target);await surface(left).waitFor();
  check(await left.locator('.format-toolbar,.link-form').count()===0,'no permanent formatting bar or link form');
@@ -58,11 +59,11 @@ try{
  check(await rail.count() === 1, 'moving through the block gutter keeps its controls reachable');
  await page.mouse.move(emptyGeometry.block.left + 40, emptyGeometry.block.bottom + 35);
  await frames();
- check(await rail.count() === 1, 'focused empty paragraph retains its handle away from hover');
+ await rail.waitFor({state:'detached'});check(await rail.count()===0,'focused empty paragraph does not retain its handle away from hover');
  await trailing.hover(); await rail.waitFor();
  await page.mouse.move(emptyGeometry.block.left - 3, emptyGeometry.block.bottom + 35);
  await frames();
- check(await rail.count() === 1, 'focused handle persists while moving through the gutter');
+ await rail.waitFor({state:'detached'});check(await rail.count()===0,'leaving the gutter hides a handle regardless of focus');
  await replace(left,'Shared words, clearly written.');await select(left,0,12);await left.getByRole('toolbar').waitFor();const selectionBox=await left.getByRole('toolbar').boundingBox();const surfaceBox=await surface(left).boundingBox();check(selectionBox.x>=surfaceBox.x-10&&selectionBox.y>surfaceBox.y-65,'floating toolbar is anchored to the document selection');await page.screenshot({path:output+'/selection-toolbar.png',fullPage:true});
  await replace(left,'/h2');await menu(left);check(await left.getByRole('option').count()===1,'slash filters block types');
  await page.keyboard.press('Enter');await surface(left).locator('h2').waitFor();check(await surface(left).textContent()==='','slash trigger is removed on conversion');

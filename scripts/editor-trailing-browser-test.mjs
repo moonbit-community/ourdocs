@@ -48,6 +48,11 @@ async function select(anchor, focus = anchor) {
 async function reset(text = '') {
   await surface.focus(); await frames(); await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.press('Backspace');
+  // Selection deletion retains a container's final paragraph. Unwrap it before
+  // starting the next independent fixture.
+  while (await surface.locator('blockquote').count()) {
+    await select(0); await page.keyboard.press('Backspace'); await frames();
+  }
   await chooseBlockType(panel, 'paragraph');
   if (text) await page.keyboard.type(text);
   await converge();

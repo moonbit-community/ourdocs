@@ -52,7 +52,9 @@ test "deleting the sole rich quoted block leaves one empty paragraph and undoes 
   let before = a.view().snapshot.document
   a.dispatch_group([DeleteBlock("solo")])
   assert_eq(a.view().snapshot.document.plain_text(), "")
-  assert_eq(a.view().snapshot.document.blocks, [Text("solo", Paragraph, [])])
+  assert_eq(a.view().snapshot.document.blocks, [
+    Quote("q", [Text("solo", Paragraph, [])]),
+  ])
   a.dispatch(Undo)
   assert_eq(a.view().snapshot.document, before)
 }

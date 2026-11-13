@@ -12,10 +12,12 @@ fn command_menu(
     BlockMenu(block) => block
     _ => ""
   }
-  let current = snapshot.document
-    .leaves()
-    .iter()
-    .find_first(leaf => leaf.id == block)
+  let type_ = match snapshot.document.block(block) {
+    Some(Quote(_, _)) => Some("quote")
+    Some(Text(_, _, _)) =>
+      Some(block_type(snapshot, snapshot.document.block_leaves(block)[0]))
+    None => None
+  }
   @menu.view(
     "\{id}-commands",
     command_tree(state, language, snapshot, images~),
@@ -52,14 +54,14 @@ fn command_menu(
       },
     ),
     heading=@html.fragment([
-      if current is Some(leaf) {
-        glyph(block_type(snapshot, leaf))
+      if type_ is Some(type_) {
+        glyph(type_)
       } else {
         @html.nothing
       },
       @html.text(
-        if current is Some(leaf) {
-          @i18n.text(language, block_type_label(block_type(snapshot, leaf)))
+        if type_ is Some(type_) {
+          @i18n.text(language, block_type_label(type_))
         } else {
           @i18n.text(language, "editor.insertBlock")
         },

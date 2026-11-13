@@ -629,6 +629,9 @@ fn State::apply_literal(self : State, command : Command) -> State {
       if command == Backspace && backspace_boundary(self) is Some(next) {
         return next
       }
+      if command == DeleteForward && forward_delete_boundary(self) is Some(next) {
+        return next
+      }
       let text = self.current.document.plain_text()
       let leaves = self.current.document.leaves()
       let index = leaves
@@ -748,10 +751,13 @@ fn State::apply_literal(self : State, command : Command) -> State {
     ExitCode => exit_code(self)
     RemoveLink => format(self, Link(""), true)
     ToggleQuote => toggle_quote(self)
+    UnwrapContainer(id) => unwrap_container(self, id)
     DeleteBlock(id) => delete_block(self, id)
     DuplicateBlock(id) => duplicate_block(self, id)
     MoveBlock(_, _, _) if self.composing => self
     MoveBlock(id, target, after) => move_block(self, id, target, after)
+    MoveBlockTo(_, _) if self.composing => self
+    MoveBlockTo(id, destination) => move_block_to(self, id, destination)
   }
 }
 

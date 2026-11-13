@@ -36,6 +36,7 @@ extern "js" fn plural_category(tag : String, count : Int32) -> String =
 fn interpolate(template : String, params : Map[String, String]) -> String {
   let output = StringBuilder()
   let mut cursor = 0
+  let mut literal_start = 0
   while cursor < template.length() {
     if template[cursor] == '{' {
       let mut end = cursor + 1
@@ -45,15 +46,17 @@ fn interpolate(template : String, params : Map[String, String]) -> String {
       if end < template.length() {
         let name = template[cursor + 1:end].to_owned()
         if params.get(name) is Some(value) {
+          output.write_string(template[literal_start:cursor].to_owned())
           output.write_string(value)
           cursor = end + 1
+          literal_start = cursor
           continue
         }
       }
     }
-    output.write_string(template[cursor:cursor + 1].to_owned())
     cursor = cursor + 1
   }
+  output.write_string(template[literal_start:].to_owned())
   output.to_string()
 }
 

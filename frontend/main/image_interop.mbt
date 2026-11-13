@@ -28,7 +28,7 @@ extern "js" fn image_file_info(file : ImageFile) -> @js.Promise[String] =
   #|   });
   #|   const bytes=await file.arrayBuffer();
   #|   const digest=await crypto.subtle.digest('SHA-256',bytes);
-  #|   return JSON.stringify({name:file.name,size:file.size,type:file.type,dimensions,sha256:Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('')});
+  #|   return JSON.stringify({name:file.name,size:file.size,prefix:Array.from(new Uint8Array(bytes,0,Math.min(12,bytes.byteLength))),dimensions,sha256:Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('')});
   #| }finally{clearTimeout(timer);image.onload=image.onerror=null;image.removeAttribute('src');URL.revokeObjectURL(url);}
   #| }
 

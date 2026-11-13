@@ -148,9 +148,11 @@ pub(all) enum Command {
   SetBackground(BackgroundColor?)
   RemoveLink
   ToggleQuote
+  UnwrapContainer(String)
   DeleteBlock(String)
   DuplicateBlock(String)
   MoveBlock(String, String, Bool)
+  MoveBlockTo(String, BlockDestination)
   Undo
   Redo
   BeginComposition

@@ -104,7 +104,7 @@ try {
   await select(0); await chooseBlockType(left, 'quote');
   await surface(left).locator('blockquote ul > li').waitFor();
   check(true, 'lists render correctly inside existing quote containers');
-  await select(0); await chooseBlockType(left, 'bulleted-list');
+  await select(0); await chooseBlockType(left, 'quote');
   await page.waitForFunction(() => !document.querySelector('[data-editor-panel="editor.left"] blockquote'));
 
   await select(0, 0, 5); await page.keyboard.press('ControlOrMeta+k');

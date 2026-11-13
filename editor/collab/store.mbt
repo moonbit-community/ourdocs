@@ -815,8 +815,15 @@ fn list_depth_repairs(
   let paths = document.quote_paths()
   let leaves = document.leaves()
   let direct = touched.copy()
+  let path_changes : Set[String] = Set([])
+  for operation in operations {
+    if operation is SetQuotePath(id, _) {
+      path_changes.add(id)
+    }
+  }
   for index, leaf in leaves {
-    if direct.contains(leaf.id) && !leaf.kind.is_list() {
+    if direct.contains(leaf.id) &&
+      (!leaf.kind.is_list() || path_changes.contains(leaf.id)) {
       if index > 0 {
         touched.add(leaves[index - 1].id)
       }

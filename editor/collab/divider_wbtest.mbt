@@ -55,7 +55,7 @@ test "divider insertion at empty and populated list roots preserves descendants"
 }
 
 ///|
-test "deleting the sole quoted divider retains one empty unquoted paragraph" {
+test "deleting the sole quoted divider retains one empty quoted paragraph" {
   let doc : @core.Document = { blocks: [Quote("q", [Text("d", Divider, [])])], }
   let a = Session::new(client_id=981UL, initial=doc).unwrap()
   defer a.destroy()

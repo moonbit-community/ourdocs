@@ -74,6 +74,7 @@ try {
     await run('editor-browser-test.mjs', input);
     await run('editor-interactions-browser-test.mjs', input);
     await run('editor-block-start-browser-test.mjs', input);
+    await run('editor-container-browser-test.mjs', input);
     await run('editor-context-browser-test.mjs', input);
     await run('editor-slash-browser-test.mjs', input);
     await run('editor-insertion-browser-test.mjs', input);
@@ -92,6 +93,7 @@ try {
     await run('editor-code-copy-browser-test.mjs', input);
     await run('editor-code-wrap-browser-test.mjs', input);
     await run('editor-composition-layout-browser-test.mjs', input);
+    await run('editor-placeholder-browser-test.mjs', input);
     await run('editor-ime-geometry-browser-test.mjs', input);
     await run('editor-ime-activation-browser-test.mjs', input);
     await run('editor-trailing-browser-test.mjs', input);

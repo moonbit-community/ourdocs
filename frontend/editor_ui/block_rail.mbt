@@ -1,22 +1,12 @@
 ///|
 /// An open menu pins its handle; otherwise hover wins over the editing target.
 fn rail_blocks(state : Chrome, snapshot : @core.Snapshot) -> Array[String] {
-  let valid = snapshot.document.leaves().map(leaf => leaf.id)
+  let valid = snapshot.document.block_ids()
   let menu = match state.surface {
     BlockMenu(id) => id
     _ => ""
   }
-  let selected = snapshot.selected_leaves()
-  let focused = if state.focused && selection_context(snapshot) == Caret {
-    snapshot.selection.focus.block
-  } else if state.focused &&
-    selection_context(snapshot) == Objects &&
-    selected.length() == 1 {
-    selected[0].id
-  } else {
-    ""
-  }
-  for id in [menu, state.hovered, focused] {
+  for id in [menu, state.hovered] {
     if valid.contains(id) {
       return [id]
     }
@@ -35,8 +25,7 @@ fn rail_presence(
   if !desired.is_empty() {
     return { ..state, rail: desired, rail_retiring: 0, }
   }
-  if state.rail.is_empty() ||
-    !snapshot.document.leaves().any(leaf => leaf.id == state.rail) {
+  if state.rail.is_empty() || snapshot.document.block(state.rail) is None {
     return { ..state, rail: "", rail_retiring: 0, }
   }
   if state.rail_retiring == 0 {
@@ -66,14 +55,13 @@ fn block_rail(
   }
   @html.fragment(
     (if state.rail.is_empty() { [] } else { [state.rail] }).map(block => {
-      guard snapshot.document
-        .leaves()
-        .iter()
-        .find_first(leaf => leaf.id == block)
-        is Some(leaf) else {
+      guard snapshot.document.block(block) is Some(node) else {
         return @html.nothing
       }
-      let type_ = block_type(snapshot, leaf)
+      let type_ = match node {
+        Quote(_, _) => "quote"
+        _ => block_type(snapshot, snapshot.document.block_leaves(block)[0])
+      }
       @html.div(
         class="editor-block-rail",
         attrs=@html.Attrs::build()
