@@ -71,7 +71,7 @@ try{
  const dividerId=await divider.getAttribute('data-block-id');await divider.hover();await panel.locator(`[data-block-rail=${JSON.stringify(dividerId)}] [data-drag-handle]`).click();await panel.locator('[data-command-id="duplicate"]').click();await expectDividers(2);check(await divider.count()===2,'block menu duplicates the divider with a fresh identity');
  await select(7,8);await page.keyboard.press('Alt+Shift+ArrowUp');await converge();check((await state()).leaves[0].is_atom,'keyboard sorting moves an atomic divider');
  const movedId=(await state()).leaves[0].id;const targetLeaf=(await state()).leaves.at(-1);
- await select(targetLeaf.start);await surface.locator(`[data-block-id=${JSON.stringify(movedId)}]`).hover();
+ await select(targetLeaf.start);await page.mouse.move(5,5);await panel.locator('[data-block-rail]').waitFor({state:'detached'});await surface.locator(`[data-block-id=${JSON.stringify(movedId)}]`).hover();
  await page.waitForFunction(id=>document.querySelector('[data-editor-panel="editor.left"] [data-block-rail]')?.dataset.blockRail===id,movedId);
  const handle=await panel.locator(`[data-block-rail=${JSON.stringify(movedId)}] [data-drag-handle]`).boundingBox();const target=await surface.locator(`[data-block-id=${JSON.stringify(targetLeaf.id)}]`).boundingBox();
  await page.mouse.move(handle.x+handle.width/2,handle.y+handle.height/2);await page.mouse.down();await page.mouse.move(target.x+Math.min(target.width/2,70),target.y+target.height-2,{steps:12});await page.locator('.editor-drop-indicator').waitFor();await frames();
