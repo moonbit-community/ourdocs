@@ -1,0 +1,54 @@
+# Document tables
+
+Tables are native document blocks. They share the document's input root, collaboration session, rich-text blocks, and undo history.
+
+## Insert and edit
+
+The slash menu and shared block insertion menus offer Table. A new table has three rows and three columns, fills the document width, uses its first row as a header, and assigns its final column to absorb remaining width. Table actions independently toggle Header row and Header column. These change semantics and styling; they never hide or add data.
+
+Tables, quotes, and text use the same capability-derived block menu. Insert above/below operates beside the selected structural block. A table handle targets its complete subtree; a cell's child blocks use the existing global handle and container rules. Moving the last child out leaves an empty paragraph in the source cell.
+
+Enter creates a paragraph inside the cell. Tab and Shift+Tab navigate visible cells. Tab from the final cell enters the following block, creating a trailing paragraph if necessary. Cmd/Ctrl+Enter in a top-level cell text block advances to the next column; at a row boundary it inserts a row below and enters its first cell. Text deletion cannot merge neighboring cell scopes accidentally.
+
+## Width and cell styles
+
+Rendering uses a native fixed-layout table and colgroup. Fixed columns store pixel widths; zero or one column can absorb the remainder with an 80-pixel minimum. Horizontal overflow belongs to the table scroller when its minimum exceeds available document width. Left/center table alignment is visible when the table is narrower than its container.
+
+Pointer resizing previews local geometry and commits at release as one undoable action. Arrow keys also adjust a focused resize grip. Cancellation discards the preview. Fill mode is explicit and can transfer to another column.
+
+Horizontal and vertical alignment belong to stable cells. They move with the cells and share row, column, and rectangle commands. The alignment split control directly applies horizontal center. Its menu separates left/center/right from top/middle/bottom and leaves mixed groups unchecked.
+
+## Selections and controls
+
+Numeric axis controls select rows or columns. Dragging a selector creates a contiguous range; Shift+click extends from the anchor. A cell's top-left control selects that cell. Dragging creates a rectangle; after selecting a cell, Shift+clicking another cell also selects the rectangle. Ordinary content clicks enter editing.
+
+All grid selections use one stable-ID anchor/focus model and one floating toolbar. Format buttons, the color split button, and palette are shared with text selection. Copy, formatting, colors, alignment, and clear apply to the full selection. Axis selections also support deletion and dragging the selected axis group. Less frequent actions live under More.
+
+The toolbar stays outside the selection with an eight-pixel gap where space allows. CSS anchors position capable browsers; small scoped geometry adapters support the fallback without a positioning dependency. The palette anchors horizontally to its color control and vertically outside its toolbar. Selection tools use the existing shared hover lock and hide block handles.
+
+Blocks and axis groups share drag feedback and cleanup. After the drag threshold, the original handle or toolbar hides, content dims, a structural preview follows the pointer, and a line marks the destination. Escape, cancellation, blur, and invalid destinations leave content unchanged.
+
+## Merge and split
+
+Rectangular selections offer Merge cells; selecting a merged cell offers Split cells. Merging preserves nonempty blocks and rich formatting in row-major order with stable identities. Redundant empty paragraphs are omitted. Splitting keeps combined content in the top-left cell and creates independent empty paragraphs in the other cells. Each operation undoes in one step.
+
+Native rowspan/colspan renders merged regions recorded by stable row/column IDs. Intersecting selections expand around complete merged rectangles. Axis controls belong to the grid overlay, so merging never removes an axis control. Interior insertion extends a merged span. Deleting its original anchor preserves remaining content. Reordering expands intersected merges as structural groups.
+
+Internal clipboard fragments preserve styles and merges while assigning new destination identities. HTML import/export supports bounded spans. Imported HTML still passes the inert, bounded parser and is never mounted directly.
+
+## Collaboration and storage
+
+Text remains in the existing document rich-text CRDT. The structural intention log ourdocs.tables.v1 records row/column changes, widths, headers, styles, merges, and splits by stable IDs. The existing undo manager tracks local commands, not remote updates. Concurrent row/column intersections use deterministic paragraph IDs and materialize when edited.
+
+Explicit table removal retires the structure and historical cell contents, including removed axes, so hidden old markers cannot resurrect it. Authorization stays in backend space/document queries. Tables require document schema 8 and table-v1; SQLite schema activation transactionally advances its document-state constraint to user_version 9. The frontend derives its load capability from the shared protocol.
+
+Limits are 200 rows, 32 columns, and 4,000 logical cells, plus existing document and clipboard bounds. Nested tables are unsupported.
+
+## Verification
+
+- npm run test:editor:tables covers grid editing, shared controls, selections, styles, widths, drag feedback, merge/split, undo, Unicode, and peer convergence.
+- npm run test:tables:persistence verifies isolated database save, reload, server restart, subsequent editing, and merged/split recovery.
+- npm run test:editor:ci includes tables with native and compatibility input alongside existing editor regressions.
+- MoonBit core/collaboration tests cover concurrency, structural history, cell boundaries, anchor deletion, duplication, and clipboard. Backend tests cover transactional activation and reload.
+
+OURDOCS_EDITOR_URL selects an existing playground; OURDOCS_EDITOR_BROWSER=webkit selects WebKit; OURDOCS_EDITOR_POLYFILL=1 selects compatibility input. Captures and isolated databases remain in ignored .preview directories.

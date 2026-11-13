@@ -80,7 +80,9 @@ try{
  }
  await fixture('<blockquote><p>Quote</p></blockquote><ul><li>Parent<ul><li>Child</li></ul></li></ul><p>After</p>');
  const quote=surface.locator(':scope > blockquote'),quoteBox=await quote.boundingBox();
- await page.mouse.move(quoteBox.x+2,quoteBox.y+8);await left.locator('[data-drag-handle][data-block-type=quote]').click();await left.locator('[data-command-id=move-down]').click();await converge();
+ await page.mouse.move(5,5);await page.mouse.move(quoteBox.x+2,quoteBox.y+8);
+ await page.waitForFunction(()=>document.querySelector('[data-editor-panel="editor.left"] [data-drag-handle]')?.dataset.blockType==='quote');
+ await left.locator('[data-drag-handle][data-block-type=quote]').click();await left.locator('[data-command-id=move-down]').click();await converge();
  check(await surface.evaluate(el=>el.children[0].matches('ul')&&el.children[1].matches('blockquote')),'moving a container down skips the complete neighboring list subtree');
  const afterParagraph=surface.locator(':scope > p').last(),afterId=await afterParagraph.getAttribute('data-block-id');await afterParagraph.hover();await left.locator(`[data-block-rail=${JSON.stringify(afterId)}] button`).click();await left.locator('[data-command-id=move-up]').click();await converge();
  check(await surface.evaluate(el=>el.children[0].matches('ul')&&el.children[1].matches('p')&&el.children[2].matches('blockquote')),'ordinary prose moves past a complete quote after nested list content');

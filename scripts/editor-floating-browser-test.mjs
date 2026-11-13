@@ -101,7 +101,7 @@ try {
   check(colorsBox.y>=toolbarAfterColors.y+toolbarAfterColors.height+5||colorsBox.y+colorsBox.height<=toolbarAfterColors.y-5,'the color panel sits outside the toolbar');
   if(!fallback){
     const nativeColors=await colors.evaluate(panel=>({position:getComputedStyle(panel).position,anchor:getComputedStyle(panel).positionAnchor,left:panel.style.left,top:panel.style.top}));
-    check(nativeColors.position==='fixed'&&nativeColors.anchor==='--editor-color-toolbar'&&!nativeColors.left&&!nativeColors.top,'CSS Anchor owns color placement without JavaScript coordinates');
+    check(nativeColors.position==='fixed'&&nativeColors.anchor==='--editor-color-trigger'&&!nativeColors.left&&!nativeColors.top,'CSS Anchor owns color placement without JavaScript coordinates');
   }
   const colorScroll=await measure(left,12,false,'[data-color-dialog]');
   check(colorScroll.error<=1,'the independently anchored color panel follows page scrolling: '+JSON.stringify(colorScroll));
