@@ -227,8 +227,8 @@
 .editor-rail-type { display: flex; color: var(--blocks-accent, #245bdb); }
 .editor-block-rail[data-compact="true"] .editor-rail-type .editor-glyph { width: 16px; }
 .editor-block-rail[data-compact="true"] .editor-rail-type svg { width: 16px; }
-.editor-block-rail[data-compact="true"] .editor-rail-button > .editor-glyph { width: 10px; }
-.editor-block-rail[data-compact="true"] .editor-rail-button > .editor-glyph svg { width: 12px; }
+.editor-rail-button > .editor-grip-glyph, .editor-block-rail[data-compact="true"] .editor-rail-button > .editor-grip-glyph { width: 12px; height: 18px; }
+.editor-rail-button > .editor-grip-glyph svg { width: 12px; height: 18px; flex-shrink: 0; }
 .editor-block-rail[data-compact="true"] .editor-rail-button { width: 36px; min-width: 36px; gap: 1px; padding: 2px; }
 .editor-link-popover { width: 320px; padding: 12px; }
 .editor-link-heading { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; margin-bottom: 6px; }

@@ -17,6 +17,9 @@ try{
   const child=kind==='outside'?surface.locator(':scope > p').first():kind==='quote'?surface.locator('blockquote > p'):surface.locator('[data-table-cell] p').first();
   await page.mouse.move(5,5);await child.hover();const id=await child.getAttribute('data-block-id');await panel.locator('[data-block-rail='+JSON.stringify(id)+']').waitFor();await frames();
   const box=await handle.boundingBox(),leaf=await child.boundingBox();check(Math.abs(leaf.x-box.x-box.width-6)<.1,kind+' handle leaves exactly six pixels before its child text');
+  const grip=handle.locator(':scope > .editor-grip-glyph'),dots=await grip.locator('circle').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().toJSON()));
+  check(dots.length===6&&dots.every(dot=>dot.width>=1.9&&dot.height>=1.9),kind+' shared handle renders six clear two-pixel grip dots');
+  check(await grip.evaluate(el=>{const box=el.getBoundingClientRect(),svg=el.querySelector('svg').getBoundingClientRect();return box.width===12&&svg.width===12&&svg.height===18;}),kind+' grip retains its native aspect ratio without compact-mode compression');
   await handle.hover();
   for(const inset of [12,8,4.5,2,.5]){
    await page.mouse.move(box.x+box.width-inset,box.y+box.height/2);await page.waitForTimeout(85);
