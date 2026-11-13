@@ -24,7 +24,7 @@ Row heights are content-respecting minimums stored by stable row identity. Conte
 
 Horizontal and vertical alignment belong to stable cells. They move with the cells and share row, column, and rectangle commands. The alignment split control directly applies horizontal center. Its menu separates left/center/right from top/middle/bottom and leaves mixed groups unchecked.
 
-Cells own the outer spacing of their rich blocks: the first and last blocks have no document-level outer margin, and adjacent blocks use a six-pixel gap. This applies to prose, quotes, lists, code, images, and dividers without changing their intrinsic padding or document-level presentation. Row and column selectors sit three pixels from the grid.
+Documents, quotes, and cells use one shared block flow: first and last children have no outer margin, and adjacent children share the twelve-pixel paragraph gap. This applies to prose, headings, quotes, lists, code, images, dividers, and nested tables without changing intrinsic block padding. Row and column selectors sit three pixels from the grid. Grid selections paint a translucent overlay above the complete cell subtree, preserving child backgrounds while tinting nested tables, media, and code consistently.
 
 ## Selections and controls
 
