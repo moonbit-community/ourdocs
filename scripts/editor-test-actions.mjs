@@ -73,6 +73,7 @@ export async function chooseBlockType(scope, command) {
     await surface.press('Escape');await scope.locator('[data-command-menu]').waitFor({state:'hidden'});
     const box=await surface.locator(`[data-block-id=${JSON.stringify(block)}]`).evaluate(el=>el.closest('blockquote').getBoundingClientRect().toJSON());
     const quoteId=await surface.locator(`[data-block-id=${JSON.stringify(block)}]`).evaluate(el=>el.closest('blockquote').dataset.quoteId);
+    await page.mouse.move(5,5);await scope.locator('[data-block-rail]').waitFor({state:'detached'});
     await page.mouse.move(box.x+2,box.y+Math.min(10,box.height/2));await scope.locator(`[data-block-rail=${JSON.stringify(quoteId)}] button`).click();
     await scope.locator('[data-command-id=unwrap]').click();await scope.locator('[data-command-menu]').waitFor({state:'hidden'});return;
   }

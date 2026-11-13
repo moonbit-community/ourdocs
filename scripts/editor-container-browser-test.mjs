@@ -80,7 +80,7 @@ try{
  }
  await fixture('<blockquote><p>Quote</p></blockquote><ul><li>Parent<ul><li>Child</li></ul></li></ul><p>After</p>');
  const quote=surface.locator(':scope > blockquote'),quoteBox=await quote.boundingBox();
- await page.mouse.move(5,5);await page.mouse.move(quoteBox.x+2,quoteBox.y+8);
+ await page.mouse.move(5,5);await left.locator('[data-block-rail]').waitFor({state:'detached'});await page.mouse.move(quoteBox.x+2,quoteBox.y+8);
  await page.waitForFunction(()=>document.querySelector('[data-editor-panel="editor.left"] [data-drag-handle]')?.dataset.blockType==='quote');
  await left.locator('[data-drag-handle][data-block-type=quote]').click();await left.locator('[data-command-id=move-down]').click();await converge();
  check(await surface.evaluate(el=>el.children[0].matches('ul')&&el.children[1].matches('blockquote')),'moving a container down skips the complete neighboring list subtree');
