@@ -1,5 +1,6 @@
 ///|
-/// Remove the requested leaf rather than merging a neighbor into its identity.
+/// A block removal owns its contents, not the surrounding editing container.
+/// If the removal empties that scope, reuse the target as an empty paragraph.
 fn delete_block(state : State, id : String) -> State {
   let doc = state.current.document
   let leaves = doc.leaves()
@@ -7,63 +8,71 @@ fn delete_block(state : State, id : String) -> State {
     return state
   }
   let group = doc.list_subtree(id)
-  if leaves.length() == 1 && target.kind.is_atomic() {
-    let document : Document = { blocks: [Block::paragraph(id, "")], }
-    let point : Point = { block: id, offset: 0, }
-    return record(
-      state,
-      { document, selection: { anchor: point, focus: point, }, marks: [], },
-      state.next_id,
-      [SetBlockKind(id, Paragraph), SetQuotePath(id, [])],
-    )
-  }
-  if leaves.length() == group.length() {
-    let commands : Array[Command] = [
-      Select(0, doc.plain_text().length()),
-      Insert(""),
-      SetKind(Paragraph),
-    ]
-    if !doc.quote_paths()[id].is_empty() {
-      commands.push(ToggleQuote)
-    }
-    let mut next = state
-    let operations = []
-    for command in commands {
-      next = next.apply(command)
-      operations.append(next.operations)
-    }
-    return { ..next, operations, }
-  }
+  let mut retained = false
   fn walk(blocks : Array[Block]) -> Array[Block] {
     blocks
     .iter()
     .filter_map(block => {
       match block {
         Text(key, _, _) if group.contains(key) => None
-        Quote(key, children) => {
-          let rest = walk(children)
-          if rest.is_empty() {
-            None
-          } else {
-            Some(Quote(key, rest))
-          }
-        }
+        Quote(key, children) => Some(Quote(key, walk(children)))
         _ => Some(block)
       }
     })
     .to_array()
   }
-  let document : Document = { blocks: walk(doc.blocks), }
-  let selection = {
-    anchor: document.point_at(target.start),
-    focus: document.point_at(target.start),
+  let document = retain_empty_containers({ blocks: walk(doc.blocks), }, () => {
+    retained = true
+    Block::paragraph(id, "")
+  })
+  let point = if retained {
+    Point::{ block: id, offset: 0, }
+  } else {
+    let path = doc.quote_paths()[id]
+    if path.is_empty() {
+      document.point_at(target.start)
+    } else {
+      let paths = document.quote_paths()
+      let candidates = document
+        .leaves()
+        .filter(leaf => {
+          let candidate = paths[leaf.id]
+          candidate.length() >= path.length() &&
+          candidate[:path.length()] == path[:]
+        })
+      match candidates.iter().find_first(leaf => leaf.start >= target.start) {
+        Some(next) => Point::{ block: next.id, offset: 0, }
+        None => {
+          let previous = candidates.last().unwrap()
+          Point::{ block: previous.id, offset: previous.text.length(), }
+        }
+      }
+    }
   }
-  record(
-    state,
-    { document, selection, marks: [], },
-    state.next_id,
-    [..group.map(key => RemoveTextBlock(key))],
-  )
+  let selection = { anchor: point, focus: point, }
+  let operations : Array[Operation] = []
+  if retained {
+    if !target.runs.is_empty() {
+      operations.push(
+        ReplaceRange(
+          { block: id, offset: 0, },
+          { block: id, offset: target.text.length(), },
+          "",
+          [],
+          [],
+        ),
+      )
+    }
+    if target.kind != Paragraph {
+      operations.push(SetBlockKind(id, Paragraph))
+    }
+  }
+  for key in group {
+    if !retained || key != id {
+      operations.push(RemoveTextBlock(key))
+    }
+  }
+  record(state, { document, selection, marks: [], }, state.next_id, operations)
 }
 
 ///|

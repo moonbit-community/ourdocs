@@ -12,6 +12,7 @@
     "test:browser": "node scripts/browser-test.mjs",
     "preview:editor": "node scripts/editor-preview.mjs",
     "test:editor:browser": "node scripts/editor-browser-test.mjs",
+    "test:editor:containers": "node scripts/editor-container-browser-test.mjs",
     "test:editor:quote-style": "node scripts/editor-quote-style-browser-test.mjs",
     "test:editor:quote-handle": "node scripts/editor-quote-handle-browser-test.mjs",
     "test:editor:menu-trigger": "node scripts/editor-menu-trigger-browser-test.mjs",

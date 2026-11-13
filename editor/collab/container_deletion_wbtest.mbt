@@ -1,0 +1,83 @@
+///|
+test "removing a quote boundary preserves the visible depth of adjacent lists" {
+  let doc : @core.Document = {
+    blocks: [
+      Quote("q", [Text("a", NumberedList, [{ text: "A", marks: [], }])]),
+      Text("b", NestedList(false, 1), [{ text: "B", marks: [], }]),
+    ],
+  }
+  let a = Session::new(client_id=810UL, initial=doc).unwrap()
+  defer a.destroy()
+  let before = a.view().snapshot.document
+  assert_eq(before.leaves()[1].kind, BulletedList)
+  a.dispatch(ToggleQuote)
+  assert_eq(
+    a.view().snapshot.document,
+    @core.State::new(before).unwrap().apply(ToggleQuote).snapshot().document,
+  )
+  assert_eq(a.view().snapshot.document.leaves()[1].kind, BulletedList)
+}
+
+///|
+test "container child removal converges and restores contents with one undo" {
+  for
+    kind in [
+      @core.Paragraph,
+      @core.Heading(2),
+      @core.CodeBlock("text"),
+      @core.Divider,
+      @core.Image(collab_image_attrs()),
+    ] {
+    for nested in [false, true] {
+      let child : @core.Block = Text(
+        "target",
+        kind,
+        if kind.is_atomic() {
+          []
+        } else {
+          [{ text: "Keep", marks: [], }]
+        },
+      )
+      let quote : @core.Block = Quote(
+        "q",
+        if nested {
+          [Quote("inner", [child])]
+        } else {
+          [child]
+        },
+      )
+      let doc : @core.Document = {
+        blocks: [
+          @core.Block::paragraph("before", "Before"),
+          quote,
+          @core.Block::paragraph("after", "After"),
+        ],
+      }
+      let a = Session::new(client_id=811UL, initial=doc).unwrap()
+      let b = Session::join(client_id=812UL, a.export_update()).unwrap()
+      defer a.destroy()
+      defer b.destroy()
+      a.dispatch(DeleteBlock("target"))
+      exchange(a, b)
+      let expected = @core.State::new(doc)
+        .unwrap()
+        .apply(DeleteBlock("target"))
+        .snapshot().document
+      assert_eq(a.view().snapshot.document, expected)
+      assert_eq(b.view().snapshot.document, expected)
+      assert_eq(a.view().snapshot.selection.focus, {
+        block: "target",
+        offset: 0,
+      })
+      let restored = Session::join(client_id=813UL, a.export_update()).unwrap()
+      defer restored.destroy()
+      assert_eq(restored.view().snapshot.document, expected)
+      a.dispatch(Undo)
+      exchange(a, b)
+      assert_eq(a.view().snapshot.document, doc)
+      a.dispatch(Redo)
+      exchange(a, b)
+      assert_eq(a.view().snapshot.document, expected)
+    }
+  }
+}

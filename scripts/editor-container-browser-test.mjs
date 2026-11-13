@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import {chromium,webkit} from 'playwright';
+import {mkdir} from 'node:fs/promises';
+import {resolve} from 'node:path';
+const engine=process.env.OURDOCS_EDITOR_BROWSER||'chromium',fallback=process.env.OURDOCS_EDITOR_POLYFILL==='1';
+const browser=await({chromium,webkit}[engine]).launch({headless:true}),context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
+if(fallback)await context.addInitScript(()=>Object.defineProperty(window,'EditContext',{value:undefined,configurable:true}));
+const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
+const left=page.locator('[data-editor-panel="editor.left"]'),surface=left.locator('.blocks-surface');
+const output=resolve(`.preview/editor-containers-${engine}${fallback?'-fallback':''}`);await mkdir(output,{recursive:true});
+const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+const state=()=>surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state);
+const tree=()=>left.locator('.panel-footer pre').textContent().then(JSON.parse);
+let assertions=0;const check=(value,message)=>{assert.ok(value,message);assertions++;};
+async function converge(){await page.waitForFunction(()=>{const surfaces=[...document.querySelectorAll('.blocks-surface')];return surfaces.length===2&&surfaces[0].innerText===surfaces[1].innerText;});await frames();}
+async function fixture(html){await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');await surface.waitFor();await surface.click();await page.keyboard.press('ControlOrMeta+a');await surface.evaluate((el,html)=>{const clipboardData=new DataTransfer();clipboardData.setData('text/html',html);el.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));},html);await converge();}
+async function select(anchor,focus=anchor){await surface.evaluate((el,{anchor,focus})=>{el.focus({preventScroll:true});document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).callback(JSON.stringify({kind:'select',anchor,focus,start:0,end:0,text:''}));},{anchor,focus});await frames();}
+try{
+ for(const remove of ['Backspace','Delete','cut','menu']){
+  await fixture('<p>Before</p><blockquote><blockquote><hr></blockquote></blockquote><p>After</p>');
+  const original=await tree(),atom=surface.locator('[data-block-atomic=divider]'),id=await atom.getAttribute('data-block-id');await atom.click();
+  if(remove==='cut')await surface.evaluate(el=>el.dispatchEvent(new ClipboardEvent('cut',{clipboardData:new DataTransfer(),bubbles:true,cancelable:true})));
+  else if(remove==='menu'){await atom.hover();await left.locator(`[data-block-rail=${JSON.stringify(id)}] button`).click();await left.locator('[data-command-id=delete]').click();}
+  else await page.keyboard.press(remove);
+  await atom.waitFor({state:'detached'});await converge();
+  const paragraph=surface.locator(`[data-block-id=${JSON.stringify(id)}]`);
+  check(await paragraph.evaluate(el=>el.matches('p')&&el.textContent===''&&el.parentElement.matches('blockquote')&&el.parentElement.parentElement.matches('blockquote')),remove+' leaves an empty paragraph at the same identity inside both containers');
+  check((await state()).focus===7&&(await state()).anchor===7,remove+' puts the caret inside the retained paragraph');
+  await page.keyboard.press('ControlOrMeta+z');await converge();check(JSON.stringify(await tree())===JSON.stringify(original),remove+' undoes in one step');
+  await page.keyboard.press('ControlOrMeta+Shift+z');await converge();
+  await page.keyboard.press('Backspace');await converge();check(await surface.locator('blockquote').count()===1,'a later Backspace exits only the innermost container');
+ }
+ await fixture('<p>Before</p><blockquote><p>First</p><p>Last</p></blockquote><p>After</p>');
+ const original=await tree();await select(13);await page.keyboard.press('Backspace');await converge();
+ check(await surface.locator('blockquote').innerText()==='FirstLast','noninitial paragraph merges within its container');
+ await page.keyboard.press('ControlOrMeta+z');await converge();check(JSON.stringify(await tree())===JSON.stringify(original),'quoted merge restores both child identities on undo');
+ await select(7);await page.keyboard.press('Backspace');await converge();
+ check(await surface.locator(':scope > p').allTextContents().then(values=>values.includes('First'))&&await surface.locator('blockquote').innerText()==='Last','first paragraph exits while remaining children keep their container');
+ await fixture('<p>Before</p><blockquote><p>Quoted</p></blockquote><p>After</p>');
+ const boundary=JSON.stringify(await tree());await select(6);await page.keyboard.press('Delete');await converge();check(JSON.stringify(await tree())===boundary,'forward Delete does not merge an unrelated container');
+ const after=(await state()).leaves.at(-1);await select(after.start);await page.keyboard.press('Backspace');await converge();check(JSON.stringify(await tree())===boundary,'Backspace outside a quote does not merge its last child');
+ check(errors.length===0,'no browser errors: '+errors.join('; '));await page.screenshot({path:resolve(output,'container-boundaries.png'),fullPage:true});
+ console.log(`Container editing passed (${assertions} assertions; ${engine}${fallback?'; compatibility':''}).`);
+}finally{await context.close();await browser.close();}

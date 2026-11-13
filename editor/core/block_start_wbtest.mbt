@@ -39,7 +39,7 @@ test "Backspace at text-block start resets type before removing any content" {
 }
 
 ///|
-test "quote-start Backspace lifts only the active block and keeps siblings quoted" {
+test "Backspace merges noninitial children while the first paragraph exits one container" {
   let state = State::new({
     blocks: [
       Quote("q", [
@@ -49,13 +49,18 @@ test "quote-start Backspace lifts only the active block and keeps siblings quote
       ]),
     ],
   }).unwrap()
-  let lifted = state.apply(Select(6, 6)).apply(Backspace).snapshot()
-  assert_eq(lifted.document.leaves().map(leaf => leaf.text), [
-    "First", "Keep", "Last",
+  let merged = state.apply(Select(6, 6)).apply(Backspace).snapshot()
+  assert_eq(merged.document.leaves().map(leaf => leaf.text), [
+    "FirstKeep", "Last",
   ])
-  assert_eq(lifted.document.quote_paths()["a"], ["q"])
-  assert_true(lifted.document.quote_paths()["b"].is_empty())
-  assert_eq(lifted.document.quote_paths()["c"].length(), 1)
+  assert_eq(merged.document.quote_paths()["a"], ["q"])
+  assert_eq(merged.document.quote_paths()["c"], ["q"])
+  assert_eq(merged.selection.focus, { block: "a", offset: 5, })
+  let lifted = state.apply(Backspace).snapshot()
+  assert_eq(lifted.document.leaves(), state.snapshot().document.leaves())
+  assert_true(lifted.document.quote_paths()["a"].is_empty())
+  assert_eq(lifted.document.quote_paths()["b"], ["q"])
+  assert_eq(lifted.document.quote_paths()["c"], ["q"])
   assert_true(lifted.document.validate() is None)
 }
 

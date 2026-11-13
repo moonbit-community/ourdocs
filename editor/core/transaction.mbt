@@ -629,6 +629,9 @@ fn State::apply_literal(self : State, command : Command) -> State {
       if command == Backspace && backspace_boundary(self) is Some(next) {
         return next
       }
+      if command == DeleteForward && forward_delete_boundary(self) is Some(next) {
+        return next
+      }
       let text = self.current.document.plain_text()
       let leaves = self.current.document.leaves()
       let index = leaves
