@@ -12,16 +12,16 @@ try{
  for(const original of ['', 'let a = 1']){
   await surface.focus();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText(original);await frames();
   await surface.evaluate(el=>window.__trailingBefore=el.querySelector('[data-trailing-area]'));
-  const before=await left.evaluate(el=>({hint:el.querySelector('.editor-writing-hint').getBoundingClientRect().top,height:el.querySelector('.blocks-surface').getBoundingClientRect().height,code:el.querySelector('.blocks-code-block').getBoundingClientRect().height}));
+  const before=await left.evaluate(el=>({bottom:el.querySelector('.blocks-surface').getBoundingClientRect().bottom,height:el.querySelector('.blocks-surface').getBoundingClientRect().height,code:el.querySelector('.blocks-code-block').getBoundingClientRect().height}));
   if(cdp)await cdp.send('Input.imeSetComposition',{text:'j',selectionStart:1,selectionEnd:1});
   else await surface.evaluate(el=>{const input=el.shadowRoot.querySelector('textarea'),before=input.value;input.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true,composed:true,data:''}));input.value=before+'j';input.setSelectionRange(input.value.length,input.value.length);input.dispatchEvent(new InputEvent('input',{bubbles:true,composed:true,inputType:'insertCompositionText',isComposing:true,data:'j'}));});
   await page.waitForFunction(()=>[...document[Symbol.for('ourdocs.blocks.input.v1')].entries.values()].some(entry=>entry.state.composing));await frames();
-  const during=await left.evaluate(el=>({hint:el.querySelector('.editor-writing-hint').getBoundingClientRect().top,height:el.querySelector('.blocks-surface').getBoundingClientRect().height,code:el.querySelector('.blocks-code-block').getBoundingClientRect().height,same:el.querySelector('[data-trailing-area]')===window.__trailingBefore,area:!!el.querySelector('[data-trailing-area]')}));
+  const during=await left.evaluate(el=>({bottom:el.querySelector('.blocks-surface').getBoundingClientRect().bottom,height:el.querySelector('.blocks-surface').getBoundingClientRect().height,code:el.querySelector('.blocks-code-block').getBoundingClientRect().height,same:el.querySelector('[data-trailing-area]')===window.__trailingBefore,area:!!el.querySelector('[data-trailing-area]')}));
   check(during.area&&during.same,'composition retains the same trailing whitespace node');
-  check(Math.abs(during.hint-before.hint)<=1&&Math.abs(during.height-before.height)<=1&&Math.abs(during.code-before.code)<=1,'starting composition does not collapse code whitespace or move the writing hint: '+JSON.stringify({before,during}));
+  check(Math.abs(during.bottom-before.bottom)<=1&&Math.abs(during.height-before.height)<=1&&Math.abs(during.code-before.code)<=1,'starting composition does not collapse code whitespace or move the document bottom: '+JSON.stringify({before,during}));
   if(cdp)await cdp.send('Input.insertText',{text:'就'});else await surface.evaluate(el=>el.shadowRoot.querySelector('textarea').dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,composed:true,data:'就'})));
   await frames();check(await surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.text.endsWith('就')),'candidate confirmation still commits source');
-  check(Math.abs((await left.locator('.editor-writing-hint').boundingBox()).y-before.hint)<=1,'composition completion preserves the whitespace layout');
+  check(Math.abs(await surface.evaluate(el=>el.getBoundingClientRect().bottom)-before.bottom)<=1,'composition completion preserves the whitespace layout');
  }
  await cdp?.detach();console.log(`Composition layout passed (${assertions} assertions; ${engine}${compatibility?'; compatibility':''}).`);
 }finally{await context.close();await browser.close();}

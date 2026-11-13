@@ -216,6 +216,7 @@ pub fn create(
   plain_text? : @rabbita.Val[String],
   word_wrap? : @rabbita.Val[String],
   continue_writing? : @rabbita.Val[String],
+  paragraph_placeholder? : @rabbita.Val[String],
   images? : @rabbita.Val[Map[String, ImageDisplay]],
   image_labels? : @rabbita.Val[ImageLabels],
   choose_image~ : (ImagePlacement) -> @rabbita.Cmd = _ => @rabbita.none,
@@ -293,6 +294,10 @@ pub fn create(
     word_wrap.unwrap_or(label.map(_ => "Word wrap")),
     (code, writing, wrap) => (code, writing, wrap),
   )
+  let labels = labels.map2(
+    paragraph_placeholder.unwrap_or(label.map(_ => "")),
+    (labels, placeholder) => (labels, placeholder),
+  )
   let images_enabled = images is Some(_)
   let image_labels = image_labels.unwrap_or(
     label.map(_ => {
@@ -312,7 +317,7 @@ pub fn create(
     image_labels,
     (state, label, unsupported, labels, images, image_labels) => {
       let (state, copies) = state
-      let ((code_labels, copy_feedback), writing, wrap_label) = labels
+      let (((code_labels, copy_feedback), writing, wrap_label), placeholder) = labels
       if !supported() {
         @html.div(
           class="blocks-unsupported",
@@ -357,6 +362,17 @@ pub fn create(
                 copy_feedback,
                 wrap_label,
                 state.composing,
+                if state.read_only {
+                  ""
+                } else {
+                  placeholder
+                },
+                if !state.composing &&
+                  snapshot.selection.anchor == snapshot.selection.focus {
+                  snapshot.selection.focus.block
+                } else {
+                  ""
+                },
               )
               if !state.read_only {
                 children["trailing:"] = @html.div(
@@ -465,6 +481,8 @@ fn render_blocks(
   copy_feedback : CodeCopyLabels,
   wrap_label : String,
   composing : Bool,
+  paragraph_placeholder : String,
+  placeholder_block : String,
 ) -> Map[String, @html.Html] {
   let output : Map[String, @html.Html] = Map([])
   let mut cursor = 0
@@ -498,6 +516,14 @@ fn render_blocks(
       _ => "div"
     }
     let attrs = @html.Attrs::build().data_set("block-id", id)
+    let attrs = if kind == Paragraph &&
+      id == placeholder_block &&
+      runs.all(run => run.text.is_empty()) &&
+      !paragraph_placeholder.is_empty() {
+      attrs.data_set("paragraph-placeholder", paragraph_placeholder)
+    } else {
+      attrs
+    }
     let attrs = if kind is CodeBlock(language) {
       attrs
       .class("blocks-code-block")
@@ -654,7 +680,8 @@ fn render_blocks(
           attrs=@html.Attrs::build().data_set("quote-id", id),
           render_blocks(
             children, emit, labels, disabled, images, image_labels, image_action,
-            copies, copy_emit, copy_feedback, wrap_label, composing,
+            copies, copy_emit, copy_feedback, wrap_label, composing, paragraph_placeholder,
+            placeholder_block,
           ),
         )
         cursor += 1
