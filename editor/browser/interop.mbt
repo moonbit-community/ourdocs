@@ -420,7 +420,7 @@ extern "js" fn register(
   #|      send(entry, 'select', { anchor, focus });
   #|    };
   #|    const keydown = (entry, event) => {
-  #|      if(event.target.closest?.(".blocks-code-controls,.blocks-image button,[data-table-axis],[data-table-cell-select],[data-table-insert],[data-resize-column]"))return;
+  #|      if(event.target.closest?.(".blocks-code-controls,.blocks-image button,[data-table-axis],[data-table-cell-select],[data-table-insert],[data-resize-column],[data-resize-row]"))return;
   #|      if (manager.active === entry && !entry.state.readOnly) manager.context.focus?.();
   #|      if (event.isComposing || manager.composing) return;
   #|      const modifier = event.metaKey || event.ctrlKey;

@@ -309,6 +309,7 @@ pub fn create(
         row: "Row",
         column: "Column",
         resize: "Resize column",
+        resize_row: "Resize row",
         insert_row: "Insert row",
         insert_column: "Insert column",
         cell: "Select cell",
@@ -801,7 +802,9 @@ fn render_blocks(
           })
           @html.node(
             "tr",
-            @html.Attrs::build().data_set("table-row", row),
+            @html.Attrs::build()
+            .data_set("table-row", row)
+            .style("height", "\{data.row_heights.get(row).unwrap_or(45)}px"),
             cells,
           )
         })

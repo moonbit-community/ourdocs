@@ -272,6 +272,17 @@ fn execute_action(
   if action == "duplicate" {
     return (close, editor.command(DuplicateBlock(block)))
   }
+  if action == "table-reset-row-heights" {
+    guard snapshot.document.table(block) is Some(table) else {
+      return (close, @rabbita.none)
+    }
+    return (
+      close,
+      editor.commands(
+        table.rows.map(row => TableAction(block, SetRowHeight(row, None))),
+      ),
+    )
+  }
   if action == "unwrap" {
     return (close, editor.command(UnwrapContainer(block)))
   }

@@ -107,6 +107,7 @@ fn duplicate_container(state : State, id : String) -> State {
             data.columns.search_by(c => c.id == id).map(i => columns[i].id)
           }),
           cell_styles: data.rekey_alignments(old, key, rows, columns),
+          row_heights: data.rekey_row_heights(rows),
           merges: data.rekey_merges(rows, columns),
         })
       }
@@ -137,7 +138,7 @@ fn duplicate_container(state : State, id : String) -> State {
         EditTable(table, SetFillColumn(data.fill_column)),
         EditTable(table, SetAlignment(data.alignment)),
       ])
-      for edit in data.alignment_edits(table) {
+      for edit in data.property_edits(table) {
         operations.push(EditTable(table, edit))
       }
     }

@@ -902,3 +902,59 @@ test "overlapping concurrent merges converge to one valid rectangle" {
   assert_true(merged.plain_text().contains("Retained text"))
   assert_eq(merged.table(id).unwrap().merges.length(), 1)
 }
+
+///|
+test "row minimum heights follow stable rows and survive duplication reload and undo" {
+  let a = table_fixture()
+  defer a.destroy()
+  let doc = a.view().snapshot.document
+  let id = doc.blocks[0].id()
+  let data = doc.table(id).unwrap()
+  let row = data.rows[0]
+  a.dispatch(TableAction(id, SetRowHeight(row, Some(120))))
+  let sized = a.view().snapshot.document
+  assert_eq(sized.table(id).unwrap().row_heights.get(row), Some(120))
+  a.dispatch(TableAction(id, MoveRow(row, data.rows[2], true)))
+  assert_eq(a.view().snapshot.document.table(id).unwrap().row_heights[row], 120)
+  a.dispatch(DuplicateBlock(id))
+  let copy = a.view().snapshot.document.blocks[1].id()
+  let copied = a.view().snapshot.document.table(copy).unwrap()
+  assert_eq(copied.row_heights[copied.rows[2]], 120)
+  let b = Session::join(client_id=950UL, a.export_update()).unwrap()
+  defer b.destroy()
+  assert_eq(a.view().snapshot.document, b.view().snapshot.document)
+  a.dispatch(TableAction(id, SetRowHeight(row, None)))
+  assert_eq(
+    a.view().snapshot.document.table(id).unwrap().row_heights.get(row),
+    None,
+  )
+  a.dispatch(Undo)
+  assert_eq(a.view().snapshot.document.table(id).unwrap().row_heights[row], 120)
+  a.dispatch(TableAction(id, DeleteRow(row)))
+  assert_eq(
+    a.view().snapshot.document.table(id).unwrap().row_heights.get(row),
+    None,
+  )
+  assert_eq(a.view().snapshot.document.validate(), None)
+}
+
+///|
+test "explicit resizing fixes a fill column and row heights merge with text independently" {
+  let a = table_fixture()
+  defer a.destroy()
+  let doc = a.view().snapshot.document
+  let id = doc.blocks[0].id()
+  let data = doc.table(id).unwrap()
+  let b = Session::join(client_id=951UL, a.export_update()).unwrap()
+  defer b.destroy()
+  a.dispatch(TableAction(id, ResizeColumn(data.columns[2].id, 240)))
+  a.dispatch(TableAction(id, SetRowHeight(data.rows[0], Some(96))))
+  b.dispatch(Insert("Content expands naturally"))
+  exchange(a, b)
+  let next = a.view().snapshot.document
+  assert_eq(next, b.view().snapshot.document)
+  assert_eq(next.table(id).unwrap().fill_column, None)
+  assert_eq(next.table(id).unwrap().row_heights[data.rows[0]], 96)
+  assert_true(next.plain_text().contains("Content expands naturally"))
+  assert_eq(next.validate(), None)
+}

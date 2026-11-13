@@ -76,6 +76,7 @@ try {
     await run('editor-block-start-browser-test.mjs', input);
     await run('editor-container-browser-test.mjs', input);
     await run('editor-table-browser-test.mjs', input);
+    await run('editor-table-sizing-browser-test.mjs', input);
     await run('editor-context-browser-test.mjs', input);
     await run('editor-slash-browser-test.mjs', input);
     await run('editor-insertion-browser-test.mjs', input);

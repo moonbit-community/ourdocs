@@ -85,6 +85,7 @@ extern "js" fn attach_chrome(
   #|    if ((surface()?.contains(event.target)||event.target.closest?.('[data-drag-handle]')||menu?.contains(event.target))&&event.altKey&&event.shiftKey&&['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit(event.key==='ArrowUp'?'moveup':'movedown',{block:event.target.closest?.('[data-block-rail]')?.dataset.blockRail||menu?.dataset.menuTarget||''});return;}
   #|    if(menu)return;
   #|    if(event.key==='Escape'&&document.querySelector(`[data-table-selection="${id}"]`))return;
+  #|    if(event.key==='Escape'&&document.documentElement.classList.contains('editor-resizing-table'))return;
   #|    if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); emit('escape'); return; }
   #|    if (!menu && surface()?.contains(event.target) && event.altKey && event.key === 'F10') { event.preventDefault(); event.stopImmediatePropagation(); emit('block'); }
   #|  };

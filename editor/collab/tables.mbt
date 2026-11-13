@@ -27,6 +27,7 @@ fn table_definitions(store : Store) -> Map[String, @core.TableData] {
           fill_column: Some(columns.last().unwrap().id),
           alignment: Left,
           cell_styles: Map([]),
+          row_heights: Map([]),
           merges: [],
         }
       }
@@ -44,6 +45,7 @@ fn table_definitions(store : Store) -> Map[String, @core.TableData] {
     let mut fill_column = data.fill_column
     let mut alignment = data.alignment
     let cell_styles = data.cell_styles.copy()
+    let row_heights = data.row_heights.copy()
     match edit {
       Create(_, _) => ()
       Remove => rows.clear()
@@ -107,6 +109,7 @@ fn table_definitions(store : Store) -> Map[String, @core.TableData] {
       DeleteRow(row) =>
         if rows.length() > 1 && rows.search(row) is Some(index) {
           rows.remove(index) |> ignore
+          row_heights.remove(row)
           for column in columns {
             cell_styles.remove(@core.table_cell_id(id, row, column.id))
           }
@@ -125,6 +128,16 @@ fn table_definitions(store : Store) -> Map[String, @core.TableData] {
       ResizeColumn(column, width) =>
         if columns.search_by(c => c.id == column) is Some(index) {
           columns[index] = { ..columns[index], width: width.max(80).min(1600), }
+          if fill_column == Some(column) {
+            fill_column = None
+          }
+        }
+      SetRowHeight(row, height) =>
+        if rows.contains(row) {
+          match height {
+            Some(value) => row_heights[row] = value.max(45).min(1600)
+            None => row_heights.remove(row)
+          }
         }
       SetHeaderRow(value) => header_row = value
       SetHeaderColumn(value) => header_column = value
@@ -166,6 +179,7 @@ fn table_definitions(store : Store) -> Map[String, @core.TableData] {
       fill_column,
       alignment,
       cell_styles,
+      row_heights,
       merges,
     }
   }

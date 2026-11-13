@@ -5,6 +5,7 @@ pub(all) struct TableLabels {
   row : String
   column : String
   resize : String
+  resize_row : String
   insert_row : String
   insert_column : String
   cell : String
@@ -69,22 +70,20 @@ fn table_axis_controls(
         @html.text((index + 1).to_string()),
       ),
     )
-    if data.fill_column != Some(column.id) {
-      controls.push(
-        @html.span(
-          class="blocks-table-resize",
-          attrs=@html.Attrs::build()
-            .role("separator")
-            .tabindex(0)
-            .aria_label(labels.resize + " " + (index + 1).to_string())
-            .aria_orientation("vertical")
-            .data_set("resize-column", column.id)
-            .data_set("table-owner", table)
-            .contenteditable("false"),
-          @html.nothing,
-        ),
-      )
-    }
+    controls.push(
+      @html.span(
+        class="blocks-table-resize",
+        attrs=@html.Attrs::build()
+          .role("separator")
+          .tabindex(0)
+          .aria_label(labels.resize + " " + (index + 1).to_string())
+          .aria_orientation("vertical")
+          .data_set("resize-column", column.id)
+          .data_set("table-owner", table)
+          .contenteditable("false"),
+        @html.nothing,
+      ),
+    )
     controls.push(
       table_insert_button(
         table,
@@ -107,6 +106,20 @@ fn table_axis_controls(
     }
   }
   for index, row in data.rows {
+    controls.push(
+      @html.span(
+        class="blocks-table-resize blocks-table-resize-row",
+        attrs=@html.Attrs::build()
+          .role("separator")
+          .tabindex(0)
+          .aria_label(labels.resize_row + " " + (index + 1).to_string())
+          .aria_orientation("horizontal")
+          .data_set("resize-row", row)
+          .data_set("table-owner", table)
+          .contenteditable("false"),
+        @html.nothing,
+      ),
+    )
     controls.push(
       @html.button(
         class="blocks-table-row-select",

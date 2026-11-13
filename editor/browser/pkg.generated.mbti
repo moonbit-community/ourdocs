@@ -96,6 +96,7 @@ pub(all) struct TableLabels {
   row : String
   column : String
   resize : String
+  resize_row : String
   insert_row : String
   insert_column : String
   cell : String

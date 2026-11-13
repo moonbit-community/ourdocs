@@ -64,6 +64,7 @@ pub(all) struct TableData {
   fill_column : String?
   alignment : TableAlignment
   cell_styles : Map[String, CellStyle]
+  row_heights : Map[String, Int32]
   merges : Array[TableMerge]
 }
 
@@ -77,6 +78,7 @@ pub(all) enum TableEdit {
   DeleteRow(String)
   DeleteColumn(String)
   ResizeColumn(String, Int32)
+  SetRowHeight(String, Int32?)
   SetHeaderRow(Bool)
   SetHeaderColumn(Bool)
   SetFillColumn(String?)
@@ -160,11 +162,16 @@ pub fn TableData::selection_alignment(
 }
 
 ///|
-pub fn TableData::alignment_edits(
+pub fn TableData::property_edits(
   self : TableData,
   table : String,
 ) -> Array[TableEdit] {
   let result = []
+  for row in self.rows {
+    if self.row_heights.get(row) is Some(height) {
+      result.push(SetRowHeight(row, Some(height)))
+    }
+  }
   for row in self.rows {
     for column in self.columns {
       if self.cell_styles.get(table_cell_id(table, row, column.id))
@@ -196,6 +203,21 @@ pub fn TableData::rekey_alignments(
       if self.cell_styles.get(table_cell_id(old, row, column.id)) is Some(style) {
         result[table_cell_id(target, rows[r], columns[c].id)] = style
       }
+    }
+  }
+  result
+}
+
+///|
+/// Row height is a content-respecting minimum keyed by stable row identity.
+pub fn TableData::rekey_row_heights(
+  self : TableData,
+  rows : Array[String],
+) -> Map[String, Int32] {
+  let result = Map([])
+  for index, row in self.rows {
+    if self.row_heights.get(row) is Some(height) {
+      result[rows[index]] = height
     }
   }
   result
@@ -362,6 +384,7 @@ fn table_action(state : State, id : String, edit : TableEdit) -> State {
   let mut fill_column = data.fill_column
   let mut alignment = data.alignment
   let cell_styles = data.cell_styles.copy()
+  let row_heights = data.row_heights.copy()
   match edit {
     Create(_, _) => return state
     Remove => return delete_container(state, id)
@@ -414,6 +437,7 @@ fn table_action(state : State, id : String, edit : TableEdit) -> State {
         return delete_container(state, id)
       }
       rows.remove(rows.search_by(value => value == row).unwrap()) |> ignore
+      row_heights.remove(row)
       for column in columns {
         cell_styles.remove(table_cell_id(id, row, column.id))
       }
@@ -437,6 +461,19 @@ fn table_action(state : State, id : String, edit : TableEdit) -> State {
       let index = columns.search_by(value => value.id == column)
       guard index is Some(index) else { return state }
       columns[index] = { ..columns[index], width, }
+      if fill_column == Some(column) {
+        fill_column = None
+      }
+    }
+    SetRowHeight(row, height) => {
+      guard rows.contains(row) else { return state }
+      match height {
+        Some(value) => {
+          guard value >= 45 && value <= 1600 else { return state }
+          row_heights[row] = value
+        }
+        None => row_heights.remove(row)
+      }
     }
     SetHeaderRow(value) => header_row = value
     SetHeaderColumn(value) => header_column = value
@@ -487,6 +524,7 @@ fn table_action(state : State, id : String, edit : TableEdit) -> State {
     fill_column,
     alignment,
     cell_styles,
+    row_heights,
     merges,
   }
   let next = { ..next, cells: data.cells.copy(), }.normalize_merged_content(id)
@@ -559,6 +597,7 @@ fn insert_table(state : State, reference : String, after : Bool) -> State {
     fill_column: Some(columns[2].id),
     alignment: Left,
     cell_styles: Map([]),
+    row_heights: Map([]),
     merges: [],
   }
   let empty = match doc.block(reference) {

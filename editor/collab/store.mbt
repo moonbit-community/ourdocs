@@ -571,7 +571,7 @@ fn Store::new(
       edit_table(store, id, SetHeaderColumn(data.header_column))
       edit_table(store, id, SetFillColumn(data.fill_column))
       edit_table(store, id, SetAlignment(data.alignment))
-      for edit in data.alignment_edits(id) {
+      for edit in data.property_edits(id) {
         edit_table(store, id, edit)
       }
     }

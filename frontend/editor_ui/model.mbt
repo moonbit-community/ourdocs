@@ -232,6 +232,8 @@ fn menu_items(
           "table-header-column" =>
             ("editor.tableHeaderColumn", "", "table-header-column")
           "table-alignment" => ("editor.tableAlignment", "", "align-left")
+          "table-reset-row-heights" =>
+            ("editor.tableResetAllRowHeights", "", "align-middle")
           "unwrap" => ("editor.unwrapContainer", "", "paragraph")
           "turn" => ("editor.turnInto", "", "paragraph")
           "indent-list" => ("editor.indentList", "Tab", "right")

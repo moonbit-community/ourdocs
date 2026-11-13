@@ -14,7 +14,9 @@ Enter creates a paragraph inside the cell. Tab and Shift+Tab navigate visible ce
 
 Rendering uses a native fixed-layout table and colgroup. Fixed columns store pixel widths; zero or one column can absorb the remainder with an 80-pixel minimum. Horizontal overflow belongs to the table scroller when its minimum exceeds available document width. Left/center table alignment is visible when the table is narrower than its container.
 
-Pointer resizing previews local geometry and commits at release as one undoable action. Arrow keys also adjust a focused resize grip. Cancellation discards the preview. Fill mode is explicit and can transfer to another column.
+Every visible vertical cell border can resize the column to its left; every horizontal border can resize the row above. Selection handles retain their own hit targets. Merged cells expose only their real outer borders. Pointer resizing previews geometry and commits at release as one undoable action. Arrow keys also adjust a focused resize grip. Cancellation discards the preview. Resizing a fill column gives it a fixed width.
+
+Row heights are content-respecting minimums stored by stable row identity. Content can expand beyond them without clipping. Double-clicking a border resets the preceding column to its default 160-pixel width or clears the preceding row's minimum. Double-clicking a column selector also assigns remaining-width fill; double-clicking a row selector clears its height. More includes selected-axis size reset, and the table block menu clears all row heights in one undoable action.
 
 Horizontal and vertical alignment belong to stable cells. They move with the cells and share row, column, and rectangle commands. The alignment split control directly applies horizontal center. Its menu separates left/center/right from top/middle/bottom and leaves mixed groups unchecked.
 

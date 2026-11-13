@@ -417,9 +417,9 @@ pub(all) struct TableData {
   fill_column : String?
   alignment : TableAlignment
   cell_styles : Map[String, CellStyle]
+  row_heights : Map[String, Int32]
   merges : Array[TableMerge]
 }
-pub fn TableData::alignment_edits(Self, String) -> Array[TableEdit]
 pub fn TableData::can_merge(Self, Array[String], Array[String]) -> Bool
 pub fn TableData::cell(Self, String, String, String) -> Array[Block]
 pub fn TableData::cell_alignment(Self, String, String, String) -> CellAlignment
@@ -437,9 +437,11 @@ pub fn TableData::map_cells(Self, String, (Array[Block]) -> Array[Block]) -> Sel
 pub fn TableData::merge_region(Self, String, String) -> TableMerge?
 pub fn TableData::normalize_merged_content(Self, String) -> Self
 pub fn TableData::not_equal(Self, Self) -> Bool
+pub fn TableData::property_edits(Self, String) -> Array[TableEdit]
 pub fn TableData::region_axes(Self, TableMerge) -> (Array[String], Array[String])
 pub fn TableData::rekey_alignments(Self, String, String, Array[String], Array[TableColumn]) -> Map[String, CellStyle]
 pub fn TableData::rekey_merges(Self, Array[String], Array[TableColumn]) -> Array[TableMerge]
+pub fn TableData::rekey_row_heights(Self, Array[String]) -> Map[String, Int32]
 pub fn TableData::reordered_axes(Self, Array[String], String, Bool, Bool) -> Array[String]
 pub fn TableData::selected_runs(Self, String, Array[String], Array[String]) -> Array[Run]
 pub fn TableData::selection_alignment(Self, String, Array[String], Array[String]) -> CellAlignment?
@@ -456,6 +458,7 @@ pub(all) enum TableEdit {
   DeleteRow(String)
   DeleteColumn(String)
   ResizeColumn(String, Int32)
+  SetRowHeight(String, Int32?)
   SetHeaderRow(Bool)
   SetHeaderColumn(Bool)
   SetFillColumn(String?)

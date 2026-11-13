@@ -52,6 +52,15 @@ pub fn Document::validate(self : Document) -> String? {
             return Some("A table fill column must exist.")
           }
           let merged_cells = Set([])
+          if data.row_heights
+            .keys()
+            .any(row => {
+              !data.rows.contains(row) ||
+              data.row_heights[row] < 45 ||
+              data.row_heights[row] > 1600
+            }) {
+            return Some("Invalid table row minimum height.")
+          }
           for region in data.merges {
             let (region_rows, region_columns) = data.region_axes(region)
             if region_rows.is_empty() || region_columns.is_empty() {

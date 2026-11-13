@@ -83,7 +83,9 @@ fn node_action_ids(snapshot : @core.Snapshot, block : String) -> Array[String] {
   let ids = []
   match node {
     Table(_, _) =>
-      ids.append(["table-header-row", "table-header-column", "table-alignment"])
+      ids.append([
+        "table-header-row", "table-header-column", "table-alignment", "table-reset-row-heights",
+      ])
     Quote(_, _) => ids.push("unwrap")
     Text(_, kind, _) => {
       let leaf = snapshot.document.block_leaves(block)[0]

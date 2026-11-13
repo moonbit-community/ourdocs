@@ -437,6 +437,7 @@ fn html_fragment(html : String) -> @core.Fragment? {
               fill_column: Some(columns.last().unwrap().id),
               alignment: Left,
               cell_styles: Map([]),
+              row_heights: Map([]),
             }),
           )
         }

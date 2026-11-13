@@ -327,7 +327,7 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
       EditTable(target, SetFillColumn(data.fill_column)),
       EditTable(target, SetAlignment(data.alignment)),
     ])
-    for edit in data.alignment_edits(table) {
+    for edit in data.property_edits(table) {
       operations.push(EditTable(target, edit))
     }
     for row in data.rows {
