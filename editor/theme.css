@@ -382,8 +382,8 @@
 
 /* Tables share one document input root; axis chrome never contributes text. */
 .blocks-table { --blocks-table-axis-size: 20px; --blocks-table-axis-gap: 3px; --blocks-table-chrome-top: 24px; --blocks-table-chrome-bottom: 12px; display: flow-root; position: relative; white-space: normal; }
-/* Keep scroll-clipped chrome paintable without adding its reserve to block flow. */
-.blocks-table-scroller { position: relative; overflow-x: auto; overflow-y: hidden; overscroll-behavior-inline: contain; padding: var(--blocks-table-chrome-top) 12px var(--blocks-table-chrome-bottom) 25px; margin: calc(-1 * var(--blocks-table-chrome-top)) -12px calc(-1 * var(--blocks-table-chrome-bottom)) -25px; scrollbar-width: thin; scrollbar-color: #c4cad4 transparent; }
+/* Chrome owns its paint reserve; document scrolling contains only the grid. */
+.blocks-table-scroller { position: relative; overflow-x: auto; overflow-y: hidden; overscroll-behavior-inline: contain; padding: 0 12px 0 25px; margin-inline: -25px -12px; scrollbar-width: thin; scrollbar-color: #c4cad4 transparent; }
 .blocks-table table { table-layout: fixed; border-collapse: separate; border-spacing: 0; color: inherit; font: inherit; }
 .blocks-table table[data-table-alignment="center"] { margin-inline: auto; }
 .blocks-table-grid { display: grid; position: relative; }
@@ -447,7 +447,7 @@ body:has([data-table-selection]) .editor-block-rail { visibility: hidden !import
 @media (prefers-reduced-motion: reduce) { .blocks-table [data-table-axis], .ui-menu-switch, .ui-menu-switch::after { transition: none; } }
 @media (hover: none) { .blocks-table [data-table-axis] { opacity: 1; } }
 
-.blocks-table-axis-controls { position: fixed; position-anchor: var(--viewport-anchor); inset: auto; left: anchor(left); top: anchor(top); width: anchor-size(width); height: anchor-size(height); clip-path: inset(0); pointer-events: none; position-try-fallbacks: none; }
+.blocks-table-axis-controls { position: fixed; position-anchor: var(--viewport-anchor); inset: auto; left: anchor(left); top: calc(anchor(top) - var(--blocks-table-chrome-top)); width: anchor-size(width); height: calc(anchor-size(height) + var(--blocks-table-chrome-top) + var(--blocks-table-chrome-bottom)); clip-path: inset(0); pointer-events: none; position-try-fallbacks: none; }
 .blocks-table-axis-controls > * { position: fixed; inset: auto; position-anchor: var(--axis-anchor, var(--table-anchor)); position-try-fallbacks: none; }
 .blocks-table-axis-controls > [data-table-axis="column"] { left: anchor(left); top: calc(anchor(top) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); width: anchor-size(width); height: var(--blocks-table-axis-size); }
 .blocks-table-axis-controls > [data-table-axis="row"] { left: calc(anchor(left) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); top: anchor(top); width: var(--blocks-table-axis-size); height: anchor-size(height); }
