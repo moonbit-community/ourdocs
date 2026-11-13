@@ -75,15 +75,16 @@
 /* EditContext can retain a native DOM caret; the positioned caret owns painting. */
 .blocks-surface { min-height: 420px; padding: 36px; outline: none; cursor: text; caret-color: transparent; user-select: none; white-space: break-spaces; overflow-wrap: anywhere; font: 16px/var(--blocks-line-height, 1.6) -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
 /* The trailing affordance reserves writing space independently of line height. */
-.blocks-trailing-area { min-height: 72px; margin-bottom: 0; }
+.blocks-trailing-area { position: relative; min-height: 72px; margin-bottom: 0; }
 .blocks-trailing-area { white-space: normal; }
-.blocks-trailing-area::before { content: attr(data-placeholder); color: #646a73; visibility: hidden; }
+.blocks-trailing-area::before { content: attr(data-placeholder); top: calc(var(--blocks-line-height, 1.6) * .5em); visibility: hidden; }
 .blocks-surface[data-trailing-hover] .blocks-trailing-area::before { visibility: visible; }
 .blocks-surface[data-trailing-paragraph="true"] .blocks-trailing-area::before { visibility: hidden; }
 @media (hover: none) { .blocks-trailing-area::before { visibility: visible; } }
 .blocks-surface p { margin: 0 0 var(--blocks-text-block-gap, 12px); min-height: calc(var(--blocks-line-height, 1.6) * 1em); }
 .blocks-surface p[data-paragraph-placeholder] { position: relative; }
-.blocks-surface p[data-paragraph-placeholder]::before { content: attr(data-paragraph-placeholder); position: absolute; inset: 50% 0 auto; translate: 0 -50%; color: var(--editor-chrome-muted, #646a73); font-size: 14px; line-height: 1.5; visibility: hidden; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.blocks-trailing-area::before, .blocks-surface p[data-paragraph-placeholder]::before { position: absolute; left: 0; right: 0; translate: 0 -50%; color: var(--editor-chrome-muted, #646a73); font-size: 14px; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.blocks-surface p[data-paragraph-placeholder]::before { content: attr(data-paragraph-placeholder); top: 50%; visibility: hidden; }
 .blocks-surface:focus-within p[data-paragraph-placeholder]::before { visibility: visible; }
 .blocks-divider { display: flex; align-items: center; min-height: 30px; margin-block: 10px 20px; cursor: default; }
 .blocks-divider hr { width: 100%; margin: 0; border: 0; border-block-start: 1px solid var(--blocks-divider, #c4cad4); pointer-events: none; }

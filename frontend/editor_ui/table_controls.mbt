@@ -1277,16 +1277,8 @@ fn grid_toolbar(
     let fill = table.fill_column == Some(state.target)
     controls["fill"] = button(
       "fill",
-      if fill {
-        "editor.tableFixColumn"
-      } else {
-        "editor.tableFillColumn"
-      },
-      if fill {
-        "fixed-width"
-      } else {
-        "fill-width"
-      },
+      "editor.tableFillColumn",
+      "fill-width",
       Some(fill),
     )
   }

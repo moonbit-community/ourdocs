@@ -107,6 +107,7 @@ fn block_rail(
               .aria_label(@i18n.text(language, "editor.blockActions"))
               .data_set("drag-handle", "")
               .data_set("menu-trigger", "\{id}-commands")
+              .data_set("menu-open-on", "click")
               .data_set("menu-target", block)
               .data_set("block-type", type_)
               .aria_keyshortcuts("Alt+Shift+ArrowUp Alt+Shift+ArrowDown")

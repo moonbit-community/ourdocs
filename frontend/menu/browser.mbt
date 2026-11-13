@@ -93,7 +93,7 @@ extern "js" fn attach(
   #| const cancelHover=()=>{clearTimeout(hoverTimer);hoverTimer=0;pendingTrigger=null;};
   #| const clearTrigger=()=>{if(rootTrigger){rootTrigger.style.anchorName=triggerName;rootTrigger=null;}};
   #| document.addEventListener('pointerover',event=>{
-  #|   const trigger=event.target.closest?.('[data-menu-trigger]');if(locked()||root()||trigger?.dataset.menuTrigger!==id||trigger.contains(event.relatedTarget)||event.buttons||trigger.disabled||suspended())return;
+  #|   const trigger=event.target.closest?.('[data-menu-trigger]');if(locked()||root()||trigger?.dataset.menuOpenOn==='click'||trigger?.dataset.menuTrigger!==id||trigger.contains(event.relatedTarget)||event.buttons||trigger.disabled||suspended())return;
   #|   cancelHover();const target=trigger.dataset.menuTarget||'';pendingTrigger=trigger;
   #|   hoverTimer=setTimeout(()=>{hoverTimer=0;pendingTrigger=null;if(!locked()&&!root()&&trigger.isConnected&&trigger.dataset.menuTarget===target&&!suspended()&&!document.documentElement.classList.contains('editor-is-dragging')&&(!root()||root().dataset.menuTarget!==target))emit('preview',{item:target});},400);
   #| },options);

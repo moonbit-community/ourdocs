@@ -46,9 +46,9 @@ try{
  }
  await hoverTableControls(table);await page.waitForTimeout(240);
  await axis.evaluate(el=>{window.__axisOpacity=[];const sample=()=>{window.__axisOpacity.push(Number(getComputedStyle(el).opacity));window.__axisOpacityFrame=requestAnimationFrame(sample);};sample();});
- await panel.locator('[data-drag-handle][data-block-type=table]').hover();await panel.locator('[data-command-menu]').waitFor();await page.waitForTimeout(250);
+ await panel.locator('[data-drag-handle][data-block-type=table]').hover();await page.waitForTimeout(650);check(await panel.locator('[data-command-menu]').count()===0,'table handle hover leaves its block menu closed');await panel.locator('[data-drag-handle][data-block-type=table]').click();await panel.locator('[data-command-menu]').waitFor();await page.waitForTimeout(250);
  const previewSamples=await page.evaluate(()=>{cancelAnimationFrame(window.__axisOpacityFrame);return window.__axisOpacity;});
- check(previewSamples.length>15&&previewSamples.every(value=>value===1),'waiting over a handle for delayed menu opening never hides its table selectors');
+ check(previewSamples.length>15&&previewSamples.every(value=>value===1),'waiting over a handle and then clicking never hides its table selectors');
  await cells.nth(5).hover();await page.waitForTimeout(260);
  check(await opacity(axis)===1,'the table block menu retains its row and column controls');
  check(await page.locator('[data-editor-panel="editor.right"] [data-table-axis]').evaluateAll(nodes=>nodes.every(el=>getComputedStyle(el).opacity==='0')),'table menu ownership does not expose an unrelated editor table');

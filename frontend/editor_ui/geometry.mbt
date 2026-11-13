@@ -104,7 +104,7 @@ extern "js" fn attach_chrome(
   #|    const rail=event.target.closest?.('[data-block-rail]');if(rail&&root()?.contains(rail)){
   #|      // A child handle can overlap an ancestor gutter. The left half keeps
   #|      // the container reachable without changing the handle button's action.
-  #|      const ancestor=[...(surface()?.querySelectorAll('[data-block-container]')||[])].find(el=>{const r=el.getBoundingClientRect();return !el.hasAttribute('data-table-id')&&event.clientY>=r.top&&event.clientY<=r.bottom&&event.clientX>=r.left&&event.clientX<=r.left+10;});
+  #|      const ancestor=[...(surface()?.querySelectorAll('[data-block-container]')||[])].find(el=>{const r=el.getBoundingClientRect();return !el.hasAttribute('data-table-id')&&event.clientY>=r.top&&event.clientY<=r.bottom&&event.clientX>=r.left&&event.clientX<=r.left+parseFloat(getComputedStyle(el).borderLeftWidth)+parseFloat(getComputedStyle(el).paddingLeft);});
   #|      if(ancestor&&rail.dataset.blockRail!==(ancestor.dataset.blockId||ancestor.dataset.quoteId||ancestor.dataset.tableId)&&event.clientX<rail.getBoundingClientRect().right-4){hoverBlock((ancestor.dataset.blockId||ancestor.dataset.quoteId||ancestor.dataset.tableId));return;}
   #|      hoverBlock(rail.dataset.blockRail,true);return;
   #|    }
@@ -112,10 +112,10 @@ extern "js" fn attach_chrome(
   #|    // outside its text element and may hit-test as the enclosing list.
   #|    const marker=[...(surface()?.querySelectorAll('li > [data-block-id]')||[])].reverse().find(block=>{const rect=block.getBoundingClientRect(),list=block.parentElement.parentElement,gutter=parseFloat(getComputedStyle(list).paddingInlineStart)||0;return event.clientX>=rect.left-gutter&&event.clientX<rect.left&&event.clientY>=rect.top&&event.clientY<=rect.bottom;});
   #|    const zone=[...(surface()?.querySelectorAll('[data-table-handle-zone]')||[])].find(zone=>{const box=zone.getBoundingClientRect();return event.clientX>=box.left&&event.clientX<=box.right&&event.clientY>=box.top&&event.clientY<=box.bottom;});
-  #|    let element = zone?.closest('[data-table-id]')||marker||event.target.closest?.('[data-block-id],[data-quote-id]');
-  #|    const cell=event.target.closest?.('[data-table-cell]');
+  #|    const quoteGutter=[...(surface()?.querySelectorAll('[data-quote-id]')||[])].reverse().find(quote=>{const box=quote.getBoundingClientRect(),css=getComputedStyle(quote),width=parseFloat(css.borderLeftWidth)+parseFloat(css.paddingLeft);return event.clientX>=box.left&&event.clientX<box.left+width&&event.clientY>=box.top&&event.clientY<=box.bottom;});
+  #|    let element = zone?.closest('[data-table-id]')||quoteGutter||marker||event.target.closest?.('[data-block-id]');
+  #|    const cell=event.target.closest?.('[data-quote-id],[data-table-cell]');
   #|    if(!element&&cell){const leaves=[...cell.querySelectorAll('[data-block-id]')];element=leaves.reduce((nearest,leaf)=>{const distance=el=>{const rect=el.getBoundingClientRect();return Math.max(rect.top-event.clientY,0,event.clientY-rect.bottom);};return !nearest||distance(leaf)<distance(nearest)?leaf:nearest;},null);}
-  #|    if(!marker&&!zone)for(let parent=element;parent&&parent!==surface();parent=parent.parentElement){if(parent.hasAttribute('data-block-container')&&!parent.hasAttribute('data-table-id')&&event.clientX<=parent.getBoundingClientRect().left+10)element=parent;}
   #|    if (element && surface()?.contains(element)) {
   #|      const rect = element.getBoundingClientRect();
   #|      hovered={left:rect.left,top:rect.top,bottom:rect.bottom};

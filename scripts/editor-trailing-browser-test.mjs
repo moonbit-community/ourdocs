@@ -101,6 +101,7 @@ try {
   const originalLayout = await layout();
   const before = await state();
   check(await surface.locator('[data-trailing-area]').count() === 1, 'a virtual trailing line exists without adding a document block');
+  const hintStyle=await surface.locator('[data-trailing-area]').evaluate(el=>{const s=getComputedStyle(el,'::before');return{fontSize:s.fontSize,color:s.color,lineHeight:s.lineHeight};});check(hintStyle.fontSize==='14px'&&hintStyle.lineHeight==='21px','continue-writing hint shares the compact paragraph-placeholder typography');
   const hit = await blankPoint();
   await page.mouse.move(hit.x, hit.y); await frames();
   equal((await state()).leaves, before.leaves, 'hover does not mutate the document');
@@ -237,7 +238,7 @@ try {
   check((await state()).leaves.length === 2 && (await state()).leaves.at(-1).text === '', 'a touch tap also appends one paragraph');
   await reset('Localized');
   await page.getByRole('button', { name: '中文', exact: true }).click(); await frames();
-  check(await surface.locator('[data-trailing-area]').getAttribute('data-placeholder') === '点击继续输入', 'the virtual line follows the locale catalog');
+  check(await surface.locator('[data-trailing-area]').getAttribute('data-placeholder') === '💡 点击继续输入', 'the virtual line follows the locale catalog');
   await page.setViewportSize({ width: 390, height: 844 }); await surface.scrollIntoViewIfNeeded();
   blank = await blankPoint(); await page.mouse.move(blank.x, blank.y); await frames();
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the virtual paragraph fits narrow screens');
