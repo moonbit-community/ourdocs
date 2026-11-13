@@ -21,6 +21,7 @@ try{
   check(await surface.locator(`[data-block-id=${JSON.stringify(current.leaves[index].id)}]`).evaluate(el=>el.tagName)==='P','default insertion is paragraph regardless of reference type');await undo(original);
   for(const type of ['heading1','heading2','heading3','bulleted-list','numbered-list','code-block','quote','divider']){
    await menu(reference);await panel.locator(`[data-command-id=${parent}]`).hover();await panel.locator('[data-menu-depth="1"]').waitFor();
+   check(await panel.locator('[data-menu-depth="1"] > .ui-menu-items').evaluate(el=>el.scrollHeight<=el.clientHeight+1),'insertion types use the available viewport instead of an independent smaller scroll limit');
    const trigger=await panel.locator(`[data-command-id=${parent}]`).boundingBox(),child=await panel.locator('[data-menu-depth="1"]').boundingBox();
    check(Math.abs(child.y-Math.max(8,Math.min(trigger.y,1000-child.height-8)))<=1.1,'insertion submenu anchors to its own parent');
    await panel.locator(`[data-command-id="${parent}:${type}"]`).click();await panel.locator('[data-command-menu]').waitFor({state:'hidden'});await frames();current=await state();
@@ -29,6 +30,18 @@ try{
    const valid=await element.evaluate((el,type)=>type==='quote'?!!el.closest('blockquote'):type==='code-block'?el.matches('.blocks-code-block'):type==='divider'?el.matches('[data-block-atomic=divider]'):type.endsWith('-list')?el.parentElement.matches('li')&&el.parentElement.parentElement.tagName===(type==='bulleted-list'?'UL':'OL'):el.tagName===type.replace('heading','H'),type);
    check(valid,`${parent} inserts the requested ${type}`);check(current.anchor===current.focus&&current.focus===inserted.start,'new block owns the caret');await undo(original);
   }
+ }
+ for(const height of [650,360]){
+  await page.setViewportSize({width:1440,height});await menu(reference);await panel.locator('[data-command-id=insert-before]').hover();const submenu=panel.locator('[data-menu-depth="1"]');await submenu.waitFor();await frames();
+  const root=panel.locator('[data-command-menu]');
+  check(await root.evaluate(el=>getComputedStyle(el).maxHeight)===await submenu.evaluate(el=>getComputedStyle(el).maxHeight),'root and child panels share a viewport height limit at '+height+'px');
+  for(const candidate of [root,submenu]){
+   const box=await candidate.boundingBox();check(box.y>=7&&box.y+box.height<=height-7,'every menu panel remains inside the constrained viewport');
+  }
+  if(height===360)check(await submenu.locator(':scope > .ui-menu-items').evaluate(el=>el.scrollHeight>el.clientHeight),'short viewports scroll the item list only when its content exceeds available height');
+  await submenu.locator('[data-command-id="insert-before:divider"]').scrollIntoViewIfNeeded();await frames();
+  check(await submenu.locator('[data-command-id="insert-before:divider"]').isVisible(),'the final submenu item stays reachable in constrained viewports');
+  await page.keyboard.press('Escape');await page.keyboard.press('Escape');await panel.locator('[data-command-menu]').waitFor({state:'hidden'});
  }
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log(`Typed insertion passed (${assertions} assertions; ${engine}${compatibility?'; compatibility':''}).`);
 }finally{await context.close();await browser.close();}
