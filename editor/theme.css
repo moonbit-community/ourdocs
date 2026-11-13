@@ -372,7 +372,7 @@
 .blocks-surface .blocks-code-block[data-word-wrap="true"] { white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; overflow-x: hidden; }
 
 /* Tables share one document input root; axis chrome never contributes text. */
-.blocks-table { position: relative; margin-block: 18px; white-space: normal; }
+.blocks-table { --blocks-table-axis-size: 20px; --blocks-table-axis-gap: 3px; position: relative; margin-block: 18px; white-space: normal; }
 .blocks-table-scroller { position: relative; overflow-x: auto; overscroll-behavior-inline: contain; padding: 24px 12px 12px 25px; margin-inline: -25px -12px; scrollbar-width: thin; scrollbar-color: #c4cad4 transparent; }
 .blocks-table table { table-layout: fixed; border-collapse: separate; border-spacing: 0; color: inherit; font: inherit; }
 .blocks-table table[data-table-alignment="center"] { margin-inline: auto; }
@@ -396,8 +396,8 @@
 .blocks-table [data-selection-bottom] { --cell-selection-bottom: 2px; }
 .blocks-table [data-selection-left] { --cell-selection-left: 2px; }
 .blocks-table-column-select, .blocks-table-row-select { position: absolute; display: grid; place-items: center; padding: 0; border: 0; color: var(--editor-chrome-muted); background: var(--editor-chrome-hover); font: 11px/1.2 -apple-system, BlinkMacSystemFont, sans-serif; opacity: 0; transition: opacity 120ms ease-out, background-color 120ms ease-out; }
-.blocks-table-column-select { inset: -23px 0 auto; width: 100%; height: 20px; border-radius: 4px 4px 0 0; }
-.blocks-table-row-select { top: 0; bottom: 0; left: -23px; width: 20px; border-radius: 4px 0 0 4px; }
+.blocks-table-column-select { inset: calc(-1 * (var(--blocks-table-axis-size) + var(--blocks-table-axis-gap))) 0 auto; width: 100%; height: var(--blocks-table-axis-size); border-radius: 4px 4px 0 0; }
+.blocks-table-row-select { top: 0; bottom: 0; left: calc(-1 * (var(--blocks-table-axis-size) + var(--blocks-table-axis-gap))); width: var(--blocks-table-axis-size); border-radius: 4px 0 0 4px; }
 .blocks-table[data-table-hover] [data-table-axis], .blocks-table [data-table-axis][data-hover-pinned=true] { opacity: 1; }
 body:not(:has([data-hover-lock])) .blocks-table [data-table-axis]:hover, .blocks-table [data-table-axis][aria-pressed=true] { background: var(--editor-chrome-pressed); color: var(--blocks-accent); }
 .blocks-table [data-table-axis]:focus-visible, .blocks-table-resize:focus-visible { outline: 2px solid var(--blocks-accent); outline-offset: -2px; }

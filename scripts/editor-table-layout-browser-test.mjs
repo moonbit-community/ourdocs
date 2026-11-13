@@ -22,5 +22,10 @@ try{
  check(await surface.locator(':scope > .blocks-code-container pre').evaluate(el=>getComputedStyle(el).marginBottom)==='20px','document-level code spacing stays unchanged');
  const gaps=await surface.evaluate(el=>{const block=el.querySelector('[data-table-id]'),table=block.querySelector('table').getBoundingClientRect(),row=block.querySelector('[data-table-axis=row]').getBoundingClientRect(),column=block.querySelector('[data-table-axis=column]').getBoundingClientRect();return{row:table.left-row.right,column:table.top-column.bottom};});
  check(Math.abs(gaps.row-3)<.1&&Math.abs(gaps.column-3)<.1,'row and column selectors use the same smaller three-pixel gap');
+ for(const zoom of [1.1,1.25,1.5]){
+  await page.evaluate(zoom=>document.documentElement.style.zoom=zoom,zoom);await page.waitForTimeout(100);
+  const scaled=await surface.evaluate(el=>{const block=el.querySelector('[data-table-id]'),grid=block.querySelector('table').getBoundingClientRect(),r=block.querySelector('[data-table-axis=row]').getBoundingClientRect(),c=block.querySelector('[data-table-axis=column]').getBoundingClientRect();return{row:grid.left-r.right,column:grid.top-c.bottom};});
+  check(Math.abs(scaled.row-3*zoom)<.1&&Math.abs(scaled.column-3*zoom)<.1&&Math.abs(scaled.row-scaled.column)<.04,'selector gaps stay equal under zoom '+zoom+': '+JSON.stringify(scaled));
+ }
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Table layout passed ('+assertions+' assertions; '+engine+').');
 }finally{await context.close();await browser.close();}
