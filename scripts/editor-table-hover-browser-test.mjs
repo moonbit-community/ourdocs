@@ -86,7 +86,7 @@ try{
  check(await opacity(axis)===1,'a nested quote container menu retains its owning table axes');
  const lastColumn=surface.locator('[data-table-axis=column]').last();await lastColumn.click();await panel.locator('[data-command-menu]').waitFor({state:'hidden'});await panel.locator('[data-grid-toolbar]').waitFor();
  check(await surface.getAttribute('data-grid-axis')==='column','retained table-menu controls can transfer directly to a grid selection');
- const translucent=el=>{const color=getComputedStyle(el).backgroundColor,alpha=Number(color.match(/rgba\([^,]+,[^,]+,[^,]+,\s*([.\d]+)\)/)?.[1]);return alpha>0&&alpha<1;};
+ const translucent=el=>{const color=getComputedStyle(el).backgroundColor,alpha=Number(color.match(/rgba\([^,]+,[^,]+,[^,]+,\s*([.\d]+)\)/)?.[1]);return alpha>=.75&&alpha<1;};
  const selectors=surface.locator('[data-table-axis]');
  check(await selectors.evaluateAll(nodes=>nodes.every(el=>{const color=getComputedStyle(el).backgroundColor,alpha=Number(color.match(/rgba\([^,]+,[^,]+,[^,]+,\s*([.\d]+)\)/)?.[1]);return alpha>0&&alpha<1;})),'default and selected row and column controls use translucent backgrounds');
  for(const theme of ['light','dark']){
