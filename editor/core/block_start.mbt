@@ -30,14 +30,24 @@ fn backspace_boundary(state : State) -> State? {
       return Some(exit_quote_block(state, leaf.id))
     }
     let index = leaves.filter(item => item.start < leaf.start).length()
-    if index == 0 ||
-      !snapshot.document.same_editing_scope(leaf.id, leaves[index - 1].id) {
+    if index == 0 {
       return Some(state)
+    }
+    let previous = leaves[index - 1]
+    if !snapshot.document.same_editing_scope(leaf.id, previous.id) {
+      let next = if leaf.kind == Paragraph && leaf.text.is_empty() {
+        delete_block(state, leaf.id)
+      } else {
+        state
+      }
+      return Some(navigate_block_boundary(next, previous.id, true))
     }
     if leaf.kind == Paragraph &&
       leaf.text.is_empty() &&
       !leaves[index - 1].kind.is_atomic() {
-      return Some(delete_block(state, leaf.id))
+      return Some(
+        navigate_block_boundary(delete_block(state, leaf.id), previous.id, true),
+      )
     }
     if index > 0 && leaves[index - 1].kind.is_atomic() {
       let atom = leaves[index - 1]
@@ -84,9 +94,30 @@ fn forward_delete_boundary(state : State) -> State? {
   let next = leaves.iter().find_first(leaf => leaf.start > active.start)
   if next is Some(next) &&
     !snapshot.document.same_editing_scope(active.id, next.id) {
-    return Some(state)
+    return Some(navigate_block_boundary(state, next.id, false))
   }
   None
+}
+
+///|
+/// Crossing structural boundaries navigates into the adjacent leaf without
+/// merging scopes. Stable identities survive deletion; old offsets do not.
+fn navigate_block_boundary(
+  state : State,
+  id : String,
+  backwards : Bool,
+) -> State {
+  let doc = state.current.document
+  guard doc.leaves().iter().find_first(leaf => leaf.id == id) is Some(leaf) else {
+    return state
+  }
+  let (anchor, focus) = if leaf.kind.is_atomic() {
+    (leaf.start, leaf.start + 1)
+  } else {
+    let at = leaf.start + (if backwards { leaf.text.length() } else { 0 })
+    (at, at)
+  }
+  { ..state, current: select(state.current, anchor, focus), }
 }
 
 ///|

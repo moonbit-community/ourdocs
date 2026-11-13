@@ -226,3 +226,58 @@ test "container handles duplicate delete and unwrap a whole subtree atomically" 
     assert_eq(a.view().snapshot.document, doc)
   }
 }
+
+///|
+test "backward scope navigation keeps mutations and undo separate from caret movement" {
+  for atom in [false, true] {
+    let doc : @core.Document = {
+      blocks: [
+        Quote("q", [
+          Text(
+            "last",
+            if atom {
+              Divider
+            } else {
+              Paragraph
+            },
+            if atom {
+              []
+            } else {
+              [{ text: "Text", marks: [], }]
+            },
+          ),
+        ]),
+        @core.Block::paragraph("empty", ""),
+      ],
+    }
+    let a = Session::new(client_id=822UL, initial=doc).unwrap()
+    let b = Session::join(client_id=823UL, a.export_update()).unwrap()
+    defer a.destroy()
+    defer b.destroy()
+    let at = doc.leaves().last().unwrap().start
+    a.dispatch(Select(at, at))
+    a.dispatch(Backspace)
+    exchange(a, b)
+    assert_eq(a.view().snapshot.document.blocks, [doc.blocks[0]])
+    assert_eq(a.view().snapshot.selection.focus.block, "last")
+    assert_eq(
+      a.view().snapshot.selection.anchor.offset,
+      if atom {
+        0
+      } else {
+        4
+      },
+    )
+    assert_eq(
+      a.view().snapshot.selection.focus.offset,
+      if atom {
+        1
+      } else {
+        4
+      },
+    )
+    a.dispatch(Undo)
+    exchange(a, b)
+    assert_eq(a.view().snapshot.document, doc)
+  }
+}

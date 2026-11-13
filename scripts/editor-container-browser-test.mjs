@@ -39,6 +39,14 @@ try{
  await fixture('<p>Before</p><blockquote><p>Quoted</p></blockquote><p>After</p>');
  const boundary=JSON.stringify(await tree());await select(6);await page.keyboard.press('Delete');await converge();check(JSON.stringify(await tree())===boundary,'forward Delete does not merge an unrelated container');
  const after=(await state()).leaves.at(-1);await select(after.start);await page.keyboard.press('Backspace');await converge();check(JSON.stringify(await tree())===boundary,'Backspace outside a quote does not merge its last child');
+ check((await state()).anchor===13&&(await state()).focus===13,'Backspace enters the preceding quote at its text end');
+ await fixture('<ul><li>Before</li></ul><p></p><blockquote><p>Quoted</p></blockquote>');
+ const empty=(await state()).leaves[1];await select(empty.start);await page.keyboard.press('Backspace');await converge();
+ check((await state()).leaves.length===2&&(await state()).focus===6,'deleting an empty paragraph before a quote keeps the caret at the preceding list item end');
+ await fixture('<blockquote><p>Quoted</p><hr></blockquote><p></p>');
+ const end=(await state()).leaves.at(-1);await select(end.start);await page.keyboard.press('Backspace');await converge();
+ check((await state()).anchor===7&&(await state()).focus===8&&await surface.locator('blockquote [data-block-atomic]').getAttribute('data-block-selected')!==null,'Backspace enters a preceding container and selects its final atom');
+ await page.keyboard.press('Backspace');await converge();check(await surface.locator('blockquote').count()===1&&await surface.locator('blockquote').innerText()==='Quoted','the next Backspace deletes only that selected atom');
  await fixture('<blockquote><p>Move this</p></blockquote><p>Destination</p>');
  const moveOriginal=await tree(),child=surface.locator('blockquote [data-block-id]'),childId=await child.getAttribute('data-block-id');
  await child.hover();await left.locator(`[data-block-rail=${JSON.stringify(childId)}] button`).click();await left.locator('[data-command-id=move-down]').click();await converge();
