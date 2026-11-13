@@ -12,10 +12,20 @@ fn selection_toolbar(
   let disabled = view.read_only ||
     view.composing ||
     selection_context(view.snapshot) != RichText
+  let axis_tables : Set[String] = Set([])
+  for leaf in view.snapshot.selected_leaves() {
+    if block_table_owner(view.snapshot, leaf.id) is Some(table) {
+      axis_tables.add(table)
+    }
+  }
   let toolbar = @html.div(
     class="editor-floating editor-formatting-stack",
     attrs=panel_attrs("selection")
       .data_set("hover-lock", "")
+      .data_set(
+        "retain-table-axes",
+        @json.to_json(axis_tables.to_array()).stringify(),
+      )
       .data_set(
         "selection-direction",
         if view.snapshot.document.offset_of(view.snapshot.selection.anchor) <=

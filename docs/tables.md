@@ -4,7 +4,7 @@ Tables are native document blocks. They share the document's input root, collabo
 
 ## Insert and edit
 
-The slash menu and shared block insertion menus offer Table. A new table has three rows and three columns, fills the document width, uses its first row as a header, and assigns its final column to absorb remaining width. Table actions independently toggle Header row and Header column. These change semantics and styling; they never hide or add data.
+The slash menu and shared block insertion menus offer Table. A new table has three rows and three columns, defaults to centered block alignment, fills the document width, uses its first row as a header, and assigns its final column to absorb remaining width. Existing table alignment remains unchanged. Table actions independently toggle Header row and Header column. These change semantics and styling; they never hide or add data.
 
 Tables, quotes, and text use the same capability-derived block menu. Insert above/below operates beside the selected structural block. A table handle targets its complete subtree; a cell's child blocks use the existing global handle and container rules. Moving the last child out leaves an empty paragraph in the source cell.
 
@@ -20,13 +20,25 @@ Row heights are content-respecting minimums stored by stable row identity. Conte
 
 Horizontal and vertical alignment belong to stable cells. They move with the cells and share row, column, and rectangle commands. The alignment split control directly applies horizontal center. Its menu separates left/center/right from top/middle/bottom and leaves mixed groups unchecked.
 
+Cells own the outer spacing of their rich blocks: the first and last blocks have no document-level outer margin, and adjacent blocks use a six-pixel gap. This applies to prose, quotes, lists, code, images, and dividers without changing their intrinsic padding or document-level presentation. Row and column selectors sit three pixels from the grid.
+
 ## Selections and controls
 
 Numeric axis controls select rows or columns. Dragging a selector creates a contiguous range; Shift+click extends from the anchor. A cell's top-left control selects that cell. Dragging creates a rectangle; after selecting a cell, Shift+clicking another cell also selects the rectangle. Ordinary content clicks enter editing.
 
+Drag selections and fill previews share midpoint thresholds on each axis. They expand only after crossing the next row or column midpoint and contract only after crossing the preceding midpoint. Shift-click remains immediate. Active row/column drop placeholders use a separate drag-feedback layer, so hiding passive hover controls cannot hide the destination.
+
 All grid selections use one stable-ID anchor/focus model and one floating toolbar. Format buttons, the color split button, and palette are shared with text selection. Copy, formatting, colors, alignment, and clear apply to the full selection. Axis selections also support deletion and dragging the selected axis group. Less frequent actions live under More.
 
 The toolbar stays outside the selection with an eight-pixel gap where space allows. CSS anchors position capable browsers; small scoped geometry adapters support the fallback without a positioning dependency. The palette anchors horizontally to its color control and vertically outside its toolbar. Selection tools use the existing shared hover lock and hide block handles.
+
+One unmerged cell selection exposes a bottom-right fill square. Dragging it previews a rectangle, then copies the source's complete rich blocks into independent destination cell scopes at release. Formatting and nested quote structure survive; cell alignment and row heights remain destination properties. Filling is one undo item and does not traverse merged cells. Escape or an interrupted pointer operation leaves content unchanged.
+
+Menus and selection tools publish the shared hover lock. Passive block and table affordances obey it, including cell selectors, insertion points, and resize hints. Axis selectors remain explicit controls for their structural table owner: a grid selection, selected cell text, the table block menu, or any descendant block menu. Other tables stay locked. Hover entrance is delayed, exit retains a short grace period, and active pointer gestures preserve presence to avoid flicker.
+
+Resize, fill, and block/axis drags lease platform input through the shared editor bridge. The lease detaches EditContext or its textarea adapter, releases text focus, and rejects text input and paste without changing the logical selection. The final lease release restores typing after completion or cancellation. This avoids leaving an active, blinking text cursor underneath a pointer editing gesture.
+
+The table block menu includes the reusable tips component. Each opening starts at a random tip, then advances every 15 seconds while unpaused. All tips share the largest message footprint, so rotation does not move the menu. Hover pauses the timer and reveals translucent previous/copy buttons. Both native text selection and copying the complete tip, including its light-bulb emoji, are supported. Shortcuts use shared platform-aware keycaps.
 
 Blocks and axis groups share drag feedback and cleanup. After the drag threshold, the original handle or toolbar hides, content dims, a structural preview follows the pointer, and a line marks the destination. Escape, cancellation, blur, and invalid destinations leave content unchanged.
 

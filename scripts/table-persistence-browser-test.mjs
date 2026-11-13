@@ -63,7 +63,7 @@ try {
   await page.waitForFunction(()=>document.querySelector('[data-save-status="saved"]'));
   await page.waitForFunction(async id=>{const result=await fetch('/api/documents/'+id).then(r=>r.json());return result.content.schema_version===8},document.id);
   const snapshot=await (await api.get('/api/documents/'+document.id)).json();check(snapshot.content.schema_version===8,'table document is durably saved with schema 8');
-  const assertRestored=async()=>{await table.waitFor();check(await table.locator('tr').count()===3&&await table.locator('[data-table-cell]').count()===9,'saved grid restores after reload');check((await table.textContent()).includes('Persisted header')&&(await table.textContent()).includes('中文 😀'),'saved cell text and Unicode restore');};
+  const assertRestored=async()=>{await table.waitFor();check(await table.locator('tr').count()===3&&await table.locator('[data-table-cell]').count()===9,'saved grid restores after reload');check((await table.textContent()).includes('Persisted header')&&(await table.textContent()).includes('中文 😀'),'saved cell text and Unicode restore');check(await table.getAttribute('data-table-alignment')==='center','new table centered alignment survives reload');};
   await page.reload();await assertRestored();
   await stop();await start();await page.reload();await assertRestored();
   await page.keyboard.press('Escape');await table.locator('[data-table-cell]').last().locator('p').click();await page.keyboard.insertText('After reload');await page.waitForFunction(()=>document.querySelector('[data-save-status="saved"]'));await page.reload();await table.getByText('After reload',{exact:true}).waitFor();check(true,'restored table remains editable and persists another reload');
@@ -80,7 +80,7 @@ try {
   await page.waitForFunction(()=>document.querySelector('[data-table-content] tr:last-child')?.style.height==='115px'&&document.querySelector('[data-save-status="saved"]'));
   await stop();await start();await page.reload();await table.waitFor();check(await table.locator('tr').last().evaluate(el=>el.style.height)==='115px','row minimum height survives save and backend restart');
   await cells.first().hover();await cells.first().locator('[data-table-cell-select]').click();const fill=page.locator('[data-grid-fill]'),fillBox=await fill.boundingBox(),destination=await cells.nth(4).boundingBox();
-  await page.mouse.move(fillBox.x+fillBox.width/2,fillBox.y+fillBox.height/2);await page.mouse.down();await page.mouse.move(destination.x+destination.width/2,destination.y+destination.height/2,{steps:5});await page.mouse.up();
+  await page.mouse.move(fillBox.x+fillBox.width/2,fillBox.y+fillBox.height/2);await page.mouse.down();await page.mouse.move(destination.x+destination.width*.75,destination.y+destination.height*.75,{steps:5});await page.mouse.up();
   await page.waitForFunction(()=>document.querySelectorAll('[data-table-cell]')[4]?.textContent.includes('Persisted header')&&document.querySelector('[data-save-status="saved"]'));
   await stop();await start();await page.reload();await table.waitFor();check((await cells.nth(4).textContent()).includes('Persisted header')&&(await cells.nth(4).textContent()).includes('中文 😀'),'filled rich cell contents survive backend restart and reload');
   check(errors.length===0,'no browser exceptions: '+errors.join('; '));console.log('Table persistence passed ('+assertions+' assertions).');

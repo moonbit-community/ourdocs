@@ -40,5 +40,15 @@ try{
   await page.keyboard.press('ControlOrMeta+z');await settle();check(JSON.stringify(await tree())===JSON.stringify(before),'whole-container movement undoes atomically');
   await hoverContainer(quote);await page.screenshot({path:resolve(output,`quote-${width}.png`),fullPage:true});
  }
+ for(const inTable of [false,true]){
+  await page.setViewportSize({width:1440,height:1000});await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');await surface.click();await page.keyboard.press('ControlOrMeta+a');
+  await surface.evaluate((el,inTable)=>{const data=new DataTransfer(),quote='<blockquote><ul><li>First item<ul><li>Nested item</li></ul></li><li>Last item</li></ul></blockquote>';data.setData('text/html',inTable?'<table><tr><td>'+quote+'</td><td>Next cell</td></tr></table>':quote);el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));},inTable);await settle();
+  for(const item of await surface.locator('li > [data-block-id]').all()){
+   await item.hover();const id=await item.getAttribute('data-block-id');await panel.locator('[data-block-rail='+JSON.stringify(id)+']').waitFor();
+   const box=await item.boundingBox();await page.mouse.move(box.x-12,box.y+box.height/2);await page.waitForTimeout(160);
+   check(await panel.locator('[data-block-rail]').getAttribute('data-block-rail')===id,'the native list marker retains its item handle '+(inTable?'inside a table':'inside a quote'));
+  }
+  const quote=surface.locator('blockquote').first();await hoverContainer(quote);check(await panel.locator('[data-drag-handle]').getAttribute('data-block-type')==='quote','the quote border remains independently reachable beside list markers');
+ }
  check(errors.length===0,'no browser exceptions: '+errors.join('; '));console.log(`Quoted block handles passed (${assertions} assertions; ${engine}${fallback?'; fallback':''}).`);
 }finally{await context.close();await browser.close();}

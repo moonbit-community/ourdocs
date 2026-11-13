@@ -85,7 +85,7 @@ extern "js" fn attach_chrome(
   #|    if ((surface()?.contains(event.target)||event.target.closest?.('[data-drag-handle]')||menu?.contains(event.target))&&event.altKey&&event.shiftKey&&['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit(event.key==='ArrowUp'?'moveup':'movedown',{block:event.target.closest?.('[data-block-rail]')?.dataset.blockRail||menu?.dataset.menuTarget||''});return;}
   #|    if(menu)return;
   #|    if(event.key==='Escape'&&document.querySelector(`[data-table-selection="${id}"]`))return;
-  #|    if(event.key==='Escape'&&document.documentElement.classList.contains('editor-resizing-table'))return;
+  #|    if(event.key==='Escape'&&(document.documentElement.classList.contains('editor-resizing-table')||document.documentElement.classList.contains('editor-filling-table')))return;
   #|    if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); emit('escape'); return; }
   #|    if (!menu && surface()?.contains(event.target) && event.altKey && event.key === 'F10') { event.preventDefault(); event.stopImmediatePropagation(); emit('block'); }
   #|  };
@@ -108,8 +108,11 @@ extern "js" fn attach_chrome(
   #|      if(ancestor&&rail.dataset.blockRail!==(ancestor.dataset.blockId||ancestor.dataset.quoteId||ancestor.dataset.tableId)&&event.clientX<rail.getBoundingClientRect().right-4){hoverBlock((ancestor.dataset.blockId||ancestor.dataset.quoteId||ancestor.dataset.tableId));return;}
   #|      hoverBlock(rail.dataset.blockRail,true);return;
   #|    }
-  #|    let element = event.target.closest?.('[data-block-id],[data-quote-id],[data-table-id]');
-  #|    for(let parent=element;parent&&parent!==surface();parent=parent.parentElement){if(parent.hasAttribute('data-block-container')&&event.clientX<=parent.getBoundingClientRect().left+10)element=parent;}
+  #|    // Native markers belong to their list item even though the marker lives
+  #|    // outside its text element and may hit-test as the enclosing list.
+  #|    const marker=[...(surface()?.querySelectorAll('li > [data-block-id]')||[])].reverse().find(block=>{const rect=block.getBoundingClientRect(),list=block.parentElement.parentElement,gutter=parseFloat(getComputedStyle(list).paddingInlineStart)||0;return event.clientX>=rect.left-gutter&&event.clientX<rect.left&&event.clientY>=rect.top&&event.clientY<=rect.bottom;});
+  #|    let element = marker||event.target.closest?.('[data-block-id],[data-quote-id],[data-table-id]');
+  #|    if(!marker)for(let parent=element;parent&&parent!==surface();parent=parent.parentElement){if(parent.hasAttribute('data-block-container')&&event.clientX<=parent.getBoundingClientRect().left+10)element=parent;}
   #|    if (element && surface()?.contains(element)) {
   #|      const rect = element.getBoundingClientRect();
   #|      hovered={left:rect.left,top:rect.top,bottom:rect.bottom};

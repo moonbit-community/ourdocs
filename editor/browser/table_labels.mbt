@@ -29,6 +29,7 @@ fn table_insert_button(
       .contenteditable("false")
       .aria_label(label)
       .data_set("table-insert", axis)
+      .data_set("hover-affordance", "")
       .data_set("table-owner", table)
       .data_set("table-target", target)
       .data_set("insert-after", after.to_string()),
@@ -65,6 +66,7 @@ fn table_axis_controls(
           .contenteditable("false")
           .aria_label(labels.column + " " + (index + 1).to_string())
           .data_set("table-axis", "column")
+          .data_set("hover-affordance", "")
           .data_set("table-owner", table)
           .data_set("table-target", column.id),
         @html.text((index + 1).to_string()),
@@ -79,6 +81,7 @@ fn table_axis_controls(
           .aria_label(labels.resize + " " + (index + 1).to_string())
           .aria_orientation("vertical")
           .data_set("resize-column", column.id)
+          .data_set("hover-affordance", "")
           .data_set("table-owner", table)
           .contenteditable("false"),
         @html.nothing,
@@ -115,6 +118,7 @@ fn table_axis_controls(
           .aria_label(labels.resize_row + " " + (index + 1).to_string())
           .aria_orientation("horizontal")
           .data_set("resize-row", row)
+          .data_set("hover-affordance", "")
           .data_set("table-owner", table)
           .contenteditable("false"),
         @html.nothing,
@@ -128,6 +132,7 @@ fn table_axis_controls(
           .contenteditable("false")
           .aria_label(labels.row + " " + (index + 1).to_string())
           .data_set("table-axis", "row")
+          .data_set("hover-affordance", "")
           .data_set("table-owner", table)
           .data_set("table-target", row),
         @html.text((index + 1).to_string()),

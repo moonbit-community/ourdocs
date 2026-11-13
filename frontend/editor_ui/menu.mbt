@@ -30,6 +30,12 @@ fn command_menu(
       .data_set("anchor-block", block)
       .data_set("menu-target", block)
       .data_set(
+        "retain-table-axes",
+        @json.to_json(
+          block_table_owner(snapshot, block).map(table => [table]).unwrap_or([]),
+        ).stringify(),
+      )
+      .data_set(
         "menu-anchor",
         if block.is_empty() {
           "selection"

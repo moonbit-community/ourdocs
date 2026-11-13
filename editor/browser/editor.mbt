@@ -767,6 +767,7 @@ fn render_blocks(
                     .contenteditable("false")
                     .aria_label(table_labels.cell)
                     .data_set("table-cell-select", "")
+                    .data_set("hover-affordance", "")
                     .data_set("table-owner", id)
                     .data_set("table-target", cell),
                   @html.nothing,

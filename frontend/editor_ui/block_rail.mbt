@@ -79,6 +79,11 @@ fn block_rail(
         class="editor-block-rail",
         attrs=@html.Attrs::build()
           .data_set("block-rail", block)
+          .data_set("hover-affordance", "")
+          .data_set(
+            "hover-pinned",
+            (state.surface == BlockMenu(block)).to_string(),
+          )
           .data_set(
             "presence",
             if state.rail_retiring > 0 {

@@ -26,6 +26,16 @@ fn selection_context(snapshot : @core.Snapshot) -> SelectionContext {
 }
 
 ///|
+/// Contextual controls retain the axes of their structural table owner.
+fn block_table_owner(snapshot : @core.Snapshot, block : String) -> String? {
+  if snapshot.document.table(block) is Some(_) {
+    Some(block)
+  } else {
+    snapshot.document.table_location(block).map(location => location.0)
+  }
+}
+
+///|
 /// One semantic identity drives handle icons, menu labels and conversion rules.
 fn block_type(_snapshot : @core.Snapshot, leaf : @core.Leaf) -> String {
   match leaf.kind.list_base() {

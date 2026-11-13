@@ -39,6 +39,7 @@ pub fn view(
     let base = if depth == 0 {
       attrs
       .data_set("menu-component", id)
+      .data_set("hover-lock", "")
       .data_set("menu-mode", if suggestions { "suggestions" } else { "menu" })
     } else {
       @html.Attrs::build()

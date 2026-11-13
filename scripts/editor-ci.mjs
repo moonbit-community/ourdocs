@@ -77,6 +77,10 @@ try {
     await run('editor-container-browser-test.mjs', input);
     await run('editor-table-browser-test.mjs', input);
     await run('editor-table-sizing-browser-test.mjs', input);
+    await run('editor-table-fill-browser-test.mjs', input);
+    await run('editor-table-selection-threshold-browser-test.mjs', input);
+    await run('editor-table-layout-browser-test.mjs', input);
+    await run('editor-input-lease-browser-test.mjs', input);
     await run('editor-context-browser-test.mjs', input);
     await run('editor-slash-browser-test.mjs', input);
     await run('editor-insertion-browser-test.mjs', input);
@@ -103,6 +107,8 @@ try {
     await run('editor-markdown-browser-test.mjs', input);
   }
   await run('editor-quote-style-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
+  await run('editor-tips-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
+  await run('editor-table-hover-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
   await run('editor-motion-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
   await run('editor-syntax-worker-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
   await run('editor-floating-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium', OURDOCS_EDITOR_POLYFILL: '0', OURDOCS_ANCHOR_FALLBACK: '0' });
