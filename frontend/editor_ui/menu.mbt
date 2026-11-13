@@ -7,6 +7,7 @@ fn command_menu(
   snapshot : @core.Snapshot,
   emit : @rabbita.Emit[ChromeMsg],
   images : Bool,
+  tips : @html.Html,
 ) -> @html.Html {
   let block = match state.surface {
     BlockMenu(block) => block
@@ -68,6 +69,7 @@ fn command_menu(
         },
       ),
     ]),
+    intro=tips,
     footer=@html.div(
       class="ui-menu-footer",
       @i18n.text(

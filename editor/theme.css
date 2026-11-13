@@ -186,6 +186,19 @@
 .editor-glyph { display: inline-flex; width: 18px; height: 18px; align-items: center; justify-content: center; flex-shrink: 0; }
 .editor-command-menu { --ui-menu-panel-width: 280px; width: min(var(--ui-menu-panel-width), calc(100vw - 16px)); padding: 6px; }
 .ui-menu-heading { display: flex; align-items: center; gap: 8px; padding: 6px 10px 9px; color: var(--editor-chrome-muted, #646a73); font-size: 11px; font-weight: 600; }
+.ui-tips { position: relative; min-height: 52px; margin: 0 0 6px; padding: 6px 10px; color: var(--editor-chrome-muted); font-size: 11px; line-height: 1.5; user-select: text; cursor: text; }
+.ui-tip-symbol { display: inline-block; width: 24px; text-align: center; line-height: 1.5; }
+.ui-tip-messages { min-width: 0; display: grid; }
+.ui-tip-text { grid-area: 1 / 1; visibility: hidden; }
+.ui-tip-text[data-tip-active="true"] { visibility: visible; }
+.ui-tip-previous, .ui-tip-copy { position: absolute; z-index: 1; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 24px; height: 28px; padding: 0; border: 1px solid var(--editor-chrome-border); border-radius: 4px; color: var(--blocks-ink); background: var(--blocks-paper); opacity: 0; pointer-events: none; transition: opacity 140ms ease-out; }
+.ui-tip-previous { left: -2px; }
+.ui-tip-copy { right: -2px; }
+.ui-tips:hover :is(.ui-tip-previous, .ui-tip-copy), .ui-tips:focus-within :is(.ui-tip-previous, .ui-tip-copy) { opacity: .78; pointer-events: auto; }
+.ui-tips :is(.ui-tip-previous, .ui-tip-copy):hover, .ui-tips :is(.ui-tip-previous, .ui-tip-copy):focus-visible { opacity: 1; background: var(--editor-chrome-hover); }
+.ui-shortcut { display: inline-flex; align-items: baseline; gap: 2px; white-space: nowrap; font: inherit; }
+.ui-shortcut kbd { display: inline-block; padding: 0 3px; min-width: .8em; color: var(--blocks-ink); background: var(--editor-chrome-hover); border: 1px solid var(--editor-chrome-border); border-radius: 3px; text-align: center; font: inherit; line-height: 1.25; }
+.ui-shortcut-plus { padding-inline: 1px; }
 .ui-menu-items { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .ui-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border: 0; border-radius: 5px; text-align: left; color: var(--blocks-ink, #373c43); background: transparent; }
 .ui-menu-item:hover, .ui-menu-item.active { background: #f1f3f6; }

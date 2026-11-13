@@ -17,7 +17,7 @@ pub fn trigger_hover_allowed() -> Bool
 
 pub fn update(Array[Item], State, Event) -> Transition
 
-pub fn view(String, Array[Item], State, @cmd.Emit[Event], label~ : String, heading~ : @html.Html, footer? : @html.Html, empty? : @html.Html, icon~ : (String) -> @html.Html, suggestions? : Bool, attrs? : @html.Attrs, class_? : String) -> @html.Html
+pub fn view(String, Array[Item], State, @cmd.Emit[Event], label~ : String, heading~ : @html.Html, intro? : @html.Html, footer? : @html.Html, empty? : @html.Html, icon~ : (String) -> @html.Html, suggestions? : Bool, attrs? : @html.Attrs, class_? : String) -> @html.Html
 
 // Errors
 

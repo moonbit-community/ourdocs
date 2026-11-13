@@ -7,6 +7,7 @@ pub fn view(
   emit : @rabbita.Emit[Event],
   label~ : String,
   heading~ : @html.Html,
+  intro~ : @html.Html = @html.nothing,
   footer~ : @html.Html = @html.nothing,
   empty~ : @html.Html = @html.nothing,
   icon~ : (String) -> @html.Html,
@@ -72,6 +73,11 @@ pub fn view(
       attrs=base,
       [
         @html.div(class="ui-menu-heading", title),
+        if depth == 0 {
+          intro
+        } else {
+          @html.nothing
+        },
         if entries.is_empty() {
           empty
         } else {
