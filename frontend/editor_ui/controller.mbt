@@ -338,7 +338,16 @@ fn update_chrome(
         "drop" =>
           (
             { ..state, surface: Closed, hovered: event.block, },
-            editor.commands([MoveBlock(event.block, event.target, event.after)]),
+            editor.commands([
+              MoveBlockTo(
+                event.block,
+                if event.after {
+                  After(event.target)
+                } else {
+                  Before(event.target)
+                },
+              ),
+            ]),
           )
         "moveup" | "movedown" =>
           execute_action(

@@ -21,7 +21,7 @@ fn delete_block(state : State, id : String) -> State {
     })
     .to_array()
   }
-  let document = retain_empty_containers({ blocks: walk(doc.blocks), }, () => {
+  let document = retain_empty_containers({ blocks: walk(doc.blocks), }, _ => {
     retained = true
     Block::paragraph(id, "")
   })
@@ -121,113 +121,12 @@ fn duplicate_block(state : State, id : String) -> State {
 }
 
 ///|
-/// A text leaf adopts the destination leaf's quote ancestry. Container dragging
-/// is deliberately distinct; this command never moves an entire quote subtree.
+/// Existing sibling moves share the structural destination planner.
 fn move_block(
   state : State,
   id : String,
   target : String,
   after : Bool,
 ) -> State {
-  if id == target {
-    return state
-  }
-  let doc = state.current.document
-  let leaves = doc.leaves()
-  guard leaves.any(leaf => leaf.id == id) &&
-    leaves.any(leaf => leaf.id == target) else {
-    return state
-  }
-  let group = doc.list_subtree(id)
-  if group.contains(target) {
-    return state
-  }
-  let target_group = doc
-    .list_subtree(target)
-    .filter(key => !group.contains(key))
-  let target = if after {
-    target_group[target_group.length() - 1]
-  } else {
-    target
-  }
-  let source = leaves.iter().find_first(leaf => leaf.id == id).unwrap()
-  let destination = leaves
-    .iter()
-    .find_first(leaf => leaf.id == target_group[0])
-    .unwrap()
-  let delta = destination.kind.list_depth() - source.kind.list_depth()
-  if leaves.any(leaf => {
-      group.contains(leaf.id) &&
-      leaf.kind.is_list() &&
-      leaf.kind.list_depth() + delta > max_list_depth
-    }) {
-    return state
-  }
-  let moved : Array[Block] = []
-  fn remove(blocks : Array[Block]) -> Array[Block] {
-    blocks
-    .iter()
-    .filter_map(block => {
-      match block {
-        Text(key, kind, runs) if group.contains(key) => {
-          moved.push(
-            Text(key, kind.with_list_depth(kind.list_depth() + delta), runs),
-          )
-          None
-        }
-        Quote(key, children) => Some(Quote(key, remove(children)))
-        _ => Some(block)
-      }
-    })
-    .to_array()
-  }
-  let rest = remove(doc.blocks)
-  if moved.is_empty() {
-    return state
-  }
-  fn insert(blocks : Array[Block]) -> Array[Block] {
-    let out = []
-    for block in blocks {
-      match block {
-        Text(key, _, _) if key == target => {
-          if !after {
-            out.append(moved)
-          }
-          out.push(block)
-          if after {
-            out.append(moved)
-          }
-        }
-        Quote(key, children) => out.push(Quote(key, insert(children)))
-        _ => out.push(block)
-      }
-    }
-    out
-  }
-  let mut next_id = state.next_id
-  let placeholders : Array[Operation] = []
-  let document = retain_empty_containers({ blocks: insert(rest), }, () => {
-    let (placeholder, counter) = fresh_id(doc, next_id, state.prefix)
-    next_id = counter
-    placeholders.push(InsertTextBlock(id, placeholder, Paragraph, false))
-    Block::paragraph(placeholder, "")
-  })
-  if document == doc {
-    return state
-  }
-  let operations : Array[Operation] = [
-    ..placeholders,
-    if group.length() > 1 {
-      MoveListSubtree(group, target, after)
-    } else {
-      MoveTextBlock(id, target, after)
-    },
-  ]
-  for leaf in leaves {
-    if group.contains(leaf.id) && leaf.kind.is_list() && delta != 0 {
-      operations.push(SetListDepth(leaf.id, leaf.kind.list_depth() + delta))
-    }
-  }
-  operations.append(path_operations(doc, document))
-  record(state, { ..state.current, document, }, next_id, operations)
+  move_block_to(state, id, if after { After(target) } else { Before(target) })
 }

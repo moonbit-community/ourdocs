@@ -3,20 +3,71 @@
 /// exits (such as unquoting) deliberately use their own container rules.
 fn retain_empty_containers(
   document : Document,
-  paragraph : () -> Block,
+  paragraph : (Array[String]) -> Block,
 ) -> Document {
-  fn walk(blocks : Array[Block]) -> Array[Block] {
+  fn walk(blocks : Array[Block], path : Array[String]) -> Array[Block] {
     if blocks.is_empty() {
-      return [paragraph()]
+      return [paragraph(path)]
     }
     blocks.map(block => {
       match block {
-        Quote(id, children) => Quote(id, walk(children))
+        Quote(id, children) => Quote(id, walk(children, [..path, id]))
         _ => block
       }
     })
   }
-  { blocks: walk(document.blocks), }
+  { blocks: walk(document.blocks, []), }
+}
+
+///|
+pub fn Block::id(self : Block) -> String {
+  match self {
+    Text(id, _, _) | Quote(id, _) => id
+  }
+}
+
+///|
+pub fn Document::block(self : Document, id : String) -> Block? {
+  fn find(blocks : Array[Block]) -> Block? {
+    for block in blocks {
+      if block.id() == id {
+        return Some(block)
+      }
+      if block is Quote(_, children) && find(children) is Some(found) {
+        return Some(found)
+      }
+    }
+    None
+  }
+  find(self.blocks)
+}
+
+///|
+pub fn Document::block_ids(self : Document) -> Array[String] {
+  let ids = []
+  fn walk(blocks : Array[Block]) {
+    for block in blocks {
+      ids.push(block.id())
+      if block is Quote(_, children) {
+        walk(children)
+      }
+    }
+  }
+  walk(self.blocks)
+  ids
+}
+
+///|
+pub fn Document::block_leaves(self : Document, id : String) -> Array[Leaf] {
+  match self.block(id) {
+    Some(Quote(_, children)) => {
+      let ids = Document::{ blocks: children, }.leaves().map(leaf => leaf.id)
+      self.leaves().filter(leaf => ids.contains(leaf.id))
+    }
+    Some(Text(_, _, _)) =>
+      self.leaves().filter(leaf => self.list_subtree(id).contains(leaf.id))
+    None => []
+  }
 }
 
 ///|

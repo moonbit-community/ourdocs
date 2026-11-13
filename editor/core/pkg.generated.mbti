@@ -57,10 +57,20 @@ pub(all) enum Block {
 }
 pub fn Block::equal(Self, Self) -> Bool
 pub fn Block::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Block::id(Self) -> String
 pub fn Block::not_equal(Self, Self) -> Bool
 pub fn Block::paragraph(String, String) -> Self
 pub fn Block::to_json(Self) -> @json.Json
 pub fn Block::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BlockDestination {
+  Before(String)
+  After(String)
+}
+pub fn BlockDestination::equal(Self, Self) -> Bool
+pub fn BlockDestination::not_equal(Self, Self) -> Bool
+pub fn BlockDestination::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct BlockInsertion {
@@ -100,6 +110,7 @@ pub(all) enum Command {
   DeleteBlock(String)
   DuplicateBlock(String)
   MoveBlock(String, String, Bool)
+  MoveBlockTo(String, BlockDestination)
   Undo
   Redo
   BeginComposition
@@ -114,6 +125,9 @@ pub fn Command::to_repr(Self) -> @debug.Repr
 pub(all) struct Document {
   blocks : Array[Block]
 }
+pub fn Document::block(Self, String) -> Block?
+pub fn Document::block_ids(Self) -> Array[String]
+pub fn Document::block_leaves(Self, String) -> Array[Leaf]
 pub fn Document::can_indent_list(Self, String) -> Bool
 pub fn Document::copy(Self) -> Self
 pub fn Document::empty() -> Self

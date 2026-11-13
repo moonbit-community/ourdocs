@@ -151,6 +151,7 @@ pub(all) enum Command {
   DeleteBlock(String)
   DuplicateBlock(String)
   MoveBlock(String, String, Bool)
+  MoveBlockTo(String, BlockDestination)
   Undo
   Redo
   BeginComposition

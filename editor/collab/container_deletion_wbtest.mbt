@@ -130,3 +130,41 @@ test "moving the last child preserves the source container through collaboration
     assert_eq(a.view().snapshot.document, expected)
   }
 }
+
+///|
+test "real container destinations and complete quote moves converge and undo" {
+  for whole in [false, true] {
+    let doc : @core.Document = {
+      blocks: [
+        Quote("q", [
+          @core.Block::paragraph("a", "A"),
+          Quote("inner", [@core.Block::paragraph("b", "B")]),
+        ]),
+        @core.Block::paragraph("c", "C"),
+      ],
+    }
+    let a = Session::new(client_id=816UL, initial=doc).unwrap()
+    let b = Session::join(client_id=817UL, a.export_update()).unwrap()
+    defer a.destroy()
+    defer b.destroy()
+    let command : @core.Command = if whole {
+      MoveBlockTo("q", After("c"))
+    } else {
+      MoveBlockTo("b", Before("q"))
+    }
+    let expected = @core.State::new(doc, prefix="816")
+      .unwrap()
+      .apply(command)
+      .snapshot().document
+    a.dispatch(command)
+    exchange(a, b)
+    assert_eq(a.view().snapshot.document, expected)
+    assert_eq(b.view().snapshot.document, expected)
+    a.dispatch(Undo)
+    exchange(a, b)
+    assert_eq(a.view().snapshot.document, doc)
+    a.dispatch(Redo)
+    exchange(a, b)
+    assert_eq(a.view().snapshot.document, expected)
+  }
+}

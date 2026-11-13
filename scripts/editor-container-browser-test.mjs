@@ -45,6 +45,17 @@ try{
  check(await surface.locator('blockquote p').count()===1&&await surface.locator('blockquote p').textContent()==='','moving the only child leaves one empty paragraph in the original quote');
  check(await surface.locator(`:scope > [data-block-id=${JSON.stringify(childId)}]`).textContent()==='Move this','the moved child retains its identity and exact text outside the source container');
  await page.keyboard.press('ControlOrMeta+z');await converge();check(JSON.stringify(await tree())===JSON.stringify(moveOriginal),'one undo restores the moved child and removes only its source placeholder');
+ for(const after of [false,true]){
+  await fixture('<blockquote><p>Only quoted child</p></blockquote>');
+  const original=await tree(),quote=surface.locator(':scope > blockquote'),child=quote.locator('[data-block-id]'),id=await child.getAttribute('data-block-id'),quoteId=await quote.getAttribute('data-quote-id');
+  await child.hover();const handle=await left.locator(`[data-block-rail=${JSON.stringify(id)}] button`).boundingBox(),box=await quote.boundingBox();
+  await page.mouse.move(handle.x+handle.width/2,handle.y+handle.height/2);await page.mouse.down();await page.mouse.move(box.x+2,after?box.y+box.height+6:box.y-6,{steps:12});await page.locator('.editor-drop-indicator').waitFor();await frames();
+  check(await page.locator('.editor-drop-indicator').getAttribute('data-drop-target')===quoteId&&await page.locator('.editor-drop-indicator').getAttribute('data-drop-scope')==='container','drag targets the real container boundary in a quote-only document');
+  await page.mouse.up();await converge();
+  check(await surface.locator(`:scope > p[data-block-id=${JSON.stringify(id)}]`).textContent()==='Only quoted child','the child moves outside the sole quote');
+  check(await quote.locator('p').textContent()===''&&await surface.evaluate(el=>el.firstElementChild.matches('p'))===!after,'the quote retains its empty paragraph on the requested side');
+  await page.keyboard.press('ControlOrMeta+z');await converge();check(JSON.stringify(await tree())===JSON.stringify(original),'container-boundary movement is one undo action');
+ }
  check(errors.length===0,'no browser errors: '+errors.join('; '));await page.screenshot({path:resolve(output,'container-boundaries.png'),fullPage:true});
  console.log(`Container editing passed (${assertions} assertions; ${engine}${fallback?'; compatibility':''}).`);
 }finally{await context.close();await browser.close();}
