@@ -86,6 +86,15 @@ try{
  check(await opacity(axis)===1,'a nested quote container menu retains its owning table axes');
  const lastColumn=surface.locator('[data-table-axis=column]').last();await lastColumn.click();await panel.locator('[data-command-menu]').waitFor({state:'hidden'});await panel.locator('[data-grid-toolbar]').waitFor();
  check(await surface.getAttribute('data-grid-axis')==='column','retained table-menu controls can transfer directly to a grid selection');
+ const translucent=el=>{const color=getComputedStyle(el).backgroundColor,alpha=Number(color.match(/rgba\([^,]+,[^,]+,[^,]+,\s*([.\d]+)\)/)?.[1]);return alpha>0&&alpha<1;};
+ const selectors=surface.locator('[data-table-axis]');
+ check(await selectors.evaluateAll(nodes=>nodes.every(el=>{const color=getComputedStyle(el).backgroundColor,alpha=Number(color.match(/rgba\([^,]+,[^,]+,[^,]+,\s*([.\d]+)\)/)?.[1]);return alpha>0&&alpha<1;})),'default and selected row and column controls use translucent backgrounds');
+ for(const theme of ['light','dark']){
+  await surface.evaluate((el,theme)=>el.dataset.theme=theme,theme);await page.waitForTimeout(160);
+  check(await lastColumn.evaluate(translucent)&&await axis.evaluate(translucent),theme+' selected and inactive axes preserve background transparency');
+ }
+ await surface.evaluate(el=>delete el.dataset.theme);await page.keyboard.press('Escape');await lastColumn.hover();await page.waitForTimeout(200);
+ check(await lastColumn.evaluate(translucent),'hovered axis uses a translucent highlight without fading its label');
  await mkdir('.preview/table-hover',{recursive:true});await page.screenshot({path:'.preview/table-hover/desktop.png',fullPage:true});await page.setViewportSize({width:390,height:844});await page.screenshot({path:'.preview/table-hover/mobile.png'});
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Table hover passed ('+assertions+' assertions; '+engine+').');
 }finally{await context.close();await browser.close();}
