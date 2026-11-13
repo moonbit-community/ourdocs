@@ -56,7 +56,19 @@ fn table_axis_controls(
   data : @core.TableData,
   labels : TableLabels,
 ) -> @html.Html {
-  let controls = []
+  let controls = [
+    ..["column", "row", "corner"].map(zone => {
+      @html.span(
+        class="blocks-table-handle-zone",
+        attrs=@html.Attrs::build()
+          .aria_hidden("true")
+          .contenteditable("false")
+          .data_set("table-handle-zone", zone)
+          .data_set("table-owner", table),
+        @html.nothing,
+      )
+    }),
+  ]
   for index, column in data.columns {
     controls.push(
       @html.button(

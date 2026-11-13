@@ -1,3 +1,4 @@
+import {hoverTableControls} from './editor-test-actions.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {chromium,webkit} from 'playwright';
@@ -28,11 +29,26 @@ try{
  check(await opacity(axis)===1&&await table.getAttribute('data-table-hover')!==null,'empty-cell pointer capture keeps axis presence stable');
  check(await opacity(cells.nth(3).locator('[data-table-cell-select]'))===1,'pressing inside a cell preserves its existing selector');
  await page.mouse.up();check(await panel.locator('[data-grid-toolbar]').count()===0,'a small empty-cell gesture creates no grid selection');
- await table.hover({position:{x:2,y:2}});await page.waitForTimeout(240);
+ await hoverTableControls(table);await page.waitForTimeout(240);
  await axis.evaluate(el=>{window.__axisOpacity=[];const sample=()=>{window.__axisOpacity.push(Number(getComputedStyle(el).opacity));window.__axisOpacityFrame=requestAnimationFrame(sample);};sample();});
  await panel.locator('[data-drag-handle][data-block-type=table]').click();await panel.locator('[data-command-menu]').waitFor();await page.waitForTimeout(300);
  const openingSamples=await page.evaluate(()=>{cancelAnimationFrame(window.__axisOpacityFrame);return window.__axisOpacity;});
  check(openingSamples.length>3&&openingSamples.every(value=>value===1),'opening a table menu never hides or fades its retained axis controls for a frame');
+ await page.keyboard.press('Escape');await page.mouse.move(5,5);await page.waitForTimeout(450);
+ for(const zone of ['column','row','corner']){
+  const box=await surface.locator('[data-table-handle-zone='+zone+']').boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+  await page.waitForFunction(()=>document.querySelector('[data-editor-panel="editor.left"] [data-drag-handle]')?.dataset.blockType==='table');
+  check(await panel.locator('[data-drag-handle]').getAttribute('data-block-type')==='table',zone+' selector region activates the whole table handle');
+ }
+ for(const position of [{x:2,y:15},{x:35,y:15}]){
+  await cells.nth(3).hover({position});await page.waitForTimeout(160);
+  check(await panel.locator('[data-drag-handle]').getAttribute('data-block-type')==='paragraph','cell interior retains its child handle even near the table left edge');
+ }
+ await hoverTableControls(table);await page.waitForTimeout(240);
+ await axis.evaluate(el=>{window.__axisOpacity=[];const sample=()=>{window.__axisOpacity.push(Number(getComputedStyle(el).opacity));window.__axisOpacityFrame=requestAnimationFrame(sample);};sample();});
+ await panel.locator('[data-drag-handle][data-block-type=table]').hover();await panel.locator('[data-command-menu]').waitFor();await page.waitForTimeout(250);
+ const previewSamples=await page.evaluate(()=>{cancelAnimationFrame(window.__axisOpacityFrame);return window.__axisOpacity;});
+ check(previewSamples.length>15&&previewSamples.every(value=>value===1),'waiting over a handle for delayed menu opening never hides its table selectors');
  await cells.nth(5).hover();await page.waitForTimeout(260);
  check(await opacity(axis)===1,'the table block menu retains its row and column controls');
  check(await page.locator('[data-editor-panel="editor.right"] [data-table-axis]').evaluateAll(nodes=>nodes.every(el=>getComputedStyle(el).opacity==='0')),'table menu ownership does not expose an unrelated editor table');

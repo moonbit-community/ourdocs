@@ -1,4 +1,12 @@
 // Browser acceptance helpers exercise the same contextual controls as a writer.
+export async function hoverTableControls(block) {
+  const zone=block.locator('[data-table-handle-zone=column]'),page=block.page();
+  await zone.scrollIntoViewIfNeeded();const box=await zone.boundingBox();
+  // Axis buttons intentionally cover this semantic gutter; move the pointer
+  // through the real surface instead of demanding the background be topmost.
+  await page.mouse.move(box.x+Math.min(60,box.width/2),box.y+box.height/2);
+}
+
 export async function openBlockActions(scope, block) {
   const surface=scope.locator('.blocks-surface'),page=typeof scope.page==='function'?scope.page():scope;
   const selected=await surface.evaluate(el=>{const state=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state;return state.anchor!==state.focus;});

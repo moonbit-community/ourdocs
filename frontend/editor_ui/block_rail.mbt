@@ -79,6 +79,10 @@ fn block_rail(
         class="editor-block-rail",
         attrs=@html.Attrs::build()
           .data_set("block-rail", block)
+          .data_set(
+            "table-owner",
+            block_table_owner(snapshot, block).unwrap_or(""),
+          )
           .data_set("hover-affordance", "")
           .data_set(
             "hover-pinned",

@@ -1,3 +1,4 @@
+import {hoverTableControls} from './editor-test-actions.mjs';
 import assert from 'node:assert/strict';
 import {chromium, webkit} from 'playwright';
 const engine=process.env.OURDOCS_EDITOR_BROWSER||'chromium';
@@ -45,7 +46,7 @@ try{
  check(await table.locator('col[data-fill-column]').count()===0,'resizing a fill column makes its chosen width explicit');
  check(Math.abs(parseFloat(await table.locator('col').first().evaluate(el=>el.style.width))-fillWidth-25)<2,'fill column can resize from a lower border');
  box=await cells.nth(4).boundingBox();await drag(box.x+box.width/2,box.y+box.height-1,0,50);
- await surface.locator('[data-table-id]').hover({position:{x:2,y:2}});await panel.locator('[data-drag-handle][data-block-type=table]').click();await panel.locator('[data-command-id=table-reset-row-heights]').click();await converge();
+ await hoverTableControls(surface.locator('[data-table-id]'));await panel.locator('[data-drag-handle][data-block-type=table]').click();await panel.locator('[data-command-id=table-reset-row-heights]').click();await converge();
  check(await rows.evaluateAll(nodes=>nodes.every(el=>el.style.height==='45px')),'table menu clears every row minimum');
  await undo();check(await rows.nth(1).evaluate(el=>el.style.height)!=='45px','clearing all row heights is one undo action');
  await cells.first().hover();await cells.first().locator('[data-table-cell-select]').click();await cells.nth(4).locator('p').click({modifiers:['Shift']});await panel.locator('[data-grid-action=merge]').click();await converge();await page.keyboard.press('Escape');
