@@ -149,8 +149,8 @@
 .editor-color-split { display: inline-flex; align-items: stretch; border-radius: 4px; }
 .editor-color-split:has(.editor-color-menu:hover) { background: var(--editor-chrome-hover, #f0f2f5); }
 .editor-color-split:has(.editor-color-menu[aria-expanded="true"]) { background: var(--editor-chrome-pressed, #eaf0ff); }
-.editor-color-split .editor-color-apply { min-width: 32px; padding: 5px; border-radius: 4px 0 0 4px; }
-.editor-color-split .editor-color-menu { position: relative; min-width: 24px; width: 24px; padding: 5px 0; border-radius: 0 4px 4px 0; }
+.editor-color-split .editor-color-apply { min-width: 28px; width: 28px; padding: 5px 3px; border-radius: 4px 0 0 4px; }
+.editor-color-split .editor-color-menu { position: relative; min-width: 20px; width: 20px; padding: 5px 0; border-radius: 0 4px 4px 0; }
 .editor-color-menu > .editor-glyph { width: 12px; }
 .editor-color-split .editor-color-apply:hover { background: var(--editor-chrome-hover, #f0f2f5); }
 .editor-color-split .editor-color-menu:hover { background: transparent; }
@@ -171,8 +171,8 @@
   .editor-selection-toolbar { gap: 0; }
   .editor-selection-toolbar .editor-tool { min-width: 30px; padding-inline: 6px; }
   .editor-selection-toolbar .editor-tool-divider { margin-inline: 2px; }
-  .editor-selection-toolbar .editor-color-apply { padding-inline: 4px; }
-  .editor-selection-toolbar .editor-color-menu { min-width: 24px; width: 24px; padding-inline: 0; }
+  .editor-selection-toolbar .editor-color-apply { min-width: 28px; padding-inline: 3px; }
+  .editor-selection-toolbar .editor-color-menu { min-width: 20px; width: 20px; padding-inline: 0; }
 }
 .editor-floating button { font: inherit; cursor: pointer; }
 .editor-floating button:focus-visible, .editor-block-rail button:focus-visible { outline: 2px solid #245bdb; outline-offset: -2px; }

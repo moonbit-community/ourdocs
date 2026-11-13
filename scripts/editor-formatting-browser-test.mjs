@@ -122,6 +122,9 @@ try {
   await reset('Alpha Beta');
   const applyColor = left.locator('.editor-color-apply');
   const split=left.locator('.editor-color-split'),colorMenu=left.locator('.editor-color-menu');
+  const splitBox=await split.boundingBox(),applyBox=await applyColor.boundingBox(),menuBox=await colorMenu.boundingBox();
+  check(Math.abs(splitBox.width-48)<.1&&Math.abs(applyBox.width-28)<.1&&Math.abs(menuBox.width-20)<.1,'the split control uses compact adjacent 28px and 20px halves');
+  check(Math.abs(applyBox.x+applyBox.width-menuBox.x)<.1&&applyBox.height>=32&&menuBox.height>=32,'the halves meet without a gap and preserve their button height');
   await applyColor.hover();await page.waitForTimeout(150);
   equal(await split.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','hovering the primary split action leaves the group unhighlighted');
   equal(await applyColor.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(240, 242, 245)','hovering the primary action highlights only that action');
