@@ -123,15 +123,17 @@ try {
   const applyColor = left.locator('.editor-color-apply');
   const split=left.locator('.editor-color-split'),colorMenu=left.locator('.editor-color-menu');
   const splitBox=await split.boundingBox(),applyBox=await applyColor.boundingBox(),menuBox=await colorMenu.boundingBox();
-  check(Math.abs(splitBox.width-52)<.1&&Math.abs(applyBox.width-31)<.1&&Math.abs(menuBox.width-21)<.1,'the split control includes balanced outer padding without widening its inner gap');
+  check(Math.abs(splitBox.width-52)<.1&&Math.abs(applyBox.width-34)<.1&&Math.abs(menuBox.width-18)<.1,'the split control includes balanced outer padding without widening its inner gap');
   check(Math.abs(applyBox.x+applyBox.width-menuBox.x)<.1&&applyBox.height>=32&&menuBox.height>=32,'the halves meet without a gap and preserve their button height');
   const colorBox=await applyColor.locator('.editor-color-sample').boundingBox(),chevronBox=await colorMenu.locator('.editor-glyph').boundingBox();
   check(Math.abs(colorBox.x-splitBox.x-6)<.1&&Math.abs(splitBox.x+splitBox.width-chevronBox.x-chevronBox.width-6)<.1,'both ends of the split group have the same 6px inset');
+  check(Math.abs(applyBox.x+applyBox.width-colorBox.x-colorBox.width-6)<.1,'the primary half also keeps its own right inset equal to its left inset');
   check(Math.abs(chevronBox.x-colorBox.x-colorBox.width-6)<.1,'the color preview and chevron keep a compact 6px internal gap');
   await applyColor.hover();await page.waitForTimeout(150);
   equal(await split.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','hovering the primary split action leaves the group unhighlighted');
   equal(await applyColor.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(240, 242, 245)','hovering the primary action highlights only that action');
   equal(await colorMenu.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','the dropdown half stays transparent during primary hover');
+  check(await applyColor.evaluate(el=>{const style=getComputedStyle(el);return ['borderTopLeftRadius','borderTopRightRadius','borderBottomLeftRadius','borderBottomRightRadius'].every(property=>style[property]==='4px');}),'the primary-only hover background has complete rounded corners on both sides');
   await colorMenu.hover();await page.waitForTimeout(150);
   equal(await split.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(240, 242, 245)','hovering the dropdown highlights the complete split group');
   equal(await applyColor.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','dropdown hover paints both halves through the common group background');
