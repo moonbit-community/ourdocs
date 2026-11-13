@@ -16,7 +16,7 @@ extern "js" fn register(
   #|    const manager = { entries: new Map(), active: null, attached: null, context: null, composing: false, owner: null };
   #|    const available = () => typeof Highlight === 'function' && !!globalThis.CSS?.highlights;
   #|    const send = (entry, kind, values = {}) => {
-  #|      if (entry && !entry.disposed) entry.callback(JSON.stringify({ kind, start: 0, end: 0, text: '', anchor: 0, focus: 0, ...values }));
+  #|      if (entry && !entry.disposed && (!entry.inputLocks.size || kind === 'blur')) entry.callback(JSON.stringify({ kind, start: 0, end: 0, text: '', anchor: 0, focus: 0, ...values }));
   #|    };
   #|    const leaves = entry => [...entry.element.querySelectorAll('[data-block-id]')];
   #|    const chromeOwnsFocus = entry => !!document.querySelector(`[data-editor-chrome="${entry.id}"]`)?.contains(document.activeElement);
@@ -208,7 +208,7 @@ extern "js" fn register(
   #|      if (!entry.element || entry.disposed) return;
   #|      paintPeers(entry);
   #|      const caret = entry.element.parentElement.querySelector('[data-blocks-caret]');
-  #|      if (manager.active !== entry) { clearAtomSelection(entry); if (caret) caret.hidden = true; return; }
+  #|      if (manager.active !== entry || entry.inputLocks.size) { clearAtomSelection(entry); if (caret) caret.hidden = true; return; }
   #|      const { anchor, focus } = entry.state;
   #|      if (!matchesRender(entry)) {
   #|        clearHighlights();
@@ -249,7 +249,7 @@ extern "js" fn register(
   #|      entry.frame = requestAnimationFrame(() => { entry.frame = 0; paint(entry); });
   #|    };
   #|    const updateContext = entry => {
-  #|      if (manager.active !== entry || entry.state.readOnly || !manager.context) return;
+  #|      if (manager.active !== entry || entry.inputLocks.size || entry.state.readOnly || !manager.context) return;
   #|      const context = manager.context;
   #|      if (context.text !== entry.state.text) {
   #|        let start = 0;
@@ -284,6 +284,7 @@ extern "js" fn register(
   #|      else entry.element.editContext = null;
   #|    };
   #|    const activate = entry => {
+  #|      if(entry.inputLocks.size)return;
   #|      if (manager.active === entry) {
   #|        if(!entry.state.readOnly&&manager.attached!==entry){manager.attached=entry;attachContext(entry);}
   #|        updateContext(entry);
@@ -420,6 +421,7 @@ extern "js" fn register(
   #|      send(entry, 'select', { anchor, focus });
   #|    };
   #|    const keydown = (entry, event) => {
+  #|      if(entry.inputLocks.size){event.preventDefault();return;}
   #|      if(event.target.closest?.(".blocks-code-controls,.blocks-image button,[data-table-axis],[data-table-cell-select],[data-table-insert],[data-resize-column],[data-resize-row]"))return;
   #|      if (manager.active === entry && !entry.state.readOnly) manager.context.focus?.();
   #|      if (event.isComposing || manager.composing) return;
@@ -514,12 +516,13 @@ extern "js" fn register(
   #|      const context = manager.context;
   #|      context.addEventListener('textupdate', event => {
   #|        const entry = manager.composing ? manager.owner : manager.active;
-  #|        if (!entry || entry.state.readOnly) return;
+  #|        if (!entry || entry.inputLocks.size || entry.state.readOnly) return;
   #|        clearHighlights();
   #|        send(entry, 'text', { start: event.updateRangeStart, end: event.updateRangeEnd, text: event.text, anchor: event.selectionStart, focus: event.selectionEnd });
   #|      });
-  #|      context.addEventListener('command', event => { if (manager.active && !manager.active.state.readOnly) send(manager.active, event.command); });
+  #|      context.addEventListener('command', event => { if (manager.active && !manager.active.inputLocks.size && !manager.active.state.readOnly) send(manager.active, event.command); });
   #|      context.addEventListener('compositionstart', () => {
+  #|        if(!manager.active||manager.active.inputLocks.size)return;
   #|        manager.owner = manager.active;
   #|        manager.composing = true;
   #|        clearHighlights();
@@ -549,7 +552,7 @@ extern "js" fn register(
   #|      });
   #|    }
   #|    manager.register = (id, initial, callback, clipboard, syntax) => {
-  #|      const entry = { id, syntax, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [] };
+  #|      const entry = { id, syntax, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [], inputLocks:new Set(), inputRestore:null };
   #|      manager.entries.set(id, entry);
   #|      syntax.sync(entry.state.leaves);
   #|      if (!available()) return entry;
@@ -569,7 +572,7 @@ extern "js" fn register(
   #|        const options = { signal: abort.signal };
   #|        element.addEventListener('focus', () => { activate(entry); send(entry, 'focus'); }, options);
   #|        const updateFocus = () => {
-  #|            if(entry.disposed)return;
+  #|            if(entry.disposed||entry.inputLocks.size)return;
   #|            if (document.activeElement === element || manager.context.ownsFocus?.(element)) return;
   #|            endSelection();
   #|            finishComposition(entry);
@@ -603,6 +606,7 @@ extern "js" fn register(
   #|        // Shadow input paragraph events bubble through the editor host;
   #|        // hardware Enter is already handled and canceled by keydown.
   #|        element.addEventListener('beforeinput', event => {
+  #|          if(entry.inputLocks.size){event.preventDefault();return;}
   #|          if (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') {
   #|            event.preventDefault();
   #|            if (!entry.state.readOnly && !manager.composing) send(entry, 'enter');
@@ -611,6 +615,7 @@ extern "js" fn register(
   #|        element.addEventListener('click', event => { if (event.target.closest('a')) event.preventDefault(); }, options);
   #|        const copy = (event, cut) => {
   #|          event.preventDefault();
+  #|          if(entry.inputLocks.size)return;
   #|          if (!event.clipboardData || manager.composing) return;
   #|          const data = JSON.parse(entry.clipboard(JSON.stringify({ kind: 'copy', internal: '', html: '', text: '', plain: false })));
   #|          if (!data.accepted) return;
@@ -628,7 +633,7 @@ extern "js" fn register(
   #|        element.addEventListener('cut', event => copy(event, true), options);
   #|        element.addEventListener('paste', event => {
   #|          event.preventDefault();
-  #|          if (!event.clipboardData || entry.state.readOnly || manager.composing) return;
+  #|          if (!event.clipboardData || entry.inputLocks.size || entry.state.readOnly || manager.composing) return;
   #|          const read = type => { const value = event.clipboardData.getData(type); return value.length <= 1048576 ? value : ''; };
   #|          entry.clipboard(JSON.stringify({ kind: 'paste', internal: read('application/x-ourdocs-fragment+json'),
   #|            html: read('text/html'), text: read('text/plain'), plain: entry.plainPaste }));
@@ -651,6 +656,7 @@ extern "js" fn register(
   #|          if (pointerId !== undefined && element.hasPointerCapture(pointerId)) element.releasePointerCapture(pointerId);
   #|        };
   #|        const beginSelection = (event, pointerId, clicks) => {
+  #|          if(entry.inputLocks.size)return;
   #|          const hit=event.target.closest?.('[data-block-atomic]');
   #|          const clickedAtom=hit&&element.contains(hit)?entry.state.leaves.find(leaf=>leaf.is_atom&&leaf.id===hit.dataset.blockId):null;
   #|          const trailing = clicks === 1 && trailingAllowed(event) && trailingHit(event.clientX, event.clientY);
@@ -752,6 +758,7 @@ extern "js" fn register(
   #|      const selectionChanged = entry.state.anchor !== next.anchor || entry.state.focus !== next.focus;
   #|      if (manager.active === entry && (entry.state.text !== next.text || selectionChanged && (next.anchor === next.focus || manager.composing))) clearHighlights();
   #|      entry.state = next;
+  #|      if(entry.inputLocks.size&&entry.element)entry.element.contentEditable='false';
   #|      entry.syntax.sync(next.leaves);
   #|      entry.suspendPeers = next.composing;
   #|      if(next.readOnly || next.composing){entry.element?.removeAttribute('aria-controls');entry.element?.removeAttribute('aria-expanded');entry.element?.removeAttribute('aria-activedescendant');}
@@ -776,7 +783,35 @@ extern "js" fn register(
   #|    };
   #|    manager.suspendPeers = id => { const entry = manager.entries.get(id); if (entry) { entry.suspendPeers = true; clearPeers(entry); } };
   #|    manager.finish = id => { const entry = manager.entries.get(id); if (entry) finishComposition(entry); };
-  #|    manager.focus = id => { const entry = manager.entries.get(id); if (!entry?.element) return; entry.element.focus({ preventScroll: true }); activate(entry); };
+  #|    manager.focus = id => { const entry = manager.entries.get(id); if (!entry?.element || entry.inputLocks.size) return; entry.element.focus({ preventScroll: true }); activate(entry); };
+  #|    // Pointer editing owns an input lease, not a hidden caret. Releasing the
+  #|    // last lease restores platform input without changing logical selection.
+  #|    manager.suspendInput = id => {
+  #|      const entry=manager.entries.get(id);if(!entry?.element||entry.disposed)return()=>{};
+  #|      const token=Symbol('editor-input');
+  #|      if(!entry.inputLocks.size){
+  #|        finishComposition(entry);
+  #|        entry.inputRestore={focused:document.activeElement===entry.element||!!manager.context.ownsFocus?.(entry.element),editable:entry.element.getAttribute('contenteditable')};
+  #|      }
+  #|      entry.inputLocks.add(token);entry.element.dataset.inputSuspended='';entry.element.contentEditable='false';
+  #|      if(manager.attached===entry){detachContext(entry);manager.attached=null;}
+  #|      if(manager.active===entry){manager.active=null;clearHighlights();}
+  #|      if(document.activeElement===entry.element)entry.element.blur();
+  #|      const caret=entry.element.parentElement.querySelector('[data-blocks-caret]');if(caret)caret.hidden=true;
+  #|      send(entry,'blur');
+  #|      const blockInput=event=>{if(!entry.inputLocks.size||event.key==='Escape')return;const target=event.target;if(target===document.body||target===document.documentElement||entry.element.contains(target)){event.preventDefault();event.stopImmediatePropagation();}};
+  #|      if(entry.inputLocks.size===1){entry.inputBlocker=blockInput;for(const type of ['keydown','beforeinput','paste','cut'])document.addEventListener(type,blockInput,true);}
+  #|      let released=false;return()=>{
+  #|        if(released)return;released=true;entry.inputLocks.delete(token);if(entry.inputLocks.size)return;
+  #|        for(const type of ['keydown','beforeinput','paste','cut'])document.removeEventListener(type,entry.inputBlocker,true);entry.inputBlocker=null;
+  #|        const restore=entry.inputRestore;entry.inputRestore=null;if(entry.disposed||!entry.element.isConnected)return;
+  #|        delete entry.element.dataset.inputSuspended;
+  #|        entry.element.contentEditable=entry.state.readOnly?'false':restore?.editable||'false';
+  #|        const target=document.activeElement;
+  #|        if(restore?.focused&&document.hasFocus()&&(target===document.body||target===entry.element||entry.element.contains(target)))manager.focus(id);
+  #|        else schedule(entry);
+  #|      };
+  #|    };
   #|    manager.dispose = entry => {
   #|      if (entry.disposed) return;
   #|      finishComposition(entry);
@@ -791,6 +826,7 @@ extern "js" fn register(
   #|        manager.attached = null;
   #|      }
   #|      entry.disposed = true;
+  #|      for(const type of ['keydown','beforeinput','paste','cut'])document.removeEventListener(type,entry.inputBlocker,true);entry.inputLocks.clear();
   #|      entry.syntax.dispose();
   #|      entry.callback = () => {};
   #|      entry.clipboard = () => '{"accepted":false}';
