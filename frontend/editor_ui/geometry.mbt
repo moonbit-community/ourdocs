@@ -14,7 +14,9 @@ fn load_chrome(
 ) -> @sub.RunningSub? {
   guard payload is ChromeBinding(id, emit) else { return None }
   let mut tagger = emit
-  let bridge = attach_chrome(id, raw => scheduler.add(tagger(Event(raw))))
+  let bridge = attach_chrome(id, @menu.trigger_hover_allowed, raw => {
+    scheduler.add(tagger(Event(raw)))
+  })
   let floating = attach_floating(id)
   let drag = attach_drag(id, raw => scheduler.add(tagger(Event(raw))))
   Some({
@@ -34,9 +36,10 @@ fn load_chrome(
 ///|
 extern "js" fn attach_chrome(
   id : String,
+  hover_allowed : () -> Bool,
   callback : (String) -> Unit,
 ) -> ChromeBridge =
-  #|(id, callback) => {
+  #|(id, hoverAllowed, callback) => {
   #|  const abort = new AbortController(), options = {signal:abort.signal};
   #|  const surface = () => document.getElementById(id);
   #|  const root = () => document.querySelector(`[data-editor-chrome="${id}"]`);
@@ -53,7 +56,7 @@ extern "js" fn attach_chrome(
   #|    if(immediate){cancelHover();claimRail();emit('hover',{block});return;}
   #|    if(pendingHover===block)return;
   #|    cancelHover();pendingHover=block;
-  #|    hoverTimer=setTimeout(()=>{hoverTimer=0;pendingHover='';const locks=document[Symbol.for('ourdocs.menu.trigger-locks.v1')];if(locks&&[...locks.keys()].some(key=>document.getElementById(key)))return;claimRail();emit('hover',{block});},50);
+  #|    hoverTimer=setTimeout(()=>{hoverTimer=0;pendingHover='';if(!hoverAllowed())return;claimRail();emit('hover',{block});},50);
   #|  };
   #|  const inside = target => surface()?.contains(target) || root()?.contains(target);
   #|  const keys = event => {
@@ -93,7 +96,7 @@ extern "js" fn attach_chrome(
   #|    else emit('outside');
   #|  },{...options,capture:true});
   #|  document.addEventListener('pointermove',event=>{
-  #|    const locks=document[Symbol.for('ourdocs.menu.trigger-locks.v1')];if(locks&&[...locks.keys()].some(key=>document.getElementById(key)))return;
+  #|    if(!hoverAllowed()){cancelHover();return;}
   #|    const rail=event.target.closest?.('[data-block-rail]');if(rail&&root()?.contains(rail)){
   #|      // A child handle can overlap an ancestor gutter. The left half keeps
   #|      // the container reachable without changing the handle button's action.

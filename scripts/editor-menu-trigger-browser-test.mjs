@@ -34,6 +34,19 @@ try{
  await select(1);await handle.hover();await handle.dispatchEvent('pointercancel');await page.waitForTimeout(450);check(await menu.count()===0,'pointer cancellation cancels a delayed open');
  await select(1);const box=await handle.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+80,box.y+70,{steps:5});await page.waitForTimeout(250);
  check(await menu.count()===0,'dragging a handle cannot trigger delayed menu opening');await page.keyboard.press('Escape');await page.mouse.up();
+ await select(1);const selectionTarget=await handle.getAttribute('data-menu-target');
+ await page.keyboard.press('ControlOrMeta+a');await panel.getByRole('toolbar').waitFor();
+ await surface.locator('[data-block-id]').last().hover();await page.waitForTimeout(160);
+ check(await handle.getAttribute('data-menu-target')===selectionTarget,'a selection toolbar locks the existing handle target');
+ await peer.locator('[data-block-id]').last().hover();await page.waitForTimeout(160);
+ check(await page.locator('[data-block-rail]').count()===1&&await handle.getAttribute('data-menu-target')===selectionTarget,'selection hover lock spans peer editors');
+ await handle.hover();await page.waitForTimeout(500);check(await menu.count()===0,'a selection toolbar also suppresses delayed handle menu opening');
+ await page.keyboard.press('ArrowRight');await panel.getByRole('toolbar').waitFor({state:'hidden'});
+ await surface.locator('[data-block-id]').last().hover();await page.waitForTimeout(130);check(await handle.getAttribute('data-menu-target')!==selectionTarget,'closing the toolbar restores handle hover');
+ await page.mouse.move(5,5);await panel.locator('[data-block-rail]').waitFor({state:'detached'});
+ await surface.click();await page.keyboard.press('ControlOrMeta+a');await panel.getByRole('toolbar').waitFor();
+ await surface.locator('[data-block-id]').first().hover();await page.waitForTimeout(160);check(await page.locator('[data-block-rail]').count()===0,'selection hover cannot create a previously absent handle');
+ await page.keyboard.press('ArrowRight');await panel.getByRole('toolbar').waitFor({state:'hidden'});
  await select(1);await handle.hover();await panel.getByRole('button',{name:'Make read-only',exact:true}).click();await page.waitForTimeout(450);check(await menu.count()===0,'read-only changes retire pending trigger opens');
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log(`Menu triggers passed (${assertions} assertions; ${engine}${fallback?'; fallback':''}).`);
 }finally{await context.close();await browser.close();}
