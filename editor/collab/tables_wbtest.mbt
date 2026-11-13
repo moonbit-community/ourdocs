@@ -1080,3 +1080,95 @@ test "cell fill copies nested containers while retaining destination cell styles
   defer restored.destroy()
   assert_eq(restored.view().snapshot.document, filled)
 }
+
+///|
+test "grid clipboard exports table layout and pastes independent rich cells atomically" {
+  let a = table_fixture()
+  defer a.destroy()
+  a.dispatch(ToggleMark(Bold))
+  a.dispatch(Insert("Alpha"))
+  a.dispatch(NavigateTable(false))
+  a.dispatch(Insert("Beta"))
+  let doc = a.view().snapshot.document
+  let id = doc.blocks[0].id()
+  let table = doc.table(id).unwrap()
+  let fragment = table
+    .fragment(id, [table.rows[0]], table.columns[:2].map(c => c.id))
+    .unwrap()
+  assert_true(fragment.validate())
+  assert_true(fragment.html().contains("<table>"))
+  assert_eq(fragment.plain_text(), "Alpha\tBeta")
+  assert_true(
+    table.accepts_fragment(
+      [table.rows[1]],
+      table.columns[:2].map(c => c.id),
+      fragment,
+    ),
+  )
+  a.dispatch(
+    PasteTableCells(
+      id,
+      [table.rows[1]],
+      table.columns[:2].map(c => c.id),
+      fragment,
+    ),
+  )
+  let pasted = a.view().snapshot.document
+  assert_eq(pasted.validate(), None)
+  let data = pasted.table(id).unwrap()
+  assert_eq(
+    @core.Document::{
+      blocks: data.cell(id, table.rows[1], table.columns[0].id),
+    }.plain_text(),
+    "Alpha",
+  )
+  assert_eq(
+    @core.Document::{
+      blocks: data.cell(id, table.rows[1], table.columns[1].id),
+    }.plain_text(),
+    "Beta",
+  )
+  assert_true(
+    @core.Document::{
+      blocks: data.cell(id, table.rows[1], table.columns[0].id),
+    }.leaves()[0].runs[0].marks.contains(Bold),
+  )
+  let reload = Session::join(client_id=956UL, a.export_update()).unwrap()
+  defer reload.destroy()
+  assert_eq(reload.view().snapshot.document, pasted)
+  a.dispatch(Undo)
+  assert_eq(a.view().snapshot.document, doc)
+  a.dispatch(
+    PasteTableCells(id, table.rows, table.columns.map(c => c.id), fragment),
+  )
+  assert_eq(a.view().snapshot.document, doc)
+}
+
+///|
+test "copied table slices preserve source widths and fill only when that column is selected" {
+  let a = table_fixture()
+  defer a.destroy()
+  let doc = a.view().snapshot.document
+  let id = doc.blocks[0].id()
+  let data = doc.table(id).unwrap()
+  for include_fill in [false, true] {
+    let columns = if include_fill {
+      data.columns.map(c => c.id)
+    } else {
+      data.columns[:2].map(c => c.id)
+    }
+    let fragment = data.fragment(id, data.rows, columns).unwrap()
+    let b = Session::new(client_id=957UL, initial=@core.Document::empty()).unwrap()
+    defer b.destroy()
+    b.dispatch(PasteFragment(fragment))
+    let copied = b.view().snapshot.document
+      .table_definitions()
+      .values()
+      .to_array()[0]
+    assert_eq(copied.fill_column is Some(_), include_fill)
+    assert_eq(
+      copied.columns.map(c => c.width),
+      Array::make(columns.length(), 160),
+    )
+  }
+}

@@ -14,6 +14,7 @@ pub(all) struct Editor {
   images_enabled : Bool
   choose_image : (ImagePlacement) -> @rabbita.Cmd
   clipboard : (String, @rabbita.Emit[Bool]) -> @rabbita.Cmd
+  grid_clipboard : (String) -> String
 }
 
 ///|
@@ -425,6 +426,11 @@ pub fn create(
   {
     id,
     clipboard: (action, done) => clipboard_command(id, session, action, done),
+    grid_clipboard: raw => {
+      let result = grid_clipboard_request(session, raw)
+      sync_bridge(id, wire(session.view()))
+      result
+    },
     choose_image,
     images_enabled,
     group: emit.map(commands => Group(commands)),

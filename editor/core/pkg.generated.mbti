@@ -157,6 +157,7 @@ pub(all) enum Command {
   TableAction(String, TableEdit)
   ClearTableCells(String, Array[String], Array[String])
   FillTableCells(String, String, String, Array[String], Array[String])
+  PasteTableCells(String, Array[String], Array[String], Fragment)
   FormatTableCells(String, Array[String], Array[String], Mark, Bool)
   NavigateTable(Bool)
   SubmitTableCell
@@ -421,6 +422,7 @@ pub(all) struct TableData {
   row_heights : Map[String, Int32]
   merges : Array[TableMerge]
 }
+pub fn TableData::accepts_fragment(Self, Array[String], Array[String], Fragment) -> Bool
 pub fn TableData::can_merge(Self, Array[String], Array[String]) -> Bool
 pub fn TableData::cell(Self, String, String, String) -> Array[Block]
 pub fn TableData::cell_alignment(Self, String, String, String) -> CellAlignment
@@ -432,6 +434,7 @@ pub fn TableData::children(Self, String) -> Array[Block]
 pub fn TableData::equal(Self, Self) -> Bool
 pub fn TableData::expand_axis(Self, Array[String], Bool) -> Array[String]
 pub fn TableData::expand_cells(Self, Array[String], Array[String]) -> (Array[String], Array[String])
+pub fn TableData::fragment(Self, String, Array[String], Array[String]) -> Fragment?
 pub fn TableData::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn TableData::insert_merge_axis(Self, String, String, Bool, Bool) -> Array[TableMerge]
 pub fn TableData::map_cells(Self, String, (Array[Block]) -> Array[Block]) -> Self

@@ -558,7 +558,22 @@ pub fn Fragment::html(self : Fragment) -> String {
             }
             rows.push("<tr>" + cells.join("") + "</tr>")
           }
-          out.push("<table>" + rows.join("") + "</table>")
+          let columns = data.columns
+            .map(column => {
+              "<col data-ourdocs-column-width=\"" +
+              column.width.to_string() +
+              "\" data-ourdocs-fill-column=\"" +
+              (data.fill_column == Some(column.id)).to_string() +
+              "\">"
+            })
+            .join("")
+          out.push(
+            "<table><colgroup>" +
+            columns +
+            "</colgroup>" +
+            rows.join("") +
+            "</table>",
+          )
           cursor += 1
         }
         Quote(_, children) => {

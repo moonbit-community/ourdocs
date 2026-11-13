@@ -12,13 +12,27 @@ import {
 }
 
 // Values
+pub fn cached_clipboard() -> String
+
 pub fn create(@collab.Session, label~ : @rabbita.Val[String], unsupported~ : @rabbita.Val[String], on_change? : @cmd.Emit[@core.Document], code_language? : @rabbita.Val[String], copy_code? : @rabbita.Val[String], copy_feedback? : @rabbita.Val[CodeCopyLabels], plain_text? : @rabbita.Val[String], word_wrap? : @rabbita.Val[String], continue_writing? : @rabbita.Val[String], paragraph_placeholder? : @rabbita.Val[String], table_labels? : @rabbita.Val[TableLabels], images? : @rabbita.Val[Map[String, ImageDisplay]], image_labels? : @rabbita.Val[ImageLabels], choose_image? : (ImagePlacement) -> @cmd.Cmd, image_action? : (String, String) -> @cmd.Cmd) -> Editor
 
+pub fn decode_clipboard_fragment(String, String, plain? : Bool) -> @core.Fragment?
+
+pub fn encode_clipboard_fragment(@core.Fragment) -> String
+
 pub fn input_events(String, @cmd.Emit[InputEvent]) -> @sub.Sub
+
+pub fn read_clipboard_fragment(@cmd.Emit[@core.Fragment?]) -> @cmd.Cmd
+
+pub fn remember_clipboard(String) -> Unit
+
+pub fn safe_clipboard_fragment(@core.Fragment, @core.Document) -> @core.Fragment
 
 pub fn selection_bounds(String) -> String
 
 pub fn supported() -> Bool
+
+pub fn write_clipboard_fragment(@core.Fragment, @cmd.Emit[Bool]) -> @cmd.Cmd
 
 // Errors
 
@@ -44,6 +58,7 @@ pub(all) struct Editor {
   images_enabled : Bool
   choose_image : (ImagePlacement) -> @cmd.Cmd
   clipboard : (String, @cmd.Emit[Bool]) -> @cmd.Cmd
+  grid_clipboard : (String) -> String
 }
 pub fn Editor::command(Self, @core.Command) -> @cmd.Cmd
 pub fn Editor::commands(Self, Array[@core.Command]) -> @cmd.Cmd

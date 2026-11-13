@@ -42,7 +42,7 @@ extern "js" fn clipboard_nodes(html : String) -> String =
   #|      if (node.nodeType === Node.TEXT_NODE) return { tag: '#text', text: node.data, attrs: {}, children: [] };
   #|      if (node.nodeType !== Node.ELEMENT_NODE) return null;
   #|      const attrs = {};
-  #|      for (const name of ['rowspan', 'colspan', 'href', 'alt', 'class', 'data-language', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end', 'data-ourdocs-text-color', 'data-ourdocs-background-color']) {
+  #|      for (const name of ['rowspan', 'colspan', 'href', 'alt', 'class', 'data-language', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end', 'data-ourdocs-text-color', 'data-ourdocs-background-color', 'data-ourdocs-column-width', 'data-ourdocs-fill-column']) {
   #|        if (node.hasAttribute(name)) attrs[name] = node.getAttribute(name);
   #|      }
   #|      for (const name of ['font-weight', 'font-style', 'white-space', 'text-decoration', 'text-decoration-line', 'color', 'background-color']) {
@@ -347,10 +347,13 @@ fn html_fragment(html : String) -> @core.Fragment? {
         flush()
         let table = id()
         let row_nodes = []
+        let column_nodes = []
         fn collect(nodes : Array[ClipboardNode]) {
           for child in nodes {
             if child.tag == "tr" {
               row_nodes.push(child)
+            } else if child.tag == "col" {
+              column_nodes.push(child)
             } else if child.tag != "table" {
               collect(child.children)
             }
@@ -401,10 +404,39 @@ fn html_fragment(html : String) -> @core.Fragment? {
         }
         if count > 0 && !row_nodes.is_empty() {
           let rows = row_nodes.map(_ => id())
-          let columns = Array::makei(count, _ => @core.TableColumn::{
-            id: id(),
-            width: 160,
+          let columns = Array::makei(count, index => {
+            let raw = column_nodes
+              .get(index)
+              .map(node => attr(node, "data-ourdocs-column-width"))
+              .unwrap_or("")
+            let mut width = 0
+            let mut valid = !raw.is_empty() && raw.length() <= 4
+            for ch in raw {
+              if ch < '0' || ch > '9' {
+                valid = false
+                break
+              }
+              width = width * 10 + ch.to_int() - 48
+            }
+            @core.TableColumn::{
+              id: id(),
+              width: if valid && width >= 80 && width <= 1600 {
+                width
+              } else {
+                160
+              },
+            }
           })
+          let fill_column = columns
+            .mapi((index, column) => (index, column))
+            .iter()
+            .find_first(pair => {
+              column_nodes
+              .get(pair.0)
+              .map(node => attr(node, "data-ourdocs-fill-column") == "true")
+              .unwrap_or(false)
+            })
+            .map(pair => pair.1.id)
           let cells = Map([])
           let merges = []
           for (r, c, rs, cs, node) in positions {
@@ -434,7 +466,7 @@ fn html_fragment(html : String) -> @core.Fragment? {
               merges,
               header_row: row_nodes[0].children.any(cell => cell.tag == "th"),
               header_column: false,
-              fill_column: Some(columns.last().unwrap().id),
+              fill_column,
               alignment: Left,
               cell_styles: Map([]),
               row_heights: Map([]),
@@ -599,6 +631,84 @@ fn html_fragment(html : String) -> @core.Fragment? {
 }
 
 ///|
+/// All clipboard hosts share the bounded fragment parser and image policy.
+pub fn decode_clipboard_fragment(
+  internal : String,
+  html : String,
+  plain~ : Bool = false,
+) -> @core.Fragment? {
+  let mut fragment : @core.Fragment? = None
+  if !plain {
+    let raw = bounded_clipboard_json(internal)
+    if !raw.is_empty() {
+      fragment = try {
+        let fragment : @core.Fragment = @json.from_json(@json.parse(raw))
+        if fragment.validate() {
+          Some(fragment)
+        } else {
+          None
+        }
+      } catch {
+        _ => None
+      }
+    }
+    if fragment is None {
+      fragment = html_fragment(html)
+    }
+  }
+  fragment
+}
+
+///|
+pub fn safe_clipboard_fragment(
+  fragment : @core.Fragment,
+  document : @core.Document,
+) -> @core.Fragment {
+  let allowed : Set[String] = Set([])
+  for leaf in document.leaves() {
+    if leaf.kind is Image(attrs) {
+      allowed.add(attrs.attachment_id)
+    }
+  }
+  fn safe_images(blocks : Array[@core.Block]) -> Array[@core.Block] {
+    blocks.map(block => {
+      match block {
+        Quote(id, children) => Quote(id, safe_images(children))
+        Table(id, data) => Table(id, data.map_cells(id, safe_images))
+        Text(id, Image(attrs), _) if !allowed.contains(attrs.attachment_id) =>
+          @core.Block::paragraph(id, attrs.alt)
+        _ => block
+      }
+    })
+  }
+  { ..fragment, blocks: safe_images(fragment.blocks), }
+}
+
+///|
+pub fn encode_clipboard_fragment(fragment : @core.Fragment) -> String {
+  let empty : ClipboardReply = {
+    accepted: false,
+    internal: "",
+    html: "",
+    text: "",
+  }
+  if !fragment.validate() {
+    return empty.to_json().stringify()
+  }
+  let internal = fragment.to_json().stringify()
+  let html = fragment.html()
+  let text = fragment.plain_text()
+  if internal.length() > @core.clipboard_limit ||
+    html.length() > @core.clipboard_limit ||
+    text.length() > @core.clipboard_limit {
+    return empty.to_json().stringify()
+  }
+  ClipboardReply::{ accepted: true, internal, html, text, }
+  .to_json()
+  .stringify()
+}
+
+///|
 fn clipboard_request(session : @collab.Session, raw : String) -> String {
   let empty : ClipboardReply = {
     accepted: false,
@@ -642,45 +752,14 @@ fn clipboard_request(session : @collab.Session, raw : String) -> String {
   if request.kind != "paste" || view.read_only || view.composing {
     return empty.to_json().stringify()
   }
-  let mut fragment : @core.Fragment? = None
-  if !request.plain {
-    let raw = bounded_clipboard_json(request.internal)
-    if !raw.is_empty() {
-      fragment = try {
-        let fragment : @core.Fragment = @json.from_json(@json.parse(raw))
-        if fragment.validate() {
-          Some(fragment)
-        } else {
-          None
-        }
-      } catch {
-        _ => None
-      }
-    }
-    if fragment is None {
-      fragment = html_fragment(request.html)
-    }
-  }
+  let fragment = decode_clipboard_fragment(
+    request.internal,
+    request.html,
+    plain=request.plain,
+  )
   if fragment is Some(fragment) {
-    let allowed : Set[String] = Set([])
-    for leaf in view.snapshot.document.leaves() {
-      if leaf.kind is Image(attrs) {
-        allowed.add(attrs.attachment_id)
-      }
-    }
-    fn safe_images(blocks : Array[@core.Block]) -> Array[@core.Block] {
-      blocks.map(block => {
-        match block {
-          Quote(id, children) => Quote(id, safe_images(children))
-          Table(id, data) => Table(id, data.map_cells(id, safe_images))
-          Text(id, Image(attrs), _) if !allowed.contains(attrs.attachment_id) =>
-            @core.Block::paragraph(id, attrs.alt)
-          _ => block
-        }
-      })
-    }
     session.dispatch(
-      PasteFragment({ ..fragment, blocks: safe_images(fragment.blocks), }),
+      PasteFragment(safe_clipboard_fragment(fragment, view.snapshot.document)),
     )
   } else if !request.text.is_empty() &&
     request.text.length() <= @core.clipboard_limit {
