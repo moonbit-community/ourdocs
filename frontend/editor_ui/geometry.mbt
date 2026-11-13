@@ -111,9 +111,9 @@ extern "js" fn attach_chrome(
   #|    const marker=[...(surface()?.querySelectorAll('li > [data-block-id]')||[])].reverse().find(block=>{const rect=block.getBoundingClientRect(),list=block.parentElement.parentElement,gutter=parseFloat(getComputedStyle(list).paddingInlineStart)||0;return event.clientX>=rect.left-gutter&&event.clientX<rect.left&&event.clientY>=rect.top&&event.clientY<=rect.bottom;});
   #|    // Quotes and table chrome publish the same DOM-owned container region.
   #|    const region=event.target.closest?.('[data-block-hover-zone]');
-  #|    let element = region?.closest('[data-block-container]')||marker||event.target.closest?.('[data-block-id]');
-  #|    const cell=event.target.closest?.('[data-quote-id],[data-table-cell]');
-  #|    if(!element&&cell){const leaves=[...cell.querySelectorAll('[data-block-id]')];element=leaves.reduce((nearest,leaf)=>{const distance=el=>{const rect=el.getBoundingClientRect();return Math.max(rect.top-event.clientY,0,event.clientY-rect.bottom);};return !nearest||distance(leaf)<distance(nearest)?leaf:nearest;},null);}
+  #|    let element = region?.closest('[data-block-container]')||marker||event.target.closest?.('[data-block-id]')||(event.target.matches?.('[data-quote-id]')?event.target:null);
+  #|    const cell=event.target.closest?.('[data-table-cell]');
+  #|    if(!element&&cell){const leaves=[...cell.querySelectorAll('[data-block-id]')].filter(leaf=>leaf.closest('[data-table-cell]')===cell);element=leaves.reduce((nearest,leaf)=>{const distance=el=>{const rect=el.getBoundingClientRect();return Math.max(rect.top-event.clientY,0,event.clientY-rect.bottom);};return !nearest||distance(leaf)<distance(nearest)?leaf:nearest;},null);}
   #|    if (element && surface()?.contains(element)) {
   #|      const rect = element.getBoundingClientRect();
   #|      hovered={left:rect.left,top:rect.top,bottom:rect.bottom};

@@ -43,6 +43,10 @@ try{
  await page.mouse.move(quoteBox.x+1,lastRow.y+lastRow.height*.7);await target(quoteId);
  check(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.hasAttribute('data-block-hover-zone')&&document.elementFromPoint(x,y)?.classList.contains('blocks-quote-hover-zone'),{x:quoteBox.x+1,y:lastRow.y+lastRow.height*.7}),'quote rule wins the passive table zone while row controls are hidden');
  check(await rail.getAttribute('data-block-rail')===quoteId&&await quotedTable.getAttribute('data-table-hover')===null,'quote rule activates its own block handle without waking table controls');
+ const decoration=quote.locator(':scope > [data-block-hover-zone]');await decoration.evaluate(el=>el.style.pointerEvents='none');
+ await page.mouse.move(5,5);await page.waitForTimeout(300);await quote.dispatchEvent('pointermove',{bubbles:true,clientX:quoteBox.x+.5,clientY:lastRow.y+lastRow.height*.6});await target(quoteId);
+ check(await rail.getAttribute('data-block-rail')===quoteId,'direct quote-border hits never fall through to a descendant cell text block');
+ await decoration.evaluate(el=>el.style.pointerEvents='');
  for(let index=0;index<3;index++){
   await page.mouse.move(5,5);await quotedTable.locator('[data-block-id]').nth(index*2+1).hover();await page.waitForTimeout(220);
   const button=rows.nth(index),box=await button.boundingBox(),point={x:box.x+box.width*.75,y:box.y+box.height*.75};await page.mouse.move(point.x,point.y);await target(tableId);
