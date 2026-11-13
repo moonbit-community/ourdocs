@@ -26,7 +26,7 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|     const rect=block.getBoundingClientRect();
   #|     let edge=rect.left-(block.hasAttribute('data-list-depth')?26:0);
   #|     // Container and child handles retain their own nested gutter coordinate.
-  #|     const compact=block.parentElement.closest('[data-scope-gutter]')?.dataset.scopeGutter==='compact'||edge<62,gap=parseFloat(getComputedStyle(rail).getPropertyValue('--editor-rail-hover-gap'))||4,offset=rect.left-edge+(compact?36:52)+gap;
+  #|     const compact=block.parentElement.closest('[data-scope-gutter]')?.dataset.scopeGutter==='compact'||edge<62,gap=parseFloat(getComputedStyle(rail).getPropertyValue('--editor-rail-hover-gap'))||6,offset=rect.left-edge+(compact?36:52)+gap;
   #|     rail.dataset.compact=String(compact);rail.dataset.positioning=native?'anchor':'fallback';
   #|     // Only a new editor owner needs an explicit starting position. Repeated
   #|     // target changes keep one CSS transition and the browser's current value.

@@ -16,7 +16,7 @@ try{
  for(const kind of ['outside','quote','cell']){
   const child=kind==='outside'?surface.locator(':scope > p').first():kind==='quote'?surface.locator('blockquote > p'):surface.locator('[data-table-cell] p').first();
   await page.mouse.move(5,5);await child.hover();const id=await child.getAttribute('data-block-id');await panel.locator('[data-block-rail='+JSON.stringify(id)+']').waitFor();await frames();
-  const box=await handle.boundingBox(),leaf=await child.boundingBox();check(Math.abs(leaf.x-box.x-box.width-4)<.1,kind+' handle leaves exactly four pixels before its child text');
+  const box=await handle.boundingBox(),leaf=await child.boundingBox();check(Math.abs(leaf.x-box.x-box.width-6)<.1,kind+' handle leaves exactly six pixels before its child text');
   await handle.hover();
   for(const inset of [12,8,4.5,2,.5]){
    await page.mouse.move(box.x+box.width-inset,box.y+box.height/2);await page.waitForTimeout(85);
@@ -26,7 +26,7 @@ try{
   await page.mouse.click(box.x+box.width-8,box.y+box.height/2);await panel.locator('[data-command-menu]').waitFor();
   check(await panel.locator('[data-command-menu]').getAttribute('data-menu-target')===id,kind+' right-side handle click opens its own child block menu');
   await page.keyboard.press('Escape');await panel.locator('[data-command-menu]').waitFor({state:'hidden'});
-  for(const offset of [.5,1.5,2.5,3.5]){
+  for(const offset of [.5,1.5,2.5,3.5,4.5,5.5]){
    await page.mouse.move(box.x+box.width+offset,box.y+box.height/2);await page.waitForTimeout(85);
    check(await rail.getAttribute('data-block-rail')===id&&await rail.getAttribute('data-presence')==='shown',kind+' slow crossing retains the child handle at '+offset+'px');
   }
