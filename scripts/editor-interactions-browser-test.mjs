@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {openBlockActions} from './editor-test-actions.mjs';
 import { chromium, firefox, webkit } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -29,7 +30,7 @@ async function synced(expected) {
  }, expected);
 }
 async function menu(panel){await panel.locator('[data-command-menu]').waitFor();}
-async function blockMenu(panel){const block=surface(panel).locator('[data-block-id]').first();await block.hover();const id=await block.getAttribute('data-block-id');await panel.locator(`[data-block-rail=${JSON.stringify(id)}] [data-drag-handle]`).click();await menu(panel);}
+async function blockMenu(panel){const id=await surface(panel).locator('[data-block-id]').first().getAttribute('data-block-id');await openBlockActions(panel,id);}
 try{
  await page.goto(target);await surface(left).waitFor();
  check(await left.locator('.format-toolbar,.link-form').count()===0,'no permanent formatting bar or link form');

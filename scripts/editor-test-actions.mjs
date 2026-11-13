@@ -1,4 +1,18 @@
 // Browser acceptance helpers exercise the same contextual controls as a writer.
+export async function openBlockActions(scope, block) {
+  const surface=scope.locator('.blocks-surface'),page=typeof scope.page==='function'?scope.page():scope;
+  const selected=await surface.evaluate(el=>{const state=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state;return state.anchor!==state.focus;});
+  if(selected){
+    // Selection tools deliberately suppress handle hover. The documented
+    // keyboard command opens block actions without discarding that selection.
+    await surface.press('Alt+F10');
+  }else{
+    await surface.locator(`[data-block-id=${JSON.stringify(block)}]`).hover();
+    await scope.locator(`[data-block-rail=${JSON.stringify(block)}] [data-drag-handle]`).click();
+  }
+  await scope.locator('[data-command-menu]').waitFor();
+}
+
 export async function chooseBlockType(scope, command) {
   const surface=scope.locator('.blocks-surface'),page=typeof scope.page==='function'?scope.page():scope;
   for(let attempt=0;attempt<4&&await scope.locator('[data-command-menu]').count();attempt++){await surface.press('Escape');await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));}
@@ -9,8 +23,7 @@ export async function chooseBlockType(scope, command) {
   await surface.locator('[data-block-id]').evaluateAll((elements,block)=>{
     const el=elements.find(el=>el.dataset.blockId===block);el?.scrollIntoView({block:'nearest'});
   },block);
-  await surface.locator(`[data-block-id=${JSON.stringify(block)}]`).hover();
-  await scope.locator(`[data-block-rail=${JSON.stringify(block)}] [data-drag-handle]`).click();
+  await openBlockActions(scope,block);
   if(['duplicate','delete','indent-list','outdent-list','move-up','move-down','insert','insert-before'].includes(command)){
     await scope.locator(`[data-command-menu] > .ui-menu-items [data-command-id=${JSON.stringify(command)}]`).click();
     await scope.locator('[data-command-menu]').waitFor({state:'hidden'});return;
