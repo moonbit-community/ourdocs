@@ -47,6 +47,11 @@ try{
  await surface.click();await page.keyboard.press('ControlOrMeta+a');await panel.getByRole('toolbar').waitFor();
  await surface.locator('[data-block-id]').first().hover();await page.waitForTimeout(160);check(await page.locator('[data-block-rail]').count()===0,'selection hover cannot create a previously absent handle');
  await page.keyboard.press('ArrowRight');await panel.getByRole('toolbar').waitFor({state:'hidden'});
+ await page.setViewportSize({width:1440,height:650});await select(1);await handle.click();await menu.waitFor();await frames();
+ const constrainedHandle=await handle.boundingBox(),constrainedMenu=await menu.boundingBox();
+ check(Math.abs(constrainedMenu.x-constrainedHandle.x)<1.1,'a menu that fits neither above nor below retains its trigger horizontal anchor instead of moving to the page corner: '+JSON.stringify({constrainedHandle,constrainedMenu}));
+ check(constrainedMenu.y>=7&&constrainedMenu.y+constrainedMenu.height<=643,'constrained menu placement remains within the viewport');
+ await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});await page.setViewportSize({width:1440,height:1000});
  await select(1);await handle.hover();await panel.getByRole('button',{name:'Make read-only',exact:true}).click();await page.waitForTimeout(450);check(await menu.count()===0,'read-only changes retire pending trigger opens');
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log(`Menu triggers passed (${assertions} assertions; ${engine}${fallback?'; fallback':''}).`);
 }finally{await context.close();await browser.close();}

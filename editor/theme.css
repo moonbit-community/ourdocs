@@ -257,7 +257,7 @@
 .editor-clipboard-error { margin: 4px 0 0; padding: 8px; max-width: 300px; border-radius: 4px; color: var(--blocks-error, #a9262c); background: var(--blocks-paper, #fff); font-size: 12px; pointer-events: auto; }
 
 .ui-menu[data-menu-anchor="trigger"][data-positioning="anchor"] { position-anchor: var(--ui-menu-anchor); inset: auto; position-area: bottom span-right; justify-self: start; align-self: start; margin: 6px 0; position-try-fallbacks: flip-block, flip-inline, --ui-menu-root-viewport; position-visibility: anchors-visible; }
-@position-try --ui-menu-root-viewport { position-area: none; left: 8px; top: 8px; right: auto; bottom: auto; margin: 0; }
+@position-try --ui-menu-root-viewport { position-area: none; left: clamp(8px, anchor(left), calc(100vw - var(--ui-menu-width) - 8px)); top: clamp(8px, calc(anchor(bottom) + 6px), calc(100dvh - var(--ui-menu-height) - 8px)); right: auto; bottom: auto; margin: 0; }
 
 /* Fast feedback belongs to controls, never to the positioning anchors. */
 .editor-composition {

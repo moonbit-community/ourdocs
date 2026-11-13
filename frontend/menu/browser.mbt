@@ -135,7 +135,7 @@ extern "js" fn attach(
   #|     triggerLocks.set(id,{owner,target:menu.dataset.menuTarget});cancelHover();
   #|     const trigger=[...document.querySelectorAll('[data-menu-trigger]')].find(el=>el.dataset.menuTrigger===id&&el.dataset.menuTarget===menu.dataset.menuTarget);
   #|     if(!trigger){menu.style.visibility='hidden';return;}
-  #|     menu.dataset.positioning=native?'anchor':'fallback';const box=menu.getBoundingClientRect();set(menu,'--ui-menu-width',`${box.width}px`);
+  #|     menu.dataset.positioning=native?'anchor':'fallback';const box=menu.getBoundingClientRect();set(menu,'--ui-menu-width',`${box.width}px`);set(menu,'--ui-menu-height',`${box.height}px`);
   #|     if(native){if(rootTrigger!==trigger){clearTrigger();rootTrigger=trigger;triggerName=trigger.style.anchorName;trigger.style.anchorName=`--${id}-trigger`;}set(menu,'--ui-menu-anchor',`--${id}-trigger`);}
   #|     else{const target=trigger.getBoundingClientRect(),host=menu.offsetParent,base=host.getBoundingClientRect();let top=target.bottom+6;if(top+box.height>innerHeight-8)top=Math.max(8,target.top-box.height-6);set(menu,'left',`${Math.max(8,Math.min(target.left,innerWidth-box.width-8))-base.left+host.scrollLeft}px`);set(menu,'top',`${top-base.top+host.scrollTop}px`);}
   #|     menu.style.visibility='visible';
