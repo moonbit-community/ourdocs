@@ -71,6 +71,54 @@ pub fn Document::block_leaves(self : Document, id : String) -> Array[Leaf] {
 }
 
 ///|
+pub fn Document::block_move_target(
+  self : Document,
+  id : String,
+  after : Bool,
+) -> String? {
+  if self.block(id) is Some(Text(_, _, _)) {
+    return self.list_move_target(id, after)
+  }
+  fn find(blocks : Array[Block]) -> String? {
+    for index, block in blocks {
+      if block.id() == id {
+        return blocks
+          .get(index + (if after { 1 } else { -1 }))
+          .map(block => block.id())
+      }
+      if block is Quote(_, children) && find(children) is Some(target) {
+        return Some(target)
+      }
+    }
+    None
+  }
+  find(self.blocks)
+}
+
+///|
+fn unwrap_container(state : State, id : String) -> State {
+  let before = state.current.document
+  fn walk(blocks : Array[Block]) -> Array[Block] {
+    let out = []
+    for block in blocks {
+      match block {
+        Quote(key, children) if key == id => out.append(children)
+        Quote(key, children) => out.push(Quote(key, walk(children)))
+        _ => out.push(block)
+      }
+    }
+    out
+  }
+  let document : Document = { blocks: walk(before.blocks), }
+  record(
+    state,
+    { ..state.current, document, },
+    state.next_id,
+    path_operations(before, document),
+  )
+}
+
+///|
 /// Block boundaries are editable only within one immediate container. A
 /// nested container is a separate scope even when its leaf is adjacent.
 fn Document::same_editing_scope(

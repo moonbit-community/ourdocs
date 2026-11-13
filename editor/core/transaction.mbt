@@ -751,6 +751,7 @@ fn State::apply_literal(self : State, command : Command) -> State {
     ExitCode => exit_code(self)
     RemoveLink => format(self, Link(""), true)
     ToggleQuote => toggle_quote(self)
+    UnwrapContainer(id) => unwrap_container(self, id)
     DeleteBlock(id) => delete_block(self, id)
     DuplicateBlock(id) => duplicate_block(self, id)
     MoveBlock(_, _, _) if self.composing => self

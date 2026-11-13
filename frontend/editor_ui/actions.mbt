@@ -177,6 +177,31 @@ fn execute_action(
   }
 
   let leaves = snapshot.document.leaves()
+  if snapshot.document.block(block) is Some(Quote(_, _)) {
+    let command : @core.Command? = match action {
+      "unwrap" => Some(UnwrapContainer(block))
+      "delete" => Some(DeleteBlock(block))
+      "duplicate" => Some(DuplicateBlock(block))
+      "move-up" | "move-down" =>
+        snapshot.document
+        .block_move_target(block, action == "move-down")
+        .map(target => {
+          MoveBlockTo(
+            block,
+            if action == "move-down" {
+              After(target)
+            } else {
+              Before(target)
+            },
+          )
+        })
+      _ => None
+    }
+    return (
+      close,
+      command.map(command => editor.command(command)).unwrap_or(editor.focus),
+    )
+  }
   guard leaves.iter().find_first(leaf => leaf.id == block) is Some(leaf) else {
     return (close, @rabbita.none)
   }

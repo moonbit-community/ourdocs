@@ -17,17 +17,16 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|   if(!owner||!state||state.readOnly||state.composing){clearRail();const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}return;}
   #|   if(!controls.length){railMotion?.cancel();railMotion=null;const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}}
   #|   for(const rail of controls){
-  #|     const block=[...owner.querySelectorAll('[data-block-id]')].find(element=>element.dataset.blockId===rail.dataset.blockRail);
+  #|     const block=[...owner.querySelectorAll('[data-block-id],[data-quote-id]')].find(element=>(element.dataset.blockId||element.dataset.quoteId)===rail.dataset.blockRail);
   #|     if(!block)continue;visible.add(block);
   #|     const shared=document[Symbol.for('ourdocs.rail-owner.v1')];
   #|     if(shared?.id!==id){rail.style.visibility='hidden';continue;}
-  #|     const changed=rail.dataset.motionTarget!==block.dataset.blockId,before=changed?(rail.dataset.motionTarget?rail.getBoundingClientRect():shared.visible?shared.rect:null):null;
+  #|     const blockId=block.dataset.blockId||block.dataset.quoteId;
+  #|     const changed=rail.dataset.motionTarget!==blockId,before=changed?(rail.dataset.motionTarget?rail.getBoundingClientRect():shared.visible?shared.rect:null):null;
   #|     if(changed){railMotion?.cancel();railMotion=null;}
   #|     const rect=block.getBoundingClientRect();
   #|     let edge=rect.left-(block.hasAttribute('data-list-depth')?26:0);
-  #|     // The horizontal gutter starts outside the quote decoration; the leaf
-  #|     // remains the vertical anchor so each quoted paragraph keeps its line.
-  #|     for(let parent=block.parentElement;parent&&parent!==owner;parent=parent.parentElement){if(parent.matches('blockquote'))edge=Math.min(edge,parent.getBoundingClientRect().left);}
+  #|     // Container and child handles retain their own nested gutter coordinate.
   #|     const compact=edge<62,offset=rect.left-edge+(compact?42:58);
   #|     rail.dataset.compact=String(compact);rail.dataset.positioning=native?'anchor':'fallback';
   #|     if(native){
@@ -40,7 +39,7 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|     rail.style.visibility='visible';
   #|     const targetRect=rail.getBoundingClientRect();
   #|     if(changed){
-  #|       rail.dataset.motionTarget=block.dataset.blockId;
+  #|       rail.dataset.motionTarget=blockId;
   #|       rail.dataset.motion=before?'move':'enter';
   #|       // A target change ends entrance feedback before translating the rail.
   #|       // New editor owners also inherit the existing visible handle's motion.

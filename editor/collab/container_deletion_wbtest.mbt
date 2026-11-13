@@ -191,3 +191,38 @@ test "first list-child drop converges without losing source text or undo identit
   exchange(a, b)
   assert_eq(a.view().snapshot.document, doc)
 }
+
+///|
+test "container handles duplicate delete and unwrap a whole subtree atomically" {
+  let doc : @core.Document = {
+    blocks: [
+      Quote("q", [
+        @core.Block::paragraph("a", "A"),
+        Quote("nested", [Text("b", Divider, [])]),
+      ]),
+      @core.Block::paragraph("after", "After"),
+    ],
+  }
+  for
+    command in [
+      @core.DuplicateBlock("q"),
+      @core.DeleteBlock("q"),
+      @core.UnwrapContainer("q"),
+    ] {
+    let a = Session::new(client_id=820UL, initial=doc).unwrap()
+    let b = Session::join(client_id=821UL, a.export_update()).unwrap()
+    defer a.destroy()
+    defer b.destroy()
+    let expected = @core.State::new(doc, prefix="820")
+      .unwrap()
+      .apply(command)
+      .snapshot().document
+    a.dispatch(command)
+    exchange(a, b)
+    assert_eq(a.view().snapshot.document, expected)
+    assert_eq(expected.validate(), None)
+    a.dispatch(Undo)
+    exchange(a, b)
+    assert_eq(a.view().snapshot.document, doc)
+  }
+}

@@ -58,11 +58,11 @@ try{
  check(await rail.count() === 1, 'moving through the block gutter keeps its controls reachable');
  await page.mouse.move(emptyGeometry.block.left + 40, emptyGeometry.block.bottom + 35);
  await frames();
- check(await rail.count() === 1, 'focused empty paragraph retains its handle away from hover');
+ await rail.waitFor({state:'detached'});check(await rail.count()===0,'focused empty paragraph does not retain its handle away from hover');
  await trailing.hover(); await rail.waitFor();
  await page.mouse.move(emptyGeometry.block.left - 3, emptyGeometry.block.bottom + 35);
  await frames();
- check(await rail.count() === 1, 'focused handle persists while moving through the gutter');
+ await rail.waitFor({state:'detached'});check(await rail.count()===0,'leaving the gutter hides a handle regardless of focus');
  await replace(left,'Shared words, clearly written.');await select(left,0,12);await left.getByRole('toolbar').waitFor();const selectionBox=await left.getByRole('toolbar').boundingBox();const surfaceBox=await surface(left).boundingBox();check(selectionBox.x>=surfaceBox.x-10&&selectionBox.y>surfaceBox.y-65,'floating toolbar is anchored to the document selection');await page.screenshot({path:output+'/selection-toolbar.png',fullPage:true});
  await replace(left,'/h2');await menu(left);check(await left.getByRole('option').count()===1,'slash filters block types');
  await page.keyboard.press('Enter');await surface(left).locator('h2').waitFor();check(await surface(left).textContent()==='','slash trigger is removed on conversion');

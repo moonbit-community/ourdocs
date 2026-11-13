@@ -195,6 +195,7 @@ let zh_messages : Map[String, String] = {
   "editor.paste": "粘贴",
   "editor.clipboardFailed": "无法访问剪贴板，请重试或使用键盘快捷键。",
   "editor.turnInto": "转换为",
+  "editor.unwrapContainer": "将内容移出容器",
   "editor.indentList": "增加列表缩进",
   "editor.outdentList": "减少列表缩进",
   "editor.insertAbove": "在上方插入块",

@@ -108,6 +108,7 @@ pub(all) enum Command {
   SetBackground(BackgroundColor?)
   RemoveLink
   ToggleQuote
+  UnwrapContainer(String)
   DeleteBlock(String)
   DuplicateBlock(String)
   MoveBlock(String, String, Bool)
@@ -129,6 +130,7 @@ pub(all) struct Document {
 pub fn Document::block(Self, String) -> Block?
 pub fn Document::block_ids(Self) -> Array[String]
 pub fn Document::block_leaves(Self, String) -> Array[Leaf]
+pub fn Document::block_move_target(Self, String, Bool) -> String?
 pub fn Document::can_indent_list(Self, String) -> Bool
 pub fn Document::copy(Self) -> Self
 pub fn Document::empty() -> Self

@@ -134,7 +134,7 @@ fn test_chrome(
 }
 
 ///|
-test "one handle pins an open menu otherwise prioritizes hover over the editing target" {
+test "one handle follows hover and pins an open menu without following caret selection" {
   let document : @core.Document = {
     blocks: [
       Text("h", Heading(1), [{ text: "Title", marks: [], }]),
@@ -149,7 +149,7 @@ test "one handle pins an open menu otherwise prioritizes hover over the editing 
   assert_eq(rail_blocks(test_chrome(), state.apply(Select(0, 5)).snapshot()), [])
   assert_eq(
     rail_blocks(test_chrome(), state.apply(Select(12, 13)).snapshot()),
-    ["d"],
+    [],
   )
   assert_eq(
     rail_blocks(
@@ -165,7 +165,7 @@ test "one handle pins an open menu otherwise prioritizes hover over the editing 
     ),
     ["h"],
   )
-  assert_eq(rail_blocks(test_chrome(hovered="deleted"), state.snapshot()), ["h"])
+  assert_eq(rail_blocks(test_chrome(hovered="deleted"), state.snapshot()), [])
   assert_eq(block_type(state.snapshot(), document.leaves()[0]), "heading1")
 }
 
@@ -217,14 +217,14 @@ test "block action plans and conversions reflect structural capabilities" {
 ///|
 test "handle presence gives fading time without duplicating nodes and cancels on return" {
   let snapshot = menu_snapshot("Text", 0)
-  let shown = rail_presence(test_chrome(), snapshot, false)
+  let shown = rail_presence(test_chrome(hovered="one"), snapshot, false)
   assert_eq(shown.rail, "one")
-  let leaving = rail_presence({ ..shown, focused: false, }, snapshot, false)
+  let leaving = rail_presence({ ..shown, hovered: "", }, snapshot, false)
   assert_eq(leaving.rail_retiring, 6)
   let progress = rail_presence(leaving, snapshot, true)
   assert_eq(progress.rail_retiring, 5)
   assert_true(rail_presence(progress, snapshot, false) == progress)
-  let returned = rail_presence({ ..progress, focused: true, }, snapshot, false)
+  let returned = rail_presence({ ..progress, hovered: "one", }, snapshot, false)
   assert_eq(returned.rail_retiring, 0)
   assert_eq(returned.rail, "one")
   let mut retired = leaving
@@ -235,7 +235,7 @@ test "handle presence gives fading time without duplicating nodes and cancels on
 }
 
 ///|
-test "quoted headings and lists can return to the same unquoted text kind" {
+test "child type conversion preserves its quote and container actions unwrap explicitly" {
   for kind in [@core.Heading(1), @core.BulletedList] {
     let doc : @core.Document = {
       blocks: [Quote("q", [Text("a", kind, [{ text: "Keep", marks: [], }])])],
@@ -243,12 +243,22 @@ test "quoted headings and lists can return to the same unquoted text kind" {
     let state = @core.State::new(doc).unwrap()
     let leaf = doc.leaves()[0]
     let id = if kind is Heading(_) { "heading1" } else { "bulleted-list" }
-    assert_true(conversion_ids(state.snapshot(), leaf).contains(id))
+    assert_false(conversion_ids(state.snapshot(), leaf).contains(id))
     let next = type_commands(state.snapshot(), "a", id).fold(init=state, (
       state,
       command,
     ) => state.apply(command))
-    assert_true(next.snapshot().document.quote_paths()["a"].is_empty())
+    assert_eq(next.snapshot().document.quote_paths()["a"], ["q"])
+    let actions = menu_items(
+      test_chrome(surface=BlockMenu("q")),
+      "en",
+      state.snapshot(),
+    ).map(item => item.id)
+    assert_true(actions.contains("unwrap"))
+    assert_false(actions.contains("turn"))
+    assert_eq(state.apply(UnwrapContainer("q")).snapshot().document.blocks, [
+      Text("a", kind, [{ text: "Keep", marks: [], }]),
+    ])
     assert_eq(next.snapshot().document.leaves()[0].kind, kind)
     assert_eq(next.snapshot().document.leaves()[0].text, "Keep")
   }

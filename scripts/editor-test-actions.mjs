@@ -24,12 +24,18 @@ export async function chooseBlockType(scope, command) {
   }
   const current=await scope.locator(`[data-block-rail=${JSON.stringify(block)}] [data-drag-handle]`).getAttribute('data-block-type');
   const quoted=await surface.locator(`[data-block-id=${JSON.stringify(block)}]`).evaluate(el=>!!el.closest('blockquote'));
-  if(current===command&&!quoted){
+  if(command==='quote'&&quoted){
+    await surface.press('Escape');await scope.locator('[data-command-menu]').waitFor({state:'hidden'});
+    const box=await surface.locator(`[data-block-id=${JSON.stringify(block)}]`).evaluate(el=>el.closest('blockquote').getBoundingClientRect().toJSON());
+    const quoteId=await surface.locator(`[data-block-id=${JSON.stringify(block)}]`).evaluate(el=>el.closest('blockquote').dataset.quoteId);
+    await page.mouse.move(box.x+2,box.y+Math.min(10,box.height/2));await scope.locator(`[data-block-rail=${JSON.stringify(quoteId)}] button`).click();
+    await scope.locator('[data-command-id=unwrap]').click();await scope.locator('[data-command-menu]').waitFor({state:'hidden'});return;
+  }
+  if(current===command){
     await surface.press('Escape');
     await scope.locator('[data-command-menu]').waitFor({state:'hidden'});
     return;
   }
-  if(command==='quote'&&quoted)command=current==='quote'?'paragraph':current;
   await scope.locator('[data-command-id=turn]').click();
   await scope.locator(`[data-menu-depth="1"] [data-command-id=${JSON.stringify(command)}]`).click();
   // A command click queues rendering; the old menu can still capture Enter.

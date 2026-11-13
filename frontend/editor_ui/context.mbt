@@ -27,7 +27,7 @@ fn selection_context(snapshot : @core.Snapshot) -> SelectionContext {
 
 ///|
 /// One semantic identity drives handle icons, menu labels and conversion rules.
-fn block_type(snapshot : @core.Snapshot, leaf : @core.Leaf) -> String {
+fn block_type(_snapshot : @core.Snapshot, leaf : @core.Leaf) -> String {
   match leaf.kind.list_base() {
     Image(_) => "image"
     Divider => "divider"
@@ -37,7 +37,6 @@ fn block_type(snapshot : @core.Snapshot, leaf : @core.Leaf) -> String {
     Heading(_) => "heading3"
     BulletedList => "bulleted-list"
     NumberedList => "numbered-list"
-    _ if !snapshot.document.quote_paths()[leaf.id].is_empty() => "quote"
     _ => "paragraph"
   }
 }
@@ -71,10 +70,7 @@ fn conversion_ids(
       "paragraph", "heading1", "heading2", "heading3", "quote", "bulleted-list",
       "numbered-list", "code-block",
     ].filter(id => {
-      (
-        id != block_type(snapshot, leaf) ||
-        (id != "quote" && !snapshot.document.quote_paths()[leaf.id].is_empty())
-      ) &&
+      id != block_type(snapshot, leaf) &&
       (id != "quote" || snapshot.document.quote_paths()[leaf.id].is_empty())
     })
   }

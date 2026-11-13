@@ -197,9 +197,6 @@ fn type_commands(
       commands.push(ToggleQuote)
     }
   } else {
-    if quoted {
-      commands.push(ToggleQuote)
-    }
     commands.push(
       SetKind(
         match choice {
@@ -227,6 +224,45 @@ fn menu_items(
   match chrome.surface {
     Slash(_, query, _, _) => block_choices(language, query~, images~)
     BlockMenu(block) => {
+      if snapshot.document.block(block) is Some(Quote(_, _)) {
+        let actions = [
+          Choice::{
+            id: "unwrap",
+            label: @i18n.text(language, "editor.unwrapContainer"),
+            detail: "",
+            icon: "paragraph",
+          },
+        ]
+        for
+          (id, key, icon, after) in [
+            ("move-up", "editor.moveUp", "up", false),
+            ("move-down", "editor.moveDown", "down", true),
+          ] {
+          if snapshot.document.block_move_target(block, after) is Some(_) {
+            actions.push({
+              id,
+              label: @i18n.text(language, key),
+              detail: "",
+              icon,
+            })
+          }
+        }
+        actions.append([
+          {
+            id: "duplicate",
+            label: @i18n.text(language, "editor.duplicateBlock"),
+            detail: "",
+            icon: "copy",
+          },
+          {
+            id: "delete",
+            label: @i18n.text(language, "editor.deleteBlock"),
+            detail: "",
+            icon: "delete",
+          },
+        ])
+        return actions
+      }
       guard snapshot.document
         .leaves()
         .iter()

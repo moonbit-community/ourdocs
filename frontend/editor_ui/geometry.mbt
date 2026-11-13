@@ -84,13 +84,24 @@ extern "js" fn attach_chrome(
   #|  },{...options,capture:true});
   #|  document.addEventListener('pointermove',event=>{
   #|    const locks=document[Symbol.for('ourdocs.menu.trigger-locks.v1')];if(locks&&[...locks.keys()].some(key=>document.getElementById(key)))return;
-  #|    const rail=event.target.closest?.('[data-block-rail]');if(rail&&root()?.contains(rail)){claimRail();emit('hover',{block:rail.dataset.blockRail});return;}
-  #|    const element = event.target.closest?.('[data-block-id]');
+  #|    const rail=event.target.closest?.('[data-block-rail]');if(rail&&root()?.contains(rail)){
+  #|      // A child handle can overlap an ancestor gutter. The left half keeps
+  #|      // the container reachable without changing the handle button's action.
+  #|      const ancestor=[...(surface()?.querySelectorAll('[data-quote-id]')||[])].find(el=>{const r=el.getBoundingClientRect();return event.clientY>=r.top&&event.clientY<=r.bottom&&event.clientX>=r.left&&event.clientX<=r.left+10;});
+  #|      if(ancestor&&rail.dataset.blockRail!==ancestor.dataset.quoteId&&event.clientX<rail.getBoundingClientRect().right-4){claimRail();emit('hover',{block:ancestor.dataset.quoteId});return;}
+  #|      claimRail();emit('hover',{block:rail.dataset.blockRail});return;
+  #|    }
+  #|    let element = event.target.closest?.('[data-block-id],[data-quote-id]');
+  #|    for(let parent=element;parent&&parent!==surface();parent=parent.parentElement){if(parent.hasAttribute('data-quote-id')&&event.clientX<=parent.getBoundingClientRect().left+10)element=parent;}
   #|    if (element && surface()?.contains(element)) {
   #|      const rect = element.getBoundingClientRect();
   #|      claimRail();hovered={left:rect.left,top:rect.top,bottom:rect.bottom};
-  #|      emit('hover',{block:element.dataset.blockId});
-  #|    } else if (!root()?.contains(event.target) && !(hovered && event.clientX>=Math.min(hovered.left-64,root()?.querySelector('[data-block-rail]')?.getBoundingClientRect().left??hovered.left-64) && event.clientX<=hovered.left && event.clientY>=hovered.top && event.clientY<=hovered.bottom)) {hovered=null;emit('unhover');}
+  #|      emit('hover',{block:element.dataset.blockId||element.dataset.quoteId});
+  #|    } else if (!root()?.contains(event.target) && !(hovered && event.clientX>=Math.min(hovered.left-64,root()?.querySelector('[data-block-rail]')?.getBoundingClientRect().left??hovered.left-64) && event.clientX<=hovered.left && event.clientY>=hovered.top && event.clientY<=hovered.bottom)) {
+  #|      const owner=surface(),blocks=[...(owner?.querySelectorAll('[data-block-id]')||[])],first=blocks[0]?.getBoundingClientRect(),last=blocks.at(-1)?.getBoundingClientRect(),box=owner?.getBoundingClientRect();
+  #|      const between=owner?.contains(event.target)&&first&&last&&event.clientY>=first.top&&event.clientY<=last.bottom&&event.clientX>=box.left&&event.clientX<=box.right;
+  #|      if(!between){hovered=null;emit('unhover');}
+  #|    }
   #|  },options);
   #|  document.addEventListener('focusin',event=>{if(inside(event.target)){claimRail();emit('rail-focus');}else emit('outside');},options);
   #|  return {abort,id};

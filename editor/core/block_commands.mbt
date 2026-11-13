@@ -3,6 +3,9 @@
 /// If the removal empties that scope, reuse the target as an empty paragraph.
 fn delete_block(state : State, id : String) -> State {
   let doc = state.current.document
+  if doc.block(id) is Some(Quote(_, _)) {
+    return delete_container(state, id)
+  }
   let leaves = doc.leaves()
   guard leaves.iter().find_first(leaf => leaf.id == id) is Some(target) else {
     return state
@@ -79,6 +82,9 @@ fn delete_block(state : State, id : String) -> State {
 /// Preserve rich runs, kind and quote ancestry while assigning a fresh identity.
 fn duplicate_block(state : State, id : String) -> State {
   let doc = state.current.document
+  if doc.block(id) is Some(Quote(_, _)) {
+    return duplicate_container(state, id)
+  }
   guard doc.leaves().iter().find_first(leaf => leaf.id == id) is Some(leaf) else {
     return state
   }

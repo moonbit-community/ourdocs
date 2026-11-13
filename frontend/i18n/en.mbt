@@ -199,6 +199,7 @@ let en_messages : Map[String, String] = {
   "editor.paste": "Paste",
   "editor.clipboardFailed": "Clipboard access failed. Try again or use your keyboard shortcut.",
   "editor.turnInto": "Turn into",
+  "editor.unwrapContainer": "Move contents out",
   "editor.indentList": "Indent list item",
   "editor.outdentList": "Outdent list item",
   "editor.insertAbove": "Insert block above",

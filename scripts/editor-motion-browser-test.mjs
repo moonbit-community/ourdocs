@@ -17,6 +17,9 @@ try{
    await surface.locator('[data-block-id]').nth(1).hover();await handle.waitFor();
    check(await handle.evaluate(el=>el.closest('[data-block-rail]').dataset.motion)==='enter','a fully absent handle uses entrance feedback');
    const firstTarget=await handle.evaluate(el=>{window.__persistentHandle=el;return el.getBoundingClientRect().toJSON();});
+   const row=await surface.locator('[data-block-id]').nth(1).boundingBox(),following=await surface.locator('[data-block-id]').nth(2).boundingBox();
+   await page.mouse.move(row.x+40,(row.y+row.height+following.y)/2);await page.waitForTimeout(450);
+   check(await handle.count()===1&&await handle.evaluate(el=>el===window.__persistentHandle&&el.closest('[data-block-rail]').dataset.presence==='shown'),'crossing an inter-block gap keeps the visible handle and its motion origin');
    await surface.locator('[data-block-id]').nth(3).hover();
    await page.waitForFunction(()=>{const handle=document.querySelector('[data-editor-panel="editor.left"] [data-drag-handle]'),block=document.querySelectorAll('[data-editor-panel="editor.left"] [data-block-id]')[3];return handle?.closest('[data-block-rail]').dataset.blockRail===block?.dataset.blockId;});
    check(await handle.evaluate(el=>el===window.__persistentHandle),'moving to another block retains the same handle node');
