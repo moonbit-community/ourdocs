@@ -7,7 +7,7 @@ import {chromium, request} from 'playwright';
 import {syntaxAssets} from './syntax-assets.mjs';
 import {shellAssets} from './shell-assets.mjs';
 import {chooseBlockType} from './editor-test-actions.mjs';
-import {testPng,pngPixelSamples} from './image-test-fixtures.mjs';
+import {testPng,pngPixelSamples,webpFixtures} from './image-test-fixtures.mjs';
 import {stopChildServer, closeBrowser} from './browser-test-cleanup.mjs';
 
 const root=resolve(import.meta.dirname,'..');
@@ -305,6 +305,22 @@ try{
  const outsider=await request.newContext({baseURL,extraHTTPHeaders:{'X-Ourdocs-Request':'1'}});await outsider.post('/api/login',{data:{username:'bob',password:'Ourdocs123!'}});
  check((await outsider.get(`/api/documents/welcome/attachments/${id}/image`)).status()===404,'nonmembers cannot read image bytes');
  await api.dispose();await outsider.dispose();
+ // Native File.type can follow a renamed extension or be empty. The reservation
+ // must describe the bytes that the backend independently validates.
+ for(const fixture of [
+  {name:'renamed-webp.png',mimeType:'image/png',buffer:webpFixtures[0],expected:'image/webp'},
+  {name:'renamed-png.jpg',mimeType:'image/jpeg',buffer:sample,expected:'image/png'},
+  {name:'untyped-image.png',mimeType:'',buffer:sample,expected:'image/png'},
+ ]){
+  await surface(alice).focus();await alice.keyboard.press('ControlOrMeta+End');
+  const reservation=alice.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/documents/welcome/attachments');
+  const picker=alice.waitForEvent('filechooser');await chooseBlockType(alice,'image');await(await picker).setFiles(fixture);
+  const response=await reservation,attachment=await response.json();
+  check(response.request().postDataJSON().content_type===fixture.expected,'reservation identifies actual bytes for '+fixture.name);
+  check(response.status()===201&&attachment.filename===fixture.name,'renamed image preserves its original filename');
+  await ready(alice,attachment.id);await ready(charlie,attachment.id);await saved(alice);
+  check(await alice.locator(`[data-image-attachment="${attachment.id}"] img`).evaluate(img=>img.complete&&img.naturalWidth>0),'renamed image uploads, decodes and loads for '+fixture.name);
+ }
  await stopChildServer(server);await start();await alice.reload();await ready(alice,id);await ready(alice,failedId);await ready(alice,deletedId);
  check(errors.length===0,'no browser exceptions: '+errors.join('; '));
  console.log(`Image blocks passed (${assertions} assertions${process.env.OURDOCS_FORCE_FALLBACK==='1'?'; compatibility':''}). Evidence: ${directory}`);

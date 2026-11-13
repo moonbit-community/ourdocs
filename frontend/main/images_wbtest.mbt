@@ -1,4 +1,24 @@
 ///|
+test "image format follows file bytes rather than the filename or browser MIME hint" {
+  assert_eq(
+    image_content_type([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]),
+    Some("image/png"),
+  )
+  assert_eq(image_content_type([255, 216, 255, 224]), Some("image/jpeg"))
+  assert_eq(
+    image_content_type([82, 73, 70, 70, 42, 0, 0, 0, 87, 69, 66, 80]),
+    Some("image/webp"),
+  )
+  assert_eq(image_content_type([]), None)
+  assert_eq(image_content_type([137, 80, 78, 71]), None)
+  assert_eq(
+    image_content_type([82, 73, 70, 70, 0, 0, 0, 0, 87, 65, 86, 69]),
+    None,
+  )
+  assert_eq(image_content_type([60, 115, 118, 103, 62]), None)
+}
+
+///|
 test "image access responses accept partial failures and numeric expiration" {
   let raw : Json = {
     "attachments": {

@@ -3,7 +3,20 @@
 priv struct ImageFileInfo {
   name : String
   size : Int32
+  prefix : Array[Int32]
   dimensions : @core.ImageDimensions
+}
+
+///|
+/// A file's extension and browser MIME hint do not determine its image format.
+/// The backend still verifies the complete upload and fully decodes the image.
+fn image_content_type(prefix : Array[Int32]) -> String? {
+  match prefix {
+    [137, 80, 78, 71, 13, 10, 26, 10, ..] => Some("image/png")
+    [255, 216, 255, ..] => Some("image/jpeg")
+    [82, 73, 70, 70, _, _, _, _, 87, 69, 66, 80, ..] => Some("image/webp")
+    _ => None
+  }
 }
 
 ///|
@@ -245,7 +258,7 @@ fn Images::update(
     }
     HashedImage(placement, file, raw) => {
       let block = placement.reference()
-      // File.type is metadata, never authority; the backend validates every byte.
+      // Detect supported formats from the same bytes used for the digest.
       let json = @json.parse(raw) catch {
         _ => {
           self.notice = "image.failed"
@@ -256,11 +269,9 @@ fn Images::update(
         is {
           "name": String(name),
           "size": Number(size, ..),
-          "type": String(type_),
           "sha256": String(sha256),
           ..
-        } &&
-        ["image/png", "image/jpeg", "image/webp"].contains(type_) else {
+        } else {
         self.notice = "image.invalid"
         return @rabbita.none
       }
@@ -278,7 +289,9 @@ fn Images::update(
           return @rabbita.none
         }
       }
-      guard info.size == size.to_int() && info.dimensions.valid() else {
+      guard info.size == size.to_int() &&
+        info.dimensions.valid() &&
+        image_content_type(info.prefix) is Some(type_) else {
         self.notice = "image.invalid"
         return @rabbita.none
       }
