@@ -4,7 +4,7 @@ Image blocks reference private document attachments. The domain model uses `Text
 
 ## Insertion and editing
 
-Use `/image` at the start of a paragraph, or the block rail's plus button followed by Image. The plus button retains its paragraph insertion and opens the insertion menu; code blocks retain their immediate exit-to-paragraph behavior. The block actions menu also offers Image. The standalone editor playground does not offer image uploads because it has no authenticated attachment service.
+Use `/image` at the start of a paragraph, or choose Image in the block menu's Insert block above/below submenu. Directly activating either insertion parent creates a paragraph. The standalone editor playground does not offer image uploads because it has no authenticated attachment service.
 
 Choose PNG, JPEG or WebP up to 10 MiB. The browser reads the selected image's dimensions, file header and digest before reserving a stable attachment ID, inserting a correctly proportioned image placeholder, and uploading the original. MoonBit identifies the supported format from the header bytes rather than the filename or browser MIME hint, so a WebP renamed with a PNG extension still uploads as WebP. The backend independently validates the upload and decodes its contents. Dimension hints survive reload, collaboration and undo. An empty insertion paragraph becomes the image; existing prose is preserved before a new image. A following paragraph receives the logical caret. A slash prefix is removed with insertion only if it still matches the captured text. Cancelling the file picker does not insert an image.
 
