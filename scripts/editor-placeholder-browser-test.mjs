@@ -16,8 +16,9 @@ try{
  const first=surface.locator(':scope > p').first(),last=surface.locator(':scope > p').last(),quoted=surface.locator('blockquote p').first();
  await focusParagraph(first);const before=await first.boundingBox();
  check(JSON.stringify(await visibleHints())===JSON.stringify([await first.getAttribute('data-block-id')]),'only the empty paragraph containing the caret displays a placeholder');
- check(await first.getAttribute('data-paragraph-placeholder')==='Type / for blocks · Select text to format','the placeholder uses the existing English catalog message');
+ check(await first.getAttribute('data-paragraph-placeholder')==='💡 Type / for blocks · Select text to format','the placeholder uses the English catalog tip with its lightbulb');
  check(await first.evaluate(el=>{const style=getComputedStyle(el,'::before');return style.position==='absolute'&&style.pointerEvents==='none'&&style.fontSize==='14px'&&parseFloat(style.fontSize)<parseFloat(getComputedStyle(el).fontSize);}), 'the smaller placeholder has no independent input or layout box');
+ check(await first.evaluate(el=>{const style=getComputedStyle(el,'::before');return Math.abs(parseFloat(style.top)-el.getBoundingClientRect().height/2)<.02&&style.translate==='0px -50%';}),'the smaller placeholder is vertically centered in the full paragraph line');
  await page.keyboard.insertText('x');await frames();
  check(await first.textContent()==='x'&&await first.getAttribute('data-paragraph-placeholder')===null,'typing replaces only document text and retires its placeholder');
  check(Math.abs((await first.boundingBox()).height-before.height)<1,'the first character does not change empty paragraph height');
@@ -32,7 +33,7 @@ try{
  await focusParagraph(last);await page.getByRole('heading',{name:'Blocks playground',exact:true}).click();await frames();
  check((await visibleHints()).length===0,'blur hides the hint without changing document content');
  await page.getByRole('button',{name:'中文',exact:true}).click();await frames();await focusParagraph(last);
- check(await last.getAttribute('data-paragraph-placeholder')==='输入 / 添加块 · 选中文字设置格式'&&(await visibleHints()).length===1,'the focused placeholder follows the current language');
+ check(await last.getAttribute('data-paragraph-placeholder')==='💡 输入 / 添加块 · 选中文字设置格式'&&(await visibleHints()).length===1,'the focused placeholder follows the current language with its lightbulb');
  await left.getByRole('button',{name:'设为只读',exact:true}).click();await frames();check(await surface.locator('[data-paragraph-placeholder]').count()===0,'read-only paragraphs do not display editing instructions');
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log(`Empty paragraph placeholders passed (${assertions} assertions; ${engine}${fallback?'; compatibility':''}).`);
 }finally{await context.close();await browser.close();}

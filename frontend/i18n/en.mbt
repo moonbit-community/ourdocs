@@ -222,7 +222,7 @@ let en_messages : Map[String, String] = {
   "editor.bulletedListHint": "Group items without an order",
   "editor.numberedList": "Numbered list",
   "editor.numberedListHint": "Put items in sequence",
-  "editor.writingHint": "Type / for blocks · Select text to format",
+  "editor.writingHint": "💡 Type / for blocks · Select text to format",
   "editor.continueWriting": "Click to continue writing",
   "update.ready": "A new version is ready.",
   "update.refresh": "Save and refresh",

@@ -83,7 +83,7 @@
 @media (hover: none) { .blocks-trailing-area::before { visibility: visible; } }
 .blocks-surface p { margin: 0 0 var(--blocks-text-block-gap, 12px); min-height: calc(var(--blocks-line-height, 1.6) * 1em); }
 .blocks-surface p[data-paragraph-placeholder] { position: relative; }
-.blocks-surface p[data-paragraph-placeholder]::before { content: attr(data-paragraph-placeholder); position: absolute; inset: 0; color: var(--editor-chrome-muted, #646a73); font-size: 14px; line-height: inherit; visibility: hidden; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.blocks-surface p[data-paragraph-placeholder]::before { content: attr(data-paragraph-placeholder); position: absolute; inset: 50% 0 auto; translate: 0 -50%; color: var(--editor-chrome-muted, #646a73); font-size: 14px; line-height: 1.5; visibility: hidden; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .blocks-surface:focus-within p[data-paragraph-placeholder]::before { visibility: visible; }
 .blocks-divider { display: flex; align-items: center; min-height: 30px; margin-block: 10px 20px; cursor: default; }
 .blocks-divider hr { width: 100%; margin: 0; border: 0; border-block-start: 1px solid var(--blocks-divider, #c4cad4); pointer-events: none; }
