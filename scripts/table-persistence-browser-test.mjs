@@ -79,5 +79,9 @@ try {
   await page.mouse.move(rowBox.x+rowBox.width/2,rowBox.y+rowBox.height-1);await page.mouse.down();await page.mouse.move(rowBox.x+rowBox.width/2,rowBox.y+rowBox.height+69,{steps:5});await page.mouse.up();
   await page.waitForFunction(()=>document.querySelector('[data-table-content] tr:last-child')?.style.height==='115px'&&document.querySelector('[data-save-status="saved"]'));
   await stop();await start();await page.reload();await table.waitFor();check(await table.locator('tr').last().evaluate(el=>el.style.height)==='115px','row minimum height survives save and backend restart');
+  await cells.first().hover();await cells.first().locator('[data-table-cell-select]').click();const fill=page.locator('[data-grid-fill]'),fillBox=await fill.boundingBox(),destination=await cells.nth(4).boundingBox();
+  await page.mouse.move(fillBox.x+fillBox.width/2,fillBox.y+fillBox.height/2);await page.mouse.down();await page.mouse.move(destination.x+destination.width/2,destination.y+destination.height/2,{steps:5});await page.mouse.up();
+  await page.waitForFunction(()=>document.querySelectorAll('[data-table-cell]')[4]?.textContent.includes('Persisted header')&&document.querySelector('[data-save-status="saved"]'));
+  await stop();await start();await page.reload();await table.waitFor();check((await cells.nth(4).textContent()).includes('Persisted header')&&(await cells.nth(4).textContent()).includes('中文 😀'),'filled rich cell contents survive backend restart and reload');
   check(errors.length===0,'no browser exceptions: '+errors.join('; '));console.log('Table persistence passed ('+assertions+' assertions).');
 } finally {await context.close();await browser.close();await api.dispose();await unprotected.dispose();await stop();}

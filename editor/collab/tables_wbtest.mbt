@@ -17,6 +17,7 @@ test "tables insert a full three by three grid and preserve cell editing and his
   assert_true(table.header_row)
   assert_false(table.header_column)
   assert_eq(table.fill_column, Some(table.columns[2].id))
+  assert_eq(table.alignment, Center)
   assert_eq(a.required_schema(), 8)
   a.dispatch(Insert("Name"))
   a.dispatch(NavigateTable(false))
@@ -162,6 +163,8 @@ test "whole tables move and duplicate without sharing cell identities" {
 test "table and column alignment converge and survive undo reload duplication and bootstrap" {
   let a = table_fixture()
   defer a.destroy()
+  let table_id = a.view().snapshot.document.blocks[0].id()
+  a.dispatch(TableAction(table_id, SetAlignment(Left)))
   let doc = a.view().snapshot.document
   let id = doc.blocks[0].id()
   let table = doc.table(id).unwrap()
@@ -221,6 +224,30 @@ test "table and column alignment converge and survive undo reload duplication an
   )
   a.dispatch(Undo)
   assert_eq(a.view().snapshot.document, copied)
+}
+
+///|
+test "new centered tables preserve existing table alignment and undo atomically" {
+  let a = table_fixture()
+  defer a.destroy()
+  let first = a.view().snapshot.document.blocks[0].id()
+  a.dispatch(TableAction(first, SetAlignment(Left)))
+  let before = a.view().snapshot.document
+  a.dispatch(InsertTable("b0", true))
+  let after = a.view().snapshot.document
+  let definitions = after.table_definitions()
+  assert_eq(definitions.length(), 2)
+  assert_eq(definitions[first].alignment, Left)
+  assert_true(
+    definitions
+    .iter()
+    .any(pair => pair.0 != first && pair.1.alignment == Center),
+  )
+  let restored = Session::join(client_id=955UL, a.export_update()).unwrap()
+  defer restored.destroy()
+  assert_eq(restored.view().snapshot.document, after)
+  a.dispatch(Undo)
+  assert_eq(a.view().snapshot.document, before)
 }
 
 ///|

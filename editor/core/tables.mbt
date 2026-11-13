@@ -595,7 +595,7 @@ fn insert_table(state : State, reference : String, after : Bool) -> State {
     header_row: true,
     header_column: false,
     fill_column: Some(columns[2].id),
-    alignment: Left,
+    alignment: Center,
     cell_styles: Map([]),
     row_heights: Map([]),
     merges: [],
@@ -639,7 +639,10 @@ fn insert_table(state : State, reference : String, after : Bool) -> State {
   } else {
     ancestry[:ancestry.search(source).unwrap()].to_owned()
   }
-  let ops = [EditTable(id, Create(rows, columns))]
+  let ops = [
+    EditTable(id, Create(rows, columns)),
+    EditTable(id, SetAlignment(Center)),
+  ]
   if empty {
     ops.push(SetBlockKind(reference, Paragraph))
   }
