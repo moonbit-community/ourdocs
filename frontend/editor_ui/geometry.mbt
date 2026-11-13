@@ -41,10 +41,20 @@ extern "js" fn attach_chrome(
   #|  const surface = () => document.getElementById(id);
   #|  const root = () => document.querySelector(`[data-editor-chrome="${id}"]`);
   #|  const emit = (kind, extra={}) => callback(JSON.stringify({kind, block:'', target:'',after:false,...extra}));
-  #|  let hovered = null;
+  #|  let hovered = null,hoverTimer=0,pendingHover='';
+  #|  const cancelHover=()=>{clearTimeout(hoverTimer);hoverTimer=0;pendingHover='';};
+  #|  abort.signal.addEventListener('abort',cancelHover,{once:true});
   #|  const railOwner=document[Symbol.for('ourdocs.rail-owner.v1')] ||= {id:'',rect:null};
   #|  const claimRail=()=>{if(railOwner.id!==id){if(railOwner.element?.isConnected&&railOwner.visible){const rect=railOwner.element.getBoundingClientRect();railOwner.rect={left:rect.left,top:rect.top,width:rect.width,height:rect.height};}railOwner.id=id;for(const rail of document.querySelectorAll('[data-block-rail]'))if(rail.closest('[data-editor-chrome]')?.dataset.editorChrome!==id)rail.style.visibility='hidden';document.dispatchEvent(new CustomEvent('ourdocs-rail-owner',{detail:id}));}};
-  #|  document.addEventListener('ourdocs-rail-owner',event=>{if(event.detail!==id){hovered=null;emit('rail-lost');}},options);
+  #|  document.addEventListener('ourdocs-rail-owner',event=>{if(event.detail!==id){cancelHover();hovered=null;emit('rail-lost');}},options);
+  #|  // Commit the latest pointer destination, rather than chasing every row
+  #|  // crossed in a fast sweep. Existing presence spans inter-block gaps.
+  #|  const hoverBlock=(block,immediate=false)=>{
+  #|    if(immediate){cancelHover();claimRail();emit('hover',{block});return;}
+  #|    if(pendingHover===block)return;
+  #|    cancelHover();pendingHover=block;
+  #|    hoverTimer=setTimeout(()=>{hoverTimer=0;pendingHover='';const locks=document[Symbol.for('ourdocs.menu.trigger-locks.v1')];if(locks&&[...locks.keys()].some(key=>document.getElementById(key)))return;claimRail();emit('hover',{block});},50);
+  #|  };
   #|  const inside = target => surface()?.contains(target) || root()?.contains(target);
   #|  const keys = event => {
   #|    if(event.target.closest?.(".blocks-code-controls"))return;
@@ -88,19 +98,19 @@ extern "js" fn attach_chrome(
   #|      // A child handle can overlap an ancestor gutter. The left half keeps
   #|      // the container reachable without changing the handle button's action.
   #|      const ancestor=[...(surface()?.querySelectorAll('[data-quote-id]')||[])].find(el=>{const r=el.getBoundingClientRect();return event.clientY>=r.top&&event.clientY<=r.bottom&&event.clientX>=r.left&&event.clientX<=r.left+10;});
-  #|      if(ancestor&&rail.dataset.blockRail!==ancestor.dataset.quoteId&&event.clientX<rail.getBoundingClientRect().right-4){claimRail();emit('hover',{block:ancestor.dataset.quoteId});return;}
-  #|      claimRail();emit('hover',{block:rail.dataset.blockRail});return;
+  #|      if(ancestor&&rail.dataset.blockRail!==ancestor.dataset.quoteId&&event.clientX<rail.getBoundingClientRect().right-4){hoverBlock(ancestor.dataset.quoteId);return;}
+  #|      hoverBlock(rail.dataset.blockRail,true);return;
   #|    }
   #|    let element = event.target.closest?.('[data-block-id],[data-quote-id]');
   #|    for(let parent=element;parent&&parent!==surface();parent=parent.parentElement){if(parent.hasAttribute('data-quote-id')&&event.clientX<=parent.getBoundingClientRect().left+10)element=parent;}
   #|    if (element && surface()?.contains(element)) {
   #|      const rect = element.getBoundingClientRect();
-  #|      claimRail();hovered={left:rect.left,top:rect.top,bottom:rect.bottom};
-  #|      emit('hover',{block:element.dataset.blockId||element.dataset.quoteId});
+  #|      hovered={left:rect.left,top:rect.top,bottom:rect.bottom};
+  #|      hoverBlock(element.dataset.blockId||element.dataset.quoteId);
   #|    } else if (!root()?.contains(event.target) && !(hovered && event.clientX>=Math.min(hovered.left-64,root()?.querySelector('[data-block-rail]')?.getBoundingClientRect().left??hovered.left-64) && event.clientX<=hovered.left && event.clientY>=hovered.top && event.clientY<=hovered.bottom)) {
   #|      const owner=surface(),blocks=[...(owner?.querySelectorAll('[data-block-id]')||[])],first=blocks[0]?.getBoundingClientRect(),last=blocks.at(-1)?.getBoundingClientRect(),box=owner?.getBoundingClientRect();
   #|      const between=owner?.contains(event.target)&&first&&last&&event.clientY>=first.top&&event.clientY<=last.bottom&&event.clientX>=box.left&&event.clientX<=box.right;
-  #|      if(!between){hovered=null;emit('unhover');}
+  #|      cancelHover();if(!between){hovered=null;emit('unhover');}
   #|    }
   #|  },options);
   #|  document.addEventListener('focusin',event=>{if(inside(event.target)){claimRail();emit('rail-focus');}else emit('outside');},options);

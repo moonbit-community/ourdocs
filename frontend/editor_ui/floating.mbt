@@ -37,6 +37,7 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|       set(rail,'left',`${Math.max(0,rect.left-offset)-base.left+host.scrollLeft}px`);set(rail,'top',`${rect.top-base.top+host.scrollTop}px`);
   #|     }
   #|     rail.style.visibility='visible';
+  #|     // Read the unanimated anchor destination even when retargeting a flight.
   #|     const targetRect=rail.getBoundingClientRect();
   #|     if(changed){
   #|       rail.dataset.motionTarget=blockId;
@@ -46,7 +47,7 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|       if(before)rail.querySelector('button')?.getAnimations().filter(animation=>['editor-handle-reveal','editor-surface-reveal'].includes(animation.animationName)).forEach(animation=>animation.cancel());
   #|       if(before&&before.width&&targetRect.width&&!reduceMotion.matches){
   #|         const dx=before.left-targetRect.left,dy=before.top-targetRect.top;
-  #|         if(Math.abs(dx)+Math.abs(dy)>1){railMotion=rail.animate([{translate:`${dx}px ${dy}px`},{translate:'0px 0px'}],{duration:240,easing:'cubic-bezier(.16,1,.3,1)'});}
+  #|         if(Math.abs(dx)+Math.abs(dy)>1){railMotion=rail.animate([{translate:`${dx}px ${dy}px`},{translate:'0px 0px'}],{duration:200,easing:'cubic-bezier(.34,.69,.1,1)'});}
   #|       }
   #|     }
   #|     shared.visible=true;shared.element=rail;shared.rect={left:targetRect.left,top:targetRect.top,width:targetRect.width,height:targetRect.height};

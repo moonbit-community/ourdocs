@@ -7,13 +7,13 @@ const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(
 const panel=page.locator('[data-editor-panel="editor.left"]'),surface=panel.locator('.blocks-surface'),menu=panel.locator('[data-command-menu]'),handle=panel.locator('[data-drag-handle]');
 const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 let assertions=0;const check=(value,message)=>{assert.ok(value,message);assertions++;};
-async function select(index){await surface.evaluate((el,index)=>{el.focus({preventScroll:true});const entry=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id),at=entry.state.leaves[index].start;entry.callback(JSON.stringify({kind:'select',anchor:at,focus:at,start:0,end:0,text:''}));},index);await page.mouse.move(5,5);await frames();}
+async function select(index){await surface.evaluate((el,index)=>{el.focus({preventScroll:true});const entry=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id),at=entry.state.leaves[index].start;entry.callback(JSON.stringify({kind:'select',anchor:at,focus:at,start:0,end:0,text:''}));},index);await surface.locator('[data-block-id]').nth(index).hover();await handle.waitFor();await frames();}
 async function anchorCheck(label){await frames();const h=await handle.boundingBox(),m=await menu.boundingBox();check(Math.abs(m.x-h.x)<1.1&&Math.abs(m.y-(h.y+h.height+6))<1.1,label+': '+JSON.stringify({h,m,styles:await menu.evaluate(el=>({native:el.dataset.positioning,style:el.getAttribute('style'),top:getComputedStyle(el).top,anchor:getComputedStyle(el).positionAnchor,trigger:document.querySelector('[data-menu-trigger]')?.getAttribute('style')}))}));}
 try{
  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');await surface.waitFor();await select(1);await handle.waitFor();
  await handle.hover();await page.waitForTimeout(250);check(await menu.count()===0,'hover does not open the menu immediately');
  await page.mouse.move(5,5);await page.waitForTimeout(450);check(await menu.count()===0,'leaving the trigger cancels pending hover opening');
- await handle.hover();await menu.waitFor();await anchorCheck('hover menu anchors to its handle');
+ await select(1);await handle.hover();await menu.waitFor();await anchorCheck('hover menu anchors to its handle');
  check(await surface.evaluate(el=>el===document.activeElement),'hover opening preserves the text input focus');
  const lockedTarget=await menu.getAttribute('data-menu-target'),lockedPosition=await menu.boundingBox();
  await surface.locator('[data-block-id]').last().hover();await page.waitForTimeout(450);
