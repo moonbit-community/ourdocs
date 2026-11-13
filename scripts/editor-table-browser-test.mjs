@@ -75,7 +75,7 @@ try{
  for(const alignment of ['center','left']){
   await hoverTableControls(block);await handle.click();await menu.waitFor();await menu.locator('[data-command-id=table-alignment]').hover();await menu.locator(`[data-command-id=table-align-${alignment}]`).click();await converge();
   await peer.locator(`[data-table-content][data-table-alignment=${alignment}]`).waitFor();
-  const geometry=await table.evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right,parent:el.parentElement.getBoundingClientRect().toJSON()}));
+  const geometry=await table.evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right,parent:el.closest('.blocks-table-scroller').getBoundingClientRect().toJSON()}));
   check(await table.getAttribute('data-table-alignment')===alignment&&await peer.locator('[data-table-content]').getAttribute('data-table-alignment')===alignment,'table alignment is saved and synced');
   if(alignment==='center')check(Math.abs(geometry.left-(geometry.parent.left+25)-(geometry.parent.right-12-geometry.right))<2,'fixed-width table is centered in its available document width');
   else check(Math.abs(geometry.left-geometry.parent.left-25)<2,'fixed-width table can return to left alignment');

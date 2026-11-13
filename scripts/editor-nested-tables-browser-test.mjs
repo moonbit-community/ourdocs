@@ -10,8 +10,8 @@ const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.p
 page.setDefaultTimeout(15000);
 const panel=page.locator('[data-editor-panel="editor.left"]'),surface=panel.locator('.blocks-surface');
 const block=id=>surface.locator('[data-table-id='+JSON.stringify(id)+']');
-const grid=id=>block(id).locator(':scope > .blocks-table-scroller > table');
-const axes=id=>block(id).locator(':scope > .blocks-table-scroller > [data-table-axis-controls]');
+const grid=id=>block(id).locator(':scope > .blocks-table-scroller > .blocks-table-grid > table');
+const axes=id=>block(id).locator(':scope > [data-table-axis-controls]');
 const handle=id=>panel.locator('[data-block-rail='+JSON.stringify(id)+'] [data-drag-handle]');
 const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 let assertions=0;const check=(value,message)=>{assert.ok(value,message);assertions++;};

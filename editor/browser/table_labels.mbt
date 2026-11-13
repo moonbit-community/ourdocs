@@ -15,12 +15,23 @@ pub(all) struct TableLabels {
 pub extend TableLabels with Eq::{equal, not_equal}
 
 ///|
+/// Editor ownership keeps native anchors independent across shared replicas.
+fn table_anchor(owner : String, table : String, part : String) -> String {
+  let encoded = []
+  for ch in owner + "|" + table {
+    encoded.push(ch.to_int().to_string())
+  }
+  "--table-" + encoded.join("-") + "-" + part
+}
+
+///|
 fn table_insert_button(
   table : String,
   target : String,
   axis : String,
   after : Bool,
   label : String,
+  anchor : String,
 ) -> @html.Html {
   @html.button(
     class="blocks-table-insert",
@@ -32,6 +43,7 @@ fn table_insert_button(
       .data_set("hover-affordance", "")
       .data_set("table-owner", table)
       .data_set("table-target", target)
+      .style("--axis-anchor", anchor)
       .data_set("insert-after", after.to_string()),
     @html.span(
       class="blocks-table-insert-icon",
@@ -52,6 +64,7 @@ fn table_insert_button(
 ///|
 /// Axis controls belong to the table grid, independently of merged cell content.
 fn table_axis_controls(
+  owner : String,
   table : String,
   data : @core.TableData,
   labels : TableLabels,
@@ -78,6 +91,7 @@ fn table_axis_controls(
           .contenteditable("false")
           .aria_label(labels.column + " " + (index + 1).to_string())
           .data_set("table-axis", "column")
+          .style("--axis-anchor", table_anchor(owner, table, "column-\{index}"))
           .data_set("hover-affordance", "")
           .data_set("table-owner", table)
           .data_set("table-target", column.id),
@@ -93,6 +107,7 @@ fn table_axis_controls(
           .aria_label(labels.resize + " " + (index + 1).to_string())
           .aria_orientation("vertical")
           .data_set("resize-column", column.id)
+          .style("--axis-anchor", table_anchor(owner, table, "column-\{index}"))
           .data_set("hover-affordance", "")
           .data_set("table-owner", table)
           .contenteditable("false"),
@@ -106,6 +121,7 @@ fn table_axis_controls(
         "column",
         false,
         labels.insert_column,
+        table_anchor(owner, table, "column-\{index}"),
       ),
     )
     if index == data.columns.length() - 1 {
@@ -116,6 +132,7 @@ fn table_axis_controls(
           "column",
           true,
           labels.insert_column,
+          table_anchor(owner, table, "column-\{index}"),
         ),
       )
     }
@@ -130,6 +147,7 @@ fn table_axis_controls(
           .aria_label(labels.resize_row + " " + (index + 1).to_string())
           .aria_orientation("horizontal")
           .data_set("resize-row", row)
+          .style("--axis-anchor", table_anchor(owner, table, "row-\{index}"))
           .data_set("hover-affordance", "")
           .data_set("table-owner", table)
           .contenteditable("false"),
@@ -144,6 +162,7 @@ fn table_axis_controls(
           .contenteditable("false")
           .aria_label(labels.row + " " + (index + 1).to_string())
           .data_set("table-axis", "row")
+          .style("--axis-anchor", table_anchor(owner, table, "row-\{index}"))
           .data_set("hover-affordance", "")
           .data_set("table-owner", table)
           .data_set("table-target", row),
@@ -151,11 +170,25 @@ fn table_axis_controls(
       ),
     )
     controls.push(
-      table_insert_button(table, row, "row", false, labels.insert_row),
+      table_insert_button(
+        table,
+        row,
+        "row",
+        false,
+        labels.insert_row,
+        table_anchor(owner, table, "row-\{index}"),
+      ),
     )
     if index == data.rows.length() - 1 {
       controls.push(
-        table_insert_button(table, row, "row", true, labels.insert_row),
+        table_insert_button(
+          table,
+          row,
+          "row",
+          true,
+          labels.insert_row,
+          table_anchor(owner, table, "row-\{index}"),
+        ),
       )
     }
   }
@@ -163,6 +196,8 @@ fn table_axis_controls(
     class="blocks-table-axis-controls",
     attrs=@html.Attrs::build()
       .contenteditable("false")
+      .style("--table-anchor", table_anchor(owner, table, "grid"))
+      .style("--viewport-anchor", table_anchor(owner, table, "viewport"))
       .data_set("table-axis-controls", table),
     controls,
   )

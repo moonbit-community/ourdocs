@@ -379,9 +379,14 @@
 /* Tables share one document input root; axis chrome never contributes text. */
 .blocks-table { --blocks-table-axis-size: 20px; --blocks-table-axis-gap: 3px; --blocks-table-chrome-top: 24px; --blocks-table-chrome-bottom: 12px; display: flow-root; position: relative; margin-block: var(--blocks-text-block-gap, 12px); white-space: normal; }
 /* Keep scroll-clipped chrome paintable without adding its reserve to block flow. */
-.blocks-table-scroller { position: relative; overflow-x: auto; overscroll-behavior-inline: contain; padding: var(--blocks-table-chrome-top) 12px var(--blocks-table-chrome-bottom) 25px; margin: calc(-1 * var(--blocks-table-chrome-top)) -12px calc(-1 * var(--blocks-table-chrome-bottom)) -25px; scrollbar-width: thin; scrollbar-color: #c4cad4 transparent; }
+.blocks-table-scroller { position: relative; overflow-x: auto; overflow-y: hidden; overscroll-behavior-inline: contain; padding: var(--blocks-table-chrome-top) 12px var(--blocks-table-chrome-bottom) 25px; margin: calc(-1 * var(--blocks-table-chrome-top)) -12px calc(-1 * var(--blocks-table-chrome-bottom)) -25px; scrollbar-width: thin; scrollbar-color: #c4cad4 transparent; }
 .blocks-table table { table-layout: fixed; border-collapse: separate; border-spacing: 0; color: inherit; font: inherit; }
 .blocks-table table[data-table-alignment="center"] { margin-inline: auto; }
+.blocks-table-grid { display: grid; position: relative; }
+.blocks-table-grid[data-table-alignment="center"] { margin-inline: auto; }
+.blocks-table-grid > table, .blocks-table-column-anchors { grid-area: 1 / 1; min-width: 0; }
+.blocks-table-grid > table { width: 100% !important; }
+.blocks-table-column-anchors { display: grid; pointer-events: none; min-height: 0; }
 .blocks-table td, .blocks-table th { box-sizing: border-box; position: relative; padding: 9px 12px; vertical-align: top; text-align: start; font-weight: 400; border-right: 1px solid var(--editor-chrome-border); border-bottom: 1px solid var(--editor-chrome-border); background: var(--blocks-paper); }
 .blocks-table tr:first-child > * { border-top: 1px solid var(--editor-chrome-border); }
 .blocks-table tr > :first-child { border-left: 1px solid var(--editor-chrome-border); }
@@ -405,7 +410,7 @@
 .blocks-table-column-select, .blocks-table-row-select { position: absolute; display: grid; place-items: center; padding: 0; border: 0; color: var(--editor-chrome-muted); background: var(--blocks-table-axis-background); font: 11px/1.2 -apple-system, BlinkMacSystemFont, sans-serif; opacity: 0; transition: opacity 120ms ease-out, background-color 120ms ease-out; }
 .blocks-table-column-select { inset: calc(-1 * (var(--blocks-table-axis-size) + var(--blocks-table-axis-gap))) 0 auto; width: 100%; height: var(--blocks-table-axis-size); border-radius: 4px 4px 0 0; }
 .blocks-table-row-select { top: 0; bottom: 0; left: calc(-1 * (var(--blocks-table-axis-size) + var(--blocks-table-axis-gap))); width: var(--blocks-table-axis-size); border-radius: 4px 0 0 4px; }
-.blocks-table[data-table-hover] > .blocks-table-scroller > .blocks-table-axis-controls > [data-table-axis], .blocks-table [data-table-axis][data-hover-pinned=true] { opacity: 1; }
+.blocks-table[data-table-hover] > .blocks-table-axis-controls > [data-table-axis], .blocks-table [data-table-axis][data-hover-pinned=true] { opacity: 1; }
 body:not(:has([data-hover-lock])) .blocks-table [data-table-axis]:hover, .blocks-table [data-table-axis][aria-pressed=true] { background: var(--blocks-table-axis-active-background); color: var(--blocks-accent); }
 .blocks-table [data-table-axis]:focus-visible, .blocks-table-resize:focus-visible { outline: 2px solid var(--blocks-accent); outline-offset: -2px; }
 .blocks-table-resize { position: absolute; z-index: 3; width: 9px; right: -5px; top: -23px; bottom: 0; cursor: col-resize; touch-action: none; }
@@ -418,7 +423,7 @@ body:not(:has([data-hover-lock])) .blocks-table [data-table-axis]:hover, .blocks
 .blocks-table-insert[data-table-insert="column"][data-insert-after="true"] { left: auto; right: -1px; width: 10px; }
 .blocks-table-insert[data-table-insert="row"][data-insert-after="true"] { top: auto; bottom: 0; height: 10px; }
 .blocks-table-insert::before { content: ''; position: absolute; width: 3px; height: 3px; border-radius: 50%; top: 50%; left: 50%; background: var(--editor-chrome-muted); opacity: 0; transform: translate(-50%, -50%); transition: opacity 140ms ease-out; }
-.blocks-table[data-table-hover] > .blocks-table-scroller > .blocks-table-axis-controls > .blocks-table-insert::before { opacity: .5; }
+.blocks-table[data-table-hover] > .blocks-table-axis-controls > .blocks-table-insert::before { opacity: .5; }
 .blocks-table-insert-icon { position: absolute; top: 50%; left: 50%; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: white; background: var(--blocks-accent); opacity: 0; transform: translate(-50%, -50%) scale(.8); transition: transform 120ms ease-out, opacity 120ms ease-out; }
 .blocks-table-insert:hover, .blocks-table-insert:focus-visible { z-index: 7; }
 .blocks-table-insert:hover .blocks-table-insert-icon, .blocks-table-insert:focus-visible .blocks-table-insert-icon { opacity: 1; transform: translate(-50%, -50%) scale(1); transition-delay: 120ms; }
@@ -442,7 +447,19 @@ body:has([data-table-selection]) .editor-block-rail { visibility: hidden !import
 @media (prefers-reduced-motion: reduce) { .blocks-table [data-table-axis], .ui-menu-switch, .ui-menu-switch::after { transition: none; } }
 @media (hover: none) { .blocks-table [data-table-axis] { opacity: 1; } }
 
-.blocks-table-axis-controls { position: absolute; inset: 0; pointer-events: none; }
+.blocks-table-axis-controls { position: fixed; position-anchor: var(--viewport-anchor); inset: auto; left: anchor(left); top: anchor(top); width: anchor-size(width); height: anchor-size(height); clip-path: inset(0); pointer-events: none; position-try-fallbacks: none; }
+.blocks-table-axis-controls > * { position: fixed; inset: auto; position-anchor: var(--axis-anchor, var(--table-anchor)); position-try-fallbacks: none; }
+.blocks-table-axis-controls > [data-table-axis="column"] { left: anchor(left); top: calc(anchor(top) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); width: anchor-size(width); height: var(--blocks-table-axis-size); }
+.blocks-table-axis-controls > [data-table-axis="row"] { left: calc(anchor(left) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); top: anchor(top); width: var(--blocks-table-axis-size); height: anchor-size(height); }
+.blocks-table-axis-controls > [data-table-handle-zone] { position-anchor: var(--table-anchor); left: calc(anchor(left) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); top: calc(anchor(top) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); width: calc(var(--blocks-table-axis-size) + var(--blocks-table-axis-gap)); height: calc(var(--blocks-table-axis-size) + var(--blocks-table-axis-gap)); }
+.blocks-table-axis-controls > [data-table-handle-zone="column"] { left: anchor(left); width: anchor-size(width); }
+.blocks-table-axis-controls > [data-table-handle-zone="row"] { top: anchor(top); height: anchor-size(height); }
+.blocks-table-axis-controls > [data-resize-column] { left: calc(anchor(right) - 5px); top: anchor(top); width: 9px; height: 8px; }
+.blocks-table-axis-controls > [data-resize-row] { left: anchor(left); top: calc(anchor(bottom) - 5px); width: 8px; height: 9px; }
+.blocks-table-axis-controls > [data-table-insert="column"] { left: calc(anchor(left) - 10px); top: calc(anchor(top) - 24px); width: 20px; height: 24px; }
+.blocks-table-axis-controls > [data-table-insert="column"][data-insert-after="true"] { left: calc(anchor(right) - 10px); width: 10px; }
+.blocks-table-axis-controls > [data-table-insert="row"] { left: calc(anchor(left) - 24px); top: calc(anchor(top) - 10px); width: 24px; height: 20px; }
+.blocks-table-axis-controls > [data-table-insert="row"][data-insert-after="true"] { top: calc(anchor(bottom) - 10px); height: 10px; }
 .blocks-table-axis-controls > * { pointer-events: auto; }
 .blocks-table-handle-zone { position: absolute; cursor: default; }
 .blocks-table-axis-controls > .blocks-table-resize::after { top: 0; }

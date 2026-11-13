@@ -811,8 +811,24 @@ fn render_blocks(
             "tr",
             @html.Attrs::build()
             .data_set("table-row", row)
+            .style("anchor-name", table_anchor(owner, id, "row-\{index}"))
+            .style("anchor-name", table_anchor(owner, id, "row-\{index}"))
             .style("height", "\{data.row_heights.get(row).unwrap_or(45)}px"),
             cells,
+          )
+        })
+        let width = if data.fill_column is Some(_) {
+          "max(100%, \{fixed+80}px)"
+        } else {
+          "\{fixed}px"
+        }
+        let tracks = data.columns.mapi((index, _) => {
+          @html.span(
+            attrs=@html.Attrs::build().style(
+              "anchor-name",
+              table_anchor(owner, id, "column-\{index}"),
+            ),
+            @html.nothing,
           )
         })
         output["table:" + id] = @html.div(
@@ -822,40 +838,76 @@ fn render_blocks(
             .data_set("block-container", "")
             .aria_label(table_labels.table),
           [
-            @html.div(class="blocks-table-scroller", [
-              @html.node(
-                "table",
-                @html.Attrs::build()
-                .data_set("table-content", id)
-                .data_set("fixed-width", fixed.to_string())
-                .data_set("has-fill", (data.fill_column is Some(_)).to_string())
-                .data_set(
-                  "table-alignment",
-                  if data.alignment is Center {
-                    "center"
-                  } else {
-                    "left"
-                  },
-                )
-                .style(
-                  "width",
-                  if data.fill_column is Some(_) {
-                    "max(100%, \{fixed+80}px)"
-                  } else {
-                    "\{fixed}px"
-                  },
-                ),
+            @html.div(
+              class="blocks-table-scroller",
+              attrs=@html.Attrs::build().style(
+                "anchor-name",
+                table_anchor(owner, id, "viewport"),
+              ),
+              @html.div(
+                class="blocks-table-grid",
+                attrs=@html.Attrs::build()
+                  .style("anchor-name", table_anchor(owner, id, "grid"))
+                  .style("width", width)
+                  .data_set(
+                    "table-alignment",
+                    if data.alignment is Center {
+                      "center"
+                    } else {
+                      "left"
+                    },
+                  ),
                 [
-                  @html.node("colgroup", @html.Attrs::build(), cols),
-                  @html.node("tbody", @html.Attrs::build(), rows),
+                  @html.div(
+                    class="blocks-table-column-anchors",
+                    attrs=@html.Attrs::build()
+                      .aria_hidden("true")
+                      .data_set("table-column-anchors", id)
+                      .style(
+                        "grid-template-columns",
+                        data.columns
+                        .map(column => {
+                          if data.fill_column == Some(column.id) {
+                            "minmax(80px, 1fr)"
+                          } else {
+                            "\{column.width}px"
+                          }
+                        })
+                        .join(" "),
+                      ),
+                    tracks,
+                  ),
+                  @html.node(
+                    "table",
+                    @html.Attrs::build()
+                    .data_set("table-content", id)
+                    .data_set("fixed-width", fixed.to_string())
+                    .data_set(
+                      "has-fill",
+                      (data.fill_column is Some(_)).to_string(),
+                    )
+                    .data_set(
+                      "table-alignment",
+                      if data.alignment is Center {
+                        "center"
+                      } else {
+                        "left"
+                      },
+                    )
+                    .style("width", width),
+                    [
+                      @html.node("colgroup", @html.Attrs::build(), cols),
+                      @html.node("tbody", @html.Attrs::build(), rows),
+                    ],
+                  ),
                 ],
               ),
-              if disabled {
-                @html.nothing
-              } else {
-                table_axis_controls(id, data, table_labels)
-              },
-            ]),
+            ),
+            if disabled {
+              @html.nothing
+            } else {
+              table_axis_controls(owner, id, data, table_labels)
+            },
           ],
         )
         cursor += 1

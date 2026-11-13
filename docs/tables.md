@@ -10,6 +10,8 @@ Tables, quotes, and text use the same capability-derived block menu. Insert abov
 
 Table borders follow the same block spacing as nearby paragraphs. Scrollable padding keeps axis controls paintable, but is compensated outside the flow so it adds no extra top or bottom whitespace. Revealing controls does not change document layout. Cell content retains its existing compact paragraph spacing.
 
+Axis controls are a separate clipped layer outside the horizontal scroller. Native CSS anchors attach them to the scroll viewport, rendered rows, and column tracks that share the grid's fixed/fill sizing. There is no JavaScript positioning fallback or automatic placement flipping for these controls. Their geometry cannot enlarge table scroll bounds; pointer hit testing and drag commands remain browser interop.
+
 Enter creates a paragraph inside the cell. Tab and Shift+Tab navigate visible cells. Tab from the final cell enters the following block, creating a trailing paragraph if necessary. Cmd/Ctrl+Enter in a top-level cell text block advances to the next column; at a row boundary it inserts a row below and enters its first cell. Text deletion cannot merge neighboring cell scopes accidentally.
 
 ## Width and cell styles
