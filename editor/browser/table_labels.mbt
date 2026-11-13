@@ -198,6 +198,7 @@ fn table_axis_controls(
       .contenteditable("false")
       .style("--table-anchor", table_anchor(owner, table, "grid"))
       .style("--viewport-anchor", table_anchor(owner, table, "viewport"))
+      .data_set("block-hover-zone", table)
       .data_set("table-axis-controls", table),
     controls,
   )

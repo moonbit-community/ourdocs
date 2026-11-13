@@ -18,6 +18,7 @@
     "test:editor:nested-tables": "node scripts/editor-nested-tables-browser-test.mjs",
     "test:editor:tips": "node scripts/editor-tips-browser-test.mjs",
     "test:editor:table-hover": "node scripts/editor-table-hover-browser-test.mjs",
+    "test:editor:table-handle-hits": "node scripts/editor-table-handle-hit-browser-test.mjs",
     "test:editor:table-selection-thresholds": "node scripts/editor-table-selection-threshold-browser-test.mjs",
     "test:editor:table-layout": "node scripts/editor-table-layout-browser-test.mjs",
     "test:editor:table-spacing": "node scripts/editor-table-spacing-browser-test.mjs",
