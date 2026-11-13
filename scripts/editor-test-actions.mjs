@@ -1,4 +1,14 @@
 // Browser acceptance helpers exercise the same contextual controls as a writer.
+export async function revealTableControls(control) {
+  if(await control.evaluate(el=>getComputedStyle(el).pointerEvents!=='none'))return;
+  const {table,owner}=await control.evaluate(el=>({table:el.closest('[data-table-id]').dataset.tableId,owner:el.closest('.blocks-surface').id}));
+  const page=control.page(),block=page.locator('[id='+JSON.stringify(owner)+'] [data-table-id='+JSON.stringify(table)+']');
+  const cell=block.locator(':scope > .blocks-table-scroller > .blocks-table-grid > table > tbody > tr').first().locator(':scope > th,:scope > td').first();
+  await cell.scrollIntoViewIfNeeded();const box=await cell.boundingBox();
+  await page.mouse.move(5,5);await page.mouse.move(box.x+Math.min(40,box.width/2),box.y+Math.min(18,box.height/2));
+  await page.waitForFunction(({owner,table})=>[...document.getElementById(owner).querySelectorAll('[data-table-id]')].find(el=>el.dataset.tableId===table)?.hasAttribute('data-table-hover'),{owner,table});
+}
+
 export async function hoverTableControls(block) {
   const zone=block.locator('[data-table-handle-zone=column]'),page=block.page();
   await zone.scrollIntoViewIfNeeded();const box=await zone.boundingBox();

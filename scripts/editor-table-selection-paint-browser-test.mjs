@@ -1,3 +1,4 @@
+import {revealTableControls} from './editor-test-actions.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {chromium,webkit} from 'playwright';
@@ -23,15 +24,15 @@ try{
  for(const theme of ['light','dark']){
   await surface.evaluate((el,theme)=>el.dataset.theme=theme,theme);await page.mouse.move(5,5);await frames();
   const before=await Promise.all([sample(inner),sample(code),sample(media)]);
-  await selector.click();await panel.locator('[data-grid-toolbar]').waitFor();await frames();
+  await revealTableControls(selector);await selector.click();await panel.locator('[data-grid-toolbar]').waitFor();await frames();
   const after=await Promise.all([sample(inner),sample(code),sample(media)]),accent=theme==='light'?[36,91,219]:[149,184,255],alpha=theme==='light'?.1:.14;
   check(after.every((pixel,i)=>pixel.every((channel,c)=>Math.abs(channel-Math.round(before[i][c]*(1-alpha)+accent[c]*alpha))<=2)),'selection layer tints nested tables code and images consistently in '+theme+': '+JSON.stringify({before,after}));
   check(await surface.locator('[data-cell-selected]').count()===2&&await inner.getAttribute('data-cell-selected')===null,'parent row selection keeps its own domain without selecting nested cells in '+theme);
   check(await inner.evaluate(el=>getComputedStyle(el).backgroundColor)===await cells.first().evaluate(el=>getComputedStyle(el).backgroundColor),'selection preserves stored child backgrounds in '+theme);
   await page.keyboard.press('Escape');await frames();check(JSON.stringify(await sample(inner))===JSON.stringify(before[0]),'dismissing selection restores nested table pixels in '+theme);
-  await axis.click();await panel.locator('[data-grid-toolbar]').waitFor();check(JSON.stringify(await sample(inner))===JSON.stringify(after[0]),'column selections share the same nested-content tint in '+theme);await page.keyboard.press('Escape');await frames();
+  await revealTableControls(axis);await axis.click();await panel.locator('[data-grid-toolbar]').waitFor();check(JSON.stringify(await sample(inner))===JSON.stringify(after[0]),'column selections share the same nested-content tint in '+theme);await page.keyboard.press('Escape');await frames();
  }
- await surface.evaluate(el=>delete el.dataset.theme);await selector.click();await panel.locator('[data-grid-toolbar]').waitFor();
+ await surface.evaluate(el=>delete el.dataset.theme);await revealTableControls(selector);await selector.click();await panel.locator('[data-grid-toolbar]').waitFor();
  await mkdir('.preview/table-selection-paint',{recursive:true});await page.screenshot({path:'.preview/table-selection-paint/'+engine+'.png',fullPage:true});
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Table selection paint passed ('+assertions+' assertions; '+engine+').');
 }finally{await context.close();await browser.close();}

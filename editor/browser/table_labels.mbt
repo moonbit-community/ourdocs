@@ -69,7 +69,7 @@ fn table_axis_controls(
   data : @core.TableData,
   labels : TableLabels,
 ) -> @html.Html {
-  let controls = [
+  let zones = [
     ..["column", "row", "corner"].map(zone => {
       @html.span(
         class="blocks-table-handle-zone",
@@ -82,6 +82,7 @@ fn table_axis_controls(
       )
     }),
   ]
+  let controls = []
   for index, column in data.columns {
     controls.push(
       @html.button(
@@ -192,14 +193,26 @@ fn table_axis_controls(
       )
     }
   }
-  @html.div(
-    class="blocks-table-axis-controls",
-    attrs=@html.Attrs::build()
-      .contenteditable("false")
-      .style("--table-anchor", table_anchor(owner, table, "grid"))
-      .style("--viewport-anchor", table_anchor(owner, table, "viewport"))
-      .data_set("block-hover-zone", table)
-      .data_set("table-axis-controls", table),
-    controls,
-  )
+  @html.fragment([
+    @html.div(
+      class="blocks-table-hover-zones",
+      attrs=@html.Attrs::build()
+        .contenteditable("false")
+        .style("--table-anchor", table_anchor(owner, table, "grid"))
+        .style("--viewport-anchor", table_anchor(owner, table, "viewport"))
+        .data_set("block-hover-zone", table)
+        .data_set("table-hover-zones", table),
+      zones,
+    ),
+    @html.div(
+      class="blocks-table-axis-controls",
+      attrs=@html.Attrs::build()
+        .contenteditable("false")
+        .style("--table-anchor", table_anchor(owner, table, "grid"))
+        .style("--viewport-anchor", table_anchor(owner, table, "viewport"))
+        .data_set("block-hover-zone", table)
+        .data_set("table-axis-controls", table),
+      controls,
+    ),
+  ])
 }

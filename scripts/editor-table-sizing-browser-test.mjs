@@ -1,4 +1,4 @@
-import {hoverTableControls} from './editor-test-actions.mjs';
+import {hoverTableControls,revealTableControls} from './editor-test-actions.mjs';
 import assert from 'node:assert/strict';
 import {chromium, webkit} from 'playwright';
 const engine=process.env.OURDOCS_EDITOR_BROWSER||'chromium';
@@ -32,14 +32,14 @@ try{
  await page.mouse.dblclick(box.x+box.width/2,box.y+box.height-1);await converge();
  check(await rows.nth(2).evaluate(el=>el.style.height)==='45px','double-clicking a row border clears its minimum');
  await undo();check(await rows.nth(2).evaluate(el=>el.style.height)==='115px','clearing row height is undoable');
- await surface.locator('[data-table-axis=row]').nth(2).dblclick();await converge();
+ await revealTableControls(surface.locator('[data-table-axis=row]').nth(2));await surface.locator('[data-table-axis=row]').nth(2).dblclick();await converge();
  check(await rows.nth(2).evaluate(el=>el.style.height)==='45px','double-clicking the row selector clears its height');
- await undo();await surface.locator('[data-table-axis=row]').nth(2).click();await panel.locator('[data-grid-action=more]').click();await panel.locator('[data-menu-item=reset-size]').click();await converge();
+ await undo();await revealTableControls(surface.locator('[data-table-axis=row]').nth(2));await surface.locator('[data-table-axis=row]').nth(2).click();await panel.locator('[data-grid-action=more]').click();await panel.locator('[data-menu-item=reset-size]').click();await converge();
  check(await rows.nth(2).evaluate(el=>el.style.height)==='45px','row More exposes clear row height');
  await page.keyboard.press('Escape');box=await cells.nth(6).boundingBox();await drag(box.x+box.width-1,box.y+box.height/2,35,0);
  box=await cells.nth(6).boundingBox();await page.mouse.dblclick(box.x+box.width-1,box.y+box.height/2);await converge();
  check(await table.locator('col').first().evaluate(el=>el.style.width)==='160px','double-clicking a column border restores default width');
- await surface.locator('[data-table-axis=column]').first().dblclick();await converge();
+ await revealTableControls(surface.locator('[data-table-axis=column]').first());await surface.locator('[data-table-axis=column]').first().dblclick();await converge();
  check(await table.locator('col').first().getAttribute('data-fill-column')==='true','double-clicking a column selector transfers remaining-width fill');
  await page.keyboard.press('Escape');box=await cells.nth(6).boundingBox();const fillWidth=box.width;
  await drag(box.x+box.width-1,box.y+box.height/2,25,0);

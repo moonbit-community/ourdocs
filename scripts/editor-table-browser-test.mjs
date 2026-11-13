@@ -1,4 +1,4 @@
-import {hoverTableControls} from './editor-test-actions.mjs';
+import {hoverTableControls,revealTableControls} from './editor-test-actions.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {chromium,webkit} from 'playwright';
@@ -19,7 +19,7 @@ async function checkDropPlaceholder(axis){
 
 async function converge(){await page.waitForFunction(()=>{const trees=[...document.querySelectorAll('.panel-footer pre')];return trees.length===2&&trees[0].textContent===trees[1].textContent;});await frames();}
 async function axis(kind,index,action){
- const target=surface.locator(`[data-table-axis=${kind}]`).nth(index);await target.click();
+ const target=surface.locator(`[data-table-axis=${kind}]`).nth(index);await revealTableControls(target);await target.click();
  const toolbar=panel.locator('[data-grid-toolbar]');await toolbar.waitFor();
  if(action){
   const button=toolbar.locator('[data-grid-action="'+action+'"],[data-format-action="'+action.replace(/^format:/,'')+'"]');

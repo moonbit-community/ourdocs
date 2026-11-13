@@ -26,7 +26,7 @@ try{
   check((await leaf.textContent()).includes(token),'typing stays in nested cell '+index);
   await page.keyboard.press('ControlOrMeta+z');await page.waitForFunction(({id,text})=>[...document.querySelectorAll('[data-editor-panel="editor.left"] [data-block-id]')].find(node=>node.dataset.blockId===id)?.textContent===text,{id,text:before});
  }
- await cells.last().hover();await page.waitForTimeout(220);await outer.locator(':scope > [data-table-axis-controls] > [data-table-axis=row]').last().click();await panel.locator('[data-grid-toolbar]').waitFor();
+ await outer.locator(':scope > .blocks-table-scroller > .blocks-table-grid > table > tbody > tr').first().locator('[data-block-id]').first().hover();await page.waitForTimeout(220);await outer.locator(':scope > [data-table-axis-controls] > [data-table-axis=row]').last().click();await panel.locator('[data-grid-toolbar]').waitFor();
  await cells.last().locator('p').click();await frames();check(await panel.locator('[data-grid-toolbar]').count()===0,'clicking a nested cell dismisses the parent grid selection');
  check(pngPixelSamples(await caret.screenshot()).filter(pixel=>pixel[2]>200&&pixel[0]<60).length>=2,'nested caret remains visible after a parent grid selection');
  check(await panel.locator('.panel-footer pre').textContent()===original,'click and undo verification preserve all document contents');

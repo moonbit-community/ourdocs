@@ -1049,7 +1049,7 @@ extern "js" fn attach_tables(
   #|   if(event.buttons)return;
   #|   const cell=event.target.closest?.('[data-table-cell]');
   #|   if(cell!==hoverCell){hoverCell?.removeAttribute('data-cell-hover');hoverCell=cell&&owner()?.contains(cell)?cell:null;if(hoverCell)hoverCell.dataset.cellHover='';}
-  #|   const controls=event.target.closest?.('[data-table-axis-controls],[data-block-rail]'),controlOwner=controls?.dataset.tableAxisControls||controls?.dataset.tableOwner;
+  #|   const controls=event.target.closest?.('[data-table-axis-controls],[data-table-hover-zones],[data-block-rail]'),controlOwner=controls?.dataset.tableAxisControls||controls?.dataset.tableHoverZones||controls?.dataset.tableOwner;
   #|   const content=controls?null:event.target.closest?.('[data-table-content]'),block=content?.closest('[data-table-id]');
   #|   if(!block&&controlOwner&&hoverTable?.dataset.tableId===controlOwner){clearTimeout(showHover);tableHover.pending=null;clearTimeout(hideHover);hideHover=0;return;}
   #|   if(block&&owner()?.contains(block)){clearTimeout(hideHover);hideHover=0;if(block===hoverTable||block===tableHover.pending)return;clearTimeout(showHover);tableHover.pending=block;showHover=setTimeout(()=>{tableHover.pending=null;if(!hoverAllowed()||!block.isConnected)return;hoverTable?.removeAttribute('data-table-hover');hoverTable=block;block.dataset.tableHover='';},100);}

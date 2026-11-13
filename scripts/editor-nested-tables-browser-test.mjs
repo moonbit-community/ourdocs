@@ -18,7 +18,7 @@ let assertions=0;const check=(value,message)=>{assert.ok(value,message);assertio
 async function paste(html){await surface.evaluate((el,html)=>{const data=new DataTransfer();data.setData('text/html',html);el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));},html);await frames();}
 async function converge(){await page.waitForFunction(()=>{const trees=[...document.querySelectorAll('.panel-footer pre')];return trees.length===2&&trees[0].textContent===trees[1].textContent;});}
 async function drag(id,target,after){
- await page.keyboard.press('Escape');const zone=axes(id).locator('[data-table-handle-zone=column]');await zone.scrollIntoViewIfNeeded();let rect=await zone.boundingBox();
+ await page.keyboard.press('Escape');const zone=block(id).locator(':scope > [data-table-hover-zones] > [data-table-handle-zone=column]');await zone.scrollIntoViewIfNeeded();let rect=await zone.boundingBox();
  await page.mouse.move(rect.x+Math.min(50,rect.width/2),rect.y+rect.height/2);await handle(id).waitFor();await handle(id).hover();rect=await handle(id).boundingBox();
  await page.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2);await page.mouse.down();const to=await target.boundingBox();
  await page.mouse.move(to.x+Math.min(40,to.width/2),after?to.y+to.height-2:to.y+2,{steps:8});await page.locator('.editor-drop-indicator').waitFor();await frames();
@@ -50,9 +50,9 @@ try{
  await page.waitForFunction(id=>{const el=document.querySelector('[data-editor-panel="editor.left"] .blocks-surface'),entry=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id),leaf=entry.state.leaves.find(leaf=>leaf.text==='Second');return entry.state.focus===leaf.start;},inner);
  await page.keyboard.insertText('!');await page.waitForFunction(()=>[...document.querySelectorAll('[data-editor-panel="editor.left"] [data-block-id]')].some(node=>node.textContent==='!Second'));await converge();
  check((await grid(inner).locator(':scope > tbody > tr').first().locator(':scope > th').last().textContent())==='!Second','Tab follows the inner cell order');
- await axes(outer).locator('[data-table-axis=column]').first().click();await panel.locator('[data-grid-toolbar]').waitFor();
+ await grid(outer).locator(':scope > tbody > tr').last().locator('[data-block-id]').first().hover();await page.waitForFunction(id=>[...document.querySelectorAll('[data-editor-panel="editor.left"] [data-table-id]')].find(node=>node.dataset.tableId===id)?.hasAttribute('data-table-hover'),outer);await axes(outer).locator('[data-table-axis=column]').first().click();await panel.locator('[data-grid-toolbar]').waitFor();
  check(await surface.locator('[data-cell-selected]').count()===2,'outer column selection excludes inner cells');
- await page.keyboard.press('Escape');await axes(inner).locator('[data-table-axis=column]').first().click();await panel.locator('[data-grid-toolbar]').waitFor();
+ await page.keyboard.press('Escape');await grid(inner).locator('[data-block-id]').first().hover();await page.waitForFunction(id=>[...document.querySelectorAll('[data-editor-panel="editor.left"] [data-table-id]')].find(node=>node.dataset.tableId===id)?.hasAttribute('data-table-hover'),inner);await axes(inner).locator('[data-table-axis=column]').first().click({position:{x:20,y:10}});await panel.locator('[data-grid-toolbar]').waitFor();
  check(await surface.locator('[data-cell-selected]').count()===2,'inner column selection does not select its parent cell');
  const innerIds=await surface.locator('[data-cell-selected]').evaluateAll(nodes=>nodes.map(node=>node.closest('[data-table-id]').dataset.tableId));
  check(innerIds.every(id=>id===inner),'selection paint stays in its structural table');

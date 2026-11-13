@@ -42,6 +42,8 @@ Menus and selection tools publish the shared hover lock. Passive block and table
 
 Only a real hit on table content starts revealing passive axis controls. Their gutter, selectors, and block handle retain an already visible table but cannot reveal hidden axis controls. Container block handles separately use the shared DOM-owned hover region, so hovering a row or column selector still targets that table's block handle.
 
+Passive hover zones and actionable axis controls occupy separate anchored layers. Quote decoration wins passive table zones; revealed row and column buttons sit above decoration and remain clickable. Hidden axis buttons do not intercept pointer hits. The browser's actual DOM hit determines ownership in either case, including nested and clipped tables.
+
 Resize, fill, and block/axis drags lease platform input through the shared editor bridge. The lease detaches EditContext or its textarea adapter, releases text focus, and rejects text input and paste without changing the logical selection. The final lease release restores typing after completion or cancellation. This avoids leaving an active, blinking text cursor underneath a pointer editing gesture.
 
 The table block menu includes the reusable tips component. Each opening starts at a random tip, then advances every 15 seconds while unpaused. All tips share the largest message footprint, so rotation does not move the menu. Hover pauses the timer and reveals translucent previous/copy buttons. Both native text selection and copying the complete tip, including its light-bulb emoji, are supported. Shortcuts use shared platform-aware keycaps.

@@ -1,3 +1,4 @@
+import {revealTableControls} from './editor-test-actions.mjs';
 import assert from 'node:assert/strict';
 import {chromium,webkit} from 'playwright';
 const engine=process.env.OURDOCS_EDITOR_BROWSER||'chromium',browser=await({chromium,webkit}[engine]).launch({headless:true});
@@ -9,7 +10,7 @@ const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>r
 let assertions=0;const check=(value,message)=>{assert.ok(value,message);assertions++;};
 async function clear(){await page.keyboard.press('Escape');await frames();}
 async function selected(count,message){await frames();check(await surface.locator('[data-cell-selected]').count()===count,message);}
-async function begin(locator){const box=await locator.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await frames();}
+async function begin(locator){const axis=await locator.getAttribute('data-table-axis');if(axis){await revealTableControls(locator);if(axis==='row'){const column=locator.locator('..').locator('[data-table-axis=column]').last();await column.hover();await page.waitForTimeout(280);}}const box=await locator.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height*(axis==='row'?.7:.5));await page.mouse.down();await frames();}
 async function move(x,y){await page.mouse.move(x,y,{steps:2});await frames();}
 try{
  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4503');await surface.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText('/table');await panel.locator('[data-command-id=table]').click();await cells.last().waitFor();

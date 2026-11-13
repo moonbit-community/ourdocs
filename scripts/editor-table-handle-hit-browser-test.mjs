@@ -22,7 +22,7 @@ try{
    check(await page.evaluate(({x,y,id})=>document.elementFromPoint(x,y)?.closest('[data-table-axis]')?.dataset.tableOwner===id,{...point,id}),axis+' hover hits the actual selector for its own table');
    check(await rail.getAttribute('data-block-rail')===id,axis+' selector hover activates its table block handle');
   }
-  const corner=await controls.locator('[data-table-handle-zone=corner]').boundingBox();await page.mouse.move(corner.x+corner.width/2,corner.y+corner.height/2);await target(id);check(await handle.getAttribute('data-block-type')==='table','corner hover activates the table block handle');
+  const corner=await table.locator(':scope > [data-table-hover-zones] > [data-table-handle-zone=corner]').boundingBox();await page.mouse.move(corner.x+corner.width/2,corner.y+corner.height/2);await target(id);check(await handle.getAttribute('data-block-type')==='table','corner hover activates the table block handle');
  }
  const table=surface.locator(':scope > [data-table-id]'),id=await table.getAttribute('data-table-id'),column=table.locator(':scope > [data-table-axis-controls] > [data-table-axis=column]').first();
  const box=await column.boundingBox(),probe=surface.locator(':scope > p').first(),probeId=await probe.getAttribute('data-block-id'),point={x:box.x+box.width*.75,y:box.y+box.height/2};
@@ -33,6 +33,22 @@ try{
  check(await page.evaluate(({x,y,id})=>document.elementFromPoint(x,y)?.closest('[data-block-id]')?.dataset.blockId===id,{...point,id:probeId}),'covered table gutter actually hits overlaid document content');
  check(await rail.getAttribute('data-block-rail')===probeId,'covered table zones do not override the actual content hit');
  await probe.evaluate((el,original)=>el.style.cssText=original,original);await frames();
- await column.hover();await target(id);check(await rail.getAttribute('data-block-rail')===id,'uncovered column selector still activates its own table');
+ await table.locator('[data-block-id]').last().hover();await page.waitForTimeout(220);await column.hover();await target(id);check(await rail.getAttribute('data-block-rail')===id,'uncovered column selector still activates its own table');
+ await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4504');await surface.click();await page.keyboard.press('ControlOrMeta+a');
+ await surface.evaluate(el=>{const data=new DataTransfer();data.setData('text/html','<p>Before</p><blockquote><table><tr><th></th><th></th></tr><tr><td></td><td></td></tr><tr><td></td><td></td></tr></table><p>Quoted text</p></blockquote><p>After</p>');el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));});
+ const quote=surface.locator('blockquote'),quotedTable=quote.locator('[data-table-id]');await quotedTable.waitFor();
+ const quoteId=await quote.getAttribute('data-quote-id'),tableId=await quotedTable.getAttribute('data-table-id'),rows=quotedTable.locator(':scope > [data-table-axis-controls] > [data-table-axis=row]');
+ await page.mouse.move(5,5);await page.waitForTimeout(300);
+ const quoteBox=await quote.boundingBox(),lastRow=await rows.last().boundingBox();
+ await page.mouse.move(quoteBox.x+1,lastRow.y+lastRow.height*.7);await target(quoteId);
+ check(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.hasAttribute('data-block-hover-zone')&&document.elementFromPoint(x,y)?.classList.contains('blocks-quote-hover-zone'),{x:quoteBox.x+1,y:lastRow.y+lastRow.height*.7}),'quote rule wins the passive table zone while row controls are hidden');
+ check(await rail.getAttribute('data-block-rail')===quoteId&&await quotedTable.getAttribute('data-table-hover')===null,'quote rule activates its own block handle without waking table controls');
+ for(let index=0;index<3;index++){
+  await page.mouse.move(5,5);await quotedTable.locator('[data-block-id]').nth(index*2+1).hover();await page.waitForTimeout(220);
+  const button=rows.nth(index),box=await button.boundingBox(),point={x:box.x+box.width*.75,y:box.y+box.height*.75};await page.mouse.move(point.x,point.y);await target(tableId);
+  check(await page.evaluate(({x,y,id})=>document.elementFromPoint(x,y)?.closest('[data-table-axis=row]')?.dataset.tableOwner===id,{...point,id:tableId}),'visible row '+index+' is hit above overlapping quote decoration');
+  await page.mouse.click(point.x,point.y);await panel.locator('[data-grid-toolbar]').waitFor();await frames();
+  check(await surface.getAttribute('data-grid-axis')==='row'&&await surface.locator('[data-cell-selected]').count()===2,'overlapping quoted row '+index+' remains clickable');await page.keyboard.press('Escape');await frames();
+ }
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Table handle hits passed ('+assertions+' assertions; '+engine+').');
 }finally{await context.close();await browser.close();}
