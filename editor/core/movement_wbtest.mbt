@@ -101,3 +101,109 @@ test "explicit list-child destinations create the first child and preserve list 
     state.snapshot(),
   )
 }
+
+///|
+test "adjacent movement treats quote containers as single structural neighbors" {
+  for
+    kind in [
+      Paragraph,
+      Heading(2),
+      CodeBlock("text"),
+      Divider,
+      Image(test_image_attrs()),
+      BulletedList,
+    ] {
+    for nested in [false, true] {
+      for after in [false, true] {
+        let quote : Block = Quote("q", [
+          Block::paragraph("a", "A"),
+          Quote("inner", [Text("b", Divider, [])]),
+          Text("c", BulletedList, [{ text: "C", marks: [Bold], }]),
+        ])
+        let source = deletion_target(kind)
+        let siblings = if after { [source, quote] } else { [quote, source] }
+        let document : Document = {
+          blocks: if nested {
+            [Quote("outer", siblings)]
+          } else {
+            siblings
+          },
+        }
+        assert_eq(document.block_move_target("target", after), Some("q"))
+        assert_eq(document.list_move_target("target", after), Some("q"))
+        let state = State::new(document).unwrap()
+        let moved = state.apply(
+          MoveBlockTo("target", if after { After("q") } else { Before("q") }),
+        )
+        let expected = if after { [quote, source] } else { [source, quote] }
+        assert_eq(
+          moved.snapshot().document.blocks,
+          if nested {
+            [Quote("outer", expected)]
+          } else {
+            expected
+          },
+        )
+        assert_eq(
+          moved.snapshot().document.quote_paths()["target"],
+          if nested {
+            ["outer"]
+          } else {
+            []
+          },
+        )
+        assert_eq(moved.snapshot().document.validate(), None)
+      }
+    }
+  }
+}
+
+///|
+test "adjacent movement skips complete list subtrees without changing hierarchy" {
+  let document : Document = {
+    blocks: [
+      Quote("q", [Block::paragraph("quoted", "Quote")]),
+      Text("parent", BulletedList, []),
+      Text("a", NestedList(false, 1), []),
+      Text("grandchild", NestedList(false, 2), []),
+      Text("b", NestedList(false, 1), []),
+      Block::paragraph("after", "After"),
+    ],
+  }
+  assert_eq(document.block_move_target("after", false), Some("parent"))
+  assert_eq(document.block_move_target("q", true), Some("parent"))
+  assert_eq(document.block_move_target("parent", true), Some("after"))
+  assert_eq(document.block_move_target("parent", false), Some("q"))
+  assert_eq(document.block_move_target("a", true), Some("b"))
+  assert_eq(document.block_move_target("b", false), Some("a"))
+  assert_eq(document.block_move_target("a", false), None)
+  assert_eq(document.block_move_target("b", true), None)
+  let moved = State::new(document)
+    .unwrap()
+    .apply(MoveBlockTo("after", Before("parent")))
+  assert_eq(moved.snapshot().document.blocks.map(block => block.id()), [
+    "q", "after", "parent", "a", "grandchild", "b",
+  ])
+  let moved_quote = State::new(document)
+    .unwrap()
+    .apply(MoveBlockTo("q", After("parent")))
+  assert_eq(moved_quote.snapshot().document.blocks.map(block => block.id()), [
+    "parent", "a", "grandchild", "b", "q", "after",
+  ])
+}
+
+///|
+test "quote boundary movement resolves outer siblings without entering them" {
+  let document : Document = {
+    blocks: [
+      Quote("before", [Block::paragraph("left", "Left")]),
+      Quote("source", [Quote("inner", [Block::paragraph("only", "Only")])]),
+      Quote("after", [Block::paragraph("right", "Right")]),
+    ],
+  }
+  assert_eq(document.block_move_target("only", false), Some("before"))
+  assert_eq(document.block_move_target("only", true), Some("after"))
+  assert_eq(document.block_move_target("source", false), Some("before"))
+  assert_eq(document.block_move_target("source", true), Some("after"))
+  assert_eq(document.block_move_target("missing", true), None)
+}

@@ -91,10 +91,10 @@ fn block_action_ids(
     }
     ids.push("outdent-list")
   }
-  if snapshot.document.list_move_target(leaf.id, false) is Some(_) {
+  if snapshot.document.block_move_target(leaf.id, false) is Some(_) {
     ids.push("move-up")
   }
-  if snapshot.document.list_move_target(leaf.id, true) is Some(_) {
+  if snapshot.document.block_move_target(leaf.id, true) is Some(_) {
     ids.push("move-down")
   }
   ids.append(["insert-before", "insert", "duplicate", "delete"])

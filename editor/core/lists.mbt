@@ -88,38 +88,9 @@ pub fn Document::list_move_target(
   id : String,
   down : Bool,
 ) -> String? {
-  let leaves = self.leaves()
-  guard leaves.iter().find_first(leaf => leaf.id == id) is Some(source) else {
-    return None
-  }
-  let group = self.list_subtree(id)
-  let index = leaves.filter(leaf => leaf.start < source.start).length()
-  let paths = self.quote_paths()
-  if down {
-    let next = index + group.length()
-    if next < leaves.length() &&
-      (
-        !source.kind.is_list() ||
-        leaves[next].kind.list_depth() >= source.kind.list_depth()
-      ) {
-      Some(leaves[next].id)
-    } else {
-      None
-    }
+  if self.block(id) is Some(Text(_, _, _)) {
+    self.block_move_target(id, down)
   } else {
-    for i = index - 1; i >= 0; i = i - 1 {
-      let candidate = leaves[i]
-      if source.kind.is_list() &&
-        candidate.kind.list_depth() < source.kind.list_depth() {
-        return None
-      }
-      if !source.kind.is_list() ||
-        !candidate.kind.is_list() ||
-        paths[candidate.id] != paths[id] ||
-        candidate.kind.list_depth() <= source.kind.list_depth() {
-        return Some(candidate.id)
-      }
-    }
     None
   }
 }

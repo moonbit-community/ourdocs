@@ -71,28 +71,50 @@ pub fn Document::block_leaves(self : Document, id : String) -> Array[Leaf] {
 }
 
 ///|
+/// Find a neighboring structural node, keeping containers and list subtrees
+/// intact. At a quote boundary, continue among its parent's siblings.
 pub fn Document::block_move_target(
   self : Document,
   id : String,
   after : Bool,
 ) -> String? {
-  if self.block(id) is Some(Text(_, _, _)) {
-    return self.list_move_target(id, after)
+  fn depth(block : Block) -> Int32 {
+    match block {
+      Text(_, kind, _) => kind.list_depth()
+      _ => 0
+    }
   }
-  fn find(blocks : Array[Block]) -> String? {
-    for index, block in blocks {
-      if block.id() == id {
-        return blocks
-          .get(index + (if after { 1 } else { -1 }))
-          .map(block => block.id())
+  fn neighbor(blocks : Array[Block], index : Int32) -> String? {
+    let level = depth(blocks[index])
+    let step = if after { 1 } else { -1 }
+    for i = index + step; i >= 0 && i < blocks.length(); i = i + step {
+      let candidate = blocks[i]
+      let candidate_level = depth(candidate)
+      if candidate_level < level {
+        return None
       }
-      if block is Quote(_, children) && find(children) is Some(target) {
-        return Some(target)
+      if candidate_level == level {
+        return Some(candidate.id())
       }
     }
     None
   }
-  find(self.blocks)
+  fn find(blocks : Array[Block]) -> (String?, Bool)? {
+    for index, block in blocks {
+      if block.id() == id {
+        return Some((neighbor(blocks, index), depth(block) == 0))
+      }
+      if block is Quote(_, children) && find(children) is Some(result) {
+        let (target, can_exit) = result
+        if target is Some(_) || !can_exit {
+          return Some(result)
+        }
+        return Some((neighbor(blocks, index), true))
+      }
+    }
+    None
+  }
+  find(self.blocks).bind(result => result.0)
 }
 
 ///|

@@ -176,25 +176,31 @@ fn execute_action(
       }
   }
 
+  if action == "move-up" || action == "move-down" {
+    guard snapshot.document.block_move_target(block, action == "move-down")
+      is Some(target) else {
+      return (close, editor.focus)
+    }
+    return (
+      close,
+      editor.commands([
+        MoveBlockTo(
+          block,
+          if action == "move-down" {
+            After(target)
+          } else {
+            Before(target)
+          },
+        ),
+      ]),
+    )
+  }
   let leaves = snapshot.document.leaves()
   if snapshot.document.block(block) is Some(Quote(_, _)) {
     let command : @core.Command? = match action {
       "unwrap" => Some(UnwrapContainer(block))
       "delete" => Some(DeleteBlock(block))
       "duplicate" => Some(DuplicateBlock(block))
-      "move-up" | "move-down" =>
-        snapshot.document
-        .block_move_target(block, action == "move-down")
-        .map(target => {
-          MoveBlockTo(
-            block,
-            if action == "move-down" {
-              After(target)
-            } else {
-              Before(target)
-            },
-          )
-        })
       _ => None
     }
     return (
@@ -204,16 +210,6 @@ fn execute_action(
   }
   guard leaves.iter().find_first(leaf => leaf.id == block) is Some(leaf) else {
     return (close, @rabbita.none)
-  }
-  if action == "move-up" || action == "move-down" {
-    guard snapshot.document.list_move_target(block, action == "move-down")
-      is Some(target) else {
-      return (close, editor.focus)
-    }
-    return (
-      close,
-      editor.commands([MoveBlock(block, target, action == "move-down")]),
-    )
   }
   if action == "indent-list" || action == "outdent-list" {
     return (

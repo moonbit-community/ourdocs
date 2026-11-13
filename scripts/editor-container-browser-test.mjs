@@ -18,7 +18,7 @@ async function select(anchor,focus=anchor){await surface.evaluate((el,{anchor,fo
 try{
  for(const remove of ['Backspace','Delete','cut','menu']){
   await fixture('<p>Before</p><blockquote><blockquote><hr></blockquote></blockquote><p>After</p>');
-  const original=await tree(),atom=surface.locator('[data-block-atomic=divider]'),id=await atom.getAttribute('data-block-id');await atom.click();
+  const original=await tree(),atom=surface.locator('[data-block-atomic=divider]'),id=await atom.getAttribute('data-block-id');if(remove!=='menu')await atom.click();
   if(remove==='cut')await surface.evaluate(el=>el.dispatchEvent(new ClipboardEvent('cut',{clipboardData:new DataTransfer(),bubbles:true,cancelable:true})));
   else if(remove==='menu'){await atom.hover();await left.locator(`[data-block-rail=${JSON.stringify(id)}] button`).click();await left.locator('[data-command-id=delete]').click();}
   else await page.keyboard.press(remove);
@@ -64,6 +64,26 @@ try{
   check(await quote.locator('p').textContent()===''&&await surface.evaluate(el=>el.firstElementChild.matches('p'))===!after,'the quote retains its empty paragraph on the requested side');
   await page.keyboard.press('ControlOrMeta+z');await converge();check(JSON.stringify(await tree())===JSON.stringify(original),'container-boundary movement is one undo action');
  }
+ for(const nested of [false,true]){
+  const children='<blockquote><p>Quoted first</p><ul><li>Quoted last</li></ul></blockquote><p></p>';
+  await fixture(nested?'<blockquote>'+children+'</blockquote>':children);
+  const scope=nested?surface.locator(':scope > blockquote'):surface;
+  const source=scope.locator(':scope > p'),sourceId=await source.getAttribute('data-block-id'),quote=scope.locator(':scope > blockquote'),quoteId=await quote.getAttribute('data-quote-id'),original=await tree();
+  async function move(action){await source.hover();await left.locator(`[data-block-rail=${JSON.stringify(sourceId)}] button`).click();await left.locator(`[data-command-id=${action}]`).click();await converge();}
+  await move('move-up');
+  check(await scope.evaluate(el=>el.firstElementChild.matches('p')),'move up crosses the whole adjacent quote instead of inserting into its children');
+  check(await quote.locator('[data-block-id]').allTextContents().then(values=>JSON.stringify(values)===JSON.stringify(['Quoted first','Quoted last']))&&await quote.getAttribute('data-quote-id')===quoteId,'moving past a quote preserves its identity and every child');
+  await move('move-down');check(JSON.stringify(await tree())===JSON.stringify(original),'move down crosses the same complete container in the opposite direction');
+  const leaf=(await state()).leaves.find(leaf=>leaf.id===sourceId);await select(leaf.start);await page.mouse.move(5,5);await page.keyboard.press('Alt+Shift+ArrowUp');await converge();
+  check(await scope.evaluate(el=>el.firstElementChild.matches('p')),'keyboard move up uses the same structural neighbor as the menu');
+  await page.keyboard.press('ControlOrMeta+z');await converge();check(JSON.stringify(await tree())===JSON.stringify(original),'one undo restores structural movement without changing quote ancestry');
+ }
+ await fixture('<blockquote><p>Quote</p></blockquote><ul><li>Parent<ul><li>Child</li></ul></li></ul><p>After</p>');
+ const quote=surface.locator(':scope > blockquote'),quoteBox=await quote.boundingBox();
+ await page.mouse.move(quoteBox.x+2,quoteBox.y+8);await left.locator('[data-drag-handle][data-block-type=quote]').click();await left.locator('[data-command-id=move-down]').click();await converge();
+ check(await surface.evaluate(el=>el.children[0].matches('ul')&&el.children[1].matches('blockquote')),'moving a container down skips the complete neighboring list subtree');
+ const afterParagraph=surface.locator(':scope > p').last(),afterId=await afterParagraph.getAttribute('data-block-id');await afterParagraph.hover();await left.locator(`[data-block-rail=${JSON.stringify(afterId)}] button`).click();await left.locator('[data-command-id=move-up]').click();await converge();
+ check(await surface.evaluate(el=>el.children[0].matches('ul')&&el.children[1].matches('p')&&el.children[2].matches('blockquote')),'ordinary prose moves past a complete quote after nested list content');
  for(const sourceHtml of ['<p>Make a child</p>','<ul><li>Make a child</li></ul>']){
   await fixture(sourceHtml+'<ol><li>Parent without children</li></ol>');
   const original=await tree(),source=surface.locator('[data-block-id]').first(),target=surface.locator('ol [data-block-id]').first(),id=await source.getAttribute('data-block-id');
