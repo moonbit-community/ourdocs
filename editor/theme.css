@@ -177,7 +177,7 @@
 .editor-tool code { font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; color: inherit; }
 .editor-tool-divider { height: 18px; width: 1px; margin-inline: 3px; background: var(--editor-chrome-hover, #e4e7ed); }
 .editor-glyph { display: inline-flex; width: 18px; height: 18px; align-items: center; justify-content: center; flex-shrink: 0; }
-.editor-command-menu { width: 280px; padding: 6px; }
+.editor-command-menu { --ui-menu-panel-width: 280px; width: min(var(--ui-menu-panel-width), calc(100vw - 16px)); padding: 6px; }
 .ui-menu-heading { display: flex; align-items: center; gap: 8px; padding: 6px 10px 9px; color: var(--editor-chrome-muted, #646a73); font-size: 11px; font-weight: 600; }
 .ui-menu-items { max-height: min(390px, 60vh); overflow: auto; overscroll-behavior: contain; }
 .ui-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border: 0; border-radius: 5px; text-align: left; color: var(--blocks-ink, #373c43); background: transparent; }
@@ -243,7 +243,7 @@
 .ui-menu-item:disabled:hover { background: transparent; }
 .ui-menu-item.active { outline: 1px solid var(--editor-chrome-border, #dce2e9); outline-offset: -1px; }
 .ui-menu-separator { height: 1px; margin: 5px 8px; background: var(--editor-chrome-border, #e4e7ed); }
-.ui-submenu { position: fixed; z-index: 101; visibility: hidden; width: min(260px, calc(100vw - 16px)); max-height: calc(100vh - 16px); padding: 6px; display: flex; flex-direction: column; }
+.ui-submenu { position: fixed; z-index: 101; visibility: hidden; width: min(var(--ui-menu-panel-width, 280px), calc(100vw - 16px)); max-height: calc(100vh - 16px); padding: 6px; display: flex; flex-direction: column; }
 .ui-submenu > .ui-menu-items { min-height: 0; }
 .ui-submenu::before { content: ''; position: absolute; inset: 0 -6px; z-index: -1; }
 .ui-submenu[data-positioning="anchor"] { inset: auto; left: calc(anchor(right) + 4px); top: clamp(8px, anchor(top), calc(100vh - var(--ui-menu-height) - 8px)); position-try-fallbacks: --ui-menu-left, --ui-menu-aligned; position-visibility: anchors-visible; }

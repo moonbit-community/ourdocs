@@ -34,6 +34,7 @@ try{
  await panel.locator('[data-command-id=turn]').hover();await panel.locator('[data-menu-depth="1"]').waitFor();await frames();
  const primary=await panel.locator('[data-command-menu]').boundingBox(),types=await panel.locator('[data-menu-depth="1"]').boundingBox();
  const trigger=await panel.locator('[data-command-id=turn]').boundingBox();
+ check(Math.abs(primary.width-types.width)<1,'root and nested menus share the same panel width');
  check(types.x>=trigger.x+trigger.width+3,'type submenu opens beside its trigger: '+JSON.stringify({primary,types,trigger}));
  check(Math.abs(types.y-Math.max(8,Math.min(trigger.y,1000-types.height-8)))<=1.1,'conversion submenu tracks its own trigger vertically');
  check(await panel.locator('[data-command-id=turn]').getAttribute('aria-expanded')==='true','hovering the conversion item automatically opens the submenu');
