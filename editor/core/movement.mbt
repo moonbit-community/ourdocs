@@ -39,10 +39,7 @@ fn move_block_to(
   }
   let group = source_leaves.map(leaf => leaf.id)
   if group.contains(target) ||
-    (
-      source is Quote(_, children) &&
-      Document::{ blocks: children, }.block(target) is Some(_)
-    ) {
+    Document::{ blocks: [source], }.block(target) is Some(_) {
     return state
   }
   let reference_leaves = doc.block_leaves(target)

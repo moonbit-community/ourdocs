@@ -83,5 +83,12 @@ try {
   await page.mouse.move(fillBox.x+fillBox.width/2,fillBox.y+fillBox.height/2);await page.mouse.down();await page.mouse.move(destination.x+destination.width*.75,destination.y+destination.height*.75,{steps:5});await page.mouse.up();
   await page.waitForFunction(()=>document.querySelectorAll('[data-table-cell]')[4]?.textContent.includes('Persisted header')&&document.querySelector('[data-save-status="saved"]'));
   await stop();await start();await page.reload();await table.waitFor();check((await cells.nth(4).textContent()).includes('Persisted header')&&(await cells.nth(4).textContent()).includes('中文 😀'),'filled rich cell contents survive backend restart and reload');
+  await page.keyboard.press('Escape');await cells.last().locator('p').last().click();await page.keyboard.press('End');await page.keyboard.press('Enter');await page.keyboard.insertText('/table');await page.locator('[data-command-id=table]').click();
+  await page.waitForFunction(()=>document.querySelectorAll('[data-table-content]').length===2);
+  await page.keyboard.insertText('Nested persisted content');await page.waitForFunction(()=>document.querySelector('[data-save-status="saved"]'));
+  await stop();await start();await page.reload();
+  await page.waitForFunction(()=>document.querySelectorAll('[data-table-content]').length===2);
+  check(await page.locator('[data-table-content] [data-table-content]').count()===1,'nested table structure survives server restart and reload');
+  check(await page.locator('[data-table-content] [data-table-content]').textContent()==='Nested persisted content','nested cell contents survive durable restoration');
   check(errors.length===0,'no browser exceptions: '+errors.join('; '));console.log('Table persistence passed ('+assertions+' assertions).');
 } finally {await context.close();await browser.close();await api.dispose();await unprotected.dispose();await stop();}

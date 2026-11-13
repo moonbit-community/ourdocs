@@ -238,6 +238,14 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
   let inline = incoming.length() == 1 &&
     !incoming[0].kind.is_atomic() &&
     (fragment.open_start || fragment.open_end)
+  let destination_depth = doc.quote_paths()[first.id].length()
+  if !inline &&
+    source
+    .quote_paths()
+    .values()
+    .any(path => path.length() + destination_depth > 32) {
+    return state
+  }
   let before = !inline && !fragment.open_start && left.offset > 0
   let after = !inline && !fragment.open_end && right.offset < last.text.length()
   let value = (if before { "\n" } else { "" }) +

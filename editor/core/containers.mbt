@@ -43,6 +43,47 @@ pub fn Block::id(self : Block) -> String {
 }
 
 ///|
+/// Copy one structural subtree with fresh block, axis and cell identities.
+/// Clipboard, duplication and cell filling use the same recursive model.
+fn rekey_block(block : Block, identity : (String) -> String) -> Block {
+  let key = identity(block.id())
+  match block {
+    Text(_, kind, runs) => Text(key, kind, runs.copy())
+    Quote(_, children) =>
+      Quote(key, children.map(child => rekey_block(child, identity)))
+    Table(old, data) => {
+      let rows = data.rows.mapi((i, _) => key + ":r\{i}")
+      let columns = data.columns.mapi((i, column) => {
+        ..column,
+        id: key + ":c\{i}",
+      })
+      let cells = Map([])
+      for r, row in data.rows {
+        for c, column in data.columns {
+          if data.cell_visible(row, column.id) {
+            cells[table_cell_id(key, rows[r], columns[c].id)] = data
+              .cell(old, row, column.id)
+              .map(child => rekey_block(child, identity))
+          }
+        }
+      }
+      Table(key, {
+        ..data,
+        rows,
+        columns,
+        cells,
+        fill_column: data.fill_column.bind(id => {
+          data.columns.search_by(c => c.id == id).map(i => columns[i].id)
+        }),
+        cell_styles: data.rekey_alignments(old, key, rows, columns),
+        row_heights: data.rekey_row_heights(rows),
+        merges: data.rekey_merges(rows, columns),
+      })
+    }
+  }
+}
+
+///|
 pub fn Document::block(self : Document, id : String) -> Block? {
   fn find(blocks : Array[Block]) -> Block? {
     for block in blocks {

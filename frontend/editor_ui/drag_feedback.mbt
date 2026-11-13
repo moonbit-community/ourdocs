@@ -24,13 +24,14 @@ extern "js" fn create_drag_feedback(
   #|   }
   #|   return copy;
   #| };
-  #| const table=axis==='block'?block?.querySelector('table'):sources[0]?.closest('table');
+  #| const table=axis==='block'?(block?.matches('[data-table-id]')?block.querySelector('table'):null):sources[0]?.closest('table');
+  #| const tableNodes=selector=>[...table.querySelectorAll(selector)].filter(node=>node.closest('table')===table);
   #| if(table){
   #|   const wrapper=document.createElement('div');wrapper.className='blocks-table editor-drag-grid';
   #|   const clone=table.cloneNode(false),group=document.createElement('colgroup'),body=document.createElement('tbody');
-  #|   const allCols=[...table.querySelectorAll('col')],selectedIds=[...table.closest('[data-table-id]').querySelectorAll('[data-table-axis=column][aria-pressed=true]')].map(button=>button.dataset.tableTarget),selectedColumns=allCols.filter(col=>axis!=='column'||selectedIds.includes(col.dataset.tableColumn));
+  #|   const allCols=tableNodes('col'),selectedIds=[...table.closest('[data-table-id]').querySelectorAll('[data-table-axis=column][aria-pressed=true]')].filter(button=>button.dataset.tableOwner===table.dataset.tableContent).map(button=>button.dataset.tableTarget),selectedColumns=allCols.filter(col=>axis!=='column'||selectedIds.includes(col.dataset.tableColumn));
   #|   let width=0;for(const original of selectedColumns){const col=document.createElement('col'),w=original.getBoundingClientRect().width;col.style.width=w+'px';width+=w;group.append(col);}
-  #|   const rows=[...table.querySelectorAll('tr')].filter(row=>axis!=='row'||row.querySelector('[data-cell-selected]')).slice(0,6);
+  #|   const rows=tableNodes('tr').filter(row=>axis!=='row'||row.querySelector('[data-cell-selected]')).slice(0,6);
   #|   for(const row of rows){const tr=document.createElement('tr');for(const original of row.children){if(axis==='column'&&!original.hasAttribute('data-cell-selected'))continue;const cell=clean(original);cell.style.height=Math.min(72,original.getBoundingClientRect().height)+'px';tr.append(cell);}body.append(tr);}
   #|   clone.removeAttribute('data-table-content');clone.removeAttribute('data-table-alignment');clone.style.width=width+'px';clone.style.margin='0';clone.append(group,body);wrapper.append(clone);
   #|   const scale=Math.min(1,Math.max(120,Math.min(360,innerWidth-48))/Math.max(1,width));wrapper.style.width=width+'px';wrapper.style.transform=`scale(${scale})`;wrapper.style.transformOrigin='top left';

@@ -60,7 +60,7 @@ Text remains in the existing document rich-text CRDT. The structural intention l
 
 Explicit table removal retires the structure and historical cell contents, including removed axes, so hidden old markers cannot resurrect it. Authorization stays in backend space/document queries. Tables require document schema 8 and table-v1; SQLite schema activation transactionally advances its document-state constraint to user_version 9. The frontend derives its load capability from the shared protocol.
 
-Limits are 200 rows, 32 columns, and 4,000 logical cells, plus existing document and clipboard bounds. Nested tables are unsupported.
+Limits are 200 rows, 32 columns, and 4,000 logical cells, plus existing document and clipboard bounds. Tables can be nested inside cells through insertion, drag and drop, or paste. Cell navigation and structural controls target the innermost table; copying, undo, collaboration and durable restoration preserve the complete subtree. The shared 32-level block nesting bound still applies.
 
 ## Verification
 

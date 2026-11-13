@@ -169,13 +169,7 @@ fn command_tree(
         None => []
       }
     } else if choice.id == "insert" || choice.id == "insert-before" {
-      block_choices(language, images~)
-      .filter(item => {
-        !(item.id == "table" &&
-        chrome.surface is BlockMenu(block) &&
-        snapshot.document.table_location(block) is Some(_))
-      })
-      .map(item => {
+      block_choices(language, images~).map(item => {
         @menu.Item::new(
           choice.id + ":" + item.id,
           item.label,

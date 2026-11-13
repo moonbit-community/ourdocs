@@ -36,19 +36,16 @@ fn fill_table_cells(
       let cell_depth = ancestry.search(table).unwrap() + 2
       let prefix = ancestry[:cell_depth].to_owned()
       let copies : Map[String, String] = Map([])
-      fn copy(block : Block) -> Block {
+      fn identity(old : String) -> String {
         let (id, next) = fresh_id(reserved, counter, state.prefix)
         counter = next
         reserved = { blocks: [..reserved.blocks, Block::paragraph(id, "")], }
-        copies[block.id()] = id
-        match block {
-          Text(_, kind, runs) => Text(id, kind, runs)
-          Quote(_, children) => Quote(id, children.map(copy))
-          Table(_, _) => block
-        }
+        copies[old] = id
+        id
       }
-      let content = source.map(copy)
+      let content = source.map(block => rekey_block(block, identity))
       let next_doc : Document = { blocks: content, }
+      operations.append(table_creation_operations(next_doc))
       let local_paths = next_doc.quote_paths()
       let mut reference = old_leaves[0].id
       for leaf in source_doc.leaves() {
@@ -60,6 +57,9 @@ fn fill_table_cells(
         ])
         reference = target
       }
+      for nested, _ in Document::{ blocks: old, }.table_definitions() {
+        operations.push(EditTable(nested, Remove))
+      }
       for leaf in old_leaves {
         operations.push(RemoveTextBlock(leaf.id))
       }
@@ -70,6 +70,7 @@ fn fill_table_cells(
     return state
   }
   let document = map_table(doc, table, _ => { ..data, cells, })
+  guard document.validate() is None else { return state }
   let first = source_doc.leaves()[0]
   let point = { block: first.id, offset: 0, }
   record(

@@ -292,10 +292,11 @@ pub fn Document::table_location(
               if !data.cell_visible(row, column.id) {
                 continue
               }
-              if Document::{ blocks: data.cell(id, row, column.id), }.block(
-                  block_id,
-                )
-                is Some(_) {
+              let content = data.cell(id, row, column.id)
+              if find(content) is Some(location) {
+                return Some(location)
+              }
+              if Document::{ blocks: content, }.block(block_id) is Some(_) {
                 return Some((id, row, column.id))
               }
             }
@@ -314,7 +315,10 @@ pub fn Document::table_definitions(self : Document) -> Map[String, TableData] {
   fn walk(blocks : Array[Block]) {
     for block in blocks {
       match block {
-        Table(id, data) => result[id] = data
+        Table(id, data) => {
+          result[id] = data
+          walk(data.children(id))
+        }
         Quote(_, children) => walk(children)
         _ => ()
       }
@@ -322,6 +326,25 @@ pub fn Document::table_definitions(self : Document) -> Map[String, TableData] {
   }
   walk(self.blocks)
   result
+}
+
+///|
+/// Materialize all table metadata in a copied subtree, including nested cells.
+fn table_creation_operations(document : Document) -> Array[Operation] {
+  let operations = []
+  for table, data in document.table_definitions() {
+    operations.append([
+      EditTable(table, Create(data.rows, data.columns)),
+      EditTable(table, SetHeaderRow(data.header_row)),
+      EditTable(table, SetHeaderColumn(data.header_column)),
+      EditTable(table, SetFillColumn(data.fill_column)),
+      EditTable(table, SetAlignment(data.alignment)),
+    ])
+    for edit in data.property_edits(table) {
+      operations.push(EditTable(table, edit))
+    }
+  }
+  operations
 }
 
 ///|
@@ -363,6 +386,7 @@ fn map_table(
     blocks.map(block => {
       match block {
         Table(id, data) if id == table => Table(id, f(data))
+        Table(id, data) => Table(id, data.map_cells(id, walk))
         Quote(id, children) => Quote(id, walk(children))
         _ => block
       }
@@ -569,9 +593,7 @@ fn table_action(state : State, id : String, edit : TableEdit) -> State {
 ///|
 fn insert_table(state : State, reference : String, after : Bool) -> State {
   let doc = state.current.document
-  guard !state.composing &&
-    doc.table_location(reference) is None &&
-    doc.block(reference) is Some(_) else {
+  guard !state.composing && doc.block(reference) is Some(_) else {
     return state
   }
   let (id, counter) = fresh_id(doc, state.next_id, state.prefix)
@@ -620,13 +642,16 @@ fn insert_table(state : State, reference : String, after : Bool) -> State {
       } else {
         match block {
           Quote(key, children) => result.push(Quote(key, insert(children)))
+          Table(key, data) =>
+            result.push(Table(key, data.map_cells(key, insert)))
           _ => result.push(block)
         }
       }
     }
     result
   }
-  let document = { blocks: insert(doc.blocks), }
+  let document : Document = { blocks: insert(doc.blocks), }
+  guard document.validate() is None else { return state }
   let source = reference
   let reference = if after {
     doc.block_leaves(reference).last().unwrap().id
@@ -738,10 +763,11 @@ fn clear_table_cells(
   for row in rows {
     for column in columns {
       for block in data.cell(id, row, column) {
-        for leaf in Document::{ blocks: [block], }.leaves() {
-          next = delete_block(next, leaf.id)
-          operations.append(next.operations)
+        if next.current.document.block(block.id()) is None {
+          continue
         }
+        next = delete_block(next, block.id())
+        operations.append(next.operations)
       }
     }
   }

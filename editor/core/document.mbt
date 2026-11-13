@@ -112,10 +112,8 @@ pub fn Document::validate(self : Document) -> String? {
                 continue
               }
               let content = data.cell(table, row, column.id)
-              if Document::{ blocks: content, }.table_definitions().length() > 0 {
-                return Some("Nested tables are not supported.")
-              }
-              if walk(content, depth + 1) is Some(error) {
+              // Tables contribute both a table and cell segment to leaf paths.
+              if walk(content, depth + 2) is Some(error) {
                 return Some(error)
               }
             }

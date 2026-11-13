@@ -76,44 +76,14 @@ fn duplicate_container(state : State, id : String) -> State {
   let mut next = state.next_id
   let mut reserved = doc
   let ids : Map[String, String] = Map([])
-  fn copy(block : Block) -> Block {
+  fn identity(old : String) -> String {
     let (key, counter) = fresh_id(reserved, next, state.prefix)
     next = counter
     reserved = { blocks: [..reserved.blocks, Block::paragraph(key, "")], }
-    ids[block.id()] = key
-    match block {
-      Quote(_, children) => Quote(key, children.map(copy))
-      Text(_, kind, runs) => Text(key, kind, runs)
-      Table(old, data) => {
-        let rows = data.rows.mapi((i, _) => key + ":r\{i}")
-        let columns = data.columns.mapi((i, column) => {
-          ..column,
-          id: key + ":c\{i}",
-        })
-        let cells = Map([])
-        for r, row in rows {
-          for c, column in columns {
-            cells[table_cell_id(key, row, column.id)] = data
-              .cell(old, data.rows[r], data.columns[c].id)
-              .map(copy)
-          }
-        }
-        Table(key, {
-          ..data,
-          rows,
-          columns,
-          cells,
-          fill_column: data.fill_column.bind(id => {
-            data.columns.search_by(c => c.id == id).map(i => columns[i].id)
-          }),
-          cell_styles: data.rekey_alignments(old, key, rows, columns),
-          row_heights: data.rekey_row_heights(rows),
-          merges: data.rekey_merges(rows, columns),
-        })
-      }
-    }
+    ids[old] = key
+    key
   }
-  let duplicate = copy(source)
+  let duplicate = rekey_block(source, identity)
   fn insert(blocks : Array[Block]) -> Array[Block] {
     let out = []
     for block in blocks {

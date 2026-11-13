@@ -34,14 +34,10 @@ pub fn TableData::fragment(
     id: "clip:c\{index}",
   })
   let mut serial = 0
-  fn copy(block : Block) -> Block {
+  fn identity(_ : String) -> String {
     let id = "clip:block:\{serial}"
     serial += 1
-    match block {
-      Text(_, kind, runs) => Text(id, kind, runs.copy())
-      Quote(_, children) => Quote(id, children.map(copy))
-      Table(_, _) => block
-    }
+    id
   }
   let cells = Map([])
   for r, row in rows {
@@ -49,7 +45,7 @@ pub fn TableData::fragment(
       if self.cell_visible(row, column.id) {
         cells[table_cell_id(key, new_rows[r], new_columns[c].id)] = self
           .cell(table, row, column.id)
-          .map(copy)
+          .map(block => rekey_block(block, identity))
       }
     }
   }
@@ -139,17 +135,16 @@ fn paste_table_cells(
       let ancestry = paths[old[0].id]
       let prefix = ancestry[:ancestry.search(table).unwrap() + 2].to_owned()
       let content = source.cell(source_id, source.rows[r], source.columns[c].id)
-      fn copy(block : Block) -> Block {
+      fn identity(_ : String) -> String {
         let (id, next) = fresh_id(reserved, counter, state.prefix)
         counter = next
         reserved = { blocks: [..reserved.blocks, Block::paragraph(id, "")], }
-        match block {
-          Text(_, kind, runs) => Text(id, kind, runs.copy())
-          Quote(_, children) => Quote(id, children.map(copy))
-          Table(_, _) => block
-        }
+        id
       }
-      let copied : Document = { blocks: content.map(copy), }
+      let copied : Document = {
+        blocks: content.map(block => rekey_block(block, identity)),
+      }
+      operations.append(table_creation_operations(copied))
       let local_paths = copied.quote_paths()
       let mut reference = old[0].id
       for leaf in copied.leaves() {
@@ -177,11 +172,16 @@ fn paste_table_cells(
         }
         reference = leaf.id
       }
+      for
+        nested, _ in Document::{ blocks: data.cell(table, row, column), }.table_definitions() {
+        operations.push(EditTable(nested, Remove))
+      }
       operations.append(old.map(leaf => RemoveTextBlock(leaf.id)))
       cells[table_cell_id(table, row, column)] = copied.blocks
     }
   }
   let document = map_table(doc, table, _ => { ..data, cells, })
+  guard document.validate() is None else { return state }
   let first = Document::{
       blocks: document.table(table).unwrap().cell(table, rows[0], columns[0]),
     }.leaves()[0]
