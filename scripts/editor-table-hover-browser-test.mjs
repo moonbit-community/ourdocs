@@ -93,12 +93,13 @@ try{
  check(await opacity(axis)===1,'a nested quote container menu retains its owning table axes');
  const lastColumn=surface.locator('[data-table-axis=column]').last();await lastColumn.click();await panel.locator('[data-command-menu]').waitFor({state:'hidden'});await panel.locator('[data-grid-toolbar]').waitFor();
  check(await surface.getAttribute('data-grid-axis')==='column','retained table-menu controls can transfer directly to a grid selection');
- const translucent=el=>{const color=getComputedStyle(el).backgroundColor,alpha=Number(color.match(/rgba\([^,]+,[^,]+,[^,]+,\s*([.\d]+)\)/)?.[1]);return alpha>=.75&&alpha<1;};
+ const translucent=el=>{const color=getComputedStyle(el).backgroundColor,alpha=Number(color.match(/rgba\([^,]+,[^,]+,[^,]+,\s*([.\d]+)\)/)?.[1]);return alpha===.75;};
  const selectors=surface.locator('[data-table-axis]');
  check(await selectors.evaluateAll(nodes=>nodes.every(el=>{const color=getComputedStyle(el).backgroundColor,alpha=Number(color.match(/rgba\([^,]+,[^,]+,[^,]+,\s*([.\d]+)\)/)?.[1]);return alpha>0&&alpha<1;})),'default and selected row and column controls use translucent backgrounds');
  for(const theme of ['light','dark']){
   await surface.evaluate((el,theme)=>el.dataset.theme=theme,theme);await page.waitForTimeout(160);
   check(await lastColumn.evaluate(translucent)&&await axis.evaluate(translucent),theme+' selected and inactive axes preserve background transparency');
+  check(await axis.evaluate(el=>{const root=el.closest('[data-table-id]'),header=root.querySelector('th'),axis=getComputedStyle(el).backgroundColor.match(/[\d.]+/g).slice(0,3).map(Number),background=getComputedStyle(header).backgroundColor.match(/[\d.]+/g).slice(0,3).map(Number);return axis.reduce((sum,value,index)=>sum+Math.abs(value*.75+background[index]*.25-background[index]),0)>30;}),theme+' axis chrome remains visually distinct from the header surface');
  }
  await surface.evaluate(el=>delete el.dataset.theme);await page.keyboard.press('Escape');await lastColumn.hover();await page.waitForTimeout(200);
  check(await lastColumn.evaluate(translucent),'hovered axis uses a translucent highlight without fading its label');

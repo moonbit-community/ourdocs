@@ -16,6 +16,7 @@ try{
  for(const table of await surface.locator('[data-table-id]').all()){
   const id=await table.getAttribute('data-table-id'),controls=table.locator(':scope > [data-table-axis-controls]'),cell=table.locator(':scope > .blocks-table-scroller > .blocks-table-grid > table [data-block-id]').first();
   await page.mouse.move(5,5);await cell.hover();await page.waitForTimeout(220);
+  check(await controls.locator('[data-table-insert]').evaluateAll(nodes=>nodes.every(el=>{const box=el.getBoundingClientRect(),icon=getComputedStyle(el.querySelector('.blocks-table-insert-icon'));return box.width===15&&box.height===15&&icon.width==='20px'&&icon.height==='20px'&&icon.pointerEvents==='none';})),'all insertion points share a fifteen-pixel hit target and twenty-pixel visual button');
   for(const axis of ['column','row']){
    const selector=axis==='column'?controls.locator('[data-table-axis=column]').first():controls.locator('[data-table-axis=row]').last();const box=await selector.boundingBox();const point={x:box.x+Math.min(40,box.width/2),y:box.y+box.height*.75};
    await page.mouse.move(point.x,point.y);await page.waitForTimeout(150);
