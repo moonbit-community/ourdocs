@@ -913,17 +913,27 @@ fn render_blocks(
         cursor += 1
       }
       Quote(id, children) => {
+        let content = render_blocks(
+          owner, children, emit, labels, disabled, images, image_labels, image_action,
+          copies, copy_emit, copy_feedback, wrap_label, composing, table_labels,
+          paragraph_placeholder, placeholder_block,
+        )
+        // Decoration owns a real hit region without adding a document block.
+        content["chrome:hover"] = @html.span(
+          class="blocks-quote-hover-zone",
+          attrs=@html.Attrs::build()
+            .data_set("block-hover-zone", id)
+            .aria_hidden("true")
+            .contenteditable("false"),
+          @html.nothing,
+        )
         output["quote:" + id] = @html.blockquote(
           class="blocks-flow",
           attrs=@html.Attrs::build()
             .data_set("quote-id", id)
             .data_set("block-container", "")
             .data_set("scope-gutter", "normal"),
-          render_blocks(
-            owner, children, emit, labels, disabled, images, image_labels, image_action,
-            copies, copy_emit, copy_feedback, wrap_label, composing, table_labels,
-            paragraph_placeholder, placeholder_block,
-          ),
+          content,
         )
         cursor += 1
       }

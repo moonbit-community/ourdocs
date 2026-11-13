@@ -13,7 +13,7 @@ const output=resolve(`.preview/editor-quote-handle-${engine}${fallback?'-fallbac
 let assertions=0;const check=(value,message)=>{assert.ok(value,message);assertions++;};
 async function settle(){await page.waitForFunction(()=>{const surfaces=[...document.querySelectorAll('.blocks-surface')];return surfaces.length===2&&surfaces[0].innerText===surfaces[1].innerText;});await frames();}
 async function fixture(){await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');await surface.waitFor();await surface.click();await page.keyboard.press('ControlOrMeta+a');await surface.evaluate(el=>{const d=new DataTransfer();d.setData('text/html','<p>Before</p><blockquote><p>Quoted text</p><blockquote><p>Nested child</p></blockquote><p>Last child</p></blockquote><p>After</p>');el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));});await settle();}
-async function hoverContainer(quote){await quote.scrollIntoViewIfNeeded();const box=await quote.boundingBox();await page.mouse.move(box.x+2,box.y+10);const id=await quote.getAttribute('data-quote-id');await panel.locator(`[data-block-rail=${JSON.stringify(id)}]`).waitFor();await frames();return id;}
+async function hoverContainer(quote){await quote.scrollIntoViewIfNeeded();const box=await quote.boundingBox();await page.mouse.move(5,5);await panel.locator('[data-block-rail]').waitFor({state:'detached'});await page.mouse.move(box.x+2,box.y+10);const id=await quote.getAttribute('data-quote-id');await panel.locator(`[data-block-rail=${JSON.stringify(id)}]`).waitFor();await frames();return id;}
 try{
  for(const width of [1440,390]){
   await page.setViewportSize({width,height:1000});await fixture();
@@ -45,6 +45,8 @@ try{
   await surface.evaluate((el,inTable)=>{const data=new DataTransfer(),quote='<blockquote><ul><li>First item<ul><li>Nested item</li></ul></li><li>Last item</li></ul></blockquote>';data.setData('text/html',inTable?'<table><tr><td>'+quote+'</td><td>Next cell</td></tr></table>':quote);el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));},inTable);await settle();
   for(const item of await surface.locator('li > [data-block-id]').all()){
    await item.hover();const id=await item.getAttribute('data-block-id');await panel.locator('[data-block-rail='+JSON.stringify(id)+']').waitFor();
+   const grip=await panel.locator('[data-drag-handle]').boundingBox();await page.mouse.move(grip.x+grip.width-8,grip.y+grip.height/2);await page.waitForTimeout(100);
+   check(await panel.locator('[data-block-rail]').getAttribute('data-block-rail')===id,'list item handle retains its identity over quote decoration '+(inTable?'inside a table':'inside a quote'));
    const box=await item.boundingBox();await page.mouse.move(box.x-12,box.y+box.height/2);await page.waitForTimeout(160);
    check(await panel.locator('[data-block-rail]').getAttribute('data-block-rail')===id,'the native list marker retains its item handle '+(inTable?'inside a table':'inside a quote'));
   }

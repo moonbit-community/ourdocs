@@ -12,12 +12,20 @@ const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>r
 try{
  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4504');await surface.click();await page.keyboard.press('ControlOrMeta+a');
  await surface.evaluate(el=>{const data=new DataTransfer();data.setData('text/html','<p>Outside paragraph</p><blockquote><p>Quoted child</p></blockquote><table><tr><td><p>Cell child</p></td><td>Other cell</td></tr></table><p>After table</p>');el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));});
- await surface.locator('[data-table-content]').waitFor();
+ await surface.locator('[data-table-content]').waitFor();await frames();
  for(const kind of ['outside','quote','cell']){
   const child=kind==='outside'?surface.locator(':scope > p').first():kind==='quote'?surface.locator('blockquote > p'):surface.locator('[data-table-cell] p').first();
-  await child.hover();const id=await child.getAttribute('data-block-id');await panel.locator('[data-block-rail='+JSON.stringify(id)+']').waitFor();await frames();
+  await page.mouse.move(5,5);await child.hover();const id=await child.getAttribute('data-block-id');await panel.locator('[data-block-rail='+JSON.stringify(id)+']').waitFor();await frames();
   const box=await handle.boundingBox(),leaf=await child.boundingBox();check(Math.abs(leaf.x-box.x-box.width-4)<.1,kind+' handle leaves exactly four pixels before its child text');
   await handle.hover();
+  for(const inset of [12,8,4.5,2,.5]){
+   await page.mouse.move(box.x+box.width-inset,box.y+box.height/2);await page.waitForTimeout(85);
+   check(await page.evaluate(({x,y,id})=>document.elementFromPoint(x,y)?.closest('[data-drag-handle]')?.closest('[data-block-rail]')?.dataset.blockRail===id,{x:box.x+box.width-inset,y:box.y+box.height/2,id}),kind+' sample hits the real child handle at '+inset+'px from the right edge');
+   check(await rail.getAttribute('data-block-rail')===id,kind+' actual handle hit owns hover even over a container gutter at '+inset+'px from the right edge');
+  }
+  await page.mouse.click(box.x+box.width-8,box.y+box.height/2);await panel.locator('[data-command-menu]').waitFor();
+  check(await panel.locator('[data-command-menu]').getAttribute('data-menu-target')===id,kind+' right-side handle click opens its own child block menu');
+  await page.keyboard.press('Escape');await panel.locator('[data-command-menu]').waitFor({state:'hidden'});
   for(const offset of [.5,1.5,2.5,3.5]){
    await page.mouse.move(box.x+box.width+offset,box.y+box.height/2);await page.waitForTimeout(85);
    check(await rail.getAttribute('data-block-rail')===id&&await rail.getAttribute('data-presence')==='shown',kind+' slow crossing retains the child handle at '+offset+'px');
@@ -29,6 +37,7 @@ try{
   check(await page.locator('.editor-drag-preview').count()===0,kind+' starting in the gutter never begins a block drag');await page.mouse.up();await page.keyboard.press('Escape');await child.click();await frames();
  }
  const quote=surface.locator('blockquote'),rect=await quote.boundingBox();await page.mouse.move(rect.x+2,rect.y+4);await page.waitForFunction(()=>document.querySelector('[data-editor-panel="editor.left"] [data-drag-handle]')?.dataset.blockType==='quote');
+ check(await page.evaluate(({x,y})=>!!document.elementFromPoint(x,y)?.closest('[data-block-hover-zone]'),{x:rect.x+2,y:rect.y+4}),'quote gutter uses the browser hit-tested decoration zone');
  check(await handle.getAttribute('data-block-type')==='quote','the container gutter remains independently reachable outside the hover bridge');
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Handle hover gap passed ('+assertions+' assertions; '+engine+(fallback?'; fallback':'')+').');
 }finally{await context.close();await browser.close();}

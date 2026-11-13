@@ -101,21 +101,16 @@ extern "js" fn attach_chrome(
   #|  },{...options,capture:true});
   #|  document.addEventListener('pointermove',event=>{
   #|    if(!hoverAllowed()){cancelHover();return;}
+  #|    // Browser hit testing wins over the decoration behind a floating handle.
+  #|    const rail=event.target.closest?.('[data-block-rail]');if(rail&&root()?.contains(rail)){hoverBlock(rail.dataset.blockRail,true);return;}
   #|    // The visual gutter is hover-only: never intercept clicks or drags.
   #|    const current=root()?.querySelector('[data-block-rail][data-presence="shown"]'),button=current?.querySelector('[data-drag-handle]');
   #|    if(button){const box=button.getBoundingClientRect(),css=getComputedStyle(current),scale=box.width/(parseFloat(getComputedStyle(button).width)||box.width),gap=(parseFloat(css.getPropertyValue('--editor-rail-hover-gap'))||4)*scale;if(css.visibility!=='hidden'&&railOwner.id===id&&event.clientX>=box.right&&event.clientX<box.right+gap&&event.clientY>=box.top&&event.clientY<=box.bottom){hoverBlock(current.dataset.blockRail,true);return;}}
-  #|    const rail=event.target.closest?.('[data-block-rail]');if(rail&&root()?.contains(rail)){
-  #|      // A child handle can overlap an ancestor gutter. The left half keeps
-  #|      // the container reachable without changing the handle button's action.
-  #|      const ancestor=[...(surface()?.querySelectorAll('[data-block-container]')||[])].find(el=>{const r=el.getBoundingClientRect();return !el.hasAttribute('data-table-id')&&event.clientY>=r.top&&event.clientY<=r.bottom&&event.clientX>=r.left&&event.clientX<=r.left+parseFloat(getComputedStyle(el).borderLeftWidth)+parseFloat(getComputedStyle(el).paddingLeft);});
-  #|      if(ancestor&&rail.dataset.blockRail!==(ancestor.dataset.blockId||ancestor.dataset.quoteId||ancestor.dataset.tableId)&&event.clientX<rail.getBoundingClientRect().right-4){hoverBlock((ancestor.dataset.blockId||ancestor.dataset.quoteId||ancestor.dataset.tableId));return;}
-  #|      hoverBlock(rail.dataset.blockRail,true);return;
-  #|    }
   #|    // Native markers belong to their list item even though the marker lives
   #|    // outside its text element and may hit-test as the enclosing list.
   #|    const marker=[...(surface()?.querySelectorAll('li > [data-block-id]')||[])].reverse().find(block=>{const rect=block.getBoundingClientRect(),list=block.parentElement.parentElement,gutter=parseFloat(getComputedStyle(list).paddingInlineStart)||0;return event.clientX>=rect.left-gutter&&event.clientX<rect.left&&event.clientY>=rect.top&&event.clientY<=rect.bottom;});
   #|    const zone=[...(surface()?.querySelectorAll('[data-table-handle-zone]')||[])].find(zone=>{const box=zone.getBoundingClientRect();return event.clientX>=box.left&&event.clientX<=box.right&&event.clientY>=box.top&&event.clientY<=box.bottom;});
-  #|    const quoteGutter=[...(surface()?.querySelectorAll('[data-quote-id]')||[])].reverse().find(quote=>{const box=quote.getBoundingClientRect(),css=getComputedStyle(quote),width=parseFloat(css.borderLeftWidth)+parseFloat(css.paddingLeft);return event.clientX>=box.left&&event.clientX<box.left+width&&event.clientY>=box.top&&event.clientY<=box.bottom;});
+  #|    const quoteGutter=event.target.closest?.('[data-block-hover-zone]')?.closest('[data-quote-id]');
   #|    let element = zone?.closest('[data-table-id]')||quoteGutter||marker||event.target.closest?.('[data-block-id]');
   #|    const cell=event.target.closest?.('[data-quote-id],[data-table-cell]');
   #|    if(!element&&cell){const leaves=[...cell.querySelectorAll('[data-block-id]')];element=leaves.reduce((nearest,leaf)=>{const distance=el=>{const rect=el.getBoundingClientRect();return Math.max(rect.top-event.clientY,0,event.clientY-rect.bottom);};return !nearest||distance(leaf)<distance(nearest)?leaf:nearest;},null);}

@@ -90,7 +90,7 @@
 .blocks-surface p { margin: 0; min-height: calc(var(--blocks-line-height, 1.6) * 1em); }
 /* Every document, quote and cell uses the same sibling spacing contract. */
 .blocks-surface.blocks-flow > *, .blocks-surface .blocks-flow > * { margin-block: 0; }
-.blocks-surface.blocks-flow > * + *, .blocks-surface .blocks-flow > * + * { margin-block-start: var(--blocks-text-block-gap, 12px); }
+.blocks-surface.blocks-flow > :not([data-block-hover-zone]) + :not([data-block-hover-zone]), .blocks-surface .blocks-flow > :not([data-block-hover-zone]) + :not([data-block-hover-zone]) { margin-block-start: var(--blocks-text-block-gap, 12px); }
 .blocks-surface p[data-paragraph-placeholder] { position: relative; }
 .blocks-trailing-area::before, .blocks-surface p[data-paragraph-placeholder]::before { position: absolute; left: 0; right: 0; translate: 0 -50%; color: var(--editor-chrome-muted, #646a73); font-size: 14px; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .blocks-surface p[data-paragraph-placeholder]::before { content: attr(data-paragraph-placeholder); top: 50%; visibility: hidden; }
@@ -114,7 +114,8 @@
 .blocks-surface h1 { font-size: 30px; }
 .blocks-surface h2 { font-size: 24px; }
 .blocks-surface h3 { font-size: 20px; }
-.blocks-surface blockquote { margin: 0; padding: 0 0 0 17px; border-left: 2px solid var(--blocks-quote-border, #c4cad4); opacity: var(--blocks-quote-opacity, .68); }
+.blocks-surface blockquote { --blocks-quote-padding: 17px; --blocks-quote-rule-width: 2px; position: relative; margin: 0; padding: 0 0 0 var(--blocks-quote-padding); border-left: var(--blocks-quote-rule-width) solid var(--blocks-quote-border, #c4cad4); opacity: var(--blocks-quote-opacity, .68); }
+.blocks-quote-hover-zone { position: absolute; left: calc(-1 * var(--blocks-quote-rule-width)); top: 0; bottom: 0; width: calc(var(--blocks-quote-padding) + var(--blocks-quote-rule-width)); cursor: default; }
 /* Composite the complete quoted content once, including markers and media. */
 .blocks-surface blockquote blockquote { opacity: 1; }
 .blocks-surface code { font: .9em/1.6 ui-monospace, 'SFMono-Regular', Consolas, monospace; background: var(--blocks-inline-code-background, #f1f3f7); padding: 1px 4px; border-radius: 3px; }
