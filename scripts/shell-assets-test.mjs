@@ -25,7 +25,10 @@ test('shell publishing binds immutable HTML/assets and is deterministic', async 
     assert.equal(createHash('sha256').update(bytes).digest('hex'), digest);
   }
   assert.deepEqual(await shellAssets(dir), manifest);
-  await writeFile(join(dir, 'app.js'), 'new app');
+  await writeFile(join(dir, 'app.js'), '#| invalid interop');
+  await assert.rejects(shellAssets(dir), SyntaxError);
+  assert.equal(await readFile(join(dir, 'index.html'), 'utf8'), html);
+  await writeFile(join(dir, 'app.js'), 'const appVersion = 2;');
   const next = await shellAssets(dir);
   assert.notEqual(next.build, manifest.build);
   assert.equal(await readFile(join(dir, 'shell', manifest.build, 'app.js'), 'utf8'), 'app');
