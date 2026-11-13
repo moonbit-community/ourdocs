@@ -18,6 +18,41 @@ fn selection_toolbar(
       axis_tables.add(table)
     }
   }
+  let controls : Map[String, @html.Html] = Map([])
+  for action in ["cut", "copy", "paste"] {
+    controls[action] = clipboard_tool(
+      language,
+      action,
+      view.read_only || view.composing || clipboard_busy,
+      emit.map(action => Clipboard(action)),
+    )
+  }
+  if selection_context(view.snapshot) == RichText {
+    controls["inline"] = inline_format_tools(
+      language,
+      marks,
+      disabled,
+      emit.map(action => Action(action)),
+    )
+    controls["link"] = @html.button(
+      class="editor-tool",
+      disabled~,
+      title=@i18n.text(language, "editor.link"),
+      on_click=emit(Action("link")),
+      attrs=@html.Attrs::build()
+        .aria_label(@i18n.text(language, "editor.link"))
+        .aria_keyshortcuts("Control+k Meta+k"),
+      glyph("link"),
+    )
+    controls["colors"] = color_split_button(
+      language,
+      marks,
+      last_color,
+      colors_open,
+      disabled,
+      emit.map(action => Action(action)),
+    )
+  }
   let toolbar = @html.div(
     class="editor-floating editor-formatting-stack",
     attrs=panel_attrs("selection")
@@ -41,64 +76,7 @@ fn selection_toolbar(
         attrs=@html.Attrs::build()
           .role("toolbar")
           .aria_label(@i18n.text(language, "editor.toolbar")),
-        [
-          if selection_context(view.snapshot) == RichText {
-            @html.fragment([
-              inline_format_tools(
-                language,
-                marks,
-                disabled,
-                emit.map(action => Action(action)),
-              ),
-              @html.button(
-                class="editor-tool",
-                disabled~,
-                title=@i18n.text(language, "editor.link"),
-                on_click=emit(Action("link")),
-                attrs=@html.Attrs::build()
-                  .aria_label(@i18n.text(language, "editor.link"))
-                  .aria_keyshortcuts("Control+k Meta+k"),
-                glyph("link"),
-              ),
-              @html.span(
-                class="editor-tool-divider",
-                attrs=@html.Attrs::build().aria_hidden("true"),
-                @html.nothing,
-              ),
-              color_split_button(
-                language,
-                marks,
-                last_color,
-                colors_open,
-                disabled,
-                emit.map(action => Action(action)),
-              ),
-            ])
-          } else {
-            @html.nothing
-          },
-          if selection_context(view.snapshot) == RichText {
-            @html.span(
-              class="editor-tool-divider",
-              attrs=@html.Attrs::build().aria_hidden("true"),
-              @html.nothing,
-            )
-          } else {
-            @html.nothing
-          },
-          ..["cut", "copy", "paste"].map(action => {
-            @html.button(
-              class="editor-tool",
-              disabled=view.read_only || view.composing || clipboard_busy,
-              title=@i18n.text(language, "editor." + action),
-              on_click=emit(Clipboard(action)),
-              attrs=@html.Attrs::build()
-                .aria_label(@i18n.text(language, "editor." + action))
-                .data_set("clipboard-action", action),
-              glyph(action),
-            )
-          }),
-        ],
+        selection_control_layout(controls),
       ),
       if clipboard_error {
         @html.p(

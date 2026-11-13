@@ -283,5 +283,6 @@ let en_messages : Map[String, String] = {
   "editor.tableFillColumn": "Fill remaining width",
   "editor.tableFixColumn": "Use fixed width",
   "editor.tableCopy": "Copy cells",
+  "editor.tableClipboardFailed": "Could not paste this table selection. Copy a matching row, column, or cell layout and try again.",
   "editor.tableMenuKeys": "↑ ↓ choose · Enter apply · Esc close",
 }

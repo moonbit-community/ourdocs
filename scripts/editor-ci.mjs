@@ -78,6 +78,7 @@ try {
     await run('editor-table-browser-test.mjs', input);
     await run('editor-table-sizing-browser-test.mjs', input);
     await run('editor-table-fill-browser-test.mjs', input);
+    await run('editor-table-clipboard-browser-test.mjs', input);
     await run('editor-table-selection-threshold-browser-test.mjs', input);
     await run('editor-table-layout-browser-test.mjs', input);
     await run('editor-input-lease-browser-test.mjs', input);

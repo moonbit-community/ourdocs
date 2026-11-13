@@ -9,6 +9,9 @@ priv struct GridControls {
   colors : Bool
   last_color : ColorChoice
   menu : @menu.State
+  clipboard : @core.Fragment?
+  clipboard_busy : Bool
+  clipboard_error : Bool
 }
 
 ///|
@@ -16,6 +19,8 @@ priv enum GridMsg {
   Pointer(String)
   Menu(@menu.Event)
   Action(String)
+  ClipboardRead(String, String, @core.GridSelection, @core.Fragment?)
+  ClipboardDone(Bool, @core.Fragment?)
 }
 
 ///|
@@ -35,7 +40,7 @@ priv struct GridEvent {
 
 ///|
 priv suberror TableBinding {
-  TableBinding(String, @rabbita.Emit[GridMsg])
+  TableBinding(String, @rabbita.Emit[GridMsg], (String) -> String)
 }
 
 ///|
@@ -47,18 +52,19 @@ fn load_tables(
   payload : Error,
   scheduler : &@cmd.Scheduler,
 ) -> @sub.RunningSub? {
-  guard payload is TableBinding(id, emit) else { return None }
+  guard payload is TableBinding(id, emit, clipboard) else { return None }
   let mut tagger = emit
   let bridge = attach_tables(
     id,
     create_drag_feedback,
     @menu.trigger_hover_allowed,
+    clipboard,
     raw => scheduler.add(tagger(Pointer(raw))),
   )
   Some({
     unload: _ => detach_tables(bridge),
     update_tagger: payload => {
-      if payload is TableBinding(_, next) {
+      if payload is TableBinding(_, next, _) {
         tagger = next
       }
     },
@@ -227,18 +233,6 @@ fn grid_action(
       ),
     )
   }
-  if action == "copy" {
-    let text = rows
-      .map(row => {
-        columns
-        .map(c => {
-          @core.Document::{ blocks: table.cell(state.table, row, c), }.plain_text()
-        })
-        .join("\t")
-      })
-      .join("\n")
-    return @cmd.custom_cmd(_ => copy_grid_text(text))
-  }
   if action == "clear" {
     return editor.command(ClearTableCells(state.table, rows, columns))
   }
@@ -396,12 +390,19 @@ fn table_controls(
     colors: false,
     last_color: Highlight(default_highlight_color),
     menu: @menu.State::new(),
+    clipboard: None,
+    clipboard_busy: false,
+    clipboard_error: false,
   }
   let (state, emit) = @rabbita.create_state_with_input(
     input=language,
     init=(_, _) => (empty, @rabbita.none),
-    update=(state, language, msg, _) => {
-      let empty = { ..empty, last_color: state.last_color, }
+    update=(state, language, msg, emit) => {
+      let empty = {
+        ..empty,
+        last_color: state.last_color,
+        clipboard: state.clipboard,
+      }
       let snapshot = (editor.read)()
       let refresh = @cmd.custom_cmd(
         _ => {
@@ -417,7 +418,95 @@ fn table_controls(
         kind=@cmd.after_render,
       )
       match msg {
+        GridMsg::ClipboardDone(ok, fragment) =>
+          (
+            {
+              ..state,
+              clipboard_busy: false,
+              clipboard_error: !ok,
+              clipboard: if ok {
+                fragment
+              } else {
+                state.clipboard
+              },
+            },
+            refresh,
+          )
+        ClipboardRead(action, table_id, selection, fragment) => {
+          if action == "probe" {
+            return ({ ..state, clipboard: fragment, }, refresh)
+          }
+          let valid = snapshot.document
+            .table(table_id)
+            .bind(table => {
+              let (rows, columns) = table.selection_cells(selection)
+              fragment.filter(fragment => {
+                table.accepts_fragment(rows, columns, fragment)
+              })
+            })
+          guard valid is Some(fragment) &&
+            state.table == table_id &&
+            state.selection == selection else {
+            return (
+              {
+                ..state,
+                clipboard_busy: false,
+                clipboard_error: true,
+                clipboard: fragment,
+              },
+              refresh,
+            )
+          }
+          let table = snapshot.document.table(table_id).unwrap()
+          let (rows, columns) = table.selection_cells(selection)
+          return (
+            {
+              ..state,
+              clipboard_busy: false,
+              clipboard_error: false,
+              clipboard: Some(fragment),
+            },
+            @rabbita.batch([
+              editor.command(
+                PasteTableCells(
+                  table_id,
+                  rows,
+                  columns,
+                  @browser.safe_clipboard_fragment(fragment, snapshot.document),
+                ),
+              ),
+              refresh,
+            ]),
+          )
+        }
         GridMsg::Action(action) => {
+          if action == "copy" || action == "paste" {
+            guard !state.clipboard_busy &&
+              snapshot.document.table(state.table) is Some(table) else {
+              return (state, @rabbita.none)
+            }
+            let (rows, columns) = table.selection_cells(state.selection)
+            if action == "copy" {
+              guard table.fragment(state.table, rows, columns) is Some(fragment) else {
+                return ({ ..state, clipboard_error: true, }, refresh)
+              }
+              return (
+                { ..state, clipboard_busy: true, clipboard_error: false, },
+                @browser.write_clipboard_fragment(
+                  fragment,
+                  emit.map(ok => GridMsg::ClipboardDone(ok, Some(fragment))),
+                ),
+              )
+            }
+            return (
+              { ..state, clipboard_busy: true, clipboard_error: false, },
+              @browser.read_clipboard_fragment(
+                emit.map(fragment => {
+                  ClipboardRead("paste", state.table, state.selection, fragment)
+                }),
+              ),
+            )
+          }
           if action == "more" || action == "alignment" {
             return (
               {
@@ -484,6 +573,31 @@ fn table_controls(
         Pointer(raw) => {
           let event : GridEvent = @json.from_json(@json.parse(raw)) catch {
             _ => return (state, @rabbita.none)
+          }
+          if event.kind == "clipboard-changed" {
+            let raw = @browser.cached_clipboard()
+            let fragment : @core.Fragment? = Some(
+              @json.from_json(@json.parse(raw)),
+            ) catch {
+              _ => None
+            }
+            return (
+              {
+                ..state,
+                clipboard: fragment.filter(fragment => fragment.validate()),
+              },
+              refresh,
+            )
+          }
+          if event.kind == "copy" || event.kind == "paste" {
+            return (state, emit(Action(event.kind)))
+          }
+          if event.kind == "clipboard-applied" ||
+            event.kind == "clipboard-rejected" {
+            return (
+              { ..state, clipboard_error: event.kind == "clipboard-rejected", },
+              refresh,
+            )
           }
           if event.kind == "outside" || event.kind == "escape" {
             return (
@@ -643,6 +757,9 @@ fn table_controls(
             colors: false,
             last_color: state.last_color,
             menu: @menu.State::new(),
+            clipboard: state.clipboard,
+            clipboard_busy: false,
+            clipboard_error: false,
           }
           let next = {
             ..next,
@@ -654,19 +771,26 @@ fn table_controls(
           }
           (
             next,
-            @cmd.custom_cmd(
-              _ => {
-                paint_grid(
-                  editor.id,
-                  next.table,
-                  next.target,
-                  next.axis,
-                  next.selection,
-                )
-                @menu.sync(id)
-              },
-              kind=@cmd.after_render,
-            ),
+            @rabbita.batch([
+              @browser.read_clipboard_fragment(
+                emit.map(fragment => {
+                  ClipboardRead("probe", next.table, next.selection, fragment)
+                }),
+              ),
+              @cmd.custom_cmd(
+                _ => {
+                  paint_grid(
+                    editor.id,
+                    next.table,
+                    next.target,
+                    next.axis,
+                    next.selection,
+                  )
+                  @menu.sync(id)
+                },
+                kind=@cmd.after_render,
+              ),
+            ]),
           )
         }
         Menu(event) => {
@@ -735,7 +859,7 @@ fn table_controls(
         @sub.custom_sub(
           "table:" + editor.id,
           Local,
-          TableBinding(editor.id, emit),
+          TableBinding(editor.id, emit, editor.grid_clipboard),
           @sub.SubLoader(load_tables),
         ),
         @menu.subscription(id, editor.id, emit.map(event => Menu(event)), suspended=() => {
@@ -816,10 +940,6 @@ extern "js" fn next_grid_identity() -> String =
   #|()=>crypto.randomUUID()
 
 ///|
-extern "js" fn copy_grid_text(value : String) -> Unit =
-  #|value=>navigator.clipboard?.writeText(value).catch(()=>{})
-
-///|
 extern "js" fn paint_grid(
   id : String,
   table : String,
@@ -838,12 +958,18 @@ extern "js" fn attach_tables(
   id : String,
   feedback : (String, String, String) -> DragFeedback,
   hover_allowed : () -> Bool,
+  clipboard : (String) -> String,
   callback : (String) -> Unit,
 ) -> TableBridge =
-  #|(id,feedback,hoverAllowed,callback)=>{
+  #|(id,feedback,hoverAllowed,clipboard,callback)=>{
   #| const abort=new AbortController(),options={signal:abort.signal},owner=()=>document.getElementById(id),chrome=()=>document.querySelector(`[data-table-selection="${id}"]`);
   #| const emit=(kind,values={})=>callback(JSON.stringify({kind,table:'',target:'',axis:'',width:0,source:'',after:false,anchor_row:'',anchor_column:'',focus_row:'',focus_column:'',...values}));
   #| const registry=document[Symbol.for('ourdocs.table-chrome.v1')] ||= new Map();
+  #| const gridRequest=(kind,data={})=>{const root=owner();if(!chrome()||!root?.dataset.gridTable)return null;return JSON.parse(clipboard(JSON.stringify({kind,table:root.dataset.gridTable,selection:{mode:root.dataset.gridAxis==='column'?'Columns':root.dataset.gridAxis==='row'?'Rows':'Cells',anchor_row:root.dataset.gridAnchorRow,anchor_column:root.dataset.gridAnchorColumn,focus_row:root.dataset.gridFocusRow,focus_column:root.dataset.gridFocusColumn},internal:'',html:'',...data})));};
+  #| const remember=internal=>{document[Symbol.for('ourdocs.clipboard.fragment.v1')]=internal;document.dispatchEvent(new Event('ourdocs-clipboard-change'));};
+  #| document.addEventListener('ourdocs-clipboard-change',()=>emit('clipboard-changed'),options);
+  #| document.addEventListener('copy',event=>{if(!chrome()||document.querySelector('[data-menu-component]'))return;event.preventDefault();event.stopImmediatePropagation();const data=gridRequest('copy');if(!data?.accepted||!event.clipboardData)return;event.clipboardData.setData('text/plain',data.text);event.clipboardData.setData('text/html',data.html);try{event.clipboardData.setData('application/x-ourdocs-fragment+json',data.internal);}catch{}remember(data.internal);},{...options,capture:true});
+  #| document.addEventListener('paste',event=>{if(!chrome()||document.querySelector('[data-menu-component]'))return;event.preventDefault();event.stopImmediatePropagation();const data=event.clipboardData;if(data){const internal=data.getData('application/x-ourdocs-fragment+json')||data.getData('web application/x-ourdocs-fragment+json'),html=data.getData('text/html'),reply=gridRequest('paste',{internal,html});if(reply?.accepted)emit('clipboard-applied');else emit('clipboard-rejected');}},{...options,capture:true});
   #| const native=CSS.supports('anchor-name','--table-selection')&&CSS.supports('top','anchor(top)')&&CSS.supports('position-try-fallbacks','flip-block');
   #| let selecting=null,resize=null,axisDrag=null,fillDrag=null,anchor=null,frame=0,lastToolbar=null,insertTarget=null;
   #| const insertGuide=document.createElement('div');insertGuide.className='blocks-table-insert-guide';insertGuide.dataset.hoverAffordance='';insertGuide.hidden=true;document.body.append(insertGuide);
@@ -983,7 +1109,7 @@ extern "js" fn attach_tables(
   #|   if((event.ctrlKey||event.metaKey)&&!event.altKey&&['b','i','u','`'].includes(event.key.toLowerCase())){event.preventDefault();event.stopImmediatePropagation();emit('format:'+({b:'bold',i:'italic',u:'underline','`':'code'}[event.key.toLowerCase()]));return;}
   #|   if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();emit('escape');}
   #|   else if(['Backspace','Delete'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit('clear');}
-  #|   else if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='c'){event.preventDefault();event.stopImmediatePropagation();emit('copy');}
+  #|   else if((event.ctrlKey||event.metaKey)&&['c','v'].includes(event.key.toLowerCase())){event.preventDefault();event.stopImmediatePropagation();emit(event.key.toLowerCase()==='c'?'copy':'paste');}
   #| },{...options,capture:true});
   #| return{dispose(){selecting=null;finish(true);finishFill(true);cancelAxis();hoverBoundary(null);abort.abort();observer.disconnect();geometry.disconnect();cancelAnimationFrame(frame);anchor?.remove();insertGuide.remove();dropGuide.remove();boundaryGuide.remove();clearTimeout(showHover);clearTimeout(hideHover);clearTimeout(boundaryTimer);hoverTable?.removeAttribute('data-table-hover');hoverCell?.removeAttribute('data-cell-hover');registry.delete(id);}};
   #|}
@@ -1047,30 +1173,44 @@ fn grid_toolbar(
     }
     @html.button(
       class="editor-tool",
+      disabled=state.clipboard_busy && (action == "copy" || action == "paste"),
       title=@i18n.text(language, key),
       attrs~,
       on_click=emit(Action(action)),
       glyph(icon),
     )
   }
-  let buttons = [
-    if state.axis != "cells" {
-      @html.button(
-        class="editor-tool editor-grid-drag",
-        title=@i18n.text(language, "editor.tableDragSelection"),
-        attrs=@html.Attrs::build()
-          .aria_label(@i18n.text(language, "editor.tableDragSelection"))
-          .data_set("grid-drag", state.axis)
-          .data_set("table-owner", state.table)
-          .data_set("table-target", state.target),
-        glyph("handle"),
-      )
-    } else {
-      @html.nothing
-    },
-    button("copy", "editor.tableCopy", "copy", None),
-  ]
+  let controls : Map[String, @html.Html] = Map([])
+  if state.axis != "cells" {
+    controls["drag"] = @html.button(
+      class="editor-tool editor-grid-drag",
+      title=@i18n.text(language, "editor.tableDragSelection"),
+      attrs=@html.Attrs::build()
+        .aria_label(@i18n.text(language, "editor.tableDragSelection"))
+        .data_set("grid-drag", state.axis)
+        .data_set("table-owner", state.table)
+        .data_set("table-target", state.target),
+      glyph("handle"),
+    )
+  }
+  controls["copy"] = clipboard_tool(
+    language,
+    "copy",
+    state.clipboard_busy,
+    emit.map(action => Action(action)),
+    grid=true,
+  )
   let (rows, columns) = table.selection_cells(state.selection)
+  if state.clipboard is Some(fragment) &&
+    table.accepts_fragment(rows, columns, fragment) {
+    controls["paste"] = clipboard_tool(
+      language,
+      "paste",
+      state.clipboard_busy,
+      emit.map(action => Action(action)),
+      grid=true,
+    )
+  }
   let runs = table.selected_runs(state.table, rows, columns)
   let marks = if runs.is_empty() {
     []
@@ -1086,119 +1226,126 @@ fn grid_toolbar(
       },
     )
   })
-  buttons.push(inline_format_tools(language, marks, false, formatting))
-  buttons.push(
-    color_split_button(
-      language,
-      marks,
-      state.last_color,
-      state.colors,
-      false,
-      formatting,
-    ),
+  controls["inline"] = inline_format_tools(language, marks, false, formatting)
+  controls["colors"] = color_split_button(
+    language,
+    marks,
+    state.last_color,
+    state.colors,
+    false,
+    formatting,
   )
   if state.axis == "cells" {
     if table.can_merge(rows, columns) {
-      buttons.push(
-        button("merge", "editor.tableMergeCells", "merge-cells", None),
+      controls["merge"] = button(
+        "merge",
+        "editor.tableMergeCells",
+        "merge-cells",
+        None,
       )
     }
     if table.merges.any(region => {
         region.rows.any(row => rows.contains(row)) &&
         region.columns.any(column => columns.contains(column))
       }) {
-      buttons.push(
-        button("split", "editor.tableSplitCells", "split-cells", None),
+      controls["split"] = button(
+        "split",
+        "editor.tableSplitCells",
+        "split-cells",
+        None,
       )
     }
   }
   let alignment = table.selection_alignment(state.table, rows, columns)
-  buttons.push(
-    toolbar_split_button(
-      @i18n.text(language, "editor.tableCellAlignment"),
-      @i18n.text(language, "editor.alignCenter"),
-      "align-center",
-      glyph("align-center"),
-      @i18n.text(language, "editor.tableCellAlignment"),
-      "alignment",
-      state.popup == "alignment",
-      alignment == Some(Center),
-      false,
-      emit.map(action => Action(action)),
-      class_="editor-alignment-split",
-      menu_attrs=@html.Attrs::build()
-        .data_set("menu-trigger", id)
-        .data_set("menu-target", "alignment"),
-    ),
+  controls["alignment"] = toolbar_split_button(
+    @i18n.text(language, "editor.tableCellAlignment"),
+    @i18n.text(language, "editor.alignCenter"),
+    "align-center",
+    glyph("align-center"),
+    @i18n.text(language, "editor.tableCellAlignment"),
+    "alignment",
+    state.popup == "alignment",
+    alignment == Some(Center),
+    false,
+    emit.map(action => Action(action)),
+    class_="editor-alignment-split",
+    menu_attrs=@html.Attrs::build()
+      .data_set("menu-trigger", id)
+      .data_set("menu-target", "alignment"),
   )
   if state.axis == "column" && columns.length() == 1 {
     let fill = table.fill_column == Some(state.target)
-    buttons.push(
-      button(
-        "fill",
-        if fill {
-          "editor.tableFixColumn"
-        } else {
-          "editor.tableFillColumn"
-        },
-        if fill {
-          "fixed-width"
-        } else {
-          "fill-width"
-        },
-        Some(fill),
-      ),
+    controls["fill"] = button(
+      "fill",
+      if fill {
+        "editor.tableFixColumn"
+      } else {
+        "editor.tableFillColumn"
+      },
+      if fill {
+        "fixed-width"
+      } else {
+        "fill-width"
+      },
+      Some(fill),
     )
   }
-  buttons.push(
-    button(
-      "delete",
-      if state.axis == "cells" {
-        "editor.tableClearCells"
-      } else if state.axis == "column" {
-        "editor.tableDeleteColumn"
-      } else {
-        "editor.tableDeleteRow"
-      },
-      "delete",
-      None,
-    ),
+  controls["delete"] = button(
+    "delete",
+    if state.axis == "cells" {
+      "editor.tableClearCells"
+    } else if state.axis == "column" {
+      "editor.tableDeleteColumn"
+    } else {
+      "editor.tableDeleteRow"
+    },
+    "delete",
+    None,
   )
-  buttons.push(
-    @html.button(
-      class="editor-tool",
-      title=@i18n.text(language, "editor.tableMore"),
-      attrs=@html.Attrs::build()
-        .aria_label(@i18n.text(language, "editor.tableMore"))
-        .aria_haspopup("menu")
-        .aria_expanded((state.popup == "more").to_string())
-        .data_set("grid-action", "more")
-        .data_set("menu-trigger", id)
-        .data_set("menu-target", "more"),
-      on_click=emit(Action("more")),
-      glyph("more"),
-    ),
-  )
-  @html.div(
-    class="editor-floating editor-grid-toolbar",
+  controls["more"] = @html.button(
+    class="editor-tool",
+    title=@i18n.text(language, "editor.tableMore"),
     attrs=@html.Attrs::build()
-      .data_set("grid-toolbar", owner)
-      .role("toolbar")
-      .tabindex(-1)
-      .aria_label(
-        @i18n.text(
-          language,
-          if state.axis == "cells" {
-            "editor.tableCells"
-          } else if state.axis == "column" {
-            "editor.tableColumn"
-          } else {
-            "editor.tableRow"
-          },
-        ),
-      ),
-    buttons,
+      .aria_label(@i18n.text(language, "editor.tableMore"))
+      .aria_haspopup("menu")
+      .aria_expanded((state.popup == "more").to_string())
+      .data_set("grid-action", "more")
+      .data_set("menu-trigger", id)
+      .data_set("menu-target", "more"),
+    on_click=emit(Action("more")),
+    glyph("more"),
   )
+  @html.fragment([
+    @html.div(
+      class="editor-floating editor-grid-toolbar",
+      attrs=@html.Attrs::build()
+        .data_set("grid-toolbar", owner)
+        .role("toolbar")
+        .tabindex(-1)
+        .aria_label(
+          @i18n.text(
+            language,
+            if state.axis == "cells" {
+              "editor.tableCells"
+            } else if state.axis == "column" {
+              "editor.tableColumn"
+            } else {
+              "editor.tableRow"
+            },
+          ),
+        ),
+      selection_control_layout(controls),
+    ),
+    if state.clipboard_error {
+      @html.p(
+        class="editor-grid-clipboard-error",
+        attrs=@html.Attrs::build().role("alert"),
+        @i18n.text(language, "editor.tableClipboardFailed"),
+      )
+    } else {
+      @html.nothing
+    },
+  ])
 }
 
 ///|

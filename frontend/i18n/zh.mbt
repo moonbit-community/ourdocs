@@ -279,5 +279,6 @@ let zh_messages : Map[String, String] = {
   "editor.tableFillColumn": "填满剩余宽度",
   "editor.tableFixColumn": "使用固定宽度",
   "editor.tableCopy": "复制单元格",
+  "editor.tableClipboardFailed": "无法粘贴此表格选区。请复制行列尺寸和合并布局匹配的选区后重试。",
   "editor.tableMenuKeys": "↑ ↓ 选择 · Enter 执行 · Esc 关闭",
 }

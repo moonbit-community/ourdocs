@@ -50,6 +50,10 @@ Native rowspan/colspan renders merged regions recorded by stable row/column IDs.
 
 Internal clipboard fragments preserve styles and merges while assigning new destination identities. HTML import/export supports bounded spans. Imported HTML still passes the inert, bounded parser and is never mounted directly.
 
+Row, column, and rectangular selections copy as table fragments through the same MIME codec as text selection. Native events, shortcuts, and toolbar buttons share the implementation. Pasting into prose inserts a table. Pasting into a grid selection requires matching dimensions and merged-cell topology and replaces content in one undo item. The paste button appears only for a known matching clipboard layout; the actual clipboard is rechecked before mutation. Source fixed widths and explicit remaining-width columns survive internal and HTML interchange; an unmarked HTML table never acquires a guessed fill column.
+
+Selection toolbar group order is shared across text and grid hosts. Hosts supply only supported controls, and the shared layout places clipboard controls, text formatting, colors, alignment, and structural actions consistently.
+
 ## Collaboration and storage
 
 Text remains in the existing document rich-text CRDT. The structural intention log ourdocs.tables.v1 records row/column changes, widths, headers, styles, merges, and splits by stable IDs. The existing undo manager tracks local commands, not remote updates. Concurrent row/column intersections use deterministic paragraph IDs and materialize when edited.
