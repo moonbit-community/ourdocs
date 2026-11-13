@@ -70,7 +70,7 @@ try{
  await page.keyboard.press('Escape');await select((await state()).leaves[1].start);await chooseBlockType(panel,'divider');
  const divider=surface.locator('[data-block-atomic=divider]');await divider.click();await frames();
  const atomicId=await divider.getAttribute('data-block-id');await page.mouse.move(5,5);await frames();
- check(await panel.locator('[data-block-rail]').count()<=1,'object selection keeps at most the existing handle while selection tools lock hover');
+ check(await panel.locator('[data-block-rail]').count()===0,'object selection tools hide the block handle');
  await panel.getByRole('toolbar').waitFor();check(await panel.getByRole('toolbar').getByRole('button').count()===3,'object selection excludes text formatting');
  await menu(atomicId);check(await panel.locator('[data-command-id=turn]').count()===0,'atomic block menu excludes text conversion');await page.keyboard.press('Escape');await panel.locator('[data-command-menu]').waitFor({state:'hidden'});
  await divider.hover();await panel.locator(`[data-block-rail=${JSON.stringify(atomicId)}] [data-drag-handle]`).focus();await page.keyboard.press('ArrowUp');await panel.locator('[data-command-menu]').waitFor();await frames();

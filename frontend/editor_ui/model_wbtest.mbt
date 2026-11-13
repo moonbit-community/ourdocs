@@ -235,6 +235,43 @@ test "handle presence gives fading time without duplicating nodes and cancels on
 }
 
 ///|
+test "selection controls retire handles immediately and discard the stale hover target" {
+  let snapshot = menu_snapshot("Text", 0)
+  let shown = rail_presence(test_chrome(hovered="one"), snapshot, false)
+  for
+    surface in [
+      Selection,
+      ColorEditor(b"anchor", b"focus"),
+      LinkEditor(b"anchor", b"focus"),
+    ] {
+    let selecting = { ..shown, surface, rail_retiring: 3, }
+    assert_eq(rail_blocks(selecting, snapshot), [])
+    let hidden = rail_presence(selecting, snapshot, false)
+    assert_eq(hidden.rail, "")
+    assert_eq(hidden.hovered, "")
+    assert_eq(hidden.rail_retiring, 0)
+    let dismissed = rail_presence(
+      { ..hidden, surface: Closed, },
+      snapshot,
+      true,
+    )
+    assert_eq(dismissed.rail, "")
+    let hovered = rail_presence(
+      { ..dismissed, hovered: "one", },
+      snapshot,
+      false,
+    )
+    assert_eq(hovered.rail, "one")
+  }
+  let menu = rail_presence(
+    { ..shown, surface: BlockMenu("one"), },
+    snapshot,
+    false,
+  )
+  assert_eq(menu.rail, "one")
+}
+
+///|
 test "child type conversion preserves its quote and container actions unwrap explicitly" {
   for kind in [@core.Heading(1), @core.BulletedList] {
     let doc : @core.Document = {

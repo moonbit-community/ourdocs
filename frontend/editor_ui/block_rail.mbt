@@ -1,6 +1,15 @@
 ///|
-/// An open menu pins its handle; otherwise hover wins over the editing target.
+/// Selection controls replace block affordances until the selection is dismissed.
+fn Surface::hides_block_handle(self : Surface) -> Bool {
+  self is Selection || self is ColorEditor(_, _) || self is LinkEditor(_, _)
+}
+
+///|
+/// An open block menu pins its handle; otherwise hover owns its target.
 fn rail_blocks(state : Chrome, snapshot : @core.Snapshot) -> Array[String] {
+  if state.surface.hides_block_handle() {
+    return []
+  }
   let valid = snapshot.document.block_ids()
   let menu = match state.surface {
     BlockMenu(id) => id
@@ -21,6 +30,9 @@ fn rail_presence(
   snapshot : @core.Snapshot,
   tick : Bool,
 ) -> Chrome {
+  if state.surface.hides_block_handle() {
+    return { ..state, hovered: "", rail: "", rail_retiring: 0, }
+  }
   let desired = rail_blocks(state, snapshot).get(0).unwrap_or("")
   if !desired.is_empty() {
     return { ..state, rail: desired, rail_retiring: 0, }
@@ -50,7 +62,7 @@ fn block_rail(
   disabled : Bool,
   emit : @rabbita.Emit[ChromeMsg],
 ) -> @html.Html {
-  if disabled || state.surface is LinkEditor(_, _) {
+  if disabled || state.surface.hides_block_handle() {
     return @html.nothing
   }
   @html.fragment(
