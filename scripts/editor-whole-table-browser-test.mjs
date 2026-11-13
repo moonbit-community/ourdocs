@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {chromium,webkit} from 'playwright';
+import {revealTableControls} from './editor-test-actions.mjs';
+
+const engine=process.env.OURDOCS_EDITOR_BROWSER||'chromium';
+const browser=await ({chromium,webkit}[engine]).launch({headless:true});
+const context=await browser.newContext({viewport:{width:1440,height:1100},reducedMotion:'reduce',...(engine==='chromium'?{permissions:['clipboard-read','clipboard-write']}:{} )});
+if(process.env.OURDOCS_EDITOR_POLYFILL==='1')await context.addInitScript(()=>Object.defineProperty(window,'EditContext',{value:undefined,configurable:true}));
+const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
+page.setDefaultTimeout(15000);
+const panel=page.locator('[data-editor-panel="editor.left"]'),surface=panel.locator('.blocks-surface'),toolbar=panel.locator('[data-grid-toolbar]'),menu=panel.locator('[data-menu-component]');
+let assertions=0;const check=(value,message)=>{assert.ok(value,message);assertions++;};
+const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+async function converge(){await page.waitForFunction(()=>{const trees=[...document.querySelectorAll('.panel-footer pre')];return trees.length===2&&trees[0].textContent===trees[1].textContent;});await frames();}
+async function select(table){await page.keyboard.press('Escape');const corner=table.locator(':scope > [data-table-axis-controls] > [data-table-axis=table]');await revealTableControls(corner);await corner.click();await toolbar.waitFor();await frames();}
+async function more(table){await select(table);await toolbar.locator('[data-grid-action=more]').click();await menu.waitFor();}
+async function fixture(){await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4504');await surface.click();await page.keyboard.press('ControlOrMeta+a');await surface.evaluate(el=>{const data=new DataTransfer();data.setData('text/html','<p>Before</p><table><tr><th>Header</th><th>Notes</th></tr><tr><td>Body</td><td>Detail</td></tr></table><p>After</p>');el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));});await surface.locator('[data-table-id]').waitFor();await converge();return surface.locator(':scope > [data-table-id]');}
+try{
+ let table=await fixture(),id=await table.getAttribute('data-table-id');const corner=table.locator(':scope > [data-table-axis-controls] > [data-table-axis=table]');
+ await revealTableControls(corner);await corner.hover();await frames();check(await panel.locator('[data-block-rail='+JSON.stringify(id)+']').count()===0,'table hover never creates a separate floating block handle');
+ await corner.click();await toolbar.waitFor();await frames();
+ check(await surface.getAttribute('data-grid-axis')==='table'&&await surface.locator('[data-cell-selected]').count()===4,'corner click selects the entire table');
+ check(await corner.getAttribute('aria-pressed')==='true'&&await toolbar.getAttribute('aria-label')==='Table','whole-table selection exposes accessible corner and toolbar state');
+ check(await toolbar.locator('[data-block-drag]').getAttribute('data-block-drag')===id&&await toolbar.locator('[data-grid-drag]').count()===0,'table toolbar grip uses the shared whole-block drag controller');
+ await toolbar.locator('[data-format-action=bold]').click();await converge();check(await table.locator('strong').count()===4,'table selection shares inline formatting actions across all cells');
+ await page.keyboard.press('Escape');await surface.focus();await page.keyboard.press('ControlOrMeta+z');await page.waitForFunction(()=>document.querySelectorAll('[data-editor-panel="editor.left"] [data-table-content] strong').length===0);
+ await more(table);check(await menu.locator('[data-menu-item=insert-before]').count()===1&&await menu.locator('[data-menu-item=insert]').count()===1,'More reuses shared insert-above and insert-below block actions');
+ check(await menu.locator('[data-menu-item=table-header-row]').getAttribute('role')==='menuitemcheckbox','More preserves native header toggle semantics');
+ await menu.locator('[data-menu-item=table-header-row]').click();await menu.waitFor({state:'hidden'});await page.waitForFunction(()=>document.querySelectorAll('[data-editor-panel="editor.left"] [data-table-content] th').length===0);check(await table.locator('tr').count()===2,'header toggle changes semantics without adding or removing a row');
+ await more(table);await menu.locator('[data-menu-item=table-alignment]').hover();await menu.locator('[data-menu-item=table-align-left]').click();await menu.waitFor({state:'hidden'});await converge();check(await table.locator('[data-table-content]').getAttribute('data-table-alignment')==='left','table alignment stays available through the shared submenu');
+ await more(table);await menu.locator('[data-menu-item=insert-before]').click();await menu.waitFor({state:'hidden'});await toolbar.waitFor({state:'hidden'});await frames();await page.keyboard.insertText('Inserted above');await page.waitForFunction(()=>[...document.querySelectorAll('[data-editor-panel="editor.left"] .blocks-surface > p')].some(node=>node.textContent==='Inserted above'));
+ check(await table.evaluate(el=>el.previousElementSibling.textContent==='Inserted above'),'shared insertion exits table selection and keeps input before the whole table');
+ await page.keyboard.press('ControlOrMeta+z');await frames();await page.keyboard.press('ControlOrMeta+z');await converge();
+ await more(table);await menu.locator('[data-menu-item=duplicate]').click();await menu.waitFor({state:'hidden'});await page.waitForFunction(()=>document.querySelectorAll('[data-editor-panel="editor.left"] [data-table-id]').length===2);check(await surface.locator('[data-table-id]').count()===2,'shared duplicate action copies the complete table subtree');
+ await surface.focus();await page.keyboard.press('ControlOrMeta+z');await page.waitForFunction(()=>document.querySelectorAll('[data-editor-panel="editor.left"] [data-table-id]').length===1);
+ await select(table);const clipboard=await toolbar.evaluate(el=>{const data=new DataTransfer();el.dispatchEvent(new ClipboardEvent('copy',{clipboardData:data,bubbles:true,cancelable:true}));return{html:data.getData('text/html'),internal:data.getData('application/x-ourdocs-fragment+json')};});check((clipboard.html.match(/<tr>/g)||[]).length===2&&clipboard.internal.includes('Table'),'whole-table selection copies a native structured table fragment');
+ const before=await panel.locator('.panel-footer pre').textContent(),grip=toolbar.locator('[data-block-drag]'),from=await grip.boundingBox(),last=surface.locator(':scope > p').last(),to=await last.boundingBox();
+ await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();await page.mouse.move(to.x+40,to.y+to.height-2,{steps:8});await page.locator('[data-drag-preview=block] table').waitFor();await page.locator('.editor-drop-indicator:not([hidden])').waitFor();
+ check(await toolbar.isVisible()===false&&await page.locator('.editor-drop-indicator').isVisible(),'whole-table drag hides toolbar and uses the shared grid preview and drop indicator');await page.mouse.up();await page.waitForFunction(id=>[...document.querySelectorAll('[data-editor-panel="editor.left"] .blocks-surface > [data-table-id]')].find(el=>el.dataset.tableId===id)?.previousElementSibling?.textContent==='After',id);await converge();check(await table.getAttribute('data-table-id')===id,'toolbar drag moves the complete table with stable identity');
+ await surface.focus();await page.keyboard.press('ControlOrMeta+z');await page.waitForFunction(id=>[...document.querySelectorAll('[data-editor-panel="editor.left"] .blocks-surface > [data-table-id]')].find(el=>el.dataset.tableId===id)?.nextElementSibling?.textContent==='After',id);await converge();check(await panel.locator('.panel-footer pre').textContent()===before,'whole-table movement undoes in one step');
+ await select(table);await toolbar.getByRole('button',{name:'Delete table',exact:true}).click();await table.waitFor({state:'detached'});check(await surface.locator(':scope > p').allTextContents().then(texts=>texts.includes('Before')&&texts.includes('After')),'table toolbar deletion preserves neighboring blocks');
+ await surface.focus();await page.keyboard.press('ControlOrMeta+z');await table.waitFor();await select(table);
+ await mkdir('.preview/whole-table',{recursive:true});await page.screenshot({path:'.preview/whole-table/'+engine+'.png',fullPage:true});
+ check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Whole table controls passed ('+assertions+' assertions; '+engine+').');
+}finally{await context.close();await browser.close();}

@@ -1,3 +1,4 @@
+import {selectWholeTable,revealTableControls} from './editor-test-actions.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {chromium, webkit} from 'playwright';
@@ -12,14 +13,12 @@ const panel=page.locator('[data-editor-panel="editor.left"]'),surface=panel.loca
 const block=id=>surface.locator('[data-table-id='+JSON.stringify(id)+']');
 const grid=id=>block(id).locator(':scope > .blocks-table-scroller > .blocks-table-grid > table');
 const axes=id=>block(id).locator(':scope > [data-table-axis-controls]');
-const handle=id=>panel.locator('[data-block-rail='+JSON.stringify(id)+'] [data-drag-handle]');
 const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 let assertions=0;const check=(value,message)=>{assert.ok(value,message);assertions++;};
 async function paste(html){await surface.evaluate((el,html)=>{const data=new DataTransfer();data.setData('text/html',html);el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));},html);await frames();}
 async function converge(){await page.waitForFunction(()=>{const trees=[...document.querySelectorAll('.panel-footer pre')];return trees.length===2&&trees[0].textContent===trees[1].textContent;});}
 async function drag(id,target,after){
- await page.keyboard.press('Escape');const zone=block(id).locator(':scope > [data-table-hover-zones] > [data-table-handle-zone=column]');await zone.scrollIntoViewIfNeeded();let rect=await zone.boundingBox();
- await page.mouse.move(rect.x+Math.min(50,rect.width/2),rect.y+rect.height/2);await handle(id).waitFor();await handle(id).hover();rect=await handle(id).boundingBox();
+ const tools=await selectWholeTable(block(id)),grip=tools.locator('[data-block-drag]');await grip.hover();const rect=await grip.boundingBox();
  await page.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2);await page.mouse.down();const to=await target.boundingBox();
  await page.mouse.move(to.x+Math.min(40,to.width/2),after?to.y+to.height-2:to.y+2,{steps:8});await page.locator('.editor-drop-indicator').waitFor();await frames();
  const destination=await page.locator('.editor-drop-indicator').getAttribute('data-drop-target');
@@ -38,6 +37,8 @@ try{
  const opacity=locator=>locator.evaluateAll(nodes=>nodes.map(node=>Number(getComputedStyle(node).opacity)));
  await outerCell.hover();await page.waitForTimeout(260);
  check((await opacity(axes(outer).locator('[data-table-axis]'))).every(value=>value===1),'outer cell hover reveals its own axes');
+ await grid(inner).locator('[data-block-id]').last().hover();await page.waitForTimeout(30);await outerCell.hover();await page.waitForTimeout(180);
+ check((await opacity(axes(outer).locator('[data-table-axis]'))).every(value=>value===1),'returning to the active table cancels a pending nested hover');
  check((await opacity(axes(inner).locator('[data-table-axis]'))).every(value=>value===0),'outer cell hover does not reveal nested table axes');
  check(await axes(inner).locator('[data-table-insert]').evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node,'::before').opacity==='0')),'outer hover does not reveal nested insertion points');
  await grid(inner).locator('[data-block-id]').last().hover();await page.waitForTimeout(260);

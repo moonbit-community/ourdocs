@@ -4,6 +4,7 @@ pub(all) enum GridSelectionMode {
   Rows
   Columns
   Cells
+  WholeTable
 }
 
 ///|
@@ -31,13 +32,13 @@ pub fn TableData::selection_cells(
     }
     ids[a.min(b):a.max(b) + 1].to_owned()
   }
-  let rows = if selection.mode is Columns {
+  let rows = if selection.mode is Columns || selection.mode is WholeTable {
     self.rows.copy()
   } else {
     between(self.rows, selection.anchor_row, selection.focus_row)
   }
   let ids = self.columns.map(column => column.id)
-  let columns = if selection.mode is Rows {
+  let columns = if selection.mode is Rows || selection.mode is WholeTable {
     ids
   } else {
     between(ids, selection.anchor_column, selection.focus_column)

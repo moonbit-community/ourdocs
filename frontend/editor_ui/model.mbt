@@ -224,31 +224,38 @@ fn menu_items(
 ) -> Array[Choice] {
   match chrome.surface {
     Slash(_, query, _, _) => block_choices(language, query~, images~)
-    BlockMenu(block) =>
-      node_action_ids(snapshot, block).map(id => {
-        let (label, detail, icon) = match id {
-          "table-header-row" =>
-            ("editor.tableHeaderRow", "", "table-header-row")
-          "table-header-column" =>
-            ("editor.tableHeaderColumn", "", "table-header-column")
-          "table-alignment" => ("editor.tableAlignment", "", "align-left")
-          "table-reset-row-heights" =>
-            ("editor.tableResetAllRowHeights", "", "align-middle")
-          "unwrap" => ("editor.unwrapContainer", "", "paragraph")
-          "turn" => ("editor.turnInto", "", "paragraph")
-          "indent-list" => ("editor.indentList", "Tab", "right")
-          "outdent-list" => ("editor.outdentList", "Shift+Tab", "left")
-          "move-up" => ("editor.moveUp", "Alt+Shift+↑", "up")
-          "move-down" => ("editor.moveDown", "Alt+Shift+↓", "down")
-          "insert-before" => ("editor.insertAbove", "", "plus")
-          "insert" => ("editor.insertBelow", "", "plus")
-          "duplicate" => ("editor.duplicateBlock", "", "copy")
-          _ => ("editor.deleteBlock", "", "delete")
-        }
-        { id, label: @i18n.text(language, label), detail, icon, }
-      })
+    BlockMenu(block) => node_choices(snapshot, block, language)
     _ => []
   }
+}
+
+///|
+fn node_choices(
+  snapshot : @core.Snapshot,
+  block : String,
+  language : String,
+) -> Array[Choice] {
+  node_action_ids(snapshot, block).map(id => {
+    let (label, detail, icon) = match id {
+      "table-header-row" => ("editor.tableHeaderRow", "", "table-header-row")
+      "table-header-column" =>
+        ("editor.tableHeaderColumn", "", "table-header-column")
+      "table-alignment" => ("editor.tableAlignment", "", "align-left")
+      "table-reset-row-heights" =>
+        ("editor.tableResetAllRowHeights", "", "align-middle")
+      "unwrap" => ("editor.unwrapContainer", "", "paragraph")
+      "turn" => ("editor.turnInto", "", "paragraph")
+      "indent-list" => ("editor.indentList", "Tab", "right")
+      "outdent-list" => ("editor.outdentList", "Shift+Tab", "left")
+      "move-up" => ("editor.moveUp", "Alt+Shift+↑", "up")
+      "move-down" => ("editor.moveDown", "Alt+Shift+↓", "down")
+      "insert-before" => ("editor.insertAbove", "", "plus")
+      "insert" => ("editor.insertBelow", "", "plus")
+      "duplicate" => ("editor.duplicateBlock", "", "copy")
+      _ => ("editor.deleteBlock", "", "delete")
+    }
+    { id, label: @i18n.text(language, label), detail, icon, }
+  })
 }
 
 ///|

@@ -307,6 +307,7 @@ pub fn create(
     table_labels.unwrap_or(
       label.map(_ => {
         table: "Table",
+        select_table: "Select table",
         row: "Row",
         column: "Column",
         resize: "Resize column",

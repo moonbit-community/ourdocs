@@ -95,6 +95,7 @@ try {
     await run('editor-quote-handle-browser-test.mjs', input);
     await run('editor-handle-hover-gap-browser-test.mjs', input);
     await run('editor-table-handle-hit-browser-test.mjs', input);
+    await run('editor-whole-table-browser-test.mjs', input);
     await run('editor-navigation-browser-test.mjs', input);
     await run('editor-pointer-selection-browser-test.mjs', input);
     await run('editor-sorting-browser-test.mjs', input);

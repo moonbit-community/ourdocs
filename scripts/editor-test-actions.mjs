@@ -17,6 +17,20 @@ export async function hoverTableControls(block) {
   await page.mouse.move(box.x+Math.min(60,box.width/2),box.y+box.height/2);
 }
 
+export async function selectWholeTable(block) {
+  const page=block.page(),corner=block.locator(':scope > [data-table-axis-controls] > [data-table-axis=table]');
+  const owner=await block.evaluate(el=>el.closest('.blocks-surface').id);
+  const tools=page.locator('[data-table-selection='+JSON.stringify(owner)+']');
+  for(let attempt=0;attempt<3&&await tools.count();attempt++){await page.keyboard.press('Escape');await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));}
+  await revealTableControls(corner);await corner.click();await tools.locator('[data-grid-toolbar]').waitFor();
+  return tools;
+}
+
+export async function openTableActions(block) {
+  const tools=await selectWholeTable(block);await tools.locator('[data-grid-action=more]').click();
+  const menu=tools.locator('[data-menu-component]');await menu.waitFor();return menu;
+}
+
 export async function openBlockActions(scope, block) {
   const surface=scope.locator('.blocks-surface'),page=typeof scope.page==='function'?scope.page():scope;
   const selected=await surface.evaluate(el=>{const state=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state;return state.anchor!==state.focus;});

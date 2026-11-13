@@ -24,6 +24,23 @@ priv enum GridMsg {
 }
 
 ///|
+fn grid_action_leaves_selection(axis : String, action : String) -> Bool {
+  action == "delete" ||
+  (
+    axis == "table" &&
+    (
+      action == "duplicate" ||
+      action == "move-up" ||
+      action == "move-down" ||
+      action == "insert" ||
+      action == "insert-before" ||
+      action.has_prefix("insert:") ||
+      action.has_prefix("insert-before:")
+    )
+  )
+}
+
+///|
 #derive(FromJson)
 priv struct GridEvent {
   kind : String
@@ -132,6 +149,16 @@ fn grid_items(
       ),
     ]
   }
+  if state.axis == "table" {
+    return [
+      ..block_command_tree(state.table, language, snapshot),
+      @menu.Item::new(
+        "clear",
+        @i18n.text(language, "editor.tableClearCells"),
+        icon="paragraph",
+      ),
+    ]
+  }
   let column = state.axis == "column"
   if state.axis == "cells" {
     return [
@@ -207,6 +234,11 @@ fn grid_action(
   guard doc.table(state.table) is Some(table) else { return @rabbita.none }
   let column = state.axis == "column"
   let (rows, columns) = table.selection_cells(state.selection)
+  if state.axis == "table" &&
+    block_action_commands((editor.read)(), state.table, action)
+    is Some(commands) {
+    return editor.commands(commands)
+  }
   if action == "reset-size" {
     return editor.commands(
       (if column { columns } else { rows }).map(target => {
@@ -540,7 +572,7 @@ fn table_controls(
           } else {
             None
           }
-          let next = if action == "delete" {
+          let next = if grid_action_leaves_selection(state.axis, action) {
             { ..empty, last_color: state.last_color, }
           } else {
             {
@@ -589,7 +621,9 @@ fn table_controls(
               refresh,
             )
           }
-          if event.kind == "copy" || event.kind == "paste" {
+          if event.kind == "copy" ||
+            event.kind == "paste" ||
+            event.kind == "delete" {
             return (state, emit(Action(event.kind)))
           }
           if event.kind == "clipboard-applied" ||
@@ -746,6 +780,7 @@ fn table_controls(
               mode: match event.axis {
                 "row" => Rows
                 "column" => Columns
+                "table" => WholeTable
                 _ => Cells
               },
               anchor_row: event.anchor_row,
@@ -823,7 +858,7 @@ fn table_controls(
           )
           match result.effect {
             Run(action) => {
-              let next = if action == "delete" {
+              let next = if grid_action_leaves_selection(state.axis, action) {
                 empty
               } else {
                 { ..state, popup: "", menu: result.state, }
@@ -868,7 +903,12 @@ fn table_controls(
       ])
     },
   )
-  state.view3(language, editor.state, (state, language, view) => {
+  let tips = table_tips_view(
+    editor.id + "-grid-tips",
+    language,
+    state.map(state => state.axis == "table" && state.popup == "more"),
+  )
+  state.view4(language, editor.state, tips, (state, language, view, tips) => {
     if state.table.is_empty() ||
       view.read_only ||
       view.composing ||
@@ -901,26 +941,37 @@ fn table_controls(
               .data_set("menu-focus", "keyboard"),
             label=@i18n.text(
               language,
-              if state.axis == "column" {
+              if state.axis == "table" {
+                "editor.table"
+              } else if state.axis == "column" {
                 "editor.tableColumn"
               } else {
                 "editor.tableRow"
               },
             ),
-            heading=@html.text(
-              @i18n.text(
-                language,
-                if state.popup == "alignment" {
-                  "editor.tableCellAlignment"
-                } else if state.axis == "cells" {
-                  "editor.tableCells"
-                } else if state.axis == "column" {
-                  "editor.tableColumn"
-                } else {
-                  "editor.tableRow"
-                },
+            heading=@html.fragment([
+              @html.text(
+                @i18n.text(
+                  language,
+                  if state.popup == "alignment" {
+                    "editor.tableCellAlignment"
+                  } else if state.axis == "table" {
+                    "editor.table"
+                  } else if state.axis == "cells" {
+                    "editor.tableCells"
+                  } else if state.axis == "column" {
+                    "editor.tableColumn"
+                  } else {
+                    "editor.tableRow"
+                  },
+                ),
               ),
-            ),
+              if state.axis == "table" && state.popup == "more" {
+                tips
+              } else {
+                @html.nothing
+              },
+            ]),
             footer=@html.div(
               class="ui-menu-footer",
               @i18n.text(language, "editor.tableMenuKeys"),
@@ -965,7 +1016,8 @@ extern "js" fn attach_tables(
   #| const abort=new AbortController(),options={signal:abort.signal},owner=()=>document.getElementById(id),chrome=()=>document.querySelector(`[data-table-selection="${id}"]`);
   #| const emit=(kind,values={})=>callback(JSON.stringify({kind,table:'',target:'',axis:'',width:0,source:'',after:false,anchor_row:'',anchor_column:'',focus_row:'',focus_column:'',...values}));
   #| const registry=document[Symbol.for('ourdocs.table-chrome.v1')] ||= new Map();
-  #| const gridRequest=(kind,data={})=>{const root=owner();if(!chrome()||!root?.dataset.gridTable)return null;return JSON.parse(clipboard(JSON.stringify({kind,table:root.dataset.gridTable,selection:{mode:root.dataset.gridAxis==='column'?'Columns':root.dataset.gridAxis==='row'?'Rows':'Cells',anchor_row:root.dataset.gridAnchorRow,anchor_column:root.dataset.gridAnchorColumn,focus_row:root.dataset.gridFocusRow,focus_column:root.dataset.gridFocusColumn},internal:'',html:'',...data})));};
+  #| document.addEventListener('ourdocs-block-drop',event=>{if(event.detail.owner===id&&chrome())emit('outside');},options);
+  #| const gridRequest=(kind,data={})=>{const root=owner();if(!chrome()||!root?.dataset.gridTable)return null;return JSON.parse(clipboard(JSON.stringify({kind,table:root.dataset.gridTable,selection:{mode:root.dataset.gridAxis==='table'?'WholeTable':root.dataset.gridAxis==='column'?'Columns':root.dataset.gridAxis==='row'?'Rows':'Cells',anchor_row:root.dataset.gridAnchorRow,anchor_column:root.dataset.gridAnchorColumn,focus_row:root.dataset.gridFocusRow,focus_column:root.dataset.gridFocusColumn},internal:'',html:'',...data})));};
   #| const remember=internal=>{document[Symbol.for('ourdocs.clipboard.fragment.v1')]=internal;document.dispatchEvent(new Event('ourdocs-clipboard-change'));};
   #| document.addEventListener('ourdocs-clipboard-change',()=>emit('clipboard-changed'),options);
   #| document.addEventListener('copy',event=>{if(!chrome()||document.querySelector('[data-menu-component]'))return;event.preventDefault();event.stopImmediatePropagation();const data=gridRequest('copy');if(!data?.accepted||!event.clipboardData)return;event.clipboardData.setData('text/plain',data.text);event.clipboardData.setData('text/html',data.html);try{event.clipboardData.setData('application/x-ourdocs-fragment+json',data.internal);}catch{}remember(data.internal);},{...options,capture:true});
@@ -984,7 +1036,7 @@ extern "js" fn attach_tables(
   #|   const root=owner(),toolbar=chrome()?.querySelector('[data-grid-toolbar]'),cells=[...(root?.querySelectorAll('[data-cell-selected]')||[])];
   #|   if(!toolbar||!cells.length){anchor?.remove();anchor=null;lastToolbar=null;return;}
   #|   const fill=chrome()?.querySelector('[data-grid-fill]');if(fill){const cell=cells[0].getBoundingClientRect();set(fill,'left',cell.right-4+'px');set(fill,'top',cell.bottom-4+'px');}
-  #|   const selectors=[...root.querySelectorAll('[data-table-axis][aria-pressed=true]')],rects=[...cells,...(root.dataset.gridAxis==='column'?selectors:[])].map(cell=>cell.getBoundingClientRect()),rect={left:Math.min(...rects.map(r=>r.left)),top:Math.min(...rects.map(r=>r.top)),right:Math.max(...rects.map(r=>r.right)),bottom:Math.max(...rects.map(r=>r.bottom))},parent=root.closest('[data-editor-ui]'),base=parent.getBoundingClientRect(),name=`--${id}-grid-selection`;
+  #|   const selectors=[...root.querySelectorAll('[data-table-axis][aria-pressed=true]')],rects=[...cells,...((root.dataset.gridAxis==='column'||root.dataset.gridAxis==='table')?selectors:[])].map(cell=>cell.getBoundingClientRect()),rect={left:Math.min(...rects.map(r=>r.left)),top:Math.min(...rects.map(r=>r.top)),right:Math.max(...rects.map(r=>r.right)),bottom:Math.max(...rects.map(r=>r.bottom))},parent=root.closest('[data-editor-ui]'),base=parent.getBoundingClientRect(),name=`--${id}-grid-selection`;
   #|   if(!anchor?.isConnected){anchor=document.createElement('span');anchor.className='editor-grid-anchor';anchor.setAttribute('aria-hidden','true');anchor.style.anchorName=name;parent.prepend(anchor);}
   #|   for(const [key,value] of Object.entries({left:rect.left-base.left+parent.scrollLeft,top:rect.top-base.top+parent.scrollTop,width:rect.right-rect.left,height:rect.bottom-rect.top}))set(anchor,key,`${value}px`);
   #|   toolbar.dataset.positioning=native?'anchor':'fallback';set(toolbar,'--grid-anchor',name);const box=toolbar.getBoundingClientRect();set(toolbar,'--grid-toolbar-width',box.width+'px');
@@ -1002,7 +1054,7 @@ extern "js" fn attach_tables(
   #|   const grid=[...root.querySelectorAll('[data-table-id]')].find(el=>el.dataset.tableId===table)?.querySelector('table');
   #|   const rowIds=tableNodes(grid,'tr').map(row=>row.dataset.tableRow),columnIds=tableNodes(grid,'col').map(col=>col.dataset.tableColumn);
   #|   const between=(ids,a,b,value)=>{const left=ids.indexOf(a),right=ids.indexOf(b),at=ids.indexOf(value);return left>=0&&right>=0&&at>=Math.min(left,right)&&at<=Math.max(left,right);};
-  #|   let selectedRows=rowIds.filter(row=>axis==='column'||between(rowIds,root.dataset.gridAnchorRow,root.dataset.gridFocusRow,row)),selectedColumns=columnIds.filter(column=>axis==='row'||between(columnIds,root.dataset.gridAnchorColumn,root.dataset.gridFocusColumn,column));
+  #|   let selectedRows=rowIds.filter(row=>(axis==='column'||axis==='table')||between(rowIds,root.dataset.gridAnchorRow,root.dataset.gridFocusRow,row)),selectedColumns=columnIds.filter(column=>(axis==='row'||axis==='table')||between(columnIds,root.dataset.gridAnchorColumn,root.dataset.gridFocusColumn,column));
   #|   let changed=true;const all=tableNodes(grid,'[data-table-cell]');
   #|   const axes=cell=>{const r=rowIds.indexOf(cell.dataset.cellRow),c=columnIds.indexOf(cell.dataset.cellColumn);return [rowIds.slice(r,r+Number(cell.dataset.cellRows||1)),columnIds.slice(c,c+Number(cell.dataset.cellColumns||1))];};
   #|   while(changed){changed=false;for(const cell of all){const [rs,cs]=axes(cell);if(rs.some(row=>selectedRows.includes(row))&&cs.some(column=>selectedColumns.includes(column))){for(const row of rs)if(!selectedRows.includes(row)){selectedRows.push(row);changed=true;}for(const column of cs)if(!selectedColumns.includes(column)){selectedColumns.push(column);changed=true;}}}}
@@ -1014,7 +1066,7 @@ extern "js" fn attach_tables(
   #|     for(const edge of ['top','bottom','left','right'])cell.toggleAttribute('data-selection-'+edge,active&&!adjoining(edge));
   #|   }
   #|   retainAxes();
-  #|   for(const button of root.querySelectorAll('[data-table-axis]'))button.setAttribute('aria-pressed',String(button.dataset.tableOwner===table&&button.dataset.tableAxis===axis&&(axis==='column'?selectedColumns:selectedRows).includes(button.dataset.tableTarget)));
+  #|   for(const button of root.querySelectorAll('[data-table-axis]'))button.setAttribute('aria-pressed',String(button.dataset.tableOwner===table&&(button.dataset.tableAxis==='table'?axis==='table':axis==='table'||button.dataset.tableAxis===axis&&(axis==='column'?selectedColumns:selectedRows).includes(button.dataset.tableTarget))));
   #|   if(!hoverAllowed()&&!selecting&&!axisDrag&&!resize&&!fillDrag){hoverBoundary(null);insertGuide.hidden=true;}
   #|   place();
   #| };
@@ -1052,7 +1104,7 @@ extern "js" fn attach_tables(
   #|   const controls=event.target.closest?.('[data-table-axis-controls],[data-table-hover-zones],[data-block-rail]'),controlOwner=controls?.dataset.tableAxisControls||controls?.dataset.tableHoverZones||controls?.dataset.tableOwner;
   #|   const content=controls?null:event.target.closest?.('[data-table-content]'),block=content?.closest('[data-table-id]');
   #|   if(!block&&controlOwner&&hoverTable?.dataset.tableId===controlOwner){clearTimeout(showHover);tableHover.pending=null;clearTimeout(hideHover);hideHover=0;return;}
-  #|   if(block&&owner()?.contains(block)){clearTimeout(hideHover);hideHover=0;if(block===hoverTable||block===tableHover.pending)return;clearTimeout(showHover);tableHover.pending=block;showHover=setTimeout(()=>{tableHover.pending=null;if(!hoverAllowed()||!block.isConnected)return;hoverTable?.removeAttribute('data-table-hover');hoverTable=block;block.dataset.tableHover='';},100);}
+  #|   if(block&&owner()?.contains(block)){clearTimeout(hideHover);hideHover=0;if(block===hoverTable){clearTimeout(showHover);tableHover.pending=null;return;}if(block===tableHover.pending)return;clearTimeout(showHover);tableHover.pending=block;showHover=setTimeout(()=>{tableHover.pending=null;if(!hoverAllowed()||!block.isConnected)return;hoverTable?.removeAttribute('data-table-hover');hoverTable=block;block.dataset.tableHover='';},100);}
   #|   else{clearTimeout(showHover);tableHover.pending=null;if(hoverTable&&!hideHover)hideHover=setTimeout(()=>{hoverTable?.removeAttribute('data-table-hover');hoverTable=null;hideHover=0;},180);}
   #| };
   #| const boundaryAt=event=>{
@@ -1094,7 +1146,7 @@ extern "js" fn attach_tables(
   #|   if((axis&&owner()?.contains(axis))||(cellHandle&&owner()?.contains(cellHandle))||shiftCell){
   #|     event.preventDefault();event.stopImmediatePropagation();owner().dataset.gridInput='true';
   #|     const source=axis||cellHandle||cell,table=source.dataset.tableOwner||cell.closest('[data-table-id]').dataset.tableId,mode=axis?axis.dataset.tableAxis:'cells';
-  #|     const layout=axisLayout(source.closest('[data-table-id]')),row=axis?(mode==='row'?axis.dataset.tableTarget:layout.rows[0].id):cell.dataset.cellRow,column=axis?(mode==='column'?axis.dataset.tableTarget:layout.columns[0].id):cell.dataset.cellColumn;
+  #|     const layout=axisLayout(source.closest('[data-table-id]'));if(mode==='table'){emit('select',{table,target:table,axis:mode,anchor_row:layout.rows[0].id,anchor_column:layout.columns[0].id,focus_row:layout.rows.at(-1).id,focus_column:layout.columns.at(-1).id});return;}const row=axis?(mode==='row'?axis.dataset.tableTarget:layout.rows[0].id):cell.dataset.cellRow,column=axis?(mode==='column'?axis.dataset.tableTarget:layout.columns[0].id):cell.dataset.cellColumn;
   #|     const extend=event.shiftKey&&owner().dataset.gridTable===table&&owner().dataset.gridAxis===mode;
   #|     selecting={table,axis:mode,pointer:event.pointerId,anchor_row:extend?owner().dataset.gridAnchorRow:row,anchor_column:extend?owner().dataset.gridAnchorColumn:column,focus_row:row,focus_column:column};
   #|     emit('select',{...selecting,target:axis?.dataset.tableTarget||cell?.dataset.tableCell});source.setPointerCapture?.(event.pointerId);return;
@@ -1103,14 +1155,14 @@ extern "js" fn attach_tables(
   #|   if(chrome())emit('outside');
   #| },{...options,capture:true});
   #| document.addEventListener('pointermove',event=>{tableHover(event);if(fillDrag){event.preventDefault();paintFill(event);return;}if(selecting){event.preventDefault();const hit=document.elementFromPoint(event.clientX,event.clientY),axis=hit?.closest('[data-table-axis]'),cell=hit?.closest('[data-table-cell]');const block=(cell||axis)?.closest('[data-table-id]');if(block?.dataset.tableId===selecting.table){const layout=axisLayout(block),next=dragEndpoint(layout,selecting.axis,selecting.focus_row,selecting.focus_column,event),row=next.row,column=next.column;if(selecting.focus_row!==row||selecting.focus_column!==column){selecting.focus_row=row;selecting.focus_column=column;emit('select',{...selecting,target:selecting.axis==='column'?selecting.anchor_column:selecting.axis==='row'?selecting.anchor_row:cell.dataset.tableCell});}}return;}if(axisDrag){event.preventDefault();paintAxis(event.clientX,event.clientY);return;}if(!resize){if(!event.buttons)hoverBoundary(boundaryAt(event));return;}event.preventDefault();const column=resize.axis==='column',delta=(column?event.clientX:event.clientY)-resize.start;resize.moved ||= Math.abs(delta)>=2;resize.width=Math.max(column?80:45,Math.min(1600,Math.round(resize.initial+delta)));resize.node.style[resize.property]=resize.width+'px';if(column){const fixed=resize.fixed+(resize.wasFill?resize.width:resize.width-resize.initial);resize.grid.style.width=resize.hasFill&&!resize.wasFill?'max(100%, '+(fixed+80)+'px)':fixed+'px';resize.tracks.style.gridTemplateColumns=tableNodes(resize.element,'col').map(col=>col===resize.node?resize.width+'px':col.hasAttribute('data-fill-column')?'minmax(80px, 1fr)':col.style.width).join(' ');}placeBoundary(resize.guide,axisLayout(resize.element.closest('[data-table-id]')),resize.axis,resize.target);},{...options,capture:true});
-  #| document.addEventListener('dblclick',event=>{const selector=event.target.closest?.('[data-table-axis]'),state=document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id)?.state;if(selector&&owner()?.contains(selector)&&!state?.readOnly&&!state?.composing){event.preventDefault();event.stopImmediatePropagation();hoverBoundary(null);emit(selector.dataset.tableAxis==='column'?'reset-fill':'reset-size',{table:selector.dataset.tableOwner,target:selector.dataset.tableTarget,axis:selector.dataset.tableAxis,width:160});return;}const hit=boundaryAt(event);if(!hit)return;event.preventDefault();event.stopImmediatePropagation();hoverBoundary(null);emit('reset-size',{table:hit.block.dataset.tableId,target:hit.target,axis:hit.axis,width:160});},{...options,capture:true});
+  #| document.addEventListener('dblclick',event=>{const selector=event.target.closest?.('[data-table-axis]'),state=document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id)?.state;if(selector?.dataset.tableAxis==='table')return;if(selector&&owner()?.contains(selector)&&!state?.readOnly&&!state?.composing){event.preventDefault();event.stopImmediatePropagation();hoverBoundary(null);emit(selector.dataset.tableAxis==='column'?'reset-fill':'reset-size',{table:selector.dataset.tableOwner,target:selector.dataset.tableTarget,axis:selector.dataset.tableAxis,width:160});return;}const hit=boundaryAt(event);if(!hit)return;event.preventDefault();event.stopImmediatePropagation();hoverBoundary(null);emit('reset-size',{table:hit.block.dataset.tableId,target:hit.target,axis:hit.axis,width:160});},{...options,capture:true});
   #| document.addEventListener('pointerup',event=>{if(fillDrag){event.preventDefault();event.stopImmediatePropagation();paintFill(event);finishFill();return;}if(selecting){selecting=null;return;}if(axisDrag){paintAxis(event.clientX,event.clientY);const value=axisDrag;cancelAxis();if(value?.active&&value.target&&value.target!==value.source){event.preventDefault();event.stopImmediatePropagation();emit('move',{table:value.table,source:value.source,target:value.target,axis:value.axis,after:value.after});}return;}finish();},options);document.addEventListener('pointercancel',()=>{selecting=null;finish(true);finishFill(true);cancelAxis();},options);window.addEventListener('blur',()=>{selecting=null;finish(true);finishFill(true);cancelAxis();},options);
   #| document.addEventListener('keydown',event=>{
   #|   if(fillDrag){if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();finishFill(true);}return;}
   #|   if(axisDrag&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();cancelAxis();return;}
   #|   if(resize){if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();finish(true);}return;}
   #|   const insert=event.target.closest?.('[data-table-insert]');if(insert&&owner()?.contains(insert)&&['Enter',' '].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit(insert.dataset.insertAfter==='true'?'insert-after':'insert-before',{table:insert.dataset.tableOwner,target:insert.dataset.tableTarget,axis:insert.dataset.tableInsert});return;}
-  #|   const axis=event.target.closest?.('[data-table-axis]');if(axis&&owner()?.contains(axis)&&['Enter',' ','ArrowDown'].includes(event.key)){owner().dataset.gridInput='false';event.preventDefault();event.stopImmediatePropagation();const layout=axisLayout(axis.closest('[data-table-id]')),row=axis.dataset.tableAxis==='row'?axis.dataset.tableTarget:layout.rows[0].id,column=axis.dataset.tableAxis==='column'?axis.dataset.tableTarget:layout.columns[0].id;emit('select',{table:axis.dataset.tableOwner,target:axis.dataset.tableTarget,axis:axis.dataset.tableAxis,anchor_row:row,anchor_column:column,focus_row:row,focus_column:column});return;}
+  #|   const axis=event.target.closest?.('[data-table-axis]');if(axis&&owner()?.contains(axis)&&['Enter',' ','ArrowDown'].includes(event.key)){owner().dataset.gridInput='false';event.preventDefault();event.stopImmediatePropagation();const layout=axisLayout(axis.closest('[data-table-id]'));if(axis.dataset.tableAxis==='table'){emit('select',{table:axis.dataset.tableOwner,target:axis.dataset.tableOwner,axis:'table',anchor_row:layout.rows[0].id,anchor_column:layout.columns[0].id,focus_row:layout.rows.at(-1).id,focus_column:layout.columns.at(-1).id});return;}const row=axis.dataset.tableAxis==='row'?axis.dataset.tableTarget:layout.rows[0].id,column=axis.dataset.tableAxis==='column'?axis.dataset.tableTarget:layout.columns[0].id;emit('select',{table:axis.dataset.tableOwner,target:axis.dataset.tableTarget,axis:axis.dataset.tableAxis,anchor_row:row,anchor_column:column,focus_row:row,focus_column:column});return;}
   #|   const grip=event.target.closest?.('[data-resize-column],[data-resize-row]');if(grip&&owner()?.contains(grip)){const column=grip.hasAttribute('data-resize-column'),axis=column?'column':'row',target=grip.dataset.resizeColumn||grip.dataset.resizeRow,keys=column?['ArrowLeft','ArrowRight']:['ArrowUp','ArrowDown'];if(keys.includes(event.key)||['Backspace','Delete'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();if(['Backspace','Delete'].includes(event.key))emit('reset-size',{table:grip.dataset.tableOwner,target,axis,width:160});else{const layout=axisLayout(grip.closest('[data-table-id]')),box=(column?layout.columns:layout.rows).find(value=>value.id===target),width=Math.round(column?box.width:box.height)+(event.key===keys[0]?-10:10);emit('resize',{table:grip.dataset.tableOwner,target,axis,width:Math.max(column?80:45,Math.min(1600,width))});}return;}}
   #|   if(event.key==='Escape'&&chrome()&&!chrome().querySelector('[data-menu-component]')){event.preventDefault();event.stopImmediatePropagation();emit('escape');return;}
   #|   const toolbar=chrome()?.querySelector('[data-grid-toolbar]');if(toolbar){toolbar.dataset.pointerSelection='false';if(owner())owner().dataset.gridInput='false';}
@@ -1119,7 +1171,7 @@ extern "js" fn attach_tables(
   #|   if(!chrome()||chrome().querySelector('[data-menu-component]'))return;
   #|   if((event.ctrlKey||event.metaKey)&&!event.altKey&&['b','i','u','`'].includes(event.key.toLowerCase())){event.preventDefault();event.stopImmediatePropagation();emit('format:'+({b:'bold',i:'italic',u:'underline','`':'code'}[event.key.toLowerCase()]));return;}
   #|   if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();emit('escape');}
-  #|   else if(['Backspace','Delete'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit('clear');}
+  #|   else if(['Backspace','Delete'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit(owner()?.dataset.gridAxis==='table'?'delete':'clear');}
   #|   else if((event.ctrlKey||event.metaKey)&&['c','v'].includes(event.key.toLowerCase())){event.preventDefault();event.stopImmediatePropagation();emit(event.key.toLowerCase()==='c'?'copy':'paste');}
   #| },{...options,capture:true});
   #| return{dispose(){selecting=null;finish(true);finishFill(true);cancelAxis();hoverBoundary(null);abort.abort();observer.disconnect();geometry.disconnect();cancelAnimationFrame(frame);anchor?.remove();insertGuide.remove();dropGuide.remove();boundaryGuide.remove();clearTimeout(showHover);clearTimeout(hideHover);clearTimeout(boundaryTimer);hoverTable?.removeAttribute('data-table-hover');hoverCell?.removeAttribute('data-cell-hover');registry.delete(id);}};
@@ -1195,10 +1247,38 @@ fn grid_toolbar(
   if state.axis != "cells" {
     controls["drag"] = @html.button(
       class="editor-tool editor-grid-drag",
-      title=@i18n.text(language, "editor.tableDragSelection"),
+      title=@i18n.text(
+        language,
+        if state.axis == "table" {
+          "editor.tableDragBlock"
+        } else {
+          "editor.tableDragSelection"
+        },
+      ),
       attrs=@html.Attrs::build()
-        .aria_label(@i18n.text(language, "editor.tableDragSelection"))
-        .data_set("grid-drag", state.axis)
+        .aria_label(
+          @i18n.text(
+            language,
+            if state.axis == "table" {
+              "editor.tableDragBlock"
+            } else {
+              "editor.tableDragSelection"
+            },
+          ),
+        )
+        .data_set(
+          if state.axis == "table" {
+            "block-drag"
+          } else {
+            "grid-drag"
+          },
+          if state.axis == "table" {
+            state.table
+          } else {
+            state.axis
+          },
+        )
+        .data_set("editor-owner", owner)
         .data_set("table-owner", state.table)
         .data_set("table-target", state.target),
       glyph("handle"),
@@ -1295,7 +1375,9 @@ fn grid_toolbar(
   }
   controls["delete"] = button(
     "delete",
-    if state.axis == "cells" {
+    if state.axis == "table" {
+      "editor.tableDelete"
+    } else if state.axis == "cells" {
       "editor.tableClearCells"
     } else if state.axis == "column" {
       "editor.tableDeleteColumn"
@@ -1328,7 +1410,9 @@ fn grid_toolbar(
         .aria_label(
           @i18n.text(
             language,
-            if state.axis == "cells" {
+            if state.axis == "table" {
+              "editor.table"
+            } else if state.axis == "cells" {
               "editor.tableCells"
             } else if state.axis == "column" {
               "editor.tableColumn"

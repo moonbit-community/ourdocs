@@ -23,6 +23,7 @@ fn editor_panel(
     }),
     table_labels=language.map(language => {
       table: @i18n.text(language, "editor.table"),
+      select_table: @i18n.text(language, "editor.tableSelectAll"),
       row: @i18n.text(language, "editor.tableRow"),
       column: @i18n.text(language, "editor.tableColumn"),
       resize: @i18n.text(language, "editor.tableResizeColumn"),

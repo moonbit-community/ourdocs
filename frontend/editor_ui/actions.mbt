@@ -176,115 +176,31 @@ fn execute_action(
       }
   }
 
-  if snapshot.document.table(block) is Some(table) {
-    let command : @core.Command? = match action {
-      "table-header-row" =>
-        Some(TableAction(block, SetHeaderRow(!table.header_row)))
-      "table-header-column" =>
-        Some(TableAction(block, SetHeaderColumn(!table.header_column)))
-      "table-align-left" => Some(TableAction(block, SetAlignment(Left)))
-      "table-align-center" => Some(TableAction(block, SetAlignment(Center)))
-      _ => None
-    }
-    if command is Some(command) {
-      return (
-        if action == "table-header-row" || action == "table-header-column" {
-          state
-        } else {
-          close
-        },
-        editor.command(command),
-      )
-    }
+  if action == "insert:image" || action == "insert-before:image" {
+    return choose_image(
+      editor,
+      state,
+      snapshot,
+      if action == "insert:image" {
+        AfterBlock(block)
+      } else {
+        BeforeBlock(block)
+      },
+    )
   }
-  if action == "table" ||
-    action == "insert:table" ||
-    action == "insert-before:table" {
-    let commands : Array[@core.Command] = []
+  if block_action_commands(snapshot, block, action) is Some(commands) {
+    let commands = commands.copy()
     if state.surface is Slash(_, _, start, end) {
-      commands.push(Replace(start, end, ""))
-    }
-    commands.push(InsertTable(block, action != "insert-before:table"))
-    return (close, editor.commands(commands))
-  }
-  if action == "move-up" || action == "move-down" {
-    guard snapshot.document.block_move_target(block, action == "move-down")
-      is Some(target) else {
-      return (close, editor.focus)
+      commands.insert(0, Replace(start, end, ""))
     }
     return (
-      close,
-      editor.commands([
-        MoveBlockTo(
-          block,
-          if action == "move-down" {
-            After(target)
-          } else {
-            Before(target)
-          },
-        ),
-      ]),
+      if action == "table-header-row" || action == "table-header-column" {
+        state
+      } else {
+        close
+      },
+      editor.commands(commands),
     )
-  }
-  if action == "insert" ||
-    action == "insert-before" ||
-    action.has_prefix("insert:") ||
-    action.has_prefix("insert-before:") {
-    let after = action == "insert" || action.has_prefix("insert:")
-    let choice = if action.has_prefix("insert-before:") {
-      action[14:].to_owned()
-    } else if action.has_prefix("insert:") {
-      action[7:].to_owned()
-    } else {
-      "paragraph"
-    }
-    if choice == "image" {
-      return choose_image(
-        editor,
-        state,
-        snapshot,
-        if after {
-          AfterBlock(block)
-        } else {
-          BeforeBlock(block)
-        },
-      )
-    }
-    guard insertion_kind(choice) is Some(kind) else {
-      return (state, @rabbita.none)
-    }
-    return (
-      close,
-      editor.command(
-        InsertBlock({
-          reference: block,
-          kind,
-          after,
-          quoted: choice == "quote",
-        }),
-      ),
-    )
-  }
-
-  if action == "delete" {
-    return (close, editor.command(DeleteBlock(block)))
-  }
-  if action == "duplicate" {
-    return (close, editor.command(DuplicateBlock(block)))
-  }
-  if action == "table-reset-row-heights" {
-    guard snapshot.document.table(block) is Some(table) else {
-      return (close, @rabbita.none)
-    }
-    return (
-      close,
-      editor.commands(
-        table.rows.map(row => TableAction(block, SetRowHeight(row, None))),
-      ),
-    )
-  }
-  if action == "unwrap" {
-    return (close, editor.command(UnwrapContainer(block)))
   }
   let leaves = snapshot.document.leaves()
   guard leaves.iter().find_first(leaf => leaf.id == block) is Some(leaf) else {

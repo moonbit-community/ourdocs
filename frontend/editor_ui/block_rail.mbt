@@ -16,7 +16,7 @@ fn rail_blocks(state : Chrome, snapshot : @core.Snapshot) -> Array[String] {
     _ => ""
   }
   for id in [menu, state.hovered] {
-    if valid.contains(id) {
+    if valid.contains(id) && snapshot.document.table(id) is None {
       return [id]
     }
   }

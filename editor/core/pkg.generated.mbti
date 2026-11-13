@@ -237,6 +237,7 @@ pub(all) enum GridSelectionMode {
   Rows
   Columns
   Cells
+  WholeTable
 }
 pub fn GridSelectionMode::equal(Self, Self) -> Bool
 pub fn GridSelectionMode::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError

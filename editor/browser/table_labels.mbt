@@ -9,6 +9,7 @@ pub(all) struct TableLabels {
   insert_row : String
   insert_column : String
   cell : String
+  select_table : String
 }
 
 ///|
@@ -70,7 +71,7 @@ fn table_axis_controls(
   labels : TableLabels,
 ) -> @html.Html {
   let zones = [
-    ..["column", "row", "corner"].map(zone => {
+    ..["column", "row"].map(zone => {
       @html.span(
         class="blocks-table-handle-zone",
         attrs=@html.Attrs::build()
@@ -83,6 +84,30 @@ fn table_axis_controls(
     }),
   ]
   let controls = []
+  controls.push(
+    @html.button(
+      class="blocks-table-corner-select",
+      title=labels.select_table,
+      attrs=@html.Attrs::build()
+        .contenteditable("false")
+        .aria_label(labels.select_table)
+        .aria_pressed("false")
+        .data_set("table-axis", "table")
+        .data_set("hover-affordance", "")
+        .data_set("table-owner", table)
+        .data_set("table-target", table),
+      @svg.svg(
+        view_box="0 0 24 24",
+        width=14,
+        height=14,
+        attrs=@svg.Attrs::build()
+          .fill("none")
+          .stroke("currentColor")
+          .stroke_width("1.6"),
+        [@svg.path(d="M3 4h18v16H3z M3 9h18 M9 4v16 M15 4v16 M3 15h18")],
+      ),
+    ),
+  )
   for index, column in data.columns {
     controls.push(
       @html.button(

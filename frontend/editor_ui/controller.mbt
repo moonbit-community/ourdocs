@@ -57,42 +57,12 @@ pub fn chrome(
       ])
     },
   )
-  let table_tips = @tips.view(
+  let table_tips = table_tips_view(
     editor.id + "-table-tips",
-    language.map(language => {
-      [
-        "editor.tableTipSelect", "editor.tableTipResize", "editor.tableTipReset",
-        "editor.tableTipSubmit", "editor.tableTipMerge", "editor.tableTipFill",
-      ].map(key => {
-        if key == "editor.tableTipSubmit" {
-          @html.fragment([
-            @kbd.shortcut("Enter", primary=true),
-            @html.text(@i18n.text(language, "editor.tableTipSubmitNext")),
-            @kbd.shortcut("Tab"),
-            @html.text(@i18n.text(language, "editor.tableTipSubmitExit")),
-          ])
-        } else if key == "editor.tableTipSelect" {
-          @html.fragment([
-            @html.text(@i18n.text(language, "editor.tableTipSelectDrag")),
-            @kbd.shortcut("Click", shift=true),
-            @html.text(@i18n.text(language, "editor.tableTipSelectExtend")),
-          ])
-        } else {
-          @html.text(@i18n.text(language, key))
-        }
-      })
-    }),
+    language,
     state.map2(editor.state, (state, view) => {
       state.surface is BlockMenu(block) &&
       view.snapshot.document.table(block) is Some(_)
-    }),
-    language.map(language => @i18n.text(language, "editor.previousTip")),
-    language.map(language => {
-      (
-        @i18n.text(language, "editor.copyTip"),
-        @i18n.text(language, "editor.tipCopied"),
-        @i18n.text(language, "editor.clipboardFailed"),
-      )
     }),
   )
   state.view4(language, editor.state, table_tips, (state, language, view, tips) => {

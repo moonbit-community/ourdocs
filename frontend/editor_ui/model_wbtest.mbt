@@ -215,6 +215,44 @@ test "block action plans and conversions reflect structural capabilities" {
 }
 
 ///|
+test "table selection hosts share structural menus and commands without a floating table rail" {
+  let initial = @core.State::new(@core.Document::empty())
+    .unwrap()
+    .apply(InsertTable("b0", true))
+  let snapshot = initial.snapshot()
+  let table = snapshot.document.blocks[0].id()
+  assert_eq(rail_blocks(test_chrome(hovered=table), snapshot), [])
+  let items = block_command_tree(table, "en", snapshot)
+  assert_eq(
+    items.map(item => item.id),
+    command_tree(test_chrome(surface=BlockMenu(table)), "en", snapshot).map(item => {
+      item.id
+    }),
+  )
+  assert_true(
+    items.any(item => {
+      item.id == "insert-before" &&
+      item.default_action == Some("insert-before:paragraph")
+    }),
+  )
+  let commands = block_action_commands(
+    snapshot, table, "insert-before:paragraph",
+  ).unwrap()
+  let next = commands.fold(init=initial, (state, command) => {
+    state.apply(command)
+  })
+  assert_true(next.snapshot().document.blocks[0] is Text(_, Paragraph, _))
+  assert_eq(next.snapshot().document.blocks[1].id(), table)
+  assert_eq(
+    block_action_commands(snapshot, table, "delete"),
+    Some([DeleteBlock(table)]),
+  )
+  assert_true(grid_action_leaves_selection("table", "insert:heading2"))
+  assert_false(grid_action_leaves_selection("table", "table-header-row"))
+  assert_false(grid_action_leaves_selection("column", "align-center"))
+}
+
+///|
 test "handle presence gives fading time without duplicating nodes and cancels on return" {
   let snapshot = menu_snapshot("Text", 0)
   let shown = rail_presence(test_chrome(hovered="one"), snapshot, false)

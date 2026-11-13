@@ -127,8 +127,39 @@ fn command_tree(
   snapshot : @core.Snapshot,
   images~ : Bool = false,
 ) -> Array[@menu.Item] {
-  menu_items(chrome, language, snapshot, images~).map(choice => {
-    let children = if choice.id == "turn" && chrome.surface is BlockMenu(block) {
+  command_choices(
+    chrome.surface,
+    menu_items(chrome, language, snapshot, images~),
+    language,
+    snapshot,
+    images~,
+  )
+}
+
+///|
+fn block_command_tree(
+  block : String,
+  language : String,
+  snapshot : @core.Snapshot,
+) -> Array[@menu.Item] {
+  command_choices(
+    BlockMenu(block),
+    node_choices(snapshot, block, language),
+    language,
+    snapshot,
+  )
+}
+
+///|
+fn command_choices(
+  surface : Surface,
+  choices : Array[Choice],
+  language : String,
+  snapshot : @core.Snapshot,
+  images~ : Bool = false,
+) -> Array[@menu.Item] {
+  choices.map(choice => {
+    let children = if choice.id == "turn" && surface is BlockMenu(block) {
       match
         snapshot.document.leaves().iter().find_first(leaf => leaf.id == block) {
         Some(leaf) => {
@@ -146,8 +177,7 @@ fn command_tree(
         }
         None => []
       }
-    } else if choice.id == "table-alignment" &&
-      chrome.surface is BlockMenu(block) {
+    } else if choice.id == "table-alignment" && surface is BlockMenu(block) {
       match snapshot.document.table(block) {
         Some(table) =>
           [
@@ -186,7 +216,7 @@ fn command_tree(
       detail=choice.detail,
       icon=choice.icon,
       children~,
-      checked=match chrome.surface {
+      checked=match surface {
         BlockMenu(block) =>
           snapshot.document
           .table(block)

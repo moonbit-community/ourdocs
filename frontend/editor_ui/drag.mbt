@@ -63,9 +63,9 @@ extern "js" fn attach_drag(
   #|   frame=requestAnimationFrame(paint);
   #| };
   #| document.addEventListener('pointerdown',event=>{
-  #|   const handle=event.target.closest?.('[data-drag-handle]'),chrome=handle?.closest('[data-editor-chrome]');
-  #|   if(event.button!==0||chrome?.dataset.editorChrome!==id||state()?.readOnly||state()?.composing)return;
-  #|   const source=handle.closest('[data-block-rail]')?.dataset.blockRail;if(!source||!find(source))return;
+  #|   const handle=event.target.closest?.('[data-drag-handle],[data-block-drag]'),owner=handle?.dataset.editorOwner||handle?.closest('[data-editor-chrome]')?.dataset.editorChrome;
+  #|   if(event.button!==0||owner!==id||state()?.readOnly||state()?.composing)return;
+  #|   const source=handle.dataset.blockDrag||handle.closest('[data-block-rail]')?.dataset.blockRail;if(!source||!find(source))return;
   #|   clean();
   #|   drag={source,pointer:event.pointerId,startX:event.clientX,startY:event.clientY,x:event.clientX,y:event.clientY,active:false,target:'',after:false};
   #| },{...options,capture:true});
@@ -87,7 +87,7 @@ extern "js" fn attach_drag(
   #|   // Suppress the synthetic click after a completed drag, but preserve the
   #|   // handle's ordinary click-to-menu behavior below the drag threshold.
   #|   const blockClick=event=>{event.preventDefault();event.stopImmediatePropagation();};document.addEventListener('click',blockClick,{capture:true,once:true,signal:abort.signal});setTimeout(()=>document.removeEventListener('click',blockClick,true),0);
-  #|   if(allowed)emit('drop',source,target,after,placement);else emit('dragcancel');
+  #|   if(allowed){emit('drop',source,target,after,placement);document.dispatchEvent(new CustomEvent('ourdocs-block-drop',{detail:{owner:id,source,target}}));}else emit('dragcancel');
   #| },{...options,capture:true});
   #| document.addEventListener('pointercancel',()=>{if(drag?.active){clean();emit('dragcancel');}else clean();},options);
   #| window.addEventListener('blur',()=>{if(drag?.active){clean();emit('dragcancel');}else clean();},options);

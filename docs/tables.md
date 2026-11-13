@@ -6,7 +6,7 @@ Tables are native document blocks. They share the document's input root, collabo
 
 The slash menu and shared block insertion menus offer Table. A new table has three rows and three columns, defaults to centered block alignment, fills the document width, uses its first row as a header, and assigns its final column to absorb remaining width. Existing table alignment remains unchanged. Table actions independently toggle Header row and Header column. These change semantics and styling; they never hide or add data.
 
-Tables, quotes, and text use the same capability-derived block menu. Insert above/below operates beside the selected structural block. A table handle targets its complete subtree; a cell's child blocks use the existing global handle and container rules. Moving the last child out leaves an empty paragraph in the source cell.
+Tables, quotes, and text use the same capability-derived block actions. Insert above/below operates beside the selected structural block. The top-left grid selector selects the whole table and opens its floating toolbar. Its drag grip moves the complete subtree through the shared block drag controller; More contains the shared block actions, header toggles, table alignment, size reset, and tips. Tables do not render a separate floating block handle. A cell's child blocks use the existing global handle and container rules. Moving the last child out leaves an empty paragraph in the source cell.
 
 Table borders follow the same block spacing as nearby paragraphs. The separate anchored control layer keeps axis controls paintable without extra top or bottom space in the document scroller. Revealing controls does not change document layout. Document, quote, and cell content share the same paragraph spacing; cell scopes do not override the block rhythm.
 
@@ -40,7 +40,7 @@ One unmerged cell selection exposes a bottom-right fill square. Dragging it prev
 
 Menus and selection tools publish the shared hover lock. Passive block and table affordances obey it, including cell selectors, insertion points, and resize hints. Axis selectors remain explicit controls for their structural table owner: a grid selection, selected cell text, the table block menu, or any descendant block menu. Other tables stay locked. Hover entrance is delayed, exit retains a short grace period, and active pointer gestures preserve presence to avoid flicker.
 
-Only a real hit on table content starts revealing passive axis controls. Their gutter, selectors, and block handle retain an already visible table but cannot reveal hidden axis controls. Container block handles separately use the shared DOM-owned hover region, so hovering a row or column selector still targets that table's block handle.
+Only a real hit on table content starts revealing passive axis controls. Their gutter and selectors retain an already visible table but cannot reveal hidden axis controls. Row and whole-table selectors stay inside the clipped control viewport when the grid scrolls horizontally. Cell child handles keep their existing shared DOM-owned hover regions.
 
 Passive hover zones and actionable axis controls occupy separate anchored layers. Quote decoration wins passive table zones; revealed row and column buttons sit above decoration and remain clickable. Hidden axis buttons do not intercept pointer hits. The browser's actual DOM hit determines ownership in either case, including nested and clipped tables.
 

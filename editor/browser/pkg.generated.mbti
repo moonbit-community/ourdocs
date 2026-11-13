@@ -115,6 +115,7 @@ pub(all) struct TableLabels {
   insert_row : String
   insert_column : String
   cell : String
+  select_table : String
 }
 pub fn TableLabels::equal(Self, Self) -> Bool
 pub fn TableLabels::not_equal(Self, Self) -> Bool
