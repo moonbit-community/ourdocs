@@ -8,7 +8,7 @@ The slash menu and shared block insertion menus offer Table. A new table has thr
 
 Tables, quotes, and text use the same capability-derived block menu. Insert above/below operates beside the selected structural block. A table handle targets its complete subtree; a cell's child blocks use the existing global handle and container rules. Moving the last child out leaves an empty paragraph in the source cell.
 
-Table borders follow the same block spacing as nearby paragraphs. Scrollable padding keeps axis controls paintable, but is compensated outside the flow so it adds no extra top or bottom whitespace. Revealing controls does not change document layout. Cell content retains its existing compact paragraph spacing.
+Table borders follow the same block spacing as nearby paragraphs. Scrollable padding keeps axis controls paintable, but is compensated outside the flow so it adds no extra top or bottom whitespace. Revealing controls does not change document layout. Document, quote, and cell content share the same paragraph spacing; cell scopes do not override the block rhythm.
 
 Axis controls are a separate clipped layer outside the horizontal scroller. Native CSS anchors attach them to the scroll viewport, rendered rows, and column tracks that share the grid's fixed/fill sizing. There is no JavaScript positioning fallback or automatic placement flipping for these controls. Their geometry cannot enlarge table scroll bounds; pointer hit testing and drag commands remain browser interop.
 

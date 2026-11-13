@@ -352,7 +352,7 @@ pub fn create(
         @html.div(class="blocks-editor", [
           @html.div(
             id~,
-            class="blocks-surface",
+            class="blocks-surface blocks-flow",
             attrs=@html.Attrs::build()
               .role("textbox")
               .tabindex(0)
@@ -801,7 +801,7 @@ fn render_blocks(
             @html.node(if head { "th" } else { "td" }, attrs, [
               @html.fragment(controls),
               @html.div(
-                class="blocks-table-cell-content",
+                class="blocks-table-cell-content blocks-flow",
                 attrs=@html.Attrs::build().data_set("scope-gutter", "compact"),
                 rendered,
               ),
@@ -914,6 +914,7 @@ fn render_blocks(
       }
       Quote(id, children) => {
         output["quote:" + id] = @html.blockquote(
+          class="blocks-flow",
           attrs=@html.Attrs::build()
             .data_set("quote-id", id)
             .data_set("block-container", "")

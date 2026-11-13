@@ -11,15 +11,15 @@ try{
  const first=await cells.first().evaluate(el=>{const cell=getComputedStyle(el),content=el.querySelector('.blocks-table-cell-content'),quote=content.querySelector('blockquote'),list=quote.querySelector('ul'),text=quote.querySelector('p');return{quote:[getComputedStyle(quote).marginTop,getComputedStyle(quote).marginBottom],top:quote.getBoundingClientRect().top-el.getBoundingClientRect().top,bottom:content.getBoundingClientRect().bottom-quote.getBoundingClientRect().bottom,paddingTop:parseFloat(cell.paddingTop),gap:list.getBoundingClientRect().top-text.getBoundingClientRect().bottom};});
  check(first.quote.every(value=>value==='0px'),'a quoted cell has no inherited document outer margins');
  check(Math.abs(first.top-first.paddingTop-1)<1&&Math.abs(first.bottom)<1,'the quote occupies the cell content box without extra outer whitespace: '+JSON.stringify(first));
- check(Math.abs(first.gap-6)<1,'spacing inside quoted cell content uses the cell flow rhythm');
+ check(Math.abs(first.gap-12)<1,'spacing inside quoted cell content matches document paragraphs');
  check(await cells.nth(1).locator('pre').evaluate(el=>getComputedStyle(el).marginBottom)==='0px','code cells remove the document pre bottom margin');
  check(await cells.nth(2).locator('.blocks-divider').evaluate(el=>getComputedStyle(el).marginTop==='0px'&&getComputedStyle(el).marginBottom==='0px'),'divider cells remove the document outer margins');
  const flow=await cells.nth(3).locator('.blocks-table-cell-content').evaluate(el=>[...el.children].slice(1).map((node,index)=>node.getBoundingClientRect().top-el.children[index].getBoundingClientRect().bottom));
- check(flow.every(gap=>Math.abs(gap-6)<1),'mixed prose and container siblings share a six-pixel cell gap');
+ check(flow.every(gap=>Math.abs(gap-12)<1),'mixed prose and container siblings share the same twelve-pixel paragraph gap');
  check(await cells.nth(4).locator('blockquote').evaluateAll(nodes=>nodes.every(el=>getComputedStyle(el).marginTop==='0px'&&getComputedStyle(el).marginBottom==='0px')),'nested cell containers do not reintroduce document margins');
  check(await cells.nth(5).locator('h2').evaluate(el=>getComputedStyle(el).marginTop==='0px'&&getComputedStyle(el).marginBottom==='0px'),'headings participate in cell spacing without global heading margins');
- check(await surface.locator(':scope > blockquote').evaluate(el=>getComputedStyle(el).marginBottom)==='24px','document-level quote spacing stays unchanged');
- check(await surface.locator(':scope > .blocks-code-container pre').evaluate(el=>getComputedStyle(el).marginBottom)==='20px','document-level code spacing stays unchanged');
+ check(await surface.locator(':scope > blockquote').evaluate(el=>getComputedStyle(el).marginBottom)==='0px','document-level quotes have no independent outer margin');
+ check(await surface.locator(':scope > .blocks-code-container pre').evaluate(el=>getComputedStyle(el).marginBottom)==='0px','code content adds no separate outer margin');
  const gaps=await surface.evaluate(el=>{const block=el.querySelector('[data-table-id]'),table=block.querySelector('table').getBoundingClientRect(),row=block.querySelector('[data-table-axis=row]').getBoundingClientRect(),column=block.querySelector('[data-table-axis=column]').getBoundingClientRect();return{row:table.left-row.right,column:table.top-column.bottom};});
  check(Math.abs(gaps.row-3)<.1&&Math.abs(gaps.column-3)<.1,'row and column selectors use the same smaller three-pixel gap');
  for(const zoom of [1.1,1.25,1.5]){
