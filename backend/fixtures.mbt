@@ -1,5 +1,5 @@
 ///|
-pub fn Store::seed(self : Store) -> Unit raise {
+pub fn Store::seed(self : Store, rich_documents~ : Bool = false) -> Unit raise {
   // Import only into an empty database. Never reset passwords on a restart.
   guard self.db.query("SELECT id FROM users LIMIT 1", []).is_empty() else {
     return
@@ -52,7 +52,7 @@ pub fn Store::seed(self : Store) -> Unit raise {
           "A useful document is a starting point. It helps us frame a problem before we begin, capture our thinking along the way, and keep what we learn when the work is done.",
           "This space includes sample notes on product direction, design principles, and our weekly conversation. Return to your workspace to browse all documents and find a place to start.",
           "Every paragraph has a place of its own. As our documents grow, these small pieces of writing will carry more conversations and connect our shared knowledge.",
-          "You are exploring a local preview. All accounts and documents are sample data. Edit this document to try automatic saving; real-time network collaboration will arrive in a later version.",
+          "You are exploring a shared preview. All accounts and documents are sample data. Changes save automatically, and people in the same space can work on a document together.",
           "Here is to giving good ideas somewhere to grow.",
         ],
       ),
@@ -63,7 +63,7 @@ pub fn Store::seed(self : Store) -> Unit raise {
         [
           "Ourdocs begins with an everyday team need: sign in, find your space, and read the documents that belong to your team in a calm, focused environment.",
           "The first milestone establishes the relationship between people, shared spaces, and documents. Members can read documents in their space; a direct link does not grant access to someone outside it.",
-          "We start with simple paragraphs. Each paragraph is an independent block with its own identity and position, providing a foundation for editing and collaboration.",
+          "Documents bring together prose, lists, quotes, code, and images. Each block keeps its identity as people edit and reorganize their work.",
           "Success means the complete path from signing in to reading a document works reliably.",
         ],
       ),
@@ -82,13 +82,21 @@ pub fn Store::seed(self : Store) -> Unit raise {
         "Team notes · from agreement to action",
         "This week’s conversation and the next step, in one place.",
         [
-          "This week we focused on the first reading experience. The team agreed to begin with real sign-in, shared spaces, read-only documents, and a preview that runs locally.",
+          "This week we followed the complete writing journey: find a document, shape an idea, and leave a clear next step for the team.",
           "Preview data should feel realistic and be easy to verify. Two isolated spaces let different accounts enter their own main space and exercise the access rules.",
           "Next, we will gather feedback on reading: are documents easy to find, is the content clear, and can people find their way back when something goes wrong?",
         ],
       ),
     ] {
-    self.seed_document(id, "product", "alice", title, summary, paragraphs)
+    self.seed_document(
+      id,
+      "product",
+      "alice",
+      title,
+      summary,
+      paragraphs,
+      rich_documents~,
+    )
   }
   self.seed_document(
     "architecture",
@@ -99,8 +107,9 @@ pub fn Store::seed(self : Store) -> Unit raise {
     [
       "The frontend uses MoonBit’s JavaScript target with Rabbita. The server uses the native target with MoonBack. Database access goes through moondb, with SQLite for local preview.",
       "Space membership grants document read access. Sessions live in the database; the browser holds a random token and the server stores its digest.",
-      "Documents contain ordered paragraph blocks with independent IDs. This version exposes read operations. Collaborative editing will follow in a later milestone.",
+      "Document blocks keep stable identities in shared CRDT state. Local edits save automatically and merge with other writers through authenticated WebSocket connections.",
     ],
+    rich_documents~,
   )
   self.db.commit()
 }
@@ -114,20 +123,47 @@ fn Store::seed_document(
   title : String,
   summary : String,
   paragraphs : Array[String],
+  rich_documents~ : Bool,
 ) -> Unit raise {
   self.db.execute(
     "INSERT INTO documents(id, space_id, title, summary, author_id) VALUES (?, ?, ?, ?, ?)",
     [Text(id), Text(space), Text(title), Text(summary), Text(author)],
   )
   |> ignore
+  let initial = if rich_documents {
+    preview_document(id, paragraphs)
+  } else {
+    @core.Document::{
+      blocks: paragraphs.mapi((i, text) => {
+        @core.Block::paragraph("\{id}-p\{i}", text)
+      }),
+    }
+  }
+  let leaves = initial.leaves()
+  // Keep the legacy projection readable while canonical state owns structure.
   // Insert in reverse order so reading must use the explicit position.
-  for i = paragraphs.length() - 1; i >= 0; i = i - 1 {
+  for i = leaves.length() - 1; i >= 0; i = i - 1 {
     self.db.execute("INSERT INTO blocks VALUES (?, ?, 'paragraph', ?, ?)", [
-      Text("\{id}-p\{i}"),
+      Text(leaves[i].id),
       Text(id),
       Int(i),
-      Text(paragraphs[i]),
+      Text(leaves[i].text),
     ])
+    |> ignore
+  }
+  if rich_documents {
+    let session = match
+      @collab.Session::new(client_id=fresh_client(), initial~) {
+      Ok(session) => session
+      Err(error) => fail("Invalid preview document \{id}: \{error}")
+    }
+    defer session.destroy()
+    let schema_version = session.required_schema()
+    self.activate_document_schema(schema_version)
+    self.db.execute(
+      "INSERT INTO document_states(document_id, state, schema_version, revision) VALUES (?, ?, ?, 1)",
+      [Text(id), Blob(session.export_update()), Int(schema_version)],
+    )
     |> ignore
   }
 }

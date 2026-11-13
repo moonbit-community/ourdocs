@@ -191,28 +191,7 @@ fn Store::commit_document_update(
   if supported_schema < schema_version {
     return Invalid
   }
-  // Activate feature storage only with its first accepted state, in this
-  // same transaction. Startup alone must not prevent the previous binary
-  // from reopening a database that has not accepted the new feature.
-  if schema_version == 7 &&
-    self.db.query("PRAGMA user_version", [])[0].int(0) < 8 {
-    self.db.exec_script(image_migration)
-  } else if schema_version == 6 &&
-    self.db.query("PRAGMA user_version", [])[0].int(0) < 7 {
-    self.db.exec_script(divider_migration)
-  } else if schema_version == 5 &&
-    self.db.query("PRAGMA user_version", [])[0].int(0) < 6 {
-    self.db.exec_script(code_migration)
-  } else if schema_version == 4 &&
-    self.db.query("PRAGMA user_version", [])[0].int(0) < 5 {
-    self.db.exec_script(nested_list_migration)
-  } else if schema_version == 3 &&
-    self.db.query("PRAGMA user_version", [])[0].int(0) < 4 {
-    self.db.exec_script(list_migration)
-  } else if schema_version == 2 &&
-    self.db.query("PRAGMA user_version", [])[0].int(0) < 3 {
-    self.db.exec_script(order_migration)
-  }
+  self.activate_document_schema(schema_version)
   let revision = current.revision
   let result = self.db.execute(
     "UPDATE document_states SET state = ?, schema_version = ?, revision = revision + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE document_id = ? AND revision = ?",
@@ -243,3 +222,30 @@ fn Store::commit_document_update(
 
 ///|
 pub extend DocumentState with ToJson::{to_json}
+
+///|
+/// Apply feature storage changes in the caller's document or seed transaction.
+fn Store::activate_document_schema(
+  self : Store,
+  schema_version : Int32,
+) -> Unit raise {
+  if schema_version == 7 &&
+    self.db.query("PRAGMA user_version", [])[0].int(0) < 8 {
+    self.db.exec_script(image_migration)
+  } else if schema_version == 6 &&
+    self.db.query("PRAGMA user_version", [])[0].int(0) < 7 {
+    self.db.exec_script(divider_migration)
+  } else if schema_version == 5 &&
+    self.db.query("PRAGMA user_version", [])[0].int(0) < 6 {
+    self.db.exec_script(code_migration)
+  } else if schema_version == 4 &&
+    self.db.query("PRAGMA user_version", [])[0].int(0) < 5 {
+    self.db.exec_script(nested_list_migration)
+  } else if schema_version == 3 &&
+    self.db.query("PRAGMA user_version", [])[0].int(0) < 4 {
+    self.db.exec_script(list_migration)
+  } else if schema_version == 2 &&
+    self.db.query("PRAGMA user_version", [])[0].int(0) < 3 {
+    self.db.exec_script(order_migration)
+  }
+}

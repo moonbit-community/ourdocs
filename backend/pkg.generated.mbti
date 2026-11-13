@@ -161,7 +161,7 @@ pub fn Store::release_attachment_attempt(Self, String, Int64) -> Unit raise
 pub fn Store::rename_document(Self, User, String, String, Int32) -> RenameDocumentResult raise
 pub fn Store::reserve_attachment(Self, User, String, String, String, Int32, String, String, AttachmentLimits, Int64) -> (Attachment, Bool) raise
 pub fn Store::save_document_state(Self, User, String, String, Int32, Int32) -> SaveResult raise
-pub fn Store::seed(Self) -> Unit raise
+pub fn Store::seed(Self, rich_documents? : Bool) -> Unit raise
 pub fn Store::space(Self, User, String) -> Space? raise
 
 #derive(@json.ToJson)
