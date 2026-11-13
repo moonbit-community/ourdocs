@@ -246,7 +246,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .document-savebar [data-save-status="error"] { color: var(--error); }
 .document-savebar .text-button { flex-shrink: 0; min-height: 36px; }
 .document-editing { margin-top: 12px; }
-.document-editing .blocks-surface { padding: 28px 0 0; min-height: 360px; line-height: 1.9; }
+.document-editing .blocks-surface { padding: 28px 0 0; min-height: 360px; }
 .document-editing .blocks-surface h1 { font-size: 30px; }
 .document-editing .blocks-unsupported { margin-top: 24px; padding: 20px; }
 @media (max-width: 600px) {
