@@ -85,6 +85,7 @@ try {
     await run('editor-table-spacing-browser-test.mjs', input);
     await run('editor-block-spacing-browser-test.mjs', input);
     await run('editor-table-overflow-browser-test.mjs', input);
+    await run('editor-table-selection-paint-browser-test.mjs', input);
     await run('editor-input-lease-browser-test.mjs', input);
     await run('editor-context-browser-test.mjs', input);
     await run('editor-slash-browser-test.mjs', input);

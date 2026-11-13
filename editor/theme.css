@@ -14,6 +14,7 @@
   --editor-chrome-pressed: #eaf0ff;
   --blocks-table-axis-background: rgba(240, 242, 245, .88);
   --blocks-table-axis-active-background: rgba(223, 233, 255, .88);
+  --blocks-grid-selection-tint: rgba(36, 91, 219, .1);
   --blocks-text-gray: #8f959e;
   --blocks-text-red: #d83931;
   --blocks-text-orange: #de7802;
@@ -46,6 +47,7 @@
   --editor-chrome-pressed: #303f5b;
   --blocks-table-axis-background: rgba(53, 57, 64, .88);
   --blocks-table-axis-active-background: rgba(48, 63, 91, .9);
+  --blocks-grid-selection-tint: rgba(149, 184, 255, .14);
   --blocks-text-gray: #aeb4bf;
   --blocks-text-red: #ff8f87;
   --blocks-text-orange: #ffb86b;
@@ -399,8 +401,8 @@
 .blocks-table :is([data-table-cell-select], [data-table-axis]) { cursor: crosshair; }
 .blocks-table :is(td,th)[data-cell-hover] > .blocks-table-cell-select, .blocks-table-cell-select:focus-visible { opacity: 1; }
 .blocks-table-cell-select:hover, .blocks-table-cell-select:focus-visible { background: var(--blocks-accent); }
-.blocks-table [data-cell-selected] { background: var(--editor-chrome-pressed); }
-.blocks-table [data-cell-selected]::after { content: ''; position: absolute; inset: -1px 0 0 -1px; pointer-events: none; z-index: 4; border: solid var(--blocks-accent); border-width: var(--cell-selection-top, 0) var(--cell-selection-right, 0) var(--cell-selection-bottom, 0) var(--cell-selection-left, 0); }
+/* A composited selection layer tints every child kind without changing content. */
+.blocks-table [data-cell-selected]::after { content: ''; position: absolute; inset: -1px 0 0 -1px; pointer-events: none; z-index: 4; background: var(--blocks-grid-selection-tint); border: solid var(--blocks-accent); border-width: var(--cell-selection-top, 0) var(--cell-selection-right, 0) var(--cell-selection-bottom, 0) var(--cell-selection-left, 0); }
 .blocks-table [data-selection-top] { --cell-selection-top: 2px; }
 .blocks-table [data-selection-right] { --cell-selection-right: 2px; }
 .blocks-table [data-selection-bottom] { --cell-selection-bottom: 2px; }
