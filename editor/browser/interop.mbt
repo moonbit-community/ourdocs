@@ -89,6 +89,7 @@ extern "js" fn register(
   #|    // paint their entire rectangle with the opaque selection background.
   #|    const highlightRanges = (entry, start, end) => {
   #|      const ranges=[];
+  #|      if(entry.element.querySelector('[data-table-id]')){for(const leaf of entry.state.leaves){if(leaf.is_atom)continue;const left=Math.max(start,leaf.start),right=Math.min(end,leaf.start+leaf.text.length);if(right>left){const value=highlightRange(entry,left,right);if(value)ranges.push(value);}}return ranges;}
   #|      let cursor=start;
   #|      for(const leaf of entry.state.leaves){
   #|        if(!leaf.is_atom||leaf.start+1<=cursor||leaf.start>=end)continue;
@@ -231,6 +232,8 @@ extern "js" fn register(
   #|        caret.hidden = !visible;
   #|        if (visible) {
   #|          const rect = caretRect(entry, focus);
+  #|          const cell=leafElement(entry,entry.state.leaves.find(leaf=>focus<=leaf.start+leaf.text.length)?.id)?.closest('[data-table-cell]'),scroller=cell?.closest('.blocks-table-scroller');
+  #|          if(scroller){const box=scroller.getBoundingClientRect();caret.hidden=rect.left<box.left||rect.right>box.right;}
   #|          const parent = entry.element.parentElement.getBoundingClientRect();
   #|          caret.style.left = `${rect.left - parent.left}px`;
   #|          caret.style.top = `${rect.top - parent.top}px`;
@@ -401,6 +404,8 @@ extern "js" fn register(
   #|      return next ? next.index + next.segment.length : text.length;
   #|    };
   #|    const select = (entry, anchor, focus, affinity = null) => {
+  #|      const anchorLeaf=entry.state.leaves.find(leaf=>anchor<=leaf.start+leaf.text.length),cell=leafElement(entry,anchorLeaf?.id)?.closest('[data-table-cell]');
+  #|      if(cell){const inCell=entry.state.leaves.filter(leaf=>cell.contains(leafElement(entry,leaf.id)));if(inCell.length)focus=Math.max(inCell[0].start,Math.min(focus,inCell.at(-1).start+inCell.at(-1).text.length));}
   #|      entry.preferredX = null;
   #|      entry.caretAffinity = affinity;
   #|      // Safari's context menu can select rendered DOM text independently of
@@ -415,7 +420,7 @@ extern "js" fn register(
   #|      send(entry, 'select', { anchor, focus });
   #|    };
   #|    const keydown = (entry, event) => {
-  #|      if(event.target.closest?.(".blocks-code-controls,.blocks-image button"))return;
+  #|      if(event.target.closest?.(".blocks-code-controls,.blocks-image button,[data-table-axis],[data-table-cell-select],[data-table-insert],[data-resize-column]"))return;
   #|      if (manager.active === entry && !entry.state.readOnly) manager.context.focus?.();
   #|      if (event.isComposing || manager.composing) return;
   #|      const modifier = event.metaKey || event.ctrlKey;
@@ -436,6 +441,9 @@ extern "js" fn register(
   #|      }
   #|      if (command) { event.preventDefault(); if (!readOnly) send(entry, command); return; }
   #|      const codeLeaf = entry.state.leaves.find(leaf => leaf.language && focus >= leaf.start && focus <= leaf.start + leaf.text.length);
+  #|      const cell=leafElement(entry,entry.state.leaves.find(leaf=>focus<=leaf.start+leaf.text.length)?.id)?.closest('[data-table-cell]');
+  #|      if(cell&&!modifier&&!event.altKey&&event.key==='Tab'){event.preventDefault();if(!readOnly)send(entry,event.shiftKey?'table-previous':'table-next');return;}
+  #|      if(cell&&modifier&&!event.altKey&&!event.shiftKey&&event.key==='Enter'){const leaf=leafElement(entry,entry.state.leaves.find(leaf=>focus<=leaf.start+leaf.text.length)?.id);if(leaf?.parentElement?.classList.contains('blocks-table-cell-content')){event.preventDefault();if(!readOnly)send(entry,'table-submit');return;}}
   #|      if(codeLeaf && !readOnly && !modifier && !event.altKey && event.key === "Tab"){ event.preventDefault(); send(entry,event.shiftKey?"outdent-code":"indent-code"); return; }
   #|      if(codeLeaf && !readOnly && modifier && event.key === "Enter"){ event.preventDefault(); send(entry,"exit-code"); return; }
   #|      if (event.key === 'Tab' && !modifier && !event.altKey && !readOnly) {

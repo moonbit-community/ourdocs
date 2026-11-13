@@ -53,6 +53,7 @@ fn block_type_label(type_ : String) -> String {
     "image" => "editor.image"
     "divider" => "editor.divider"
     "quote" => "editor.quote"
+    "table" => "editor.table"
     _ => "editor.paragraph"
   }
 }
@@ -77,24 +78,30 @@ fn conversion_ids(
 }
 
 ///|
-fn block_action_ids(
-  snapshot : @core.Snapshot,
-  leaf : @core.Leaf,
-) -> Array[String] {
+fn node_action_ids(snapshot : @core.Snapshot, block : String) -> Array[String] {
+  guard snapshot.document.block(block) is Some(node) else { return [] }
   let ids = []
-  if !conversion_ids(snapshot, leaf).is_empty() {
-    ids.push("turn")
-  }
-  if leaf.kind.is_list() {
-    if snapshot.document.can_indent_list(leaf.id) {
-      ids.push("indent-list")
+  match node {
+    Table(_, _) =>
+      ids.append(["table-header-row", "table-header-column", "table-alignment"])
+    Quote(_, _) => ids.push("unwrap")
+    Text(_, kind, _) => {
+      let leaf = snapshot.document.block_leaves(block)[0]
+      if !conversion_ids(snapshot, leaf).is_empty() {
+        ids.push("turn")
+      }
+      if kind.is_list() {
+        if snapshot.document.can_indent_list(block) {
+          ids.push("indent-list")
+        }
+        ids.push("outdent-list")
+      }
     }
-    ids.push("outdent-list")
   }
-  if snapshot.document.block_move_target(leaf.id, false) is Some(_) {
+  if snapshot.document.block_move_target(block, false) is Some(_) {
     ids.push("move-up")
   }
-  if snapshot.document.block_move_target(leaf.id, true) is Some(_) {
+  if snapshot.document.block_move_target(block, true) is Some(_) {
     ids.push("move-down")
   }
   ids.append(["insert-before", "insert", "duplicate", "delete"])
@@ -127,8 +134,36 @@ fn command_tree(
         }
         None => []
       }
+    } else if choice.id == "table-alignment" &&
+      chrome.surface is BlockMenu(block) {
+      match snapshot.document.table(block) {
+        Some(table) =>
+          [
+            @menu.Item::new(
+              "table-align-left",
+              @i18n.text(language, "editor.alignLeft"),
+              icon="align-left",
+              checked=Some(table.alignment is Left),
+              radio=true,
+            ),
+            @menu.Item::new(
+              "table-align-center",
+              @i18n.text(language, "editor.alignCenter"),
+              icon="align-center",
+              checked=Some(table.alignment is Center),
+              radio=true,
+            ),
+          ]
+        None => []
+      }
     } else if choice.id == "insert" || choice.id == "insert-before" {
-      block_choices(language, images~).map(item => {
+      block_choices(language, images~)
+      .filter(item => {
+        !(item.id == "table" &&
+        chrome.surface is BlockMenu(block) &&
+        snapshot.document.table_location(block) is Some(_))
+      })
+      .map(item => {
         @menu.Item::new(
           choice.id + ":" + item.id,
           item.label,
@@ -145,6 +180,19 @@ fn command_tree(
       detail=choice.detail,
       icon=choice.icon,
       children~,
+      checked=match chrome.surface {
+        BlockMenu(block) =>
+          snapshot.document
+          .table(block)
+          .bind(table => {
+            match choice.id {
+              "table-header-row" => Some(table.header_row)
+              "table-header-column" => Some(table.header_column)
+              _ => None
+            }
+          })
+        _ => None
+      },
       default_action=if choice.id == "insert" || choice.id == "insert-before" {
         Some(choice.id + ":paragraph")
       } else {

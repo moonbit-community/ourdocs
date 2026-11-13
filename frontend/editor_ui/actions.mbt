@@ -176,6 +176,37 @@ fn execute_action(
       }
   }
 
+  if snapshot.document.table(block) is Some(table) {
+    let command : @core.Command? = match action {
+      "table-header-row" =>
+        Some(TableAction(block, SetHeaderRow(!table.header_row)))
+      "table-header-column" =>
+        Some(TableAction(block, SetHeaderColumn(!table.header_column)))
+      "table-align-left" => Some(TableAction(block, SetAlignment(Left)))
+      "table-align-center" => Some(TableAction(block, SetAlignment(Center)))
+      _ => None
+    }
+    if command is Some(command) {
+      return (
+        if action == "table-header-row" || action == "table-header-column" {
+          state
+        } else {
+          close
+        },
+        editor.command(command),
+      )
+    }
+  }
+  if action == "table" ||
+    action == "insert:table" ||
+    action == "insert-before:table" {
+    let commands : Array[@core.Command] = []
+    if state.surface is Slash(_, _, start, end) {
+      commands.push(Replace(start, end, ""))
+    }
+    commands.push(InsertTable(block, action != "insert-before:table"))
+    return (close, editor.commands(commands))
+  }
   if action == "move-up" || action == "move-down" {
     guard snapshot.document.block_move_target(block, action == "move-down")
       is Some(target) else {
@@ -192,35 +223,6 @@ fn execute_action(
             Before(target)
           },
         ),
-      ]),
-    )
-  }
-  let leaves = snapshot.document.leaves()
-  if snapshot.document.block(block) is Some(Quote(_, _)) {
-    let command : @core.Command? = match action {
-      "unwrap" => Some(UnwrapContainer(block))
-      "delete" => Some(DeleteBlock(block))
-      "duplicate" => Some(DuplicateBlock(block))
-      _ => None
-    }
-    return (
-      close,
-      command.map(command => editor.command(command)).unwrap_or(editor.focus),
-    )
-  }
-  guard leaves.iter().find_first(leaf => leaf.id == block) is Some(leaf) else {
-    return (close, @rabbita.none)
-  }
-  if action == "indent-list" || action == "outdent-list" {
-    return (
-      close,
-      editor.commands([
-        Select(leaf.start, leaf.start),
-        if action == "indent-list" {
-          IndentList
-        } else {
-          OutdentList
-        },
       ]),
     )
   }
@@ -261,6 +263,33 @@ fn execute_action(
           quoted: choice == "quote",
         }),
       ),
+    )
+  }
+
+  if action == "delete" {
+    return (close, editor.command(DeleteBlock(block)))
+  }
+  if action == "duplicate" {
+    return (close, editor.command(DuplicateBlock(block)))
+  }
+  if action == "unwrap" {
+    return (close, editor.command(UnwrapContainer(block)))
+  }
+  let leaves = snapshot.document.leaves()
+  guard leaves.iter().find_first(leaf => leaf.id == block) is Some(leaf) else {
+    return (close, @rabbita.none)
+  }
+  if action == "indent-list" || action == "outdent-list" {
+    return (
+      close,
+      editor.commands([
+        Select(leaf.start, leaf.start),
+        if action == "indent-list" {
+          IndentList
+        } else {
+          OutdentList
+        },
+      ]),
     )
   }
 

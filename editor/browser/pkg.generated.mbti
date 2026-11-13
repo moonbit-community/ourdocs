@@ -12,7 +12,7 @@ import {
 }
 
 // Values
-pub fn create(@collab.Session, label~ : @rabbita.Val[String], unsupported~ : @rabbita.Val[String], on_change? : @cmd.Emit[@core.Document], code_language? : @rabbita.Val[String], copy_code? : @rabbita.Val[String], copy_feedback? : @rabbita.Val[CodeCopyLabels], plain_text? : @rabbita.Val[String], word_wrap? : @rabbita.Val[String], continue_writing? : @rabbita.Val[String], paragraph_placeholder? : @rabbita.Val[String], images? : @rabbita.Val[Map[String, ImageDisplay]], image_labels? : @rabbita.Val[ImageLabels], choose_image? : (ImagePlacement) -> @cmd.Cmd, image_action? : (String, String) -> @cmd.Cmd) -> Editor
+pub fn create(@collab.Session, label~ : @rabbita.Val[String], unsupported~ : @rabbita.Val[String], on_change? : @cmd.Emit[@core.Document], code_language? : @rabbita.Val[String], copy_code? : @rabbita.Val[String], copy_feedback? : @rabbita.Val[CodeCopyLabels], plain_text? : @rabbita.Val[String], word_wrap? : @rabbita.Val[String], continue_writing? : @rabbita.Val[String], paragraph_placeholder? : @rabbita.Val[String], table_labels? : @rabbita.Val[TableLabels], images? : @rabbita.Val[Map[String, ImageDisplay]], image_labels? : @rabbita.Val[ImageLabels], choose_image? : (ImagePlacement) -> @cmd.Cmd, image_action? : (String, String) -> @cmd.Cmd) -> Editor
 
 pub fn input_events(String, @cmd.Emit[InputEvent]) -> @sub.Sub
 
@@ -88,7 +88,20 @@ pub(all) struct InputEvent {
   anchor : Int32
   focus : Int32
 }
-pub fn InputEvent::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn InputEvent::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(Eq)
+pub(all) struct TableLabels {
+  table : String
+  row : String
+  column : String
+  resize : String
+  insert_row : String
+  insert_column : String
+  cell : String
+}
+pub fn TableLabels::equal(Self, Self) -> Bool
+pub fn TableLabels::not_equal(Self, Self) -> Bool
 
 // Type aliases
 

@@ -190,6 +190,9 @@ fn apply_input(session : @collab.Session, event : InputEvent) -> Unit {
     "outdent-code" => session.dispatch(IndentCode(true))
     "exit-code" => session.dispatch(ExitCode)
     "trailing-paragraph" => session.dispatch(EnsureTrailingParagraph)
+    "table-next" => session.dispatch(NavigateTable(false))
+    "table-previous" => session.dispatch(NavigateTable(true))
+    "table-submit" => session.dispatch(SubmitTableCell)
     "bulleted-list" => session.dispatch(SetKind(BulletedList))
     "numbered-list" => session.dispatch(SetKind(NumberedList))
     "bold" => session.dispatch(ToggleMark(Bold))
@@ -217,6 +220,7 @@ pub fn create(
   word_wrap? : @rabbita.Val[String],
   continue_writing? : @rabbita.Val[String],
   paragraph_placeholder? : @rabbita.Val[String],
+  table_labels? : @rabbita.Val[TableLabels],
   images? : @rabbita.Val[Map[String, ImageDisplay]],
   image_labels? : @rabbita.Val[ImageLabels],
   choose_image~ : (ImagePlacement) -> @rabbita.Cmd = _ => @rabbita.none,
@@ -298,6 +302,20 @@ pub fn create(
     paragraph_placeholder.unwrap_or(label.map(_ => "")),
     (labels, placeholder) => (labels, placeholder),
   )
+  let labels = labels.map2(
+    table_labels.unwrap_or(
+      label.map(_ => {
+        table: "Table",
+        row: "Row",
+        column: "Column",
+        resize: "Resize column",
+        insert_row: "Insert row",
+        insert_column: "Insert column",
+        cell: "Select cell",
+      }),
+    ),
+    (labels, table) => (labels, table),
+  )
   let images_enabled = images is Some(_)
   let image_labels = image_labels.unwrap_or(
     label.map(_ => {
@@ -317,7 +335,10 @@ pub fn create(
     image_labels,
     (state, label, unsupported, labels, images, image_labels) => {
       let (state, copies) = state
-      let (((code_labels, copy_feedback), writing, wrap_label), placeholder) = labels
+      let (
+        (((code_labels, copy_feedback), writing, wrap_label), placeholder),
+        table_labels,
+      ) = labels
       if !supported() {
         @html.div(
           class="blocks-unsupported",
@@ -350,6 +371,7 @@ pub fn create(
               .data_set("blocks-editor", id),
             {
               let children = render_blocks(
+                id,
                 snapshot.document.blocks,
                 emit,
                 code_labels,
@@ -362,6 +384,7 @@ pub fn create(
                 copy_feedback,
                 wrap_label,
                 state.composing,
+                table_labels,
                 if state.read_only {
                   ""
                 } else {
@@ -469,6 +492,7 @@ fn render_run(run : @core.Run) -> @html.Html {
 
 ///|
 fn render_blocks(
+  owner : String,
   blocks : Array[@core.Block],
   emit : @rabbita.Emit[Msg],
   labels : (String, String, String),
@@ -481,6 +505,7 @@ fn render_blocks(
   copy_feedback : CodeCopyLabels,
   wrap_label : String,
   composing : Bool,
+  table_labels : TableLabels,
   paragraph_placeholder : String,
   placeholder_block : String,
 ) -> Map[String, @html.Html] {
@@ -675,13 +700,166 @@ fn render_blocks(
         output["block:" + id] = content(id, kind, runs)
         cursor += 1
       }
+      Table(id, data) => {
+        let cols = data.columns.map(column => {
+          @html.node(
+            "col",
+            if data.fill_column == Some(column.id) {
+              @html.Attrs::build()
+              .data_set("fill-column", "true")
+              .data_set("table-column", column.id)
+            } else {
+              @html.Attrs::build()
+              .style("width", "\{column.width}px")
+              .data_set("table-column", column.id)
+            },
+            @html.nothing,
+          )
+        })
+        let fixed = data.columns
+          .filter(column => data.fill_column != Some(column.id))
+          .fold(init=0, (sum, column) => sum + column.width)
+        let rows = data.rows.mapi((index, row) => {
+          let cells = data.columns.mapi((column_index, column) => {
+            if !data.cell_visible(row, column.id) {
+              return @html.nothing
+            }
+            let (row_span, column_span) = data.cell_span(row, column.id)
+            let cell = @core.table_cell_id(id, row, column.id)
+            let head = (index == 0 && data.header_row) ||
+              (column_index == 0 && data.header_column)
+            let attrs = @html.Attrs::build()
+              .data_set("table-cell", cell)
+              .data_set("cell-row", row)
+              .data_set("cell-column", column.id)
+              .data_set("cell-rows", row_span.to_string())
+              .data_set("cell-columns", column_span.to_string())
+              .attribute("rowspan", row_span.to_string())
+              .attribute("colspan", column_span.to_string())
+              .style(
+                "text-align",
+                data.cell_alignment(id, row, column.id).css_value(),
+              )
+              .style(
+                "vertical-align",
+                data.cell_style(id, row, column.id).vertical.css_value(),
+              )
+            let attrs = if head {
+              attrs.attribute(
+                "scope",
+                if index == 0 && data.header_row {
+                  "col"
+                } else {
+                  "row"
+                },
+              )
+            } else {
+              attrs
+            }
+            let controls = []
+            if !disabled {
+              controls.push(
+                @html.button(
+                  class="blocks-table-cell-select",
+                  title=table_labels.cell,
+                  attrs=@html.Attrs::build()
+                    .contenteditable("false")
+                    .aria_label(table_labels.cell)
+                    .data_set("table-cell-select", "")
+                    .data_set("table-owner", id)
+                    .data_set("table-target", cell),
+                  @html.nothing,
+                ),
+              )
+            }
+            let rendered = render_blocks(
+              owner,
+              data.cell(id, row, column.id),
+              emit,
+              labels,
+              disabled,
+              images,
+              image_labels,
+              image_action,
+              copies,
+              copy_emit,
+              copy_feedback,
+              wrap_label,
+              composing,
+              table_labels,
+              "",
+              placeholder_block,
+            )
+            @html.node(if head { "th" } else { "td" }, attrs, [
+              @html.fragment(controls),
+              @html.div(
+                class="blocks-table-cell-content",
+                attrs=@html.Attrs::build().data_set("scope-gutter", "compact"),
+                rendered,
+              ),
+            ])
+          })
+          @html.node(
+            "tr",
+            @html.Attrs::build().data_set("table-row", row),
+            cells,
+          )
+        })
+        output["table:" + id] = @html.div(
+          class="blocks-table",
+          attrs=@html.Attrs::build()
+            .data_set("table-id", id)
+            .data_set("block-container", "")
+            .aria_label(table_labels.table),
+          [
+            @html.div(class="blocks-table-scroller", [
+              @html.node(
+                "table",
+                @html.Attrs::build()
+                .data_set("table-content", id)
+                .data_set("fixed-width", fixed.to_string())
+                .data_set("has-fill", (data.fill_column is Some(_)).to_string())
+                .data_set(
+                  "table-alignment",
+                  if data.alignment is Center {
+                    "center"
+                  } else {
+                    "left"
+                  },
+                )
+                .style(
+                  "width",
+                  if data.fill_column is Some(_) {
+                    "max(100%, \{fixed+80}px)"
+                  } else {
+                    "\{fixed}px"
+                  },
+                ),
+                [
+                  @html.node("colgroup", @html.Attrs::build(), cols),
+                  @html.node("tbody", @html.Attrs::build(), rows),
+                ],
+              ),
+              if disabled {
+                @html.nothing
+              } else {
+                table_axis_controls(id, data, table_labels)
+              },
+            ]),
+          ],
+        )
+        cursor += 1
+      }
       Quote(id, children) => {
         output["quote:" + id] = @html.blockquote(
-          attrs=@html.Attrs::build().data_set("quote-id", id),
+          attrs=@html.Attrs::build()
+            .data_set("quote-id", id)
+            .data_set("block-container", "")
+            .data_set("scope-gutter", "normal"),
           render_blocks(
-            children, emit, labels, disabled, images, image_labels, image_action,
-            copies, copy_emit, copy_feedback, wrap_label, composing, paragraph_placeholder,
-            placeholder_block,
+            owner, children, emit, labels, disabled, images, image_labels, image_action,
+            copies, copy_emit, copy_feedback, wrap_label, composing, table_labels,
+            paragraph_placeholder, placeholder_block,
           ),
         )
         cursor += 1

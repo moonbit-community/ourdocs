@@ -14,6 +14,7 @@ fn command_menu(
   }
   let type_ = match snapshot.document.block(block) {
     Some(Quote(_, _)) => Some("quote")
+    Some(Table(_, _)) => Some("table")
     Some(Text(_, _, _)) =>
       Some(block_type(snapshot, snapshot.document.block_leaves(block)[0]))
     None => None

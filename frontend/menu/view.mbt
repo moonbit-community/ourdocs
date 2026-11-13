@@ -91,7 +91,19 @@ pub fn view(
             let active = state.active_id(depth) == item.id
             let attrs = @html.Attrs::build()
               .id("\{id}-item-\{depth}-\{index}")
-              .role(if suggestions { "option" } else { "menuitem" })
+              .role(
+                if suggestions {
+                  "option"
+                } else if item.checked is Some(_) {
+                  if item.radio {
+                    "menuitemradio"
+                  } else {
+                    "menuitemcheckbox"
+                  }
+                } else {
+                  "menuitem"
+                },
+              )
               .tabindex(-1)
               .aria_label(item.label)
               .aria_disabled(if item.disabled { "true" } else { "false" })
@@ -100,6 +112,8 @@ pub fn view(
               .data_set("active", active.to_string())
             let attrs = if suggestions {
               attrs.aria_selected(active.to_string())
+            } else if item.checked is Some(checked) {
+              attrs.aria_checked(checked.to_string())
             } else {
               attrs
             }
@@ -131,7 +145,21 @@ pub fn view(
                     @html.span(class="ui-menu-detail", item.detail)
                   },
                 ]),
-                if item.children.is_empty() {
+                if item.checked is Some(_) {
+                  @html.span(
+                    class=if item.radio {
+                      "ui-menu-check"
+                    } else {
+                      "ui-menu-switch"
+                    },
+                    attrs=@html.Attrs::build().aria_hidden("true"),
+                    if item.radio && item.checked == Some(true) {
+                      icon("check")
+                    } else {
+                      @html.nothing
+                    },
+                  )
+                } else if item.children.is_empty() {
                   @html.nothing
                 } else {
                   @html.span(class="ui-menu-chevron", icon("right"))

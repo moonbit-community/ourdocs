@@ -3,34 +3,35 @@
 /// reports stable leaf IDs to the MoonBit command controller.
 extern "js" fn attach_drag(
   id : String,
+  feedback : (String, String, String) -> DragFeedback,
   callback : (String) -> Unit,
 ) -> DragBridge =
-  #|(id,callback)=>{
+  #|(id,feedback,callback)=>{
   #| const abort=new AbortController(),options={signal:abort.signal};
   #| let drag=null,frame=0;
   #| const surface=()=>document.getElementById(id);
   #| const state=()=>document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id)?.state;
   #| const emit=(kind,block='',target='',after=false,placement='')=>callback(JSON.stringify({kind,block,target,after,placement,left:0,top:0,right:0,bottom:0}));
-  #| const clean=()=>{cancelAnimationFrame(frame);frame=0;drag?.ghost?.remove();drag?.line?.remove();surface()?.querySelectorAll('[data-drag-source]').forEach(el=>el.removeAttribute('data-drag-source'));if(drag?.active)document.documentElement.classList.remove('editor-is-dragging');drag=null;};
-  #| const nodeId=el=>el.dataset.blockId||el.dataset.quoteId;
-  #| const find=block=>[...(surface()?.querySelectorAll('[data-block-id],[data-quote-id]')||[])].find(el=>nodeId(el)===block);
+  #| const clean=()=>{cancelAnimationFrame(frame);frame=0;drag?.feedback?.dispose();drag?.line?.remove();surface()?.querySelectorAll('[data-drag-source]').forEach(el=>el.removeAttribute('data-drag-source'));if(drag?.active)document.documentElement.classList.remove('editor-is-dragging');drag=null;};
+  #| const nodeId=el=>el.dataset.blockId||el.dataset.quoteId||el.dataset.tableId;
+  #| const find=block=>[...(surface()?.querySelectorAll('[data-block-id],[data-quote-id],[data-table-id]')||[])].find(el=>nodeId(el)===block);
   #| const item=block=>block?.parentElement?.matches('li')?block.parentElement:block;
   #| const valid=()=>{const current=state();return current&&!current.readOnly&&!current.composing&&find(drag.source);};
   #| const paint=()=>{
   #|   frame=0;if(!drag?.active)return;if(!valid()){clean();emit('dragcancel');return;}
   #|   const owner=surface().getBoundingClientRect();
   #|   if(drag.y<48)window.scrollBy(0,-12);else if(drag.y>innerHeight-48)window.scrollBy(0,12);
-  #|   drag.ghost.style.left=`${Math.max(8,Math.min(drag.x+14,innerWidth-drag.ghost.offsetWidth-8))}px`;drag.ghost.style.top=`${Math.max(8,drag.y+12)}px`;
+  #|   drag.feedback.move(drag.x,drag.y);
   #|   const source=find(drag.source),sourceRow=item(source),sourceIsList=sourceRow!==source;
   #|   const candidates=[...surface().querySelectorAll('[data-block-id]')].filter(el=>!sourceRow.contains(el));
   #|   let target=null,best=Infinity;
   #|   const hit=document.elementFromPoint(drag.x,drag.y)?.closest('.blocks-surface');
-  #|   if((!hit||hit.id===id)&&drag.x>=owner.left-72&&drag.x<=owner.right+32){for(const element of candidates){const r=element.getBoundingClientRect(),distance=Math.abs(drag.y-(r.top+r.bottom)/2);if(distance<best){best=distance;target=element;}}}
+  #|   if((!hit||hit.id===id)&&drag.x>=owner.left-72&&drag.x<=owner.right+32){for(const element of candidates){const r=element.getBoundingClientRect(),clip=element.closest('.blocks-table-scroller')?.getBoundingClientRect();if(clip&&(drag.x<clip.left||drag.x>clip.right||r.right<clip.left||r.left>clip.right))continue;const horizontal=Math.max(r.left-drag.x,0,drag.x-r.right),distance=Math.hypot(horizontal,drag.y-(r.top+r.bottom)/2);if(distance<best){best=distance;target=element;}}}
   #|   // A container boundary is a real destination even if its only child is
   #|   // the source. The left gutter selects the outer scope of nested content.
   #|   let boundary=null;
   #|   if((!hit||hit.id===id)&&drag.x>=owner.left-72&&drag.x<=owner.right+32){
-  #|     for(const quote of surface().querySelectorAll('[data-quote-id]')){
+  #|     for(const quote of surface().querySelectorAll('[data-block-container]')){
   #|       if(sourceRow.contains(quote))continue;
   #|       const r=quote.getBoundingClientRect(),top=Math.abs(drag.y-r.top),bottom=Math.abs(drag.y-r.bottom),distance=Math.min(top,bottom);
   #|       if((!target||drag.x<=r.left+12)&&(distance<best)&&(!target||distance<=24)){target=quote;boundary=bottom<top;best=distance;}
@@ -72,11 +73,8 @@ extern "js" fn attach_drag(
   #|   if(!drag||event.pointerId!==drag.pointer)return;drag.x=event.clientX;drag.y=event.clientY;
   #|   if(!drag.active&&Math.hypot(drag.x-drag.startX,drag.y-drag.startY)>6){
   #|     if(!valid()){clean();return;}drag.active=true;
-  #|     const block=find(drag.source);item(block).dataset.dragSource='true';
-  #|     drag.ghost=document.createElement('div');drag.ghost.className='editor-drag-preview';drag.ghost.setAttribute('aria-hidden','true');drag.ghost.textContent=item(block).innerText;drag.ghost.style.width=`${Math.min(360,block.getBoundingClientRect().width)}px`;
-  #|     if(block.matches('[data-block-atomic=divider]')){drag.ghost.textContent='';drag.ghost.append(document.createElement('hr'));}
-  #|     else if(block.matches('[data-block-atomic=image]')){const img=block.querySelector('img');if(img){const preview=img.cloneNode();preview.removeAttribute('loading');preview.style.cssText='display:block;max-width:100%;max-height:120px;object-fit:contain';drag.ghost.textContent='';drag.ghost.append(preview);}}
-  #|     drag.line=document.createElement('div');drag.line.className='editor-drop-indicator';drag.line.setAttribute('aria-hidden','true');document.body.append(drag.ghost,drag.line);document.documentElement.classList.add('editor-is-dragging');emit('dragstart',drag.source);frame=requestAnimationFrame(paint);
+  #|     drag.feedback=feedback(id,drag.source,'block');
+  #|     drag.line=document.createElement('div');drag.line.className='editor-drop-indicator';drag.line.setAttribute('aria-hidden','true');document.body.append(drag.line);emit('dragstart',drag.source);frame=requestAnimationFrame(paint);
   #|   }
   #|   if(drag.active)event.preventDefault();
   #| },{...options,capture:true});

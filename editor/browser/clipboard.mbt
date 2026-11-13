@@ -42,7 +42,7 @@ extern "js" fn clipboard_nodes(html : String) -> String =
   #|      if (node.nodeType === Node.TEXT_NODE) return { tag: '#text', text: node.data, attrs: {}, children: [] };
   #|      if (node.nodeType !== Node.ELEMENT_NODE) return null;
   #|      const attrs = {};
-  #|      for (const name of ['href', 'alt', 'class', 'data-language', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end', 'data-ourdocs-text-color', 'data-ourdocs-background-color']) {
+  #|      for (const name of ['rowspan', 'colspan', 'href', 'alt', 'class', 'data-language', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end', 'data-ourdocs-text-color', 'data-ourdocs-background-color']) {
   #|        if (node.hasAttribute(name)) attrs[name] = node.getAttribute(name);
   #|      }
   #|      for (const name of ['font-weight', 'font-style', 'white-space', 'text-decoration', 'text-decoration-line', 'color', 'background-color']) {
@@ -343,6 +343,103 @@ fn html_fragment(html : String) -> @core.Fragment? {
       if ["ol", "ul"].contains(node.tag) {
         flush()
         out.append(list(node, 0, preserve(node, pre), marks(node, inherited)))
+      } else if node.tag == "table" {
+        flush()
+        let table = id()
+        let row_nodes = []
+        fn collect(nodes : Array[ClipboardNode]) {
+          for child in nodes {
+            if child.tag == "tr" {
+              row_nodes.push(child)
+            } else if child.tag != "table" {
+              collect(child.children)
+            }
+          }
+        }
+        collect(node.children)
+        let row_nodes = row_nodes[:row_nodes.length().min(200)].to_owned()
+        let positions : Array[(Int32, Int32, Int32, Int32, ClipboardNode)] = []
+        let occupied : Set[String] = Set([])
+        let mut count = 0
+        fn span(node : ClipboardNode, name : String, maximum : Int32) -> Int32 {
+          let raw = attr(node, name)
+          let mut value = 0
+          if raw.is_empty() {
+            return 1
+          }
+          for ch in raw {
+            if ch < '0' || ch > '9' {
+              return 1
+            }
+            value = (value * 10 + ch.to_int() - 48).min(maximum)
+          }
+          value.max(1).min(maximum)
+        }
+        for r, row in row_nodes {
+          let mut c = 0
+          for
+            node in row.children.filter(cell => {
+              cell.tag == "td" || cell.tag == "th"
+            }) {
+            while occupied.contains(r.to_string() + ":" + c.to_string()) {
+              c += 1
+            }
+            if c >= 32 {
+              break
+            }
+            let rs = span(node, "rowspan", row_nodes.length() - r)
+            let cs = span(node, "colspan", 32 - c)
+            positions.push((r, c, rs, cs, node))
+            for ri in r..<(r + rs) {
+              for ci in c..<(c + cs) {
+                occupied.add(ri.to_string() + ":" + ci.to_string())
+              }
+            }
+            count = count.max(c + cs)
+            c += cs
+          }
+        }
+        if count > 0 && !row_nodes.is_empty() {
+          let rows = row_nodes.map(_ => id())
+          let columns = Array::makei(count, _ => @core.TableColumn::{
+            id: id(),
+            width: 160,
+          })
+          let cells = Map([])
+          let merges = []
+          for (r, c, rs, cs, node) in positions {
+            let blocks = flow(
+              node.children,
+              false,
+              Paragraph,
+              marks(node, inherited),
+            )
+            cells[@core.table_cell_id(table, rows[r], columns[c].id)] = if blocks.is_empty() {
+              [@core.Block::paragraph(id(), "")]
+            } else {
+              blocks
+            }
+            if rs > 1 || cs > 1 {
+              merges.push(@core.TableMerge::{
+                rows: rows[r:r + rs].to_owned(),
+                columns: columns[c:c + cs].map(column => column.id),
+              })
+            }
+          }
+          out.push(
+            @core.Table(table, {
+              rows,
+              columns,
+              cells,
+              merges,
+              header_row: row_nodes[0].children.any(cell => cell.tag == "th"),
+              header_column: false,
+              fill_column: Some(columns.last().unwrap().id),
+              alignment: Left,
+              cell_styles: Map([]),
+            }),
+          )
+        }
       } else if node.tag == "blockquote" {
         flush()
         let blocks = flow(
@@ -574,6 +671,7 @@ fn clipboard_request(session : @collab.Session, raw : String) -> String {
       blocks.map(block => {
         match block {
           Quote(id, children) => Quote(id, safe_images(children))
+          Table(id, data) => Table(id, data.map_cells(id, safe_images))
           Text(id, Image(attrs), _) if !allowed.contains(attrs.attachment_id) =>
             @core.Block::paragraph(id, attrs.alt)
           _ => block

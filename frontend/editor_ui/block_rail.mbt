@@ -72,6 +72,7 @@ fn block_rail(
       }
       let type_ = match node {
         Quote(_, _) => "quote"
+        Table(_, _) => "table"
         _ => block_type(snapshot, snapshot.document.block_leaves(block)[0])
       }
       @html.div(

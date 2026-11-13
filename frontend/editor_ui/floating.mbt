@@ -16,17 +16,17 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|   if(!owner||!state||state.readOnly||state.composing){clearRail();const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}return;}
   #|   if(!controls.length){const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}}
   #|   for(const rail of controls){
-  #|     const block=[...owner.querySelectorAll('[data-block-id],[data-quote-id]')].find(element=>(element.dataset.blockId||element.dataset.quoteId)===rail.dataset.blockRail);
+  #|     const block=[...owner.querySelectorAll('[data-block-id],[data-quote-id],[data-table-id]')].find(element=>(element.dataset.blockId||element.dataset.quoteId||element.dataset.tableId)===rail.dataset.blockRail);
   #|     if(!block)continue;visible.add(block);
   #|     const shared=document[Symbol.for('ourdocs.rail-owner.v1')];
   #|     if(shared?.id!==id){rail.style.visibility='hidden';continue;}
-  #|     const blockId=block.dataset.blockId||block.dataset.quoteId;
+  #|     const blockId=block.dataset.blockId||block.dataset.quoteId||block.dataset.tableId;
   #|     const initialized=!!rail.dataset.motionTarget,changed=rail.dataset.motionTarget!==blockId;
   #|     const previous=!initialized&&shared.visible?shared.rect:null;
   #|     const rect=block.getBoundingClientRect();
   #|     let edge=rect.left-(block.hasAttribute('data-list-depth')?26:0);
   #|     // Container and child handles retain their own nested gutter coordinate.
-  #|     const compact=edge<62,offset=rect.left-edge+(compact?42:58);
+  #|     const compact=block.parentElement.closest('[data-scope-gutter]')?.dataset.scopeGutter==='compact'||edge<62,offset=rect.left-edge+(compact?42:58);
   #|     rail.dataset.compact=String(compact);rail.dataset.positioning=native?'anchor':'fallback';
   #|     // Only a new editor owner needs an explicit starting position. Repeated
   #|     // target changes keep one CSS transition and the browser's current value.
@@ -90,10 +90,10 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|   const colors=root.querySelector('[data-color-dialog]');
   #|   if(colors)colors.dataset.positioning=native?'anchor':'fallback';
   #|   if(colors&&!native){
-  #|     const toolbar=panel.querySelector('.editor-selection-toolbar').getBoundingClientRect(),box=colors.getBoundingClientRect(),gap=6;
+  #|     const toolbar=panel.querySelector('.editor-selection-toolbar').getBoundingClientRect(),trigger=panel.querySelector('.editor-color-split').getBoundingClientRect(),box=colors.getBoundingClientRect(),gap=6;
   #|     const host=colors.offsetParent,origin=host.getBoundingClientRect();
   #|     const top=toolbar.bottom+gap+box.height<=innerHeight-8?toolbar.bottom+gap:Math.max(8,toolbar.top-box.height-gap);
-  #|     set(colors,'left',`${Math.max(8,Math.min(toolbar.right-box.width,innerWidth-box.width-8))-origin.left+host.scrollLeft}px`);
+  #|     set(colors,'left',`${Math.max(8,Math.min(trigger.left,innerWidth-box.width-8))-origin.left+host.scrollLeft}px`);
   #|     set(colors,'top',`${top-origin.top+host.scrollTop}px`);
   #|   }
   #|   if(colors)set(colors,'visibility','visible');
