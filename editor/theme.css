@@ -414,7 +414,7 @@
 .blocks-table-column-select, .blocks-table-row-select, .blocks-table-corner-select { position: absolute; display: grid; place-items: center; padding: 0; border: 0; color: var(--blocks-table-axis-foreground); background: var(--blocks-table-axis-background); font: 11px/1.2 -apple-system, BlinkMacSystemFont, sans-serif; opacity: 0; transition: opacity 120ms ease-out, background-color 120ms ease-out; }
 .blocks-table-column-select { inset: calc(-1 * (var(--blocks-table-axis-size) + var(--blocks-table-axis-gap))) 0 auto; width: 100%; height: var(--blocks-table-axis-size); border-radius: 4px 4px 0 0; }
 .blocks-table-row-select { top: 0; bottom: 0; left: calc(-1 * (var(--blocks-table-axis-size) + var(--blocks-table-axis-gap))); width: var(--blocks-table-axis-size); border-radius: 4px 0 0 4px; }
-.blocks-table[data-table-hover] > .blocks-table-axis-controls > [data-table-axis], .blocks-table [data-table-axis][data-hover-pinned=true] { opacity: 1; }
+.blocks-table[data-table-hover] > .blocks-table-axis-controls [data-table-axis], .blocks-table [data-table-axis][data-hover-pinned=true] { opacity: 1; }
 body:not(:has([data-hover-lock])) .blocks-table [data-table-axis]:hover, .blocks-table [data-table-axis][aria-pressed=true] { background: var(--blocks-table-axis-active-background); color: var(--blocks-table-axis-active-foreground); }
 .blocks-table [data-table-axis]:focus-visible, .blocks-table-resize:focus-visible { outline: 2px solid var(--blocks-accent); outline-offset: -2px; }
 .blocks-table-resize { position: absolute; z-index: 3; width: 9px; right: -5px; top: -23px; bottom: 0; cursor: col-resize; touch-action: none; }
@@ -456,8 +456,10 @@ body:has([data-table-selection]) .editor-block-rail { visibility: hidden !import
 /* Container decoration wins passive zones; real editing controls remain usable. */
 .blocks-table-hover-zones { z-index: 0; }
 .blocks-table-axis-controls { z-index: 2; }
-.blocks-table-axis-controls > *, .blocks-table-hover-zones > * { position: fixed; inset: auto; position-anchor: var(--axis-anchor, var(--table-anchor)); position-try-fallbacks: none; }
-.blocks-table-axis-controls > [data-table-axis="column"] { left: anchor(left); top: calc(anchor(top) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); width: anchor-size(width); height: var(--blocks-table-axis-size); }
+.blocks-table-axis-controls > *, .blocks-table-column-selectors > *, .blocks-table-hover-zones > * { position: fixed; inset: auto; position-anchor: var(--axis-anchor, var(--table-anchor)); position-try-fallbacks: none; }
+/* Column backgrounds clip to the viewport; edge buttons keep the outer reserve. */
+.blocks-table-axis-controls > .blocks-table-column-selectors { position-anchor: var(--viewport-anchor); left: anchor(left); right: anchor(right); top: calc(anchor(top) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); height: var(--blocks-table-axis-size); clip-path: inset(0); pointer-events: none; z-index: 1; }
+.blocks-table-column-selectors > [data-table-axis="column"] { left: anchor(left); top: calc(anchor(top) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); width: anchor-size(width); height: var(--blocks-table-axis-size); }
 /* The viewport owns scrolling; rows contribute only their offset inside it. */
 .blocks-table-axis-controls > [data-table-axis="row"] { position-anchor: var(--viewport-anchor); left: calc(max(anchor(left), anchor(var(--table-anchor) left)) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); top: calc(anchor(top) + anchor(var(--axis-anchor) top) - anchor(var(--table-anchor) top)); width: var(--blocks-table-axis-size); height: anchor-size(var(--axis-anchor) height); }
 .blocks-table-axis-controls > [data-table-axis="table"] { position-anchor: var(--viewport-anchor); left: calc(max(anchor(left), anchor(var(--table-anchor) left)) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); top: calc(anchor(top) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); width: var(--blocks-table-axis-size); height: var(--blocks-table-axis-size); border-radius: 4px; z-index: 8; }
@@ -470,11 +472,11 @@ body:has([data-table-selection]) .editor-block-rail { visibility: hidden !import
 .blocks-table-axis-controls > [data-table-insert="column"][data-insert-after="true"] { left: calc(anchor(right) - 7.5px); }
 .blocks-table-axis-controls > [data-table-insert="row"] { left: calc(anchor(left) - var(--blocks-table-axis-gap) - var(--blocks-table-axis-size) / 2 - 7.5px); top: calc(anchor(top) - 7.5px); width: 15px; height: 15px; }
 .blocks-table-axis-controls > [data-table-insert="row"][data-insert-after="true"] { top: calc(anchor(bottom) - 7.5px); }
-.blocks-table-axis-controls > *, .blocks-table-hover-zones > * { pointer-events: auto; }
-.blocks-table-axis-controls > :is([data-table-axis], [data-table-insert]) { pointer-events: none; }
+.blocks-table-axis-controls > *, .blocks-table-column-selectors > *, .blocks-table-hover-zones > * { pointer-events: auto; }
+.blocks-table-axis-controls [data-table-axis], .blocks-table-axis-controls > [data-table-insert] { pointer-events: none; }
 .blocks-table[data-table-hover] > .blocks-table-axis-controls > [data-table-insert] { pointer-events: auto; }
-.blocks-table[data-table-hover] > .blocks-table-axis-controls > [data-table-axis], .blocks-table-axis-controls > [data-table-axis][data-hover-pinned=true], .blocks-table-axis-controls > [data-table-axis]:focus-visible { pointer-events: auto; }
-@media (hover: none) { .blocks-table-axis-controls > [data-table-axis] { pointer-events: auto; } }
+.blocks-table[data-table-hover] > .blocks-table-axis-controls [data-table-axis], .blocks-table-axis-controls [data-table-axis][data-hover-pinned=true], .blocks-table-axis-controls [data-table-axis]:focus-visible { pointer-events: auto; }
+@media (hover: none) { .blocks-table-axis-controls [data-table-axis] { pointer-events: auto; } }
 .blocks-table-handle-zone { position: absolute; cursor: default; }
 .blocks-table-axis-controls > .blocks-table-resize::after { top: 0; }
 .blocks-table-axis-controls > .blocks-table-resize-row::after { inset: 4px 0 auto; width: auto; height: 2px; }

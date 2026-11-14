@@ -33,7 +33,7 @@ try{
    check(geometry.gap>=.9&&Math.abs(geometry.center-geometry.boundary)<.1&&geometry.width===15&&geometry.height===15,'first '+axis+' insertion bubble clears the corner without moving its boundary hit target');
   }
  }
- const table=surface.locator(':scope > [data-table-id]'),id=await table.getAttribute('data-table-id'),column=table.locator(':scope > [data-table-axis-controls] > [data-table-axis=column]').first();
+ const table=surface.locator(':scope > [data-table-id]'),id=await table.getAttribute('data-table-id'),column=table.locator(':scope > [data-table-axis-controls] > [data-table-column-selectors] > [data-table-axis=column]').first();
  const box=await column.boundingBox(),probe=surface.locator(':scope > p').first(),probeId=await probe.getAttribute('data-block-id'),point={x:box.x+box.width*.75,y:box.y+box.height/2};
  // Overlapping content must own its real browser hit, even if a table zone's
  // unclipped rectangle contains those same screen coordinates.

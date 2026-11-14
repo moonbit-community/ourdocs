@@ -14,6 +14,8 @@ Axis controls are a separate clipped layer outside the horizontal scroller. Nati
 
 Row and corner controls use the viewport as their default scroll anchor. A row contributes only its vertical offset from the grid; this keeps page scrolling and table scrolling in one coordinate system. The layer's clipping edges follow the visible grid and viewport bounds, including centered and nested tables.
 
+Column selectors have a dedicated clipping strip matching the horizontal viewport exactly. Insertion and resize controls remain in the outer control layer, which retains space for edge buttons. A partially visible column cannot paint selector background beyond either viewport edge.
+
 Insertion, resize, and row/column reorder guides share a native anchored layer clipped to their owning table viewport. Browser interop selects the stable row or column anchor and before/after edge; it never writes guide coordinates. Visible guides follow page scrolling, table scrolling, and resize previews without waiting for another pointer event.
 
 Enter creates a paragraph inside the cell. Tab and Shift+Tab navigate visible cells. Tab from the final cell enters the following block, creating a trailing paragraph if necessary. Cmd/Ctrl+Enter in a top-level cell text block advances to the next column; at a row boundary it inserts a row below and enters its first cell. Text deletion cannot merge neighboring cell scopes accidentally.

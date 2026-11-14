@@ -86,6 +86,7 @@ fn table_axis_controls(
     }),
   ]
   let controls : Map[String, @html.Html] = Map([])
+  let columns : Map[String, @html.Html] = Map([])
   controls["corner"] = @html.button(
     class="blocks-table-corner-select",
     title=labels.select_table,
@@ -109,7 +110,7 @@ fn table_axis_controls(
     ),
   )
   for index, column in data.columns {
-    controls["column:select:" + column.id] = @html.button(
+    columns["column:select:" + column.id] = @html.button(
       class="blocks-table-column-select",
       title=labels.column,
       attrs=@html.Attrs::build()
@@ -210,6 +211,11 @@ fn table_axis_controls(
       )
     }
   }
+  controls["column-selectors"] = @html.div(
+    class="blocks-table-column-selectors",
+    attrs=@html.Attrs::build().data_set("table-column-selectors", table),
+    columns,
+  )
   @html.fragment([
     @html.div(
       class="blocks-table-hover-zones",
