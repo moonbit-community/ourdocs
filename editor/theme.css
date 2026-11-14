@@ -497,7 +497,8 @@ body:has([data-table-selection]) .editor-block-rail { visibility: hidden !import
 
 .blocks-table tr { height: 45px; }
 body:has([data-hover-lock]) [data-hover-affordance]:not([data-hover-pinned=true]) { opacity: 0 !important; pointer-events: none !important; }
-html:is(.editor-resizing-table, .editor-filling-table, .editor-reordering-table) [data-hover-affordance] { opacity: 0 !important; pointer-events: none !important; }
+html:is(.editor-resizing-table, .editor-filling-table, .editor-reordering-table) [data-hover-affordance] { pointer-events: none !important; }
+html.editor-resizing-table [data-hover-affordance]:not([data-hover-pinned=true]), html:is(.editor-filling-table, .editor-reordering-table) [data-hover-affordance] { opacity: 0 !important; }
 @media (prefers-reduced-motion: reduce) { .blocks-table [data-hover-affordance], .blocks-table-boundary-guide, .ui-tip-previous, .ui-tip-copy { transition: none; } }
 .editor-grid-fill { position: fixed; z-index: 130; box-sizing: border-box; width: 9px; height: 9px; padding: 0; border: 1px solid var(--blocks-paper); background: var(--blocks-accent); cursor: crosshair; touch-action: none; }
 .blocks-table-fill-preview { position: fixed; z-index: 129; box-sizing: border-box; border: 2px dashed var(--blocks-accent); background: color-mix(in srgb, var(--blocks-accent) 6%, transparent); pointer-events: none; }
