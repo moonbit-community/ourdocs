@@ -387,7 +387,7 @@
 /* Tables share one document input root; axis chrome never contributes text. */
 .blocks-table { --blocks-table-axis-size: 20px; --blocks-table-axis-gap: 3px; --blocks-table-chrome-top: 24px; --blocks-table-chrome-bottom: 12px; display: flow-root; position: relative; white-space: normal; }
 /* Chrome owns its paint reserve; document scrolling contains only the grid. */
-.blocks-table-scroller { position: relative; overflow-x: auto; overflow-y: hidden; overscroll-behavior-inline: contain; scrollbar-width: thin; scrollbar-color: #c4cad4 transparent; }
+.blocks-table-scroller { position: relative; overflow-x: auto; overflow-y: hidden; overscroll-behavior-inline: auto; scrollbar-width: thin; scrollbar-color: #c4cad4 transparent; }
 .blocks-table table { table-layout: fixed; border-collapse: separate; border-spacing: 0; color: inherit; font: inherit; }
 .blocks-table table[data-table-alignment="center"] { margin-inline: auto; }
 .blocks-table-grid { display: grid; position: relative; }

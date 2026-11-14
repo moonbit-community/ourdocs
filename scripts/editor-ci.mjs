@@ -90,6 +90,7 @@ try {
     await run('editor-table-guides-browser-test.mjs', input);
     await run('editor-table-selection-kind-browser-test.mjs', input);
     await run('editor-table-autoscroll-browser-test.mjs', input);
+    await run('editor-table-scroll-chain-browser-test.mjs', input);
     await run('editor-table-selection-paint-browser-test.mjs', input);
     await run('editor-input-lease-browser-test.mjs', input);
     await run('editor-context-browser-test.mjs', input);

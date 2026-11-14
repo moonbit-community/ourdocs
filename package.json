@@ -30,6 +30,7 @@
     "test:editor:table-guides": "node scripts/editor-table-guides-browser-test.mjs",
     "test:editor:table-selection-kinds": "node scripts/editor-table-selection-kind-browser-test.mjs",
     "test:editor:table-autoscroll": "node scripts/editor-table-autoscroll-browser-test.mjs",
+    "test:editor:table-scroll-chain": "node scripts/editor-table-scroll-chain-browser-test.mjs",
     "test:editor:table-selection-paint": "node scripts/editor-table-selection-paint-browser-test.mjs",
     "test:editor:input-leases": "node scripts/editor-input-lease-browser-test.mjs",
     "test:tables:persistence": "moon build --release && node scripts/table-persistence-browser-test.mjs",
