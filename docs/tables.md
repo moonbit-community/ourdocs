@@ -64,6 +64,8 @@ Blocks and axis groups share drag feedback and cleanup. After the drag threshold
 
 Dragging above or below a container targets its outer boundary before its descendants. Nested tables can move into document scope even when the outer table is the document's only block and has no neighboring paragraph. Quotes use the same boundary rule. Hidden resize grips never intercept a nested table's selector.
 
+The visible block drop indicator and release command share one resolved destination plan, including stable target identity, structural scope, and before/after placement. Release commits the displayed plan without another hit test. If the target disappears or changes parent before release, the gesture cancels instead of moving into an unpreviewed scope.
+
 ## Merge and split
 
 Rectangular selections offer Merge cells; selecting a merged cell offers Split cells. Merging preserves nonempty blocks and rich formatting in row-major order with stable identities. Redundant empty paragraphs are omitted. Splitting keeps combined content in the top-left cell and creates independent empty paragraphs in the other cells. Each operation undoes in one step.

@@ -5,6 +5,18 @@ import {selectWholeTable} from './editor-test-actions.mjs';
 const engine=process.env.OURDOCS_EDITOR_BROWSER||'chromium';
 const browser=await({chromium,webkit}[engine]).launch({headless:true});
 const context=await browser.newContext({viewport:{width:1440,height:1400},reducedMotion:'reduce'});
+await context.addInitScript(()=>{
+ document.addEventListener('pointerup',()=>{
+  if(window.__changeParentOnRelease){
+   window.__changeParentOnRelease=false;
+   const line=document.querySelector('.editor-drop-indicator'),root=document.querySelector('[data-editor-panel="editor.left"] .blocks-surface'),target=[...root.querySelectorAll('[data-table-id],[data-quote-id],[data-block-id]')].find(el=>(el.dataset.tableId||el.dataset.quoteId||el.dataset.blockId)===line?.dataset.dropTarget);
+   const wrapper=document.createElement('div');wrapper.dataset.testChangedParent='';target.replaceWith(wrapper);wrapper.append(target);return;
+  }
+  if(!window.__shiftDocumentOnRelease)return;window.__shiftDocumentOnRelease=false;
+  const root=document.querySelector('[data-editor-panel="editor.left"] .blocks-surface');window.__releasePadding=root.style.paddingTop;root.style.paddingTop='400px';
+ },true);
+ document.addEventListener('ourdocs-block-drop',event=>window.__committedDrop=event.detail);
+});
 if(process.env.OURDOCS_EDITOR_POLYFILL==='1')await context.addInitScript(()=>Object.defineProperty(window,'EditContext',{value:undefined,configurable:true}));
 const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
 page.setDefaultTimeout(15000);
@@ -24,12 +36,22 @@ try{
   const line=page.locator('.editor-drop-indicator:not([hidden])');await line.waitFor();await frames();
   check(await line.getAttribute('data-drop-target')===target&&await line.getAttribute('data-drop-scope')==='container'&&await line.getAttribute('data-drop-after')===String(after),kind+' '+(after?'below':'above')+' boundary owns the exterior drop at '+offset+'px without a neighboring paragraph');
   check(await line.evaluate((el,{x,y,width})=>{const r=el.getBoundingClientRect();return Math.abs(r.left-x)<.1&&Math.abs(r.top-y)<.1&&Math.abs(r.width-width)<.1;},{x:to.x,y:after?to.y+to.height:to.y,width:to.width}),kind+' exterior preview spans the complete container boundary');
-  await page.mouse.up();await converge();const moved=surface.locator(':scope > [data-table-id='+JSON.stringify(source)+']');await moved.waitFor();
+  const preview=await line.evaluate(el=>({target:el.dataset.dropTarget,after:el.dataset.dropAfter==='true',placement:el.dataset.dropPlacement,scope:el.dataset.dropScope}));
+  const shiftOnRelease=kind==='table'&&after&&offset===80;
+  if(shiftOnRelease)await page.evaluate(()=>window.__shiftDocumentOnRelease=true);
+  await page.mouse.up();if(shiftOnRelease)await surface.evaluate(el=>el.style.paddingTop=window.__releasePadding);await converge();const moved=surface.locator(':scope > [data-table-id='+JSON.stringify(source)+']');await moved.waitFor();
+  check(await page.evaluate(preview=>{const actual=window.__committedDrop;return actual?.target===preview.target&&actual.after===preview.after&&actual.placement===preview.placement&&actual.scope===preview.scope;},preview),kind+' release commits exactly the displayed structural destination'+(shiftOnRelease?' even when layout changes at release':''));
   check(await moved.locator('[data-table-cell]').allTextContents().then(values=>values.join('|')==='Inner A|Inner B|Inner C|Inner D'),kind+' boundary movement retains the complete nested table subtree');
   check(await outer.evaluate((el,{after,source})=>(after?el.nextElementSibling:el.previousElementSibling)?.dataset.tableId===source,{after,source}),kind+' puts the moved table on the requested outer side');
   if(kind==='table')check(await outer.locator('[data-table-cell='+JSON.stringify(sourceCell)+'] > .blocks-table-cell-content > p').allTextContents().then(values=>values.length===1&&values[0]==='')&&await outer.locator('[data-table-id]').count()===0,'extracting the final child leaves one empty paragraph in its original cell');
   await surface.evaluate(el=>el.focus({preventScroll:true}));await page.keyboard.press('ControlOrMeta+z');await converge();
   check(await panel.locator('.panel-footer pre').textContent()===original,kind+' exterior movement undoes in a single step with stable identities');
  }
+ await fixture('<blockquote>'+innerHtml+'</blockquote>');
+ const quote=surface.locator(':scope > blockquote'),inner=quote.locator('[data-table-id]'),original=await panel.locator('.panel-footer pre').textContent(),tools=await selectWholeTable(inner),grip=await tools.locator('[data-block-drag]').boundingBox(),bounds=await quote.boundingBox();
+ await page.mouse.move(grip.x+grip.width/2,grip.y+grip.height/2);await page.mouse.down();await page.mouse.move(bounds.x+80,bounds.y+bounds.height+40,{steps:8});await page.locator('.editor-drop-indicator:not([hidden])').waitFor();await frames();
+ await page.evaluate(()=>{window.__changeParentOnRelease=true;window.__committedDrop=null;});await page.mouse.up();
+ await surface.evaluate(el=>{const wrapper=el.querySelector('[data-test-changed-parent]');wrapper.replaceWith(...wrapper.childNodes);});await converge();
+ check(await panel.locator('.panel-footer pre').textContent()===original&&await page.evaluate(()=>window.__committedDrop===null),'a target changing structural parent at release cancels instead of committing to an unseen scope');
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Container exit dragging passed ('+assertions+' assertions; '+engine+').');
 }finally{await context.close();await browser.close();}
