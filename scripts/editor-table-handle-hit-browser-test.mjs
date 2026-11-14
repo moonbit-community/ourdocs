@@ -25,6 +25,13 @@ try{
   }
   const corner=table.locator(':scope > [data-table-axis-controls] > [data-table-axis=table]');await corner.click();await panel.locator('[data-grid-toolbar]').waitFor();
   check(await surface.getAttribute('data-grid-axis')==='table','corner click selects its complete table without a separate block handle');await page.keyboard.press('Escape');await frames();
+  for(const axis of await table.evaluate(el=>el.parentElement.closest('[data-table-id]')?[]:['column','row'])){
+   await table.locator(':scope > .blocks-table-scroller').evaluate(el=>el.scrollLeft=0);await frames();
+   await cell.hover();await page.waitForTimeout(220);
+   const insert=controls.locator('[data-table-insert='+axis+'][data-insert-first=true]');await insert.hover();await page.waitForTimeout(160);
+   const geometry=await insert.evaluate((el,axis)=>{const table=el.closest('[data-table-id]'),corner=table.querySelector(':scope > [data-table-axis-controls] > [data-table-axis=table]').getBoundingClientRect(),button=el.querySelector('.blocks-table-insert-icon').getBoundingClientRect(),target=el.getBoundingClientRect(),grid=table.querySelector('table').getBoundingClientRect();return{gap:axis==='column'?button.left-corner.right:button.top-corner.bottom,center:axis==='column'?(target.left+target.right)/2:(target.top+target.bottom)/2,boundary:axis==='column'?grid.left:grid.top,width:target.width,height:target.height};},axis);
+   check(geometry.gap>=.9&&Math.abs(geometry.center-geometry.boundary)<.1&&geometry.width===15&&geometry.height===15,'first '+axis+' insertion bubble clears the corner without moving its boundary hit target');
+  }
  }
  const table=surface.locator(':scope > [data-table-id]'),id=await table.getAttribute('data-table-id'),column=table.locator(':scope > [data-table-axis-controls] > [data-table-axis=column]').first();
  const box=await column.boundingBox(),probe=surface.locator(':scope > p').first(),probeId=await probe.getAttribute('data-block-id'),point={x:box.x+box.width*.75,y:box.y+box.height/2};

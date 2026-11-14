@@ -431,6 +431,9 @@ body:not(:has([data-hover-lock])) .blocks-table [data-table-axis]:hover, .blocks
 .blocks-table-insert-icon { position: absolute; top: 50%; left: 50%; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: white; background: var(--blocks-accent); opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(.8); transition: transform 120ms ease-out, opacity 120ms ease-out; }
 .blocks-table-insert:hover, .blocks-table-insert:focus-visible { z-index: 7; }
 .blocks-table-insert:hover .blocks-table-insert-icon, .blocks-table-insert:focus-visible .blocks-table-insert-icon { opacity: 1; transform: translate(-50%, -50%) scale(1); transition-delay: 120ms; }
+/* Edge bubbles leave room for the corner selector; guides stay on the border. */
+.blocks-table-insert[data-table-insert="column"][data-insert-first="true"] .blocks-table-insert-icon { margin-left: 8px; }
+.blocks-table-insert[data-table-insert="row"][data-insert-first="true"] .blocks-table-insert-icon { margin-top: 8px; }
 .blocks-table-insert-guide { position: fixed; z-index: 95; pointer-events: none; background: var(--blocks-accent); }
 .blocks-table-insert-guide[hidden] { display: none; }
 .editor-grid-anchor { position: absolute; pointer-events: none; opacity: 0; }

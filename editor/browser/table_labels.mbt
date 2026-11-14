@@ -33,6 +33,7 @@ fn table_insert_button(
   after : Bool,
   label : String,
   anchor : String,
+  first~ : Bool = false,
 ) -> @html.Html {
   @html.button(
     class="blocks-table-insert",
@@ -45,6 +46,7 @@ fn table_insert_button(
       .data_set("table-owner", table)
       .data_set("table-target", target)
       .style("--axis-anchor", anchor)
+      .data_set("insert-first", first.to_string())
       .data_set("insert-after", after.to_string()),
     @html.span(
       class="blocks-table-insert-icon",
@@ -148,6 +150,7 @@ fn table_axis_controls(
         false,
         labels.insert_column,
         table_anchor(owner, table, "column-\{index}"),
+        first=index == 0,
       ),
     )
     if index == data.columns.length() - 1 {
@@ -203,6 +206,7 @@ fn table_axis_controls(
         false,
         labels.insert_row,
         table_anchor(owner, table, "row-\{index}"),
+        first=index == 0,
       ),
     )
     if index == data.rows.length() - 1 {
