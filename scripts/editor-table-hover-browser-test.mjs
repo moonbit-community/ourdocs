@@ -49,7 +49,9 @@ try{
   const box=await surface.locator('[data-table-handle-zone='+zone+']').boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.waitForTimeout(160);
   check(await panel.locator('[data-drag-handle][data-block-type=table]').count()===0,zone+' selector region never creates a separate table block handle');
  }
- for(const position of [{x:2,y:15},{x:35,y:15}]){
+ await page.mouse.move(5,5);await panel.locator('[data-block-rail]').waitFor({state:'detached'});await cells.nth(3).hover({position:{x:2,y:15}});await page.waitForTimeout(160);
+ check(await panel.locator('[data-drag-handle]').count()===0,'an empty cell gutter does not reveal a hidden child handle');
+ for(const position of [{x:14,y:15},{x:35,y:15}]){
   await cells.nth(3).hover({position});await page.waitForTimeout(160);
   check(await panel.locator('[data-drag-handle]').getAttribute('data-block-type')==='paragraph','cell interior retains its child handle even near the table left edge');
  }
