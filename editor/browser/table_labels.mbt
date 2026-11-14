@@ -19,10 +19,10 @@ pub extend TableLabels with Eq::{equal, not_equal}
 /// Editor ownership keeps native anchors independent across shared replicas.
 fn table_anchor(owner : String, table : String, part : String) -> String {
   let encoded = []
-  for ch in owner + "|" + table {
+  for ch in owner + "|" + table + "|" + part {
     encoded.push(ch.to_int().to_string())
   }
-  "--table-" + encoded.join("-") + "-" + part
+  "--table-" + encoded.join("-")
 }
 
 ///|
@@ -85,140 +85,128 @@ fn table_axis_controls(
       )
     }),
   ]
-  let controls = []
-  controls.push(
-    @html.button(
-      class="blocks-table-corner-select",
-      title=labels.select_table,
-      attrs=@html.Attrs::build()
-        .contenteditable("false")
-        .aria_label(labels.select_table)
-        .aria_pressed("false")
-        .data_set("table-axis", "table")
-        .data_set("hover-affordance", "")
-        .data_set("table-owner", table)
-        .data_set("table-target", table),
-      @svg.svg(
-        view_box="0 0 24 24",
-        width=14,
-        height=14,
-        attrs=@svg.Attrs::build()
-          .fill("none")
-          .stroke("currentColor")
-          .stroke_width("1.6"),
-        [@svg.path(d="M3 4h18v16H3z M3 9h18 M9 4v16 M15 4v16 M3 15h18")],
-      ),
+  let controls : Map[String, @html.Html] = Map([])
+  controls["corner"] = @html.button(
+    class="blocks-table-corner-select",
+    title=labels.select_table,
+    attrs=@html.Attrs::build()
+      .contenteditable("false")
+      .aria_label(labels.select_table)
+      .aria_pressed("false")
+      .data_set("table-axis", "table")
+      .data_set("hover-affordance", "")
+      .data_set("table-owner", table)
+      .data_set("table-target", table),
+    @svg.svg(
+      view_box="0 0 24 24",
+      width=14,
+      height=14,
+      attrs=@svg.Attrs::build()
+        .fill("none")
+        .stroke("currentColor")
+        .stroke_width("1.6"),
+      [@svg.path(d="M3 4h18v16H3z M3 9h18 M9 4v16 M15 4v16 M3 15h18")],
     ),
   )
   for index, column in data.columns {
-    controls.push(
-      @html.button(
-        class="blocks-table-column-select",
-        title=labels.column,
-        attrs=@html.Attrs::build()
-          .contenteditable("false")
-          .aria_label(labels.column + " " + (index + 1).to_string())
-          .data_set("table-axis", "column")
-          .style("--axis-anchor", table_anchor(owner, table, "column-\{index}"))
-          .data_set("hover-affordance", "")
-          .data_set("table-owner", table)
-          .data_set("table-target", column.id),
-        @html.text((index + 1).to_string()),
-      ),
+    controls["column:select:" + column.id] = @html.button(
+      class="blocks-table-column-select",
+      title=labels.column,
+      attrs=@html.Attrs::build()
+        .contenteditable("false")
+        .aria_label(labels.column + " " + (index + 1).to_string())
+        .data_set("table-axis", "column")
+        .style(
+          "--axis-anchor",
+          table_anchor(owner, table, "column:" + column.id),
+        )
+        .data_set("hover-affordance", "")
+        .data_set("table-owner", table)
+        .data_set("table-target", column.id),
+      @html.text((index + 1).to_string()),
     )
-    controls.push(
-      @html.span(
-        class="blocks-table-resize",
-        attrs=@html.Attrs::build()
-          .role("separator")
-          .tabindex(0)
-          .aria_label(labels.resize + " " + (index + 1).to_string())
-          .aria_orientation("vertical")
-          .data_set("resize-column", column.id)
-          .style("--axis-anchor", table_anchor(owner, table, "column-\{index}"))
-          .data_set("hover-affordance", "")
-          .data_set("table-owner", table)
-          .contenteditable("false"),
-        @html.nothing,
-      ),
+    controls["column:resize:" + column.id] = @html.span(
+      class="blocks-table-resize",
+      attrs=@html.Attrs::build()
+        .role("separator")
+        .tabindex(0)
+        .aria_label(labels.resize + " " + (index + 1).to_string())
+        .aria_orientation("vertical")
+        .data_set("resize-column", column.id)
+        .style(
+          "--axis-anchor",
+          table_anchor(owner, table, "column:" + column.id),
+        )
+        .data_set("hover-affordance", "")
+        .data_set("table-owner", table)
+        .contenteditable("false"),
+      @html.nothing,
     )
-    controls.push(
-      table_insert_button(
+    controls["column:before:" + column.id] = table_insert_button(
+      table,
+      column.id,
+      "column",
+      false,
+      labels.insert_column,
+      table_anchor(owner, table, "column:" + column.id),
+      first=index == 0,
+    )
+    if index == data.columns.length() - 1 {
+      controls["column:after:" + column.id] = table_insert_button(
         table,
         column.id,
         "column",
-        false,
+        true,
         labels.insert_column,
-        table_anchor(owner, table, "column-\{index}"),
-        first=index == 0,
-      ),
-    )
-    if index == data.columns.length() - 1 {
-      controls.push(
-        table_insert_button(
-          table,
-          column.id,
-          "column",
-          true,
-          labels.insert_column,
-          table_anchor(owner, table, "column-\{index}"),
-        ),
+        table_anchor(owner, table, "column:" + column.id),
       )
     }
   }
   for index, row in data.rows {
-    controls.push(
-      @html.span(
-        class="blocks-table-resize blocks-table-resize-row",
-        attrs=@html.Attrs::build()
-          .role("separator")
-          .tabindex(0)
-          .aria_label(labels.resize_row + " " + (index + 1).to_string())
-          .aria_orientation("horizontal")
-          .data_set("resize-row", row)
-          .style("--axis-anchor", table_anchor(owner, table, "row-\{index}"))
-          .data_set("hover-affordance", "")
-          .data_set("table-owner", table)
-          .contenteditable("false"),
-        @html.nothing,
-      ),
+    controls["row:resize:" + row] = @html.span(
+      class="blocks-table-resize blocks-table-resize-row",
+      attrs=@html.Attrs::build()
+        .role("separator")
+        .tabindex(0)
+        .aria_label(labels.resize_row + " " + (index + 1).to_string())
+        .aria_orientation("horizontal")
+        .data_set("resize-row", row)
+        .style("--axis-anchor", table_anchor(owner, table, "row:" + row))
+        .data_set("hover-affordance", "")
+        .data_set("table-owner", table)
+        .contenteditable("false"),
+      @html.nothing,
     )
-    controls.push(
-      @html.button(
-        class="blocks-table-row-select",
-        title=labels.row,
-        attrs=@html.Attrs::build()
-          .contenteditable("false")
-          .aria_label(labels.row + " " + (index + 1).to_string())
-          .data_set("table-axis", "row")
-          .style("--axis-anchor", table_anchor(owner, table, "row-\{index}"))
-          .data_set("hover-affordance", "")
-          .data_set("table-owner", table)
-          .data_set("table-target", row),
-        @html.text((index + 1).to_string()),
-      ),
+    controls["row:select:" + row] = @html.button(
+      class="blocks-table-row-select",
+      title=labels.row,
+      attrs=@html.Attrs::build()
+        .contenteditable("false")
+        .aria_label(labels.row + " " + (index + 1).to_string())
+        .data_set("table-axis", "row")
+        .style("--axis-anchor", table_anchor(owner, table, "row:" + row))
+        .data_set("hover-affordance", "")
+        .data_set("table-owner", table)
+        .data_set("table-target", row),
+      @html.text((index + 1).to_string()),
     )
-    controls.push(
-      table_insert_button(
+    controls["row:before:" + row] = table_insert_button(
+      table,
+      row,
+      "row",
+      false,
+      labels.insert_row,
+      table_anchor(owner, table, "row:" + row),
+      first=index == 0,
+    )
+    if index == data.rows.length() - 1 {
+      controls["row:after:" + row] = table_insert_button(
         table,
         row,
         "row",
-        false,
+        true,
         labels.insert_row,
-        table_anchor(owner, table, "row-\{index}"),
-        first=index == 0,
-      ),
-    )
-    if index == data.rows.length() - 1 {
-      controls.push(
-        table_insert_button(
-          table,
-          row,
-          "row",
-          true,
-          labels.insert_row,
-          table_anchor(owner, table, "row-\{index}"),
-        ),
+        table_anchor(owner, table, "row:" + row),
       )
     }
   }

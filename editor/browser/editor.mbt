@@ -709,8 +709,9 @@ fn render_blocks(
         cursor += 1
       }
       Table(id, data) => {
-        let cols = data.columns.map(column => {
-          @html.node(
+        let cols : Map[String, @html.Html] = Map([])
+        for column in data.columns {
+          cols[column.id] = @html.node(
             "col",
             if data.fill_column == Some(column.id) {
               @html.Attrs::build()
@@ -723,14 +724,16 @@ fn render_blocks(
             },
             @html.nothing,
           )
-        })
+        }
         let fixed = data.columns
           .filter(column => data.fill_column != Some(column.id))
           .fold(init=0, (sum, column) => sum + column.width)
-        let rows = data.rows.mapi((index, row) => {
-          let cells = data.columns.mapi((column_index, column) => {
+        let rows : Map[String, @html.Html] = Map([])
+        for index, row in data.rows {
+          let cells : Map[String, @html.Html] = Map([])
+          for column_index, column in data.columns {
             if !data.cell_visible(row, column.id) {
-              return @html.nothing
+              continue
             }
             let (row_span, column_span) = data.cell_span(row, column.id)
             let cell = @core.table_cell_id(id, row, column.id)
@@ -799,38 +802,47 @@ fn render_blocks(
               "",
               placeholder_block,
             )
-            @html.node(if head { "th" } else { "td" }, attrs, [
-              @html.fragment(controls),
-              @html.div(
-                class="blocks-table-cell-content blocks-flow",
-                attrs=@html.Attrs::build().data_set("scope-gutter", "compact"),
-                rendered,
-              ),
-            ])
-          })
-          @html.node(
+            cells[column.id] = @html.node(
+              if head {
+                "th"
+              } else {
+                "td"
+              },
+              attrs,
+              [
+                @html.fragment(controls),
+                @html.div(
+                  class="blocks-table-cell-content blocks-flow",
+                  attrs=@html.Attrs::build().data_set("scope-gutter", "compact"),
+                  rendered,
+                ),
+              ],
+            )
+          }
+          rows[row] = @html.node(
             "tr",
             @html.Attrs::build()
             .data_set("table-row", row)
-            .style("anchor-name", table_anchor(owner, id, "row-\{index}"))
+            .style("anchor-name", table_anchor(owner, id, "row:" + row))
             .style("height", "\{data.row_heights.get(row).unwrap_or(45)}px"),
             cells,
           )
-        })
+        }
         let width = if data.fill_column is Some(_) {
           "max(100%, \{fixed+80}px)"
         } else {
           "\{fixed}px"
         }
-        let tracks = data.columns.mapi((index, _) => {
-          @html.span(
+        let tracks : Map[String, @html.Html] = Map([])
+        for column in data.columns {
+          tracks[column.id] = @html.span(
             attrs=@html.Attrs::build().style(
               "anchor-name",
-              table_anchor(owner, id, "column-\{index}"),
+              table_anchor(owner, id, "column:" + column.id),
             ),
             @html.nothing,
           )
-        })
+        }
         output["table:" + id] = @html.div(
           class="blocks-table",
           attrs=@html.Attrs::build()

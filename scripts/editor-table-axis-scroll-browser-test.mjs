@@ -63,6 +63,11 @@ try{
   const box=await selector.boundingBox(),point={x:box.x+box.width*.75,y:box.y+box.height*.8};await page.mouse.move(point.x,point.y);await frames();
   check(await selector.evaluate((el,point)=>document.elementFromPoint(point.x,point.y)?.closest('[data-table-axis]')===el,point),'selectors remain visibly hit-testable in a document offset by a sidebar');
  }
+ await outer.evaluate(block=>{window.__tableAxisNodes=[...block.querySelectorAll(':scope > [data-table-axis-controls] > [data-table-axis]')].map(node=>({node,axis:node.dataset.tableAxis,id:node.dataset.tableTarget,anchor:node.style.getPropertyValue('--axis-anchor')}));window.__tableRowNodes=[...block.querySelector('table').querySelectorAll('tr')].filter(node=>node.closest('[data-table-id]')===block);});
+ const deleting=outer.locator(':scope > [data-table-axis-controls] > [data-table-axis=column]').first();await deleting.click({position:{x:60,y:10}});await panel.locator('[data-grid-toolbar]').waitFor();await panel.locator('[data-grid-action=delete]').click();await panel.locator('[data-grid-toolbar]').waitFor({state:'hidden'});await frames();
+ check(await outer.evaluate(block=>window.__tableAxisNodes.filter(value=>value.node.isConnected).every(value=>value.node.dataset.tableAxis===value.axis&&value.node.dataset.tableTarget===value.id&&value.node.style.getPropertyValue('--axis-anchor')===value.anchor)&&window.__tableRowNodes.every(node=>node.isConnected&&node.closest('[data-table-id]')===block)),'column deletion preserves surviving row and selector DOM identities and anchor names');
+ await verify('after deleting a leading column without refreshing');await page.evaluate(()=>window.scrollTo(0,230));await frames();await verify('after deletion followed by page scrolling');
+ await surface.evaluate(el=>el.focus({preventScroll:true}));await page.keyboard.press('ControlOrMeta+z');await frames();await verify('after undoing column deletion without refreshing');
  await mkdir('.preview/table-axis-scroll',{recursive:true});await page.screenshot({path:'.preview/table-axis-scroll/'+engine+'.png',fullPage:true});
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Table axis scrolling passed ('+assertions+' assertions; '+engine+').');
 }finally{await context.close();await browser.close();}
