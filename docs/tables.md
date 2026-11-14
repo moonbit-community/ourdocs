@@ -38,6 +38,8 @@ Drag selections and fill previews share midpoint thresholds on each axis. They e
 
 All grid selections use one stable-ID anchor/focus model and one floating toolbar. Format buttons, the color split button, and palette are shared with text selection. Copy, formatting, colors, alignment, and clear apply to the full selection. Axis selections also support deletion and dragging the selected axis group. Less frequent actions live under More.
 
+Effective selection kind follows expanded coverage: all cells use the whole-table toolbar and selector, all rows in a subset of columns use column controls, and all columns in a subset of rows use row controls. The same selectors highlight regardless of how the selection was made. Gesture endpoints and their source mode stay separate, so dragging or Shift-clicking back from a whole-table range can contract it again.
+
 The toolbar stays outside the selection with an eight-pixel gap where space allows. CSS anchors position capable browsers; small scoped geometry adapters support the fallback without a positioning dependency. The palette anchors horizontally to its color control and vertically outside its toolbar. Selection tools use the existing shared hover lock and hide block handles.
 
 One unmerged cell selection exposes a bottom-right fill square. Dragging it previews a rectangle, then copies the source's complete rich blocks into independent destination cell scopes at release. Formatting and nested quote structure survive; cell alignment and row heights remain destination properties. Filling is one undo item and does not traverse merged cells. Escape or an interrupted pointer operation leaves content unchanged.

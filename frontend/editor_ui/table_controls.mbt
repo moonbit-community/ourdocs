@@ -15,6 +15,32 @@ priv struct GridControls {
 }
 
 ///|
+fn grid_coverage(
+  state : GridControls,
+  snapshot : @core.Snapshot,
+) -> GridControls {
+  guard snapshot.document.table(state.table) is Some(table) else {
+    return state
+  }
+  let mode = table.selection_mode(state.selection)
+  {
+    ..state,
+    axis: match mode {
+      WholeTable => "table"
+      Columns => "column"
+      Rows => "row"
+      Cells => "cells"
+    },
+    target: match mode {
+      WholeTable => state.table
+      Columns => state.selection.anchor_column
+      Rows => state.selection.anchor_row
+      Cells => state.target
+    },
+  }
+}
+
+///|
 priv enum GridMsg {
   Pointer(String)
   Menu(@menu.Event)
@@ -436,6 +462,7 @@ fn table_controls(
         clipboard: state.clipboard,
       }
       let snapshot = (editor.read)()
+      let state = grid_coverage(state, snapshot)
       let refresh = @cmd.custom_cmd(
         _ => {
           paint_grid(
@@ -732,14 +759,17 @@ fn table_controls(
               focus_column: event.focus_column,
             }
             let (rows, columns) = table.selection_cells(selection)
-            let next = {
-              ..state,
-              table: event.table,
-              axis: "cells",
-              selection,
-              popup: "",
-              colors: false,
-            }
+            let next = grid_coverage(
+              {
+                ..state,
+                table: event.table,
+                axis: "cells",
+                selection,
+                popup: "",
+                colors: false,
+              },
+              snapshot,
+            )
             return (
               next,
               @rabbita.batch([
@@ -757,8 +787,8 @@ fn table_controls(
                     paint_grid(
                       editor.id,
                       event.table,
-                      state.target,
-                      "cells",
+                      next.target,
+                      next.axis,
                       selection,
                     )
                   },
@@ -804,6 +834,7 @@ fn table_controls(
               First,
             ).state,
           }
+          let next = grid_coverage(next, snapshot)
           (
             next,
             @rabbita.batch([
@@ -909,6 +940,7 @@ fn table_controls(
     state.map(state => state.axis == "table" && state.popup == "more"),
   )
   state.view4(language, editor.state, tips, (state, language, view, tips) => {
+    let state = grid_coverage(state, view.snapshot)
     if state.table.is_empty() ||
       view.read_only ||
       view.composing ||
@@ -918,6 +950,15 @@ fn table_controls(
     @html.div(
       attrs=@html.Attrs::build()
         .data_set("table-selection", editor.id)
+        .data_set(
+          "selection-source",
+          match state.selection.mode {
+            WholeTable => "table"
+            Columns => "column"
+            Rows => "row"
+            Cells => "cells"
+          },
+        )
         .data_set("retain-table-axes", @json.to_json([state.table]).stringify())
         .data_set("hover-lock", ""),
       [
@@ -1000,7 +1041,7 @@ extern "js" fn paint_grid(
 ) -> Unit =
   #|(id,table,target,axis,selection)=>{
   #| const owner=document.getElementById(id);if(!owner)return;
-  #| owner.dataset.gridTable=table;owner.dataset.gridTarget=target;owner.dataset.gridAxis=axis;owner.dataset.gridAnchorRow=selection.anchor_row;owner.dataset.gridAnchorColumn=selection.anchor_column;owner.dataset.gridFocusRow=selection.focus_row;owner.dataset.gridFocusColumn=selection.focus_column;
+  #| owner.dataset.gridTable=table;owner.dataset.gridTarget=target;owner.dataset.gridAxis=axis;owner.dataset.gridGesture=document.querySelector(`[data-table-selection="${id}"]`)?.dataset.selectionSource||'';owner.dataset.gridAnchorRow=selection.anchor_row;owner.dataset.gridAnchorColumn=selection.anchor_column;owner.dataset.gridFocusRow=selection.focus_row;owner.dataset.gridFocusColumn=selection.focus_column;
   #| document[Symbol.for('ourdocs.table-chrome.v1')]?.get(id)?.paint();
   #|}
 
@@ -1148,12 +1189,12 @@ extern "js" fn attach_tables(
   #|   if(insert&&owner()?.contains(insert)){insertGuide.hidden=true;event.preventDefault();event.stopImmediatePropagation();emit(insert.dataset.insertAfter==='true'?'insert-after':'insert-before',{table:insert.dataset.tableOwner,target:insert.dataset.tableTarget,axis:insert.dataset.tableInsert});return;}
   #|   const boundary=boundaryAt(event);if(boundary){beginResize(event,boundary);return;}
   #|   const axis=event.target.closest?.('[data-table-axis]'),cellHandle=event.target.closest?.('[data-table-cell-select]'),cell=event.target.closest?.('[data-table-cell]');
-  #|   const shiftCell=event.shiftKey&&cell&&owner()?.dataset.gridAxis==='cells'&&cell.closest('[data-table-id]').dataset.tableId===owner().dataset.gridTable;
+  #|   const shiftCell=event.shiftKey&&cell&&owner()?.dataset.gridGesture==='cells'&&cell.closest('[data-table-id]').dataset.tableId===owner().dataset.gridTable;
   #|   if((axis&&owner()?.contains(axis))||(cellHandle&&owner()?.contains(cellHandle))||shiftCell){
   #|     event.preventDefault();event.stopImmediatePropagation();owner().dataset.gridInput='true';
   #|     const source=axis||cellHandle||cell,table=source.dataset.tableOwner||cell.closest('[data-table-id]').dataset.tableId,mode=axis?axis.dataset.tableAxis:'cells';
   #|     const layout=axisLayout(source.closest('[data-table-id]'));if(mode==='table'){emit('select',{table,target:table,axis:mode,anchor_row:layout.rows[0].id,anchor_column:layout.columns[0].id,focus_row:layout.rows.at(-1).id,focus_column:layout.columns.at(-1).id});return;}const row=axis?(mode==='row'?axis.dataset.tableTarget:layout.rows[0].id):cell.dataset.cellRow,column=axis?(mode==='column'?axis.dataset.tableTarget:layout.columns[0].id):cell.dataset.cellColumn;
-  #|     const extend=event.shiftKey&&owner().dataset.gridTable===table&&owner().dataset.gridAxis===mode;
+  #|     const extend=event.shiftKey&&owner().dataset.gridTable===table&&owner().dataset.gridGesture===mode;
   #|     selecting={table,axis:mode,pointer:event.pointerId,anchor_row:extend?owner().dataset.gridAnchorRow:row,anchor_column:extend?owner().dataset.gridAnchorColumn:column,focus_row:row,focus_column:column};
   #|     emit('select',{...selecting,target:axis?.dataset.tableTarget||cell?.dataset.tableCell});source.setPointerCapture?.(event.pointerId);return;
   #|   }

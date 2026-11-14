@@ -47,6 +47,28 @@ pub fn TableData::selection_cells(
 }
 
 ///|
+/// Presentation and structural actions follow coverage, independently of gesture.
+pub fn TableData::selection_mode(
+  self : TableData,
+  selection : GridSelection,
+) -> GridSelectionMode {
+  let (rows, columns) = self.selection_cells(selection)
+  if rows.is_empty() || columns.is_empty() {
+    return Cells
+  }
+  if rows.length() == self.rows.length() &&
+    columns.length() == self.columns.length() {
+    WholeTable
+  } else if rows.length() == self.rows.length() {
+    Columns
+  } else if columns.length() == self.columns.length() {
+    Rows
+  } else {
+    Cells
+  }
+}
+
+///|
 pub extend GridSelectionMode with Eq::{equal, not_equal}
 
 ///|

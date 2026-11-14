@@ -451,6 +451,7 @@ pub fn TableData::reordered_axes(Self, Array[String], String, Bool, Bool) -> Arr
 pub fn TableData::selected_runs(Self, String, Array[String], Array[String]) -> Array[Run]
 pub fn TableData::selection_alignment(Self, String, Array[String], Array[String]) -> CellAlignment?
 pub fn TableData::selection_cells(Self, GridSelection) -> (Array[String], Array[String])
+pub fn TableData::selection_mode(Self, GridSelection) -> GridSelectionMode
 pub fn TableData::selection_vertical_alignment(Self, String, Array[String], Array[String]) -> CellVerticalAlignment?
 pub fn TableData::to_json(Self) -> @json.Json
 pub fn TableData::to_repr(Self) -> @debug.Repr
