@@ -12,6 +12,8 @@ Table borders follow the same block spacing as nearby paragraphs. The separate a
 
 Axis controls are a separate clipped layer outside the horizontal scroller. Native CSS anchors attach them to the scroll viewport, rendered rows, and column tracks that share the grid's fixed/fill sizing. There is no JavaScript positioning fallback or automatic placement flipping for these controls. The control layer owns its gutter reserve; the content scroller has no negative margins or chrome padding, so nested scrollbars stay inside the cell content bounds. Control geometry cannot enlarge table scroll bounds; pointer hit testing and drag commands remain browser interop.
 
+Row and corner controls use the viewport as their default scroll anchor. A row contributes only its vertical offset from the grid; this keeps page scrolling and table scrolling in one coordinate system. The layer's clipping edges follow the visible grid and viewport bounds, including centered and nested tables.
+
 Enter creates a paragraph inside the cell. Tab and Shift+Tab navigate visible cells. Tab from the final cell enters the following block, creating a trailing paragraph if necessary. Cmd/Ctrl+Enter in a top-level cell text block advances to the next column; at a row boundary it inserts a row below and enters its first cell. Text deletion cannot merge neighboring cell scopes accidentally.
 
 ## Width and cell styles
@@ -73,6 +75,7 @@ Limits are 200 rows, 32 columns, and 4,000 logical cells, plus existing document
 ## Verification
 
 - npm run test:editor:tables covers grid editing, shared controls, selections, styles, widths, drag feedback, merge/split, undo, Unicode, and peer convergence.
+- npm run test:editor:table-axis-scroll checks control geometry and actual selection hits while the page and nested tables scroll, including centered tables and CSS zoom. OURDOCS_EDITOR_ZOOMS selects a comma-separated zoom matrix.
 - npm run test:tables:persistence verifies isolated database save, reload, server restart, subsequent editing, and merged/split recovery.
 - npm run test:editor:ci includes tables with native and compatibility input alongside existing editor regressions.
 - MoonBit core/collaboration tests cover concurrency, structural history, cell boundaries, anchor deletion, duplication, and clipboard. Backend tests cover transactional activation and reload.

@@ -813,7 +813,6 @@ fn render_blocks(
             @html.Attrs::build()
             .data_set("table-row", row)
             .style("anchor-name", table_anchor(owner, id, "row-\{index}"))
-            .style("anchor-name", table_anchor(owner, id, "row-\{index}"))
             .style("height", "\{data.row_heights.get(row).unwrap_or(45)}px"),
             cells,
           )
