@@ -292,7 +292,6 @@ fn Store::document(self : Store) -> @core.Document {
   if items.is_empty() {
     return @core.Document::empty()
   }
-  let items_for_tables = items
   let used : Set[String] = Set::from_array(items.map(item => item.id))
   fn build(items : Array[Entry], depth : Int32) -> Array[@core.Block] {
     let output : Array[@core.Block] = []
@@ -318,23 +317,11 @@ fn Store::document(self : Store) -> @core.Document {
           let cells = Map([])
           let keys = cell_keys[original]
           for cell in keys {
-            // A table has one stable identity even if older moves left its
-            // active cells in several parent-path fragments. Project all live
-            // cell content at the selected table placement without rewriting it.
-            let content = items_for_tables
-              .iter()
-              .filter_map(entry => {
-                guard entry.path.search(original) is Some(index) &&
-                  index + 1 < entry.path.length() &&
-                  entry.path[index + 1] == cell else {
-                  return None
-                }
-                Some({
-                  ..entry,
-                  path: [..item.path[:depth], ..entry.path[index:]],
-                })
-              })
-              .to_array()
+            let content = items.filter(entry => {
+              entry.path.length() > depth + 1 &&
+              entry.path[depth] == original &&
+              entry.path[depth + 1] == cell
+            })
             if !content.is_empty() {
               cells[cell] = build(content, depth + 2)
             }

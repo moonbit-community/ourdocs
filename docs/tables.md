@@ -74,7 +74,7 @@ Native rowspan/colspan renders merged regions recorded by stable row/column IDs.
 
 Internal clipboard fragments preserve styles and merges while assigning new destination identities. HTML import/export supports bounded spans. Imported HTML still passes the inert, bounded parser and is never mounted directly.
 
-Moving a container rebases its complete historical subtree, including markers in deleted rows or columns, in the same undo transaction. Dormant axes remain available to history but cannot place a live table during projection. Active cell fragments sharing a stable table identity are gathered at one placement, so an older partial move cannot leave a table pinned to a retired parent path or hide its surviving cell content.
+Moving a container rebases its complete historical subtree, including markers in deleted rows or columns, in the same undo transaction. Dormant axes remain available to history but cannot place a live table during projection. Each cell's content is projected from its stored container path.
 
 Row, column, and rectangular selections copy as table fragments through the same MIME codec as text selection. Native events, shortcuts, and toolbar buttons share the implementation. Pasting into prose inserts a table. Pasting into a grid selection requires matching dimensions and merged-cell topology and replaces content in one undo item. The paste button appears only for a known matching clipboard layout; the actual clipboard is rechecked before mutation. Source fixed widths and explicit remaining-width columns survive internal and HTML interchange; an unmarked HTML table never acquires a guessed fill column.
 
