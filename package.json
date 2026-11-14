@@ -27,6 +27,7 @@
     "test:editor:block-spacing": "node scripts/editor-block-spacing-browser-test.mjs",
     "test:editor:table-overflow": "node scripts/editor-table-overflow-browser-test.mjs",
     "test:editor:table-axis-scroll": "node scripts/editor-table-axis-scroll-browser-test.mjs",
+    "test:editor:table-guides": "node scripts/editor-table-guides-browser-test.mjs",
     "test:editor:table-selection-paint": "node scripts/editor-table-selection-paint-browser-test.mjs",
     "test:editor:input-leases": "node scripts/editor-input-lease-browser-test.mjs",
     "test:tables:persistence": "moon build --release && node scripts/table-persistence-browser-test.mjs",

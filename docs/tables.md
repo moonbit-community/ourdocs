@@ -14,6 +14,8 @@ Axis controls are a separate clipped layer outside the horizontal scroller. Nati
 
 Row and corner controls use the viewport as their default scroll anchor. A row contributes only its vertical offset from the grid; this keeps page scrolling and table scrolling in one coordinate system. The layer's clipping edges follow the visible grid and viewport bounds, including centered and nested tables.
 
+Insertion, resize, and row/column reorder guides share a native anchored layer clipped to their owning table viewport. Browser interop selects the stable row or column anchor and before/after edge; it never writes guide coordinates. Visible guides follow page scrolling, table scrolling, and resize previews without waiting for another pointer event.
+
 Enter creates a paragraph inside the cell. Tab and Shift+Tab navigate visible cells. Tab from the final cell enters the following block, creating a trailing paragraph if necessary. Cmd/Ctrl+Enter in a top-level cell text block advances to the next column; at a row boundary it inserts a row below and enters its first cell. Text deletion cannot merge neighboring cell scopes accidentally.
 
 ## Width and cell styles
@@ -76,6 +78,7 @@ Limits are 200 rows, 32 columns, and 4,000 logical cells, plus existing document
 
 - npm run test:editor:tables covers grid editing, shared controls, selections, styles, widths, drag feedback, merge/split, undo, Unicode, and peer convergence.
 - npm run test:editor:table-axis-scroll checks control geometry and actual selection hits while the page and nested tables scroll, including centered tables and CSS zoom. OURDOCS_EDITOR_ZOOMS selects a comma-separated zoom matrix.
+- npm run test:editor:table-guides verifies insertion, resize, and reorder guides while the page and nested table viewports scroll.
 - npm run test:tables:persistence verifies isolated database save, reload, server restart, subsequent editing, and merged/split recovery.
 - npm run test:editor:ci includes tables with native and compatibility input alongside existing editor regressions.
 - MoonBit core/collaboration tests cover concurrency, structural history, cell boundaries, anchor deletion, duplication, and clipboard. Backend tests cover transactional activation and reload.

@@ -243,5 +243,15 @@ fn table_axis_controls(
         .data_set("table-axis-controls", table),
       controls,
     ),
+    @html.div(
+      class="blocks-table-guide-layer",
+      attrs=@html.Attrs::build()
+        .aria_hidden("true")
+        .contenteditable("false")
+        .style("--table-anchor", table_anchor(owner, table, "grid"))
+        .style("--viewport-anchor", table_anchor(owner, table, "viewport"))
+        .data_set("table-guide-layer", table),
+      @html.nothing,
+    ),
   ])
 }
