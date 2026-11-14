@@ -36,6 +36,8 @@ Numeric axis controls select rows or columns. Dragging a selector creates a cont
 
 Drag selections and fill previews share midpoint thresholds on each axis. They expand only after crossing the next row or column midpoint and contract only after crossing the preceding midpoint. Shift-click remains immediate. Active row/column drop placeholders use a separate drag-feedback layer, so hiding passive hover controls cannot hide the destination.
 
+Cell and axis selections, fill dragging, and axis reordering share one frame-based edge-scroll loop. Holding the pointer near a horizontal viewport edge scrolls the innermost table that can consume the gesture, then its ancestors; the page or a scrollable document container moves near a vertical edge. Selection endpoints and previews advance after each scroll even while the pointer stays still. Release, cancellation, blur, and unmount stop the loop.
+
 All grid selections use one stable-ID anchor/focus model and one floating toolbar. Format buttons, the color split button, and palette are shared with text selection. Copy, formatting, colors, alignment, and clear apply to the full selection. Axis selections also support deletion and dragging the selected axis group. Less frequent actions live under More.
 
 Effective selection kind follows expanded coverage: all cells use the whole-table toolbar and selector, all rows in a subset of columns use column controls, and all columns in a subset of rows use row controls. The same selectors highlight regardless of how the selection was made. Gesture endpoints and their source mode stay separate, so dragging or Shift-clicking back from a whole-table range can contract it again.
