@@ -44,7 +44,7 @@ try{
  await panel.locator('[data-grid-action=more]').click();await panel.locator('[data-menu-component]').waitFor();await page.waitForTimeout(300);
  const openingSamples=await page.evaluate(()=>{cancelAnimationFrame(window.__axisOpacityFrame);return window.__axisOpacity;});
  check(openingSamples.length>3&&openingSamples.every(value=>value===1),'opening whole-table More never hides or fades retained axis controls for a frame');
- await page.keyboard.press('Escape');await page.keyboard.press('Escape');await page.mouse.move(5,5);await page.waitForTimeout(450);
+ await page.keyboard.press('Escape');await panel.locator('[data-menu-component]').waitFor({state:'hidden'});await page.keyboard.press('Escape');await panel.locator('[data-grid-toolbar]').waitFor({state:'hidden'});await page.mouse.move(5,5);await page.waitForTimeout(450);
  for(const zone of ['column','row']){
   const box=await surface.locator('[data-table-handle-zone='+zone+']').boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.waitForTimeout(160);
   check(await panel.locator('[data-drag-handle][data-block-type=table]').count()===0,zone+' selector region never creates a separate table block handle');
