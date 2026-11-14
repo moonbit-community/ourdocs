@@ -38,6 +38,8 @@ try{
   await page.mouse.click(point.x,point.y);await frames();check(await panel.locator('[data-command-menu]').count()===0,kind+' clicking the gutter does not open block actions');
   await page.mouse.move(point.x,point.y);await page.mouse.down();await page.mouse.move(point.x+2,point.y+20,{steps:3});
   check(await page.locator('.editor-drag-preview').count()===0,kind+' starting in the gutter never begins a block drag');await page.mouse.up();await page.keyboard.press('Escape');await child.click();await frames();
+  await page.mouse.move(5,5);await rail.waitFor({state:'detached'});await page.mouse.move(point.x,point.y);await page.waitForTimeout(150);
+  check(await panel.locator('[data-block-rail='+JSON.stringify(id)+']').count()===0,kind+' a hidden child handle is never revealed by its former gutter');
  }
  const quote=surface.locator('blockquote'),rect=await quote.boundingBox();await page.mouse.move(rect.x+2,rect.y+4);await page.waitForFunction(()=>document.querySelector('[data-editor-panel="editor.left"] [data-drag-handle]')?.dataset.blockType==='quote');
  check(await page.evaluate(({x,y})=>!!document.elementFromPoint(x,y)?.closest('[data-block-hover-zone]'),{x:rect.x+2,y:rect.y+4}),'quote gutter uses the browser hit-tested decoration zone');

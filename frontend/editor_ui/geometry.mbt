@@ -103,9 +103,9 @@ extern "js" fn attach_chrome(
   #|    if(!hoverAllowed()){cancelHover();return;}
   #|    // Browser hit testing wins over the decoration behind a floating handle.
   #|    const rail=event.target.closest?.('[data-block-rail]');if(rail&&root()?.contains(rail)){hoverBlock(rail.dataset.blockRail,true);return;}
-  #|    // The visual gutter is hover-only: never intercept clicks or drags.
+  #|    // The gutter only retains the current visible handle; it cannot reveal one.
   #|    const current=root()?.querySelector('[data-block-rail][data-presence="shown"]'),button=current?.querySelector('[data-drag-handle]');
-  #|    if(button){const box=button.getBoundingClientRect(),css=getComputedStyle(current),scale=box.width/(parseFloat(getComputedStyle(button).width)||box.width),gap=(parseFloat(css.getPropertyValue('--editor-rail-hover-gap'))||6)*scale;if(css.visibility!=='hidden'&&railOwner.id===id&&event.clientX>=box.right&&event.clientX<box.right+gap&&event.clientY>=box.top&&event.clientY<=box.bottom){hoverBlock(current.dataset.blockRail,true);return;}}
+  #|    if(button){const box=button.getBoundingClientRect(),css=getComputedStyle(current),scale=box.width/(parseFloat(getComputedStyle(button).width)||box.width),gap=(parseFloat(css.getPropertyValue('--editor-rail-hover-gap'))||6)*scale;if(css.visibility!=='hidden'&&railOwner.id===id&&event.clientX>=box.right&&event.clientX<box.right+gap&&event.clientY>=box.top&&event.clientY<=box.bottom){cancelHover();return;}}
   #|    // Native markers belong to their list item even though the marker lives
   #|    // outside its text element and may hit-test as the enclosing list.
   #|    const marker=[...(surface()?.querySelectorAll('li > [data-block-id]')||[])].reverse().find(block=>{const rect=block.getBoundingClientRect(),list=block.parentElement.parentElement,gutter=parseFloat(getComputedStyle(list).paddingInlineStart)||0;return event.clientX>=rect.left-gutter&&event.clientX<rect.left&&event.clientY>=rect.top&&event.clientY<=rect.bottom;});
@@ -113,7 +113,7 @@ extern "js" fn attach_chrome(
   #|    const region=event.target.closest?.('[data-block-hover-zone]');
   #|    let element = region?.closest('[data-block-container]')||marker||event.target.closest?.('[data-block-id]')||(event.target.matches?.('[data-quote-id]')?event.target:null);
   #|    const cell=event.target.closest?.('[data-table-cell]');
-  #|    if(!element&&cell){const leaves=[...cell.querySelectorAll('[data-block-id]')].filter(leaf=>leaf.closest('[data-table-cell]')===cell);element=leaves.reduce((nearest,leaf)=>{const distance=el=>{const rect=el.getBoundingClientRect();return Math.max(rect.top-event.clientY,0,event.clientY-rect.bottom);};return !nearest||distance(leaf)<distance(nearest)?leaf:nearest;},null);}
+  #|    if(!element&&cell){const leaves=[...cell.querySelectorAll('[data-block-id]')].filter(leaf=>{const rect=leaf.getBoundingClientRect();return leaf.closest('[data-table-cell]')===cell&&event.clientX>=rect.left&&event.clientX<=rect.right;});element=leaves.reduce((nearest,leaf)=>{const distance=el=>{const rect=el.getBoundingClientRect();return Math.max(rect.top-event.clientY,0,event.clientY-rect.bottom);};return !nearest||distance(leaf)<distance(nearest)?leaf:nearest;},null);}
   #|    if (element && surface()?.contains(element)) {
   #|      const rect = element.getBoundingClientRect();
   #|      hovered={left:rect.left,top:rect.top,bottom:rect.bottom};
