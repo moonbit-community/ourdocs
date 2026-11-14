@@ -452,7 +452,7 @@ body:has([data-table-selection]) .editor-block-rail { visibility: hidden !import
 @media (prefers-reduced-motion: reduce) { .blocks-table [data-table-axis], .ui-menu-switch, .ui-menu-switch::after { transition: none; } }
 @media (hover: none) { .blocks-table [data-table-axis] { opacity: 1; } }
 
-.blocks-table-axis-controls, .blocks-table-hover-zones { position: fixed; position-anchor: var(--viewport-anchor); inset: auto; left: calc(max(anchor(var(--table-anchor) left), anchor(left)) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap) - 2px); right: calc(100% - anchor(right) - 12px); top: calc(anchor(top) - var(--blocks-table-chrome-top)); height: calc(anchor-size(height) + var(--blocks-table-chrome-top) + var(--blocks-table-chrome-bottom)); clip-path: inset(0); pointer-events: none; position-try-fallbacks: none; }
+.blocks-table-axis-controls, .blocks-table-hover-zones { position: fixed; position-anchor: var(--viewport-anchor); inset: auto; left: calc(max(anchor(var(--table-anchor) left), anchor(left)) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap) - 2px); right: calc(anchor(right) - 12px); top: calc(anchor(top) - var(--blocks-table-chrome-top)); height: calc(anchor-size(height) + var(--blocks-table-chrome-top) + var(--blocks-table-chrome-bottom)); clip-path: inset(0); pointer-events: none; position-try-fallbacks: none; }
 /* Container decoration wins passive zones; real editing controls remain usable. */
 .blocks-table-hover-zones { z-index: 0; }
 .blocks-table-axis-controls { z-index: 2; }

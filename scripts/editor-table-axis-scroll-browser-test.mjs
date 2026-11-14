@@ -18,9 +18,10 @@ async function verify(label){
   const rows=[...table.querySelectorAll('tr')].filter(row=>row.closest('table')===table),tracks=[...table.parentElement.querySelector('[data-table-column-anchors]').children];
   const corner=layer.querySelector('[data-table-axis=table]').getBoundingClientRect(),scale=corner.width/20,left=Math.max(grid.left,viewport.left)-23*scale;
   const close=(a,b)=>Math.abs(a-b)<.15;
-  return{id:block.dataset.tableId,corner:close(corner.left,left)&&close(corner.top,grid.top-23*scale),rows:[...layer.querySelectorAll('[data-table-axis=row]')].every(button=>{const row=rows.find(row=>row.dataset.tableRow===button.dataset.tableTarget),expected=row.getBoundingClientRect(),actual=button.getBoundingClientRect();return close(actual.left,left)&&close(actual.top,expected.top)&&close(actual.height,expected.height);}),columns:[...layer.querySelectorAll('[data-table-axis=column]')].every((button,index)=>{const actual=button.getBoundingClientRect(),expected=tracks[index].getBoundingClientRect();return close(actual.left,expected.left)&&close(actual.width,expected.width)&&close(actual.top,grid.top-23*scale);}),native:[...layer.querySelectorAll('[data-table-axis]')].every(button=>button.style.left===''&&button.style.top===''&&getComputedStyle(button).positionTryFallbacks==='none')};
+  const clip=layer.getBoundingClientRect();
+  return{id:block.dataset.tableId,clip:clip.width>20*scale&&clip.right>=viewport.right,corner:close(corner.left,left)&&close(corner.top,grid.top-23*scale),rows:[...layer.querySelectorAll('[data-table-axis=row]')].every(button=>{const row=rows.find(row=>row.dataset.tableRow===button.dataset.tableTarget),expected=row.getBoundingClientRect(),actual=button.getBoundingClientRect();return close(actual.left,left)&&close(actual.top,expected.top)&&close(actual.height,expected.height);}),columns:[...layer.querySelectorAll('[data-table-axis=column]')].every((button,index)=>{const actual=button.getBoundingClientRect(),expected=tracks[index].getBoundingClientRect();return close(actual.left,expected.left)&&close(actual.width,expected.width)&&close(actual.top,grid.top-23*scale);}),native:[...layer.querySelectorAll('[data-table-axis]')].every(button=>button.style.left===''&&button.style.top===''&&getComputedStyle(button).positionTryFallbacks==='none')};
  }));
- check(metrics.every(value=>value.corner&&value.rows&&value.columns&&value.native),label+': controls follow their own grid and viewport: '+JSON.stringify(metrics));
+ check(metrics.every(value=>value.clip&&value.corner&&value.rows&&value.columns&&value.native),label+': controls follow their own grid and viewport: '+JSON.stringify(metrics));
 }
 
 try{
@@ -54,6 +55,14 @@ try{
  const row=outer.locator(':scope > [data-table-axis-controls] > [data-table-axis=row]').last();await row.click({position:{x:4,y:36}});await panel.locator('[data-grid-toolbar]').waitFor();
  check(await surface.getAttribute('data-grid-table')===await outer.getAttribute('data-table-id')&&await surface.locator('[data-cell-selected]').count()===3,'the scrolled outer row selector selects exactly its structural row');
  await verify('row selection after scrolling');
+ await page.keyboard.press('Escape');await panel.locator('[data-grid-toolbar]').waitFor({state:'hidden'});
+ await page.addStyleTag({content:'.editor-columns { display:block; margin-left:440px; width:800px; } .editor-panel { width:800px; }'});await page.evaluate(()=>window.scrollTo(0,150));await frames();
+ await outer.locator(':scope > .blocks-table-scroller > .blocks-table-grid > table > tbody > tr').first().locator('[data-block-id]').first().hover();await page.waitForTimeout(250);await verify('document positioned to the right of a sidebar');
+ check(await outer.locator(':scope > [data-table-axis-controls] > [data-table-axis]').evaluateAll(nodes=>nodes.every(button=>getComputedStyle(button).opacity==='1')),'sidebar-offset documents retain visible selector state');
+ for(const selector of [outer.locator(':scope > [data-table-axis-controls] > [data-table-axis=column]').first(),outer.locator(':scope > [data-table-axis-controls] > [data-table-axis=row]').last()]){
+  const box=await selector.boundingBox(),point={x:box.x+box.width*.75,y:box.y+box.height*.8};await page.mouse.move(point.x,point.y);await frames();
+  check(await selector.evaluate((el,point)=>document.elementFromPoint(point.x,point.y)?.closest('[data-table-axis]')===el,point),'selectors remain visibly hit-testable in a document offset by a sidebar');
+ }
  await mkdir('.preview/table-axis-scroll',{recursive:true});await page.screenshot({path:'.preview/table-axis-scroll/'+engine+'.png',fullPage:true});
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Table axis scrolling passed ('+assertions+' assertions; '+engine+').');
 }finally{await context.close();await browser.close();}
