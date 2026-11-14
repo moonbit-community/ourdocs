@@ -21,6 +21,7 @@ try{
  check(await surface.getAttribute('data-grid-focus-column')!==await cells.first().getAttribute('data-cell-column'),'horizontal edge scrolling continues expanding the selection endpoint');
  const before=await scroller.evaluate(el=>el.scrollLeft);await page.waitForTimeout(180);check(await scroller.evaluate(el=>el.scrollLeft)>before+50,'holding the pointer still at the edge keeps scrolling');
  await page.mouse.up();await stopped();await page.keyboard.press('Escape');
+ await scroller.evaluate(el=>el.scrollLeft=0);await page.evaluate(()=>window.scrollTo(0,0));await frames();await start();box=await scroller.boundingBox();await page.mouse.move(box.x+box.width-3,first.y+first.height*.75,{steps:6});await page.waitForFunction(()=>document.querySelector('[data-editor-panel="editor.left"] .blocks-table-scroller').scrollLeft>60);await page.keyboard.press('Escape');await page.mouse.move(box.x+box.width-2,first.y+first.height*.75);await stopped();await page.mouse.up();
  await scroller.evaluate(el=>el.scrollLeft=0);await page.evaluate(()=>window.scrollTo(0,0));await frames();await start();box=await scroller.boundingBox();
  await page.mouse.move(box.x+80,995,{steps:6});await page.waitForFunction(()=>window.scrollY>120);
  check(await surface.getAttribute('data-grid-focus-row')!==await cells.first().getAttribute('data-cell-row'),'page edge scrolling continues selecting rows below the viewport');
