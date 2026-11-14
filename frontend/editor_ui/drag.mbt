@@ -31,10 +31,13 @@ extern "js" fn attach_drag(
   #|   // the source. The left gutter selects the outer scope of nested content.
   #|   let boundary=null;
   #|   if((!hit||hit.id===id)&&drag.x>=owner.left-72&&drag.x<=owner.right+32){
-  #|     for(const quote of surface().querySelectorAll('[data-block-container]')){
-  #|       if(sourceRow.contains(quote))continue;
-  #|       const r=quote.getBoundingClientRect(),top=Math.abs(drag.y-r.top),bottom=Math.abs(drag.y-r.bottom),distance=Math.min(top,bottom);
-  #|       if((!target||drag.x<=r.left+12)&&(distance<best)&&(!target||distance<=24)){target=quote;boundary=bottom<top;best=distance;}
+  #|     for(const container of surface().querySelectorAll('[data-block-container]')){
+  #|       if(sourceRow.contains(container))continue;
+  #|       const r=container.getBoundingClientRect(),top=Math.abs(drag.y-r.top),bottom=Math.abs(drag.y-r.bottom),distance=Math.min(top,bottom);
+  #|       // Above or below a container, its edge is closer than a descendant's
+  #|       // center. This outer-scope destination needs no following text block.
+  #|       const outside=(drag.y<r.top||drag.y>r.bottom)&&drag.x>=r.left-24&&drag.x<=r.right+24;
+  #|       if((!target||outside||drag.x<=r.left+12)&&(distance<best)&&(!target||outside||distance<=24)){target=container;boundary=bottom<top;best=distance;}
   #|     }
   #|   }
   #|   if(target){
@@ -56,7 +59,7 @@ extern "js" fn attach_drag(
   #|     drag.line.toggleAttribute('data-list-item',sourceIsList||nest);
   #|     if(sourceIsList||nest)drag.line.style.setProperty('--editor-drop-marker-offset',`${markerOffset}px`);
   #|     drag.line.dataset.dropTarget=drag.target;drag.line.dataset.dropAfter=String(after);
-  #|     drag.line.dataset.dropScope=target.hasAttribute('data-quote-id')?'container':'block';
+  #|     drag.line.dataset.dropScope=target.hasAttribute('data-block-container')?'container':'block';
   #|     drag.line.dataset.dropPlacement=drag.placement;
   #|   }
   #|   else{drag.target='';drag.line.hidden=true;}

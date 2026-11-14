@@ -473,8 +473,9 @@ body:has([data-table-selection]) .editor-block-rail { visibility: hidden !import
 .blocks-table-axis-controls > [data-table-insert="row"] { left: calc(anchor(left) - var(--blocks-table-axis-gap) - var(--blocks-table-axis-size) / 2 - 7.5px); top: calc(anchor(top) - 7.5px); width: 15px; height: 15px; }
 .blocks-table-axis-controls > [data-table-insert="row"][data-insert-after="true"] { top: calc(anchor(bottom) - 7.5px); }
 .blocks-table-axis-controls > *, .blocks-table-column-selectors > *, .blocks-table-hover-zones > * { pointer-events: auto; }
-.blocks-table-axis-controls [data-table-axis], .blocks-table-axis-controls > [data-table-insert] { pointer-events: none; }
+.blocks-table-axis-controls [data-table-axis], .blocks-table-axis-controls > :is([data-table-insert], [data-resize-column], [data-resize-row]) { pointer-events: none; }
 .blocks-table[data-table-hover] > .blocks-table-axis-controls > [data-table-insert] { pointer-events: auto; }
+.blocks-table[data-table-hover] > .blocks-table-axis-controls > :is([data-resize-column], [data-resize-row]), .blocks-table-axis-controls > :is([data-resize-column], [data-resize-row]):focus-visible { pointer-events: auto; }
 .blocks-table[data-table-hover] > .blocks-table-axis-controls [data-table-axis], .blocks-table-axis-controls [data-table-axis][data-hover-pinned=true], .blocks-table-axis-controls [data-table-axis]:focus-visible { pointer-events: auto; }
 @media (hover: none) { .blocks-table-axis-controls [data-table-axis] { pointer-events: auto; } }
 .blocks-table-handle-zone { position: absolute; cursor: default; }

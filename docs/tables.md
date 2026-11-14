@@ -62,6 +62,8 @@ The table block menu includes the reusable tips component. Each opening starts a
 
 Blocks and axis groups share drag feedback and cleanup. After the drag threshold, the original handle or toolbar hides, content dims, a structural preview follows the pointer, and a line marks the destination. Escape, cancellation, blur, and invalid destinations leave content unchanged.
 
+Dragging above or below a container targets its outer boundary before its descendants. Nested tables can move into document scope even when the outer table is the document's only block and has no neighboring paragraph. Quotes use the same boundary rule. Hidden resize grips never intercept a nested table's selector.
+
 ## Merge and split
 
 Rectangular selections offer Merge cells; selecting a merged cell offers Split cells. Merging preserves nonempty blocks and rich formatting in row-major order with stable identities. Redundant empty paragraphs are omitted. Splitting keeps combined content in the top-left cell and creates independent empty paragraphs in the other cells. Each operation undoes in one step.
@@ -85,6 +87,7 @@ Limits are 200 rows, 32 columns, and 4,000 logical cells, plus existing document
 ## Verification
 
 - npm run test:editor:tables covers grid editing, shared controls, selections, styles, widths, drag feedback, merge/split, undo, Unicode, and peer convergence.
+- npm run test:editor:container-exit-drag covers extracting nested tables above and below table/quote containers without neighboring paragraphs, preserving source cell placeholders, peer convergence, and one-step undo.
 - npm run test:editor:table-axis-scroll checks control geometry and actual selection hits while the page and nested tables scroll, including centered tables and CSS zoom. OURDOCS_EDITOR_ZOOMS selects a comma-separated zoom matrix.
 - npm run test:editor:table-guides verifies insertion, resize, and reorder guides while the page and nested table viewports scroll.
 - npm run test:tables:persistence verifies isolated database save, reload, server restart, subsequent editing, and merged/split recovery.

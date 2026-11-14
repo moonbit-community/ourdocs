@@ -36,6 +36,7 @@
     "test:tables:persistence": "moon build --release && node scripts/table-persistence-browser-test.mjs",
     "test:editor:browser": "node scripts/editor-browser-test.mjs",
     "test:editor:containers": "node scripts/editor-container-browser-test.mjs",
+    "test:editor:container-exit-drag": "node scripts/editor-container-exit-drag-browser-test.mjs",
     "test:editor:placeholders": "node scripts/editor-placeholder-browser-test.mjs",
     "test:editor:quote-style": "node scripts/editor-quote-style-browser-test.mjs",
     "test:editor:quote-handle": "node scripts/editor-quote-handle-browser-test.mjs",

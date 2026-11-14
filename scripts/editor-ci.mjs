@@ -75,6 +75,7 @@ try {
     await run('editor-interactions-browser-test.mjs', input);
     await run('editor-block-start-browser-test.mjs', input);
     await run('editor-container-browser-test.mjs', input);
+    await run('editor-container-exit-drag-browser-test.mjs', input);
     await run('editor-table-browser-test.mjs', input);
     await run('editor-table-sizing-browser-test.mjs', input);
     await run('editor-table-fill-browser-test.mjs', input);
