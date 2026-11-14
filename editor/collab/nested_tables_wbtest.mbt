@@ -165,3 +165,120 @@ test "deleting a nested table or clearing its parent cell retains the cell scope
   a.dispatch(Undo)
   assert_eq(a.view().snapshot.document, before)
 }
+
+///|
+test "container movement rebases deleted-axis history and remains undoable" {
+  for deleted_row in [false, true] {
+    let (a, outer, inner) = nested_table_fixture()
+    defer a.destroy()
+    let data = a.view().snapshot.document.table(inner).unwrap()
+    let retired = if deleted_row { data.rows[0] } else { data.columns[0].id }
+    a.dispatch(
+      TableAction(
+        inner,
+        if deleted_row {
+          DeleteRow(retired)
+        } else {
+          DeleteColumn(retired)
+        },
+      ),
+    )
+    let before = a.view().snapshot.document
+    let hidden = entries(a.store)
+      .filter(item => {
+        item.path.contains(inner) &&
+        !before.leaves().any(leaf => leaf.id == item.id)
+      })
+      .map(item => item.id)
+    assert_false(hidden.is_empty())
+    let target = before.leaves().last().unwrap().id
+    let command = @core.Command::MoveBlockTo(inner, After(target))
+    let planned = @core.State::new(before).unwrap().apply(command).snapshot().document
+    a.dispatch(command)
+    assert_eq(a.view().snapshot.document, planned)
+    assert_eq(planned.table_location(inner), None)
+    assert_true(
+      entries(a.store)
+      .filter(item => item.path.contains(inner))
+      .all(item => item.path[0] == inner),
+    )
+    let b = Session::join(client_id=985UL, a.export_update()).unwrap()
+    defer b.destroy()
+    assert_eq(b.view().snapshot.document, planned)
+    a.dispatch(Undo)
+    assert_eq(a.view().snapshot.document, before)
+    assert_true(
+      entries(a.store)
+      .filter(item => hidden.contains(item.id))
+      .all(item => item.path[0] == outer),
+    )
+    a.dispatch(Redo)
+    assert_eq(a.view().snapshot.document, planned)
+    b.receive(a.export_update()).unwrap()
+    assert_eq(b.view().snapshot.document, planned)
+    let parent = planned.table(outer).unwrap()
+    let destination = parent.cell(
+      outer,
+      parent.rows.last().unwrap(),
+      parent.columns[0].id,
+    )[0].id()
+    a.dispatch(MoveBlockTo(inner, After(destination)))
+    assert_eq(
+      a.view().snapshot.document.table_location(inner),
+      Some((outer, parent.rows.last().unwrap(), parent.columns[0].id)),
+    )
+    b.receive(a.export_update()).unwrap()
+    assert_eq(b.view().snapshot.document, a.view().snapshot.document)
+    a.dispatch(Undo)
+    assert_eq(a.view().snapshot.document, planned)
+  }
+}
+
+///|
+test "dormant axis markers cannot pin a moved table to its historical parent" {
+  let (a, _, inner) = nested_table_fixture()
+  defer a.destroy()
+  let column = a.view().snapshot.document.table(inner).unwrap().columns[0].id
+  a.dispatch(TableAction(inner, DeleteColumn(column)))
+  let before = a.view().snapshot.document
+  let leaves = before.block_leaves(inner)
+  let target = before.leaves().last().unwrap().id
+  let planned = @core.State::new(before)
+    .unwrap()
+    .apply(MoveBlockTo(inner, After(target)))
+    .snapshot().document
+  // Reproduce previously persisted visible-only moves without rewriting history.
+  let operations : Array[@core.Operation] = [
+    MoveListSubtree(leaves.map(leaf => leaf.id), target, true),
+  ]
+  let paths = planned.quote_paths()
+  for leaf in leaves {
+    operations.push(SetQuotePath(leaf.id, paths[leaf.id]))
+  }
+  a.store.commit(operations, a.view().snapshot.selection)
+  assert_eq(a.store.document(), planned)
+  let b = Session::join(client_id=986UL, a.export_update()).unwrap()
+  defer b.destroy()
+  assert_eq(b.view().snapshot.document, planned)
+}
+
+///|
+test "table projection gathers active cell fragments under one stable container" {
+  let (a, _, inner) = nested_table_fixture()
+  defer a.destroy()
+  let before = a.view().snapshot.document
+  let leaves = before.block_leaves(inner)
+  let paths = before.quote_paths()
+  let first = leaves[0].id
+  let path = paths[first]
+  let start = path.search(inner).unwrap()
+  // An older move could change one cell prefix while the table stayed nested.
+  a.store.commit(
+    [SetQuotePath(first, path[start:].to_owned())],
+    a.view().snapshot.selection,
+  )
+  let projected = a.store.document()
+  assert_eq(projected.table(inner), before.table(inner))
+  assert_eq(projected.table_definitions().length(), 2)
+  assert_eq(projected.validate(), None)
+}

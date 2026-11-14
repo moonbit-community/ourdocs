@@ -139,7 +139,11 @@ fn move_block_to(
   }
   let operations : Array[Operation] = [
     ..placeholders,
-    if group.length() == 1 {
+    if source is (Quote(_, _) | Table(_, _)) {
+      let path = document.quote_paths()[group[0]]
+      let root = path.search(id).unwrap()
+      MoveContainerBlock(id, group, anchor, after, path[:root].to_owned())
+    } else if group.length() == 1 {
       MoveTextBlock(group[0], anchor, after)
     } else {
       MoveListSubtree(group, anchor, after)

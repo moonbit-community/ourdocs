@@ -275,12 +275,25 @@ fn entries(store : Store) -> Array[Entry] {
 /// derived IDs. Projection repairs never write back to shared state, so peers
 /// cannot race by emitting conflicting normalization operations.
 fn Store::document(self : Store) -> @core.Document {
-  let items = ordered_entries(self)
+  let definitions = table_definitions(self)
+  let cell_keys = definitions.map((id, data) => table_content_keys(id, data))
+  let items = ordered_entries(self).filter(item => {
+    for index, id in item.path {
+      if cell_keys.get(id) is Some(keys) &&
+        (
+          index + 1 >= item.path.length() ||
+          !keys.contains(item.path[index + 1])
+        ) {
+        return false
+      }
+    }
+    true
+  })
   if items.is_empty() {
     return @core.Document::empty()
   }
+  let items_for_tables = items
   let used : Set[String] = Set::from_array(items.map(item => item.id))
-  let definitions = table_definitions(self)
   fn build(items : Array[Entry], depth : Int32) -> Array[@core.Block] {
     let output : Array[@core.Block] = []
     let mut cursor = 0
@@ -303,29 +316,25 @@ fn Store::document(self : Store) -> @core.Document {
             continue
           }
           let cells = Map([])
-          let keys = Set::from_array(
-            data.rows
-            .iter()
-            .flat_map(row => {
-              data.columns
-              .iter()
-              .map(column => @core.table_cell_id(original, row, column.id))
-            })
-            .to_array(),
-          )
-          for region in data.merges {
-            for row in region.rows {
-              for column in region.columns {
-                keys.add(@core.table_cell_id(original, row, column))
-              }
-            }
-          }
+          let keys = cell_keys[original]
           for cell in keys {
-            let content = items.filter(entry => {
-              entry.path.length() > depth + 1 &&
-              entry.path[depth] == original &&
-              entry.path[depth + 1] == cell
-            })
+            // A table has one stable identity even if older moves left its
+            // active cells in several parent-path fragments. Project all live
+            // cell content at the selected table placement without rewriting it.
+            let content = items_for_tables
+              .iter()
+              .filter_map(entry => {
+                guard entry.path.search(original) is Some(index) &&
+                  index + 1 < entry.path.length() &&
+                  entry.path[index + 1] == cell else {
+                  return None
+                }
+                Some({
+                  ..entry,
+                  path: [..item.path[:depth], ..entry.path[index:]],
+                })
+              })
+              .to_array()
             if !content.is_empty() {
               cells[cell] = build(content, depth + 2)
             }
@@ -619,6 +628,8 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
     MoveTextBlock(id, target, after) => record_move(store, id, target, after)
     MoveListSubtree(ids, target, after) =>
       record_group_move(store, ids, target, after)
+    MoveContainerBlock(id, leaves, target, after, parent) =>
+      record_container_move(store, id, leaves, target, after, parent)
     SetListDepth(id, depth) =>
       for item in entries(store) {
         if item.id == id {
@@ -792,7 +803,8 @@ fn quote_path_repairs(
         touched.add(id)
         touched.add(target)
       }
-      MoveListSubtree(ids, target, _) => {
+      MoveListSubtree(ids, target, _)
+      | MoveContainerBlock(_, ids, target, _, _) => {
         for id in ids {
           touched.add(id)
         }
@@ -867,7 +879,8 @@ fn list_depth_repairs(
         touched.add(id)
         touched.add(target)
       }
-      MoveListSubtree(ids, target, _) => {
+      MoveListSubtree(ids, target, _)
+      | MoveContainerBlock(_, ids, target, _, _) => {
         for id in ids {
           touched.add(id)
         }
@@ -963,6 +976,7 @@ fn Store::commit(
         [reference]
       MoveTextBlock(source, target, _) => [source, target]
       MoveListSubtree(_, target, _) => [target]
+      MoveContainerBlock(_, leaves, target, _, _) => [..leaves, target]
       SetBlockKind(id, _) | SetQuotePath(id, _) => [id]
       FormatRange(left, right, _, _)
       | ReplaceRange(left, right, _, _, _)

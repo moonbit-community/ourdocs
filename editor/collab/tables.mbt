@@ -233,4 +233,26 @@ fn ensure_table_paragraph(store : Store, point : @core.Point) -> Unit {
 }
 
 ///|
+/// Deleted axes retain markers for history, but cannot place a live container.
+/// Merged regions retain their original anchor cells until content is projected.
+fn table_content_keys(id : String, data : @core.TableData) -> Set[String] {
+  let keys = Set::from_array(
+    data.rows
+    .iter()
+    .flat_map(row => {
+      data.columns.iter().map(column => @core.table_cell_id(id, row, column.id))
+    })
+    .to_array(),
+  )
+  for region in data.merges {
+    for row in region.rows {
+      for column in region.columns {
+        keys.add(@core.table_cell_id(id, row, column))
+      }
+    }
+  }
+  keys
+}
+
+///|
 extend TableEvent with ToJson::{to_json}

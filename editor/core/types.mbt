@@ -109,6 +109,7 @@ pub(all) enum Operation {
   AppendRootParagraph(String, String)
   MoveTextBlock(String, String, Bool)
   MoveListSubtree(Array[String], String, Bool)
+  MoveContainerBlock(String, Array[String], String, Bool, Array[String])
   EditTable(String, TableEdit)
 }
 
