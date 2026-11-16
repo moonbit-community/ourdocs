@@ -69,6 +69,7 @@ pub(all) struct ImageDisplay {
   status : String
   width : Int32
   height : Int32
+  downloading : Bool
 }
 pub fn ImageDisplay::empty() -> Self
 pub fn ImageDisplay::equal(Self, Self) -> Bool
@@ -80,6 +81,8 @@ pub(all) struct ImageLabels {
   uploading : String
   failed : String
   retry : String
+  view : String
+  download : String
 }
 pub fn ImageLabels::equal(Self, Self) -> Bool
 pub fn ImageLabels::not_equal(Self, Self) -> Bool

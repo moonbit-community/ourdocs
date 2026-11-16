@@ -1,5 +1,17 @@
 ///|
 let en_messages : Map[String, String] = {
+  "image.viewer.open": "View image",
+  "image.download": "Download",
+  "image.downloadFailed": "This image could not be downloaded. Try again.",
+  "image.viewer.title": "Image viewer",
+  "image.viewer.close": "Close image viewer",
+  "image.viewer.previous": "Previous image",
+  "image.viewer.next": "Next image",
+  "image.viewer.zoomIn": "Zoom in",
+  "image.viewer.zoomOut": "Zoom out",
+  "image.viewer.fit": "Fit to window",
+  "image.viewer.actualSize": "Actual size",
+  "image.viewer.count": "{index} of {total}",
   "editor.todoList": "To-do list",
   "editor.todoListHint": "Track tasks with checkboxes",
   "editor.todoCheckbox": "Task",

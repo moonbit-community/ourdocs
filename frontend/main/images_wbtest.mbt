@@ -93,18 +93,21 @@ test "image instance display is isolated across duplicate blocks and attachment 
   sources[first.attachment_id] = {
     url: "https://cdn.example.com/new",
     status: "loading",
+    downloading: false,
     width: 20,
     height: 10,
   }
   sources["block:p:" + first.attachment_id] = {
     url: "https://cdn.example.com/decoded",
     status: "ready",
+    downloading: false,
     width: 20,
     height: 10,
   }
   sources["block:copy:" + first.attachment_id] = {
     url: "https://cdn.example.com/new",
     status: "failed",
+    downloading: false,
     width: 20,
     height: 10,
   }
@@ -120,6 +123,9 @@ test "image instance display is isolated across duplicate blocks and attachment 
     access_started: 0,
     access_busy: false,
     disposed: false,
+    viewer_id: "test-viewer",
+    viewer: ImageViewer::empty(),
+    downloads: Set([]),
   }
   assert_eq(images.image_display("p", first.attachment_id).status, "ready")
   assert_eq(images.image_display("copy", first.attachment_id).status, "failed")

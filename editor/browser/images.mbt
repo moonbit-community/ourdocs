@@ -5,6 +5,7 @@ pub(all) struct ImageDisplay {
   status : String
   width : Int32
   height : Int32
+  downloading : Bool
 }
 
 ///|
@@ -14,11 +15,13 @@ pub(all) struct ImageLabels {
   uploading : String
   failed : String
   retry : String
+  view : String
+  download : String
 }
 
 ///|
 pub fn ImageDisplay::empty() -> ImageDisplay {
-  { url: "", status: "loading", width: 0, height: 0, }
+  { url: "", status: "loading", width: 0, height: 0, downloading: false, }
 }
 
 ///|
@@ -95,6 +98,27 @@ fn render_image(
           class="blocks-image-retry",
           on_click=action(id, "retry"),
           labels.retry,
+        ),
+      ])
+    } else {
+      @html.nothing
+    },
+    if !display.url.is_empty() {
+      @html.div(class="blocks-image-actions", [
+        @html.button(
+          class="blocks-image-view",
+          on_click=action(id, "view"),
+          attrs=@html.Attrs::build().data_set("image-view", id),
+          labels.view,
+        ),
+        @html.button(
+          class="blocks-image-download",
+          disabled=display.downloading || display.status != "ready",
+          on_click=action(id, "download"),
+          attrs=@html.Attrs::build()
+            .data_set("image-download", id)
+            .aria_busy(display.downloading.to_string()),
+          labels.download,
         ),
       ])
     } else {

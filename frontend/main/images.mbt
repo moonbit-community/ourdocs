@@ -50,6 +50,9 @@ priv struct Images {
   mut access_started : Double
   mut access_busy : Bool
   mut disposed : Bool
+  viewer_id : String
+  mut viewer : ImageViewer
+  downloads : Set[String]
 }
 
 ///|
@@ -65,6 +68,8 @@ priv enum ImageMsg {
   AccessImages(Array[String], Response)
   MetadataImage(String, Response)
   ImageEvent(String, String, String)
+  ViewerEvent(ViewerInput)
+  DownloadedImage(String, Bool)
 }
 
 ///|
@@ -188,6 +193,13 @@ fn Images::tick(self : Images, emit : @rabbita.Emit[ImageMsg]) -> @rabbita.Cmd {
     _ => []
   }
   let wanted : Array[String] = []
+  if !self.viewer.block.is_empty() &&
+    !visible.any(item => item.block == self.viewer.block) {
+    visible.push({
+      block: self.viewer.block,
+      attachment: self.viewer.attachment,
+    })
+  }
   for item in visible {
     guard self.image_attachment(item.block) == Some(item.attachment) else {
       continue
@@ -195,7 +207,10 @@ fn Images::tick(self : Images, emit : @rabbita.Emit[ImageMsg]) -> @rabbita.Cmd {
     let id = item.attachment
     let entry = self.entry(id)
     let display = self.image_display(item.block, id)
-    if display.status != "ready" &&
+    if (
+        display.status != "ready" ||
+        (self.viewer.block == item.block && self.viewer.loaded.is_empty())
+      ) &&
       display.status != "failed" &&
       entry.next_request <= now_ms() &&
       !wanted.contains(id) &&
@@ -230,7 +245,21 @@ fn Images::update(
     return @rabbita.none
   }
   match msg {
-    RefreshImages | TickImages => self.tick(emit)
+    DownloadedImage(id, success) => {
+      self.downloads.remove(id)
+      if !success {
+        self.notice = "image.downloadFailed"
+      }
+      @rabbita.none
+    }
+    RefreshImages | TickImages => {
+      if !self.viewer.block.is_empty() &&
+        self.image_attachment(self.viewer.block) != Some(self.viewer.attachment) {
+        self.viewer = ImageViewer::empty()
+      }
+      self.tick(emit)
+    }
+    ViewerEvent(input) => self.viewer_input(input, emit)
     PickImage(placement) => {
       if self.session.view().read_only || self.session.view().composing {
         return @rabbita.none
@@ -454,6 +483,7 @@ fn Images::update(
             status: "loading",
             width: dimensions.width,
             height: dimensions.height,
+            downloading: false,
           }
           self.sources[id] = next
           for leaf in self.session.view().snapshot.document.leaves() {
@@ -523,6 +553,10 @@ fn Images::update(
       @rabbita.none
     }
     ImageEvent(requested_id, block, kind) => {
+      if kind == "view" {
+        self.open_viewer(block)
+        return self.tick(emit)
+      }
       if kind == "wake" {
         for id, entry in self.cache {
           if entry.retryable {
@@ -549,6 +583,18 @@ fn Images::update(
       let instance = self.entry("block:" + block + ":" + id)
       let entry = self.entry(id)
       let display = self.image_display(block, id)
+      if kind == "download" {
+        if display.status != "ready" || self.downloads.contains(id) {
+          return @rabbita.none
+        }
+        self.downloads.add(id)
+        self.notice = ""
+        return @rabbita.perform(success => emit(DownloadedImage(id, success)), () => {
+          download_image_file(self.path(id, ""), self.owner).wait() catch {
+            _ => false
+          }
+        })
+      }
       if kind == "load" {
         self.sources["block:" + block + ":" + id] = {
           ..display,
@@ -607,10 +653,19 @@ fn load_image_binding(
   let events = listen_images(() => images.editor_id, (id, block, kind) => {
     scheduler.add(tagger(ImageEvent(id, block, kind)))
   })
+  let viewer = listen_image_viewer(images.viewer_id, () => images.editor_id, raw => {
+    let input : ViewerInput? = Some(@json.from_json(@json.parse(raw))) catch {
+      _ => None
+    }
+    if input is Some(input) {
+      scheduler.add(tagger(ViewerEvent(input)))
+    }
+  })
   Some({
     unload: _ => {
       images.disposed = true
       stop_image_events(events)
+      stop_image_viewer(viewer)
       images.session.unobserve("images:" + images.document_id)
       images.jobs.clear()
       images.sources.clear()
@@ -659,12 +714,40 @@ fn image_component(
     access_busy: false,
     access_started: 0.0,
     disposed: false,
+    viewer_id: "image-viewer-" + document_request_id(),
+    viewer: ImageViewer::empty(),
+    downloads: Set([]),
   }
   let (state, emit) = @rabbita.create_state_with_init(
-    init=_ => ((sources.copy(), ""), @rabbita.none),
+    init=_ => ((sources.copy(), "", images.viewer), @rabbita.none),
     update=(_, msg, emit) => {
       let command = images.update(msg, emit)
-      ((images.sources.copy(), images.notice), command)
+      (
+        (
+          images.sources.map((key, display) => {
+            let id = if key.has_prefix("block:") {
+              key.split(":").last().unwrap().to_owned()
+            } else {
+              key
+            }
+            { ..display, downloading: images.downloads.contains(id), }
+          }),
+          images.notice,
+          images.viewer,
+        ),
+        @rabbita.batch([
+          command,
+          @cmd.custom_cmd(
+            _ => {
+              sync_image_viewer(
+                images.viewer_id,
+                !images.viewer.block.is_empty(),
+              )
+            },
+            kind=@cmd.after_render,
+          ),
+        ]),
+      )
     },
     subscriptions=(_, emit) => {
       @sub.batch([
@@ -680,15 +763,18 @@ fn image_component(
   )
   let sources = state.map(state => state.0)
   let notice = state.view2(language, (state, language) => {
-    if state.1.is_empty() {
-      @html.nothing
-    } else {
-      @html.p(
-        class="image-upload-notice",
-        attrs=@html.Attrs::build().role("status"),
-        @i18n.text(language, state.1),
-      )
-    }
+    div([
+      if state.1.is_empty() {
+        nothing
+      } else {
+        p(
+          class="image-upload-notice",
+          attrs=@html.Attrs::build().role("status"),
+          @i18n.text(language, state.1),
+        )
+      },
+      images.viewer_view(language),
+    ])
   })
   (images, sources, emit, notice)
 }
