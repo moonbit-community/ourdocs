@@ -222,6 +222,7 @@ pub fn create(
   continue_writing? : @rabbita.Val[String],
   paragraph_placeholder? : @rabbita.Val[String],
   table_labels? : @rabbita.Val[TableLabels],
+  todo_label? : @rabbita.Val[String],
   images? : @rabbita.Val[Map[String, ImageDisplay]],
   image_labels? : @rabbita.Val[ImageLabels],
   choose_image~ : (ImagePlacement) -> @rabbita.Cmd = _ => @rabbita.none,
@@ -320,6 +321,10 @@ pub fn create(
     (labels, table) => (labels, table),
   )
   let images_enabled = images is Some(_)
+  let labels = labels.map2(todo_label.unwrap_or(label.map(_ => "Task")), (
+    labels,
+    task,
+  ) => (labels, task))
   let image_labels = image_labels.unwrap_or(
     label.map(_ => {
       loading: "Loading image…",
@@ -338,6 +343,7 @@ pub fn create(
     image_labels,
     (state, label, unsupported, labels, images, image_labels) => {
       let (state, copies) = state
+      let (labels, todo_label) = labels
       let (
         (((code_labels, copy_feedback), writing, wrap_label), placeholder),
         table_labels,
@@ -388,6 +394,7 @@ pub fn create(
                 wrap_label,
                 state.composing,
                 table_labels,
+                todo_label,
                 if state.read_only {
                   ""
                 } else {
@@ -499,6 +506,11 @@ fn render_run(run : @core.Run) -> @html.Html {
 }
 
 ///|
+/// Read the native control at change time, including rapid repeated activation.
+extern "js" fn todo_checked(owner : String, block : String) -> Bool =
+  #|(owner,block)=>!![...(document.getElementById(owner)?.querySelectorAll('[data-todo-checkbox]')||[])].find(input=>input.dataset.todoCheckbox===block)?.checked
+
+///|
 fn render_blocks(
   owner : String,
   blocks : Array[@core.Block],
@@ -514,6 +526,7 @@ fn render_blocks(
   wrap_label : String,
   composing : Bool,
   table_labels : TableLabels,
+  todo_label : String,
   paragraph_placeholder : String,
   placeholder_block : String,
 ) -> Map[String, @html.Html] {
@@ -567,6 +580,14 @@ fn render_blocks(
     }
     let attrs = if kind.is_list() {
       attrs.data_set("list-depth", kind.list_depth().to_string())
+    } else {
+      attrs
+    }
+    let attrs = if kind is Todo(checked, _) {
+      attrs
+      .id("\{owner}-task-\{id}")
+      .data_set("todo-content", "")
+      .data_set("todo-checked", checked.to_string())
     } else {
       attrs
     }
@@ -675,35 +696,74 @@ fn render_blocks(
       guard blocks[cursor] is Text(id, item_kind, runs) &&
         item_kind.is_list() &&
         item_kind.list_depth() == depth &&
-        item_kind.list_base() == kind else {
+        item_kind.list_family() == kind else {
         break
       }
       cursor += 1
-      let children = [content(id, item_kind, runs)]
+      let children = if item_kind is Todo(checked, _) {
+        [
+          @html.label(
+            class="blocks-todo-control",
+            attrs=@html.Attrs::build().contenteditable("false"),
+            @html.input(
+              input_type=Checkbox,
+              checked~,
+              class="blocks-todo-checkbox",
+              attrs=@html.Attrs::build()
+                .disabled(disabled)
+                .data_set("todo-checkbox", id)
+                .aria_label(todo_label)
+                .aria_labelledby(
+                  if runs.any(run => !run.text.is_empty()) {
+                    "\{owner}-task-\{id}"
+                  } else {
+                    ""
+                  },
+                ),
+              on_change=_ => {
+                emit(Dispatch(SetTodoChecked(id, todo_checked(owner, id))))
+              },
+            ),
+          ),
+          content(id, item_kind, runs),
+        ]
+      } else {
+        [content(id, item_kind, runs)]
+      }
       while cursor < blocks.length() {
         guard blocks[cursor] is Text(_, child_kind, _) &&
           child_kind.is_list() &&
           child_kind.list_depth() > depth else {
           break
         }
-        children.push(list(child_kind.list_depth(), child_kind.list_base()))
+        children.push(list(child_kind.list_depth(), child_kind.list_family()))
       }
-      items["item:" + id] = @html.node("li", @html.Attrs::build(), children)
+      items["item:" + id] = @html.node(
+        "li",
+        if item_kind is Todo(_, _) {
+          @html.Attrs::build().class("blocks-todo-item")
+        } else {
+          @html.Attrs::build()
+        },
+        children,
+      )
     }
     @html.node(
-      if kind == BulletedList {
-        "ul"
-      } else {
+      if kind == NumberedList {
         "ol"
+      } else {
+        "ul"
       },
-      @html.Attrs::build().data_set("list-style", (depth % 3).to_string()),
+      @html.Attrs::build()
+      .data_set("list-style", (depth % 3).to_string())
+      .data_set("list-family", if kind is Todo(_, _) { "todo" } else { "text" }),
       items,
     )
   }
   while cursor < blocks.length() {
     match blocks[cursor] {
       Text(id, kind, _) if kind.is_list() =>
-        output["list:" + id] = list(kind.list_depth(), kind.list_base())
+        output["list:" + id] = list(kind.list_depth(), kind.list_family())
       Text(id, kind, runs) => {
         output["block:" + id] = content(id, kind, runs)
         cursor += 1
@@ -799,6 +859,7 @@ fn render_blocks(
               wrap_label,
               composing,
               table_labels,
+              todo_label,
               "",
               placeholder_block,
             )
@@ -928,7 +989,7 @@ fn render_blocks(
         let content = render_blocks(
           owner, children, emit, labels, disabled, images, image_labels, image_action,
           copies, copy_emit, copy_feedback, wrap_label, composing, table_labels,
-          paragraph_placeholder, placeholder_block,
+          todo_label, paragraph_placeholder, placeholder_block,
         )
         // Decoration owns a real hit region without adding a document block.
         content["chrome:hover"] = @html.span(

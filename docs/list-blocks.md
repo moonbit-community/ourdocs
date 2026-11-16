@@ -20,7 +20,7 @@ Parent duplication, deletion and sorting include all contiguous descendants. Dup
 
 Ordered markers cycle through decimal, lowercase letters and lowercase Roman numerals (`1.`, `a.`, `i.`). Unordered markers cycle through solid circles, hollow circles and squares. Native `ol`, `ul` and `li` elements provide the actual markers; each list item owns a separate content element so caret geometry never counts descendant text. Nested lists can mix ordered and unordered items. A paragraph, a change of kind at the same level, or a quote boundary splits a list group; each resulting ordered group starts at 1. Wrapped lines align with their item's text, including on narrow screens.
 
-Rich runs, links, quote membership, UTF-16 selection, local undo/redo and remote input use the existing command pipeline. [Structured clipboard](clipboard.md) preserves selected list hierarchy and rich runs for internal/HTML interchange; plain-text export includes readable markers and indentation. Task checkboxes, custom start numbers, mobile keyboard certification and arbitrary block containers remain outside this feature.
+Rich runs, links, quote membership, UTF-16 selection, local undo/redo and remote input use the existing command pipeline. [Structured clipboard](clipboard.md) preserves selected list hierarchy and rich runs for internal/HTML interchange; plain-text export includes readable markers and indentation. Task checkboxes build on these rules; see [to-do list items](todo-lists.md). Custom start numbers and mobile keyboard certification remain outside this feature.
 
 ## Model and shared state
 
@@ -41,3 +41,7 @@ After nesting activates version 5, recovery requires a version-5-capable server.
 Core and collaboration tests cover multi-item indentation, depth bounds, mixed kinds, rich splits, empty-item exit, read-only/composition guards, subtree operations, concurrent type/text edits, orphan repair, and local/remote undo. Store tests cover activation, rollback, metadata preservation and legacy-writer rejection. Realtime acceptance covers two-user delivery, isolation of older readers, snapshot rejection and restart/reload recovery.
 
 Run `npm run test:editor:lists` and `npm run test:editor:nested-lists`. Both accept `OURDOCS_EDITOR_BROWSER=webkit`, `OURDOCS_EDITOR_POLYFILL=1`, `PLAYWRIGHT_CHANNEL=chrome` and `OURDOCS_EDITOR_URL`. The Editor CI matrix runs both suites in Chromium native and compatibility input modes. Nested acceptance exercises keyboard and menu indentation, three marker levels, wrapped CJK/emoji content, navigation, soft breaks, subtree actions, stepwise exit, Markdown prefixes and narrow-screen layout. Captures stay under ignored `.preview/editor-nested-lists-*` and are included in CI evidence.
+
+## To-do items
+
+[To-do list items](todo-lists.md) share the list hierarchy and structural editing rules, with independent per-item completion, native checkbox controls, and reversible `- [ ] ` / `- [x] ` shortcuts.

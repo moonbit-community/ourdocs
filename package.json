@@ -11,6 +11,8 @@
     "test": "moon test",
     "test:browser": "node scripts/browser-test.mjs",
     "preview:editor": "node scripts/editor-preview.mjs",
+    "test:editor:todos": "node scripts/editor-todo-browser-test.mjs",
+    "test:todos:persistence": "moon build --release && node scripts/todo-persistence-browser-test.mjs",
     "test:editor:tables": "node scripts/editor-table-browser-test.mjs",
     "test:editor:table-sizing": "node scripts/editor-table-sizing-browser-test.mjs",
     "test:editor:table-fill": "node scripts/editor-table-fill-browser-test.mjs",

@@ -231,7 +231,7 @@ fn execute_action(
   }
   if [
       "paragraph", "heading1", "heading2", "heading3", "quote", "bulleted-list",
-      "numbered-list", "code-block", "divider",
+      "numbered-list", "todo-list", "code-block", "divider",
     ].contains(action) {
     if state.surface is BlockMenu(_) &&
       !conversion_ids(snapshot, leaf).contains(action) {
@@ -269,6 +269,7 @@ fn insertion_kind(choice : String) -> @core.TextKind? {
     "heading3" => Some(Heading(3))
     "bulleted-list" => Some(BulletedList)
     "numbered-list" => Some(NumberedList)
+    "todo-list" => Some(Todo(false, 0))
     "code-block" => Some(CodeBlock("moonbit"))
     "divider" => Some(Divider)
     _ => None

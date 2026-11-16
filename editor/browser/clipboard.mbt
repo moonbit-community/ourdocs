@@ -42,7 +42,7 @@ extern "js" fn clipboard_nodes(html : String) -> String =
   #|      if (node.nodeType === Node.TEXT_NODE) return { tag: '#text', text: node.data, attrs: {}, children: [] };
   #|      if (node.nodeType !== Node.ELEMENT_NODE) return null;
   #|      const attrs = {};
-  #|      for (const name of ['rowspan', 'colspan', 'href', 'alt', 'class', 'data-language', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end', 'data-ourdocs-text-color', 'data-ourdocs-background-color', 'data-ourdocs-column-width', 'data-ourdocs-fill-column']) {
+  #|      for (const name of ['type', 'checked', 'data-ourdocs-todo', 'data-checked', 'rowspan', 'colspan', 'href', 'alt', 'class', 'data-language', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end', 'data-ourdocs-text-color', 'data-ourdocs-background-color', 'data-ourdocs-column-width', 'data-ourdocs-fill-column']) {
   #|        if (node.hasAttribute(name)) attrs[name] = node.getAttribute(name);
   #|      }
   #|      for (const name of ['font-weight', 'font-style', 'white-space', 'text-decoration', 'text-decoration-line', 'color', 'background-color']) {
@@ -267,6 +267,31 @@ fn html_fragment(html : String) -> @core.Fragment? {
     for child in node.children {
       if child.tag != "li" {
         continue
+      }
+      // Read task state only from the item's own content, never a nested list.
+      fn checkbox(nodes : Array[ClipboardNode]) -> ClipboardNode? {
+        for item in nodes {
+          if ["ol", "ul"].contains(item.tag) {
+            continue
+          }
+          if item.tag == "input" && attr(item, "type") == "checkbox" {
+            return Some(item)
+          }
+          if checkbox(item.children) is Some(found) {
+            return Some(found)
+          }
+        }
+        None
+      }
+      let box = checkbox(child.children)
+      let kind = if attr(child, "data-ourdocs-todo") == "true" || box is Some(_) {
+        @core.Todo(
+          attr(child, "data-checked") == "true" ||
+          box.map(node => node.attrs.contains("checked")).unwrap_or(false),
+          depth.min(@core.max_list_depth),
+        )
+      } else {
+        kind
       }
       let runs : Array[@core.Run] = []
       let mut emitted = false

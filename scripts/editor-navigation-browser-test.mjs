@@ -147,6 +147,18 @@ try {
   await select(preceding[2].start); await press('ArrowUp');
   check((await state()).focus >= preceding[1].start && (await state()).focus < preceding[2].start && Math.abs((await caret()).top - styledRow) < 1.1,
     'styled text and quote indentation retain adjacent visual-row navigation');
+  await replace('First\nSecond');
+  const pending = await surface.evaluate(element => {
+    const entry=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id),leaf=entry.state.leaves[1],node=[...element.querySelectorAll('[data-block-id]')].find(node=>node.dataset.blockId===leaf.id);
+    node.dataset.blockId='pending-render';
+    const send=key=>element.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+    try{
+      entry.callback(JSON.stringify({kind:'select',anchor:leaf.start+2,focus:leaf.start+2,start:0,end:0,text:''}));
+      send('End');const end=entry.state.focus;send('Home');const home=entry.state.focus;send('ArrowUp');const up=entry.state.focus;send('ArrowDown');const down=entry.state.focus;
+      return {end,home,up,down,start:leaf.start,length:leaf.text.length};
+    }finally{node.dataset.blockId=leaf.id;}
+  });
+  check(pending.end===pending.start+pending.length&&pending.home===pending.start&&pending.up===0&&pending.down===pending.start,'navigation before rendering uses logical block boundaries without measuring missing nodes');
   check(errors.length === 0, `no browser exceptions: ${errors.join(', ')}`);
   console.log(`Editor navigation passed (${assertions} assertions; ${engine}${process.env.OURDOCS_EDITOR_POLYFILL === '1' ? ', compatibility' : ''}).`);
 } catch (error) {

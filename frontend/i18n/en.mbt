@@ -1,5 +1,8 @@
 ///|
 let en_messages : Map[String, String] = {
+  "editor.todoList": "To-do list",
+  "editor.todoListHint": "Track tasks with checkboxes",
+  "editor.todoCheckbox": "Task",
   "editor.image": "Image",
   "editor.imageHint": "Upload a PNG, JPEG or WebP image",
   "image.loading": "Loading image…",

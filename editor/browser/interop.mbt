@@ -422,7 +422,7 @@ extern "js" fn register(
   #|    };
   #|    const keydown = (entry, event) => {
   #|      if(entry.inputLocks.size){event.preventDefault();return;}
-  #|      if(event.target.closest?.(".blocks-code-controls,.blocks-image button,[data-table-axis],[data-table-cell-select],[data-table-insert],[data-resize-column],[data-resize-row]"))return;
+  #|      if(event.target.closest?.(".blocks-todo-control,.blocks-code-controls,.blocks-image button,[data-table-axis],[data-table-cell-select],[data-table-insert],[data-resize-column],[data-resize-row]"))return;
   #|      if (manager.active === entry && !entry.state.readOnly) manager.context.focus?.();
   #|      if (event.isComposing || manager.composing) return;
   #|      const modifier = event.metaKey || event.ctrlKey;
@@ -491,6 +491,12 @@ extern "js" fn register(
   #|          next = !event.shiftKey && start !== end ? backwards ? start : end : step(entry, focus, backwards ? -1 : 1, modifier || event.altKey);
   #|        } else if ((event.key === 'Home' || event.key === 'End') && modifier) {
   #|          next = event.key === 'Home' ? 0 : text.length;
+  #|        } else if (!matchesRender(entry)) {
+  #|          // Input commits before rendering. Until geometry catches up, use
+  #|          // logical block boundaries rather than measuring a stale/missing node.
+  #|          const index=entry.state.leaves.findIndex(leaf=>focus<=leaf.start+leaf.text.length),line=entry.state.leaves[index];
+  #|          if(event.key==='Home'||event.key==='End')next=line.start+(event.key==='End'?line.text.length:0);
+  #|          else{const adjacent=entry.state.leaves[index+(event.key==='ArrowUp'?-1:1)];if(adjacent)next=adjacent.start+Math.min(focus-line.start,adjacent.text.length);}
   #|        } else {
   #|          const rect = caretRect(entry, focus);
   #|          const line = entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length) || entry.state.leaves.at(-1);
@@ -677,7 +683,7 @@ extern "js" fn register(
   #|          if (!trailing) select(entry, anchor, focus);
   #|        };
   #|        element.addEventListener('pointerdown', event => {
-  #|          if(event.target.closest?.('.blocks-image button'))return;
+  #|          if(event.target.closest?.('.blocks-image button,.blocks-todo-control'))return;
   #|          if(event.target.closest?.(".blocks-code-controls"))return;
   #|          if (event.button !== 0) return;
   #|          // pointerdown.detail is zero. Keep mouse compatibility events so
@@ -687,7 +693,7 @@ extern "js" fn register(
   #|          beginSelection(event, event.pointerId, 1);
   #|        }, options);
   #|        element.addEventListener('mousedown', event => {
-  #|          if(event.target.closest?.('.blocks-image button'))return;
+  #|          if(event.target.closest?.('.blocks-image button,.blocks-todo-control'))return;
   #|          if(event.target.closest?.(".blocks-code-controls"))return;
   #|          if (event.button !== 0 || mousePointer === null) return;
   #|          event.preventDefault();

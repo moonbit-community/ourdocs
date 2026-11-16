@@ -91,6 +91,30 @@ test "list type commands reuse the existing block identity" {
 }
 
 ///|
+test "todo choices and conversion use shared list capabilities" {
+  assert_eq(block_choices("en", query="checklist")[0].id, "todo-list")
+  assert_eq(block_choices("zh", query="待办")[0].id, "todo-list")
+  let snapshot = menu_snapshot("Task", 2)
+  assert_eq(type_commands(snapshot, "one", "todo-list"), [
+    @core.Select(0, 0),
+    SetKind(Todo(false, 0)),
+  ])
+  let document : @core.Document = {
+    blocks: [
+      Text("parent", Todo(false, 0), []),
+      Text("task", Todo(true, 1), [{ text: "Done", marks: [], }]),
+    ],
+  }
+  let snapshot = @core.State::new(document).unwrap().snapshot()
+  assert_eq(block_type(snapshot, document.leaves()[1]), "todo-list")
+  assert_false(
+    conversion_ids(snapshot, document.leaves()[1]).contains("todo-list"),
+  )
+  assert_true(node_action_ids(snapshot, "task").contains("outdent-list"))
+  assert_true(node_action_ids(snapshot, "task").contains("insert-before"))
+}
+
+///|
 test "link editing expands a collapsed cursor to its marked text range" {
   let doc : @core.Document = {
     blocks: [
