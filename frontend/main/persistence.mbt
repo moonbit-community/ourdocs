@@ -131,6 +131,8 @@ fn mounted_document_editor(
       uploading: @i18n.text(language, "image.uploading"),
       failed: @i18n.text(language, "image.failed"),
       retry: @i18n.text(language, "action.retry"),
+      view: @i18n.text(language, "image.viewer.open"),
+      download: @i18n.text(language, "image.download"),
     }),
     choose_image=block => image_emit(PickImage(block)),
     image_action=(id, kind) => image_emit(ImageEvent("", id, kind)),

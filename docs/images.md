@@ -42,6 +42,16 @@ The controller interprets numeric server timestamps explicitly, including null e
 
 This release does not persist a private image cache or offline upload queue. The public application service worker does not intercept these API resources.
 
+## Image inspection and downloads
+
+Single-click keeps the existing atomic image selection. Double-click an image, or use its View image button, to open the local image viewer. The viewer uses a native modal dialog above document content, including images inside quotes and table cells. Escape, the close button, or a click on the backdrop dismisses it; the browser restores focus to the stable image opener. While open it participates in the shared hover lock and keeps the editor behind it inert.
+
+Images initially fit the available viewport without upscaling. The toolbar provides zoom, actual size, fit, and previous/next image actions. Arrow keys navigate document images; `+`/`-` zoom, `0` fits, and `1` shows actual size. Wheel/pinch zoom is centered on the pointer; drag pans enlarged images within their bounds. Viewport changes refit automatic sizing and constrain manual positioning. Gallery order follows document leaves, including containers. Removing or replacing the active image closes the stale viewer. Load failures expose retry. Viewer state is component-local and never changes content, shared selection, document revisions, or undo history.
+
+Hovering an image reveals View image and Download. These actions are also keyboard reachable and remain visible for touch input. Download fetches original attachment bytes through the existing authenticated document proxy, preserves the original filename, and reports failure without navigating away or modifying the image. Temporary object URLs are revoked after the browser starts the download. Signed presentation URLs are neither persisted nor used as original-file download links.
+
+Run `npm run test:images:viewer`. The isolated browser suite verifies native focus/dismissal, zoom/pan, gallery navigation, nested images, original download bytes and filename, failures/retry, responsive controls, and unchanged durable state. Set `OURDOCS_FORCE_FALLBACK=1` for compatibility input or `OURDOCS_VIEWER_BROWSER=webkit` for WebKit.
+
 ## Compatibility and durability
 
 Images require document schema 7 and Hello capability `awareness-v1;block-order-v1;list-v2;code-v1;divider-v1;image-v1`. Divider-only peers remain schema-6 readers and cannot overwrite image documents. The first accepted image state activates database version 8 in the same transaction; failed saves roll back feature activation. Stored schemas remain monotonic after deletion/undo. Startup adds representation tables without advancing an unused document schema. Recovery after image activation requires a database-version-8-capable server and schema-7-capable clients.

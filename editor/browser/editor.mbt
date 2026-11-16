@@ -331,6 +331,8 @@ pub fn create(
       uploading: "Uploading image…",
       failed: "Image could not be loaded.",
       retry: "Try again",
+      view: "View image",
+      download: "Download",
     }),
   )
   let images = images.unwrap_or(label.map(_ => Map([])))

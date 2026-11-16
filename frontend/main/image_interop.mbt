@@ -63,6 +63,9 @@ extern "js" fn listen_images(
   #|(editorId,callback) => {
   #| const abort=new AbortController(),options={capture:true,signal:abort.signal};
   #| for(const kind of ['load','error'])document.addEventListener(kind,event=>{const el=event.target;if(el?.matches?.('[data-image-source]')&&document.getElementById(editorId())?.contains(el))callback(el.dataset.imageSource,el.closest('[data-block-id]')?.dataset.blockId||'',kind);},options);
+  #| // The editor captures pointer events for atomic selection. Use the native
+  #| // second mouse press before capture retargets dblclick to the input root.
+  #| document.addEventListener('mousedown',event=>{const image=event.target.closest?.('[data-image-attachment]');if(event.button!==0||event.detail!==2||event.target.closest('button')||!image||!document.getElementById(editorId())?.contains(image))return;event.preventDefault();event.stopImmediatePropagation();callback(image.dataset.imageAttachment,image.dataset.blockId,'view');},options);
   #| addEventListener('online',()=>callback('','','wake'),{signal:abort.signal});document.addEventListener('visibilitychange',()=>{if(!document.hidden)callback('','','wake');},{signal:abort.signal});
   #| return abort;
   #| }
@@ -78,6 +81,24 @@ extern "js" fn now_ms() -> Double =
 ///|
 extern "js" fn empty_image_file() -> ImageFile =
   #|() => ({size:0,type:'',name:''})
+
+///|
+/// Download original bytes through the authenticated proxy, never a stored URL.
+extern "js" fn download_image_file(
+  path : String,
+  owner : String,
+) -> @js.Promise[Bool] =
+  #|async(path,owner)=>{
+  #| let url;
+  #| try{
+  #|  const options={credentials:'same-origin',headers:{'X-Ourdocs-Request':'1','X-Ourdocs-User':owner},signal:AbortSignal.timeout(35000)};
+  #|  const metadata=await fetch(path,options);if(!metadata.ok)return false;const attachment=await metadata.json();
+  #|  const response=await fetch(path+'/content',{...options,signal:AbortSignal.timeout(35000)});if(!response.ok)return false;
+  #|  const blob=await response.blob();url=URL.createObjectURL(blob);const link=document.createElement('a');
+  #|  link.href=url;link.download=typeof attachment.filename==='string'?attachment.filename:'image';link.hidden=true;document.body.append(link);link.click();link.remove();
+  #|  const released=url;setTimeout(()=>URL.revokeObjectURL(released),1000);url=null;return true;
+  #| }catch{return false;}finally{if(url)URL.revokeObjectURL(url);}
+  #| }
 
 ///|
 /// A renewed proxy address can be identical. Reassign only failed elements so

@@ -32,6 +32,9 @@ type DocumentData
 #derive(Eq)
 type DraftBundle
 
+#derive(Eq)
+type ImageViewer
+
 type LiveMsg
 
 type LiveProvider
@@ -91,6 +94,9 @@ type TitleMsg
 
 #derive(Eq, @json.FromJson, @json.ToJson)
 type User
+
+#derive(@json.FromJson)
+type ViewerInput
 
 // Type aliases
 

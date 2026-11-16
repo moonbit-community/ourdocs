@@ -1,5 +1,17 @@
 ///|
 let zh_messages : Map[String, String] = {
+  "image.viewer.open": "查看图片",
+  "image.download": "下载",
+  "image.downloadFailed": "图片下载失败，请重试。",
+  "image.viewer.title": "图片查看器",
+  "image.viewer.close": "关闭图片查看器",
+  "image.viewer.previous": "上一张图片",
+  "image.viewer.next": "下一张图片",
+  "image.viewer.zoomIn": "放大",
+  "image.viewer.zoomOut": "缩小",
+  "image.viewer.fit": "适应窗口",
+  "image.viewer.actualSize": "实际大小",
+  "image.viewer.count": "第 {index} 张，共 {total} 张",
   "editor.todoList": "待办列表",
   "editor.todoListHint": "用复选框记录和完成任务",
   "editor.todoCheckbox": "待办任务",
