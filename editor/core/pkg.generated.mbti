@@ -382,6 +382,7 @@ pub struct State {
   markdown_task : String?
 }
 pub fn State::apply(Self, Command) -> Self
+pub fn State::end_input_sequence(Self) -> Self
 pub fn State::equal(Self, Self) -> Bool
 pub fn State::input_steps(Self, Command) -> Array[Self]
 pub fn State::is_composing(Self) -> Bool

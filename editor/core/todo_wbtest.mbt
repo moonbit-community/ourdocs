@@ -162,3 +162,26 @@ test "task Markdown does not reinterpret a preexisting bullet item" {
   }
   assert_eq(fragment.plain_text(), "- [ ] One\n- [x] Two")
 }
+
+///|
+test "todo review cancels a typed task prefix when the caret interrupts it" {
+  let prefix = type_markdown("- ")
+  let edited = type_markdown("long body", state=prefix)
+  let interrupted = type_markdown("[x] ", state=edited.apply(Select(0, 0)))
+  assert_eq(interrupted.snapshot().document.leaves()[0].kind, BulletedList)
+  let partial = type_markdown("- [")
+  let moved = partial.apply(Select(0, 0)).apply(Select(1, 1))
+  assert_eq(
+    type_markdown("x] ", state=moved).snapshot().document.leaves()[0].kind,
+    BulletedList,
+  )
+}
+
+///|
+test "todo review does not revive an interrupted prefix through history or focus" {
+  let prefix = type_markdown("- ")
+  assert_eq(
+    type_markdown("[x] ", state=prefix.end_input_sequence()).snapshot().document.leaves()[0].kind,
+    BulletedList,
+  )
+}

@@ -119,11 +119,11 @@ pub fn Session::dispatch(self : Session, command : @core.Command) -> Unit {
   let next = match command {
     Undo if allowed => {
       let selection = self.store.undo(previous.selection)
-      self.state.refresh(self.store.document(), selection)
+      self.state.refresh(self.store.document(), selection).end_input_sequence()
     }
     Redo if allowed => {
       let selection = self.store.redo(previous.selection)
-      self.state.refresh(self.store.document(), selection)
+      self.state.refresh(self.store.document(), selection).end_input_sequence()
     }
     _ => {
       let mut next = self.state

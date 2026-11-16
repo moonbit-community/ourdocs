@@ -8,11 +8,15 @@ Insert To-do list from the slash menu (`/todo`, `/task`, or `/checklist` search)
 
 Typing `- [ ] ` or `- [x] ` at the start of a paragraph converts it into an unchecked or checked task. The final space triggers conversion. The existing hyphen-list shortcut may first remove `- `; a local, nonpersistent input state associates the following checkbox prefix with that typed hyphen. Standalone brackets, existing bullet items, `*`/`+` list prefixes, uppercase `X`, pasted text, inline-code prefixes, and code blocks never trigger task conversion. Undo restores the literal checkbox prefix; redo restores the task.
 
+The pending shortcut recognizes only continuous input at the end of that prefix. Editing ordinary text, moving the caret, leaving the editor, navigating history, or receiving an edit to the prefix block cancels it. Unrelated remote edits and duplicate updates do not interrupt typing.
+
 Each native checkbox has an accessible name from its task text, with a localized fallback for an empty item. Pointer clicks and Space change completion without replacing the text or logical selection. Native focus indication is preserved. Read-only and composition disable completion changes. Checked text is muted and struck through without modifying stored inline marks; nested children keep their independent appearance and completion.
 
 Enter splits or continues a task with a new unchecked item. The original item retains its completion, and continuing a parent inserts after its complete child subtree. Enter in an empty item and Backspace at its first position use ordinary list outdent/exit behavior. Tab and Shift+Tab share list indentation. Completing a parent never completes its children automatically.
 
 Checked and unchecked siblings render in one native unordered list. Mixed task, bulleted, and numbered children retain their own families. Moving or deleting a parent uses the complete list subtree. Tasks inside quotes and table cells use the same rules and input root.
+
+Task lists suppress ordinary bullet markers at every depth and retain an explicit list role for Safari accessibility when markers are hidden.
 
 ## Clipboard and collaboration
 

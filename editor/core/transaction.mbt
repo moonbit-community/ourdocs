@@ -580,8 +580,10 @@ fn State::apply_literal(self : State, command : Command) -> State {
     operations: [],
     markdown_task: match command {
       Insert(_) | InputText(_, _, _) => self.markdown_task
-      Select(_, focus) if self.markdown_task ==
-        Some(self.current.document.point_at(focus).block) => self.markdown_task
+      Select(anchor, focus) if anchor == focus &&
+        self.current.selection.anchor == self.current.selection.focus &&
+        focus == self.current.document.offset_of(self.current.selection.focus) =>
+        self.markdown_task
       _ => None
     },
   }

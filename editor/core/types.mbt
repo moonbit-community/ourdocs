@@ -213,14 +213,32 @@ pub fn State::is_composing(self : State) -> Bool {
 }
 
 ///|
-/// Refresh from the committed store; only local selection and typing marks are
-/// carried forward. Selection recovery is supplied by the adapter's anchors.
+/// Focus loss and history navigation end transient typed-prefix recognition.
+pub fn State::end_input_sequence(self : State) -> State {
+  { ..self, markdown_task: None, }
+}
+
+///|
+/// Refresh from the committed store. A typed prefix survives only when its
+/// block and selection are unchanged; anchors recover selection after imports.
 pub fn State::refresh(
   self : State,
   document : Document,
   selection : Selection,
 ) -> State {
-  { ..self, current: { ..self.current, document, selection, }, operations: [], }
+  let markdown_task = if self.markdown_task is Some(id) &&
+    self.current.selection == selection &&
+    self.current.document.block(id) == document.block(id) {
+    Some(id)
+  } else {
+    None
+  }
+  {
+    ..self,
+    current: { ..self.current, document, selection, },
+    operations: [],
+    markdown_task,
+  }
 }
 
 ///|

@@ -34,9 +34,19 @@ try{
   await fresh();await surface.pressSequentially(prefix+'Markdown task');await converge();check(await boxes.count()===1&&(await boxes.first().isChecked())===checked&&await tasks.first().textContent()==='Markdown task','typed '+prefix+' converts through the reversible Markdown rule');
  }
  for(const literal of ['[] ','[ ] ','[x] ','* [ ] ','+ [x] ']){await fresh();await surface.pressSequentially(literal);await converge();check(await boxes.count()===0,'unsupported '+literal+' never becomes a task');}
+ for(const interruption of ['caret','blur','fast-blur','history']){
+  await fresh();await surface.pressSequentially('- [');
+  if(interruption==='caret'){await page.keyboard.press('ArrowLeft');await page.keyboard.press('ArrowRight');}
+  else if(interruption==='blur'){await page.getByRole('button',{name:'Pause sync',exact:true}).focus();await surface.focus();}
+  else if(interruption==='fast-blur'){await surface.evaluate(el=>{[...document.querySelectorAll('button')].find(button=>button.textContent==='Pause sync').focus();el.focus();});}
+  else{await page.keyboard.press('ControlOrMeta+z');await page.keyboard.press('ControlOrMeta+Shift+z');}
+  await surface.pressSequentially('x] ');await converge();check(await boxes.count()===0,'interrupted '+interruption+' input does not revive a task shortcut');
+ }
  await fresh();await paste('<ul><li data-ourdocs-todo="true" data-checked="false"><input type="checkbox" disabled>Parent<ul><li data-ourdocs-todo="true" data-checked="true"><input type="checkbox" checked disabled>Child</li></ul></li><li data-ourdocs-todo="true" data-checked="true"><input type="checkbox" checked disabled>Done</li></ul>');
  check(await boxes.count()===3&&!(await boxes.first().isChecked())&&await boxes.nth(1).isChecked()&&await boxes.last().isChecked(),'HTML paste preserves mixed completion and nested list structure');
  check(await tasks.nth(1).getAttribute('data-list-depth')==='1'&&await tasks.nth(1).evaluate(el=>!!el.parentElement.parentElement.closest('li')),'task children reuse nested native lists');
+ check(await surface.locator('ul[data-list-family=todo]').evaluateAll(nodes=>nodes.every(el=>getComputedStyle(el).listStyleType==='none')),'nested tasks show only checkboxes without inherited bullet markers');
+ check(await surface.locator('ul[data-list-family=todo]').evaluateAll(nodes=>nodes.every(el=>el.getAttribute('role')==='list')),'marker-free task lists preserve Safari accessibility semantics');
  const parent=await tasks.first().getAttribute('data-block-id');await caret(parent);await surface.press('ControlOrMeta+a');
  const copied=await surface.evaluate(el=>{const data=new DataTransfer();el.dispatchEvent(new ClipboardEvent('copy',{clipboardData:data,bubbles:true,cancelable:true}));return{html:data.getData('text/html'),internal:data.getData('application/x-ourdocs-fragment+json')};});
  check(copied.html.includes('data-ourdocs-todo="true"')&&copied.html.includes('disabled checked')&&copied.internal.includes('Todo'),'clipboard exports completion as structured task items');

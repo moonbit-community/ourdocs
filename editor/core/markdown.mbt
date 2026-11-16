@@ -10,6 +10,26 @@ pub fn State::input_steps(self : State, command : Command) -> Array[State] {
     InputText(start, end, text) => Some((start, end, text))
     _ => None
   }
+  let self = if self.markdown_task is Some(block) &&
+    input is Some((start, end, text)) {
+    let point = self.current.document.point_at(start)
+    let leaf = self.current.document
+      .leaves()
+      .iter()
+      .find_first(leaf => leaf.id == block)
+    if start == end &&
+      point.block == block &&
+      leaf is Some(leaf) &&
+      leaf.kind.list_base() == BulletedList &&
+      point.offset == leaf.text.length() &&
+      ["[", "[ ", "[x", "[ ]", "[x]", "[ ] ", "[x] "].contains(leaf.text + text) {
+      self
+    } else {
+      { ..self, markdown_task: None, }
+    }
+  } else {
+    self
+  }
   guard input is Some((start, end, text)) &&
     !self.read_only &&
     !self.composing &&
@@ -38,19 +58,7 @@ pub fn State::input_steps(self : State, command : Command) -> Array[State] {
     ) {
     return [self.apply_literal(command)]
   }
-  let source = if (
-      self.markdown_task == Some(leaf.id) &&
-      (
-        point.offset > 3 ||
-        !["", "[", "[ ", "[x", "[ ]", "[x]"].contains(leaf.text)
-      )
-    ) ||
-    (self.markdown_task is Some(_) && self.markdown_task != Some(leaf.id)) {
-    { ..self, markdown_task: None, }
-  } else {
-    self
-  }
-  let raw = replace_text(source, start, end, text)
+  let raw = replace_text(self, start, end, text)
   let converted = match rule {
     Some(rule) => markdown_block(raw, leaf, point.offset, text, rule)
     None => markdown_inline(raw, text)

@@ -598,7 +598,9 @@ extern "js" fn register(
   #|        };
   #|        // Focus retargets to the shadow host; wait for the new focus target.
   #|        element.addEventListener('blur', () => setTimeout(updateFocus,0), options);
-  #|        document.addEventListener('focusin', () => {if(manager.active===entry)setTimeout(updateFocus,0);},options);
+  #|        // focusin already has a settled target. Record real focus loss now
+  #|        // so a quick return cannot revive interrupted input before a timer.
+  #|        document.addEventListener('focusin', () => {if(manager.active===entry)updateFocus();},options);
   #|        document.addEventListener('focusout', () => {if(manager.active===entry)setTimeout(updateFocus,0);},options);
   #|        document.addEventListener('pointerdown', event => {
   #|          const chrome=document.querySelector(`[data-editor-chrome="${id}"]`);

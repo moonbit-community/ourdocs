@@ -748,15 +748,20 @@ fn render_blocks(
         children,
       )
     }
+    let attrs = @html.Attrs::build()
+      .data_set("list-style", (depth % 3).to_string())
+      .data_set("list-family", if kind is Todo(_, _) { "todo" } else { "text" })
     @html.node(
       if kind == NumberedList {
         "ol"
       } else {
         "ul"
       },
-      @html.Attrs::build()
-      .data_set("list-style", (depth % 3).to_string())
-      .data_set("list-family", if kind is Todo(_, _) { "todo" } else { "text" }),
+      if kind is Todo(_, _) {
+        attrs.role("list")
+      } else {
+        attrs
+      },
       items,
     )
   }
