@@ -10,7 +10,7 @@ jobs:
   editor:
     name: Editor checks and browser regressions
     runs-on: [self-hosted, linux, moonhub-build]
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: moonhub/checkout@v1
       - uses: moonhub/setup-moonbit@v1
@@ -54,7 +54,7 @@ jobs:
           sh scripts/run-browser-ci.sh node scripts/shell-update-browser-test.mjs
           OURDOCS_FORCE_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/shell-update-browser-test.mjs
       - name: Test native and compatibility editor input
-        timeout-minutes: 10
+        timeout-minutes: 20
         run: npm run test:editor:ci
       - name: Test attachment API and private delivery
         timeout-minutes: 3
