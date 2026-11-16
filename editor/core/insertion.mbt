@@ -20,7 +20,8 @@ fn insert_block(state : State, insertion : BlockInsertion) -> State {
   if (kind is Heading(level) && (level < 1 || level > 3)) ||
     (kind is CodeBlock(language) && !code_languages.contains(language)) ||
     (kind is Image(attrs) && !attrs.valid()) ||
-    (kind is NestedList(_, depth) && (depth < 1 || depth > max_list_depth)) {
+    (kind is NestedList(_, depth) && (depth < 1 || depth > max_list_depth)) ||
+    (kind is Todo(_, depth) && (depth < 0 || depth > max_list_depth)) {
     return state
   }
   let reference = if source is Text(id, _, _) && insertion.after {

@@ -6,6 +6,7 @@ pub(all) enum TextKind {
   BulletedList
   NumberedList
   NestedList(Bool, Int32)
+  Todo(Bool, Int32)
   CodeBlock(String)
   Divider
   Image(ImageAttributes)
@@ -13,7 +14,10 @@ pub(all) enum TextKind {
 
 ///|
 pub fn TextKind::is_list(self : TextKind) -> Bool {
-  self is BulletedList || self is NumberedList || self is NestedList(_, _)
+  self is BulletedList ||
+  self is NumberedList ||
+  self is NestedList(_, _) ||
+  self is Todo(_, _)
 }
 
 ///|
@@ -101,6 +105,7 @@ pub(all) enum Operation {
   ReplaceParts(Point, Point, Array[String], Array[Mark], Array[String])
   SetBlockKind(String, TextKind)
   SetListDepth(String, Int32)
+  SetTodoChecked(String, Bool)
   FormatRange(Point, Point, Mark, Bool)
   SetQuotePath(String, Array[String])
   RemoveTextBlock(String)
@@ -124,6 +129,7 @@ pub struct State {
   next_id : Int32
   prefix : String
   read_only : Bool
+  markdown_task : String?
 }
 
 ///|
@@ -138,6 +144,7 @@ pub(all) enum Command {
   Backspace
   DeleteForward
   SetKind(TextKind)
+  SetTodoChecked(String, Bool)
   InsertDivider
   InsertBlock(BlockInsertion)
   InsertImage(ImageAttributes)

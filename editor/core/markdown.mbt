@@ -38,7 +38,19 @@ pub fn State::input_steps(self : State, command : Command) -> Array[State] {
     ) {
     return [self.apply_literal(command)]
   }
-  let raw = replace_text(self, start, end, text)
+  let source = if (
+      self.markdown_task == Some(leaf.id) &&
+      (
+        point.offset > 3 ||
+        !["", "[", "[ ", "[x", "[ ]", "[x]"].contains(leaf.text)
+      )
+    ) ||
+    (self.markdown_task is Some(_) && self.markdown_task != Some(leaf.id)) {
+    { ..self, markdown_task: None, }
+  } else {
+    self
+  }
+  let raw = replace_text(source, start, end, text)
   let converted = match rule {
     Some(rule) => markdown_block(raw, leaf, point.offset, text, rule)
     None => markdown_inline(raw, text)
@@ -77,13 +89,36 @@ fn markdown_block_rule(
   offset : Int32,
   text : String,
 ) -> MarkdownBlockRule? {
-  guard leaf.kind == Paragraph && (text == " " || text == "\n") && offset <= 32 else {
+  guard (leaf.kind == Paragraph || leaf.kind.list_base() == BulletedList) &&
+    (text == " " || text == "\n") &&
+    offset <= 32 else {
     return None
   }
   if markdown_marked(leaf, 0, offset) {
     return None
   }
   let prefix = leaf.text[:offset].to_owned()
+  if text == " " {
+    if leaf.kind == Paragraph {
+      if prefix == "- [ ]" {
+        return Some(Kind(Todo(false, 0)))
+      }
+      if prefix == "- [x]" {
+        return Some(Kind(Todo(true, 0)))
+      }
+    } else if state.markdown_task == Some(leaf.id) {
+      if prefix == "[ ]" {
+        return Some(Kind(Todo(false, leaf.kind.list_depth())))
+      }
+      if prefix == "[x]" {
+        return Some(Kind(Todo(true, leaf.kind.list_depth())))
+      }
+      return None
+    }
+  }
+  if leaf.kind != Paragraph {
+    return None
+  }
   if text == " " {
     let rule : MarkdownBlockRule? = match prefix {
       "#" => Some(Kind(Heading(1)))
@@ -157,6 +192,11 @@ fn markdown_block(
   }
   {
     ..next,
+    markdown_task: if rule is Kind(BulletedList) && leaf.text[:offset] == "-" {
+      Some(leaf.id)
+    } else {
+      None
+    },
     current: { ..next.current, marks: [], },
     operations: [..removed.operations, ..next.operations],
   }

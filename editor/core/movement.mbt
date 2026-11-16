@@ -33,7 +33,7 @@ fn move_block_to(
       parent_kind.is_list() else {
       return state
     }
-    Some(parent_kind.list_base())
+    Some(parent_kind.list_family())
   } else {
     None
   }

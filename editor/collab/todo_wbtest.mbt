@@ -1,0 +1,79 @@
+///|
+test "todo completion commutes with concurrent text edits and indentation" {
+  let a = Session::new(client_id=1801UL, initial={
+    blocks: [
+      Text("a", @core.Todo(false, 0), [{ text: "First", marks: [Bold], }]),
+      Text("b", Todo(false, 0), [{ text: "Second", marks: [], }]),
+    ],
+  }).unwrap()
+  defer a.destroy()
+  let b = Session::join(client_id=1802UL, a.export_update()).unwrap()
+  defer b.destroy()
+  a.dispatch(SetTodoChecked("b", true))
+  b.dispatch_group([Select(6, 6), IndentList, Insert("Remote ")])
+  exchange(a, b)
+  assert_eq(a.view().snapshot.document.leaves()[1].kind, @core.Todo(true, 1))
+  assert_eq(a.view().snapshot.document.leaves()[1].text, "Remote Second")
+  assert_eq(a.required_schema(), 9)
+  a.dispatch(Undo)
+  b.receive(a.export_update()).unwrap()
+  assert_eq(a.view().snapshot.document.leaves()[1].kind, @core.Todo(false, 1))
+  assert_eq(a.view().snapshot.document.leaves()[1].text, "Remote Second")
+  a.dispatch(Redo)
+  b.receive(a.export_update()).unwrap()
+  assert_eq(a.view().snapshot.document, b.view().snapshot.document)
+  let reloaded = Session::join(client_id=1803UL, a.export_update()).unwrap()
+  defer reloaded.destroy()
+  assert_eq(reloaded.view().snapshot.document, a.view().snapshot.document)
+}
+
+///|
+test "todo Enter split uses unchecked state in physical and ordered storage" {
+  for ordered in [false, true] {
+    let a = Session::new(client_id=1811UL, initial={
+      blocks: [
+        Text("a", @core.Todo(true, 0), [{ text: "Task body", marks: [], }]),
+        @core.Block::paragraph("b", "After"),
+      ],
+    }).unwrap()
+    defer a.destroy()
+    if ordered {
+      a.dispatch(MoveBlockTo("b", Before("a")))
+    }
+    let initial = a.view().snapshot.document
+    let leaf = initial
+      .leaves()
+      .iter()
+      .find_first(leaf => leaf.id == "a")
+      .unwrap()
+    a.dispatch_group([Select(leaf.start + 4, leaf.start + 4), Insert("\n")])
+    let tasks = a.view().snapshot.document
+      .leaves()
+      .filter(leaf => leaf.kind is Todo(_, _))
+    assert_eq(tasks.map(leaf => leaf.kind), [
+      @core.Todo(true, 0),
+      Todo(false, 0),
+    ])
+    assert_eq(tasks.map(leaf => leaf.text), ["Task", " body"])
+    a.dispatch(Undo)
+    assert_eq(a.view().snapshot.document, initial)
+    a.dispatch(Redo)
+    assert_eq(a.view().snapshot.document.validate(), None)
+  }
+}
+
+///|
+test "todo markdown conversion undo restores literal prefix before redoing" {
+  let a = Session::new(client_id=1821UL, initial=@core.Document::empty()).unwrap()
+  defer a.destroy()
+  for ch in "- [x] " {
+    a.dispatch(Insert(ch.to_string()))
+  }
+  assert_eq(a.view().snapshot.document.leaves()[0].kind, @core.Todo(true, 0))
+  assert_eq(a.view().snapshot.document.plain_text(), "")
+  a.dispatch(Undo)
+  assert_eq(a.view().snapshot.document.leaves()[0].kind, @core.BulletedList)
+  assert_eq(a.view().snapshot.document.plain_text(), "[x] ")
+  a.dispatch(Redo)
+  assert_eq(a.view().snapshot.document.leaves()[0].kind, @core.Todo(true, 0))
+}

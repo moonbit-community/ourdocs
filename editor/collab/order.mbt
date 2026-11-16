@@ -280,11 +280,7 @@ fn replace_ordered_range(
         store.text,
         cursor,
         id,
-        if first.kind.is_list() {
-          first.kind
-        } else {
-          Paragraph
-        },
+        first.kind.continuation_kind(),
         first.path,
       )
       cursor += 1
@@ -355,11 +351,7 @@ fn replace_physical_range(
         store.text,
         cursor,
         ids[index - 1],
-        if first.kind.is_list() {
-          first.kind
-        } else {
-          Paragraph
-        },
+        first.kind.continuation_kind(),
         first.path,
       )
       cursor += 1

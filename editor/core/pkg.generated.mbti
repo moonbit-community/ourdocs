@@ -135,6 +135,7 @@ pub(all) enum Command {
   Backspace
   DeleteForward
   SetKind(TextKind)
+  SetTodoChecked(String, Bool)
   InsertDivider
   InsertBlock(BlockInsertion)
   InsertImage(ImageAttributes)
@@ -305,6 +306,7 @@ pub(all) enum Operation {
   ReplaceParts(Point, Point, Array[String], Array[Mark], Array[String])
   SetBlockKind(String, TextKind)
   SetListDepth(String, Int32)
+  SetTodoChecked(String, Bool)
   FormatRange(Point, Point, Mark, Bool)
   SetQuotePath(String, Array[String])
   RemoveTextBlock(String)
@@ -377,6 +379,7 @@ pub struct State {
   next_id : Int32
   prefix : String
   read_only : Bool
+  markdown_task : String?
 }
 pub fn State::apply(Self, Command) -> Self
 pub fn State::equal(Self, Self) -> Bool
@@ -528,16 +531,19 @@ pub(all) enum TextKind {
   BulletedList
   NumberedList
   NestedList(Bool, Int32)
+  Todo(Bool, Int32)
   CodeBlock(String)
   Divider
   Image(ImageAttributes)
 }
+pub fn TextKind::continuation_kind(Self) -> Self
 pub fn TextKind::equal(Self, Self) -> Bool
 pub fn TextKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn TextKind::is_atomic(Self) -> Bool
 pub fn TextKind::is_list(Self) -> Bool
 pub fn TextKind::list_base(Self) -> Self
 pub fn TextKind::list_depth(Self) -> Int32
+pub fn TextKind::list_family(Self) -> Self
 pub fn TextKind::not_equal(Self, Self) -> Bool
 pub fn TextKind::supports_inline_formatting(Self) -> Bool
 pub fn TextKind::to_json(Self) -> @json.Json

@@ -130,8 +130,11 @@ pub fn Document::validate(self : Document) -> String? {
           if kind.is_atomic() && !runs.is_empty() {
             return Some("An atomic block cannot contain text runs.")
           }
-          if kind is NestedList(_, depth) &&
-            (depth < 1 || depth > max_list_depth) {
+          if (
+              kind is NestedList(_, depth) &&
+              (depth < 1 || depth > max_list_depth)
+            ) ||
+            (kind is Todo(_, depth) && (depth < 0 || depth > max_list_depth)) {
             return Some("List nesting must be between 1 and 8 levels.")
           }
           if kind is Heading(level) && (level < 1 || level > 3) {
@@ -362,6 +365,7 @@ pub fn State::new(
     next_id: 1,
     prefix,
     read_only,
+    markdown_task: None,
   })
 }
 

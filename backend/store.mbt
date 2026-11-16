@@ -58,7 +58,7 @@ pub fn Store::open(path : String) -> Store raise {
   errdefer db.close()
   db.exec_script("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;")
   let version = db.query("PRAGMA user_version", [])[0].int(0)
-  if version > 9 {
+  if version > 10 {
     fail("Database schema is newer than this server supports.")
   }
   db.exec_script("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;")

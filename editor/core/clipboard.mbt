@@ -495,7 +495,12 @@ pub fn Fragment::html(self : Fragment) -> String {
   }
   fn render(blocks : Array[Block]) -> String {
     let out : Array[String] = []
-    fn list(start : Int32, depth : Int32, ordered : Bool) -> (String, Int32) {
+    fn list(
+      start : Int32,
+      depth : Int32,
+      family : TextKind,
+    ) -> (String, Int32) {
+      let ordered = family == NumberedList
       let tag = if ordered { "ol" } else { "ul" }
       let style = if ordered {
         " type=\"\{["1", "a", "i"][depth % 3]}\""
@@ -508,10 +513,24 @@ pub fn Fragment::html(self : Fragment) -> String {
         guard blocks[cursor] is Text(_, kind, runs) &&
           kind.is_list() &&
           kind.list_depth() == depth &&
-          (kind.list_base() == NumberedList) == ordered else {
+          kind.list_family() == family else {
           break
         }
-        html.push("<li>" + clipboard_inline(runs))
+        let task = match kind {
+          Todo(checked, _) =>
+            " data-ourdocs-todo=\"true\" data-checked=\"" +
+            checked.to_string() +
+            "\""
+          _ => ""
+        }
+        let checkbox = match kind {
+          Todo(checked, _) =>
+            "<input type=\"checkbox\" disabled" +
+            (if checked { " checked" } else { "" }) +
+            ">"
+          _ => ""
+        }
+        html.push("<li" + task + ">" + checkbox + clipboard_inline(runs))
         cursor += 1
         while cursor < blocks.length() {
           guard blocks[cursor] is Text(_, child_kind, _) &&
@@ -522,7 +541,7 @@ pub fn Fragment::html(self : Fragment) -> String {
           let (nested, next) = list(
             cursor,
             child_kind.list_depth(),
-            child_kind.list_base() == NumberedList,
+            child_kind.list_family(),
           )
           html.push(nested)
           cursor = next
@@ -589,11 +608,7 @@ pub fn Fragment::html(self : Fragment) -> String {
           cursor += 1
         }
         Text(_, kind, _) if kind.is_list() => {
-          let (html, next) = list(
-            cursor,
-            kind.list_depth(),
-            kind.list_base() == NumberedList,
-          )
+          let (html, next) = list(cursor, kind.list_depth(), kind.list_family())
           out.push(html)
           cursor = next
         }
@@ -679,7 +694,12 @@ pub fn Fragment::plain_text(self : Fragment) -> String {
             let n = counts.get(depth).unwrap_or(0) + 1
             counts[depth] = if kind.list_base() == NumberedList { n } else { 0 }
             "  ".repeat(depth) +
-            (if kind.list_base() == NumberedList { "\{n}. " } else { "- " })
+            (match kind {
+              Todo(true, _) => "- [x] "
+              Todo(false, _) => "- [ ] "
+              _ if kind.list_base() == NumberedList => "\{n}. "
+              _ => "- "
+            })
           } else {
             counts.clear()
             ""

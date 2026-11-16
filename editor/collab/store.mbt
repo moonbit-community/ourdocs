@@ -47,6 +47,7 @@ fn kind_value(kind : @core.TextKind) -> @yrs.Any {
       CodeBlock(_) => 6L
       Divider => 7L
       Image(_) => 8L
+      Todo(_, _) => 9L
     },
   )
 }
@@ -54,7 +55,9 @@ fn kind_value(kind : @core.TextKind) -> @yrs.Any {
 ///|
 /// Minimum reader capability for the shared state, including ordered fragments.
 pub fn Session::required_schema(self : Session) -> Int32 {
-  if self.store.tables.length() > 0 {
+  if entries(self.store).any(item => item.kind is Todo(_, _)) {
+    9
+  } else if self.store.tables.length() > 0 {
     8
   } else if entries(self.store).any(item => item.kind is Image(_)) {
     7
@@ -95,6 +98,13 @@ fn marker_attributes(
       },
     ),
     ("list-depth", @yrs.Integer(kind.list_depth().to_int64())),
+    (
+      "todo-checked",
+      match kind {
+        Todo(checked, _) => @yrs.Bool(checked)
+        _ => Null
+      },
+    ),
     ("merge-parent", Null),
     (
       "quote-path",
@@ -126,6 +136,7 @@ fn inline_attributes(marks : Array[@core.Mark]) -> Array[(String, @yrs.Any)] {
     ("image", Null),
     ("code-language", Null),
     ("list-depth", Null),
+    ("todo-checked", Null),
     ("quote-path", Null),
     ("merge-parent", Null),
   ]
@@ -190,6 +201,7 @@ fn entries(store : Store) -> Array[Entry] {
           let mut language = "text"
           let mut image : @core.ImageAttributes? = None
           let mut is_image = false
+          let mut checked = false
           let mut parent : String? = None
           let mut path : Array[String] = []
           for (key, value) in chunk.attributes {
@@ -204,6 +216,8 @@ fn entries(store : Store) -> Array[Entry] {
               ("block-kind", Integer(6L)) => kind = CodeBlock("text")
               ("block-kind", Integer(7L)) => kind = Divider
               ("block-kind", Integer(8L)) => is_image = true
+              ("block-kind", Integer(9L)) => kind = Todo(false, 0)
+              ("todo-checked", Bool(value)) => checked = value
               ("image", String(value)) =>
                 image = Some(@json.from_json(@json.parse(value))) catch {
                   _ => None
@@ -237,6 +251,8 @@ fn entries(store : Store) -> Array[Entry] {
               }
             } else if kind is CodeBlock(_) {
               CodeBlock(language)
+            } else if kind is Todo(_, _) {
+              Todo(checked, depth)
             } else {
               kind.with_list_depth(depth)
             },
@@ -617,6 +633,16 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
       record_group_move(store, ids, target, after)
     MoveContainerBlock(id, leaves, target, after, parent) =>
       record_container_move(store, id, leaves, target, after, parent)
+    SetTodoChecked(id, checked) =>
+      if ordered_entries(store).iter().find_first(item => item.id == id)
+        is Some(item) &&
+        item.kind is Todo(_, _) {
+        for piece in item.pieces {
+          store.text.format(piece.marker, 1, [
+            ("todo-checked", @yrs.Bool(checked)),
+          ])
+        }
+      }
     SetListDepth(id, depth) =>
       for item in entries(store) {
         if item.id == id {
@@ -714,6 +740,13 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
           }
           store.text.format(piece.marker, 1, [
             ("block-kind", kind_value(kind)),
+            (
+              "todo-checked",
+              match kind {
+                Todo(checked, _) => @yrs.Bool(checked)
+                _ => Null
+              },
+            ),
             (
               "image",
               match kind {
