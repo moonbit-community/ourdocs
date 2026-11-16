@@ -15,7 +15,7 @@ async function move(x,y){await page.mouse.move(x,y,{steps:2});await frames();}
 try{
  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4503');await surface.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText('/table');await panel.locator('[data-command-id=table]').click();await cells.last().waitFor();
  await cells.first().hover();await begin(cells.first().locator('[data-table-cell-select]'));await selected(1,'initial press selects one cell immediately');
- const source=await cells.first().boundingBox(),middle=await cells.nth(4).boundingBox(),lower=await cells.nth(8).boundingBox();
+ let source=await cells.first().boundingBox(),middle=await cells.nth(4).boundingBox(),lower=await cells.nth(8).boundingBox();
  await move(middle.x+middle.width*.25,middle.y+middle.height*.25);await selected(1,'entering the near quadrant of the next cell does not expand either axis');
  await move(middle.x+middle.width*.75,middle.y+middle.height*.25);await selected(2,'passing the column midpoint expands only horizontally');
  await move(middle.x+middle.width*.75,middle.y+middle.height*.75);await selected(4,'passing both midpoints expands the rectangular selection');
@@ -37,6 +37,8 @@ try{
  await begin(rowHandles.last());await move(row.x+row.width/2,row.y+row.height-2);await selected(3,'reverse row drag waits for the midpoint');
  await move(row.x+row.width/2,row.y+row.height*.25);await selected(6,'reverse row drag includes a row after its midpoint');await page.mouse.up();await clear();
  await cells.first().locator('p').click();await page.keyboard.insertText('Copy threshold');await cells.first().hover();await cells.first().locator('[data-table-cell-select]').click();
+ // Text wrapping can grow rows; fill thresholds use the geometry after editing.
+ source=await cells.first().boundingBox();middle=await cells.nth(4).boundingBox();
  const handle=panel.locator('[data-grid-fill]');await begin(handle);
  await move(middle.x+middle.width*.25,middle.y+middle.height*.25);
  let preview=await page.locator('.blocks-table-fill-preview').boundingBox();check(Math.abs(preview.width-source.width)<1&&Math.abs(preview.height-source.height)<1,'fill preview retains only its source before both target midpoints');
@@ -45,6 +47,7 @@ try{
  preview=await page.locator('.blocks-table-fill-preview').boundingBox();check(Math.abs(preview.width-(middle.x+middle.width-source.x))<1&&Math.abs(preview.height-(middle.y+middle.height-source.y))<1,'fill preview expands beyond both target midpoints');
  await page.mouse.up();await page.waitForFunction(()=>document.querySelectorAll('[data-editor-panel="editor.left"] [data-table-cell]')[4]?.textContent==='Copy threshold');check(true,'releasing beyond midpoint commits the same preview rectangle');
  await clear();await cells.last().locator('p').click();await page.keyboard.insertText('Reverse copy');await cells.last().hover();await cells.last().locator('[data-table-cell-select]').click();await begin(handle);
+ lower=await cells.nth(8).boundingBox();middle=await cells.nth(4).boundingBox();
  await move(middle.x+middle.width*.75,middle.y+middle.height*.75);preview=await page.locator('.blocks-table-fill-preview').boundingBox();check(Math.abs(preview.width-lower.width)<1&&Math.abs(preview.height-lower.height)<1,'reverse fill waits before crossing the new cell midpoint');
  await move(middle.x+middle.width*.25,middle.y+middle.height*.25);await page.mouse.up();await page.waitForFunction(()=>document.querySelectorAll('[data-editor-panel="editor.left"] [data-table-cell]')[4]?.textContent==='Reverse copy');check(true,'reverse fill copies after crossing both midpoints');
  await clear();await cells.first().hover();await cells.first().locator('[data-table-cell-select]').click();await cells.nth(4).locator('p').click({modifiers:['Shift'],position:{x:2,y:4}});await selected(4,'Shift click remains immediate regardless of the clicked half');
