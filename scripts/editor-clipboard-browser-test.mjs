@@ -93,8 +93,10 @@ try {
     'a list inside foreign inline wrappers retains its closed block boundary');
   await reset();
   await paste({ 'text/html': '<table><tr><td><ul><li>Alpha</li><li><strong>Beta</strong></li></ul><p>After list</p></td><td><blockquote><p>Quoted cell</p></blockquote></td></tr></table>' });
-  check(await text() === 'Alpha\u2028Beta\u2028After list\tQuoted cell' && await surface(left).locator('strong').textContent() === 'Beta',
-    'table degradation retains nested list quote and paragraph text in cell order');
+  check(await text() === 'Alpha\nBeta\nAfter list\nQuoted cell' && await surface(left).locator('strong').textContent() === 'Beta',
+    'native table import retains nested list quote and paragraph text in cell order');
+  check(await surface(left).locator('[data-table-content]').count()===1&&await surface(left).locator('[data-table-cell]').count()===2,
+    'HTML table import preserves its rectangular cell structure');
   await reset();
   await paste({ 'text/html': '<ol>\n<li>Parent\n  <ul><li>Child</li></ul>\n</li>\n<li>Next</li>\n</ol>' });
   check((await text()).split('\n').map(line => line.trimEnd()).join('\n') === 'Parent\nChild\nNext' && await surface(left).locator('[data-block-id]').count() === 3,
@@ -158,7 +160,10 @@ try {
   check(await surface(left).locator('a,script,iframe,img,[onclick]').count() === 0 && await page.evaluate(() => window.clipboardAttack === undefined), 'HTML is converted to domain content instead of being mounted');
   await reset();
   await paste({ 'text/html': '<table><tr><td>A</td><td><strong>B</strong></td></tr><tr><td>C</td><td>D</td></tr></table>' });
-  check(await text() === 'A\tB\nC\tD', 'unsupported tables retain readable rows and cells');
+  check(await text() === 'A\nB\nC\nD'&&await surface(left).locator('[data-table-cell]').count()===4, 'native tables retain readable rows and cells');
+  await reset();
+  await paste({'text/html':'<table><tr><td rowspan="2" colspan="2"><p>Merged</p></td><td>Right</td></tr><tr><td>Bottom</td></tr></table>'});
+  check(await surface(left).locator('[data-table-cell]').count()===3&&await surface(left).locator('[data-table-cell]').first().getAttribute('rowspan')==='2','HTML import preserves merged grid spans and content');
   await reset('one'); await select(0, 3); await page.keyboard.press('Shift+Enter'); await frames(page);
   const softCaret = await surface(left).evaluate(element => {
     const block = element.querySelector('[data-block-id]');
@@ -189,7 +194,7 @@ try {
   check(await surface(left).locator('p em strong').textContent() === 'paragraph', 'inherited marks survive wrappers around block content');
   await reset();
   await paste({ 'text/html': '<h2></h2><p>one<br>two</p><p></p><pre>  code\nline</pre><table><tr><td></td><td>cell</td></tr></table>' });
-  check(await text() === '\none\u2028two\n\n  code\u2028line\n\tcell', 'empty headings paragraphs preformatted whitespace and empty table cells retain their boundaries');
+  check(await text() === '\none\u2028two\n\n  code\u2028line\n\ncell', 'empty headings paragraphs preformatted whitespace and empty table cells retain their boundaries');
   await reset(); await paste({ 'text/html': fixture, 'text/plain': 'plain only' }, left, true);
   check(await text() === 'plain only' && await surface(left).locator('ol,strong').count() === 0, 'paste as plain text bypasses both rich formats');
   await reset('-'); await select(0, 1); await paste({ 'text/plain': ' ' });

@@ -181,11 +181,11 @@ test "block action plans and conversions reflect structural capabilities" {
   }
   let snapshot = @core.State::new(document).unwrap().snapshot()
   let leaves = document.leaves()
-  assert_false(block_action_ids(snapshot, leaves[0]).contains("move-up"))
-  assert_false(block_action_ids(snapshot, leaves[3]).contains("move-down"))
-  assert_false(block_action_ids(snapshot, leaves[2]).contains("turn"))
-  assert_false(block_action_ids(snapshot, leaves[1]).contains("indent-list"))
-  assert_true(block_action_ids(snapshot, leaves[3]).contains("outdent-list"))
+  assert_false(node_action_ids(snapshot, leaves[0].id).contains("move-up"))
+  assert_false(node_action_ids(snapshot, leaves[3].id).contains("move-down"))
+  assert_false(node_action_ids(snapshot, leaves[2].id).contains("turn"))
+  assert_false(node_action_ids(snapshot, leaves[1].id).contains("indent-list"))
+  assert_true(node_action_ids(snapshot, leaves[3].id).contains("outdent-list"))
   assert_false(conversion_ids(snapshot, leaves[0]).contains("heading1"))
   assert_false(conversion_ids(snapshot, leaves[0]).contains("image"))
   assert_false(conversion_ids(snapshot, leaves[0]).contains("divider"))
@@ -212,6 +212,44 @@ test "block action plans and conversions reflect structural capabilities" {
     "heading1",
   )
   assert_false(converted.snapshot().document.quote_paths()["h"].is_empty())
+}
+
+///|
+test "table selection hosts share structural menus and commands without a floating table rail" {
+  let initial = @core.State::new(@core.Document::empty())
+    .unwrap()
+    .apply(InsertTable("b0", true))
+  let snapshot = initial.snapshot()
+  let table = snapshot.document.blocks[0].id()
+  assert_eq(rail_blocks(test_chrome(hovered=table), snapshot), [])
+  let items = block_command_tree(table, "en", snapshot)
+  assert_eq(
+    items.map(item => item.id),
+    command_tree(test_chrome(surface=BlockMenu(table)), "en", snapshot).map(item => {
+      item.id
+    }),
+  )
+  assert_true(
+    items.any(item => {
+      item.id == "insert-before" &&
+      item.default_action == Some("insert-before:paragraph")
+    }),
+  )
+  let commands = block_action_commands(
+    snapshot, table, "insert-before:paragraph",
+  ).unwrap()
+  let next = commands.fold(init=initial, (state, command) => {
+    state.apply(command)
+  })
+  assert_true(next.snapshot().document.blocks[0] is Text(_, Paragraph, _))
+  assert_eq(next.snapshot().document.blocks[1].id(), table)
+  assert_eq(
+    block_action_commands(snapshot, table, "delete"),
+    Some([DeleteBlock(table)]),
+  )
+  assert_true(grid_action_leaves_selection("table", "insert:heading2"))
+  assert_false(grid_action_leaves_selection("table", "table-header-row"))
+  assert_false(grid_action_leaves_selection("column", "align-center"))
 }
 
 ///|

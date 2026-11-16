@@ -17,7 +17,7 @@ pub fn trigger_hover_allowed() -> Bool
 
 pub fn update(Array[Item], State, Event) -> Transition
 
-pub fn view(String, Array[Item], State, @cmd.Emit[Event], label~ : String, heading~ : @html.Html, footer? : @html.Html, empty? : @html.Html, icon~ : (String) -> @html.Html, suggestions? : Bool, attrs? : @html.Attrs, class_? : String) -> @html.Html
+pub fn view(String, Array[Item], State, @cmd.Emit[Event], label~ : String, heading~ : @html.Html, intro? : @html.Html, footer? : @html.Html, empty? : @html.Html, icon~ : (String) -> @html.Html, suggestions? : Bool, attrs? : @html.Attrs, class_? : String) -> @html.Html
 
 // Errors
 
@@ -63,9 +63,11 @@ pub(all) struct Item {
   separator : Bool
   children : Array[Item]
   default_action : String?
+  checked : Bool?
+  radio : Bool
 }
 pub fn Item::equal(Self, Self) -> Bool
-pub fn Item::new(String, String, detail? : String, icon? : String, disabled? : Bool, children? : Array[Self], default_action? : String?) -> Self
+pub fn Item::new(String, String, detail? : String, icon? : String, disabled? : Bool, children? : Array[Self], default_action? : String?, checked? : Bool?, radio? : Bool) -> Self
 pub fn Item::not_equal(Self, Self) -> Bool
 pub fn Item::separator() -> Self
 pub fn Item::to_repr(Self) -> @debug.Repr

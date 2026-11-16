@@ -7,12 +7,21 @@ fn insert_sibling(
   after : Bool,
 ) -> State {
   let doc = state.current.document
+  let leaves = doc.block_leaves(reference)
+  guard !leaves.is_empty() else { return state }
+  let boundary = if after { leaves.last().unwrap().id } else { leaves[0].id }
+  let ancestry = doc.quote_paths()[boundary]
+  let scope = if doc.block(reference) is Some(Text(_, _, _)) {
+    ancestry
+  } else {
+    ancestry[:ancestry.search(reference).unwrap()].to_owned()
+  }
   let (id, counter) = fresh_id(doc, state.next_id, state.prefix)
   fn walk(blocks : Array[Block]) -> Array[Block] {
     let out = []
     for block in blocks {
       match block {
-        Text(key, _, _) if key == reference => {
+        _ if block.id() == reference => {
           if !after {
             out.push(Text(id, kind, []))
           }
@@ -22,6 +31,7 @@ fn insert_sibling(
           }
         }
         Quote(key, children) => out.push(Quote(key, walk(children)))
+        Table(key, data) => out.push(Table(key, data.map_cells(key, walk)))
         _ => out.push(block)
       }
     }
@@ -33,7 +43,7 @@ fn insert_sibling(
     state,
     { document, selection: { anchor: point, focus: point, }, marks: [], },
     counter,
-    [InsertTextBlock(reference, id, kind, after)],
+    [InsertTextBlock(boundary, id, kind, after), SetQuotePath(id, scope)],
   )
 }
 

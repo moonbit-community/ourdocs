@@ -6,11 +6,12 @@ pub fn view(
   language : @rabbita.Val[String],
 ) -> @rabbita.Val[@html.Html] {
   let controls = chrome(editor, language)
-  editor.view.map2(controls, (document, controls) => {
+  let tables = table_controls(editor, language)
+  editor.view.view3(controls, tables, (document, controls, tables) => {
     @html.div(
       class="editor-composition",
       attrs=@html.Attrs::build().data_set("editor-ui", editor.id),
-      [document, controls],
+      [document, controls, tables],
     )
   })
 }

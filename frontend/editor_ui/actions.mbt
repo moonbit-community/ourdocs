@@ -176,38 +176,33 @@ fn execute_action(
       }
   }
 
-  if action == "move-up" || action == "move-down" {
-    guard snapshot.document.block_move_target(block, action == "move-down")
-      is Some(target) else {
-      return (close, editor.focus)
+  if action == "insert:image" || action == "insert-before:image" {
+    return choose_image(
+      editor,
+      state,
+      snapshot,
+      if action == "insert:image" {
+        AfterBlock(block)
+      } else {
+        BeforeBlock(block)
+      },
+    )
+  }
+  if block_action_commands(snapshot, block, action) is Some(commands) {
+    let commands = commands.copy()
+    if state.surface is Slash(_, _, start, end) {
+      commands.insert(0, Replace(start, end, ""))
     }
     return (
-      close,
-      editor.commands([
-        MoveBlockTo(
-          block,
-          if action == "move-down" {
-            After(target)
-          } else {
-            Before(target)
-          },
-        ),
-      ]),
+      if action == "table-header-row" || action == "table-header-column" {
+        state
+      } else {
+        close
+      },
+      editor.commands(commands),
     )
   }
   let leaves = snapshot.document.leaves()
-  if snapshot.document.block(block) is Some(Quote(_, _)) {
-    let command : @core.Command? = match action {
-      "unwrap" => Some(UnwrapContainer(block))
-      "delete" => Some(DeleteBlock(block))
-      "duplicate" => Some(DuplicateBlock(block))
-      _ => None
-    }
-    return (
-      close,
-      command.map(command => editor.command(command)).unwrap_or(editor.focus),
-    )
-  }
   guard leaves.iter().find_first(leaf => leaf.id == block) is Some(leaf) else {
     return (close, @rabbita.none)
   }
@@ -222,45 +217,6 @@ fn execute_action(
           OutdentList
         },
       ]),
-    )
-  }
-  if action == "insert" ||
-    action == "insert-before" ||
-    action.has_prefix("insert:") ||
-    action.has_prefix("insert-before:") {
-    let after = action == "insert" || action.has_prefix("insert:")
-    let choice = if action.has_prefix("insert-before:") {
-      action[14:].to_owned()
-    } else if action.has_prefix("insert:") {
-      action[7:].to_owned()
-    } else {
-      "paragraph"
-    }
-    if choice == "image" {
-      return choose_image(
-        editor,
-        state,
-        snapshot,
-        if after {
-          AfterBlock(block)
-        } else {
-          BeforeBlock(block)
-        },
-      )
-    }
-    guard insertion_kind(choice) is Some(kind) else {
-      return (state, @rabbita.none)
-    }
-    return (
-      close,
-      editor.command(
-        InsertBlock({
-          reference: block,
-          kind,
-          after,
-          quoted: choice == "quote",
-        }),
-      ),
     )
   }
 

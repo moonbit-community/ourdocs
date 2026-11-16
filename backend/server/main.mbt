@@ -218,7 +218,7 @@ async fn main {
       }
       guard metadata_body(req)
         is Some(
-          { "request_id": String(request_id), "title": String(title), .. }
+          { "request_id": String(request_id), "title": String(title), .. },
         ) else {
         res.send_json(
           { "message": "Invalid document request." },
@@ -278,7 +278,7 @@ async fn main {
       }
       guard metadata_body(req)
         is Some(
-          { "title": String(title), "title_revision": Number(raw, ..), .. }
+          { "title": String(title), "title_revision": Number(raw, ..), .. },
         ) &&
         raw >= 1 &&
         raw <= 2147483647 &&

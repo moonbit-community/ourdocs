@@ -10,6 +10,8 @@ pub(all) struct Item {
   separator : Bool
   children : Array[Item]
   default_action : String?
+  checked : Bool?
+  radio : Bool
 }
 
 ///|
@@ -21,6 +23,8 @@ pub fn Item::new(
   disabled~ : Bool = false,
   children~ : Array[Item] = [],
   default_action~ : String? = None,
+  checked~ : Bool? = None,
+  radio~ : Bool = false,
 ) -> Item {
   {
     id,
@@ -31,6 +35,8 @@ pub fn Item::new(
     separator: false,
     children,
     default_action,
+    checked,
+    radio,
   }
 }
 
@@ -45,6 +51,8 @@ pub fn Item::separator() -> Item {
     separator: true,
     children: [],
     default_action: None,
+    checked: None,
+    radio: false,
   }
 }
 

@@ -93,7 +93,7 @@ extern "js" fn attach(
   #| const cancelHover=()=>{clearTimeout(hoverTimer);hoverTimer=0;pendingTrigger=null;};
   #| const clearTrigger=()=>{if(rootTrigger){rootTrigger.style.anchorName=triggerName;rootTrigger=null;}};
   #| document.addEventListener('pointerover',event=>{
-  #|   const trigger=event.target.closest?.('[data-menu-trigger]');if(locked()||root()||trigger?.dataset.menuTrigger!==id||trigger.contains(event.relatedTarget)||event.buttons||trigger.disabled||suspended())return;
+  #|   const trigger=event.target.closest?.('[data-menu-trigger]');if(locked()||root()||trigger?.dataset.menuOpenOn==='click'||trigger?.dataset.menuTrigger!==id||trigger.contains(event.relatedTarget)||event.buttons||trigger.disabled||suspended())return;
   #|   cancelHover();const target=trigger.dataset.menuTarget||'';pendingTrigger=trigger;
   #|   hoverTimer=setTimeout(()=>{hoverTimer=0;pendingTrigger=null;if(!locked()&&!root()&&trigger.isConnected&&trigger.dataset.menuTarget===target&&!suspended()&&!document.documentElement.classList.contains('editor-is-dragging')&&(!root()||root().dataset.menuTarget!==target))emit('preview',{item:target});},400);
   #| },options);
@@ -104,6 +104,7 @@ extern "js" fn attach(
   #|   cancelHover();const trigger=event.target.closest?.('[data-menu-trigger]');
   #|   if(trigger?.dataset.menuTrigger===id&&['ArrowDown','ArrowUp'].includes(event.key)&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.isComposing&&!suspended()){event.preventDefault();event.stopImmediatePropagation();emit('open',{item:trigger.dataset.menuTarget||'',key:event.key});return;}
   #|   const menu=root();if(!menu||suspended()||event.isComposing||event.keyCode===229)return;
+  #|   if(event.target.closest?.('[data-ui-selectable]')&&!['Escape','Tab'].includes(event.key))return;
   #|   if(!menu.contains(event.target)&&!host()?.contains(event.target))return;
   #|   if(menu.dataset.menuFocus==='pointer'&&host()?.contains(event.target)&&!menu.contains(event.target)&&(event.key.length===1||['Backspace','Delete'].includes(event.key)||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey&&event.key.startsWith('Arrow'))){emit('outside');return;}
   #|   if(event.ctrlKey||event.metaKey||event.altKey)return;
@@ -120,7 +121,7 @@ extern "js" fn attach(
   #|   emit('hover',{item:item.dataset.menuItem,depth:Number(item.closest('[data-menu-depth]').dataset.menuDepth)});
   #| },options);
   #| document.addEventListener('pointerdown',event=>{
-  #|   cancelHover();const menu=root();if(!menu)return;if(event.target.closest?.('[data-menu-trigger]')?.dataset.menuTrigger===id)return;if(menu.contains(event.target)){event.preventDefault();return;}
+  #|   cancelHover();const menu=root();if(!menu)return;if(event.target.closest?.('[data-menu-trigger]')?.dataset.menuTrigger===id)return;if(menu.contains(event.target)){if(!event.target.closest?.('[data-ui-selectable]'))event.preventDefault();return;}
   #|   emit('outside');
   #| },{...options,capture:true});
   #| document.addEventListener('focusin',event=>{const menu=root();if(menu&&!menu.contains(event.target)&&!host()?.contains(event.target)&&event.target.closest?.('[data-menu-trigger]')?.dataset.menuTrigger!==id)emit('outside');},options);

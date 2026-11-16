@@ -7,6 +7,7 @@ fn command_menu(
   snapshot : @core.Snapshot,
   emit : @rabbita.Emit[ChromeMsg],
   images : Bool,
+  tips : @html.Html,
 ) -> @html.Html {
   let block = match state.surface {
     BlockMenu(block) => block
@@ -14,6 +15,7 @@ fn command_menu(
   }
   let type_ = match snapshot.document.block(block) {
     Some(Quote(_, _)) => Some("quote")
+    Some(Table(_, _)) => Some("table")
     Some(Text(_, _, _)) =>
       Some(block_type(snapshot, snapshot.document.block_leaves(block)[0]))
     None => None
@@ -27,6 +29,12 @@ fn command_menu(
     attrs=panel_attrs("menu")
       .data_set("anchor-block", block)
       .data_set("menu-target", block)
+      .data_set(
+        "retain-table-axes",
+        @json.to_json(
+          block_table_owner(snapshot, block).map(table => [table]).unwrap_or([]),
+        ).stringify(),
+      )
       .data_set(
         "menu-anchor",
         if block.is_empty() {
@@ -67,6 +75,7 @@ fn command_menu(
         },
       ),
     ]),
+    intro=tips,
     footer=@html.div(
       class="ui-menu-footer",
       @i18n.text(

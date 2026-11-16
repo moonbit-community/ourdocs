@@ -14,6 +14,7 @@ fn delete_container(state : State, id : String) -> State {
       } else {
         match block {
           Quote(key, children) => Some(Quote(key, remove(children)))
+          Table(key, data) => Some(Table(key, data.map_cells(key, remove)))
           _ => Some(block)
         }
       }
@@ -46,6 +47,10 @@ fn delete_container(state : State, id : String) -> State {
       SetQuotePath(first.id, path),
     ])
   }
+  for
+    table, _ in Document::{ blocks: [doc.block(id).unwrap()], }.table_definitions() {
+    operations.push(EditTable(table, Remove))
+  }
   for leaf in group {
     if !retained || leaf.id != first.id {
       operations.push(RemoveTextBlock(leaf.id))
@@ -71,23 +76,21 @@ fn duplicate_container(state : State, id : String) -> State {
   let mut next = state.next_id
   let mut reserved = doc
   let ids : Map[String, String] = Map([])
-  fn copy(block : Block) -> Block {
+  fn identity(old : String) -> String {
     let (key, counter) = fresh_id(reserved, next, state.prefix)
     next = counter
     reserved = { blocks: [..reserved.blocks, Block::paragraph(key, "")], }
-    ids[block.id()] = key
-    match block {
-      Quote(_, children) => Quote(key, children.map(copy))
-      Text(_, kind, runs) => Text(key, kind, runs)
-    }
+    ids[old] = key
+    key
   }
-  let duplicate = copy(source)
+  let duplicate = rekey_block(source, identity)
   fn insert(blocks : Array[Block]) -> Array[Block] {
     let out = []
     for block in blocks {
       match block {
         _ if block.id() == id => out.append([block, duplicate])
         Quote(key, children) => out.push(Quote(key, insert(children)))
+        Table(key, data) => out.push(Table(key, data.map_cells(key, insert)))
         _ => out.push(block)
       }
     }
@@ -95,9 +98,24 @@ fn duplicate_container(state : State, id : String) -> State {
   }
   let document : Document = { blocks: insert(doc.blocks), }
   let leaves = doc.block_leaves(id)
-  let operations = leaves.map(leaf => {
-    Operation::DuplicateTextBlock(leaf.id, ids[leaf.id])
-  })
+  let operations : Array[Operation] = []
+  for table, data in document.table_definitions() {
+    if doc.table(table) is None {
+      operations.append([
+        EditTable(table, Create(data.rows, data.columns)),
+        EditTable(table, SetHeaderRow(data.header_row)),
+        EditTable(table, SetHeaderColumn(data.header_column)),
+        EditTable(table, SetFillColumn(data.fill_column)),
+        EditTable(table, SetAlignment(data.alignment)),
+      ])
+      for edit in data.property_edits(table) {
+        operations.push(EditTable(table, edit))
+      }
+    }
+  }
+  operations.append(
+    leaves.map(leaf => Operation::DuplicateTextBlock(leaf.id, ids[leaf.id])),
+  )
   operations.push(
     MoveListSubtree(
       leaves.map(leaf => ids[leaf.id]),

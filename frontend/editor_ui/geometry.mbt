@@ -18,7 +18,9 @@ fn load_chrome(
     scheduler.add(tagger(Event(raw)))
   })
   let floating = attach_floating(id)
-  let drag = attach_drag(id, raw => scheduler.add(tagger(Event(raw))))
+  let drag = attach_drag(id, create_drag_feedback, raw => {
+    scheduler.add(tagger(Event(raw)))
+  })
   Some({
     unload: _ => {
       detach_drag(drag)
@@ -64,9 +66,9 @@ extern "js" fn attach_chrome(
   #|    const menu = root()?.querySelector('[data-command-menu]');
   #|    const input=document[Symbol.for('ourdocs.blocks.input.v1')];
   #|    if (event.isComposing || input?.entries.get(id)?.state.composing || input?.composing && input?.owner?.id===id) return;
-  #|    const owner = inside(event.target);
+  #|    const colorDialog=document.querySelector('[data-editor-ui="'+id+'"] [data-color-dialog]');
+  #|    const owner = inside(event.target)||colorDialog?.contains(event.target);
   #|    if (!owner) return;
-  #|    const colorDialog=root()?.querySelector('[data-color-dialog]');
   #|    if(colorDialog&&event.target.closest?.('[role=radio]')){
   #|      const radios=[...colorDialog.querySelectorAll('[role=radio]')],current=radios.indexOf(document.activeElement);
   #|      if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)){
@@ -82,6 +84,8 @@ extern "js" fn attach_chrome(
   #|    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); event.stopImmediatePropagation(); emit('link'); return; }
   #|    if ((surface()?.contains(event.target)||event.target.closest?.('[data-drag-handle]')||menu?.contains(event.target))&&event.altKey&&event.shiftKey&&['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit(event.key==='ArrowUp'?'moveup':'movedown',{block:event.target.closest?.('[data-block-rail]')?.dataset.blockRail||menu?.dataset.menuTarget||''});return;}
   #|    if(menu)return;
+  #|    if(event.key==='Escape'&&document.querySelector(`[data-table-selection="${id}"]`))return;
+  #|    if(event.key==='Escape'&&(document.documentElement.classList.contains('editor-resizing-table')||document.documentElement.classList.contains('editor-filling-table')))return;
   #|    if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); emit('escape'); return; }
   #|    if (!menu && surface()?.contains(event.target) && event.altKey && event.key === 'F10') { event.preventDefault(); event.stopImmediatePropagation(); emit('block'); }
   #|  };
@@ -97,19 +101,24 @@ extern "js" fn attach_chrome(
   #|  },{...options,capture:true});
   #|  document.addEventListener('pointermove',event=>{
   #|    if(!hoverAllowed()){cancelHover();return;}
-  #|    const rail=event.target.closest?.('[data-block-rail]');if(rail&&root()?.contains(rail)){
-  #|      // A child handle can overlap an ancestor gutter. The left half keeps
-  #|      // the container reachable without changing the handle button's action.
-  #|      const ancestor=[...(surface()?.querySelectorAll('[data-quote-id]')||[])].find(el=>{const r=el.getBoundingClientRect();return event.clientY>=r.top&&event.clientY<=r.bottom&&event.clientX>=r.left&&event.clientX<=r.left+10;});
-  #|      if(ancestor&&rail.dataset.blockRail!==ancestor.dataset.quoteId&&event.clientX<rail.getBoundingClientRect().right-4){hoverBlock(ancestor.dataset.quoteId);return;}
-  #|      hoverBlock(rail.dataset.blockRail,true);return;
-  #|    }
-  #|    let element = event.target.closest?.('[data-block-id],[data-quote-id]');
-  #|    for(let parent=element;parent&&parent!==surface();parent=parent.parentElement){if(parent.hasAttribute('data-quote-id')&&event.clientX<=parent.getBoundingClientRect().left+10)element=parent;}
+  #|    // Browser hit testing wins over the decoration behind a floating handle.
+  #|    const rail=event.target.closest?.('[data-block-rail]');if(rail&&root()?.contains(rail)){hoverBlock(rail.dataset.blockRail,true);return;}
+  #|    // The gutter only retains the current visible handle; it cannot reveal one.
+  #|    const current=root()?.querySelector('[data-block-rail][data-presence="shown"]'),button=current?.querySelector('[data-drag-handle]');
+  #|    if(button){const box=button.getBoundingClientRect(),css=getComputedStyle(current),scale=box.width/(parseFloat(getComputedStyle(button).width)||box.width),gap=(parseFloat(css.getPropertyValue('--editor-rail-hover-gap'))||6)*scale;if(css.visibility!=='hidden'&&railOwner.id===id&&event.clientX>=box.right&&event.clientX<box.right+gap&&event.clientY>=box.top&&event.clientY<=box.bottom){cancelHover();return;}}
+  #|    // Native markers belong to their list item even though the marker lives
+  #|    // outside its text element and may hit-test as the enclosing list.
+  #|    const marker=[...(surface()?.querySelectorAll('li > [data-block-id]')||[])].reverse().find(block=>{const rect=block.getBoundingClientRect(),list=block.parentElement.parentElement,gutter=parseFloat(getComputedStyle(list).paddingInlineStart)||0;return event.clientX>=rect.left-gutter&&event.clientX<rect.left&&event.clientY>=rect.top&&event.clientY<=rect.bottom;});
+  #|    // Quotes and table chrome publish the same DOM-owned container region.
+  #|    const region=event.target.closest?.('[data-block-hover-zone]');
+  #|    let element = region?.closest('[data-block-container]')||marker||event.target.closest?.('[data-block-id]')||(event.target.matches?.('[data-quote-id]')?event.target:null);
+  #|    const cell=event.target.closest?.('[data-table-cell]');
+  #|    if(!element&&cell){const leaves=[...cell.querySelectorAll('[data-block-id]')].filter(leaf=>{const rect=leaf.getBoundingClientRect();return leaf.closest('[data-table-cell]')===cell&&event.clientX>=rect.left&&event.clientX<=rect.right;});element=leaves.reduce((nearest,leaf)=>{const distance=el=>{const rect=el.getBoundingClientRect();return Math.max(rect.top-event.clientY,0,event.clientY-rect.bottom);};return !nearest||distance(leaf)<distance(nearest)?leaf:nearest;},null);}
   #|    if (element && surface()?.contains(element)) {
   #|      const rect = element.getBoundingClientRect();
   #|      hovered={left:rect.left,top:rect.top,bottom:rect.bottom};
-  #|      hoverBlock(element.dataset.blockId||element.dataset.quoteId);
+  #|      hoverBlock(element.dataset.blockId||element.dataset.quoteId||element.dataset.tableId);
+  #|    } else if(event.target.closest?.('[data-table-id]')){cancelHover();hovered=null;emit('unhover');
   #|    } else if (!root()?.contains(event.target) && !(hovered && event.clientX>=Math.min(hovered.left-64,root()?.querySelector('[data-block-rail]')?.getBoundingClientRect().left??hovered.left-64) && event.clientX<=hovered.left && event.clientY>=hovered.top && event.clientY<=hovered.bottom)) {
   #|      const owner=surface(),blocks=[...(owner?.querySelectorAll('[data-block-id]')||[])],first=blocks[0]?.getBoundingClientRect(),last=blocks.at(-1)?.getBoundingClientRect(),box=owner?.getBoundingClientRect();
   #|      const between=owner?.contains(event.target)&&first&&last&&event.clientY>=first.top&&event.clientY<=last.bottom&&event.clientX>=box.left&&event.clientX<=box.right;

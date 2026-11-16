@@ -1,4 +1,38 @@
 // Browser acceptance helpers exercise the same contextual controls as a writer.
+export async function revealTableControls(control) {
+  // A passive control may still be in its exit grace period. Refresh content
+  // ownership unless a menu or selection explicitly pins the control.
+  if(await control.evaluate(el=>el.dataset.hoverPinned==='true'&&getComputedStyle(el).pointerEvents!=='none'))return;
+  const {table,owner}=await control.evaluate(el=>({table:el.closest('[data-table-id]').dataset.tableId,owner:el.closest('.blocks-surface').id}));
+  const page=control.page(),block=page.locator('[id='+JSON.stringify(owner)+'] [data-table-id='+JSON.stringify(table)+']');
+  const cell=block.locator(':scope > .blocks-table-scroller > .blocks-table-grid > table > tbody > tr').first().locator(':scope > th,:scope > td').first();
+  await cell.scrollIntoViewIfNeeded();const box=await cell.boundingBox();
+  await page.mouse.move(5,5);await page.mouse.move(box.x+Math.min(40,box.width/2),box.y+Math.min(18,box.height/2));
+  await page.waitForFunction(({owner,table})=>[...document.getElementById(owner).querySelectorAll('[data-table-id]')].find(el=>el.dataset.tableId===table)?.hasAttribute('data-table-hover'),{owner,table});
+}
+
+export async function hoverTableControls(block) {
+  const zone=block.locator('[data-table-handle-zone=column]'),page=block.page();
+  await zone.scrollIntoViewIfNeeded();const box=await zone.boundingBox();
+  // Axis buttons intentionally cover this semantic gutter; move the pointer
+  // through the real surface instead of demanding the background be topmost.
+  await page.mouse.move(box.x+Math.min(60,box.width/2),box.y+box.height/2);
+}
+
+export async function selectWholeTable(block) {
+  const page=block.page(),corner=block.locator(':scope > [data-table-axis-controls] > [data-table-axis=table]');
+  const owner=await block.evaluate(el=>el.closest('.blocks-surface').id);
+  const tools=page.locator('[data-table-selection='+JSON.stringify(owner)+']');
+  for(let attempt=0;attempt<3&&await tools.count();attempt++){await page.keyboard.press('Escape');await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));}
+  await revealTableControls(corner);await corner.click();await tools.locator('[data-grid-toolbar]').waitFor();
+  return tools;
+}
+
+export async function openTableActions(block) {
+  const tools=await selectWholeTable(block);await tools.locator('[data-grid-action=more]').click();
+  const menu=tools.locator('[data-menu-component]');await menu.waitFor();return menu;
+}
+
 export async function openBlockActions(scope, block) {
   const surface=scope.locator('.blocks-surface'),page=typeof scope.page==='function'?scope.page():scope;
   const selected=await surface.evaluate(el=>{const state=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state;return state.anchor!==state.focus;});
@@ -41,6 +75,7 @@ export async function chooseBlockType(scope, command) {
     await surface.press('Escape');await scope.locator('[data-command-menu]').waitFor({state:'hidden'});
     const box=await surface.locator(`[data-block-id=${JSON.stringify(block)}]`).evaluate(el=>el.closest('blockquote').getBoundingClientRect().toJSON());
     const quoteId=await surface.locator(`[data-block-id=${JSON.stringify(block)}]`).evaluate(el=>el.closest('blockquote').dataset.quoteId);
+    await page.mouse.move(5,5);await scope.locator('[data-block-rail]').waitFor({state:'detached'});
     await page.mouse.move(box.x+2,box.y+Math.min(10,box.height/2));await scope.locator(`[data-block-rail=${JSON.stringify(quoteId)}] button`).click();
     await scope.locator('[data-command-id=unwrap]').click();await scope.locator('[data-command-menu]').waitFor({state:'hidden'});return;
   }

@@ -1,0 +1,18 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ourdocs/frontend/tips"
+
+import {
+  "moonbit-community/rabbita",
+  "moonbit-community/rabbita/html",
+}
+
+// Values
+pub fn view(String, @rabbita.Val[Array[@html.Html]], @rabbita.Val[Bool], @rabbita.Val[String], @rabbita.Val[(String, String, String)], interval? : Int32) -> @rabbita.Val[@html.Html]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

@@ -23,13 +23,102 @@ pub fn Document::validate(self : Document) -> String? {
     }
     for block in blocks {
       let id = match block {
-        Text(id, _, _) | Quote(id, _) => id
+        Text(id, _, _) | Quote(id, _) | Table(id, _) => id
       }
       if id.is_empty() || ids.contains(id) {
         return Some("Block IDs must be nonempty and unique.")
       }
       ids.add(id)
       match block {
+        Table(table, data) => {
+          if data.rows.is_empty() ||
+            data.rows.length() > 200 ||
+            data.columns.is_empty() ||
+            data.columns.length() > 32 ||
+            data.rows.length() * data.columns.length() > 4000 {
+            return Some("Table dimensions exceed supported limits.")
+          }
+          if Set::from_array(data.rows).length() != data.rows.length() ||
+            Set::from_array(data.columns.map(column => column.id)).length() !=
+            data.columns.length() ||
+            data.rows.any(id => id.is_empty()) ||
+            data.columns.any(column => {
+              column.id.is_empty() || column.width < 80 || column.width > 1600
+            }) {
+            return Some("Invalid table axes or column widths.")
+          }
+          if data.fill_column is Some(id) &&
+            !data.columns.any(column => column.id == id) {
+            return Some("A table fill column must exist.")
+          }
+          let merged_cells = Set([])
+          if data.row_heights
+            .keys()
+            .any(row => {
+              !data.rows.contains(row) ||
+              data.row_heights[row] < 45 ||
+              data.row_heights[row] > 1600
+            }) {
+            return Some("Invalid table row minimum height.")
+          }
+          for region in data.merges {
+            let (region_rows, region_columns) = data.region_axes(region)
+            if region_rows.is_empty() || region_columns.is_empty() {
+              return Some("A merged cell must intersect the grid.")
+            }
+            let row_indices = region_rows.map(row => {
+              data.rows.search(row).unwrap()
+            })
+            let column_indices = region_columns.map(column => {
+              data.columns.search_by(c => c.id == column).unwrap()
+            })
+            if row_indices.last().unwrap() - row_indices[0] + 1 !=
+              region_rows.length() ||
+              column_indices.last().unwrap() - column_indices[0] + 1 !=
+              region_columns.length() {
+              return Some("Merged cells must form contiguous rectangles.")
+            }
+            for row in region_rows {
+              for column in region_columns {
+                let cell = table_cell_id(table, row, column)
+                if merged_cells.contains(cell) {
+                  return Some("Merged cells must not overlap.")
+                }
+                merged_cells.add(cell)
+              }
+            }
+          }
+          if data.cell_styles
+            .keys()
+            .any(cell => {
+              !data.rows.any(row => {
+                data.columns.any(column => {
+                  table_cell_id(table, row, column.id) == cell
+                })
+              })
+            }) {
+            return Some(
+              "A table cell alignment must refer to an existing cell.",
+            )
+          }
+          for row in data.rows {
+            for column in data.columns {
+              let cell = table_cell_id(table, row, column.id)
+              if ids.contains(cell) {
+                return Some("Table cell IDs must be unique.")
+              }
+              ids.add(cell)
+              if !data.cell_visible(row, column.id) {
+                continue
+              }
+              let content = data.cell(table, row, column.id)
+              // Tables contribute both a table and cell segment to leaf paths.
+              if walk(content, depth + 2) is Some(error) {
+                return Some(error)
+              }
+            }
+          }
+        }
         Quote(_, children) =>
           if walk(children, depth + 1) is Some(error) {
             return Some(error)
@@ -136,6 +225,7 @@ fn copy_blocks(blocks : Array[Block]) -> Array[Block] {
           },
         )
       Quote(id, children) => Quote(id, copy_blocks(children))
+      Table(id, data) => Table(id, data.map_cells(id, copy_blocks))
     }
   })
 }
@@ -153,6 +243,7 @@ pub fn Document::leaves(self : Document) -> Array[Leaf] {
     for block in blocks {
       match block {
         Quote(_, children) => walk(children)
+        Table(id, data) => walk(data.children(id))
         Text(id, kind, runs) => {
           // Atomic blocks occupy one logical input position, never shared text.
           let text = if kind.is_atomic() {
@@ -286,6 +377,18 @@ pub fn Document::quote_paths(self : Document) -> Map[String, Array[String]] {
           next.push(id)
           walk(children, next)
         }
+        Table(id, data) =>
+          for row in data.rows {
+            for column in data.columns {
+              if !data.cell_visible(row, column.id) {
+                continue
+              }
+              walk(
+                data.cell(id, row, column.id),
+                [..ancestors, id, table_cell_id(id, row, column.id)],
+              )
+            }
+          }
       }
     }
   }

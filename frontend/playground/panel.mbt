@@ -21,6 +21,17 @@ fn editor_panel(
     continue_writing=language.map(language => {
       @i18n.text(language, "editor.continueWriting")
     }),
+    table_labels=language.map(language => {
+      table: @i18n.text(language, "editor.table"),
+      select_table: @i18n.text(language, "editor.tableSelectAll"),
+      row: @i18n.text(language, "editor.tableRow"),
+      column: @i18n.text(language, "editor.tableColumn"),
+      resize: @i18n.text(language, "editor.tableResizeColumn"),
+      resize_row: @i18n.text(language, "editor.tableResizeRow"),
+      insert_row: @i18n.text(language, "editor.tableInsertRow"),
+      insert_column: @i18n.text(language, "editor.tableInsertColumn"),
+      cell: @i18n.text(language, "editor.tableSelectCell"),
+    }),
     paragraph_placeholder=language.map(language => {
       @i18n.text(language, "editor.writingHint")
     }),

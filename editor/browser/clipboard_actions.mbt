@@ -108,6 +108,55 @@ priv struct ClipboardExchange {
 }
 
 ///|
+/// Grid and text toolbars share browser permissions and MIME exchange.
+pub fn write_clipboard_fragment(
+  fragment : @core.Fragment,
+  done : @rabbita.Emit[Bool],
+) -> @rabbita.Cmd {
+  @cmd.custom_cmd(scheduler => {
+    clipboard_exchange("copy", encode_clipboard_fragment(fragment), raw => {
+      let result : ClipboardExchange? = Some(@json.from_json(@json.parse(raw))) catch {
+        _ => None
+      }
+      let ok = result.map(value => value.ok).unwrap_or(false)
+      if ok {
+        remember_clipboard(fragment.to_json().stringify())
+      }
+      scheduler.add(done(ok))
+    })
+  })
+}
+
+///|
+pub extern "js" fn remember_clipboard(raw : String) -> Unit =
+  #|raw=>{document[Symbol.for('ourdocs.clipboard.fragment.v1')]=raw;document.dispatchEvent(new Event('ourdocs-clipboard-change'));}
+
+///|
+pub extern "js" fn cached_clipboard() -> String =
+  #|()=>document[Symbol.for('ourdocs.clipboard.fragment.v1')]||''
+
+///|
+pub fn read_clipboard_fragment(
+  done : @rabbita.Emit[@core.Fragment?],
+) -> @rabbita.Cmd {
+  @cmd.custom_cmd(scheduler => {
+    clipboard_exchange("paste", "", raw => {
+      let result : ClipboardExchange? = Some(@json.from_json(@json.parse(raw))) catch {
+        _ => None
+      }
+      let fragment = result.bind(value => {
+        if value.ok {
+          decode_clipboard_fragment(value.internal, value.html)
+        } else {
+          None
+        }
+      })
+      scheduler.add(done(fragment))
+    })
+  })
+}
+
+///|
 extern "js" fn clipboard_connected(id : String) -> Bool =
   #|id=>!!document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id)?.element?.isConnected
 

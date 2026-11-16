@@ -40,6 +40,10 @@ fn fresh_id(doc : Document, next : Int32, prefix : String) -> (String, Int32) {
     for block in blocks {
       match block {
         Text(id, _, _) => ids.add(id)
+        Table(id, data) => {
+          ids.add(id)
+          walk(data.children(id))
+        }
         Quote(id, children) => {
           ids.add(id)
           walk(children)
@@ -71,6 +75,20 @@ fn replace_blocks(
         } else if !removed.contains(id) {
           result.push(block)
         }
+      Table(id, data) =>
+        result.push(
+          Table(
+            id,
+            data.map_cells(id, children => {
+              let rest = replace_blocks(children, anchor, removed, replacements)
+              if rest.is_empty() {
+                [Block::paragraph(anchor, "")]
+              } else {
+                rest
+              }
+            }),
+          ),
+        )
       Quote(id, children) => {
         let children = replace_blocks(children, anchor, removed, replacements)
         if !children.is_empty() {
@@ -93,6 +111,14 @@ fn replace_text(
   let doc = state.current.document
   let left = doc.point_at(start.min(end))
   let right = doc.point_at(start.max(end))
+  if left.block != right.block &&
+    (
+      doc.table_location(left.block) is Some(_) ||
+      doc.table_location(right.block) is Some(_)
+    ) &&
+    doc.table_location(left.block) != doc.table_location(right.block) {
+    return state
+  }
   let start = doc.offset_of(left)
   let end = doc.offset_of(right)
   if start == end && value.is_empty() && parts.unwrap_or([]).length() <= 1 {
@@ -314,6 +340,8 @@ fn set_kind(
           },
         )
       Quote(id, children) => Quote(id, set_kind(children, ids, kind))
+      Table(id, data) =>
+        Table(id, data.map_cells(id, children => set_kind(children, ids, kind)))
     }
   })
 }
@@ -380,6 +408,7 @@ fn format(
     blocks.map(block => {
       match block {
         Quote(id, children) => Quote(id, walk(children))
+        Table(id, data) => Table(id, data.map_cells(id, walk))
         Text(id, kind, runs) => {
           let length = if kind.is_atomic() {
             1
@@ -549,6 +578,26 @@ fn State::apply_literal(self : State, command : Command) -> State {
   match command {
     Select(anchor, focus) =>
       { ..self, current: select(self.current, anchor, focus), }
+    InsertTable(_, _)
+    | TableAction(_, _)
+    | ClearTableCells(_, _, _)
+    | FillTableCells(_, _, _, _, _)
+    | PasteTableCells(_, _, _, _)
+    | FormatTableCells(_, _, _, _, _)
+    | SubmitTableCell
+    | NavigateTable(_) if self.composing || self.read_only => self
+    InsertTable(reference, after) => insert_table(self, reference, after)
+    TableAction(id, edit) => table_action(self, id, edit)
+    ClearTableCells(id, rows, columns) =>
+      clear_table_cells(self, id, rows, columns)
+    FillTableCells(id, source_row, source_column, rows, columns) =>
+      fill_table_cells(self, id, source_row, source_column, rows, columns)
+    PasteTableCells(id, rows, columns, fragment) =>
+      paste_table_cells(self, id, rows, columns, fragment)
+    FormatTableCells(id, rows, columns, mark, enabled) =>
+      format_table_cells(self, id, rows, columns, mark, enabled)
+    NavigateTable(backwards) => navigate_table(self, backwards)
+    SubmitTableCell => submit_table_cell(self)
     SetReadOnly(value) => { ..self, read_only: value, composing: false, }
     _ if self.read_only => self
     BeginComposition => { ..self, composing: true, }

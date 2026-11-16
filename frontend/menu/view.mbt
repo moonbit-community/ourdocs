@@ -7,6 +7,7 @@ pub fn view(
   emit : @rabbita.Emit[Event],
   label~ : String,
   heading~ : @html.Html,
+  intro~ : @html.Html = @html.nothing,
   footer~ : @html.Html = @html.nothing,
   empty~ : @html.Html = @html.nothing,
   icon~ : (String) -> @html.Html,
@@ -38,6 +39,7 @@ pub fn view(
     let base = if depth == 0 {
       attrs
       .data_set("menu-component", id)
+      .data_set("hover-lock", "")
       .data_set("menu-mode", if suggestions { "suggestions" } else { "menu" })
     } else {
       @html.Attrs::build()
@@ -72,6 +74,11 @@ pub fn view(
       attrs=base,
       [
         @html.div(class="ui-menu-heading", title),
+        if depth == 0 {
+          intro
+        } else {
+          @html.nothing
+        },
         if entries.is_empty() {
           empty
         } else {
@@ -91,7 +98,19 @@ pub fn view(
             let active = state.active_id(depth) == item.id
             let attrs = @html.Attrs::build()
               .id("\{id}-item-\{depth}-\{index}")
-              .role(if suggestions { "option" } else { "menuitem" })
+              .role(
+                if suggestions {
+                  "option"
+                } else if item.checked is Some(_) {
+                  if item.radio {
+                    "menuitemradio"
+                  } else {
+                    "menuitemcheckbox"
+                  }
+                } else {
+                  "menuitem"
+                },
+              )
               .tabindex(-1)
               .aria_label(item.label)
               .aria_disabled(if item.disabled { "true" } else { "false" })
@@ -100,6 +119,8 @@ pub fn view(
               .data_set("active", active.to_string())
             let attrs = if suggestions {
               attrs.aria_selected(active.to_string())
+            } else if item.checked is Some(checked) {
+              attrs.aria_checked(checked.to_string())
             } else {
               attrs
             }
@@ -131,7 +152,21 @@ pub fn view(
                     @html.span(class="ui-menu-detail", item.detail)
                   },
                 ]),
-                if item.children.is_empty() {
+                if item.checked is Some(_) {
+                  @html.span(
+                    class=if item.radio {
+                      "ui-menu-check"
+                    } else {
+                      "ui-menu-switch"
+                    },
+                    attrs=@html.Attrs::build().aria_hidden("true"),
+                    if item.radio && item.checked == Some(true) {
+                      icon("check")
+                    } else {
+                      @html.nothing
+                    },
+                  )
+                } else if item.children.is_empty() {
                   @html.nothing
                 } else {
                   @html.span(class="ui-menu-chevron", icon("right"))

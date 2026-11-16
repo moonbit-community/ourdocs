@@ -11,10 +11,10 @@ async function select(index){await surface.evaluate((el,index)=>{el.focus({preve
 async function anchorCheck(label){await frames();const h=await handle.boundingBox(),m=await menu.boundingBox();check(Math.abs(m.x-h.x)<1.1&&Math.abs(m.y-(h.y+h.height+6))<1.1,label+': '+JSON.stringify({h,m,styles:await menu.evaluate(el=>({native:el.dataset.positioning,style:el.getAttribute('style'),top:getComputedStyle(el).top,anchor:getComputedStyle(el).positionAnchor,trigger:document.querySelector('[data-menu-trigger]')?.getAttribute('style')}))}));}
 try{
  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');await surface.waitFor();await select(1);await handle.waitFor();
- await handle.hover();await page.waitForTimeout(250);check(await menu.count()===0,'hover does not open the menu immediately');
+ await handle.hover();await page.waitForTimeout(650);check(await menu.count()===0,'block handle hover never opens its menu');check((await handle.getAttribute('title')).includes('Click to open'),'block handle title explains click to open');
  await page.mouse.move(5,5);await page.waitForTimeout(450);check(await menu.count()===0,'leaving the trigger cancels pending hover opening');
- await select(1);await handle.hover();await menu.waitFor();await anchorCheck('hover menu anchors to its handle');
- check(await surface.evaluate(el=>el===document.activeElement),'hover opening preserves the text input focus');
+ await select(1);await handle.click();await menu.waitFor();await anchorCheck('click menu anchors to its handle');
+ check(await menu.evaluate(el=>el===document.activeElement),'click opens and focuses the menu');
  const lockedTarget=await menu.getAttribute('data-menu-target'),lockedPosition=await menu.boundingBox();
  await surface.locator('[data-block-id]').last().hover();await page.waitForTimeout(450);
  check(await menu.getAttribute('data-menu-target')===lockedTarget&&await handle.getAttribute('data-menu-target')===lockedTarget,'an open menu locks its trigger against other block hover');
@@ -24,10 +24,7 @@ try{
 
  await menu.getByRole('menuitem',{name:'Duplicate block',exact:true}).hover();await page.waitForTimeout(250);check(await menu.isVisible(),'moving into the menu keeps it open');
  await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
- await select(1);await handle.hover();await menu.waitFor();
- const beforeTyping=await surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.text);
- await page.keyboard.type('x');await menu.waitFor({state:'hidden'});await frames();
- check(await surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.text.length)===beforeTyping.length+1,'typing closes a hover preview without swallowing editor input');
+ await select(1);await handle.hover();await page.waitForTimeout(650);check(await menu.count()===0,'returning to a block handle still requires a click');
  await select(1);await handle.click();await menu.waitFor();await anchorCheck('click opens at the same trigger anchor');
  check(await menu.evaluate(el=>el===document.activeElement),'click opening focuses the command menu');
  await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});

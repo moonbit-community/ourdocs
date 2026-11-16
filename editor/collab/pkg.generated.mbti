@@ -81,6 +81,7 @@ pub struct Store {
   doc : @yrs.Doc
   text : @yrs.Text
   order : @yrs.ArrayRef
+  tables : @yrs.ArrayRef
   mut undo : @yrs.UndoManager[Anchors?]
 }
 

@@ -103,6 +103,10 @@ try {
   await undo([0, 1, 2, 0, 0]);
   const blocks = surface(left).locator('[data-block-id]');
   await blocks.first().hover();
+  await page.waitForFunction(() => {
+    const panel=document.querySelector('[data-editor-panel="editor.left"]');
+    return panel.querySelector('[data-block-rail]')?.dataset.blockRail===panel.querySelector('[data-block-id]')?.dataset.blockId;
+  });
   const handle = await left.locator('[data-drag-handle]').boundingBox();
   const target = await blocks.nth(3).boundingBox();
   await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);

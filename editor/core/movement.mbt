@@ -39,10 +39,7 @@ fn move_block_to(
   }
   let group = source_leaves.map(leaf => leaf.id)
   if group.contains(target) ||
-    (
-      source is Quote(_, children) &&
-      Document::{ blocks: children, }.block(target) is Some(_)
-    ) {
+    Document::{ blocks: [source], }.block(target) is Some(_) {
     return state
   }
   let reference_leaves = doc.block_leaves(target)
@@ -64,7 +61,7 @@ fn move_block_to(
   fn remove(blocks : Array[Block]) -> Array[Block] {
     let out = []
     for block in blocks {
-      if block.id() == id && block is Quote(_, _) {
+      if block.id() == id && block is (Quote(_, _) | Table(_, _)) {
         moved.push(block)
       } else {
         match block {
@@ -81,6 +78,7 @@ fn move_block_to(
               ),
             )
           Quote(key, children) => out.push(Quote(key, remove(children)))
+          Table(key, data) => out.push(Table(key, data.map_cells(key, remove)))
           _ => out.push(block)
         }
       }
@@ -128,6 +126,7 @@ fn move_block_to(
       } else {
         match block {
           Quote(key, children) => out.push(Quote(key, insert(children)))
+          Table(key, data) => out.push(Table(key, data.map_cells(key, insert)))
           _ => out.push(block)
         }
       }
@@ -140,7 +139,11 @@ fn move_block_to(
   }
   let operations : Array[Operation] = [
     ..placeholders,
-    if group.length() == 1 {
+    if source is (Quote(_, _) | Table(_, _)) {
+      let path = document.quote_paths()[group[0]]
+      let root = path.search(id).unwrap()
+      MoveContainerBlock(id, group, anchor, after, path[:root].to_owned())
+    } else if group.length() == 1 {
       MoveTextBlock(group[0], anchor, after)
     } else {
       MoveListSubtree(group, anchor, after)

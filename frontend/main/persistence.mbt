@@ -50,7 +50,8 @@ fn mounted_document_editor(
   records : DraftBundle,
 ) -> @rabbita.Val[@html.Html] {
   let initial = try {
-    if data.content.schema_version < 1 || data.content.schema_version > 7 {
+    if data.content.schema_version < 1 ||
+      data.content.schema_version > @sync.schema_capability(@sync.capabilities) {
       fail("Incompatible document schema")
     }
     @base64.decode(data.content.state)
@@ -147,6 +148,17 @@ fn mounted_document_editor(
     plain_text=language.map(language => @i18n.text(language, "editor.plainText")),
     continue_writing=language.map(language => {
       @i18n.text(language, "editor.continueWriting")
+    }),
+    table_labels=language.map(language => {
+      table: @i18n.text(language, "editor.table"),
+      select_table: @i18n.text(language, "editor.tableSelectAll"),
+      row: @i18n.text(language, "editor.tableRow"),
+      column: @i18n.text(language, "editor.tableColumn"),
+      resize: @i18n.text(language, "editor.tableResizeColumn"),
+      resize_row: @i18n.text(language, "editor.tableResizeRow"),
+      insert_row: @i18n.text(language, "editor.tableInsertRow"),
+      insert_column: @i18n.text(language, "editor.tableInsertColumn"),
+      cell: @i18n.text(language, "editor.tableSelectCell"),
     }),
     paragraph_placeholder=language.map(language => {
       @i18n.text(language, "editor.writingHint")

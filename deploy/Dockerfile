@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 FROM node:24-bookworm-slim@sha256:c86ecead9e55a5210ac1727de38a4ca840bf03dcaf34dc9749addbf383b1920c AS build
-ARG MOONBIT_VERSION=0.10.19+bee578715
+ARG MOONBIT_VERSION=0.10.21+cfd6c5d6c
 ENV MOON_HOME=/opt/moon
 ENV PATH=/opt/moon/bin:$PATH
 RUN apt-get update \

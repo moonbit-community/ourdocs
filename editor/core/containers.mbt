@@ -12,6 +12,22 @@ fn retain_empty_containers(
     blocks.map(block => {
       match block {
         Quote(id, children) => Quote(id, walk(children, [..path, id]))
+        Table(id, data) => {
+          let cells = Map([])
+          for row in data.rows {
+            for column in data.columns {
+              if !data.cell_visible(row, column.id) {
+                continue
+              }
+              let cell = table_cell_id(id, row, column.id)
+              cells[cell] = walk(
+                data.cell(id, row, column.id),
+                [..path, id, cell],
+              )
+            }
+          }
+          Table(id, { ..data, cells, })
+        }
         _ => block
       }
     })
@@ -22,7 +38,48 @@ fn retain_empty_containers(
 ///|
 pub fn Block::id(self : Block) -> String {
   match self {
-    Text(id, _, _) | Quote(id, _) => id
+    Text(id, _, _) | Quote(id, _) | Table(id, _) => id
+  }
+}
+
+///|
+/// Copy one structural subtree with fresh block, axis and cell identities.
+/// Clipboard, duplication and cell filling use the same recursive model.
+fn rekey_block(block : Block, identity : (String) -> String) -> Block {
+  let key = identity(block.id())
+  match block {
+    Text(_, kind, runs) => Text(key, kind, runs.copy())
+    Quote(_, children) =>
+      Quote(key, children.map(child => rekey_block(child, identity)))
+    Table(old, data) => {
+      let rows = data.rows.mapi((i, _) => key + ":r\{i}")
+      let columns = data.columns.mapi((i, column) => {
+        ..column,
+        id: key + ":c\{i}",
+      })
+      let cells = Map([])
+      for r, row in data.rows {
+        for c, column in data.columns {
+          if data.cell_visible(row, column.id) {
+            cells[table_cell_id(key, rows[r], columns[c].id)] = data
+              .cell(old, row, column.id)
+              .map(child => rekey_block(child, identity))
+          }
+        }
+      }
+      Table(key, {
+        ..data,
+        rows,
+        columns,
+        cells,
+        fill_column: data.fill_column.bind(id => {
+          data.columns.search_by(c => c.id == id).map(i => columns[i].id)
+        }),
+        cell_styles: data.rekey_alignments(old, key, rows, columns),
+        row_heights: data.rekey_row_heights(rows),
+        merges: data.rekey_merges(rows, columns),
+      })
+    }
   }
 }
 
@@ -32,6 +89,10 @@ pub fn Document::block(self : Document, id : String) -> Block? {
     for block in blocks {
       if block.id() == id {
         return Some(block)
+      }
+      if block is Table(table, data) &&
+        find(data.children(table)) is Some(found) {
+        return Some(found)
       }
       if block is Quote(_, children) && find(children) is Some(found) {
         return Some(found)
@@ -48,6 +109,9 @@ pub fn Document::block_ids(self : Document) -> Array[String] {
   fn walk(blocks : Array[Block]) {
     for block in blocks {
       ids.push(block.id())
+      if block is Table(id, data) {
+        walk(data.children(id))
+      }
       if block is Quote(_, children) {
         walk(children)
       }
@@ -60,6 +124,12 @@ pub fn Document::block_ids(self : Document) -> Array[String] {
 ///|
 pub fn Document::block_leaves(self : Document, id : String) -> Array[Leaf] {
   match self.block(id) {
+    Some(Table(id, data)) => {
+      let ids = Document::{ blocks: data.children(id), }
+        .leaves()
+        .map(leaf => leaf.id)
+      self.leaves().filter(leaf => ids.contains(leaf.id))
+    }
     Some(Quote(_, children)) => {
       let ids = Document::{ blocks: children, }.leaves().map(leaf => leaf.id)
       self.leaves().filter(leaf => ids.contains(leaf.id))
@@ -104,6 +174,15 @@ pub fn Document::block_move_target(
       if block.id() == id {
         return Some((neighbor(blocks, index), depth(block) == 0))
       }
+      if block is Table(table, data) {
+        for row in data.rows {
+          for column in data.columns {
+            if find(data.cell(table, row, column.id)) is Some((target, _)) {
+              return Some((target, false))
+            }
+          }
+        }
+      }
       if block is Quote(_, children) && find(children) is Some(result) {
         let (target, can_exit) = result
         if target is Some(_) || !can_exit {
@@ -126,6 +205,7 @@ fn unwrap_container(state : State, id : String) -> State {
       match block {
         Quote(key, children) if key == id => out.append(children)
         Quote(key, children) => out.push(Quote(key, walk(children)))
+        Table(key, data) => out.push(Table(key, data.map_cells(key, walk)))
         _ => out.push(block)
       }
     }
@@ -159,6 +239,15 @@ fn Document::editing_scope(self : Document, id : String) -> Array[Block] {
       return Some(blocks)
     }
     for block in blocks {
+      if block is Table(id, data) {
+        for row in data.rows {
+          for column in data.columns {
+            if find(data.cell(id, row, column.id)) is Some(scope) {
+              return Some(scope)
+            }
+          }
+        }
+      }
       if block is Quote(_, children) && find(children) is Some(scope) {
         return Some(scope)
       }

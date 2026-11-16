@@ -4,6 +4,7 @@ import { mkdir, readFile, copyFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { syntaxAssets } from './syntax-assets.mjs';
+import { Script } from 'node:vm';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const assets = join(root, '.preview/editor-public');
@@ -15,6 +16,7 @@ await new Promise((resolve, reject) => {
   build.on('exit', code => code === 0 ? resolve() : reject(new Error(`MoonBit build exited with ${code}.`)));
 });
 await mkdir(assets, { recursive: true });
+new Script(await readFile(join(root, '_build/js/release/build/ourdocs/frontend/playground/playground.js'), 'utf8'), { filename: 'playground.js' });
 await syntaxAssets(assets);
 for (const file of ['playground.html', 'playground.css', 'favicon.svg']) await copyFile(join(root, 'frontend/public', file), join(assets, file));
 await copyFile(join(root, 'editor/theme.css'), join(assets, 'editor.css'));

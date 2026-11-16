@@ -57,7 +57,15 @@ pub fn chrome(
       ])
     },
   )
-  state.view3(language, editor.state, (state, language, view) => {
+  let table_tips = table_tips_view(
+    editor.id + "-table-tips",
+    language,
+    state.map2(editor.state, (state, view) => {
+      state.surface is BlockMenu(block) &&
+      view.snapshot.document.table(block) is Some(_)
+    }),
+  )
+  state.view4(language, editor.state, table_tips, (state, language, view, tips) => {
     @html.div(attrs=@html.Attrs::build().data_set("editor-chrome", editor.id), [
       block_rail(
         editor.id,
@@ -98,6 +106,7 @@ pub fn chrome(
               view.snapshot,
               emit,
               editor.images_enabled,
+              tips,
             )
           LinkEditor(_, _) => link_popover(state, language, emit)
           Closed => @html.nothing

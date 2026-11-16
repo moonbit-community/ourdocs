@@ -103,6 +103,7 @@ fn block_choices(
     (
       "heading3", "editor.heading3", "editor.heading3Hint", "heading3", "h3 heading 三级 标题",
     ),
+    ("table", "editor.table", "editor.tableHint", "table", "table grid 表格"),
     ("quote", "editor.quote", "editor.quoteHint", "quote", "quote 引用"),
     (
       "bulleted-list", "editor.bulletedList", "editor.bulletedListHint", "bulleted-list",
@@ -223,70 +224,38 @@ fn menu_items(
 ) -> Array[Choice] {
   match chrome.surface {
     Slash(_, query, _, _) => block_choices(language, query~, images~)
-    BlockMenu(block) => {
-      if snapshot.document.block(block) is Some(Quote(_, _)) {
-        let actions = [
-          Choice::{
-            id: "unwrap",
-            label: @i18n.text(language, "editor.unwrapContainer"),
-            detail: "",
-            icon: "paragraph",
-          },
-        ]
-        for
-          (id, key, icon, after) in [
-            ("move-up", "editor.moveUp", "up", false),
-            ("move-down", "editor.moveDown", "down", true),
-          ] {
-          if snapshot.document.block_move_target(block, after) is Some(_) {
-            actions.push({
-              id,
-              label: @i18n.text(language, key),
-              detail: "",
-              icon,
-            })
-          }
-        }
-        actions.append([
-          {
-            id: "duplicate",
-            label: @i18n.text(language, "editor.duplicateBlock"),
-            detail: "",
-            icon: "copy",
-          },
-          {
-            id: "delete",
-            label: @i18n.text(language, "editor.deleteBlock"),
-            detail: "",
-            icon: "delete",
-          },
-        ])
-        return actions
-      }
-      guard snapshot.document
-        .leaves()
-        .iter()
-        .find_first(leaf => leaf.id == block)
-        is Some(leaf) else {
-        return []
-      }
-      block_action_ids(snapshot, leaf).map(id => {
-        let (label, detail, icon) = match id {
-          "turn" => ("editor.turnInto", "", "paragraph")
-          "indent-list" => ("editor.indentList", "Tab", "right")
-          "outdent-list" => ("editor.outdentList", "Shift+Tab", "left")
-          "move-up" => ("editor.moveUp", "Alt+Shift+↑", "up")
-          "move-down" => ("editor.moveDown", "Alt+Shift+↓", "down")
-          "insert-before" => ("editor.insertAbove", "", "plus")
-          "insert" => ("editor.insertBelow", "", "plus")
-          "duplicate" => ("editor.duplicateBlock", "", "copy")
-          _ => ("editor.deleteBlock", "", "delete")
-        }
-        { id, label: @i18n.text(language, label), detail, icon, }
-      })
-    }
+    BlockMenu(block) => node_choices(snapshot, block, language)
     _ => []
   }
+}
+
+///|
+fn node_choices(
+  snapshot : @core.Snapshot,
+  block : String,
+  language : String,
+) -> Array[Choice] {
+  node_action_ids(snapshot, block).map(id => {
+    let (label, detail, icon) = match id {
+      "table-header-row" => ("editor.tableHeaderRow", "", "table-header-row")
+      "table-header-column" =>
+        ("editor.tableHeaderColumn", "", "table-header-column")
+      "table-alignment" => ("editor.tableAlignment", "", "align-left")
+      "table-reset-row-heights" =>
+        ("editor.tableResetAllRowHeights", "", "align-middle")
+      "unwrap" => ("editor.unwrapContainer", "", "paragraph")
+      "turn" => ("editor.turnInto", "", "paragraph")
+      "indent-list" => ("editor.indentList", "Tab", "right")
+      "outdent-list" => ("editor.outdentList", "Shift+Tab", "left")
+      "move-up" => ("editor.moveUp", "Alt+Shift+↑", "up")
+      "move-down" => ("editor.moveDown", "Alt+Shift+↓", "down")
+      "insert-before" => ("editor.insertAbove", "", "plus")
+      "insert" => ("editor.insertBelow", "", "plus")
+      "duplicate" => ("editor.duplicateBlock", "", "copy")
+      _ => ("editor.deleteBlock", "", "delete")
+    }
+    { id, label: @i18n.text(language, label), detail, icon, }
+  })
 }
 
 ///|

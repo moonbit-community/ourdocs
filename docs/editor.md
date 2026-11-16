@@ -92,7 +92,7 @@ The adapter stores one yrs `Text` named `ourdocs.blocks.v1`, configured for UTF-
 
 Structural attributes are cleared on inserted text and inline attributes on markers. Characters keep their CRDT identities when a block splits or joins: splitting inserts a marker; joining removes a separator marker. This allows concurrent insertion into text that another peer is splitting or joining to survive the merge. Quote membership and block kind are shared marker attributes, so concurrent writes to the same attribute use yrs conflict resolution.
 
-Contiguous leaves with the same quote path form domain containers. If concurrent membership changes split one quote into separate fragments, the projection assigns deterministic derived IDs to later fragments, using the original quote ID, first leaf ID, and depth with collision suffixes. Projection normalization emits no shared writes, avoiding peers racing to repair one another's structure. Block movement uses the separate order log described in [block sorting](block-sorting.md), flat list kinds require schema 3, and nested depths require schema 4. The schema currently has no tables, media, or arbitrary user-defined block types. Extending it requires explicit schema/version and concurrent-operation tests.
+Contiguous leaves with the same quote path form domain containers. If concurrent membership changes split one quote into separate fragments, the projection assigns deterministic derived IDs to later fragments, using the original quote ID, first leaf ID, and depth with collision suffixes. Projection normalization emits no shared writes, avoiding peers racing to repair one another's structure. Block movement uses the separate order log described in [block sorting](block-sorting.md), flat list kinds require schema 3, and nested depths require schema 4. Tables use an additional structural intention log and schema 8; see [Document tables](tables.md). Images use schema 7. Arbitrary user-defined block types are unsupported. Extending it requires explicit schema/version and concurrent-operation tests.
 
 ## Transport and history
 
@@ -159,3 +159,7 @@ The component files are separated into controller/lifecycle, pure model and sear
 Candidate geometry is shared across the native and compatibility input paths. Replacing a noncollapsed selection anchors at its ordered insertion start regardless of selection direction. During composition, the active preedit endpoint supplies a caret-sized rectangle. Geometry is refreshed only against matching rendered text; native selection bounds no longer use the first rectangle of a possibly multiline range. The compatibility textarea still exposes its normalized native selection end row without rewriting its composition buffer.
 
 The native input eligibility regression covers repeated editor switching, range selection, caret movement, read-only transitions and disposing the input owner. macOS input-source menus and candidate UI still require real-system verification; the user confirmed Chinese candidates and committed Chinese input on the updated local EditContext host.
+
+## Table blocks
+
+[Document tables](tables.md) describes native rendering, shared container and selection controls, cell alignment, merged cells, collaboration, and persistence verification.

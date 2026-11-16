@@ -102,6 +102,30 @@ fn record_move(
 }
 
 ///|
+/// A container owns its dormant cells as well as currently visible leaves.
+/// Rebase and move the complete historical subtree in the same transaction so
+/// deleted-axis markers cannot pin its projection to an earlier parent.
+fn record_container_move(
+  store : Store,
+  container : String,
+  visible : Array[String],
+  target : String,
+  after : Bool,
+  parent : Array[String],
+) -> Unit {
+  let items = ordered_entries(store).filter(item => {
+    item.path.contains(container) || visible.contains(item.id)
+  })
+  record_group_move(store, items.map(item => item.id), target, after)
+  for item in entries(store) {
+    if item.path.search(container) is Some(index) {
+      let path = [..parent, ..item.path[index:]]
+      apply_operation(store, SetQuotePath(item.id, path))
+    }
+  }
+}
+
+///|
 fn record_group_move(
   store : Store,
   ids : Array[String],

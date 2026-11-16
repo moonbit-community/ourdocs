@@ -23,6 +23,10 @@ fn backspace_boundary(state : State) -> State? {
       return Some(indent_list(state, true))
     }
     let scope = snapshot.document.editing_scope(leaf.id)
+    if snapshot.document.table_location(leaf.id) is Some(_) &&
+      scope.get(0).map(block => block.id()) == Some(leaf.id) {
+      return Some(state)
+    }
     if leaf.kind == Paragraph &&
       scope.get(0) is Some(Text(first, _, _)) &&
       first == leaf.id &&
@@ -91,6 +95,16 @@ fn forward_delete_boundary(state : State) -> State? {
   if snapshot.selection.focus.offset != active.text.length() {
     return None
   }
+  if snapshot.document.table_location(active.id) is Some(location) {
+    let next = leaves.iter().find_first(leaf => leaf.start > active.start)
+    if next is None ||
+      (
+        next is Some(next) &&
+        snapshot.document.table_location(next.id) != Some(location)
+      ) {
+      return Some(state)
+    }
+  }
   let next = leaves.iter().find_first(leaf => leaf.start > active.start)
   if next is Some(next) &&
     !snapshot.document.same_editing_scope(active.id, next.id) {
@@ -154,6 +168,7 @@ fn exit_quote_block(state : State, block : String) -> State {
           }
         }
         Quote(id, children) => out.push(Quote(id, walk(children)))
+        Table(id, data) => out.push(Table(id, data.map_cells(id, walk)))
         _ => out.push(item)
       }
     }

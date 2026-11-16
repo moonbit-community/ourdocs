@@ -16,7 +16,7 @@ fn rail_blocks(state : Chrome, snapshot : @core.Snapshot) -> Array[String] {
     _ => ""
   }
   for id in [menu, state.hovered] {
-    if valid.contains(id) {
+    if valid.contains(id) && snapshot.document.table(id) is None {
       return [id]
     }
   }
@@ -72,12 +72,22 @@ fn block_rail(
       }
       let type_ = match node {
         Quote(_, _) => "quote"
+        Table(_, _) => "table"
         _ => block_type(snapshot, snapshot.document.block_leaves(block)[0])
       }
       @html.div(
         class="editor-block-rail",
         attrs=@html.Attrs::build()
           .data_set("block-rail", block)
+          .data_set(
+            "table-owner",
+            block_table_owner(snapshot, block).unwrap_or(""),
+          )
+          .data_set("hover-affordance", "")
+          .data_set(
+            "hover-pinned",
+            (state.surface == BlockMenu(block)).to_string(),
+          )
           .data_set(
             "presence",
             if state.rail_retiring > 0 {
@@ -97,6 +107,7 @@ fn block_rail(
               .aria_label(@i18n.text(language, "editor.blockActions"))
               .data_set("drag-handle", "")
               .data_set("menu-trigger", "\{id}-commands")
+              .data_set("menu-open-on", "click")
               .data_set("menu-target", block)
               .data_set("block-type", type_)
               .aria_keyshortcuts("Alt+Shift+ArrowUp Alt+Shift+ArrowDown")

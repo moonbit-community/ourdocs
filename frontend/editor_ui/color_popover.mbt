@@ -89,10 +89,37 @@ fn color_popover(
   snapshot : @core.Snapshot,
   emit : @rabbita.Emit[ChromeMsg],
 ) -> @html.Html {
-  let marks = snapshot.selection_marks()
+  let runs = snapshot
+    .fragment()
+    .map(fragment => {
+      @core.Document::{ blocks: fragment.blocks, }
+      .leaves()
+      .iter()
+      .flat_map(leaf => leaf.runs.iter())
+      .to_array()
+    })
+    .unwrap_or([])
+  color_palette(
+    language,
+    snapshot.selection_marks(),
+    runs,
+    emit.map(action => Action(action)),
+  )
+}
+
+///|
+/// All selection scopes share palette labels, swatches and mixed-state semantics.
+fn color_palette(
+  language : String,
+  marks : Array[@core.Mark],
+  runs : Array[@core.Run],
+  emit : @rabbita.Emit[String],
+  attrs~ : @html.Attrs = @html.Attrs::build(),
+  class_~ : String = "",
+) -> @html.Html {
   @html.div(
-    class="editor-floating editor-color-popover",
-    attrs=@html.Attrs::build()
+    class="editor-floating editor-color-popover " + class_,
+    attrs=attrs
       .role("dialog")
       .aria_label(@i18n.text(language, "editor.colors"))
       .data_set("color-dialog", ""),
@@ -100,12 +127,7 @@ fn color_popover(
       ..[false, true].map(background => {
         let current = mark_color(marks, background)
         let mixed = current is None &&
-          snapshot.fragment() is Some(fragment) &&
-          @core.Document::{ blocks: fragment.blocks, }
-          .leaves()
-          .any(leaf => {
-            leaf.runs.any(run => mark_color(run.marks, background) is Some(_))
-          })
+          runs.any(run => mark_color(run.marks, background) is Some(_))
         let palette = if background {
           [
             ("default", "var(--blocks-paper, #ffffff)"),
@@ -150,10 +172,8 @@ fn color_popover(
                 class="editor-color-option",
                 title=label,
                 on_click=emit(
-                  Action(
-                    (if background { "background:" } else { "foreground:" }) +
-                    name,
-                  ),
+                  (if background { "background:" } else { "foreground:" }) +
+                  name,
                 ),
                 attrs=@html.Attrs::build()
                   .role("radio")
@@ -189,7 +209,7 @@ fn color_popover(
       }),
       @html.button(
         class="editor-colors-reset",
-        on_click=emit(Action("reset-colors")),
+        on_click=emit("reset-colors"),
         @i18n.text(language, "editor.resetColors"),
       ),
     ],

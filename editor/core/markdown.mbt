@@ -171,6 +171,7 @@ fn markdown_quote(state : State, id : String) -> State {
       match block {
         Text(key, _, _) if key == id => Quote(quote, [block])
         Quote(key, children) => Quote(key, walk(children))
+        Table(key, data) => Table(key, data.map_cells(key, walk))
         _ => block
       }
     })
