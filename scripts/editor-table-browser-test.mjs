@@ -137,8 +137,12 @@ try{
  await axis('column',0);await surface.locator('[data-table-axis=column]').nth(2).click({modifiers:['Shift']});await frames();
  check(await surface.locator('[data-cell-selected]').count()===9,'Shift click selects the complete contiguous column interval');
  await panel.locator('[data-format-action=alignment]').click();await panel.locator('[data-menu-item=align-right]').click();await converge();check(await cells.evaluateAll(nodes=>nodes.every(cell=>getComputedStyle(cell).textAlign==='right')),'multi-column selection formats its complete range');await clearGrid();
- const rowStart=await surface.locator('[data-table-axis=row]').first().boundingBox(),rowEnd=await surface.locator('[data-table-axis=row]').last().boundingBox();
- await page.mouse.move(rowStart.x+rowStart.width/2,rowStart.y+rowStart.height/2);await page.mouse.down();await page.mouse.move(rowEnd.x+rowEnd.width/2,rowEnd.y+rowEnd.height*.75,{steps:6});await page.mouse.up();await frames();check(await surface.locator('[data-cell-selected]').count()===9,'dragging row selectors creates one contiguous row selection');await clearGrid();
+ const rowSelectors=surface.locator('[data-table-axis=row]');await revealTableControls(rowSelectors.first());
+ // Leave the shared child handle and await its retirement before using gutter coordinates.
+ await surface.locator('[data-table-axis=column]').last().hover();await panel.locator('[data-block-rail]').waitFor({state:'detached'});
+ const rowEnd=await rowSelectors.last().boundingBox();await rowSelectors.first().hover();await page.mouse.down();
+ await page.waitForFunction(()=>document.querySelector('[data-editor-panel="editor.left"] [data-table-axis=row]')?.getAttribute('aria-pressed')==='true');
+ await page.mouse.move(rowEnd.x+rowEnd.width/2,rowEnd.y+rowEnd.height*.75,{steps:6});await page.mouse.up();await frames();check(await surface.locator('[data-cell-selected]').count()===9,'dragging row selectors creates one contiguous row selection');await clearGrid();
  const cellSelector=cells.first().locator('[data-table-cell-select]');await cells.first().hover();await cellSelector.click();await frames();check(await surface.locator('[data-cell-selected]').count()===1&&await toolbar.isVisible(),'single cell selection opens the common floating toolbar');
  await cells.nth(4).locator('p').click({modifiers:['Shift']});await frames();check(await surface.locator('[data-cell-selected]').count()===4,'Shift clicking another cell expands the original cell into a rectangle');
  await toolbar.locator('[data-format-action=alignment]').click();await panel.locator('[data-menu-item=vertical-bottom]').click();await converge();check(await surface.locator('[data-cell-selected]').evaluateAll(nodes=>nodes.every(cell=>getComputedStyle(cell).verticalAlign==='bottom')),'rectangle selection shares the alignment menu');await clearGrid();
