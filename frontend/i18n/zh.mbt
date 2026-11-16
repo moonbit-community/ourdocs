@@ -1,5 +1,8 @@
 ///|
 let zh_messages : Map[String, String] = {
+  "editor.todoList": "待办列表",
+  "editor.todoListHint": "用复选框记录和完成任务",
+  "editor.todoCheckbox": "待办任务",
   "editor.image": "图片",
   "editor.imageHint": "上传 PNG、JPEG 或 WebP 图片",
   "image.loading": "正在加载图片…",

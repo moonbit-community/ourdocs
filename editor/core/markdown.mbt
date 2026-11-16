@@ -10,6 +10,26 @@ pub fn State::input_steps(self : State, command : Command) -> Array[State] {
     InputText(start, end, text) => Some((start, end, text))
     _ => None
   }
+  let self = if self.markdown_task is Some(block) &&
+    input is Some((start, end, text)) {
+    let point = self.current.document.point_at(start)
+    let leaf = self.current.document
+      .leaves()
+      .iter()
+      .find_first(leaf => leaf.id == block)
+    if start == end &&
+      point.block == block &&
+      leaf is Some(leaf) &&
+      leaf.kind.list_base() == BulletedList &&
+      point.offset == leaf.text.length() &&
+      ["[", "[ ", "[x", "[ ]", "[x]", "[ ] ", "[x] "].contains(leaf.text + text) {
+      self
+    } else {
+      { ..self, markdown_task: None, }
+    }
+  } else {
+    self
+  }
   guard input is Some((start, end, text)) &&
     !self.read_only &&
     !self.composing &&
@@ -77,13 +97,36 @@ fn markdown_block_rule(
   offset : Int32,
   text : String,
 ) -> MarkdownBlockRule? {
-  guard leaf.kind == Paragraph && (text == " " || text == "\n") && offset <= 32 else {
+  guard (leaf.kind == Paragraph || leaf.kind.list_base() == BulletedList) &&
+    (text == " " || text == "\n") &&
+    offset <= 32 else {
     return None
   }
   if markdown_marked(leaf, 0, offset) {
     return None
   }
   let prefix = leaf.text[:offset].to_owned()
+  if text == " " {
+    if leaf.kind == Paragraph {
+      if prefix == "- [ ]" {
+        return Some(Kind(Todo(false, 0)))
+      }
+      if prefix == "- [x]" {
+        return Some(Kind(Todo(true, 0)))
+      }
+    } else if state.markdown_task == Some(leaf.id) {
+      if prefix == "[ ]" {
+        return Some(Kind(Todo(false, leaf.kind.list_depth())))
+      }
+      if prefix == "[x]" {
+        return Some(Kind(Todo(true, leaf.kind.list_depth())))
+      }
+      return None
+    }
+  }
+  if leaf.kind != Paragraph {
+    return None
+  }
   if text == " " {
     let rule : MarkdownBlockRule? = match prefix {
       "#" => Some(Kind(Heading(1)))
@@ -157,6 +200,11 @@ fn markdown_block(
   }
   {
     ..next,
+    markdown_task: if rule is Kind(BulletedList) && leaf.text[:offset] == "-" {
+      Some(leaf.id)
+    } else {
+      None
+    },
     current: { ..next.current, marks: [], },
     operations: [..removed.operations, ..next.operations],
   }

@@ -121,6 +121,7 @@ try {
     await run('editor-trailing-browser-test.mjs', input);
     await run('editor-divider-browser-test.mjs', input);
     await run('editor-markdown-browser-test.mjs', input);
+    await run('editor-todo-browser-test.mjs', input);
   }
   await run('editor-quote-style-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
   await run('editor-tips-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });

@@ -47,6 +47,7 @@ fn block_type(_snapshot : @core.Snapshot, leaf : @core.Leaf) -> String {
     Heading(_) => "heading3"
     BulletedList => "bulleted-list"
     NumberedList => "numbered-list"
+    Todo(_, _) => "todo-list"
     _ => "paragraph"
   }
 }
@@ -59,6 +60,7 @@ fn block_type_label(type_ : String) -> String {
     "heading3" => "editor.heading3"
     "bulleted-list" => "editor.bulletedList"
     "numbered-list" => "editor.numberedList"
+    "todo-list" => "editor.todoList"
     "code-block" => "editor.codeBlock"
     "image" => "editor.image"
     "divider" => "editor.divider"
@@ -79,7 +81,7 @@ fn conversion_ids(
   } else {
     [
       "paragraph", "heading1", "heading2", "heading3", "quote", "bulleted-list",
-      "numbered-list", "code-block",
+      "numbered-list", "todo-list", "code-block",
     ].filter(id => {
       id != block_type(snapshot, leaf) &&
       (id != "quote" || snapshot.document.quote_paths()[leaf.id].is_empty())

@@ -5,7 +5,7 @@ pub let max_list_depth : Int32 = 8
 ///|
 pub fn TextKind::list_depth(self : TextKind) -> Int32 {
   match self {
-    NestedList(_, depth) => depth
+    NestedList(_, depth) | Todo(_, depth) => depth
     _ => 0
   }
 }
@@ -15,16 +15,37 @@ pub fn TextKind::list_base(self : TextKind) -> TextKind {
   match self {
     NestedList(true, _) => NumberedList
     NestedList(false, _) => BulletedList
+    Todo(checked, _) => Todo(checked, 0)
     _ => self
   }
 }
 
 ///|
 pub fn TextKind::with_list_depth(self : TextKind, depth : Int32) -> TextKind {
-  if !self.is_list() || depth <= 0 {
+  if self is Todo(checked, _) {
+    Todo(checked, depth.max(0))
+  } else if !self.is_list() || depth <= 0 {
     self.list_base()
   } else {
     NestedList(self.list_base() == NumberedList, depth)
+  }
+}
+
+///|
+/// Completion belongs to an item, while grouping belongs to the list family.
+pub fn TextKind::list_family(self : TextKind) -> TextKind {
+  match self {
+    Todo(_, _) => Todo(false, 0)
+    _ => self.list_base()
+  }
+}
+
+///|
+pub fn TextKind::continuation_kind(self : TextKind) -> TextKind {
+  match self {
+    Todo(_, depth) => Todo(false, depth)
+    _ if self.is_list() => self
+    _ => Paragraph
   }
 }
 
@@ -48,6 +69,10 @@ pub fn Document::normalize_lists(self : Document) -> Document {
         Quote(id, children) => {
           levels.clear()
           Quote(id, walk(children))
+        }
+        Table(id, data) => {
+          levels.clear()
+          Table(id, data.map_cells(id, walk))
         }
         _ => {
           levels.clear()
@@ -198,7 +223,7 @@ fn continue_parent_list(state : State) -> State? {
   let (id, next_id) = fresh_id(doc, state.next_id, state.prefix)
   let replacements = [
     Text(last.id, last.kind, last.runs),
-    Text(id, leaf.kind, []),
+    Text(id, leaf.kind.continuation_kind(), []),
   ]
   let document : Document = {
     blocks: replace_blocks(doc.blocks, last.id, Set([]), replacements),
@@ -216,7 +241,7 @@ fn continue_parent_list(state : State) -> State? {
       next_id,
       [
         ReplaceRange(at, at, "\n", state.current.marks.copy(), [id]),
-        SetBlockKind(id, leaf.kind.list_base()),
+        SetBlockKind(id, leaf.kind.continuation_kind().list_base()),
         SetListDepth(id, leaf.kind.list_depth()),
       ],
     ),

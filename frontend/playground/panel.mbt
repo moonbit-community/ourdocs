@@ -32,6 +32,9 @@ fn editor_panel(
       insert_column: @i18n.text(language, "editor.tableInsertColumn"),
       cell: @i18n.text(language, "editor.tableSelectCell"),
     }),
+    todo_label=language.map(language => {
+      @i18n.text(language, "editor.todoCheckbox")
+    }),
     paragraph_placeholder=language.map(language => {
       @i18n.text(language, "editor.writingHint")
     }),

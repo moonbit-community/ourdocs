@@ -62,7 +62,7 @@ extern "js" fn attach_chrome(
   #|  };
   #|  const inside = target => surface()?.contains(target) || root()?.contains(target);
   #|  const keys = event => {
-  #|    if(event.target.closest?.(".blocks-code-controls"))return;
+  #|    if(event.target.closest?.(".blocks-code-controls,.blocks-todo-control"))return;
   #|    const menu = root()?.querySelector('[data-command-menu]');
   #|    const input=document[Symbol.for('ourdocs.blocks.input.v1')];
   #|    if (event.isComposing || input?.entries.get(id)?.state.composing || input?.composing && input?.owner?.id===id) return;

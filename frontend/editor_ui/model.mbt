@@ -104,6 +104,9 @@ fn block_choices(
       "heading3", "editor.heading3", "editor.heading3Hint", "heading3", "h3 heading 三级 标题",
     ),
     ("table", "editor.table", "editor.tableHint", "table", "table grid 表格"),
+    (
+      "todo-list", "editor.todoList", "editor.todoListHint", "todo-list", "todo task checklist check list 待办 任务 清单",
+    ),
     ("quote", "editor.quote", "editor.quoteHint", "quote", "quote 引用"),
     (
       "bulleted-list", "editor.bulletedList", "editor.bulletedListHint", "bulleted-list",
@@ -206,6 +209,7 @@ fn type_commands(
           "heading3" => Heading(3)
           "bulleted-list" => BulletedList
           "numbered-list" => NumberedList
+          "todo-list" => Todo(false, 0)
           "code-block" => CodeBlock("moonbit")
           _ => Paragraph
         },

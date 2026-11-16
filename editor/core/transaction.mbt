@@ -225,10 +225,10 @@ fn replace_text(
     replacements.push(
       Text(
         id,
-        if index == 0 || first.kind.is_list() {
+        if index == 0 {
           first.kind
         } else {
-          Paragraph
+          first.kind.continuation_kind()
         },
         normalize_runs(
           if first.kind is CodeBlock(_) {
@@ -313,7 +313,8 @@ fn set_kind(
           if ids.contains(id) {
             if kind.is_list() &&
               previous.is_list() &&
-              !(kind is NestedList(_, _)) {
+              !(kind is NestedList(_, _)) &&
+              !(kind is Todo(_, depth) && depth > 0) {
               kind.with_list_depth(previous.list_depth())
             } else {
               kind
@@ -574,7 +575,18 @@ fn exit_empty_quote(state : State) -> State? {
 
 ///|
 fn State::apply_literal(self : State, command : Command) -> State {
-  let self = { ..self, operations: [], }
+  let self = {
+    ..self,
+    operations: [],
+    markdown_task: match command {
+      Insert(_) | InputText(_, _, _) => self.markdown_task
+      Select(anchor, focus) if anchor == focus &&
+        self.current.selection.anchor == self.current.selection.focus &&
+        focus == self.current.document.offset_of(self.current.selection.focus) =>
+        self.markdown_task
+      _ => None
+    },
+  }
   match command {
     Select(anchor, focus) =>
       { ..self, current: select(self.current, anchor, focus), }
@@ -600,6 +612,31 @@ fn State::apply_literal(self : State, command : Command) -> State {
     SubmitTableCell => submit_table_cell(self)
     SetReadOnly(value) => { ..self, read_only: value, composing: false, }
     _ if self.read_only => self
+    SetTodoChecked(id, checked) => {
+      if self.composing {
+        return self
+      }
+      let document = self.current.document
+      guard document.block(id) is Some(Text(_, Todo(old, depth), _)) &&
+        old != checked else {
+        return self
+      }
+      record(
+        self,
+        {
+          ..self.current,
+          document: {
+            blocks: set_kind(
+              document.blocks,
+              Set::from_array([id]),
+              Todo(checked, depth),
+            ),
+          },
+        },
+        self.next_id,
+        [SetTodoChecked(id, checked)],
+      )
+    }
     BeginComposition => { ..self, composing: true, }
     EndComposition => { ..self, composing: false, }
     Undo | Redo => self // History belongs to the collaboration adapter.
@@ -726,7 +763,8 @@ fn State::apply_literal(self : State, command : Command) -> State {
       if kind is Heading(level) && (level < 1 || level > 3) {
         return self
       }
-      if kind is NestedList(_, depth) && (depth < 1 || depth > max_list_depth) {
+      if (kind is NestedList(_, depth) && (depth < 1 || depth > max_list_depth)) ||
+        (kind is Todo(_, depth) && (depth < 0 || depth > max_list_depth)) {
         return self
       }
       let document = {

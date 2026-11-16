@@ -6,6 +6,7 @@ pub(all) enum TextKind {
   BulletedList
   NumberedList
   NestedList(Bool, Int32)
+  Todo(Bool, Int32)
   CodeBlock(String)
   Divider
   Image(ImageAttributes)
@@ -13,7 +14,10 @@ pub(all) enum TextKind {
 
 ///|
 pub fn TextKind::is_list(self : TextKind) -> Bool {
-  self is BulletedList || self is NumberedList || self is NestedList(_, _)
+  self is BulletedList ||
+  self is NumberedList ||
+  self is NestedList(_, _) ||
+  self is Todo(_, _)
 }
 
 ///|
@@ -101,6 +105,7 @@ pub(all) enum Operation {
   ReplaceParts(Point, Point, Array[String], Array[Mark], Array[String])
   SetBlockKind(String, TextKind)
   SetListDepth(String, Int32)
+  SetTodoChecked(String, Bool)
   FormatRange(Point, Point, Mark, Bool)
   SetQuotePath(String, Array[String])
   RemoveTextBlock(String)
@@ -124,6 +129,7 @@ pub struct State {
   next_id : Int32
   prefix : String
   read_only : Bool
+  markdown_task : String?
 }
 
 ///|
@@ -138,6 +144,7 @@ pub(all) enum Command {
   Backspace
   DeleteForward
   SetKind(TextKind)
+  SetTodoChecked(String, Bool)
   InsertDivider
   InsertBlock(BlockInsertion)
   InsertImage(ImageAttributes)
@@ -206,14 +213,32 @@ pub fn State::is_composing(self : State) -> Bool {
 }
 
 ///|
-/// Refresh from the committed store; only local selection and typing marks are
-/// carried forward. Selection recovery is supplied by the adapter's anchors.
+/// Focus loss and history navigation end transient typed-prefix recognition.
+pub fn State::end_input_sequence(self : State) -> State {
+  { ..self, markdown_task: None, }
+}
+
+///|
+/// Refresh from the committed store. A typed prefix survives only when its
+/// block and selection are unchanged; anchors recover selection after imports.
 pub fn State::refresh(
   self : State,
   document : Document,
   selection : Selection,
 ) -> State {
-  { ..self, current: { ..self.current, document, selection, }, operations: [], }
+  let markdown_task = if self.markdown_task is Some(id) &&
+    self.current.selection == selection &&
+    self.current.document.block(id) == document.block(id) {
+    Some(id)
+  } else {
+    None
+  }
+  {
+    ..self,
+    current: { ..self.current, document, selection, },
+    operations: [],
+    markdown_task,
+  }
 }
 
 ///|

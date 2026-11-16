@@ -27,6 +27,7 @@ fn glyph(name : String) -> @html.Html {
       "M3 4h18v16H3z M3 12h5 M16 12h5 M8 9l3 3-3 3 M16 9l-3 3 3 3"
     "split-cells" => "M3 4h18v16H3z M12 4v16 M9 9l-3 3 3 3 M15 9l3 3-3 3"
     "check" => "m5 12 4 4L19 6"
+    "todo-list" => "M3 4h18v16H3z M7 12l3 3 7-7"
     "fill-width" => "M3 5v14 M21 5v14 M6 12h12 M9 9l-3 3 3 3 M15 9l3 3-3 3"
     "fixed-width" => "M6 5v14 M18 5v14 M10 12h4"
     "more" => "M5 12h.01 M12 12h.01 M19 12h.01"
