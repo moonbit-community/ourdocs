@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {once} from 'node:events';
+import {existsSync} from 'node:fs';
 import {copyFile,mkdir,mkdtemp} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
 import {chromium,request} from 'playwright';
@@ -11,11 +12,17 @@ const root=resolve(import.meta.dirname,'..'),directory=await mkdtemp(join(root,'
 for(const file of ['index.html','styles.css','favicon.svg','offline-worker.js'])await copyFile(join(root,'frontend/public',file),join(assets,file));
 await copyFile(join(root,'editor/theme.css'),join(assets,'editor.css'));await copyFile(join(root,'_build/js/release/build/ourdocs/frontend/main/main.js'),join(assets,'app.js'));await shellAssets(assets);
 const port=Number(process.env.OURDOCS_TODO_PORT||4528),baseURL='http://127.0.0.1:'+port,env={...process.env,OURDOCS_DB:join(directory,'data.sqlite'),OURDOCS_ASSETS:assets,OURDOCS_PORT:String(port)};
+const dependencies=join(root,'.preview/editor-ci-deps');
+if(process.platform==='linux'&&existsSync(join(dependencies,'root'))){
+ const architecture=process.arch==='arm64'?'aarch64-linux-gnu':'x86_64-linux-gnu';
+ env.LD_LIBRARY_PATH=[join(dependencies,'root/usr/lib',architecture),join(dependencies,'root/lib',architecture),env.LD_LIBRARY_PATH].filter(Boolean).join(':');
+ env.FONTCONFIG_FILE=join(dependencies,'fonts.conf');
+}
 assert.equal(spawnSync(join(root,'_build/native/release/build/ourdocs/backend/seed/seed.exe'),[],{env,encoding:'utf8'}).status,0);
 let server,serverLog='';
 async function start(){server=spawn(join(root,'_build/native/release/build/ourdocs/backend/server/server.exe'),[],{env,stdio:['ignore','pipe','pipe']});server.stdout.on('data',value=>serverLog+=value);server.stderr.on('data',value=>serverLog+=value);for(let i=0;i<150;i++){if(server.exitCode!==null)throw Error(serverLog);try{if((await fetch(baseURL+'/api/health')).ok)return;}catch{}await new Promise(done=>setTimeout(done,100));}throw Error('Server did not start: '+serverLog);}
 async function stop(){if(server)await stopChildServer(server);}
-const browser=await chromium.launch({headless:true}),context=await browser.newContext({viewport:{width:1440,height:1000}});if(process.env.OURDOCS_FORCE_FALLBACK==='1')await context.addInitScript(()=>Object.defineProperty(window,'EditContext',{value:undefined,configurable:true}));
+const browser=await chromium.launch({headless:true,env}),context=await browser.newContext({viewport:{width:1440,height:1000}});if(process.env.OURDOCS_FORCE_FALLBACK==='1')await context.addInitScript(()=>Object.defineProperty(window,'EditContext',{value:undefined,configurable:true}));
 const page=await context.newPage(),errors=[];page.on('pageerror',error=>{errors.push(error.message);console.log('BROWSER ERROR',error.stack);});const api=await request.newContext({baseURL,extraHTTPHeaders:{'X-Ourdocs-Request':'1'}});
 let assertions=0;const check=(value,message)=>{assert.ok(value,message);assertions++;};
 try{
