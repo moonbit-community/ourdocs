@@ -62,67 +62,355 @@ enum SpaceFormMsg {
 }
 
 ///|
+#derive(Eq)
+struct SpaceMenu {
+  choices : Array[SpaceChoice]
+  loading : Bool
+  saving : Bool
+  error : String
+  previous : Array[SpaceChoice]
+  notice : String
+}
+
+///|
+enum SpaceMenuMsg {
+  LoadSpaces
+  LoadedSpaces(Response)
+  MoveSpace(String, String)
+  SavedSpaceOrder(Response)
+}
+
+///|
+fn space_avatar(space : Space) -> @html.Html {
+  let color = space.id
+    .iter()
+    .fold(init=0, (total, char) => (total + char.to_int()) % 6)
+  span(
+    class="space-avatar space-avatar-" + color.to_string(),
+    attrs=Attrs::build().aria_hidden("true"),
+    space.name
+    .trim()
+    .iter()
+    .next()
+    .map(char => char.to_string().to_upper())
+    .unwrap_or("O"),
+  )
+}
+
+///|
 fn spaces_navigation(
   user : User,
   selected : @rabbita.Val[String],
   language : @rabbita.Val[String],
+  session : @rabbita.Val[SessionState],
+  logout : @rabbita.Cmd,
   expired : @rabbita.Cmd,
 ) -> @rabbita.Val[@html.Html] {
-  let (choices, _) = resource_component("/api/spaces", expired, owner=user.id)
-  choices.view3(selected, language, (
-    choices : LoadState[SpaceList],
-    selected,
-    language,
-  ) => {
-    div(class="spaces-navigation", [
-      label(
-        class="sr-only",
-        for_="space-switcher",
-        @i18n.text(language, "spaces.switch"),
-      ),
-      @html.select(
-        id="space-switcher",
-        class="space-switcher",
-        attrs=Attrs::build().aria_label(@i18n.text(language, "spaces.switch")),
-        on_change=@cmd.Emit(value => {
-          if navigation_allowed() {
-            @nav.push_url("/spaces/" + encoded(value))
-          } else {
-            @rabbita.none
+  let (state, emit) = @rabbita.create_state_with_init(
+    init=emit => {
+      (
+        SpaceMenu::{
+          choices: [],
+          loading: true,
+          saving: false,
+          error: "",
+          previous: [],
+          notice: "",
+        },
+        request(
+          "/api/spaces",
+          "GET",
+          Json::null(),
+          emit.map(response => LoadedSpaces(response)),
+          owner=user.id,
+        ),
+      )
+    },
+    update=(state, msg, emit) => {
+      match msg {
+        LoadSpaces =>
+          (
+            { ..state, loading: true, error: "", },
+            request(
+              "/api/spaces",
+              "GET",
+              Json::null(),
+              emit.map(response => LoadedSpaces(response)),
+              owner=user.id,
+            ),
+          )
+        LoadedSpaces(response) => {
+          if response.status == 401 {
+            return (state, expired)
           }
-        }),
+          if response.status == 200 {
+            let list : SpaceList? = Some(@json.from_json(response.data)) catch {
+              _ => None
+            }
+            if list is Some(list) {
+              return (
+                { ..state, choices: list.spaces, loading: false, error: "", },
+                @rabbita.none,
+              )
+            }
+          }
+          (
+            {
+              ..state,
+              loading: false,
+              error: account_response_error(response),
+            },
+            @rabbita.none,
+          )
+        }
+        MoveSpace(id, before) if !state.saving => {
+          guard state.choices.iter().find_first(choice => choice.space.id == id)
+            is Some(moved) else {
+            return (state, @rabbita.none)
+          }
+          let choices = []
+          for choice in state.choices {
+            if choice.space.id == before {
+              choices.push(moved)
+            }
+            if choice.space.id != id {
+              choices.push(choice)
+            }
+          }
+          if before.is_empty() {
+            choices.push(moved)
+          }
+          if choices.length() != state.choices.length() ||
+            choices == state.choices {
+            return (state, @rabbita.none)
+          }
+          (
+            {
+              ..state,
+              choices,
+              previous: state.choices,
+              saving: true,
+              error: "",
+              notice: "",
+            },
+            @rabbita.batch([
+              request(
+                "/api/spaces/order",
+                "PUT",
+                { "spaces": Json(choices.map(choice => choice.space.id)) },
+                emit.map(response => SavedSpaceOrder(response)),
+                owner=user.id,
+              ),
+              @cmd.custom_cmd(
+                _ => settle_space_reorder(id),
+                kind=@cmd.after_render,
+              ),
+            ]),
+          )
+        }
+        SavedSpaceOrder(response) => {
+          if response.status == 401 {
+            return ({ ..state, saving: false, }, expired)
+          }
+          if response.status == 200 {
+            (
+              {
+                ..state,
+                saving: false,
+                previous: [],
+                notice: "spaces.orderSaved",
+              },
+              @rabbita.none,
+            )
+          } else {
+            (
+              {
+                ..state,
+                choices: state.previous,
+                previous: [],
+                saving: false,
+                error: "spaceOrderSave",
+              },
+              @rabbita.none,
+            )
+          }
+        }
+        _ => (state, @rabbita.none)
+      }
+    },
+    subscriptions=(_, emit) => {
+      @sub.custom_sub(
+        "space-menu:" + user.id,
+        Local,
+        SpaceMenuBinding(emit),
+        @sub.SubLoader(load_space_menu),
+      )
+    },
+  )
+  state.view4(selected, language, session, (state, selected, language, session) => {
+    let current = state.choices
+      .iter()
+      .find_first(choice => encoded(choice.space.id) == selected)
+    let current_space = current
+      .map(choice => choice.space)
+      .unwrap_or({ id: selected, name: "ourdocs", description: "", })
+    let rows : Map[String, @html.Html] = Map([])
+    for choice in state.choices {
+      let active = encoded(choice.space.id) == selected
+      rows[choice.space.id] = div(
+        class="space-option-row",
+        attrs=Attrs::build().attribute("data-space-id", choice.space.id),
         [
-          match choices {
-            Ready(choices) =>
-              @html.fragment(
-                choices.spaces.map(choice => {
-                  @html.option(
-                    value=choice.space.id,
-                    selected=encoded(choice.space.id) == selected,
-                    choice.space.name +
-                    (if choice.personal {
-                      " · " + @i18n.text(language, "spaces.personal")
-                    } else {
-                      ""
-                    }),
-                  )
+          button(
+            type_="button",
+            class="space-reorder-grip",
+            disabled=state.choices.length() < 2,
+            title=@i18n.text(language, "spaces.reorderHint"),
+            attrs=Attrs::build()
+              .aria_label(
+                @i18n.text(language, "spaces.reorder", params={
+                  "name": choice.space.name,
                 }),
               )
-            _ =>
-              @html.option(
-                value="",
-                @i18n.text(language, "navigation.workspace"),
-              )
-          },
+              .aria_describedby("space-reorder-help")
+              .aria_disabled(state.saving.to_string()),
+            icon("grip"),
+          ),
+          a(
+            class="space-option",
+            href="/spaces/" + encoded(choice.space.id),
+            attrs=Attrs::build().aria_current(
+              if active {
+                "true"
+              } else {
+                "false"
+              },
+            ),
+            [
+              space_avatar(choice.space),
+              span(class="space-option-text", [
+                @html.strong(choice.space.name),
+                span(
+                  class="space-option-caption",
+                  @i18n.text(
+                    language,
+                    if choice.personal {
+                      "spaces.personal"
+                    } else {
+                      "navigation.sharedWorkspace"
+                    },
+                  ),
+                ),
+              ]),
+              if active {
+                span(class="space-option-check", icon("check"))
+              } else {
+                nothing
+              },
+            ],
+          ),
+        ],
+      )
+    }
+    div(class="spaces-navigation", [
+      button(
+        id="space-switcher",
+        type_="button",
+        class="space-switcher",
+        title=current_space.name,
+        attrs=Attrs::build()
+          .attribute("commandfor", "space-switcher-panel")
+          .attribute("command", "toggle-popover")
+          .aria_controls("space-switcher-panel")
+          .aria_label(@i18n.text(language, "spaces.switch")),
+        [
+          space_avatar(current_space),
+          span(class="space-trigger-name", current_space.name),
+          icon("chevron-down"),
         ],
       ),
-      div(class="spaces-links", [
-        a(href="/spaces/new", @i18n.text(language, "spaces.create")),
-        a(
-          href="/spaces/" + selected + "/members",
-          @i18n.text(language, "spaces.members"),
-        ),
-      ]),
+      div(
+        id="space-switcher-panel",
+        class="space-switcher-panel",
+        attrs=Attrs::build()
+          .popover("auto")
+          .aria_label(@i18n.text(language, "spaces.switch")),
+        [
+          div(class="space-menu-account", [
+            span(user.display_name),
+            span(class="space-menu-username", "@" + user.username),
+          ]),
+          div(
+            id="space-options",
+            class="space-options",
+            attrs=Attrs::build()
+              .aria_label(@i18n.text(language, "spaces.switch"))
+              .aria_busy(state.saving.to_string()),
+            rows,
+          ),
+          if state.loading {
+            p(
+              class="space-menu-status",
+              attrs=Attrs::build().role("status"),
+              @i18n.text(language, "loading.workspace"),
+            )
+          } else {
+            nothing
+          },
+          if !state.error.is_empty() {
+            div(class="space-menu-error", [
+              error_banner(language, state.error),
+              if state.choices.is_empty() {
+                button(
+                  type_="button",
+                  class="text-button",
+                  on_click=emit(LoadSpaces),
+                  @i18n.text(language, "action.retry"),
+                )
+              } else {
+                nothing
+              },
+            ])
+          } else {
+            nothing
+          },
+          p(
+            id="space-reorder-help",
+            class="sr-only",
+            @i18n.text(language, "spaces.reorderHint"),
+          ),
+          p(
+            class="sr-only",
+            attrs=Attrs::build().role("status"),
+            if state.notice.is_empty() {
+              ""
+            } else {
+              @i18n.text(language, state.notice)
+            },
+          ),
+          div(class="space-menu-actions", [
+            a(class="space-menu-action", href="/spaces/new", [
+              icon("plus"),
+              span(@i18n.text(language, "spaces.create")),
+            ]),
+            a(
+              class="space-menu-action",
+              href="/spaces/" + selected + "/members",
+              [icon("users"), span(@i18n.text(language, "spaces.members"))],
+            ),
+          ]),
+          div(
+            class="space-menu-footer",
+            button(
+              type_="button",
+              class="space-menu-action",
+              disabled=session.busy,
+              on_click=logout,
+              [icon("logout"), span(@i18n.text(language, "auth.signOut"))],
+            ),
+          ),
+        ],
+      ),
     ])
   })
 }

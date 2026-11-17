@@ -93,6 +93,7 @@ jobs:
           sh scripts/run-browser-ci.sh node scripts/account-security-test.mjs
           sh scripts/run-browser-ci.sh node scripts/account-smtp-test.mjs
           sh scripts/run-browser-ci.sh node scripts/accounts-browser-test.mjs
+          sh scripts/run-browser-ci.sh node scripts/space-switcher-browser-test.mjs
       - name: Test offline shell upgrades
         timeout-minutes: 5
         run: |

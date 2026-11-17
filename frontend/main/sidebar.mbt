@@ -10,20 +10,9 @@ fn sidebar(
   logout : @rabbita.Cmd,
   controls : @html.Html,
 ) -> @html.Html {
-  let space_name = space.map(s => s.name).unwrap_or("ourdocs")
   let space_path = space.map(s => "/spaces/\{encoded(s.id)}").unwrap_or("/")
   aside(class="sidebar", [
     brand(),
-    div(class="space-identity", [
-      span(class="space-avatar", "O"),
-      div([
-        @html.strong(space_name),
-        span(
-          class="space-caption",
-          @i18n.text(language, "navigation.sharedWorkspace"),
-        ),
-      ]),
-    ]),
     controls,
     nav(
       attrs=Attrs::build().aria_label(@i18n.text(language, "navigation.label")),

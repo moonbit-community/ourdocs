@@ -12,7 +12,7 @@ Requests are bounded and rate-limited with persistent time windows. Issuance all
 
 ## Spaces and collaborators
 
-Every verified new account starts in its personal space. Existing accounts receive a separate personal space without changing their current landing space or documents. Demo product and engineering teams retain explicit creator ownership. The sidebar lists only spaces the current account belongs to; it supports space switching, Create space, and Collaborators.
+Every verified new account starts in its personal space. Existing accounts receive a separate personal space without changing their current landing space or documents. Demo product and engineering teams retain explicit creator ownership. The sidebar space button opens a compact list with identity avatars, the current-space check, Create space, Collaborators, and Sign out. The list includes only spaces the account belongs to. Drag a row by its grip to reorder spaces, or focus the grip and use the up/down arrow keys. The account-scoped order is saved to the server and survives reloads; other collaborators keep their own order. Escape cancels a drag. Failed saves restore the previous order and show an error.
 
 Creating a space makes the requester its owner and first collaborator. A user-scoped request ID makes creation safe to retry after a lost response. Members can read and edit documents in that space. Only its owner can issue or revoke invitations. Invitations are bound to a verified email, expire after seven days, and require explicit acceptance; receiving a link alone grants no document access. A new invitee can register and verify before returning to the pending invitation. Joining another space does not replace the personal space. Expired, revoked, reused, or wrong-email invitations do not grant membership.
 
@@ -37,11 +37,12 @@ Configure the native server using:
 
 Local preview defaults to file delivery. With the default database, open `.preview/ourdocs.sqlite.mail/*.eml` to read verification, recovery, and invitation messages. These files are development mail, stay outside version control and public assets, and must be treated as private. Other server invocations default to disabled mail unless configured. Disabled delivery leaves demo sign-in and document access available, while signup, recovery requests, and invitation creation show a configuration error rather than pretending to send mail. Production uses SMTP with TLS verification and should keep runtime configuration outside version control.
 
-The account tables are additive and do not change document schema capability negotiation or reset existing data. `backend/migrations/012_accounts.sql` mirrors the additive schema. Current sessions and document authorization continue to use server-side account membership checks.
+The account tables are additive and do not change document schema capability negotiation or reset existing data. `backend/migrations/012_accounts.sql` mirrors the account schema; `013_space_order.sql` adds the account-scoped order preference. Current sessions and document authorization continue to use server-side account membership checks.
 
 ## Verification
 
 - `moon test backend --strip -j 2` covers verification, expiry, reset isolation, invitation ownership/email binding, revocation, personal-space provisioning, demo preservation, and outbox cleanup.
+- `node scripts/space-switcher-browser-test.mjs` covers popup placement and dismissal, keyboard navigation, persistent sorting, failed-save recovery, and mobile layout.
 - `node scripts/accounts-browser-test.mjs` uses a private database and local mail directory for the full registration, personal-space, creation, invitation, recovery, and email-login journey.
 - `node scripts/account-smtp-test.mjs` exercises actual SMTP message delivery against an isolated loopback SMTP server, including verification, password recovery, and the password-change notification.
 - `node scripts/account-security-test.mjs` verifies separate proxy-client rate limits, resistance to spoofed forwarded prefixes, direct-preview limits, and disabled mail.

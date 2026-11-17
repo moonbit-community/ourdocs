@@ -48,6 +48,8 @@ fn workspace_component(
     user,
     path.map(_ => id),
     language,
+    session,
+    emit(Logout),
     emit(Expired),
   )
   let metadata_changed = refresh.map((document : Document) => {

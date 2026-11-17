@@ -38,6 +38,12 @@ fn icon(name : String) -> @html.Html {
       "M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"
     "arrow" => "m9 5 7 7-7 7"
     "previous" => "m15 5-7 7 7 7"
+    "chevron-down" => "m6 9 6 6 6-6"
+    "check" => "m5 12 4 4L19 6"
+    "plus" => "M12 5v14 M5 12h14"
+    "users" =>
+      "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75"
+    "grip" => "M8 5h.01 M16 5h.01 M8 12h.01 M16 12h.01 M8 19h.01 M16 19h.01"
     "close" => "m6 6 12 12 M18 6 6 18"
     "zoom-in" => "M4 11h14 M11 4v14"
     "zoom-out" => "M4 12h16"

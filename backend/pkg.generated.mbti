@@ -216,6 +216,7 @@ pub fn Store::owns_space(Self, User, String) -> Bool raise
 pub fn Store::register_attachment_store(Self, String, String) -> Unit raise
 pub fn Store::release_attachment_attempt(Self, String, Int64) -> Unit raise
 pub fn Store::rename_document(Self, User, String, String, Int32) -> RenameDocumentResult raise
+pub fn Store::reorder_spaces(Self, User, Array[String]) -> Unit raise
 pub fn Store::request_password_reset(Self, String) -> Unit raise
 pub fn Store::reserve_attachment(Self, User, String, String, String, Int32, String, String, AttachmentLimits, Int64) -> (Attachment, Bool) raise
 pub fn Store::reset_password(Self, String, String, String) -> Bool raise

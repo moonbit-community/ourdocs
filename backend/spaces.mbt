@@ -71,7 +71,7 @@ pub fn Store::spaces(self : Store, user : User) -> Array[SpaceChoice] raise {
   self.ensure_personal_space(user)
   self.db
   .query(
-    "SELECT s.*,CASE WHEN o.user_id=? THEN 'owner' ELSE 'member' END AS role,CASE WHEN p.user_id=? THEN 1 ELSE 0 END AS personal FROM spaces s JOIN space_members m ON m.space_id=s.id LEFT JOIN space_owners o ON o.space_id=s.id LEFT JOIN personal_spaces p ON p.space_id=s.id WHERE m.user_id=? ORDER BY personal DESC,s.name COLLATE NOCASE,s.id",
+    "SELECT s.*,CASE WHEN o.user_id=? THEN 'owner' ELSE 'member' END AS role,CASE WHEN p.user_id=? THEN 1 ELSE 0 END AS personal FROM spaces s JOIN space_members m ON m.space_id=s.id LEFT JOIN space_owners o ON o.space_id=s.id LEFT JOIN personal_spaces p ON p.space_id=s.id LEFT JOIN space_order r ON r.space_id=s.id AND r.user_id=m.user_id WHERE m.user_id=? ORDER BY r.position IS NULL,r.position,personal DESC,s.name COLLATE NOCASE,s.id",
     [Text(user.id), Text(user.id), Text(user.id)],
   )
   .map(row => {
@@ -83,6 +83,40 @@ pub fn Store::spaces(self : Store, user : User) -> Array[SpaceChoice] raise {
     role: row.text_by("role"),
     personal: row.int_by("personal") == 1,
   })
+}
+
+///|
+/// Ordering is a user preference. Validate the entire request before changing
+/// it; newly joined spaces omitted by a concurrent client remain at the end.
+pub fn Store::reorder_spaces(
+  self : Store,
+  user : User,
+  order : Array[String],
+) -> Unit raise {
+  if order.is_empty() || order.length() > 128 {
+    raise AccountError::Invalid("spaceOrder")
+  }
+  self.db.begin()
+  let mut committed = false
+  defer (if !committed { self.db.rollback() catch { _ => () } })
+  let seen : Set[String] = Set([])
+  for id in order {
+    if seen.contains(id) || self.space(user, id) is None {
+      raise AccountError::Invalid("spaceOrder")
+    }
+    seen.add(id)
+  }
+  self.db.execute("DELETE FROM space_order WHERE user_id=?", [Text(user.id)])
+  |> ignore
+  for index, id in order {
+    self.db.execute(
+      "INSERT INTO space_order(user_id,space_id,position) VALUES (?,?,?)",
+      [Text(user.id), Text(id), Int(index)],
+    )
+    |> ignore
+  }
+  self.db.commit()
+  committed = true
 }
 
 ///|

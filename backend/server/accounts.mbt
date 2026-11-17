@@ -203,6 +203,36 @@ fn account_routes(
       headers=private_headers(),
     )
   })
+  ctx.add_route(Put, "/api/spaces/order", (req, res) => {
+    if !account_source(req) {
+      account_error(res, @store.AccountError::Forbidden)
+      return
+    }
+    guard current_user(db, req) is Some(user) else {
+      res.send_json(
+        { "error": "session" },
+        status=401,
+        headers=private_headers(),
+      )
+      return
+    }
+    guard metadata_body(req) is Some({ "spaces": Array(values), .. }) else {
+      account_error(res, @store.AccountError::Invalid("spaceOrder"))
+      return
+    }
+    let order : Array[String] = []
+    for value in values {
+      guard value is String(id) else {
+        account_error(res, @store.AccountError::Invalid("spaceOrder"))
+        return
+      }
+      order.push(id)
+    }
+    account_reply(res, () => {
+      db.reorder_spaces(user, order)
+      ({ "saved": true }, 200, private_headers())
+    })
+  })
   ctx.post("/api/spaces", (req, res) => {
     if !account_source(req) {
       account_error(res, @store.AccountError::Forbidden)

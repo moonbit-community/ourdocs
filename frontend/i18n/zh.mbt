@@ -1,5 +1,10 @@
 ///|
 let zh_messages : Map[String, String] = {
+  "spaces.reorder": "调整 {name} 的顺序",
+  "spaces.reorderHint": "拖动调整顺序，或聚焦把手后使用上下方向键。",
+  "spaces.orderSaved": "空间顺序已保存。",
+  "error.spaceOrderSave": "顺序保存失败，已恢复之前的顺序。",
+  "error.account.invalid.spaceOrder": "请选择你有权访问的空间，且不要重复。",
   "account.loginHint": "可以使用用户名或已验证的邮箱登录。",
   "account.registerTitle": "创建账号",
   "account.registerHint": "验证邮箱后，即可拥有自己的个人空间。",

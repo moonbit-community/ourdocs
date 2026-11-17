@@ -1,5 +1,10 @@
 ///|
 let en_messages : Map[String, String] = {
+  "spaces.reorder": "Reorder {name}",
+  "spaces.reorderHint": "Drag to reorder, or focus the handle and use the up and down arrow keys.",
+  "spaces.orderSaved": "Space order saved.",
+  "error.spaceOrderSave": "Could not save the order. Your previous order has been restored.",
+  "error.account.invalid.spaceOrder": "Choose accessible spaces without duplicates.",
   "account.loginHint": "Use your username or verified email address.",
   "account.registerTitle": "Create your account",
   "account.registerHint": "Verify your email to get your own personal space.",

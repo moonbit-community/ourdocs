@@ -12,6 +12,8 @@ type ImageBinding
 
 type LiveBinding
 
+type SpaceMenuBinding
+
 type TitleGuard
 
 // Types and methods
@@ -105,6 +107,11 @@ type SpaceMember
 
 #derive(Eq, @json.FromJson)
 type SpaceMembers
+
+#derive(Eq)
+type SpaceMenu
+
+type SpaceMenuMsg
 
 #derive(Eq, @json.FromJson, @json.ToJson)
 type StoredState

@@ -156,3 +156,12 @@ Errors use a text banner and alert icon. Empty states use an icon, heading, and 
 - **Don't** add controls for capabilities the application does not implement.
 - **Don't** replace the outlined SVG icon family with text glyphs.
 - **Don't** use muted metadata styling for document body text.
+
+
+### Space switcher
+
+The space identity is one button with a 34px letter avatar, the current space name, and a small chevron. Following the supplied FlowUs reference, its popup uses a white surface, a 12px radius, and a soft offset shadow to separate it from the editor. This is an intentional overlay exception to the otherwise flat application chrome. Space rows are 62px tall with a small dedicated grip, avatar, name, secondary personal/shared label, and a trailing current-space check. Actions follow below dividers; no subscription controls are shown.
+
+Avatars derive a stable pastel color from the space ID: blue (`#dce8fb` / `#344f81`), green (`#d6edde` / `#35604e`), amber (`#fae8b8` / `#725522`), rose (`#f6dce5` / `#754855`), violet (`#e4defa` / `#514783`), or teal (`#d7edf1` / `#3a606b`). These colors identify spaces; blue remains the action color. Use 14px names, 12px secondary labels, 7px avatar corners and 8px trigger corners. The popup width is 320px, capped by viewport width, and its list scrolls independently.
+
+Dragging uses a pointer-captured grip, a midpoint-based insertion line, and a single move on release. The order belongs to the signed-in account and saves on the server. Arrow keys on a focused grip provide the same ordering action, Escape cancels a drag, and save failures restore the prior order. Keyed rows preserve DOM identity and focus; motion respects reduced-motion preferences.
