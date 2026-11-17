@@ -57,7 +57,7 @@ fn login_component(
                 error: if response.status == 401 {
                   "credentials"
                 } else {
-                  response_error(response)
+                  account_response_error(response)
                 },
               },
               @rabbita.none,
@@ -121,11 +121,16 @@ fn login_view(
               name="username",
               auto_complete="username",
               required=true,
-              maxlength=100,
+              maxlength=254,
               value=model.username,
               placeholder=@i18n.text(language, "auth.usernamePlaceholder"),
               on_input=emit.map(value => Username(value)),
+              attrs=Attrs::build()
+                .spellcheck(false)
+                .autocapitalize("none")
+                .attribute("autocorrect", "off"),
             ),
+            p(class="field-hint", @i18n.text(language, "account.loginHint")),
             label(for_="password", @i18n.text(language, "auth.password")),
             input(
               id="password",
@@ -161,6 +166,13 @@ fn login_view(
             ),
           ],
         ),
+        div(class="account-links", [
+          a(href="/register", @i18n.text(language, "account.register")),
+          a(
+            href="/forgot-password",
+            @i18n.text(language, "account.forgotTitle"),
+          ),
+        ]),
         div(class="test-accounts", [
           h2(@i18n.text(language, "preview.title")),
           p(@i18n.text(language, "preview.accounts")),

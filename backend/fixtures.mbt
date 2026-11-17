@@ -111,6 +111,7 @@ pub fn Store::seed(self : Store, rich_documents~ : Bool = false) -> Unit raise {
     ],
     rich_documents~,
   )
+  self.ensure_demo_space_owners()
   self.db.commit()
 }
 

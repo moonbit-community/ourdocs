@@ -64,12 +64,15 @@ pub fn Store::open(path : String) -> Store raise {
   db.exec_script("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;")
   db.exec_script(schema)
   db.exec_script(attachment_schema)
+  db.exec_script(accounts_schema)
+  let store = { db, }
+  store.ensure_demo_space_owners()
   // Opening a release must not migrate an existing database irreversibly.
   // Order support is activated transactionally by the first sorted save.
   if version < 2 {
     db.exec_script("PRAGMA user_version = 2;")
   }
-  { db, }
+  store
 }
 
 ///|
@@ -129,9 +132,11 @@ pub fn Store::login(
 ) -> (User, String)? raise {
   // bcrypt accepts at most 72 password bytes; reject instead of truncating.
   guard @utf8.encode(password).length() <= 72 else { return None }
-  let rows = self.db.query("SELECT * FROM users WHERE username = ?", [
-    Text(username.trim().to_owned()),
-  ])
+  let identifier = username.trim().to_owned()
+  let rows = self.db.query(
+    "SELECT u.* FROM users u LEFT JOIN account_profiles p ON p.user_id=u.id WHERE u.username = ? OR p.email = ?",
+    [Text(identifier), Text(normalize_email(identifier))],
+  )
   guard rows.length() == 1 else { return None }
   let row = rows[0]
   let valid = @bcrypt.verify(
@@ -142,6 +147,7 @@ pub fn Store::login(
   }
   guard valid else { return None }
   let user = row_user(row)
+  self.ensure_personal_space(user)
   let token = random_hex(32)
   self.db.execute("DELETE FROM sessions WHERE expires_at <= unixepoch()", [])
   |> ignore

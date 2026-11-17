@@ -11,8 +11,8 @@ fn authenticated_component(
     encoded(user.main_space_id),
   )
   let space_key = path.map2(selected_space, (path, selected) => {
-    if path.has_prefix("/spaces/") && path.length() > 8 {
-      path[8:].to_owned()
+    if path.has_prefix("/spaces/") && path.length() > 8 && path != "/spaces/new" {
+      path[8:].to_owned().split("/").next().unwrap_or("").to_owned()
     } else {
       selected
     }
@@ -44,6 +44,12 @@ fn workspace_component(
     owner=user.id,
   )
   let newly_created : Ref[String?] = { val: None, }
+  let controls = spaces_navigation(
+    user,
+    path.map(_ => id),
+    language,
+    emit(Expired),
+  )
   let metadata_changed = refresh.map((document : Document) => {
     Modify(data => {
       if encoded(document.space_id) != id {
@@ -139,6 +145,17 @@ fn workspace_component(
             })
           }),
         )
+      } else if current == "/spaces/new" {
+        create_space_component(user, language, emit(Expired))
+      } else if current == "/spaces/" + id + "/members" {
+        space_members_component(user, id, language, emit(Expired))
+      } else if current.has_prefix("/invitations/") {
+        invitation_component(
+          user,
+          current[13:].to_owned(),
+          language,
+          emit(Expired),
+        )
       } else if current == "/" ||
         current == "/login" ||
         current.has_prefix("/spaces/") {
@@ -162,7 +179,8 @@ fn workspace_component(
     },
     by=current => current,
   )
-  data.view6(path, language, locale, session, content, (
+  let sidebar_data = data.map2(controls, (data, controls) => (data, controls))
+  sidebar_data.view6(path, language, locale, session, content, (
     data,
     path,
     language,
@@ -170,6 +188,7 @@ fn workspace_component(
     session,
     content,
   ) => {
+    let (data, controls) = data
     let (space, documents) = match data {
       Ready(data) => (Some(data.space), data.documents)
       _ => (None, [])
@@ -181,9 +200,10 @@ fn workspace_component(
         space,
         documents,
         document_id(path),
-        document_id(path) is None,
+        path == "/" || path == "/login" || path == "/spaces/" + id,
         session.busy,
         emit(Logout),
+        controls,
       ),
       main_(class="main-panel", [
         workspace_header(space, document_id(path) is Some(_), language, locale),

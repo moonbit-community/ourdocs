@@ -56,6 +56,13 @@ async fn main {
     ""
   }
   let attachments = AttachmentService::new(db, db_path)
+  let trust_account_proxy = match @env.get_env_var("OURDOCS_TRUST_PROXY") {
+    Some("1") => true
+    Some("0") => false
+    None => origin.has_prefix("https://")
+    _ => fail("OURDOCS_TRUST_PROXY must be 0 or 1.")
+  }
+  let mail = account_mail_transport(db_path)
   let app = @moonback.App(ctx => {
     ctx.add_middleware(
       @moonback.Middleware(next => {
@@ -100,19 +107,22 @@ async fn main {
         )
         return
       }
-      let body = req.body.json() catch {
-        _ => {
-          res.send_json(
-            { "message": "Invalid sign-in request." },
-            status=400,
-            headers=private_headers(),
-          )
-          return
-        }
+      let body = metadata_body(req).unwrap_or(Json::null())
+      if !db.account_limit(
+          account_client_key(req, "login-ip", trust_account_proxy),
+          30,
+          600,
+        ) {
+        res.send_json(
+          { "error": "account.limited" },
+          status=429,
+          headers=private_headers(),
+        )
+        return
       }
       guard body
         is { "username": String(username), "password": String(password), .. } &&
-        username.length() <= 100 &&
+        username.length() <= 254 &&
         password.length() <= 100 else {
         res.send_json(
           { "message": "Enter a username and password." },
@@ -440,6 +450,14 @@ async fn main {
       }
     })
     attachments.routes(ctx)
+    account_routes(
+      ctx,
+      db,
+      origin,
+      secure_cookie,
+      !(mail is Disabled),
+      trust_account_proxy,
+    )
     // Never serve the SPA as a successful response to a missing API endpoint.
     ctx.get("/api/*path", (_req, res) => {
       res.send_json(
@@ -462,6 +480,9 @@ async fn main {
   let server = @moonback.listen(host="127.0.0.1", port=port.to_uint16())
   println("Ourdocs: http://127.0.0.1:\{port}")
   @async.with_task_group() <| group => {
+    if !(mail is Disabled) {
+      group.spawn_bg(no_wait=true, () => account_mail_worker(db, mail))
+    }
     group.spawn_bg(no_wait=true, () => {
       while true {
         attachments.clean() catch {

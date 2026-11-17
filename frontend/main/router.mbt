@@ -57,7 +57,15 @@ fn main_space_url(user : User) -> String {
 ///|
 fn enter_workspace(user : User) -> @rabbita.Cmd {
   let path = pathname()
-  if path == "/" || path == "/login" {
+  let invitation = pending_invitation("")
+  if !invitation.is_empty() && !path.has_prefix("/invitations/") {
+    return @nav.replace_url("/invitations/" + invitation)
+  }
+  if path == "/" ||
+    path == "/login" ||
+    path == "/register" ||
+    path == "/forgot-password" ||
+    path == "/reset-password" {
     @nav.replace_url(main_space_url(user))
   } else {
     @rabbita.none

@@ -87,6 +87,12 @@ jobs:
           OURDOCS_FORCE_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/table-persistence-browser-test.mjs
           sh scripts/run-browser-ci.sh node scripts/todo-persistence-browser-test.mjs
           OURDOCS_FORCE_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/todo-persistence-browser-test.mjs
+      - name: Test account mail and workspace journeys
+        timeout-minutes: 5
+        run: |
+          sh scripts/run-browser-ci.sh node scripts/account-security-test.mjs
+          sh scripts/run-browser-ci.sh node scripts/account-smtp-test.mjs
+          sh scripts/run-browser-ci.sh node scripts/accounts-browser-test.mjs
       - name: Test offline shell upgrades
         timeout-minutes: 5
         run: |

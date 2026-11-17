@@ -8,6 +8,7 @@ fn sidebar(
   at_workspace : Bool,
   busy : Bool,
   logout : @rabbita.Cmd,
+  controls : @html.Html,
 ) -> @html.Html {
   let space_name = space.map(s => s.name).unwrap_or("ourdocs")
   let space_path = space.map(s => "/spaces/\{encoded(s.id)}").unwrap_or("/")
@@ -23,6 +24,7 @@ fn sidebar(
         ),
       ]),
     ]),
+    controls,
     nav(
       attrs=Attrs::build().aria_label(@i18n.text(language, "navigation.label")),
       [

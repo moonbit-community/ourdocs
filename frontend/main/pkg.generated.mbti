@@ -15,6 +15,11 @@ type LiveBinding
 type TitleGuard
 
 // Types and methods
+#derive(Eq)
+type AccountForm
+
+type AccountFormMsg
+
 #derive(Eq, @json.FromJson, @json.ToJson)
 type BodyDraft
 
@@ -79,7 +84,27 @@ type ShellUpdateMsg
 type Space
 
 #derive(Eq, @json.FromJson)
+type SpaceChoice
+
+#derive(Eq, @json.FromJson)
 type SpaceData
+
+#derive(Eq)
+type SpaceForm
+
+type SpaceFormMsg
+
+#derive(Eq, @json.FromJson)
+type SpaceInvitation
+
+#derive(Eq, @json.FromJson)
+type SpaceList
+
+#derive(Eq, @json.FromJson)
+type SpaceMember
+
+#derive(Eq, @json.FromJson)
+type SpaceMembers
 
 #derive(Eq, @json.FromJson, @json.ToJson)
 type StoredState

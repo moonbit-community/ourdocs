@@ -1,0 +1,520 @@
+///|
+#derive(Eq, @json.FromJson)
+struct SpaceChoice {
+  space : Space
+  role : String
+  personal : Bool
+}
+
+///|
+#derive(Eq, @json.FromJson)
+struct SpaceList {
+  spaces : Array[SpaceChoice]
+}
+
+///|
+#derive(Eq, @json.FromJson)
+struct SpaceMember {
+  id : String
+  username : String
+  display_name : String
+  role : String
+}
+
+///|
+#derive(Eq, @json.FromJson)
+struct SpaceInvitation {
+  id : String
+  email : String
+  status : String
+  expires_at : Int64
+}
+
+///|
+#derive(Eq, @json.FromJson)
+struct SpaceMembers {
+  members : Array[SpaceMember]
+  can_invite : Bool
+  invitations : Array[SpaceInvitation]
+}
+
+///|
+#derive(Eq)
+struct SpaceForm {
+  name : String
+  description : String
+  email : String
+  error : String
+  busy : Bool
+  sent : Bool
+  request_id : String
+}
+
+///|
+enum SpaceFormMsg {
+  InputSpace(String, String)
+  SubmitSpace
+  SpaceResponse(Response)
+  InviteSpace
+  InvitedSpace(Response)
+  RevokeSpace(String)
+  RevokedSpace(Response)
+}
+
+///|
+fn spaces_navigation(
+  user : User,
+  selected : @rabbita.Val[String],
+  language : @rabbita.Val[String],
+  expired : @rabbita.Cmd,
+) -> @rabbita.Val[@html.Html] {
+  let (choices, _) = resource_component("/api/spaces", expired, owner=user.id)
+  choices.view3(selected, language, (
+    choices : LoadState[SpaceList],
+    selected,
+    language,
+  ) => {
+    div(class="spaces-navigation", [
+      label(
+        class="sr-only",
+        for_="space-switcher",
+        @i18n.text(language, "spaces.switch"),
+      ),
+      @html.select(
+        id="space-switcher",
+        class="space-switcher",
+        attrs=Attrs::build().aria_label(@i18n.text(language, "spaces.switch")),
+        on_change=@cmd.Emit(value => {
+          if navigation_allowed() {
+            @nav.push_url("/spaces/" + encoded(value))
+          } else {
+            @rabbita.none
+          }
+        }),
+        [
+          match choices {
+            Ready(choices) =>
+              @html.fragment(
+                choices.spaces.map(choice => {
+                  @html.option(
+                    value=choice.space.id,
+                    selected=encoded(choice.space.id) == selected,
+                    choice.space.name +
+                    (if choice.personal {
+                      " · " + @i18n.text(language, "spaces.personal")
+                    } else {
+                      ""
+                    }),
+                  )
+                }),
+              )
+            _ =>
+              @html.option(
+                value="",
+                @i18n.text(language, "navigation.workspace"),
+              )
+          },
+        ],
+      ),
+      div(class="spaces-links", [
+        a(href="/spaces/new", @i18n.text(language, "spaces.create")),
+        a(
+          href="/spaces/" + selected + "/members",
+          @i18n.text(language, "spaces.members"),
+        ),
+      ]),
+    ])
+  })
+}
+
+///|
+fn create_space_component(
+  user : User,
+  language : @rabbita.Val[String],
+  expired : @rabbita.Cmd,
+) -> @rabbita.Val[@html.Html] {
+  let (state, emit) = @rabbita.create_state_with_init(
+    init=_ => {
+      (
+        SpaceForm::{
+          name: "",
+          description: "",
+          email: "",
+          error: "",
+          busy: false,
+          sent: false,
+          request_id: document_request_id(),
+        },
+        @rabbita.none,
+      )
+    },
+    update=(state, msg, emit) => {
+      match msg {
+        InputSpace("name", name) => ({ ..state, name, }, @rabbita.none)
+        InputSpace("description", description) =>
+          ({ ..state, description, }, @rabbita.none)
+        SubmitSpace if !state.busy =>
+          (
+            { ..state, busy: true, error: "", },
+            request(
+              "/api/spaces",
+              "POST",
+              {
+                "name": state.name,
+                "description": state.description,
+                "request_id": state.request_id,
+              },
+              emit.map(response => SpaceResponse(response)),
+              owner=user.id,
+            ),
+          )
+        SpaceResponse(response) => {
+          if response.status == 401 {
+            return ({ ..state, busy: false, }, expired)
+          }
+          if response.status == 201 {
+            let space : Space? = Some(@json.from_json(response.data)) catch {
+              _ => None
+            }
+            if space is Some(space) {
+              return (
+                { ..state, busy: false, },
+                @nav.push_url("/spaces/" + encoded(space.id)),
+              )
+            }
+          }
+          (
+            { ..state, busy: false, error: account_response_error(response), },
+            @rabbita.none,
+          )
+        }
+        _ => (state, @rabbita.none)
+      }
+    },
+  )
+  state.view2(language, (state, language) => {
+    section(class="workspace-content space-settings", [
+      h1(@i18n.text(language, "spaces.create")),
+      p(class="panel-description", @i18n.text(language, "spaces.createHint")),
+      form(class="space-form", on_submit=emit(SubmitSpace), [
+        label(for_="space-name", @i18n.text(language, "spaces.name")),
+        input(
+          id="space-name",
+          name="name",
+          value=state.name,
+          required=true,
+          maxlength=80,
+          auto_complete="organization",
+          on_input=emit.map(value => InputSpace("name", value)),
+        ),
+        label(
+          for_="space-description",
+          @i18n.text(language, "spaces.description"),
+        ),
+        @html.textarea(
+          id="space-description",
+          name="description",
+          value=state.description,
+          maxlength=500,
+          rows=3,
+          on_input=emit.map(value => InputSpace("description", value)),
+          nothing,
+        ),
+        error_banner(language, state.error),
+        button(
+          type_="submit",
+          class="primary-button",
+          disabled=state.busy,
+          @i18n.text(
+            language,
+            if state.busy {
+              "account.working"
+            } else {
+              "spaces.create"
+            },
+          ),
+        ),
+      ]),
+    ])
+  })
+}
+
+///|
+fn space_members_component(
+  user : User,
+  id : String,
+  language : @rabbita.Val[String],
+  expired : @rabbita.Cmd,
+) -> @rabbita.Val[@html.Html] {
+  let (members, refresh) = resource_component(
+    "/api/spaces/" + id + "/members",
+    expired,
+    owner=user.id,
+  )
+  let (state, emit) = @rabbita.create_state_with_init(
+    init=_ => {
+      (
+        SpaceForm::{
+          name: "",
+          description: "",
+          email: "",
+          error: "",
+          busy: false,
+          sent: false,
+          request_id: "",
+        },
+        @rabbita.none,
+      )
+    },
+    update=(state, msg, emit) => {
+      match msg {
+        InputSpace("email", email) =>
+          ({ ..state, email, sent: false, }, @rabbita.none)
+        InviteSpace if !state.busy =>
+          (
+            { ..state, busy: true, error: "", sent: false, },
+            request(
+              "/api/spaces/" + id + "/invitations",
+              "POST",
+              { "email": state.email },
+              emit.map(response => InvitedSpace(response)),
+              owner=user.id,
+            ),
+          )
+        RevokeSpace(invitation) if !state.busy =>
+          (
+            { ..state, busy: true, error: "", },
+            request(
+              "/api/spaces/" +
+              id +
+              "/invitations/" +
+              encoded(invitation) +
+              "/revoke",
+              "POST",
+              Json::null(),
+              emit.map(response => RevokedSpace(response)),
+              owner=user.id,
+            ),
+          )
+        InvitedSpace(response) | RevokedSpace(response) => {
+          if response.status == 401 {
+            return ({ ..state, busy: false, }, expired)
+          }
+          if response.status == 202 || response.status == 204 {
+            return (
+              { ..state, busy: false, sent: response.status == 202, error: "", },
+              refresh(Refresh),
+            )
+          }
+          (
+            { ..state, busy: false, error: account_response_error(response), },
+            @rabbita.none,
+          )
+        }
+        _ => (state, @rabbita.none)
+      }
+    },
+  )
+  members.view3(state, language, (
+    members : LoadState[SpaceMembers],
+    state,
+    language,
+  ) => {
+    section(class="workspace-content space-settings", [
+      h1(@i18n.text(language, "spaces.members")),
+      p(class="panel-description", @i18n.text(language, "spaces.membersHint")),
+      match members {
+        Pending => loading_view(language, false)
+        Unavailable(error) => failure_view(language, error, refresh(Refresh))
+        Ready(data) =>
+          div([
+            div(
+              class="space-member-list",
+              data.members.map(person => {
+                div(class="space-member-row", [
+                  div([
+                    @html.strong(person.display_name),
+                    p("@" + person.username),
+                  ]),
+                  span(
+                    class="space-role",
+                    @i18n.text(language, "spaces.role." + person.role),
+                  ),
+                ])
+              }),
+            ),
+            if data.can_invite {
+              div([
+                h2(@i18n.text(language, "spaces.invite")),
+                form(
+                  class="space-form invite-form",
+                  on_submit=emit(InviteSpace),
+                  [
+                    label(
+                      for_="invite-email",
+                      @i18n.text(language, "account.email"),
+                    ),
+                    input(
+                      id="invite-email",
+                      name="email",
+                      input_type=Email,
+                      auto_complete="email",
+                      value=state.email,
+                      required=true,
+                      maxlength=254,
+                      on_input=emit.map(value => InputSpace("email", value)),
+                    ),
+                    button(
+                      type_="submit",
+                      class="primary-button",
+                      disabled=state.busy,
+                      @i18n.text(
+                        language,
+                        if state.busy {
+                          "account.working"
+                        } else {
+                          "spaces.sendInvite"
+                        },
+                      ),
+                    ),
+                    if state.sent {
+                      p(
+                        class="form-success",
+                        attrs=Attrs::build().role("status"),
+                        @i18n.text(language, "spaces.inviteSent"),
+                      )
+                    } else {
+                      nothing
+                    },
+                    error_banner(language, state.error),
+                  ],
+                ),
+                h2(@i18n.text(language, "spaces.invitations")),
+                div(
+                  class="space-invitation-list",
+                  data.invitations.map(invitation => {
+                    div(class="space-member-row", [
+                      div([
+                        span(invitation.email),
+                        p(
+                          @i18n.text(
+                            language,
+                            "spaces.invitation." + invitation.status,
+                          ),
+                        ),
+                      ]),
+                      if invitation.status == "pending" {
+                        button(
+                          class="text-button",
+                          disabled=state.busy,
+                          on_click=emit(RevokeSpace(invitation.id)),
+                          @i18n.text(language, "spaces.revoke"),
+                        )
+                      } else {
+                        nothing
+                      },
+                    ])
+                  }),
+                ),
+              ])
+            } else {
+              p(
+                class="field-hint",
+                @i18n.text(language, "spaces.ownerInviteHint"),
+              )
+            },
+          ])
+      },
+    ])
+  })
+}
+
+///|
+fn invitation_component(
+  user : User,
+  code : String,
+  language : @rabbita.Val[String],
+  expired : @rabbita.Cmd,
+) -> @rabbita.Val[@html.Html] {
+  // The signed-in route now owns this invitation. Do not keep redirecting later
+  // sign-ins to a declined, expired, or wrong-account invitation.
+  clear_pending_invitation()
+  let (space, _) = resource_component(
+    "/api/invitations/" + encoded(code),
+    expired,
+    owner=user.id,
+  )
+  let (state, emit) = @rabbita.create_state_with_init(
+    init=_ => ((false, ""), @rabbita.none),
+    update=(state, msg : Response?, emit) => {
+      match msg {
+        None if !state.0 =>
+          (
+            (true, ""),
+            request(
+              "/api/invitations/" + encoded(code) + "/accept",
+              "POST",
+              Json::null(),
+              emit.map(response => Some(response)),
+              owner=user.id,
+            ),
+          )
+        Some(response) => {
+          if response.status == 401 {
+            return ((false, "session"), expired)
+          }
+          if response.status == 200 {
+            let space : Space? = Some(@json.from_json(response.data)) catch {
+              _ => None
+            }
+            if space is Some(space) {
+              clear_pending_invitation()
+              return (
+                (false, ""),
+                @nav.push_url("/spaces/" + encoded(space.id)),
+              )
+            }
+          }
+          ((false, account_response_error(response)), @rabbita.none)
+        }
+        _ => (state, @rabbita.none)
+      }
+    },
+  )
+  space.view3(state, language, (space : LoadState[Space], state, language) => {
+    section(class="workspace-content space-settings", [
+      h1(@i18n.text(language, "spaces.joinTitle")),
+      match space {
+        Pending => loading_view(language, false)
+        Unavailable(_) =>
+          div([
+            p(
+              class="panel-description",
+              @i18n.text(language, "spaces.invitationUnavailable"),
+            ),
+            a(href="/login", @i18n.text(language, "account.backToLogin")),
+          ])
+        Ready(space) =>
+          div([
+            h2(space.name),
+            p(class="panel-description", space.description),
+            p(@i18n.text(language, "spaces.joinHint")),
+            error_banner(language, state.1),
+            button(
+              class="primary-button",
+              disabled=state.0,
+              on_click=emit(None),
+              @i18n.text(
+                language,
+                if state.0 {
+                  "account.working"
+                } else {
+                  "spaces.accept"
+                },
+              ),
+            ),
+          ])
+      },
+    ])
+  })
+}
