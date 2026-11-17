@@ -156,3 +156,28 @@ Errors use a text banner and alert icon. Empty states use an icon, heading, and 
 - **Don't** add controls for capabilities the application does not implement.
 - **Don't** replace the outlined SVG icon family with text glyphs.
 - **Don't** use muted metadata styling for document body text.
+
+
+### Space switcher
+
+The space identity is one button with a 34px letter avatar, the current space name, and a small chevron. Following the supplied FlowUs reference, its popup uses a white surface, a 12px radius, and a soft offset shadow to separate it from the editor. This is an intentional overlay exception to the otherwise flat application chrome. Space rows are 62px tall with a small dedicated grip, avatar, name, secondary personal/shared label, and a trailing current-space check. Actions follow below dividers; no subscription controls are shown.
+
+Avatars derive a stable pastel color from the space ID: blue (`#dce8fb` / `#344f81`), green (`#d6edde` / `#35604e`), amber (`#fae8b8` / `#725522`), rose (`#f6dce5` / `#754855`), violet (`#e4defa` / `#514783`), or teal (`#d7edf1` / `#3a606b`). These colors identify spaces; blue remains the action color. Use 14px names, 12px secondary labels, 7px avatar corners and 8px trigger corners. The popup width is 320px, capped by viewport width, and its list scrolls independently.
+
+Dragging uses a pointer-captured grip, a midpoint-based insertion line, and a single move on release. Grips appear only while their own space row is hovered, focused, or being dragged, with visible grips on touch devices. Their reserved slot keeps row alignment stable. The order belongs to the signed-in account and saves on the server. Arrow keys on a focused grip provide the same ordering action, Escape cancels a drag, and save failures restore the prior order. Keyed rows preserve DOM identity and focus; motion respects reduced-motion preferences.
+
+
+### Personal and space settings
+
+Settings extend the existing Operate interface with a 1040px maximum page, a compact route-based section row, and a 680px content column. Fields cap at 480px. Profile photos use an 80px round preview (64px on mobile), an explicit upload/confirm action, and a remove action. Language and time zone use the same anchored popover picker as the quick controls; the time-zone picker adds search. Appearance presents three labeled miniatures for light, dark, and system modes. Security and membership actions use explicit labels, bounded form feedback, and inline confirmation for leaving/removing collaborators.
+
+Dark appearance uses slate surfaces (`#22262d` content, `#191c22` sidebar), light ink (`#e5e6e8`), muted ink (`#aeb4bf`), blue actions (`#95b8ff`), and borders (`#3b414b`). It follows the same hierarchy, spacing, and document semantic-color system as light appearance. Quick language and appearance menus sit together in the top bar and on the sign-in page. Scrollbar gutters are stable on vertical content lists; horizontal document scrollers and hidden layers do not reserve a gutter.
+
+The document editor inherits the application paper color. Floating editor toolbars, menus, and color panels share independent overlay tokens: a white surface in light appearance and `#2b3039` in dark appearance. The dark overlay has a `#565d68` one-pixel outer edge and a soft downward shadow. Positioning wrappers remain transparent so the visible toolbar alone owns its surface and boundary.
+
+
+### Document management
+
+Document rows use a dedicated leading grip and a trailing three-dot popover with Open document and Move to trash. Sidebar rows share the same controls, revealed on hover or keyboard focus. Sorting shares the space-list pointer adapter, including keyboard arrows, Escape cancellation, edge auto-scroll, and one midpoint drop marker. A quiet inline confirmation explains that trash preserves the content and attachments. The space Trash lists retained documents with Restore buttons, and is reachable in both desktop sidebar and mobile workspace footer. Controls inherit light/dark surface and focus tokens.
+
+Sidebar titles and their three-dot action share one full-width highlight surface. The action uses no layout width until the row is hovered or focused, or its menu opens; touch devices keep the action visible. Its own hover tint remains distinct from the row highlight in both themes. Every document has a persistent space position, so editing does not change the list order before or after manual sorting.

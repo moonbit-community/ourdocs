@@ -3,8 +3,8 @@ fn main {
   prepare_offline_shell()
   @rabbita.new(() => {
     let path = router_component()
-    let (language, locale) = locale_component()
     let (session, emit) = session_component()
+    let (language, locale) = locale_component(session)
     let page = session.switch_by(
       state => {
         if state.checking {

@@ -9,21 +9,41 @@ fn sidebar(
   busy : Bool,
   logout : @rabbita.Cmd,
   controls : @html.Html,
+  management : DocumentManagement,
+  document_actions_emit : @rabbita.Emit[DocumentManagementMsg],
 ) -> @html.Html {
-  let space_name = space.map(s => s.name).unwrap_or("ourdocs")
   let space_path = space.map(s => "/spaces/\{encoded(s.id)}").unwrap_or("/")
+  let rows : Map[String, @html.Html] = Map([])
+  for doc in documents {
+    rows[doc.id] = div(
+      class="sidebar-document-row",
+      attrs=Attrs::build().attribute("data-sort-id", doc.id),
+      [
+        document_grip(doc, language, management.busy),
+        div(class="sidebar-document-content", [
+          a(
+            class=if document_id == Some(encoded(doc.id)) {
+              "nav-link document-link selected"
+            } else {
+              "nav-link document-link"
+            },
+            href="/documents/" + encoded(doc.id),
+            title=doc.title,
+            [icon("document"), span(doc.title)],
+          ),
+          document_actions(
+            doc,
+            language,
+            management.busy,
+            document_actions_emit,
+            "sidebar",
+          ),
+        ]),
+      ],
+    )
+  }
   aside(class="sidebar", [
     brand(),
-    div(class="space-identity", [
-      span(class="space-avatar", "O"),
-      div([
-        @html.strong(space_name),
-        span(
-          class="space-caption",
-          @i18n.text(language, "navigation.sharedWorkspace"),
-        ),
-      ]),
-    ]),
     controls,
     nav(
       attrs=Attrs::build().aria_label(@i18n.text(language, "navigation.label")),
@@ -36,20 +56,16 @@ fn sidebar(
         p(class="nav-caption", @i18n.text(language, "navigation.documents")),
         div(
           class="sidebar-documents",
-          [
-            for doc in documents => {
-              a(
-                class=if document_id == Some(encoded(doc.id)) {
-                  "nav-link document-link selected"
-                } else {
-                  "nav-link document-link"
-                },
-                href="/documents/\{encoded(doc.id)}",
-                title=doc.title,
-                [icon("document"), span(doc.title)],
-              )
-            }
-          ],
+          attrs=Attrs::build()
+            .attribute("data-sort-scope", "documents")
+            .aria_busy(management.busy.to_string()),
+          rows,
+        ),
+        a(
+          class="nav-link document-trash-link",
+          href=space_path + "/trash",
+          attrs=Attrs::build().on_click(_ => document_actions_emit(LoadTrash)),
+          [icon("trash"), span(@i18n.text(language, "documents.trash"))],
         ),
       ],
     ),
@@ -62,8 +78,16 @@ fn sidebar(
         ]),
       ]),
       div(class="user-row", [
-        span(class="user-avatar", user.username[0:1].to_owned().to_upper()),
-        div(class="user-info", [
+        a(
+          class="profile-settings-link",
+          href="/settings/profile",
+          title=@i18n.text(language, "settings.personal"),
+          attrs=Attrs::build().aria_label(
+            @i18n.text(language, "settings.personal"),
+          ),
+          user_avatar(user, "user-avatar"),
+        ),
+        a(class="user-info", href="/settings/profile", [
           @html.strong(user.display_name),
           span("@\{user.username}"),
         ]),

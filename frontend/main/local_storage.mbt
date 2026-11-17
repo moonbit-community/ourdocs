@@ -125,7 +125,7 @@ extern "js" fn local_user_id() -> String =
 
 ///|
 extern "js" fn forget_local_user() -> Unit =
-  #|() => { delete globalThis[Symbol.for('ourdocs.local-account.v1')]; try { localStorage.removeItem('ourdocs.local-account.v1'); } catch {} }
+  #|() => { delete globalThis[Symbol.for('ourdocs.local-account.v1')]; try { localStorage.removeItem('ourdocs.local-account.v1');localStorage.removeItem('ourdocs.active-preferences'); } catch {} }
 
 ///|
 fn cached_user() -> User? {

@@ -13,11 +13,14 @@ fn current_user(
 
 ///|
 /// Metadata endpoints accept small JSON objects even with chunked bodies.
-async fn metadata_body(req : @moonback.Request) -> Json? {
+async fn metadata_body(
+  req : @moonback.Request,
+  max_size~ : Int32 = 4096,
+) -> Json? {
   let input = req.body.reader()
   let body = @buffer.Buffer()
   while input.read_some(max_len=4096) is Some(chunk) {
-    if body.length() + chunk.length() > 4096 {
+    if body.length() + chunk.length() > max_size {
       return None
     }
     body.write_bytes(chunk[:])
@@ -144,7 +147,7 @@ async fn main {
       }
       let headers = private_headers()
       headers["Set-Cookie"] = "ourdocs_session=\{token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800\{secure_cookie}"
-      res.send_json(user.to_json(), headers~)
+      res.send_json(user_response(db, user), headers~)
     })
     ctx.post("/api/logout", (req, res) => {
       guard req.headers.get("X-Ourdocs-Request") == Some("1") else {
@@ -166,7 +169,8 @@ async fn main {
     })
     ctx.get("/api/me", (req, res) => {
       match current_user(db, req) {
-        Some(user) => res.send_json(user.to_json(), headers=private_headers())
+        Some(user) =>
+          res.send_json(user_response(db, user), headers=private_headers())
         None =>
           res.send_json(
             { "message": "Sign in to continue." },
@@ -458,6 +462,8 @@ async fn main {
       !(mail is Disabled),
       trust_account_proxy,
     )
+    settings_routes(ctx, db, attachments)
+    document_management_routes(ctx, db, rooms)
     // Never serve the SPA as a successful response to a missing API endpoint.
     ctx.get("/api/*path", (_req, res) => {
       res.send_json(

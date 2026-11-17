@@ -5,6 +5,7 @@ struct User {
   username : String
   display_name : String
   main_space_id : String
+  avatar_version : String?
 }
 
 ///|

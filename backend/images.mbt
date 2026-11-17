@@ -15,6 +15,9 @@ pub fn Store::document_image_dimensions(
   document_id : String,
 ) -> Map[String, @core.ImageDimensions] raise {
   let dimensions : Map[String, @core.ImageDimensions] = Map([])
+  guard self.document_metadata(user, document_id) is Some(_) else {
+    return dimensions
+  }
   for
     row in self.db.query(
       "SELECT i.attachment_id, i.width, i.height FROM attachment_images i JOIN document_attachments a ON a.id = i.attachment_id JOIN documents d ON d.id = a.document_id JOIN space_members m ON m.space_id = d.space_id WHERE d.id = ? AND m.user_id = ? AND a.status = 'ready'",

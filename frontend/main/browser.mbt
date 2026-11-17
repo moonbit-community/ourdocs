@@ -16,7 +16,7 @@ extern "js" fn encoded(value : String) -> String =
 
 ///|
 extern "js" fn short_date(value : String, language : String) -> String =
-  #|(value, language) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric', year: 'numeric' }).format(date); }
+  #|(value, language) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric', year: 'numeric',...(window[Symbol.for('ourdocs.timezone')]&&window[Symbol.for('ourdocs.timezone')]!=='system'?{timeZone:window[Symbol.for('ourdocs.timezone')]}:{}) }).format(date); }
 
 ///|
 // Keep browser interop small: transport, URL, locale storage, and date formatting.

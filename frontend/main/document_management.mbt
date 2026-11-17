@@ -1,0 +1,562 @@
+///|
+#derive(Eq)
+struct DocumentManagement {
+  busy : Bool
+  error : String
+  notice : String
+  confirm : Document?
+  trash : Array[Document]
+  loading_trash : Bool
+}
+
+///|
+#derive(Eq, @json.FromJson)
+struct TrashDocuments {
+  documents : Array[Document]
+}
+
+///|
+enum DocumentManagementMsg {
+  AskTrash(Document)
+  CancelTrash
+  ConfirmTrash
+  TrashedDocument(Response)
+  RestoreDocument(String)
+  RestoredDocument(Response)
+  LoadTrash
+  LoadedTrash(Response)
+  MoveDocument(String, String)
+  SavedDocumentOrder(Response)
+  RefreshDocuments
+  RefreshedDocuments(Int32, Response)
+  CheckActiveDocument(String, Response)
+}
+
+///|
+suberror DocumentManagementBinding {
+  DocumentManagementBinding(@rabbita.Emit[DocumentManagementMsg])
+}
+
+///|
+fn load_document_management(
+  payload : Error,
+  scheduler : &@cmd.Scheduler,
+) -> @sub.RunningSub? {
+  guard payload is DocumentManagementBinding(emit) else { return None }
+  let mut tagger = emit
+  let stop = listen_sortable_list("documents", (id, before) => {
+    scheduler.add(tagger(MoveDocument(id, before)))
+  })
+  let menu_stop = listen_document_menus()
+  Some({
+    unload: _ => {
+      stop()
+      menu_stop()
+    },
+    update_tagger: payload => {
+      if payload is DocumentManagementBinding(updated) {
+        tagger = updated
+      }
+    },
+  })
+}
+
+///|
+fn document_management_component(
+  space : String,
+  owner : String,
+  data : @rabbita.Val[LoadState[SpaceData]],
+  refresh : @rabbita.Emit[ResourceMsg[SpaceData]],
+  expired : @rabbita.Cmd,
+) -> (@rabbita.Val[DocumentManagement], @rabbita.Emit[DocumentManagementMsg]) {
+  let generation : Ref[Int32] = { val: 0, }
+  let current : Ref[Array[Document]] = { val: [], }
+  let previous : Ref[Array[Document]] = { val: [], }
+  let (state, emit) = @rabbita.create_state_with_init(
+    init=emit => {
+      (
+        DocumentManagement::{
+          busy: false,
+          error: "",
+          notice: "",
+          confirm: None,
+          trash: [],
+          loading_trash: pathname() == "/spaces/" + space + "/trash",
+        },
+        if pathname() == "/spaces/" + space + "/trash" {
+          request(
+            "/api/spaces/" + space + "/trash",
+            "GET",
+            Json::null(),
+            emit.map(response => LoadedTrash(response)),
+            owner~,
+          )
+        } else {
+          @rabbita.none
+        },
+      )
+    },
+    update=(state, msg, emit) => {
+      match msg {
+        AskTrash(document) if !state.busy =>
+          (
+            { ..state, confirm: Some(document), error: "", notice: "", },
+            @rabbita.none,
+          )
+        CancelTrash => ({ ..state, confirm: None, }, @rabbita.none)
+        ConfirmTrash if !state.busy => {
+          guard state.confirm is Some(doc) else {
+            return (state, @rabbita.none)
+          }
+          generation.val += 1
+          if !navigation_allowed() {
+            return (state, @rabbita.none)
+          }
+          (
+            { ..state, busy: true, error: "", },
+            request(
+              "/api/documents/" + encoded(doc.id),
+              "DELETE",
+              Json::null(),
+              emit.map(response => TrashedDocument(response)),
+              owner~,
+            ),
+          )
+        }
+        TrashedDocument(response) => {
+          if response.status == 401 {
+            return ({ ..state, busy: false, }, expired)
+          }
+          if response.status == 204 {
+            guard state.confirm is Some(doc) else {
+              return ({ ..state, busy: false, }, @rabbita.none)
+            }
+            return (
+              {
+                ..state,
+                busy: false,
+                confirm: None,
+                notice: "documents.trashed",
+                error: "",
+              },
+              @rabbita.batch([
+                @rabbita.perform(_ => @rabbita.none, () => {
+                  try {
+                    local_transaction(
+                      "remove",
+                      cache_key(owner, "/api/documents/" + encoded(doc.id)),
+                      "",
+                    ).wait()
+                    |> ignore
+                    local_transaction(
+                      "remove",
+                      cache_key(owner, "/api/spaces/" + space + "/documents"),
+                      "",
+                    ).wait()
+                    |> ignore
+                  } catch {
+                    _ => ()
+                  }
+                }),
+                refresh(
+                  Modify(data => {
+                    ..data,
+                    documents: data.documents.filter(item => item.id != doc.id),
+                  }),
+                ),
+                if document_id(pathname()) == Some(encoded(doc.id)) {
+                  @nav.replace_url("/spaces/" + space)
+                } else {
+                  @rabbita.none
+                },
+                emit(LoadTrash),
+              ]),
+            )
+          }
+          (
+            { ..state, busy: false, error: account_response_error(response), },
+            @rabbita.none,
+          )
+        }
+        LoadTrash =>
+          (
+            { ..state, loading_trash: true, },
+            request(
+              "/api/spaces/" + space + "/trash",
+              "GET",
+              Json::null(),
+              emit.map(response => LoadedTrash(response)),
+              owner~,
+            ),
+          )
+        LoadedTrash(response) => {
+          if response.status == 401 {
+            return ({ ..state, loading_trash: false, }, expired)
+          }
+          if response.status == 200 {
+            let list : TrashDocuments? = Some(@json.from_json(response.data)) catch {
+              _ => None
+            }
+            if list is Some(list) {
+              return (
+                {
+                  ..state,
+                  trash: list.documents,
+                  loading_trash: false,
+                  error: "",
+                },
+                @rabbita.none,
+              )
+            }
+          }
+          (
+            {
+              ..state,
+              loading_trash: false,
+              error: account_response_error(response),
+            },
+            @rabbita.none,
+          )
+        }
+        RestoreDocument(id) if !state.busy => {
+          generation.val += 1
+          (
+            { ..state, busy: true, error: "", },
+            request(
+              "/api/documents/" + encoded(id) + "/restore",
+              "POST",
+              Json::null(),
+              emit.map(response => RestoredDocument(response)),
+              owner~,
+            ),
+          )
+        }
+        RestoredDocument(response) => {
+          if response.status == 401 {
+            return ({ ..state, busy: false, }, expired)
+          }
+          if response.status == 200 {
+            return (
+              { ..state, busy: false, notice: "documents.restored", error: "", },
+              @rabbita.batch([emit(LoadTrash), emit(RefreshDocuments)]),
+            )
+          }
+          (
+            { ..state, busy: false, error: account_response_error(response), },
+            @rabbita.none,
+          )
+        }
+        MoveDocument(id, before) if !state.busy => {
+          guard current.val.iter().find_first(doc => doc.id == id) is Some(doc) else {
+            return (state, @rabbita.none)
+          }
+          let order : Array[Document] = []
+          for item in current.val {
+            if item.id == before {
+              order.push(doc)
+            }
+            if item.id != id {
+              order.push(item)
+            }
+          }
+          if before.is_empty() {
+            order.push(doc)
+          }
+          if order.length() != current.val.length() || order == current.val {
+            return (state, @rabbita.none)
+          }
+          generation.val += 1
+          previous.val = current.val
+          (
+            { ..state, busy: true, error: "", notice: "", },
+            @rabbita.batch([
+              refresh(Modify(data => { ..data, documents: order, })),
+              request(
+                "/api/spaces/" + space + "/documents/order",
+                "PUT",
+                { "documents": Json(order.map(doc => doc.id)) },
+                emit.map(response => SavedDocumentOrder(response)),
+                owner~,
+              ),
+              @cmd.custom_cmd(
+                _ => settle_sortable("documents", id),
+                kind=@cmd.after_render,
+              ),
+            ]),
+          )
+        }
+        SavedDocumentOrder(response) => {
+          if response.status == 401 {
+            return ({ ..state, busy: false, }, expired)
+          }
+          if response.status == 200 {
+            (
+              { ..state, busy: false, notice: "documents.orderSaved", },
+              @rabbita.none,
+            )
+          } else {
+            (
+              { ..state, busy: false, error: "documentOrderSave", },
+              @rabbita.batch([
+                refresh(Modify(data => { ..data, documents: previous.val, })),
+                emit(RefreshDocuments),
+              ]),
+            )
+          }
+        }
+        RefreshDocuments if !state.busy => {
+          let version = generation.val
+          (
+            state,
+            request(
+              "/api/spaces/" + space + "/documents",
+              "GET",
+              Json::null(),
+              emit.map(response => RefreshedDocuments(version, response)),
+              owner~,
+            ),
+          )
+        }
+        RefreshedDocuments(version, response) if !state.busy &&
+          version == generation.val => {
+          if response.status == 401 {
+            return (state, expired)
+          }
+          if response.status == 200 {
+            let next : SpaceData? = Some(@json.from_json(response.data)) catch {
+              _ => None
+            }
+            if next is Some(next) {
+              return (
+                state,
+                @rabbita.batch([
+                  refresh(Modify(_ => next)),
+                  if document_id(pathname()) is Some(current) &&
+                    !next.documents
+                    .iter()
+                    .any(doc => encoded(doc.id) == current) {
+                    request(
+                      "/api/documents/" + current,
+                      "GET",
+                      Json::null(),
+                      emit.map(response => {
+                        CheckActiveDocument(current, response)
+                      }),
+                      owner~,
+                    )
+                  } else {
+                    @rabbita.none
+                  },
+                ]),
+              )
+            }
+          }
+          (state, @rabbita.none)
+        }
+        CheckActiveDocument(current, response) if response.status == 404 &&
+          document_id(pathname()) == Some(current) =>
+          (
+            { ..state, notice: "documents.noLongerAvailable", },
+            @nav.replace_url("/spaces/" + space),
+          )
+        _ => (state, @rabbita.none)
+      }
+    },
+    subscriptions=(_, emit) => {
+      @sub.batch([
+        @sub.custom_sub(
+          "document-management:" + owner + ":" + space,
+          Local,
+          DocumentManagementBinding(emit),
+          @sub.SubLoader(load_document_management),
+        ),
+        @sub.every(10000, emit(RefreshDocuments)),
+      ])
+    },
+  )
+  (
+    state.map2(data, (state, data) => {
+      if data is Ready(data) {
+        current.val = data.documents
+      }
+      state
+    }),
+    emit,
+  )
+}
+
+///|
+fn document_grip(doc : Document, language : String, busy : Bool) -> @html.Html {
+  button(
+    type_="button",
+    class="document-grip",
+    title=@i18n.text(language, "documents.reorderHint"),
+    attrs=Attrs::build()
+      .attribute("data-sort-handle", "")
+      .aria_label(
+        @i18n.text(language, "documents.reorder", params={ "title": doc.title }),
+      )
+      .aria_disabled(busy.to_string()),
+    icon("grip"),
+  )
+}
+
+///|
+fn document_actions(
+  doc : Document,
+  language : String,
+  busy : Bool,
+  emit : @rabbita.Emit[DocumentManagementMsg],
+  location : String,
+) -> @html.Html {
+  let id = "document-actions-" + location + "-" + doc.id
+  div(class="document-actions", [
+    button(
+      type_="button",
+      id=id + "-trigger",
+      class="document-more",
+      title=@i18n.text(language, "documents.actions"),
+      style=["anchor-name:--" + id],
+      attrs=Attrs::build()
+        .aria_label(
+          @i18n.text(language, "documents.actionsFor", params={
+            "title": doc.title,
+          }),
+        )
+        .attribute("commandfor", id)
+        .attribute("command", "toggle-popover"),
+      icon("more"),
+    ),
+    div(
+      id~,
+      class="document-actions-panel",
+      style=["position-anchor:--" + id],
+      attrs=Attrs::build().popover("auto").attribute("data-document-menu", id),
+      [
+        a(class="document-action-item", href="/documents/" + encoded(doc.id), [
+          icon("document"),
+          span(@i18n.text(language, "documents.open")),
+        ]),
+        button(
+          type_="button",
+          class="document-action-item danger",
+          disabled=busy,
+          on_click=emit(AskTrash(doc)),
+          [icon("trash"), span(@i18n.text(language, "documents.moveToTrash"))],
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+fn document_management_feedback(
+  state : DocumentManagement,
+  language : String,
+  emit : @rabbita.Emit[DocumentManagementMsg],
+) -> @html.Html {
+  div(class="document-management-feedback", [
+    if state.confirm is Some(doc) {
+      div(
+        class="document-trash-confirm",
+        attrs=Attrs::build()
+          .role("group")
+          .aria_label(@i18n.text(language, "documents.moveToTrash")),
+        [
+          div([
+            @html.strong(
+              @i18n.text(language, "documents.trashConfirm", params={
+                "title": doc.title,
+              }),
+            ),
+            p(@i18n.text(language, "documents.trashHint")),
+          ]),
+          div(class="document-confirm-actions", [
+            button(
+              type_="button",
+              class="secondary-button",
+              disabled=state.busy,
+              on_click=emit(CancelTrash),
+              @i18n.text(language, "action.cancel"),
+            ),
+            button(
+              type_="button",
+              class="danger-button",
+              disabled=state.busy,
+              on_click=emit(ConfirmTrash),
+              @i18n.text(language, "documents.moveToTrash"),
+            ),
+          ]),
+        ],
+      )
+    } else {
+      nothing
+    },
+    error_banner(language, state.error),
+    if !state.notice.is_empty() {
+      p(
+        class="document-management-notice",
+        attrs=Attrs::build().role("status"),
+        @i18n.text(language, state.notice),
+      )
+    } else {
+      nothing
+    },
+  ])
+}
+
+///|
+fn document_trash_view(
+  state : DocumentManagement,
+  language : String,
+  emit : @rabbita.Emit[DocumentManagementMsg],
+) -> @html.Html {
+  section(class="workspace-content document-trash-view", [
+    div(class="workspace-heading", [
+      span(class="heading-icon", icon("trash")),
+      h1(@i18n.text(language, "documents.trash")),
+      p(@i18n.text(language, "documents.trashDescription")),
+    ]),
+    if state.loading_trash {
+      loading_view(language, false)
+    } else if state.trash.is_empty() {
+      div(class="empty-state", [
+        icon("trash"),
+        h2(@i18n.text(language, "documents.trashEmpty")),
+      ])
+    } else {
+      div(
+        class="trash-document-list",
+        state.trash.map(doc => {
+          div(class="trash-document-row", [
+            span(class="file-icon", icon("document")),
+            div(class="trash-document-copy", [
+              @html.strong(doc.title),
+              p(doc.author),
+            ]),
+            button(
+              type_="button",
+              class="secondary-button",
+              disabled=state.busy,
+              on_click=emit(RestoreDocument(doc.id)),
+              @i18n.text(language, "documents.restore"),
+            ),
+          ])
+        }),
+      )
+    },
+    error_banner(language, state.error),
+  ])
+}
+
+///|
+extern "js" fn listen_document_menus() -> () -> Unit =
+  #|()=>{
+  #| const controller=new AbortController(),signal=controller.signal,on=(type,fn,opts={})=>document.addEventListener(type,fn,{...opts,signal});
+  #| const close=p=>{if(p.matches(':popover-open'))p.hidePopover();};
+  #| const position=p=>{if(CSS.supports('top:anchor(bottom)'))return;const trigger=document.getElementById(p.id+'-trigger');if(!trigger)return;const r=trigger.getBoundingClientRect();p.style.left=Math.max(8,Math.min(innerWidth-p.offsetWidth-8,r.right-p.offsetWidth))+'px';p.style.top=Math.max(8,Math.min(innerHeight-p.offsetHeight-8,r.bottom+4))+'px';};
+  #| on('toggle',event=>{if(event.target instanceof Element&&event.target.matches('[data-document-menu]')&&event.newState==='open')position(event.target);},{capture:true});
+  #| on('click',event=>{const t=event.target instanceof Element?event.target:null;if(!t)return;const p=t.closest('[data-document-menu]');if(p&&t.closest('a,button'))close(p);const trigger=t.closest('.document-more');if(trigger&&!('commandForElement'in HTMLButtonElement.prototype)){event.preventDefault();const p=document.getElementById(trigger.getAttribute('commandfor'));p.matches(':popover-open')?p.hidePopover():p.showPopover({source:trigger});}},{capture:true});
+  #| on('keydown',event=>{const t=event.target instanceof Element?event.target:null;if(!t)return;let p=t.closest('[data-document-menu]');if(t.closest('.document-more')&&['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();const trigger=t.closest('.document-more');p=document.getElementById(trigger.getAttribute('commandfor'));if(!p.matches(':popover-open'))p.showPopover({source:trigger});(event.key==='ArrowUp'?[...p.querySelectorAll('a,button')].at(-1):p.querySelector('a,button'))?.focus();return;}if(!p)return;if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();close(p);document.getElementById(p.id+'-trigger')?.focus();}else if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){event.preventDefault();const list=[...p.querySelectorAll('a,button:not(:disabled)')],at=list.indexOf(document.activeElement),next=event.key==='Home'?0:event.key==='End'?list.length-1:(at+(event.key==='ArrowUp'?-1:1)+list.length)%list.length;list[next]?.focus();}},{capture:true});
+  #| const update=()=>document.querySelectorAll('[data-document-menu]:popover-open').forEach(position);window.addEventListener('resize',update,{signal});window.addEventListener('scroll',update,{signal,capture:true});return()=>controller.abort();
+  #| }

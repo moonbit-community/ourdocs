@@ -12,6 +12,8 @@
   --editor-chrome-border: #e4e7ed;
   --editor-chrome-hover: #f0f2f5;
   --editor-chrome-pressed: #eaf0ff;
+  --editor-overlay-background: #ffffff;
+  --editor-overlay-shadow: 0 5px 24px #1f232922, 0 0 0 1px #1f23290f;
   --blocks-table-axis-background: rgba(204, 212, 224, .75);
   --blocks-table-axis-active-background: rgba(211, 225, 255, .75);
   --blocks-table-axis-foreground: #545d6b;
@@ -47,6 +49,8 @@
   --editor-chrome-border: #565d68;
   --editor-chrome-hover: #353940;
   --editor-chrome-pressed: #303f5b;
+  --editor-overlay-background: #2b3039;
+  --editor-overlay-shadow: 0 8px 28px #00000052, 0 0 0 1px #565d68;
   --blocks-table-axis-background: rgba(82, 91, 108, .75);
   --blocks-table-axis-active-background: rgba(62, 88, 133, .75);
   --blocks-table-axis-foreground: #c1c7d2;
@@ -158,13 +162,13 @@
 /* Floating chrome follows content anchors; document text remains unwrapped. */
 .editor-composition { position: relative; color: var(--blocks-ink, #1f2329); background: var(--blocks-paper, #fff); }
 .editor-position-anchor { position: absolute; display: block; pointer-events: none; opacity: 0; }
-.editor-floating { position: fixed; z-index: 100; visibility: hidden; max-width: calc(100vw - 16px); color: var(--blocks-ink, #1f2329); background: var(--blocks-paper, #fff); border-radius: 8px; box-shadow: 0 5px 24px #1f232922, 0 0 0 1px #1f23290f; font: 13px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif; white-space: normal; }
+.editor-floating { position: fixed; z-index: 100; visibility: hidden; max-width: calc(100vw - 16px); color: var(--blocks-ink, #1f2329); background: var(--editor-overlay-background); border-radius: 8px; box-shadow: var(--editor-overlay-shadow); font: 13px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif; white-space: normal; }
 .editor-floating[data-positioning="anchor"] { position-anchor: var(--editor-anchor); inset: auto; left: clamp(8px, anchor(left), calc(100vw - var(--editor-panel-width) - 8px)); top: calc(anchor(bottom) + 8px); position-try-fallbacks: flip-block, --editor-floating-viewport; position-visibility: anchors-visible; }
 .editor-formatting-stack[data-positioning="anchor"] { top: auto; bottom: calc(anchor(top) + 8px); }
 .editor-formatting-stack[data-positioning="anchor"][data-selection-direction="backward"] { left: clamp(8px, calc(anchor(right) - var(--editor-panel-width)), calc(100vw - var(--editor-panel-width) - 8px)); bottom: auto; top: calc(anchor(bottom) + 8px); }
 .editor-floating[data-positioning="fallback"] { position: absolute; }
 @position-try --editor-floating-viewport { top: 8px; bottom: auto; }
-.editor-selection-toolbar { display: flex; align-items: center; gap: 2px; padding: 5px; background: var(--blocks-paper, #fff); border-radius: 6px; box-shadow: 0 5px 24px #1f232922, 0 0 0 1px #1f23290f; }
+.editor-selection-toolbar { display: flex; align-items: center; gap: 2px; padding: 5px; background: var(--editor-overlay-background); border-radius: 6px; box-shadow: var(--editor-overlay-shadow); }
 [data-editor-ui] { anchor-scope: --editor-color-toolbar, --editor-color-trigger; }
 .editor-formatting-stack { width: max-content; background: transparent; box-shadow: none; border-radius: 0; pointer-events: none; anchor-name: --editor-color-toolbar; }
 .editor-formatting-stack > .editor-selection-toolbar, .editor-color-popover { pointer-events: auto; }
@@ -181,7 +185,7 @@
 .editor-split-button:has(.editor-split-menu:hover) .editor-tool, .editor-split-button:has(.editor-split-menu[aria-expanded="true"]) .editor-tool { background: transparent; }
 .editor-color-sample, .editor-background-swatch { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 3px; }
 .editor-background-swatch { box-shadow: inset 0 0 0 1px #1f23290a; }
-.editor-color-popover { position: fixed; z-index: 101; box-sizing: border-box; width: 232px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; margin: 0; padding: 10px; color: var(--blocks-ink, #1f2329); background: var(--blocks-paper, #fff); border-radius: 6px; box-shadow: 0 5px 24px #1f232922, 0 0 0 1px #1f23290f; }
+.editor-color-popover { position: fixed; z-index: 101; box-sizing: border-box; width: 232px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; margin: 0; padding: 10px; color: var(--blocks-ink, #1f2329); background: var(--editor-overlay-background); border-radius: 6px; box-shadow: var(--editor-overlay-shadow); }
 .editor-color-popover[data-positioning="anchor"] { position-anchor: --editor-color-trigger; inset: auto; left: clamp(8px, anchor(left), calc(100vw - min(232px, calc(100vw - 16px)) - 8px)); top: calc(anchor(--editor-color-toolbar bottom) + 6px); position-try-fallbacks: --editor-colors-above; position-visibility: anchors-visible; }
 @position-try --editor-colors-above { top: auto; bottom: calc(anchor(--editor-color-toolbar top) + 6px); }
 .editor-color-group + .editor-color-group { margin-top: 8px; }
@@ -285,7 +289,7 @@
 .blocks-image-error { position:absolute; inset:auto 0 0; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px; background:var(--blocks-paper); color:var(--editor-chrome-muted); font-size:14px; line-height:1.5; }
 
 /* Shared menus: state and structure are owned by frontend/menu. */
-.ui-menu { box-sizing: border-box; display: flex; flex-direction: column; max-height: calc(100dvh - 16px); color: var(--blocks-ink, #1f2329); background: var(--blocks-paper, #fff); border-radius: 8px; box-shadow: 0 5px 24px #1f232922, 0 0 0 1px #1f23290f; font: 13px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif; white-space: normal; }
+.ui-menu { box-sizing: border-box; display: flex; flex-direction: column; max-height: calc(100dvh - 16px); color: var(--blocks-ink, #1f2329); background: var(--editor-overlay-background); border-radius: 8px; box-shadow: var(--editor-overlay-shadow); font: 13px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif; white-space: normal; }
 .ui-menu > .ui-menu-heading, .ui-menu > .ui-menu-footer { flex-shrink: 0; }
 .ui-menu:focus { outline: none; }
 .ui-menu-item { box-sizing: border-box; font: inherit; cursor: pointer; }
@@ -521,3 +525,14 @@ html.editor-resizing-table [data-hover-affordance]:not([data-hover-pinned=true])
 .blocks-table-fill-preview[data-invalid="true"] { border-color: var(--editor-chrome-muted); background: transparent; }
 .editor-filling-table, .editor-filling-table * { cursor: crosshair !important; user-select: none !important; }
 .editor-filling-table :is(.editor-floating, .editor-block-rail, .editor-grid-fill) { visibility: hidden !important; }
+
+/* Menus retain their content width as the option count starts scrolling. */
+.ui-menu-items { scrollbar-gutter: stable; }
+/* The color palette has a fixed eight-column geometry and does not reflow. */
+.editor-color-popover { scrollbar-gutter: auto; }
+
+/* Application appearance reuses the document's existing semantic theme. */
+[data-theme="dark"] .blocks-surface .blocks-code-block {background:var(--blocks-inline-code-background);color:var(--blocks-ink);border-color:var(--editor-chrome-border);}
+[data-theme="dark"] .ui-menu-item:hover,[data-theme="dark"] .ui-menu-item.active {background:var(--editor-chrome-hover);}
+[data-theme="dark"] .ui-menu-icon,[data-theme="dark"] .ui-menu-footer {border-color:var(--editor-chrome-border);}
+[data-theme="dark"] .editor-drag-preview {background:var(--blocks-paper);color:var(--blocks-ink);border-color:var(--editor-chrome-border);}

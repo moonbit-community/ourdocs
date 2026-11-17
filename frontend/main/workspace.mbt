@@ -3,7 +3,33 @@ fn workspace_view(
   data : SpaceData,
   language : String,
   create : @html.Html,
+  management : DocumentManagement,
+  emit : @rabbita.Emit[DocumentManagementMsg],
 ) -> @html.Html {
+  let rows : Map[String, @html.Html] = Map([])
+  for doc in data.documents {
+    rows[doc.id] = tr(attrs=Attrs::build().attribute("data-sort-id", doc.id), [
+      td(
+        class="document-grip-cell",
+        document_grip(doc, language, management.busy),
+      ),
+      td([
+        a(class="document-title-link", href="/documents/" + encoded(doc.id), [
+          span(class="file-icon", icon("document")),
+          div([@html.strong(doc.title), p(doc.summary)]),
+        ]),
+      ]),
+      td(class="author-column", doc.author),
+      td(
+        class="date-column",
+        short_date(doc.updated_at, @i18n.locale(language).tag),
+      ),
+      td(
+        class="document-action-column",
+        document_actions(doc, language, management.busy, emit, "workspace"),
+      ),
+    ])
+  }
   div(class="workspace-content", [
     div(class="workspace-heading", [
       span(class="heading-icon", icon("folder")),
@@ -29,6 +55,14 @@ fn workspace_view(
         table(class="document-table", [
           thead([
             tr([
+              th(
+                scope=Col,
+                class="document-grip-cell",
+                span(
+                  class="sr-only",
+                  @i18n.text(language, "documents.reorderHint"),
+                ),
+              ),
               th(scope=Col, @i18n.text(language, "documents.name")),
               th(
                 scope=Col,
@@ -42,38 +76,26 @@ fn workspace_view(
               ),
               th(
                 scope=Col,
-                class="arrow-column",
-                span(class="sr-only", @i18n.text(language, "documents.open")),
+                class="document-action-column",
+                span(class="sr-only", @i18n.text(language, "documents.actions")),
               ),
             ]),
           ]),
           tbody(
-            [
-              for doc in data.documents => {
-                tr([
-                  td([
-                    a(
-                      class="document-title-link",
-                      href="/documents/\{encoded(doc.id)}",
-                      [
-                        span(class="file-icon", icon("document")),
-                        div([@html.strong(doc.title), p(doc.summary)]),
-                      ],
-                    ),
-                  ]),
-                  td(class="author-column", doc.author),
-                  td(
-                    class="date-column",
-                    short_date(doc.updated_at, @i18n.locale(language).tag),
-                  ),
-                  td(class="arrow-column", icon("arrow")),
-                ])
-              }
-            ],
+            attrs=Attrs::build()
+              .attribute("data-sort-scope", "documents")
+              .aria_busy(management.busy.to_string()),
+            rows,
           ),
         ])
       },
     ]),
+    a(
+      class="workspace-trash-link",
+      href="/spaces/" + encoded(data.space.id) + "/trash",
+      attrs=Attrs::build().on_click(_ => emit(LoadTrash)),
+      [icon("trash"), span(@i18n.text(language, "documents.trash"))],
+    ),
     p(class="workspace-footnote", [
       icon("lock"),
       span(@i18n.text(language, "documents.membersOnly")),

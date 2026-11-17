@@ -550,7 +550,7 @@ try {
   await new Promise(resolve => setTimeout(resolve, 200));
   check(!(await surface(a).textContent()).includes('Revoked local '), 'revoked client cannot write');
 
-  await a.getByRole('button', { name: '中文', exact: true }).click();
+  await a.locator('#chrome-language-trigger').click(); await a.getByRole('option', {name:'中文',exact:true}).click();
   await a.getByText('实时同步', { exact: true }).waitFor();
   await a.goto(`${baseURL}/documents/design-principles`);
   await surface(a).waitFor(); await saved(a);
