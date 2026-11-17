@@ -1,0 +1,47 @@
+# Accounts and spaces
+
+Ourdocs supports self-service registration, verified-email sign-in, password recovery, personal spaces, additional spaces, and email-bound collaboration invitations. Demo users `alice`, `bob`, and `charlie` keep their existing passwords and shared documents.
+
+## Accounts
+
+Create an account at `/register` using a username, display name, email, and password. The email verification code expires in 30 minutes. Verification transactionally creates the account, an owned personal space, and membership, then issues a login session. An unverified registration cannot sign in. Usernames are case-insensitive and use 3–32 ASCII letters, digits, underscores, or hyphens; display names accept Unicode. Passwords have at least eight characters and at most 72 UTF-8 bytes, matching the existing bcrypt boundary. The password form supports password-manager autofill, paste, and a visibility toggle.
+
+Sign in with a username or verified email. Password recovery at `/forgot-password` returns the same accepted response for unknown emails and cooldowns. Reset codes are random, hashed in challenge storage, expire after 30 minutes, and are single-use. Completing recovery consumes all outstanding reset challenges for that email and revokes all previous sessions for that user. Other users remain signed in. A password-change notification is queued afterward.
+
+Requests are bounded and rate-limited with persistent time windows. Issuance allows at most five codes per account and purpose per hour with a one-minute cooldown; IP-based limits also cover signup, login, verification, and recovery. Mutating JSON routes require the application's non-simple request header and reject cross-site fetch metadata. Verification and recovery codes are delivered by mail, never returned by public API responses. Delivered or invalidated secret message bodies are cleared from the database.
+
+## Spaces and collaborators
+
+Every verified new account starts in its personal space. Existing accounts receive a separate personal space without changing their current landing space or documents. Demo product and engineering teams retain explicit creator ownership. The sidebar lists only spaces the current account belongs to; it supports space switching, Create space, and Collaborators.
+
+Creating a space makes the requester its owner and first collaborator. A user-scoped request ID makes creation safe to retry after a lost response. Members can read and edit documents in that space. Only its owner can issue or revoke invitations. Invitations are bound to a verified email, expire after seven days, and require explicit acceptance; receiving a link alone grants no document access. A new invitee can register and verify before returning to the pending invitation. Joining another space does not replace the personal space. Expired, revoked, reused, or wrong-email invitations do not grant membership.
+
+## Email delivery
+
+The service uses the same `moonbit-community/email` transport library as MoonHub. Account messages use a durable outbox with retry backoff and an expiring delivery lease. A restart can retry interrupted delivery. Expired challenges and revoked invitations are checked before delivery. The worker never prints codes or SMTP credentials in logs.
+
+Configure the native server using:
+
+| Variable | Purpose |
+| --- | --- |
+| `OURDOCS_MAIL_TRANSPORT` | `smtp`, `file`, or `disabled` |
+| `OURDOCS_MAIL_DIR` | Private local directory for `.eml` files; defaults to `<database path>.mail` |
+| `OURDOCS_SMTP_HOST` | SMTP hostname |
+| `OURDOCS_SMTP_PORT` | SMTP port, default `587` |
+| `OURDOCS_SMTP_SECURITY` | `starttls` (default), `tls`, or `plain` for loopback test servers only |
+| `OURDOCS_SMTP_USERNAME` | Optional SMTP username |
+| `OURDOCS_SMTP_PASSWORD` | SMTP password when authentication is enabled |
+| `OURDOCS_MAIL_FROM` | Sender email address |
+| `OURDOCS_ORIGIN` | Public application origin used for invitation links and secure cookies |
+
+Local preview defaults to file delivery. With the default database, open `.preview/ourdocs.sqlite.mail/*.eml` to read verification, recovery, and invitation messages. These files are development mail, stay outside version control and public assets, and must be treated as private. Other server invocations default to disabled mail unless configured. Disabled delivery leaves demo sign-in and document access available, while signup, recovery requests, and invitation creation show a configuration error rather than pretending to send mail. Production uses SMTP with TLS verification and should keep runtime configuration outside version control.
+
+The account tables are additive and do not change document schema capability negotiation or reset existing data. `backend/migrations/012_accounts.sql` mirrors the additive schema. Current sessions and document authorization continue to use server-side account membership checks.
+
+## Verification
+
+- `moon test backend --strip -j 2` covers verification, expiry, reset isolation, invitation ownership/email binding, revocation, personal-space provisioning, demo preservation, and outbox cleanup.
+- `node scripts/accounts-browser-test.mjs` uses a private database and local mail directory for the full registration, personal-space, creation, invitation, recovery, and email-login journey.
+- `node scripts/account-smtp-test.mjs` exercises actual SMTP message delivery against an isolated loopback SMTP server, including verification, password recovery, and the password-change notification.
+
+Tests do not send real email or mutate the local preview database. Captures and test mail remain under ignored `.preview/` directories.

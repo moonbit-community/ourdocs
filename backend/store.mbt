@@ -64,6 +64,14 @@ pub fn Store::open(path : String) -> Store raise {
   db.exec_script("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;")
   db.exec_script(schema)
   db.exec_script(attachment_schema)
+  db.exec_script(accounts_schema)
+  // Preserve the original fixture teams while giving their existing creators
+  // explicit ownership; never infer ownership from arbitrary membership.
+  db.execute(
+    "INSERT OR IGNORE INTO space_owners(space_id,user_id) SELECT m.space_id,u.id FROM space_members m JOIN users u ON u.id=m.user_id WHERE (m.space_id='product' AND u.id='alice' AND u.username='alice') OR (m.space_id='engineering' AND u.id='bob' AND u.username='bob')",
+    [],
+  )
+  |> ignore
   // Opening a release must not migrate an existing database irreversibly.
   // Order support is activated transactionally by the first sorted save.
   if version < 2 {
@@ -129,9 +137,11 @@ pub fn Store::login(
 ) -> (User, String)? raise {
   // bcrypt accepts at most 72 password bytes; reject instead of truncating.
   guard @utf8.encode(password).length() <= 72 else { return None }
-  let rows = self.db.query("SELECT * FROM users WHERE username = ?", [
-    Text(username.trim().to_owned()),
-  ])
+  let identifier = username.trim().to_owned()
+  let rows = self.db.query(
+    "SELECT u.* FROM users u LEFT JOIN account_profiles p ON p.user_id=u.id WHERE u.username = ? OR p.email = ?",
+    [Text(identifier), Text(normalize_email(identifier))],
+  )
   guard rows.length() == 1 else { return None }
   let row = rows[0]
   let valid = @bcrypt.verify(
@@ -142,6 +152,7 @@ pub fn Store::login(
   }
   guard valid else { return None }
   let user = row_user(row)
+  self.ensure_personal_space(user)
   let token = random_hex(32)
   self.db.execute("DELETE FROM sessions WHERE expires_at <= unixepoch()", [])
   |> ignore

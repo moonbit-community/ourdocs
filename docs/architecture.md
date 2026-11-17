@@ -29,7 +29,7 @@ Mutation requests require `X-Ourdocs-Request: 1`. The server does not enable COR
 
 Each sign-in generates a cryptographically random 256-bit token. Only its SHA-256 digest is stored with a seven-day expiry; the raw token lives in an HttpOnly, SameSite=Lax cookie. A new sign-in revokes the browser's previous token. Signing out deletes the session. Session state survives backend restarts because it is persisted in SQLite.
 
-The cookie omits Secure for the HTTP loopback preview. Production transport, rate limiting, account provisioning, and deployment configuration are outside this local milestone.
+The cookie omits Secure for the HTTP loopback preview. [Accounts and spaces](accounts-and-spaces.md) add email verification, password recovery, rate limiting, personal-space provisioning, and collaboration invitations. Production origin and transport settings are described in [deployment](deployment.md).
 
 ## Document attachments
 
@@ -53,7 +53,7 @@ The root `moon.work` includes the backend, frontend, and standalone editor modul
 
 ## Deliberately deferred
 
-Registration, password recovery, space creation, invitations, role management, space switching, document trees, search and pagination. Space members can [create documents and edit titles](document-lifecycle.md); [local draft recovery](local-drafts.md) retains unsynced committed edits in account-scoped browser storage.
+Document trees, search, pagination, and additional collaborator role management. Registration, password recovery, personal spaces, space creation/switching, and owner-managed invitations are described in [accounts and spaces](accounts-and-spaces.md). Space members can [create documents and edit titles](document-lifecycle.md); [local draft recovery](local-drafts.md) retains unsynced committed edits in account-scoped browser storage.
 
 The separate `ourdocs/blocks` module and its local playground implement tree-based rich-text editing with a yrs adapter. The authenticated document page now composes this editor and persists its CRDT state in a separate table. See [Standalone blocks editor](editor.md) for that component boundary.
 

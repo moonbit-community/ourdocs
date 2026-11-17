@@ -111,6 +111,11 @@ pub fn Store::seed(self : Store, rich_documents~ : Bool = false) -> Unit raise {
     ],
     rich_documents~,
   )
+  self.db.execute(
+    "INSERT OR IGNORE INTO space_owners(space_id,user_id) VALUES ('product','alice'),('engineering','bob')",
+    [],
+  )
+  |> ignore
   self.db.commit()
 }
 

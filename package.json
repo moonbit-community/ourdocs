@@ -79,7 +79,9 @@
     "test:deploy": "node --test scripts/deploy-test.mjs scripts/deploy-pipeline-test.mjs",
     "test:attachments": "moon build backend/server backend/seed --release && node --test scripts/attachment-api-test.mjs",
     "test:images:browser": "moon build --release && node scripts/image-block-browser-test.mjs",
-    "test:images:viewer": "moon build --release && node scripts/image-viewer-browser-test.mjs"
+    "test:images:viewer": "moon build --release && node scripts/image-viewer-browser-test.mjs",
+    "test:accounts:browser": "moon build --release && node scripts/accounts-browser-test.mjs",
+    "test:accounts:smtp": "moon build --release && node scripts/account-smtp-test.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

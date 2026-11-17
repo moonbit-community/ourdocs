@@ -16,7 +16,8 @@ fn main {
             failure_view(language, state.error, emit(RetrySession))
           })
         } else {
-          login_component(
+          signed_out_component(
+            path,
             language,
             locale,
             session.map(state => state.error),
