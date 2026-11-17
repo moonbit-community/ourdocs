@@ -13,6 +13,9 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: moonhub/checkout@v1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - uses: moonhub/setup-moonbit@v1
         with:
           version: 0.10.21+cfd6c5d6c
