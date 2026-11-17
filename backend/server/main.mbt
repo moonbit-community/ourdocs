@@ -13,11 +13,14 @@ fn current_user(
 
 ///|
 /// Metadata endpoints accept small JSON objects even with chunked bodies.
-async fn metadata_body(req : @moonback.Request) -> Json? {
+async fn metadata_body(
+  req : @moonback.Request,
+  max_size~ : Int32 = 4096,
+) -> Json? {
   let input = req.body.reader()
   let body = @buffer.Buffer()
   while input.read_some(max_len=4096) is Some(chunk) {
-    if body.length() + chunk.length() > 4096 {
+    if body.length() + chunk.length() > max_size {
       return None
     }
     body.write_bytes(chunk[:])
@@ -460,6 +463,7 @@ async fn main {
       trust_account_proxy,
     )
     settings_routes(ctx, db, attachments)
+    document_management_routes(ctx, db, rooms)
     // Never serve the SPA as a successful response to a missing API endpoint.
     ctx.get("/api/*path", (_req, res) => {
       res.send_json(

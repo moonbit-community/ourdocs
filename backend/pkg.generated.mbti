@@ -250,10 +250,12 @@ pub fn Store::release_attachment_attempt(Self, String, Int64) -> Unit raise
 pub fn Store::remove_avatar(Self, User) -> AccountSettings raise
 pub fn Store::remove_space_member(Self, User, String, String) -> Unit raise
 pub fn Store::rename_document(Self, User, String, String, Int32) -> RenameDocumentResult raise
+pub fn Store::reorder_documents(Self, User, String, Array[String]) -> Unit raise
 pub fn Store::reorder_spaces(Self, User, Array[String]) -> Unit raise
 pub fn Store::request_password_reset(Self, String) -> Unit raise
 pub fn Store::reserve_attachment(Self, User, String, String, String, Int32, String, String, AttachmentLimits, Int64) -> (Attachment, Bool) raise
 pub fn Store::reset_password(Self, String, String, String) -> Bool raise
+pub fn Store::restore_document(Self, User, String) -> Document raise
 pub fn Store::revoke_invitation(Self, User, String, String) -> Unit raise
 pub fn Store::revoke_other_sessions(Self, User, String) -> Unit raise
 pub fn Store::save_account_settings(Self, User, String, String, String, String, String) -> AccountSettings raise
@@ -266,6 +268,8 @@ pub fn Store::space_invitations(Self, User, String) -> Array[SpaceInvitation] ra
 pub fn Store::space_members(Self, User, String) -> Array[SpaceMember] raise
 pub fn Store::space_settings(Self, User, String) -> SpaceSettings raise
 pub fn Store::spaces(Self, User) -> Array[SpaceChoice] raise
+pub fn Store::trash_document(Self, User, String) -> Unit raise
+pub fn Store::trashed_documents(Self, User, String) -> Array[Document] raise
 pub fn Store::update_space_settings(Self, User, String, String, String, String, String) -> SpaceSettings raise
 pub fn Store::user_email(Self, User) -> String? raise
 

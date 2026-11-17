@@ -45,6 +45,13 @@ fn workspace_component(
     emit(Expired),
     owner=user.id,
   )
+  let (document_management, document_emit) = document_management_component(
+    id,
+    user.id,
+    data,
+    refresh,
+    emit(Expired),
+  )
   let newly_created : Ref[String?] = { val: None, }
   let controls = spaces_navigation(
     user,
@@ -59,7 +66,6 @@ fn workspace_component(
       if encoded(document.space_id) != id {
         return data
       }
-      let documents = data.documents.filter(doc => doc.id != document.id)
       let current = data.documents
         .iter()
         .find_first(doc => doc.id == document.id)
@@ -81,14 +87,17 @@ fn workspace_component(
         }
         None => document
       }
-      documents.push(document)
-      documents.sort_by((a, b) => {
-        if a.updated_at == b.updated_at {
-          a.id.compare(b.id)
-        } else {
-          b.updated_at.compare(a.updated_at)
-        }
-      })
+      let documents = if current is Some(_) {
+        data.documents.map(item => {
+          if item.id == document.id {
+            document
+          } else {
+            item
+          }
+        })
+      } else {
+        [document, ..data.documents]
+      }
       { ..data, documents, }
     })
   })
@@ -149,6 +158,10 @@ fn workspace_component(
             })
           }),
         )
+      } else if current == "/spaces/" + id + "/trash" {
+        document_management.view2(language, (state, language) => {
+          document_trash_view(state, language, document_emit)
+        })
       } else if current.has_prefix("/settings/") {
         personal_settings_component(
           user,
@@ -179,10 +192,16 @@ fn workspace_component(
       } else if current == "/" ||
         current == "/login" ||
         current.has_prefix("/spaces/") {
-        data.view3(language, create, (data, language, create) => {
+        data.view4(language, create, document_management, (
+          data,
+          language,
+          create,
+          management,
+        ) => {
           match data {
             Pending => loading_view(language, false)
-            Ready(data) => workspace_view(data, language, create)
+            Ready(data) =>
+              workspace_view(data, language, create, management, document_emit)
             Unavailable(error) =>
               failure_view(language, error, refresh(Refresh))
           }
@@ -199,7 +218,11 @@ fn workspace_component(
     },
     by=current => current,
   )
-  let sidebar_data = data.map2(controls, (data, controls) => (data, controls))
+  let sidebar_data = data.map3(controls, document_management, (
+    data,
+    controls,
+    management,
+  ) => (data, controls, management))
   sidebar_data.view6(path, language, locale, session, content, (
     data,
     path,
@@ -208,7 +231,7 @@ fn workspace_component(
     session,
     content,
   ) => {
-    let (data, controls) = data
+    let (data, controls, management) = data
     let (space, documents) = match data {
       Ready(data) => (Some(data.space), data.documents)
       _ => (None, [])
@@ -224,10 +247,13 @@ fn workspace_component(
         session.busy,
         emit(Logout),
         controls,
+        management,
+        document_emit,
       ),
       main_(class="main-panel", [
         workspace_header(space, document_id(path) is Some(_), language, locale),
         error_banner(language, session.error),
+        document_management_feedback(management, language, document_emit),
         content,
       ]),
     ])

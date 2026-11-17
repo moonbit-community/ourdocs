@@ -8,6 +8,8 @@ import {
 // Values
 
 // Errors
+type DocumentManagementBinding
+
 type ImageBinding
 
 type LiveBinding
@@ -49,6 +51,11 @@ type Document
 
 #derive(Eq, @json.FromJson)
 type DocumentData
+
+#derive(Eq)
+type DocumentManagement
+
+type DocumentManagementMsg
 
 #derive(Eq)
 type DraftBundle
@@ -150,6 +157,9 @@ type TitleDraft
 type TitleModel
 
 type TitleMsg
+
+#derive(Eq, @json.FromJson)
+type TrashDocuments
 
 #derive(Eq, @json.FromJson, @json.ToJson)
 type User

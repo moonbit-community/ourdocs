@@ -9,8 +9,37 @@ fn sidebar(
   busy : Bool,
   logout : @rabbita.Cmd,
   controls : @html.Html,
+  management : DocumentManagement,
+  document_actions_emit : @rabbita.Emit[DocumentManagementMsg],
 ) -> @html.Html {
   let space_path = space.map(s => "/spaces/\{encoded(s.id)}").unwrap_or("/")
+  let rows : Map[String, @html.Html] = Map([])
+  for doc in documents {
+    rows[doc.id] = div(
+      class="sidebar-document-row",
+      attrs=Attrs::build().attribute("data-sort-id", doc.id),
+      [
+        document_grip(doc, language, management.busy),
+        a(
+          class=if document_id == Some(encoded(doc.id)) {
+            "nav-link document-link selected"
+          } else {
+            "nav-link document-link"
+          },
+          href="/documents/" + encoded(doc.id),
+          title=doc.title,
+          [icon("document"), span(doc.title)],
+        ),
+        document_actions(
+          doc,
+          language,
+          management.busy,
+          document_actions_emit,
+          "sidebar",
+        ),
+      ],
+    )
+  }
   aside(class="sidebar", [
     brand(),
     controls,
@@ -25,20 +54,16 @@ fn sidebar(
         p(class="nav-caption", @i18n.text(language, "navigation.documents")),
         div(
           class="sidebar-documents",
-          [
-            for doc in documents => {
-              a(
-                class=if document_id == Some(encoded(doc.id)) {
-                  "nav-link document-link selected"
-                } else {
-                  "nav-link document-link"
-                },
-                href="/documents/\{encoded(doc.id)}",
-                title=doc.title,
-                [icon("document"), span(doc.title)],
-              )
-            }
-          ],
+          attrs=Attrs::build()
+            .attribute("data-sort-scope", "documents")
+            .aria_busy(management.busy.to_string()),
+          rows,
+        ),
+        a(
+          class="nav-link document-trash-link",
+          href=space_path + "/trash",
+          attrs=Attrs::build().on_click(_ => document_actions_emit(LoadTrash)),
+          [icon("trash"), span(@i18n.text(language, "documents.trash"))],
         ),
       ],
     ),

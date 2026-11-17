@@ -133,6 +133,9 @@ pub fn Store::attachment(
   id : String,
   now : Int64,
 ) -> Attachment raise {
+  guard self.document_metadata(user, document_id) is Some(_) else {
+    raise AttachmentMissing
+  }
   let rows = self.db.query(
     "SELECT a.* FROM document_attachments a JOIN documents d ON d.id = a.document_id JOIN space_members m ON m.space_id = d.space_id WHERE a.id = ? AND d.id = ? AND m.user_id = ?",
     [Text(id), Text(document_id), Text(user.id)],
@@ -424,7 +427,7 @@ pub fn Store::attachment_origin_object(
   object_key : String,
 ) -> AttachmentObject raise {
   let rows = self.db.query(
-    "SELECT o.* FROM attachment_objects o WHERE o.storage_id = ? AND o.object_key = ? AND (EXISTS (SELECT 1 FROM document_attachments a WHERE a.object_id = o.id AND a.status = 'ready') OR EXISTS (SELECT 1 FROM attachment_images i JOIN document_attachments a ON a.id = i.attachment_id WHERE i.object_id = o.id AND a.status = 'ready'))",
+    "SELECT o.* FROM attachment_objects o WHERE o.storage_id = ? AND o.object_key = ? AND (EXISTS (SELECT 1 FROM document_attachments a WHERE a.object_id = o.id AND a.status = 'ready' AND NOT EXISTS(SELECT 1 FROM document_trash t WHERE t.document_id=a.document_id)) OR EXISTS (SELECT 1 FROM attachment_images i JOIN document_attachments a ON a.id = i.attachment_id WHERE i.object_id = o.id AND a.status = 'ready' AND NOT EXISTS(SELECT 1 FROM document_trash t WHERE t.document_id=a.document_id)))",
     [Text(storage_id), Text(object_key)],
   )
   guard rows.length() == 1 else { raise AttachmentMissing }

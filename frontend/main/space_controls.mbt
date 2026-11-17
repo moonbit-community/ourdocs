@@ -287,7 +287,9 @@ fn spaces_navigation(
       let active = encoded(choice.space.id) == selected
       rows[choice.space.id] = div(
         class="space-option-row",
-        attrs=Attrs::build().attribute("data-space-id", choice.space.id),
+        attrs=Attrs::build()
+          .attribute("data-space-id", choice.space.id)
+          .attribute("data-sort-id", choice.space.id),
         [
           button(
             type_="button",
@@ -300,6 +302,7 @@ fn spaces_navigation(
                   "name": choice.space.name,
                 }),
               )
+              .attribute("data-sort-handle", "")
               .aria_describedby("space-reorder-help")
               .aria_disabled(state.saving.to_string()),
             icon("grip"),
@@ -381,6 +384,7 @@ fn spaces_navigation(
             class="space-options",
             attrs=Attrs::build()
               .aria_label(@i18n.text(language, "spaces.switch"))
+              .attribute("data-sort-scope", "spaces")
               .aria_busy(state.saving.to_string()),
             rows,
           ),

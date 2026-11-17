@@ -20,3 +20,14 @@ Startup adds `document_title_versions` and `document_create_requests` with casca
 ## Validation
 
 Backend tests cover membership, blank/oversized/multiline titles, user-scoped retry keys, creation rollback, initial canonical state, independent title revisions, stale writers and body preservation. `npm run test:documents:browser` builds the app and runs an isolated on-disk server with browser/API checks for duplicate clicks, lost-response retries and cancellation, typing immediately after creation, sidebar/list updates with delayed responses, conflicts, draft protection, locale changes and restart recovery. Set `OURDOCS_FORCE_FALLBACK=1` to use compatibility input, `OURDOCS_LIFECYCLE_PORT` to change the port, and `PLAYWRIGHT_CHANNEL=chrome` to use installed Chrome. Evidence stays under ignored `.preview/document-lifecycle-*`. Editor CI runs both input modes and uploads captures and server logs; it excludes generated assets and test databases.
+
+
+## Space document management
+
+Workspace rows and sidebar rows expose one shared sorting model. Drag the dedicated grip or focus it and use the up/down arrow keys. The midpoint drop marker and saved target share the same destination. Orders are stored per space, persist across reloads, and are visible to every collaborator. New documents insert at the start of an existing manual order. Invalid/duplicate/cross-space IDs are rejected atomically; concurrent additions remain at the end. Editing a title or body does not reorder an established manual list.
+
+Document actions can move a document to the space Trash after confirmation. This is a reversible soft deletion: canonical CRDT state, metadata, and attachment objects remain intact. Trashed documents are excluded from active listings, reads, writes, attachment access, and collaboration authorization. Active rooms are denied immediately. Other pages refresh space metadata periodically; deleting the open document returns its page to the workspace. Existing signed object-store URLs remain subject to their prior short expiry; the application cannot revoke an already-issued external signed URL before that expiry.
+
+Trash is accessible from the sidebar and the workspace footer, including on mobile. Members can restore a document, retaining its original canonical state and order. No permanent-delete or automatic purge is exposed. Outsiders cannot read Trash, reorder, delete, or restore documents. The additive schema is mirrored in `015_document_management.sql`; it does not alter document schema capability versions.
+
+Run `npm run test:documents:management` for isolated delete/restore, ordering, mobile, and authorization acceptance. Store tests verify exact state recovery, shared sorting, failed-request rollback, and attachment/CDN-origin access after trash and restoration.
