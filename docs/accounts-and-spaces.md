@@ -33,6 +33,7 @@ Configure the native server using:
 | `OURDOCS_SMTP_PASSWORD` | SMTP password when authentication is enabled |
 | `OURDOCS_MAIL_FROM` | Sender email address |
 | `OURDOCS_ORIGIN` | Public application origin used for invitation links and secure cookies |
+| `OURDOCS_TRUST_PROXY` | `1` trusts the last forwarded address appended by a loopback reverse proxy; `0` uses the TCP peer. Defaults to `1` for an HTTPS public origin and `0` otherwise |
 
 Local preview defaults to file delivery. With the default database, open `.preview/ourdocs.sqlite.mail/*.eml` to read verification, recovery, and invitation messages. These files are development mail, stay outside version control and public assets, and must be treated as private. Other server invocations default to disabled mail unless configured. Disabled delivery leaves demo sign-in and document access available, while signup, recovery requests, and invitation creation show a configuration error rather than pretending to send mail. Production uses SMTP with TLS verification and should keep runtime configuration outside version control.
 
@@ -43,5 +44,6 @@ The account tables are additive and do not change document schema capability neg
 - `moon test backend --strip -j 2` covers verification, expiry, reset isolation, invitation ownership/email binding, revocation, personal-space provisioning, demo preservation, and outbox cleanup.
 - `node scripts/accounts-browser-test.mjs` uses a private database and local mail directory for the full registration, personal-space, creation, invitation, recovery, and email-login journey.
 - `node scripts/account-smtp-test.mjs` exercises actual SMTP message delivery against an isolated loopback SMTP server, including verification, password recovery, and the password-change notification.
+- `node scripts/account-security-test.mjs` verifies separate proxy-client rate limits, resistance to spoofed forwarded prefixes, direct-preview limits, and disabled mail.
 
 Tests do not send real email or mutate the local preview database. Captures and test mail remain under ignored `.preview/` directories.

@@ -25,12 +25,33 @@ async fn account_error(res : @moonback.Responder, error : Error) -> Unit {
 }
 
 ///|
+/// Map operation failures before committing headers. A transport failure while
+/// writing the response must propagate rather than trigger a second response.
+async fn account_reply(
+  res : @moonback.Responder,
+  action : () -> (Json, Int32, Map[String, String]) raise,
+) -> Unit {
+  let (body, status, headers) = action() catch {
+    error => {
+      account_error(res, error)
+      return
+    }
+  }
+  if status == 204 {
+    res.send_void(status~, headers~)
+  } else {
+    res.send_json(body, status~, headers~)
+  }
+}
+
+///|
 fn account_routes(
   ctx : @moonback.ModuleContext,
   db : @store.Store,
   origin : String,
   secure : String,
   mail_enabled : Bool,
+  trust_account_proxy : Bool,
 ) -> Unit raise {
   ctx.post("/api/register", (req, res) => {
     if !account_source(req) {
@@ -50,7 +71,7 @@ fn account_routes(
       return
     }
     if !db.account_limit(
-        "register-ip:" + req.ip().map(ip => ip.to_owned()).unwrap_or("unknown"),
+        account_client_key(req, "register-ip", trust_account_proxy),
         20,
         3600,
       ) {
@@ -70,12 +91,10 @@ fn account_routes(
       account_error(res, @store.AccountError::Invalid("fields"))
       return
     }
-    try {
+    account_reply(res, () => {
       db.begin_registration(username, display, email, password)
-      res.send_json({ "sent": true }, status=202, headers=private_headers())
-    } catch {
-      error => account_error(res, error)
-    }
+      ({ "sent": true }, 202, private_headers())
+    })
   })
   ctx.post("/api/register/verify", (req, res) => {
     if !account_source(req) {
@@ -83,7 +102,7 @@ fn account_routes(
       return
     }
     if !db.account_limit(
-        "verify-ip:" + req.ip().map(ip => ip.to_owned()).unwrap_or("unknown"),
+        account_client_key(req, "verify-ip", trust_account_proxy),
         30,
         600,
       ) {
@@ -95,19 +114,16 @@ fn account_routes(
       account_error(res, @store.AccountError::Invalid("code"))
       return
     }
-    try {
+    account_reply(res, () => {
       guard db.finish_registration(email, code) is Some(user) else {
-        account_error(res, @store.AccountError::Invalid("code"))
-        return
+        raise @store.AccountError::Invalid("code")
       }
       let token = db.create_account_session(user)
       if req.cookie().get("ourdocs_session") is Some(old) {
         db.logout(old)
       }
-      res.send_json(user.to_json(), headers=account_headers(token, secure))
-    } catch {
-      error => account_error(res, error)
-    }
+      (user.to_json(), 200, account_headers(token, secure))
+    })
   })
   ctx.post("/api/password/forgot", (req, res) => {
     if !account_source(req) {
@@ -123,8 +139,7 @@ fn account_routes(
       return
     }
     if !db.account_limit(
-        "reset-request-ip:" +
-        req.ip().map(ip => ip.to_owned()).unwrap_or("unknown"),
+        account_client_key(req, "reset-request-ip", trust_account_proxy),
         20,
         3600,
       ) {
@@ -135,12 +150,10 @@ fn account_routes(
       account_error(res, @store.AccountError::Invalid("email"))
       return
     }
-    try {
+    account_reply(res, () => {
       db.request_password_reset(email)
-      res.send_json({ "sent": true }, status=202, headers=private_headers())
-    } catch {
-      error => account_error(res, error)
-    }
+      ({ "sent": true }, 202, private_headers())
+    })
   })
   ctx.post("/api/password/reset", (req, res) => {
     if !account_source(req) {
@@ -148,8 +161,7 @@ fn account_routes(
       return
     }
     if !db.account_limit(
-        "reset-attempt-ip:" +
-        req.ip().map(ip => ip.to_owned()).unwrap_or("unknown"),
+        account_client_key(req, "reset-attempt-ip", trust_account_proxy),
         30,
         600,
       ) {
@@ -168,17 +180,14 @@ fn account_routes(
       account_error(res, @store.AccountError::Invalid("fields"))
       return
     }
-    try {
+    account_reply(res, () => {
       if !db.reset_password(email, code, password) {
-        account_error(res, @store.AccountError::Invalid("code"))
-        return
+        raise @store.AccountError::Invalid("code")
       }
       let headers = private_headers()
       headers["Set-Cookie"] = "ourdocs_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0\{secure}"
-      res.send_json({ "reset": true }, headers~)
-    } catch {
-      error => account_error(res, error)
-    }
+      ({ "reset": true }, 200, headers)
+    })
   })
   ctx.get("/api/spaces", (req, res) => {
     guard current_user(db, req) is Some(user) else {
@@ -219,13 +228,13 @@ fn account_routes(
       account_error(res, @store.AccountError::Invalid("space"))
       return
     }
-    res.send_json(
-      db.create_space(user, key, name, description).to_json(),
-      status=201,
-      headers=private_headers(),
-    ) catch {
-      error => account_error(res, error)
-    }
+    account_reply(res, () => {
+      (
+        db.create_space(user, key, name, description).to_json(),
+        201,
+        private_headers(),
+      )
+    })
   })
   ctx.get("/api/spaces/:id/members", (req, res) => {
     guard current_user(db, req) is Some(user) else {
@@ -237,8 +246,8 @@ fn account_routes(
       return
     }
     let id = req.params["id"].to_owned()
-    res.send_json(
-      {
+    account_reply(res, () => {
+      let body : Json = {
         "members": Json(db.space_members(user, id)),
         "can_invite": db.owns_space(user, id),
         "invitations": if db.owns_space(user, id) {
@@ -246,11 +255,9 @@ fn account_routes(
         } else {
           Json::array([])
         },
-      },
-      headers=private_headers(),
-    ) catch {
-      error => account_error(res, error)
-    }
+      }
+      (body, 200, private_headers())
+    })
   })
   ctx.post("/api/spaces/:id/invitations", (req, res) => {
     if !account_source(req) {
@@ -277,12 +284,10 @@ fn account_routes(
       account_error(res, @store.AccountError::Invalid("email"))
       return
     }
-    try {
+    account_reply(res, () => {
       db.invite_to_space(user, req.params["id"].to_owned(), email, origin)
-      res.send_json({ "sent": true }, status=202, headers=private_headers())
-    } catch {
-      error => account_error(res, error)
-    }
+      ({ "sent": true }, 202, private_headers())
+    })
   })
   ctx.post("/api/spaces/:id/invitations/:invitation/revoke", (req, res) => {
     if !account_source(req) {
@@ -297,16 +302,14 @@ fn account_routes(
       )
       return
     }
-    try {
+    account_reply(res, () => {
       db.revoke_invitation(
         user,
         req.params["id"].to_owned(),
         req.params["invitation"].to_owned(),
       )
-      res.send_void(status=204, headers=private_headers())
-    } catch {
-      error => account_error(res, error)
-    }
+      (Json::null(), 204, private_headers())
+    })
   })
   ctx.get("/api/invitations/:code", (req, res) => {
     guard current_user(db, req) is Some(user) else {

@@ -65,19 +65,14 @@ pub fn Store::open(path : String) -> Store raise {
   db.exec_script(schema)
   db.exec_script(attachment_schema)
   db.exec_script(accounts_schema)
-  // Preserve the original fixture teams while giving their existing creators
-  // explicit ownership; never infer ownership from arbitrary membership.
-  db.execute(
-    "INSERT OR IGNORE INTO space_owners(space_id,user_id) SELECT m.space_id,u.id FROM space_members m JOIN users u ON u.id=m.user_id WHERE (m.space_id='product' AND u.id='alice' AND u.username='alice') OR (m.space_id='engineering' AND u.id='bob' AND u.username='bob')",
-    [],
-  )
-  |> ignore
+  let store = { db, }
+  store.ensure_demo_space_owners()
   // Opening a release must not migrate an existing database irreversibly.
   // Order support is activated transactionally by the first sorted save.
   if version < 2 {
     db.exec_script("PRAGMA user_version = 2;")
   }
-  { db, }
+  store
 }
 
 ///|

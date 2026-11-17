@@ -22,4 +22,8 @@ import {
 
 pkgtype(kind: "executable")
 
+import {
+  "moonbitlang/async/io",
+} for "wbtest"
+
 supported_targets = "native"

@@ -56,6 +56,12 @@ async fn main {
     ""
   }
   let attachments = AttachmentService::new(db, db_path)
+  let trust_account_proxy = match @env.get_env_var("OURDOCS_TRUST_PROXY") {
+    Some("1") => true
+    Some("0") => false
+    None => origin.has_prefix("https://")
+    _ => fail("OURDOCS_TRUST_PROXY must be 0 or 1.")
+  }
   let mail = account_mail_transport(db_path)
   let app = @moonback.App(ctx => {
     ctx.add_middleware(
@@ -103,7 +109,7 @@ async fn main {
       }
       let body = metadata_body(req).unwrap_or(Json::null())
       if !db.account_limit(
-          "login-ip:" + req.ip().map(ip => ip.to_owned()).unwrap_or("unknown"),
+          account_client_key(req, "login-ip", trust_account_proxy),
           30,
           600,
         ) {
@@ -444,7 +450,14 @@ async fn main {
       }
     })
     attachments.routes(ctx)
-    account_routes(ctx, db, origin, secure_cookie, !(mail is Disabled))
+    account_routes(
+      ctx,
+      db,
+      origin,
+      secure_cookie,
+      !(mail is Disabled),
+      trust_account_proxy,
+    )
     // Never serve the SPA as a successful response to a missing API endpoint.
     ctx.get("/api/*path", (_req, res) => {
       res.send_json(

@@ -25,6 +25,17 @@ pub(all) struct SpaceInvitation {
 }
 
 ///|
+/// Fixture identities can receive new IDs during a data reset. Resolve only
+/// the known team's creator, retaining membership and main-space constraints.
+fn Store::ensure_demo_space_owners(self : Store) -> Unit raise {
+  self.db.execute(
+    "INSERT OR IGNORE INTO space_owners(space_id,user_id) SELECT m.space_id,u.id FROM space_members m JOIN users u ON u.id=m.user_id WHERE u.main_space_id=m.space_id AND ((m.space_id='product' AND u.username='alice') OR (m.space_id='engineering' AND u.username='bob'))",
+    [],
+  )
+  |> ignore
+}
+
+///|
 pub fn Store::owns_space(
   self : Store,
   user : User,

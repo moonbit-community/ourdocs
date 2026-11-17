@@ -22,6 +22,67 @@ fn test_account(store : Store, username : String) -> User raise {
 }
 
 ///|
+test "demo team ownership survives rotated account IDs without claiming other teams" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.db.begin()
+  for space in ["product", "engineering", "unrelated"] {
+    store.db.execute("INSERT INTO spaces VALUES (?,?,'')", [
+      Text(space),
+      Text(space),
+    ])
+    |> ignore
+  }
+  for
+    (id, name, space) in [
+      ("alice-reset-123", "alice", "product"),
+      ("bob-reset-456", "bob", "engineering"),
+      ("charlie-reset-789", "charlie", "product"),
+    ] {
+    store.db.execute("INSERT INTO users VALUES (?,?,?,'hash',?)", [
+      Text(id),
+      Text(name),
+      Text(name),
+      Text(space),
+    ])
+    |> ignore
+    store.db.execute("INSERT INTO space_members VALUES (?,?)", [
+      Text(space),
+      Text(id),
+    ])
+    |> ignore
+    store.db.execute("INSERT INTO space_members VALUES ('unrelated',?)", [
+      Text(id),
+    ])
+    |> ignore
+  }
+  store.db.commit()
+  store.ensure_demo_space_owners()
+  store.ensure_demo_space_owners()
+  let rows = store.db.query(
+    "SELECT space_id,user_id FROM space_owners ORDER BY space_id",
+    [],
+  )
+  assert_eq(rows.length(), 2)
+  assert_eq(rows[0].text(1), "bob-reset-456")
+  assert_eq(rows[1].text(1), "alice-reset-123")
+  store.db.execute(
+    "UPDATE space_owners SET user_id='charlie-reset-789' WHERE space_id='product'",
+    [],
+  )
+  |> ignore
+  store.ensure_demo_space_owners()
+  assert_eq(
+    store.db.query(
+      "SELECT user_id FROM space_owners WHERE space_id='product'",
+      [],
+    )[0].text(0),
+    "charlie-reset-789",
+  )
+  assert_true(store.db.query("PRAGMA foreign_key_check", []).is_empty())
+}
+
+///|
 test "registration verifies email and creates an isolated owned personal space atomically" {
   let store = Store::open(":memory:")
   defer store.close()
