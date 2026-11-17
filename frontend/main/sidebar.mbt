@@ -20,23 +20,25 @@ fn sidebar(
       attrs=Attrs::build().attribute("data-sort-id", doc.id),
       [
         document_grip(doc, language, management.busy),
-        a(
-          class=if document_id == Some(encoded(doc.id)) {
-            "nav-link document-link selected"
-          } else {
-            "nav-link document-link"
-          },
-          href="/documents/" + encoded(doc.id),
-          title=doc.title,
-          [icon("document"), span(doc.title)],
-        ),
-        document_actions(
-          doc,
-          language,
-          management.busy,
-          document_actions_emit,
-          "sidebar",
-        ),
+        div(class="sidebar-document-content", [
+          a(
+            class=if document_id == Some(encoded(doc.id)) {
+              "nav-link document-link selected"
+            } else {
+              "nav-link document-link"
+            },
+            href="/documents/" + encoded(doc.id),
+            title=doc.title,
+            [icon("document"), span(doc.title)],
+          ),
+          document_actions(
+            doc,
+            language,
+            management.busy,
+            document_actions_emit,
+            "sidebar",
+          ),
+        ]),
       ],
     )
   }

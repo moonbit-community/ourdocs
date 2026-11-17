@@ -12,6 +12,17 @@ let document_management_schema : String =
   #|CREATE INDEX IF NOT EXISTS document_order_space ON document_order(space_id,position);
 
 ///|
+/// Capture the current list once; edits must never become an ordering signal.
+/// Existing positions remain authoritative, including retained trash entries.
+fn Store::initialize_document_order(self : Store) -> Unit raise {
+  self.db.execute(
+    "INSERT INTO document_order(document_id,space_id,position) SELECT d.id,d.space_id,COALESCE(o.next_position,0)+ROW_NUMBER() OVER(PARTITION BY d.space_id ORDER BY d.updated_at DESC,d.id)-1 FROM documents d LEFT JOIN (SELECT space_id,MAX(position)+1 AS next_position FROM document_order GROUP BY space_id) o ON o.space_id=d.space_id WHERE NOT EXISTS(SELECT 1 FROM document_order existing WHERE existing.document_id=d.id)",
+    [],
+  )
+  |> ignore
+}
+
+///|
 /// Trashing retains the canonical document and its attachments for restoration.
 /// Membership and the active-document gate also protect HTTP and live editing.
 pub fn Store::trash_document(
@@ -99,7 +110,7 @@ pub fn Store::reorder_documents(
   }
   let trailing = self.db
     .query(
-      "SELECT d.id FROM documents d LEFT JOIN document_order o ON o.document_id=d.id WHERE d.space_id=? ORDER BY o.position IS NULL,o.position,d.updated_at DESC,d.id",
+      "SELECT d.id FROM documents d LEFT JOIN document_order o ON o.document_id=d.id WHERE d.space_id=? ORDER BY o.position IS NULL,o.position,d.rowid DESC,d.id",
       [Text(space)],
     )
     .map(row => row.text(0))

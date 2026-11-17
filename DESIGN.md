@@ -173,7 +173,11 @@ Settings extend the existing Operate interface with a 1040px maximum page, a com
 
 Dark appearance uses slate surfaces (`#22262d` content, `#191c22` sidebar), light ink (`#e5e6e8`), muted ink (`#aeb4bf`), blue actions (`#95b8ff`), and borders (`#3b414b`). It follows the same hierarchy, spacing, and document semantic-color system as light appearance. Quick language and appearance menus sit together in the top bar and on the sign-in page. Scrollbar gutters are stable on vertical content lists; horizontal document scrollers and hidden layers do not reserve a gutter.
 
+The document editor inherits the application paper color. Floating editor toolbars, menus, and color panels share independent overlay tokens: a white surface in light appearance and `#2b3039` in dark appearance. The dark overlay has a `#565d68` one-pixel outer edge and a soft downward shadow. Positioning wrappers remain transparent so the visible toolbar alone owns its surface and boundary.
+
 
 ### Document management
 
 Document rows use a dedicated leading grip and a trailing three-dot popover with Open document and Move to trash. Sidebar rows share the same controls, revealed on hover or keyboard focus. Sorting shares the space-list pointer adapter, including keyboard arrows, Escape cancellation, edge auto-scroll, and one midpoint drop marker. A quiet inline confirmation explains that trash preserves the content and attachments. The space Trash lists retained documents with Restore buttons, and is reachable in both desktop sidebar and mobile workspace footer. Controls inherit light/dark surface and focus tokens.
+
+Sidebar titles and their three-dot action share one full-width highlight surface. The action uses no layout width until the row is hovered or focused, or its menu opens; touch devices keep the action visible. Its own hover tint remains distinct from the row highlight in both themes. Every document has a persistent space position, so editing does not change the list order before or after manual sorting.

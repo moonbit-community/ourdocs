@@ -46,6 +46,106 @@ test "document trash revokes reads and writes while preserving state for exact r
 }
 
 ///|
+test "document positions are stable before the first manual reorder" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed()
+  let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
+  let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
+  store.db.execute("UPDATE documents SET updated_at='2000-01-01T00:00:00Z'", [])
+  |> ignore
+  let order = store.documents(alice, "product").map(doc => doc.id)
+  let last = store.document_metadata(alice, order[order.length() - 1]).unwrap()
+  store.rename_document(alice, last.id, "Edited in place", last.title_revision)
+  |> ignore
+  assert_eq(store.documents(charlie, "product").map(doc => doc.id), order)
+  let initial = store.document_state(alice, order[1]).unwrap()
+  let session = test_state_session(initial, 1101UL)
+  defer session.destroy()
+  session.dispatch(Insert("A body edit "))
+  assert_true(
+    store.save_document_state(
+      alice,
+      order[1],
+      @base64.encode(session.export_update()[:]),
+      initial.schema_version,
+      initial.revision,
+    )
+    is Saved(_),
+  )
+  assert_eq(store.documents(charlie, "product").map(doc => doc.id), order)
+  let created = match
+    store.create_document(alice, "product", "e".repeat(32), "A new note") {
+    Created(document) => document
+    _ => fail("Expected a new document")
+  }
+  assert_eq(
+    store.documents(charlie, "product").map(doc => doc.id),
+    [created.id, ..order],
+  )
+  assert_eq(
+    store.db.query("SELECT count(*) FROM document_order", [])[0].int(0),
+    store.db.query("SELECT count(*) FROM documents", [])[0].int(0),
+  )
+}
+
+///|
+test "document order initialization preserves saved positions and retained trash" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed()
+  let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
+  store.db.execute("DELETE FROM document_order", []) |> ignore
+  let initial = store.db
+    .query(
+      "SELECT id FROM documents WHERE space_id='product' ORDER BY updated_at DESC,id",
+      [],
+    )
+    .map(row => row.text(0))
+  store.initialize_document_order()
+  assert_eq(store.documents(alice, "product").map(doc => doc.id), initial)
+  let manual = initial.rev()
+  store.reorder_documents(alice, "product", manual)
+  store.trash_document(alice, manual[1])
+  let saved = store.db
+    .query(
+      "SELECT document_id,position FROM document_order ORDER BY document_id",
+      [],
+    )
+    .map(row => (row.text(0), row.int(1)))
+  store.db.execute("UPDATE documents SET updated_at='2099-01-01T00:00:00Z'", [])
+  |> ignore
+  store.initialize_document_order()
+  store.initialize_document_order()
+  assert_eq(
+    store.db
+    .query(
+      "SELECT document_id,position FROM document_order ORDER BY document_id",
+      [],
+    )
+    .map(row => (row.text(0), row.int(1))),
+    saved,
+  )
+  store.restore_document(alice, manual[1]) |> ignore
+  assert_eq(store.documents(alice, "product").map(doc => doc.id), manual)
+  store.db.execute("DELETE FROM document_order WHERE document_id=?", [
+    Text(manual[2]),
+  ])
+  |> ignore
+  store.initialize_document_order()
+  assert_eq(store.documents(alice, "product").map(doc => doc.id), [
+    manual[0],
+    manual[1],
+    manual[3],
+    manual[2],
+  ])
+  assert_eq(
+    store.db.query("SELECT count(*) FROM document_order", [])[0].int(0),
+    store.db.query("SELECT count(*) FROM documents", [])[0].int(0),
+  )
+}
+
+///|
 test "document ordering is shared atomic and unaffected by a title edit" {
   let store = Store::open(":memory:")
   defer store.close()

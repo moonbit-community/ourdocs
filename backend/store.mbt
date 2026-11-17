@@ -68,6 +68,7 @@ pub fn Store::open(path : String) -> Store raise {
   db.exec_script(settings_schema)
   db.exec_script(document_management_schema)
   let store = { db, }
+  store.initialize_document_order()
   store.ensure_demo_space_owners()
   // Opening a release must not migrate an existing database irreversibly.
   // Order support is activated transactionally by the first sorted save.
@@ -212,7 +213,7 @@ pub fn Store::documents(
   space_id : String,
 ) -> Array[Document] raise {
   let rows = self.db.query(
-    "SELECT d.*, u.display_name AS author, COALESCE(v.revision, 1) AS title_revision FROM documents d JOIN users u ON u.id = d.author_id JOIN space_members m ON m.space_id = d.space_id LEFT JOIN document_title_versions v ON v.document_id = d.id LEFT JOIN document_order o ON o.document_id=d.id WHERE d.space_id = ? AND m.user_id = ? AND NOT EXISTS(SELECT 1 FROM document_trash t WHERE t.document_id=d.id) ORDER BY o.position IS NULL,o.position,d.updated_at DESC,d.id ASC",
+    "SELECT d.*, u.display_name AS author, COALESCE(v.revision, 1) AS title_revision FROM documents d JOIN users u ON u.id = d.author_id JOIN space_members m ON m.space_id = d.space_id LEFT JOIN document_title_versions v ON v.document_id = d.id LEFT JOIN document_order o ON o.document_id=d.id WHERE d.space_id = ? AND m.user_id = ? AND NOT EXISTS(SELECT 1 FROM document_trash t WHERE t.document_id=d.id) ORDER BY o.position IS NULL,o.position,d.rowid DESC,d.id ASC",
     [Text(space_id), Text(user.id)],
   )
   rows.map(row_document)

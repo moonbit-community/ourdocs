@@ -75,22 +75,16 @@ pub fn Store::create_document(
     [Text(user.id), Text(request_id), Text(id)],
   )
   |> ignore
-  if !self.db
-    .query("SELECT 1 FROM document_order WHERE space_id=? LIMIT 1", [
-      Text(space_id),
-    ])
-    .is_empty() {
-    self.db.execute(
-      "UPDATE document_order SET position=position+1 WHERE space_id=?",
-      [Text(space_id)],
-    )
-    |> ignore
-    self.db.execute(
-      "INSERT INTO document_order(document_id,space_id,position) VALUES (?,?,0)",
-      [Text(id), Text(space_id)],
-    )
-    |> ignore
-  }
+  self.db.execute(
+    "UPDATE document_order SET position=position+1 WHERE space_id=?",
+    [Text(space_id)],
+  )
+  |> ignore
+  self.db.execute(
+    "INSERT INTO document_order(document_id,space_id,position) VALUES (?,?,0)",
+    [Text(id), Text(space_id)],
+  )
+  |> ignore
   guard self.document_state(user, id) is Some(_) else { return Missing }
   let document = self.document_metadata(user, id).unwrap()
   self.db.commit()
