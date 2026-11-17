@@ -123,6 +123,7 @@ extern "js" fn listen_space_menu(
   #|   e.preventDefault();const list=items(),index=list.indexOf(document.activeElement);const next=e.key==='Home'?0:e.key==='End'?list.length-1:(index+(e.key==='ArrowUp'?-1:1)+list.length)%list.length;list[next]?.focus();
   #|  }
   #| },{capture:true});
+  #| on(document,'ourdocs:spaces-changed',()=>move('',''));
   #| on(window,'resize',position);on(window,'scroll',position,{capture:true,passive:true});
   #| return()=>{finish(true);close(false);controller.abort();};
   #| }

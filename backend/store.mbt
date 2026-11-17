@@ -65,6 +65,7 @@ pub fn Store::open(path : String) -> Store raise {
   db.exec_script(schema)
   db.exec_script(attachment_schema)
   db.exec_script(accounts_schema)
+  db.exec_script(settings_schema)
   let store = { db, }
   store.ensure_demo_space_owners()
   // Opening a release must not migrate an existing database irreversibly.

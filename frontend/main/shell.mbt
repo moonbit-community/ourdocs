@@ -7,6 +7,7 @@ fn authenticated_component(
   language : @rabbita.Val[String],
   locale : @rabbita.Val[@html.Html],
 ) -> @rabbita.Val[@html.Html] {
+  let (_, apply_preferences) = account_preferences(user, emit)
   let (selected_space, set_space) = @rabbita.create_variable(
     encoded(user.main_space_id),
   )
@@ -20,7 +21,7 @@ fn authenticated_component(
   space_key.switch_by(
     id => {
       workspace_component(
-        id, user, session, emit, path, language, locale, set_space,
+        id, user, session, emit, path, language, locale, set_space, apply_preferences,
       )
     },
     by=id => id,
@@ -37,6 +38,7 @@ fn workspace_component(
   language : @rabbita.Val[String],
   locale : @rabbita.Val[@html.Html],
   select_space : @rabbita.Emit[(String) -> String],
+  apply_preferences : @rabbita.Emit[AccountSettings],
 ) -> @rabbita.Val[@html.Html] {
   let (data, refresh) : (@rabbita.Val[LoadState[SpaceData]], _) = resource_component(
     "/api/spaces/\{id}/documents",
@@ -147,8 +149,24 @@ fn workspace_component(
             })
           }),
         )
+      } else if current.has_prefix("/settings/") {
+        personal_settings_component(
+          user,
+          current,
+          language,
+          apply_preferences,
+          emit(Expired),
+        )
       } else if current == "/spaces/new" {
         create_space_component(user, language, emit(Expired))
+      } else if current == "/spaces/" + id + "/settings" {
+        space_settings_component(
+          user,
+          id,
+          language,
+          emit(Expired),
+          refresh.map(space => Modify(data => { ..data, space, })),
+        )
       } else if current == "/spaces/" + id + "/members" {
         space_members_component(user, id, language, emit(Expired))
       } else if current.has_prefix("/invitations/") {
@@ -197,7 +215,7 @@ fn workspace_component(
     }
     div(class="app-shell", [
       sidebar(
-        user,
+        session.user.unwrap_or(user),
         language,
         space,
         documents,

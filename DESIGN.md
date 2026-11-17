@@ -165,3 +165,10 @@ The space identity is one button with a 34px letter avatar, the current space na
 Avatars derive a stable pastel color from the space ID: blue (`#dce8fb` / `#344f81`), green (`#d6edde` / `#35604e`), amber (`#fae8b8` / `#725522`), rose (`#f6dce5` / `#754855`), violet (`#e4defa` / `#514783`), or teal (`#d7edf1` / `#3a606b`). These colors identify spaces; blue remains the action color. Use 14px names, 12px secondary labels, 7px avatar corners and 8px trigger corners. The popup width is 320px, capped by viewport width, and its list scrolls independently.
 
 Dragging uses a pointer-captured grip, a midpoint-based insertion line, and a single move on release. The order belongs to the signed-in account and saves on the server. Arrow keys on a focused grip provide the same ordering action, Escape cancels a drag, and save failures restore the prior order. Keyed rows preserve DOM identity and focus; motion respects reduced-motion preferences.
+
+
+### Personal and space settings
+
+Settings extend the existing Operate interface with a 1040px maximum page, a compact route-based section row, and a 680px content column. Fields cap at 480px. Profile photos use an 80px round preview (64px on mobile), an explicit upload/confirm action, and a remove action. Language and time zone use the same anchored popover picker as the quick controls; the time-zone picker adds search. Appearance presents three labeled miniatures for light, dark, and system modes. Security and membership actions use explicit labels, bounded form feedback, and inline confirmation for leaving/removing collaborators.
+
+Dark appearance uses slate surfaces (`#22262d` content, `#191c22` sidebar), light ink (`#e5e6e8`), muted ink (`#aeb4bf`), blue actions (`#95b8ff`), and borders (`#3b414b`). It follows the same hierarchy, spacing, and document semantic-color system as light appearance. Quick language and appearance menus sit together in the top bar and on the sign-in page. Scrollbar gutters are stable on vertical content lists; horizontal document scrollers and hidden layers do not reserve a gutter.

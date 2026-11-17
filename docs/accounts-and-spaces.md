@@ -48,3 +48,22 @@ The account tables are additive and do not change document schema capability neg
 - `node scripts/account-security-test.mjs` verifies separate proxy-client rate limits, resistance to spoofed forwarded prefixes, direct-preview limits, and disabled mail.
 
 Tests do not send real email or mutate the local preview database. Captures and test mail remain under ignored `.preview/` directories.
+
+
+## Personal settings and quick controls
+
+Open the user avatar or name to edit Profile, Preferences, or Security. Profiles support a display name, a short bio, and uploading/removing a photo. The browser center-crops a selected PNG/JPEG/WebP to 256px PNG for preview. The server bounds the upload, verifies and re-encodes the image with the existing decoder, checks dimensions, and stores the result in SQLite. Avatar reads require authentication and a shared space or ownership of the account; a removed collaborator no longer receives the image through shared membership.
+
+Language, IANA time zone, and appearance are account-scoped preferences. Appearance supports light, dark, and system modes across application chrome and the document editor. The page head restores the last local appearance before styles load; the server preference is authoritative after sign-in. System appearance responds to operating-system changes. The toolbar exposes language and appearance menus as quick controls. Those controls patch one preference without overwriting other profile/settings fields. Signed-out choices remain local to the browser. Time zones use a searchable, keyboard-operated picker and are validated against the server's IANA zone data.
+
+Security settings can change the password after verifying the current password, or sign out other sessions. Both actions preserve the current session; password changes also consume outstanding reset codes and queue a notification when the account has an email. Demo account credentials are retained unless deliberately changed by the signed-in user.
+
+## Space settings
+
+The space menu opens General and Collaborators settings. Only the owner can rename the space, update its description, select an icon/color, invite/revoke invitations, or remove collaborators. Names and identity changes update the workspace and switcher without a reload. Members can leave a space after explicit confirmation. Owners cannot remove themselves or leave; their personal space remains attached to their account. When a departing/removed member used that team as a landing space, the transaction redirects the account to its personal space before deleting membership. Backend document access checks remain authoritative for removed members.
+
+The additive settings schema is mirrored in `014_settings.sql`. Settings and avatar bytes travel with the existing SQLite backup; no credential or image payload belongs in repository files. Personal deletion and destructive space deletion are intentionally not exposed by these basic settings.
+
+## Layout stability
+
+The root page, sidebar document list, space list, picker option lists, and editor menus use `scrollbar-gutter: stable` to preserve width when vertical scrollbars appear. Horizontal table/code scrollers, image panning layers, hidden editor input/overlay layers, and horizontal settings navigation keep their existing geometry.

@@ -15,6 +15,7 @@ enum SessionMsg {
   LoggedOut(Response)
   Expired
   RetrySession
+  ProfileChanged(String, String)
   VerifyIdentity
   IdentityResponse(Int32, Response)
 }
@@ -40,6 +41,18 @@ fn session_component() -> (
     },
     update=(state, msg, emit) => {
       match msg {
+        ProfileChanged(name, version) =>
+          if state.user is Some(user) {
+            let user = {
+              ..user,
+              display_name: name,
+              avatar_version: Some(version),
+            }
+            persist_user(user)
+            ({ ..state, user: Some(user), }, @rabbita.none)
+          } else {
+            (state, @rabbita.none)
+          }
         Authenticated(user) => {
           epoch.val += 1
           persist_user(user)

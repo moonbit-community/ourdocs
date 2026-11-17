@@ -129,9 +129,9 @@ try {
   await titleButton('Planning 中文 🚀').click(); await titleInput().fill('Unsaved draft');
   page.once('dialog', dialog => dialog.dismiss()); await page.locator('.breadcrumbs a').click();
   check(new URL(page.url()).pathname === '/documents/' + docId, 'navigation protects unsaved title');
-  await page.getByRole('button', { name: '中文', exact: true }).click();
+  await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'中文',exact:true}).click();
   check(await page.getByRole('textbox', { name: '文档标题', exact: true }).inputValue() === 'Unsaved draft', 'locale change retains title draft');
-  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'English',exact:true}).click();
   await titleInput().press('Escape'); await titleButton('Planning 中文 🚀').waitFor();
   check(await titleButton('Planning 中文 🚀').evaluate(element => document.activeElement === element), 'canceling restores keyboard focus');
   await titleButton('Planning 中文 🚀').click(); await titleInput().fill('Retry title');
@@ -205,11 +205,11 @@ try {
   await page.screenshot({ path: join(directory, 'title-mobile.png'), fullPage: true });
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.locator('.breadcrumbs a').click();
-  await page.getByRole('button', { name: '中文', exact: true }).click();
+  await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'中文',exact:true}).click();
   await page.getByRole('button', { name: '新建文档', exact: true }).waitFor();
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'localized create action fits the narrow workspace');
   await page.screenshot({ path: join(directory, 'workspace-mobile-zh.png'), fullPage: true });
-  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'English',exact:true}).click();
   let releaseCreate;
   const heldCreate = new Promise(resolve => { releaseCreate = resolve; });
   let notifyCommitted;

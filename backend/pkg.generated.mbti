@@ -15,6 +15,8 @@ pub fn valid_email(String) -> Bool
 
 pub fn valid_password(String) -> Bool
 
+pub fn valid_timezone(String) -> Bool
+
 // Errors
 #derive(@debug.Debug)
 pub(all) suberror AccountError {
@@ -42,6 +44,18 @@ pub(all) struct AccountMail {
   subject : String
   body : String
 }
+
+#derive(@json.ToJson)
+pub(all) struct AccountSettings {
+  display_name : String
+  email : String
+  language : String
+  timezone : String
+  appearance : String
+  bio : String
+  avatar_version : String
+}
+pub fn AccountSettings::to_json(Self) -> @json.Json
 
 pub(all) struct Attachment {
   id : String
@@ -153,6 +167,8 @@ pub(all) struct SpaceChoice {
   space : Space
   role : String
   personal : Bool
+  icon : String
+  color : String
 }
 
 #derive(@json.ToJson)
@@ -171,11 +187,23 @@ pub(all) struct SpaceMember {
   role : String
 }
 
+#derive(@json.ToJson)
+pub(all) struct SpaceSettings {
+  space : Space
+  icon : String
+  color : String
+  owner_id : String
+  can_manage : Bool
+  personal : Bool
+}
+pub fn SpaceSettings::to_json(Self) -> @json.Json
+
 pub struct Store {
   db : @moonsqlite.SqliteDriver
 }
 pub fn Store::accept_space_invitation(Self, User, String) -> Space? raise
 pub fn Store::account_limit(Self, String, Int32, Int32) -> Bool raise
+pub fn Store::account_settings(Self, User) -> AccountSettings raise
 pub fn Store::apply_document_update(Self, User, String, Bytes, supported_schema? : Int32) -> SaveResult raise
 pub fn Store::attachment(Self, User, String, String, Int64) -> Attachment raise
 pub fn Store::attachment_content(Self, User, String, String, Int64) -> AttachmentObject raise
@@ -183,10 +211,12 @@ pub fn Store::attachment_image(Self, User, String, String, Int64) -> AttachmentI
 pub fn Store::attachment_origin_object(Self, String, String) -> AttachmentObject raise
 pub fn Store::attachment_store_ids(Self) -> Array[String] raise
 pub fn Store::attachment_upload(Self, User, String, String, Int64) -> Attachment raise
+pub fn Store::avatar(Self, User, String) -> Bytes? raise
 pub fn Store::begin_attachment_upload(Self, User, String, String, String, Int32, Int64) -> AttachmentAttempt raise
 pub fn Store::begin_image_upload(Self, User, String, String, String, Int64) -> AttachmentAttempt raise
 pub fn Store::begin_registration(Self, String, String, String, String) -> Unit raise
 pub fn Store::cancel_attachment(Self, User, String, String, Int64) -> Attachment raise
+pub fn Store::change_password(Self, User, String, String, String) -> Unit raise
 pub fn Store::close(Self) -> Unit
 pub fn Store::complete_account_mail(Self, String, Bool) -> Unit raise
 pub fn Store::complete_attachment_upload(Self, User, String, AttachmentAttempt, Int64) -> Attachment raise
@@ -208,25 +238,35 @@ pub fn Store::image_content(Self, User, String, String, Int64) -> (AttachmentIma
 pub fn Store::invitation_space(Self, User, String) -> Space? raise
 pub fn Store::invite_to_space(Self, User, String, String, String) -> Unit raise
 pub fn Store::is_image_object(Self, String) -> Bool raise
+pub fn Store::leave_space(Self, User, String) -> Unit raise
 pub fn Store::login(Self, String, String) -> (User, String)? raise
 pub fn Store::logout(Self, String) -> Unit raise
 pub fn Store::next_account_mail(Self) -> AccountMail? raise
 pub fn Store::open(String) -> Self raise
 pub fn Store::owns_space(Self, User, String) -> Bool raise
+pub fn Store::patch_preference(Self, User, String, String) -> AccountSettings raise
 pub fn Store::register_attachment_store(Self, String, String) -> Unit raise
 pub fn Store::release_attachment_attempt(Self, String, Int64) -> Unit raise
+pub fn Store::remove_avatar(Self, User) -> AccountSettings raise
+pub fn Store::remove_space_member(Self, User, String, String) -> Unit raise
 pub fn Store::rename_document(Self, User, String, String, Int32) -> RenameDocumentResult raise
 pub fn Store::reorder_spaces(Self, User, Array[String]) -> Unit raise
 pub fn Store::request_password_reset(Self, String) -> Unit raise
 pub fn Store::reserve_attachment(Self, User, String, String, String, Int32, String, String, AttachmentLimits, Int64) -> (Attachment, Bool) raise
 pub fn Store::reset_password(Self, String, String, String) -> Bool raise
 pub fn Store::revoke_invitation(Self, User, String, String) -> Unit raise
+pub fn Store::revoke_other_sessions(Self, User, String) -> Unit raise
+pub fn Store::save_account_settings(Self, User, String, String, String, String, String) -> AccountSettings raise
+pub fn Store::save_avatar(Self, User, Bytes) -> AccountSettings raise
 pub fn Store::save_document_state(Self, User, String, String, Int32, Int32) -> SaveResult raise
 pub fn Store::seed(Self, rich_documents? : Bool) -> Unit raise
+pub fn Store::session_count(Self, User) -> Int32 raise
 pub fn Store::space(Self, User, String) -> Space? raise
 pub fn Store::space_invitations(Self, User, String) -> Array[SpaceInvitation] raise
 pub fn Store::space_members(Self, User, String) -> Array[SpaceMember] raise
+pub fn Store::space_settings(Self, User, String) -> SpaceSettings raise
 pub fn Store::spaces(Self, User) -> Array[SpaceChoice] raise
+pub fn Store::update_space_settings(Self, User, String, String, String, String, String) -> SpaceSettings raise
 pub fn Store::user_email(Self, User) -> String? raise
 
 #derive(@json.ToJson)

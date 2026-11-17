@@ -3,6 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <script>try{const owner=localStorage.getItem('ourdocs.active-preferences'),p=JSON.parse(localStorage.getItem('ourdocs.preferences:'+owner)||'null'),a=p?.appearance||localStorage.getItem('ourdocs.guest-appearance')||'system';document.documentElement.dataset.appearance=a;document.documentElement.dataset.theme=a==='dark'||(a==='system'&&matchMedia('(prefers-color-scheme:dark)').matches)?'dark':'light';document.querySelector('meta[name="color-scheme"]').content=a==='system'?'light dark':a;if(p?.timezone)window[Symbol.for('ourdocs.timezone')]=p.timezone;}catch{}</script>
     <meta name="theme-color" content="#ffffff" />
     <title>ourdocs</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />

@@ -12,6 +12,12 @@ type ImageBinding
 
 type LiveBinding
 
+type PickerBinding
+
+type PreferenceBinding
+
+type SettingsBinding
+
 type SpaceMenuBinding
 
 type TitleGuard
@@ -23,7 +29,15 @@ type AccountForm
 type AccountFormMsg
 
 #derive(Eq, @json.FromJson, @json.ToJson)
+type AccountSettings
+
+#derive(Eq, @json.FromJson, @json.ToJson)
 type BodyDraft
+
+type ChromePreferenceMsg
+
+#derive(Eq)
+type ChromePreferences
 
 #derive(Eq)
 type CreateModel
@@ -62,6 +76,11 @@ type LocalResult
 type LoginModel
 
 type LoginMsg
+
+type PersonalSettingsMsg
+
+#derive(Eq)
+type PersonalSettingsState
 
 type ResourceMsg[T]
 
@@ -112,6 +131,14 @@ type SpaceMembers
 type SpaceMenu
 
 type SpaceMenuMsg
+
+#derive(Eq, @json.FromJson)
+type SpaceSettings
+
+type SpaceSettingsMsg
+
+#derive(Eq)
+type SpaceSettingsState
 
 #derive(Eq, @json.FromJson, @json.ToJson)
 type StoredState

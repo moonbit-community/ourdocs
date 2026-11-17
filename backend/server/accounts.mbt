@@ -122,7 +122,7 @@ fn account_routes(
       if req.cookie().get("ourdocs_session") is Some(old) {
         db.logout(old)
       }
-      (user.to_json(), 200, account_headers(token, secure))
+      (user_response(db, user), 200, account_headers(token, secure))
     })
   })
   ctx.post("/api/password/forgot", (req, res) => {

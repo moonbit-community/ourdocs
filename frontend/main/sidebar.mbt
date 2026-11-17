@@ -51,8 +51,16 @@ fn sidebar(
         ]),
       ]),
       div(class="user-row", [
-        span(class="user-avatar", user.username[0:1].to_owned().to_upper()),
-        div(class="user-info", [
+        a(
+          class="profile-settings-link",
+          href="/settings/profile",
+          title=@i18n.text(language, "settings.personal"),
+          attrs=Attrs::build().aria_label(
+            @i18n.text(language, "settings.personal"),
+          ),
+          user_avatar(user, "user-avatar"),
+        ),
+        a(class="user-info", href="/settings/profile", [
           @html.strong(user.display_name),
           span("@\{user.username}"),
         ]),

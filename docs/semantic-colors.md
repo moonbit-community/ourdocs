@@ -13,7 +13,7 @@ The JSON representation is `["Foreground", "blue"]` or `["Background", "lightYel
 
 ## Theme resolution
 
-The renderer attaches semantic data attributes and CSS variables such as `--blocks-text-blue` and `--blocks-background-lightYellow`. The palette and split-button preview use those same variables. `editor/theme.css` supplies light values by default and explicit mappings for `[data-theme="light"]` and `[data-theme="dark"]`. A host can place the attribute on the document root or an editor composition to select the mapping. This integration does not add an application-wide theme switch.
+The renderer attaches semantic data attributes and CSS variables such as `--blocks-text-blue` and `--blocks-background-lightYellow`. The palette and split-button preview use those same variables. `editor/theme.css` supplies light values by default and explicit mappings for `[data-theme="light"]` and `[data-theme="dark"]`. A host can place the attribute on the document root or an editor composition to select the mapping. Personal appearance settings and the top-bar appearance menu set this root attribute for the whole application; system mode follows operating-system changes. Theme preferences remain account data, separate from document state.
 
 Switching a theme changes rendered colors without issuing document commands, delivering collaboration updates, moving the selection, or adding undo items. Future palette refinements can update a key's display mapping while preserving its document identity and active swatch state. The light appearance follows the reviewed Feishu palette; the dark mapping is a local theme adaptation.
 

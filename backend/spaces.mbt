@@ -4,6 +4,8 @@ pub(all) struct SpaceChoice {
   space : Space
   role : String
   personal : Bool
+  icon : String
+  color : String
 }
 
 ///|
@@ -71,7 +73,7 @@ pub fn Store::spaces(self : Store, user : User) -> Array[SpaceChoice] raise {
   self.ensure_personal_space(user)
   self.db
   .query(
-    "SELECT s.*,CASE WHEN o.user_id=? THEN 'owner' ELSE 'member' END AS role,CASE WHEN p.user_id=? THEN 1 ELSE 0 END AS personal FROM spaces s JOIN space_members m ON m.space_id=s.id LEFT JOIN space_owners o ON o.space_id=s.id LEFT JOIN personal_spaces p ON p.space_id=s.id LEFT JOIN space_order r ON r.space_id=s.id AND r.user_id=m.user_id WHERE m.user_id=? ORDER BY r.position IS NULL,r.position,personal DESC,s.name COLLATE NOCASE,s.id",
+    "SELECT s.*,COALESCE(settings.icon,'') AS icon,COALESCE(settings.color,'auto') AS color,CASE WHEN o.user_id=? THEN 'owner' ELSE 'member' END AS role,CASE WHEN p.user_id=? THEN 1 ELSE 0 END AS personal FROM spaces s JOIN space_members m ON m.space_id=s.id LEFT JOIN space_owners o ON o.space_id=s.id LEFT JOIN personal_spaces p ON p.space_id=s.id LEFT JOIN space_settings settings ON settings.space_id=s.id LEFT JOIN space_order r ON r.space_id=s.id AND r.user_id=m.user_id WHERE m.user_id=? ORDER BY r.position IS NULL,r.position,personal DESC,s.name COLLATE NOCASE,s.id",
     [Text(user.id), Text(user.id), Text(user.id)],
   )
   .map(row => {
@@ -82,6 +84,8 @@ pub fn Store::spaces(self : Store, user : User) -> Array[SpaceChoice] raise {
     },
     role: row.text_by("role"),
     personal: row.int_by("personal") == 1,
+    icon: row.text_by("icon"),
+    color: row.text_by("color"),
   })
 }
 

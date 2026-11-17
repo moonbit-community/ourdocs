@@ -4,6 +4,8 @@ struct SpaceChoice {
   space : Space
   role : String
   personal : Bool
+  icon : String
+  color : String
 }
 
 ///|
@@ -48,6 +50,7 @@ struct SpaceForm {
   busy : Bool
   sent : Bool
   request_id : String
+  confirm_member : String
 }
 
 ///|
@@ -59,6 +62,10 @@ enum SpaceFormMsg {
   InvitedSpace(Response)
   RevokeSpace(String)
   RevokedSpace(Response)
+  AskRemoveMember(String)
+  CancelRemoveMember
+  RemoveMember(String)
+  RemovedMember(Response)
 }
 
 ///|
@@ -81,19 +88,29 @@ enum SpaceMenuMsg {
 }
 
 ///|
-fn space_avatar(space : Space) -> @html.Html {
+fn space_avatar(
+  space : Space,
+  chosen_icon~ : String = "",
+  chosen_color~ : String = "auto",
+) -> @html.Html {
   let color = space.id
     .iter()
     .fold(init=0, (total, char) => (total + char.to_int()) % 6)
+  let palette = ["blue", "green", "amber", "rose", "violet", "teal"]
+  let color = palette.search_by(value => value == chosen_color).unwrap_or(color)
   span(
     class="space-avatar space-avatar-" + color.to_string(),
     attrs=Attrs::build().aria_hidden("true"),
-    space.name
-    .trim()
-    .iter()
-    .next()
-    .map(char => char.to_string().to_upper())
-    .unwrap_or("O"),
+    if !chosen_icon.is_empty() {
+      chosen_icon
+    } else {
+      space.name
+      .trim()
+      .iter()
+      .next()
+      .map(char => char.to_string().to_upper())
+      .unwrap_or("O")
+    },
   )
 }
 
@@ -163,6 +180,17 @@ fn spaces_navigation(
             @rabbita.none,
           )
         }
+        MoveSpace("", "") =>
+          (
+            { ..state, loading: true, },
+            request(
+              "/api/spaces",
+              "GET",
+              Json::null(),
+              emit.map(response => LoadedSpaces(response)),
+              owner=user.id,
+            ),
+          )
         MoveSpace(id, before) if !state.saving => {
           guard state.choices.iter().find_first(choice => choice.space.id == id)
             is Some(moved) else {
@@ -287,7 +315,11 @@ fn spaces_navigation(
               },
             ),
             [
-              space_avatar(choice.space),
+              space_avatar(
+                choice.space,
+                chosen_icon=choice.icon,
+                chosen_color=choice.color,
+              ),
               span(class="space-option-text", [
                 @html.strong(choice.space.name),
                 span(
@@ -324,7 +356,11 @@ fn spaces_navigation(
           .aria_controls("space-switcher-panel")
           .aria_label(@i18n.text(language, "spaces.switch")),
         [
-          space_avatar(current_space),
+          space_avatar(
+            current_space,
+            chosen_icon=current.map(choice => choice.icon).unwrap_or(""),
+            chosen_color=current.map(choice => choice.color).unwrap_or("auto"),
+          ),
           span(class="space-trigger-name", current_space.name),
           icon("chevron-down"),
         ],
@@ -337,7 +373,7 @@ fn spaces_navigation(
           .aria_label(@i18n.text(language, "spaces.switch")),
         [
           div(class="space-menu-account", [
-            span(user.display_name),
+            span(session.user.unwrap_or(user).display_name),
             span(class="space-menu-username", "@" + user.username),
           ]),
           div(
@@ -389,6 +425,11 @@ fn spaces_navigation(
             },
           ),
           div(class="space-menu-actions", [
+            a(
+              class="space-menu-action",
+              href="/spaces/" + selected + "/settings",
+              [icon("settings"), span(@i18n.text(language, "settings.space"))],
+            ),
             a(class="space-menu-action", href="/spaces/new", [
               icon("plus"),
               span(@i18n.text(language, "spaces.create")),
@@ -432,6 +473,7 @@ fn create_space_component(
           busy: false,
           sent: false,
           request_id: document_request_id(),
+          confirm_member: "",
         },
         @rabbita.none,
       )
@@ -550,6 +592,7 @@ fn space_members_component(
           busy: false,
           sent: false,
           request_id: "",
+          confirm_member: "",
         },
         @rabbita.none,
       )
@@ -584,13 +627,34 @@ fn space_members_component(
               owner=user.id,
             ),
           )
-        InvitedSpace(response) | RevokedSpace(response) => {
+        AskRemoveMember(id) => ({ ..state, confirm_member: id, }, @rabbita.none)
+        CancelRemoveMember => ({ ..state, confirm_member: "", }, @rabbita.none)
+        RemoveMember(member_id) if !state.busy =>
+          (
+            { ..state, busy: true, error: "", },
+            request(
+              "/api/spaces/" + id + "/members/" + encoded(member_id),
+              "DELETE",
+              Json::null(),
+              emit.map(response => RemovedMember(response)),
+              owner=user.id,
+            ),
+          )
+        InvitedSpace(response)
+        | RevokedSpace(response)
+        | RemovedMember(response) => {
           if response.status == 401 {
             return ({ ..state, busy: false, }, expired)
           }
           if response.status == 202 || response.status == 204 {
             return (
-              { ..state, busy: false, sent: response.status == 202, error: "", },
+              {
+                ..state,
+                busy: false,
+                sent: response.status == 202,
+                error: "",
+                confirm_member: "",
+              },
               refresh(Refresh),
             )
           }
@@ -610,6 +674,7 @@ fn space_members_component(
   ) => {
     section(class="workspace-content space-settings", [
       h1(@i18n.text(language, "spaces.members")),
+      settings_navigation(language, "/spaces/" + id + "/members", space_id=id),
       p(class="panel-description", @i18n.text(language, "spaces.membersHint")),
       match members {
         Pending => loading_view(language, false)
@@ -624,13 +689,56 @@ fn space_members_component(
                     @html.strong(person.display_name),
                     p("@" + person.username),
                   ]),
-                  span(
-                    class="space-role",
-                    @i18n.text(language, "spaces.role." + person.role),
-                  ),
+                  div(class="space-member-actions", [
+                    span(
+                      class="space-role",
+                      @i18n.text(language, "spaces.role." + person.role),
+                    ),
+                    if data.can_invite && person.id != user.id {
+                      button(
+                        type_="button",
+                        class="danger-text-button",
+                        disabled=state.busy,
+                        on_click=emit(AskRemoveMember(person.id)),
+                        @i18n.text(language, "settings.removeMember"),
+                      )
+                    } else {
+                      nothing
+                    },
+                  ]),
                 ])
               }),
             ),
+            if !state.confirm_member.is_empty() {
+              div(class="settings-confirm", [
+                p(
+                  @i18n.text(language, "settings.removeConfirm", params={
+                    "name": data.members
+                    .iter()
+                    .find_first(person => person.id == state.confirm_member)
+                    .map(person => person.display_name)
+                    .unwrap_or(""),
+                  }),
+                ),
+                div([
+                  button(
+                    type_="button",
+                    class="danger-button",
+                    disabled=state.busy,
+                    on_click=emit(RemoveMember(state.confirm_member)),
+                    @i18n.text(language, "settings.removeMember"),
+                  ),
+                  button(
+                    type_="button",
+                    class="secondary-button",
+                    on_click=emit(CancelRemoveMember),
+                    @i18n.text(language, "action.cancel"),
+                  ),
+                ]),
+              ])
+            } else {
+              nothing
+            },
             if data.can_invite {
               div([
                 h2(@i18n.text(language, "spaces.invite")),

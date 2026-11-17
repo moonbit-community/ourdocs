@@ -82,6 +82,7 @@
     "test:images:viewer": "moon build --release && node scripts/image-viewer-browser-test.mjs",
     "test:accounts:browser": "moon build --release && node scripts/accounts-browser-test.mjs",
     "test:accounts:smtp": "moon build --release && node scripts/account-smtp-test.mjs",
+    "test:settings:browser": "moon build --release && node scripts/settings-browser-test.mjs",
     "test:spaces:browser": "moon build --release && node scripts/space-switcher-browser-test.mjs",
     "test:accounts:security": "moon build --release && node scripts/account-security-test.mjs"
   },

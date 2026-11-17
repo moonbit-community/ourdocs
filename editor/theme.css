@@ -521,3 +521,14 @@ html.editor-resizing-table [data-hover-affordance]:not([data-hover-pinned=true])
 .blocks-table-fill-preview[data-invalid="true"] { border-color: var(--editor-chrome-muted); background: transparent; }
 .editor-filling-table, .editor-filling-table * { cursor: crosshair !important; user-select: none !important; }
 .editor-filling-table :is(.editor-floating, .editor-block-rail, .editor-grid-fill) { visibility: hidden !important; }
+
+/* Menus retain their content width as the option count starts scrolling. */
+.ui-menu-items { scrollbar-gutter: stable; }
+/* The color palette has a fixed eight-column geometry and does not reflow. */
+.editor-color-popover { scrollbar-gutter: auto; }
+
+/* Application appearance reuses the document's existing semantic theme. */
+[data-theme="dark"] .blocks-surface .blocks-code-block {background:var(--blocks-inline-code-background);color:var(--blocks-ink);border-color:var(--editor-chrome-border);}
+[data-theme="dark"] .ui-menu-item:hover,[data-theme="dark"] .ui-menu-item.active {background:var(--editor-chrome-hover);}
+[data-theme="dark"] .ui-menu-icon,[data-theme="dark"] .ui-menu-footer {border-color:var(--editor-chrome-border);}
+[data-theme="dark"] .editor-drag-preview {background:var(--blocks-paper);color:var(--blocks-ink);border-color:var(--editor-chrome-border);}
