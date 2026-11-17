@@ -139,7 +139,9 @@ h1, h2 { text-wrap: balance; }
 .space-avatar-3 { color:#754855; background:#f6dce5; }
 .space-avatar-4 { color:#514783; background:#e4defa; }
 .space-avatar-5 { color:#3a606b; background:#d7edf1; }
-.space-reorder-grip { flex:none; display:grid; place-items:center; width:24px; min-height:40px; padding:0; border:0; border-radius:4px; color:#a5abb5; background:transparent; cursor:grab; touch-action:none; -webkit-user-select:none; user-select:none; }
+.space-reorder-grip { flex:none; display:grid; place-items:center; width:24px; min-height:40px; padding:0; border:0; border-radius:4px; color:#a5abb5; background:transparent; cursor:grab; touch-action:none; -webkit-user-select:none; user-select:none; opacity:0; pointer-events:none; }
+.space-option-row:is(:hover,:focus-within,[data-dragging]) > .space-reorder-grip { opacity:1; pointer-events:auto; }
+@media(hover:none) { .space-reorder-grip { opacity:1; pointer-events:auto; } }
 .space-reorder-grip svg { width:15px; height:18px; stroke-width:3; }
 .space-reorder-grip:hover, .space-reorder-grip:focus-visible { background:var(--hover-surface); color:var(--muted); }
 .space-option-row:has(.space-reorder-grip:focus-visible) { outline:2px solid var(--accent); outline-offset:-2px; }

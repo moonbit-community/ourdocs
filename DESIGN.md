@@ -164,7 +164,7 @@ The space identity is one button with a 34px letter avatar, the current space na
 
 Avatars derive a stable pastel color from the space ID: blue (`#dce8fb` / `#344f81`), green (`#d6edde` / `#35604e`), amber (`#fae8b8` / `#725522`), rose (`#f6dce5` / `#754855`), violet (`#e4defa` / `#514783`), or teal (`#d7edf1` / `#3a606b`). These colors identify spaces; blue remains the action color. Use 14px names, 12px secondary labels, 7px avatar corners and 8px trigger corners. The popup width is 320px, capped by viewport width, and its list scrolls independently.
 
-Dragging uses a pointer-captured grip, a midpoint-based insertion line, and a single move on release. The order belongs to the signed-in account and saves on the server. Arrow keys on a focused grip provide the same ordering action, Escape cancels a drag, and save failures restore the prior order. Keyed rows preserve DOM identity and focus; motion respects reduced-motion preferences.
+Dragging uses a pointer-captured grip, a midpoint-based insertion line, and a single move on release. Grips appear only while their own space row is hovered, focused, or being dragged, with visible grips on touch devices. Their reserved slot keeps row alignment stable. The order belongs to the signed-in account and saves on the server. Arrow keys on a focused grip provide the same ordering action, Escape cancels a drag, and save failures restore the prior order. Keyed rows preserve DOM identity and focus; motion respects reduced-motion preferences.
 
 
 ### Personal and space settings

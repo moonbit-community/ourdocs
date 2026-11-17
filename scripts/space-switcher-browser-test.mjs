@@ -31,6 +31,11 @@ try{
 
  check(await page.locator('select#space-switcher').count()===0,'space identity is one rich switcher instead of a second form select');
  await trigger().click();await panel().waitFor({state:'visible'});check(await page.locator('.space-option[aria-current="true"]').count()===1,'the current space has one visible check');
+ await page.mouse.move(900,60);check(await page.locator('.space-reorder-grip').evaluateAll(grips=>grips.every(grip=>getComputedStyle(grip).opacity==='0'&&getComputedStyle(grip).pointerEvents==='none')),'space reorder grips stay hidden until their row is active');
+ const firstRow=page.locator('.space-option-row').first(),rowWidth=(await firstRow.boundingBox()).width;await firstRow.locator('.space-option').hover();
+ check(await firstRow.locator('.space-reorder-grip').evaluate(grip=>getComputedStyle(grip).opacity==='1'&&getComputedStyle(grip).pointerEvents==='auto'),'hovering a space item reveals its reorder grip');
+ check(await page.locator('.space-reorder-grip').nth(1).evaluate(grip=>getComputedStyle(grip).opacity==='0')&&(await firstRow.boundingBox()).width===rowWidth,'other grips stay hidden and revealing one does not change the row width');
+ await page.mouse.move(900,60);await firstRow.locator('.space-reorder-grip').focus();check(await firstRow.locator('.space-reorder-grip').evaluate(grip=>getComputedStyle(grip).opacity==='1'),'keyboard focus reveals the reorder grip without mouse hover');await trigger().focus();
  const t=await trigger().boundingBox(),p=await panel().boundingBox();check(Math.abs(p.x-t.x)<2&&p.y>=t.y+t.height&&p.y-t.y-t.height<14,'popover anchors directly below the space identity');
  await panel().screenshot({path:join(directory,'space-switcher-detail.png'),animations:'disabled'});await page.screenshot({path:join(directory,'space-switcher-desktop.png'),fullPage:true,animations:'disabled'});
  await page.keyboard.press('Escape');await panel().waitFor({state:'hidden'});check(await trigger().evaluate(el=>el===document.activeElement),'Escape restores focus to trigger');
