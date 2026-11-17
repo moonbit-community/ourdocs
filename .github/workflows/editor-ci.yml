@@ -9,7 +9,7 @@ on:
 jobs:
   editor:
     name: Editor checks and browser regressions
-    runs-on: [self-hosted, linux, moonhub-build]
+    runs-on: [self-hosted, linux, moonhub-build, debian-12]
     timeout-minutes: 40
     steps:
       - uses: moonhub/checkout@v1

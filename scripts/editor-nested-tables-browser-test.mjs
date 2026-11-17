@@ -40,6 +40,13 @@ try{
  await grid(inner).locator('[data-block-id]').last().hover();await page.waitForTimeout(30);await outerCell.hover();await page.waitForTimeout(180);
  check((await opacity(axes(outer).locator('[data-table-axis]'))).every(value=>value===1),'returning to the active table cancels a pending nested hover');
  check((await opacity(axes(inner).locator('[data-table-axis]'))).every(value=>value===0),'outer cell hover does not reveal nested table axes');
+ // Insertion-dot pseudo-elements still fade under reduced motion. Wait for the
+ // rendered state so a busy runner cannot sample the middle of that transition.
+ await page.waitForFunction(id=>{
+  const table=[...document.querySelectorAll('[data-editor-panel="editor.left"] [data-table-id]')].find(node=>node.dataset.tableId===id);
+  const points=table?.querySelectorAll(':scope > [data-table-axis-controls] > [data-table-insert]');
+  return points?.length>0&&[...points].every(node=>getComputedStyle(node,'::before').opacity==='0');
+ },inner);
  check(await axes(inner).locator('[data-table-insert]').evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node,'::before').opacity==='0')),'outer hover does not reveal nested insertion points');
  await grid(inner).locator('[data-block-id]').last().hover();await page.waitForTimeout(260);
  check((await opacity(axes(inner).locator('[data-table-axis]'))).every(value=>value===1),'inner hover reveals its own axes');
