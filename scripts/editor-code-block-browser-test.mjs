@@ -25,8 +25,14 @@ async function insertBelowCode(fromMenu = false) {
   const before = await state();
   const index = before.leaves.findIndex(leaf => leaf.language);
   const original = before.leaves[index];
-  await surface.locator(`[data-block-id=${JSON.stringify(original.id)}]`).hover();
-  await panel.locator(`[data-block-rail=${JSON.stringify(original.id)}] [data-drag-handle]`).click();
+  const code = surface.locator(`[data-block-id=${JSON.stringify(original.id)}]`);
+  const header = surface.locator('.blocks-code-container').filter({ has: page.locator(`[data-block-id=${JSON.stringify(original.id)}]`) }).locator('.blocks-code-controls');
+  const handle = panel.locator(`[data-block-rail=${JSON.stringify(original.id)}] [data-drag-handle]`);
+  await header.hover();await handle.waitFor();await frames();
+  const a = await handle.boundingBox(), b = await header.boundingBox();
+  check(Math.abs(a.y + a.height / 2 - b.y - b.height / 2) < 1 && a.x + a.width <= b.x,
+    `the code block handle sits in the gutter aligned with the language/copy row: ${JSON.stringify({a,b})}`);
+  await code.hover();await handle.click();
   await panel.getByRole('menuitem', { name: 'Insert block below', exact: true }).click();
   await settle(); await converge();
   const inserted = await state();
