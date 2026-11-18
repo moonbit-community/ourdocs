@@ -78,7 +78,8 @@ extern "js" fn attach_chrome(
   #|      const radios=[...colorDialog.querySelectorAll('[role=radio]')],current=radios.indexOf(document.activeElement);
   #|      if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)){
   #|        event.preventDefault();event.stopImmediatePropagation();
-  #|        const base=Math.max(0,current),columns=8,row=Math.floor(base/columns)*columns;
+  #|        const columns=Number(getComputedStyle(event.target.closest('[role=radiogroup]')).getPropertyValue('--editor-color-columns'))||8;
+  #|        const base=Math.max(0,current),row=Math.floor(base/columns)*columns;
   #|        const next=event.key==='Home'?row:event.key==='End'?Math.min(row+columns-1,radios.length-1):event.key==='ArrowUp'?(base+radios.length-columns)%radios.length:event.key==='ArrowDown'?(base+columns)%radios.length:row+(base-row+(event.key==='ArrowLeft'?columns-1:1))%columns;
   #|        radios.forEach((radio,i)=>radio.tabIndex=i===next?0:-1);radios[next]?.focus();return;
   #|      }
@@ -113,7 +114,8 @@ extern "js" fn attach_chrome(
   #|    cancelLink();
   #|    const chrome = root();
   #|    if (chrome?.contains(event.target)) {
-  #|      if (event.target.closest('button') && !event.target.closest('[data-link-dialog]')) event.preventDefault();
+  #|      // Keep mouse focus in the editor without canceling WebKit's touch click.
+  #|      if (event.pointerType==='mouse' && event.target.closest('button') && !event.target.closest('[data-link-dialog]')) event.preventDefault();
   #|      return;
   #|    }
   #|    if (surface()?.contains(event.target)){claimRail();emit('surfaceclick');}

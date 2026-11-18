@@ -39,6 +39,7 @@ let zh_messages : Map[String, String] = {
   "documents.actions": "文档操作",
   "documents.actionsFor": "{title} 的操作",
   "documents.reorder": "调整 {title} 的顺序",
+  "documents.reorderMode": "调整文档顺序",
   "documents.reorderHint": "拖动调整顺序，或聚焦把手后使用方向键。",
   "documents.moveToTrash": "移到回收站",
   "documents.trash": "回收站",

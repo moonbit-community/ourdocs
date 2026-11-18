@@ -210,16 +210,26 @@ fn workspace_component(
       } else if current == "/" ||
         current == "/login" ||
         current.has_prefix("/spaces/") {
-        data.view4(language, create, document_management, (
+        let (reordering, set_reordering) = @rabbita.create_variable(false)
+        data.view5(language, create, document_management, reordering, (
           data,
           language,
           create,
           management,
+          reordering,
         ) => {
           match data {
             Pending => loading_view(language, false)
             Ready(data) =>
-              workspace_view(data, language, create, management, document_emit)
+              workspace_view(
+                data,
+                language,
+                create,
+                management,
+                document_emit,
+                reordering,
+                set_reordering(order => !order),
+              )
             Unavailable(error) =>
               failure_view(language, error, refresh(Refresh))
           }

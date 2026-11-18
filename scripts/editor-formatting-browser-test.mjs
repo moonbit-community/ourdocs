@@ -125,7 +125,7 @@ try {
   const splitBox=await split.boundingBox(),applyBox=await applyColor.boundingBox(),menuBox=await colorMenu.boundingBox();
   check(Math.abs(splitBox.width-52)<.1&&Math.abs(applyBox.width-34)<.1&&Math.abs(menuBox.width-18)<.1,'the split control includes balanced outer padding without widening its inner gap');
   check(Math.abs(applyBox.x+applyBox.width-menuBox.x)<.1&&applyBox.height>=32&&menuBox.height>=32,'the halves meet without a gap and preserve their button height');
-  const colorBox=await applyColor.locator('.editor-color-sample').boundingBox(),chevronBox=await colorMenu.locator('.editor-glyph').boundingBox();
+  const colorBox=await applyColor.locator('.editor-color-sample').boundingBox(),chevronBox=await colorMenu.locator(':scope > .editor-glyph').boundingBox();
   check(Math.abs(colorBox.x-splitBox.x-6)<.1&&Math.abs(splitBox.x+splitBox.width-chevronBox.x-chevronBox.width-6)<.1,'both ends of the split group have the same 6px inset');
   check(Math.abs(applyBox.x+applyBox.width-colorBox.x-colorBox.width-6)<.1,'the primary half also keeps its own right inset equal to its left inset');
   check(Math.abs(chevronBox.x-colorBox.x-colorBox.width-6)<.1,'the color preview and chevron keep a compact 6px internal gap');
@@ -329,6 +329,37 @@ try {
   await converge();
   await page.getByRole('heading', { name: 'Blocks playground', exact: true }).click(); await frames();
   await page.screenshot({ path: resolve(output, 'background-colors.png'), fullPage: true });
+
+  const touch = await browser.newContext({ viewport: { width: 320, height: 460 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+  try {
+    const phone = await touch.newPage();
+    phone.on('pageerror', error => errors.push(error.message));
+    await phone.goto(process.env.OURDOCS_EDITOR_URL || 'http://127.0.0.1:4501');
+    const panel = phone.locator('[data-editor-panel="editor.left"]'), editor = surface(panel);
+    await phone.waitForFunction(() => document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.size === 2);
+    await editor.evaluate(el => {
+      el.focus({ preventScroll: true });
+      const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id);
+      entry.callback(JSON.stringify({ kind: 'select', start: 0, end: 0, text: '', anchor: 0, focus: 5 }));
+    });
+    const tools = panel.getByRole('toolbar'), color = tools.getByRole('button', { name: 'Text and background color', exact: true });
+    await color.waitFor();
+    const buttons = await tools.getByRole('button').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+    check(buttons.every(box => box.width >= 44 && box.height >= 44) && new Set(buttons.map(box => box.y)).size > 1, 'touch tools wrap without shrinking their hit areas');
+    check(await tools.locator('.editor-color-apply').isHidden(), 'touch has one color action');
+    await color.tap();
+    const picker = panel.getByRole('dialog', { name: 'Text and background color', exact: true });
+    await picker.waitFor();
+    const box = await picker.boundingBox();
+    check(box.x >= 7 && box.x + box.width <= 313 && box.y >= 7 && box.y + box.height <= 453, 'touch palette fits the short viewport: ' + JSON.stringify(box));
+    const textColors = picker.getByRole('radiogroup', { name: 'Text color', exact: true }).getByRole('radio');
+    await textColors.first().press('ArrowDown');
+    check(await textColors.nth(4).evaluate(el => el === document.activeElement), 'keyboard advances by one touch palette row');
+    await picker.getByRole('radio', { name: 'Red text', exact: true }).tap();
+    await editor.locator('[data-text-color=red]').first().waitFor();
+    await picker.waitFor({ state: 'hidden' });
+  } finally { await touch.close(); }
+
   equal(errors, [], 'no uncaught browser exceptions');
   console.log(`Inline formatting passed (${assertions} assertions; ${engine}${compatibility ? ', compatibility' : ', native'}). Evidence: ${output}`);
 } finally { await context.close(); await browser.close(); }

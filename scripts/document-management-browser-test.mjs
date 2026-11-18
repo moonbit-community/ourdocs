@@ -32,6 +32,10 @@ try{
  await firstListRow.hover();await page.waitForTimeout(150);
  check(await firstListRow.locator('.document-grip,.document-more').evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node).opacity==='1')),'row hover reveals both list actions');
  check(Math.abs((await firstListRow.boundingBox()).width-firstListGeometry.width)<1,'revealing actions preserves row geometry');
+ const firstSidebarRow=page.locator('.sidebar-document-row').first(),sidebarLink=firstSidebarRow.locator('.document-link');
+ const titleWidth=(await sidebarLink.boundingBox()).width;
+ await firstSidebarRow.hover();
+ check(Math.abs((await sidebarLink.boundingBox()).width-titleWidth)<1,'revealing sidebar actions preserves title width');
  async function editTailInPlace(expected,label){
   const id=expected.at(-1),original=await(await api.get(baseURL+'/api/documents/'+id)).json();
   await page.goto(baseURL+'/documents/'+id);await page.locator('.document-title-button').waitFor();
@@ -73,6 +77,18 @@ try{
  const denied=await request.newContext({baseURL,extraHTTPHeaders:headers});await denied.post('/api/login',{data:{username:'bob',password:'Ourdocs123!'}});check((await denied.delete('/api/documents/welcome')).status()===404,'outside account cannot trash a document');check((await denied.post('/api/documents/welcome/restore')).status()===404,'outside account cannot restore a document');check((await denied.get('/api/spaces/product/trash')).status()===404,'trash listing is space-authorized');await denied.dispose();
  const simple=await request.newContext({baseURL});check((await simple.delete('/api/documents/welcome')).status()===403,'delete requires a non-simple source header');check((await simple.put('/api/spaces/product/documents/order',{headers,data:{documents:keyboardOrder}})).status()===401,'anonymous document ordering is rejected');await simple.dispose();
  await api.post(baseURL+'/api/documents/welcome/restore',{headers});await page.reload();await page.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();
- await page.screenshot({path:join(directory,'documents-desktop.png'),fullPage:true,animations:'disabled'});await page.setViewportSize({width:390,height:844});check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'document controls fit mobile width');await page.locator('.document-table tbody tr').first().hover();await page.locator('.document-table tbody tr').first().locator('.document-more').click();await page.getByRole('button',{name:'Move to trash',exact:true}).waitFor();await page.screenshot({path:join(directory,'documents-mobile.png'),fullPage:true,animations:'disabled'});
+ await page.screenshot({path:join(directory,'documents-desktop.png'),fullPage:true,animations:'disabled'});
+ await page.setViewportSize({width:320,height:844});
+ const toggle=page.getByRole('button',{name:'Reorder documents',exact:true}),firstGrip=firstListRow.locator('.document-grip');
+ check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'document controls fit mobile width');
+ check(await firstGrip.isHidden()&&await toggle.getAttribute('aria-pressed')==='false','compact list reserves no grip width before sorting');
+ const nameHeader=page.getByRole('columnheader',{name:'Name',exact:true});
+ check(await nameHeader.count()===1&&await nameHeader.evaluate(el=>el.getBoundingClientRect().height<2),'compact list retains its semantic header without a visible row');
+ await toggle.click();await firstGrip.waitFor();check(await toggle.getAttribute('aria-pressed')==='true','sorting mode exposes the handles');
+ const beforeSort=await ids(),compactSaved=page.waitForResponse(r=>r.url().endsWith('/documents/order')&&r.request().method()==='PUT');
+ await firstGrip.press('ArrowDown');assert.equal((await compactSaved).status(),200);
+ await page.waitForFunction(id=>document.querySelectorAll('.document-table tbody tr')[1]?.dataset.sortId===id,beforeSort[0]);
+ await toggle.click();await firstGrip.waitFor({state:'hidden'});check(await toggle.getAttribute('aria-pressed')==='false','leaving sorting mode gives its space back to the title');
+ await firstListRow.hover();await firstListRow.locator('.document-more').click();await page.getByRole('button',{name:'Move to trash',exact:true}).waitFor();await page.screenshot({path:join(directory,'documents-mobile.png'),fullPage:true,animations:'disabled'});
  await charlie.dispose();check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Document management passed ('+checks+' assertions). Evidence: '+directory);
 }catch(error){console.error(log);console.error(errors);for(const [index,context]of contexts.entries())for(const page of context.pages()){console.error(await page.locator('body').innerText());await page.screenshot({path:join(directory,'failure-'+index+'.png'),fullPage:true,animations:'disabled'});}throw error;}finally{await writeFile(join(directory,'server.log'),log);for(const context of contexts)await context.close();await closeBrowser(browser);if(server)await stopChildServer(server);}

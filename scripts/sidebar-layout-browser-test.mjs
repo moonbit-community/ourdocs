@@ -86,11 +86,26 @@ try{
  await sidebar.hover();await collapse.click();await expand.waitFor();await page.waitForFunction(()=>JSON.parse(localStorage.getItem('ourdocs.sidebar.v1:alice')).collapsed);await page.reload();await expand.waitFor();check(!(await sidebar.isVisible()),'collapsed state survives refresh');
  await page.getByRole('link',{name:'Product & Design',exact:true}).click();await page.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();
  check(await expand.isVisible(),'workspace navigation keeps the collapsed preference');
- await expand.click();await collapse.waitFor();await page.setViewportSize({width:700,height:900});await frames();check(await width()>=200&&await width()<=340,'compact desktop bounds the sidebar to preserve content space');
+ await expand.click();await collapse.waitFor();
+ await page.goto(base+'/documents/welcome');await surface.waitFor();
+ await resize.focus();await page.keyboard.press('End');await frames();
+ for(const width of [821,820,768,601,600]){
+   await page.setViewportSize({width,height:844});await frames();
+   check(await resize.isVisible()===(width>820),`resize edge follows the compact breakpoint at ${width}px`);
+   check((await page.locator('.document-paper').boundingBox()).width>=480,`reader keeps at least 480px of text space at ${width}px`);
+ }
+ check((await stored()).width===400,'compact layout does not overwrite the desktop preference');
+ await page.setViewportSize({width:1440,height:1000});await frames();check(await width()===400,'wider viewport restores the preferred rail width');
  await page.setViewportSize({width:390,height:844});await frames();check(!(await resize.isVisible()),'mobile layout removes the desktop resize edge');
  check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile sidebar does not create horizontal overflow');
  await sidebar.hover();await collapse.click();await expand.waitFor();check(await expand.isVisible(),'mobile collapsed navigation has an explicit reopen control');
  await expand.click();await collapse.waitFor();check(await sidebar.isVisible(),'mobile navigation can be reopened');
+ await page.setViewportSize({width:320,height:844});await frames();
+ check(await page.locator('#chrome-language-trigger').isHidden(),'the smallest header leaves room for the workspace name');
+ await page.locator('#account-menu-trigger').click();await page.getByRole('menuitem',{name:'Preferences',exact:true}).click();
+ await page.getByRole('heading',{name:'Preferences',exact:true}).waitFor();
+ check(await page.locator('#settings-language-trigger').isVisible(),'account Preferences keeps the language control available');
+ await page.goto(base+'/documents/welcome');await surface.waitFor();
  await page.screenshot({path:join(directory,'mobile.png')});
  await page.setViewportSize({width:1440,height:1000});await page.evaluate(()=>document.documentElement.dataset.theme='dark');await frames();await page.screenshot({path:join(directory,'dark.png')});
  check(errors.length===0,'no browser errors: '+errors.join('; '));

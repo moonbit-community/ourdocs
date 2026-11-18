@@ -323,27 +323,29 @@ fn mounted_document_editor(
           div(class="document-heading-details", [
             div(class="document-meta", [
               presence_view(doc, saved, language, provider.self_id),
-              span(
-                class="document-byline",
-                @i18n.text(language, "reader.updated", params={
-                  "date": short_date(
-                    if doc.updated_at > saved.updated_at {
-                      doc.updated_at
-                    } else {
-                      saved.updated_at
-                    },
-                    @i18n.locale(language).tag,
-                  ),
-                }),
-              ),
-              if read_only {
-                span(class="document-read-only", [
-                  icon("lock"),
-                  span(@i18n.text(language, "share.viewer")),
-                ])
-              } else {
-                status
-              },
+              div(class="document-meta-text", [
+                span(
+                  class="document-byline",
+                  @i18n.text(language, "reader.updated", params={
+                    "date": short_date(
+                      if doc.updated_at > saved.updated_at {
+                        doc.updated_at
+                      } else {
+                        saved.updated_at
+                      },
+                      @i18n.locale(language).tag,
+                    ),
+                  }),
+                ),
+                if read_only {
+                  span(class="document-read-only", [
+                    icon("lock"),
+                    span(@i18n.text(language, "share.viewer")),
+                  ])
+                } else {
+                  status
+                },
+              ]),
             ]),
             div(class="document-paper-tools", share),
           ]),

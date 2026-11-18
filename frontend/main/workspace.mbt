@@ -5,6 +5,8 @@ fn workspace_view(
   create : @html.Html,
   management : DocumentManagement,
   emit : @rabbita.Emit[DocumentManagementMsg],
+  reordering : Bool,
+  toggle_reordering : @rabbita.Cmd,
 ) -> @html.Html {
   let rows : Map[String, @html.Html] = Map([])
   for doc in data.documents {
@@ -52,7 +54,25 @@ fn workspace_view(
             ),
           ),
         ]),
-        create,
+        div(class="document-list-actions", [
+          if data.documents.length() > 1 {
+            let label = @i18n.text(language, "documents.reorderMode")
+            button(
+              type_="button",
+              class="icon-button document-reorder-toggle",
+              attrs=Attrs::build()
+                .aria_label(label)
+                .aria_pressed(reordering.to_string())
+                .aria_controls("workspace-documents")
+                .data_set("tooltip", label),
+              on_click=toggle_reordering,
+              icon("grip"),
+            )
+          } else {
+            nothing
+          },
+          create,
+        ]),
       ]),
       if data.documents.is_empty() {
         div(class="empty-state", [
@@ -61,46 +81,65 @@ fn workspace_view(
           p(@i18n.text(language, "documents.empty.description")),
         ])
       } else {
-        table(class="document-table", [
-          thead([
-            tr([
-              th(
-                scope=Col,
-                class="document-grip-cell",
-                span(
-                  class="sr-only",
-                  @i18n.text(language, "documents.reorderHint"),
+        table(
+          class="document-table",
+          attrs=Attrs::build()
+            .id("workspace-documents")
+            .attribute(
+              "data-reordering",
+              if reordering && data.documents.length() > 1 {
+                "true"
+              } else {
+                "false"
+              },
+            ),
+          [
+            thead([
+              tr([
+                th(
+                  scope=Col,
+                  class="document-grip-cell",
+                  span(
+                    class="sr-only",
+                    @i18n.text(language, "documents.reorderHint"),
+                  ),
                 ),
-              ),
-              th(
-                scope=Col,
-                class="document-name-column",
-                @i18n.text(language, "documents.name"),
-              ),
-              th(
-                scope=Col,
-                class="author-column",
-                @i18n.text(language, "documents.owner"),
-              ),
-              th(
-                scope=Col,
-                class="date-column",
-                @i18n.text(language, "documents.updated"),
-              ),
-              th(
-                scope=Col,
-                class="document-action-column",
-                span(class="sr-only", @i18n.text(language, "documents.actions")),
-              ),
+                th(
+                  scope=Col,
+                  class="document-name-column",
+                  span(
+                    class="document-column-label",
+                    @i18n.text(language, "documents.name"),
+                  ),
+                ),
+                th(
+                  scope=Col,
+                  class="author-column",
+                  @i18n.text(language, "documents.owner"),
+                ),
+                th(
+                  scope=Col,
+                  class="date-column",
+                  @i18n.text(language, "documents.updated"),
+                ),
+                th(
+                  scope=Col,
+                  class="document-action-column",
+                  span(
+                    class="sr-only",
+                    @i18n.text(language, "documents.actions"),
+                  ),
+                ),
+              ]),
             ]),
-          ]),
-          tbody(
-            attrs=Attrs::build()
-              .attribute("data-sort-scope", "documents")
-              .aria_busy(management.busy.to_string()),
-            rows,
-          ),
-        ])
+            tbody(
+              attrs=Attrs::build()
+                .attribute("data-sort-scope", "documents")
+                .aria_busy(management.busy.to_string()),
+              rows,
+            ),
+          ],
+        )
       },
     ]),
     a(

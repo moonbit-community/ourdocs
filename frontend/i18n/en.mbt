@@ -39,6 +39,7 @@ let en_messages : Map[String, String] = {
   "documents.actions": "Document actions",
   "documents.actionsFor": "Actions for {title}",
   "documents.reorder": "Reorder {title}",
+  "documents.reorderMode": "Reorder documents",
   "documents.reorderHint": "Drag to reorder, or use arrow keys on the handle.",
   "documents.moveToTrash": "Move to trash",
   "documents.trash": "Trash",
