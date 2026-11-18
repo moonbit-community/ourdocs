@@ -85,7 +85,6 @@ rounded:
   small: '4px'
   control: '6px'
   overlay: '8px'
-  space-menu: '12px'
 spacing:
   handle-gap: '6px'
   compact: '8px'
@@ -222,9 +221,13 @@ The share dialog groups link creation, active links and people with access. Role
 
 Errors use a text banner and alert icon. Empty states use an icon, heading, and explanation. Loading combines a status message and spinner. Reduced-motion preferences disable animation and transitions.
 
+### Dropdowns and popovers
+
+Single-line options and commands use the same 40px row on desktop and 44px with a coarse pointer. Menu panels use a 6px inner edge and 8px corners. Inside a row, use a 10px text inset and a consistent icon column; keep icons optically smaller than their slots. Inset row highlights by 1px at the top and bottom so adjacent states remain distinct without shrinking the hit area. Groups separate with a single divider and 6px on either side. Keep search, identity, and help visually secondary, and let lists scroll within their panel. Editor choices with a description use a 48px minimum; allow long labels and descriptions to wrap.
+
 ### Space switcher
 
-On desktop the space identity sits at the bottom of the sidebar, separate from account controls in the top-right header. It is one button with a letter avatar (34px on desktop, 24px in the narrow header), the current space name, and a small chevron. Following the supplied FlowUs reference, its popup uses the shared overlay surface and shadow, with the `space-menu` radius to separate it from the editor in both appearances. Space rows are 62px tall with a small dedicated grip, avatar, name, secondary personal/shared label, and a trailing current-space check. Actions follow below dividers; no subscription controls are shown.
+On desktop the space identity sits at the bottom of the sidebar, separate from account controls in the top-right header. It is one button with a letter avatar (34px on desktop, 24px in the narrow header), the current space name, and a small chevron. Its popup uses the shared menu edge and shadow in both appearances. Space rows use a 56px minimum for the dedicated grip, avatar, name, secondary personal/shared label, and trailing current-space check. The single-line commands below the divider use the standard menu row.
 
 Avatars derive a stable pastel color from the space ID: blue (`#dce8fb` / `#344f81`), green (`#d6edde` / `#35604e`), amber (`#fae8b8` / `#725522`), rose (`#f6dce5` / `#754855`), violet (`#e4defa` / `#514783`), or teal (`#d7edf1` / `#3a606b`). These colors identify spaces; blue remains the action color. Use 14px names, 12px secondary labels, 7px avatar corners and 8px trigger corners. The popup width is 320px, capped by viewport width, and its list scrolls independently.
 
