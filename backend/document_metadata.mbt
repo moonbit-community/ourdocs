@@ -109,7 +109,8 @@ pub fn Store::rename_document(
   self.db.begin()
   let mut committed = false
   defer (if !committed { self.db.rollback() catch { _ => () } })
-  guard self.document_metadata(user, id) is Some(document) else {
+  guard self.document_access(user, id) is Some({ can_edit: true, .. }) &&
+    self.document_metadata(user, id) is Some(document) else {
     return Missing
   }
   if document.title == title {
@@ -122,8 +123,8 @@ pub fn Store::rename_document(
     return Conflict(document)
   }
   self.db.execute(
-    "UPDATE documents SET title = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ? AND EXISTS (SELECT 1 FROM space_members m WHERE m.space_id = documents.space_id AND m.user_id = ?)",
-    [Text(title), Text(id), Text(user.id)],
+    "UPDATE documents SET title = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?",
+    [Text(title), Text(id)],
   )
   |> ignore
   self.db.execute(

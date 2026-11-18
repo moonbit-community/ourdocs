@@ -1,5 +1,6 @@
 import {
   "ourdocs/frontend/menu",
+  "ourdocs/frontend/select",
   "ourdocs/frontend/tips",
   "ourdocs/frontend/kbd",
   "ourdocs/blocks/collab",

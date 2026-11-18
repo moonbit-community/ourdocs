@@ -300,7 +300,7 @@ try {
   await page.getByRole('button', { name: 'Pause sync', exact: true }).click();
   await frames();
   await select(left, 5);
-  await page.keyboard.insertText(' Alice');
+  await page.keyboard.type(' Alice');
   await select(right, 5);
   await page.keyboard.insertText(' Bob');
   await frames();
@@ -314,11 +314,11 @@ try {
   await page.keyboard.press('Control+z');
   await synced();
   await frames();
-  check(await text(left) === 'Hello Bob', 'local undo preserves the remote insertion');
+  check(await text(left) === 'Hello Bob', 'one undo removes the local typing run and preserves the remote insertion');
   await page.keyboard.press('Control+Shift+z');
   await synced();
   await frames();
-  check((await text(left)).includes(' Alice'), 'redo restores the local change');
+  check((await text(left)).includes(' Alice'), 'one redo restores the local typing run');
 
   await replace(left, 'Hello');
   await synced();

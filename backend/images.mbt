@@ -20,8 +20,8 @@ pub fn Store::document_image_dimensions(
   }
   for
     row in self.db.query(
-      "SELECT i.attachment_id, i.width, i.height FROM attachment_images i JOIN document_attachments a ON a.id = i.attachment_id JOIN documents d ON d.id = a.document_id JOIN space_members m ON m.space_id = d.space_id WHERE d.id = ? AND m.user_id = ? AND a.status = 'ready'",
-      [Text(document_id), Text(user.id)],
+      "SELECT i.attachment_id, i.width, i.height FROM attachment_images i JOIN document_attachments a ON a.id = i.attachment_id WHERE a.document_id = ? AND a.status = 'ready'",
+      [Text(document_id)],
     ) {
     dimensions[row.text(0)] = { width: row.int(1), height: row.int(2), }
   }

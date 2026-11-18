@@ -8,16 +8,21 @@ fn reader_component(
   metadata_changed : @rabbita.Emit[Document],
   focus_new : Bool,
   on_saved : @rabbita.Emit[(String, String)],
+  refresh_shared : @rabbita.Cmd,
 ) -> @rabbita.Val[@html.Html] {
   let (data, refresh) : (@rabbita.Val[LoadState[DocumentData]], _) = resource_component(
     "/api/documents/\{id}",
     expired,
     owner~,
     loaded=doc => {
-      @rabbita.batch([
-        select_space(_ => encoded(doc.document.space_id)),
-        metadata_changed(doc.document),
-      ])
+      if doc.shared_only() {
+        @rabbita.none
+      } else {
+        @rabbita.batch([
+          select_space(_ => encoded(doc.document.space_id)),
+          metadata_changed(doc.document),
+        ])
+      }
     },
   )
   data.switch_by(
@@ -26,7 +31,13 @@ fn reader_component(
         Pending => language.view(language => loading_view(language, false))
         Ready(data) =>
           document_editor_component(
-            data, language, on_saved, metadata_changed, focus_new, owner,
+            data,
+            language,
+            on_saved,
+            metadata_changed,
+            focus_new,
+            owner,
+            @rabbita.batch([refresh(Refresh), refresh_shared]),
           )
         Unavailable(error) =>
           language.view(language => {

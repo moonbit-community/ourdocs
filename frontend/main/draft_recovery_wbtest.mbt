@@ -62,17 +62,20 @@ test "cached baselines retain independently newer body and title revisions" {
     title: "Latest title",
     summary: "",
     author: "Author",
+    author_id: Some("author"),
     updated_at: "2026-11-09T00:00:00Z",
     title_revision: 9,
   }
   let older : DocumentData = {
     document,
     image_dimensions: Some({ "image": { width: 600, height: 240, } }),
+    access: None,
     content: { state: "older", schema_version: 1, revision: 3, updated_at: "", },
   }
   let newer : DocumentData = {
     document: { ..document, title: "Stale title", title_revision: 2, },
     image_dimensions: None,
+    access: None,
     content: { state: "newer", schema_version: 1, revision: 7, updated_at: "", },
   }
   fn json(data : DocumentData) -> String {

@@ -190,6 +190,10 @@ fn synchronize(id : String, session : @collab.Session) -> @rabbita.Cmd {
 }
 
 ///|
+extern "js" fn input_time() -> Double =
+  #|() => performance.now()
+
+///|
 fn apply_input(session : @collab.Session, event : InputEvent) -> Unit {
   match event.kind {
     "focus" => session.set_focused(true)
@@ -197,7 +201,10 @@ fn apply_input(session : @collab.Session, event : InputEvent) -> Unit {
     "select" => session.dispatch(Select(event.anchor, event.focus))
     "text" => {
       let length = session.view().snapshot.document.plain_text().length()
-      session.dispatch(InputText(event.start, event.end, event.text))
+      session.dispatch(
+        InputText(event.start, event.end, event.text),
+        typed_at=input_time(),
+      )
       if session.view().snapshot.document.plain_text().length() ==
         length + event.text.length() - (event.end - event.start) {
         session.dispatch(Select(event.anchor, event.focus))
@@ -248,6 +255,7 @@ pub fn create(
   unsupported~ : @rabbita.Val[String],
   on_change? : @rabbita.Emit[@core.Document],
   code_language? : @rabbita.Val[String],
+  code_language_picker~ : (CodeLanguagePicker) -> @html.Html = native_code_language_picker,
   copy_code? : @rabbita.Val[String],
   copy_feedback? : @rabbita.Val[CodeCopyLabels],
   plain_text? : @rabbita.Val[String],
@@ -454,7 +462,8 @@ pub fn create(
                 snapshot.document.blocks,
                 emit,
                 code_labels,
-                state.read_only || state.composing,
+                code_language_picker,
+                state.read_only,
                 images,
                 image_labels,
                 image_action,
@@ -541,7 +550,7 @@ pub fn Editor::command(self : Editor, command : @core.Command) -> @rabbita.Cmd {
 }
 
 ///|
-fn render_run(run : @core.Run) -> @html.Html {
+fn render_run(run : @core.Run, offset : Int32) -> @html.Html {
   // LF is a CSS segment break; U+2028 remains the one-unit domain separator.
   // Their identical UTF-16 length keeps DOM range offsets unchanged.
   let mut result = @html.text(run.text.replace_all(old="\u2028", new="\n"))
@@ -568,8 +577,12 @@ fn render_run(run : @core.Run) -> @html.Html {
       Link(url) =>
         @html.a(
           href=url,
+          target=Blank,
           rel="noopener noreferrer",
-          attrs=@html.Attrs::build().tabindex(-1),
+          escape=true,
+          attrs=@html.Attrs::build()
+            .draggable("false")
+            .data_set("block-link", offset.to_string()),
           result,
         )
     }
@@ -588,7 +601,8 @@ fn render_blocks(
   blocks : Array[@core.Block],
   emit : @rabbita.Emit[Msg],
   labels : (String, String, String),
-  disabled : Bool,
+  code_language_picker : (CodeLanguagePicker) -> @html.Html,
+  read_only : Bool,
   images : Map[String, ImageDisplay],
   image_labels : ImageLabels,
   image_action : (String, String) -> @rabbita.Cmd,
@@ -602,6 +616,7 @@ fn render_blocks(
   paragraph_placeholder : String,
   placeholder_block : String,
 ) -> Map[String, @html.Html] {
+  let disabled = read_only || composing
   let output : Map[String, @html.Html] = Map([])
   let mut cursor = 0
   fn content(
@@ -668,7 +683,12 @@ fn render_blocks(
     } else if kind is CodeBlock(_) {
       [@html.text(runs.map(run => run.text).join(""))]
     } else {
-      runs.map(render_run)
+      let mut offset = 0
+      runs.map(run => {
+        let start = offset
+        offset += run.text.length()
+        render_run(run, start)
+      })
     }
     if runs.last() is Some(last) &&
       (
@@ -685,20 +705,24 @@ fn render_blocks(
           class="blocks-code-controls",
           attrs=@html.Attrs::build().contenteditable("false"),
           [
-            @html.select(
-              disabled~,
-              attrs=@html.Attrs::build()
-                .aria_label(labels.0)
-                .data_set("code-language-select", id),
-              on_change=emit.map(value => CodeLanguage(id, value)),
-              @core.code_languages.map(value => {
-                @html.option(
-                  value~,
-                  selected=value == language,
-                  code_language_name(value, labels.2),
-                )
-              }),
-            ),
+            if read_only {
+              @html.span(
+                class="blocks-code-language",
+                code_language_name(language, labels.2),
+              )
+            } else {
+              code_language_picker({
+                id: "\{owner}-code-language-\{id}",
+                block: id,
+                label: labels.0,
+                value: language,
+                options: @core.code_languages.map(value => {
+                  (value, code_language_name(value, labels.2))
+                }),
+                change: emit.map(value => CodeLanguage(id, value)),
+                disabled,
+              })
+            },
             @html.div(class="blocks-code-actions", [
               @html.button(
                 class="blocks-code-icon-button",
@@ -775,7 +799,22 @@ fn render_blocks(
         break
       }
       cursor += 1
-      let children = if item_kind is Todo(checked, _) {
+      let children = if item_kind is Todo(checked, _) && read_only {
+        [
+          @html.span(
+            class="blocks-todo-control blocks-todo-indicator",
+            attrs=@html.Attrs::build()
+              .contenteditable("false")
+              .role("checkbox")
+              .aria_checked(checked.to_string())
+              .aria_readonly("true")
+              .aria_label(todo_label)
+              .aria_labelledby("\{owner}-task-\{id}"),
+            @html.nothing,
+          ),
+          content(id, item_kind, runs),
+        ]
+      } else if item_kind is Todo(checked, _) {
         [
           @html.label(
             class="blocks-todo-control",
@@ -929,6 +968,7 @@ fn render_blocks(
               data.cell(id, row, column.id),
               emit,
               labels,
+              code_language_picker,
               disabled,
               images,
               image_labels,
@@ -1067,9 +1107,9 @@ fn render_blocks(
       }
       Quote(id, children) => {
         let content = render_blocks(
-          owner, children, emit, labels, disabled, images, image_labels, image_action,
-          copies, copy_emit, copy_feedback, wrap_label, composing, table_labels,
-          todo_label, paragraph_placeholder, placeholder_block,
+          owner, children, emit, labels, code_language_picker, disabled, images,
+          image_labels, image_action, copies, copy_emit, copy_feedback, wrap_label,
+          composing, table_labels, todo_label, paragraph_placeholder, placeholder_block,
         )
         // Decoration owns a real hit region without adding a document block.
         content["chrome:hover"] = @html.span(

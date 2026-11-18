@@ -14,9 +14,9 @@ type ImageBinding
 
 type LiveBinding
 
-type PickerBinding
-
 type PreferenceBinding
+
+type PresenceBinding
 
 type SettingsBinding
 
@@ -55,6 +55,9 @@ type CreateMsg
 
 #derive(Eq, @json.FromJson, @json.ToJson)
 type Document
+
+#derive(Eq, @json.FromJson, @json.ToJson)
+type DocumentAccess
 
 #derive(Eq, @json.FromJson)
 type DocumentData
@@ -112,6 +115,23 @@ type SessionMsg
 
 #derive(Eq)
 type SessionState
+
+#derive(Eq, @json.FromJson)
+type ShareDetails
+
+#derive(Eq, @json.FromJson)
+type ShareLink
+
+type ShareMsg
+
+#derive(Eq)
+type SharePanel
+
+#derive(Eq, @json.FromJson)
+type SharePerson
+
+#derive(Eq, @json.FromJson)
+type SharedDocuments
 
 #derive(Eq)
 type ShellUpdate

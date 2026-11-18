@@ -138,31 +138,47 @@ fn execute_action(
       ]),
     )
   }
-  if action == "link" {
-    if !snapshot.supports_inline_formatting() {
-      return (state, @rabbita.none)
+  if action == "link" || action == "unlink-preview" {
+    let (start, end, address) = if state.surface
+      is LinkPreview(block, offset, address) {
+      guard hovered_link_range(snapshot, block, offset, address)
+        is Some((start, end)) else {
+        return (close, @rabbita.none)
+      }
+      (start, end, address)
+    } else {
+      guard action == "link" && snapshot.supports_inline_formatting() else {
+        return (state, @rabbita.none)
+      }
+      let start = snapshot.document.offset_of(snapshot.selection.anchor)
+      let end = snapshot.document.offset_of(snapshot.selection.focus)
+      let links = selected_links(snapshot)
+      match links {
+        [(left, right, url)] => (left, right, url)
+        _ => (start, end, "")
+      }
     }
-    let (start, end) = link_range(snapshot)
+    if action == "unlink-preview" {
+      return (close, editor.commands([Select(start, end), RemoveLink]))
+    }
     let (anchor, focus) = (editor.capture)(start, end)
-    let address = snapshot.marks
-      .iter()
-      .filter_map(mark => {
-        match mark {
-          Link(url) => Some(url)
-          _ => None
-        }
-      })
-      .next()
-      .unwrap_or("")
+    let select = if state.surface is LinkPreview(_, _, _) {
+      (editor.dispatch)(Select(start, end))
+    } else {
+      @rabbita.none
+    }
     return (
       { ..state, surface: LinkEditor(anchor, focus), address, invalid: false, },
-      @cmd.custom_cmd(
-        _ => {
-          place_surface(editor.id)
-          focus_link(editor.id)
-        },
-        kind=@cmd.after_render,
-      ),
+      @rabbita.batch([
+        select,
+        @cmd.custom_cmd(
+          _ => {
+            place_surface(editor.id)
+            focus_link(editor.id)
+          },
+          kind=@cmd.after_render,
+        ),
+      ]),
     )
   }
   if action == "apply-link" || action == "remove-link" {

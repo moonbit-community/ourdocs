@@ -163,6 +163,9 @@ async fn cached_response(path : String, owner : String) -> Response noraise {
       if stored.ok && !stored.value.is_empty() {
         if path.has_prefix("/api/documents/") {
           let data : DocumentData = @json.from_json(@json.parse(stored.value))
+          if data.shared_only() {
+            return response
+          }
           let metadata : LocalResult = @json.from_json(
             @json.parse(
               local_transaction(
@@ -180,16 +183,17 @@ async fn cached_response(path : String, owner : String) -> Response noraise {
               @json.parse(metadata.value),
             )
             if document.title_revision > data.document.title_revision {
-              return {
-                status: 299,
-                data: {
-                  "document": @json.ToJson::to_json(document),
-                  "content": @json.ToJson::to_json(data.content),
-                  "image_dimensions": @json.ToJson::to_json(
-                    data.image_dimensions.unwrap_or(Map([])),
-                  ),
-                },
+              let payload = {
+                "document": @json.ToJson::to_json(document),
+                "content": @json.ToJson::to_json(data.content),
+                "image_dimensions": @json.ToJson::to_json(
+                  data.image_dimensions.unwrap_or(Map([])),
+                ),
               }
+              if data.access is Some(access) {
+                payload["access"] = @json.to_json(access)
+              }
+              return { status: 299, data: Json::object(payload), }
             }
           }
         }
@@ -239,11 +243,16 @@ fn merged_baseline(previous : String, incoming : String) -> String {
     for id, size in next.image_dimensions.unwrap_or(Map([])) {
       dimensions[id] = size
     }
-    Json::object({
+    let payload = {
       "document": @json.ToJson::to_json(document),
       "content": @json.ToJson::to_json(content),
       "image_dimensions": @json.ToJson::to_json(dimensions),
-    }).stringify()
+    }
+    let access = if next.access is Some(_) { next.access } else { old.access }
+    if access is Some(access) {
+      payload["access"] = @json.to_json(access)
+    }
+    Json::object(payload).stringify()
   } catch {
     _ => incoming
   }

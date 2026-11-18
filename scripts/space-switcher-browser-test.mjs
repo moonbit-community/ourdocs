@@ -44,6 +44,7 @@ try{
  await page.keyboard.press('Escape');await trigger().click();await page.mouse.click(900,400);await panel().waitFor({state:'hidden'});check(true,'click outside dismisses popover');
  await trigger().click();
  const grip=page.locator('.space-reorder-grip').first();await grip.focus();const saved=page.waitForResponse(r=>r.url().endsWith('/api/spaces/order')&&r.request().method()==='PUT');await page.keyboard.press('ArrowDown');assert.equal((await saved).status(),200);await page.waitForFunction(expected=>document.querySelector('#space-options')?.getAttribute('aria-busy')==='false'&&document.querySelectorAll('.space-option-row')[1]?.dataset.spaceId===expected,initial[0]);
+ await page.getByRole('region',{name:'Notifications',exact:true}).getByText('Space order saved.',{exact:true}).waitFor();
  const keyboardOrder=await ids();check(keyboardOrder[1]===initial[0]&&keyboardOrder[0]===initial[1],'keyboard grip moves the row and preserves list order');
  check(await page.locator(`.space-option-row[data-space-id="${initial[0]}"] .space-reorder-grip`).evaluate(el=>el===document.activeElement),'keyboard reorder restores the same handle focus');
  await page.reload();await page.waitForFunction(()=>document.querySelectorAll('.space-option').length===5);check(JSON.stringify(await ids())===JSON.stringify(keyboardOrder),'space order survives reload from the server');
@@ -57,8 +58,25 @@ try{
  await page.route('**/api/spaces/order',route=>route.fulfill({status:500,contentType:'application/json',body:'{"error":"server"}'}));
  await page.locator('.space-reorder-grip').first().focus();await page.keyboard.press('ArrowDown');await panel().getByRole('alert').waitFor();check(JSON.stringify(await ids())===JSON.stringify(dragOrder),'save failure restores the previous order');await page.unroute('**/api/spaces/order');
  await page.keyboard.press('Escape');await page.reload();await page.waitForFunction(()=>document.querySelectorAll('.space-option').length===5);check(JSON.stringify(await ids())===JSON.stringify(dragOrder),'pointer order survives reload');
- await page.setViewportSize({width:390,height:844});await trigger().click();const mobile=await panel().boundingBox();check(mobile.x>=0&&mobile.x+mobile.width<=390,'mobile popup stays inside viewport');await page.screenshot({path:join(directory,'space-switcher-mobile.png'),fullPage:true,animations:'disabled'});
+ const inside=async(target,width,height)=>{
+  const box=await target.boundingBox();
+  check(box&&box.x>=11.5&&box.x+box.width<=width-11.5&&box.y>=11.5&&box.y+box.height<=height-11.5,'space picker keeps its viewport inset: '+JSON.stringify(box));
+ };
+ await page.setViewportSize({width:390,height:844});await trigger().click();await inside(panel(),390,844);
+ await page.setViewportSize({width:320,height:460});await inside(panel(),320,460);await page.screenshot({path:join(directory,'space-switcher-mobile.png'),fullPage:true,animations:'disabled'});
  await panel().getByRole('link',{name:'Create space',exact:true}).click();await page.getByRole('heading',{name:'Create space',exact:true}).waitFor();check(await panel().isHidden(),'navigation closes the popup');
+
+ const fallback=await pageFor();await fallback.context().addCookies(await page.context().cookies());
+ await fallback.addInitScript(()=>{
+   const supports=CSS.supports.bind(CSS);
+   CSS.supports=(...args)=>args[0]==='(top:anchor(bottom)) and (position-try-fallbacks:flip-block)'?false:supports(...args);
+ });
+ await fallback.setViewportSize({width:320,height:460});await fallback.goto(baseURL+'/documents/welcome');
+ await fallback.getByRole('button',{name:'Switch space',exact:true}).click();
+ const fallbackPanel=fallback.locator('#space-switcher-panel[data-positioning=fallback]');
+ await fallbackPanel.waitFor();await inside(fallbackPanel,320,460);
+ await fallback.keyboard.press('Escape');check(await fallbackPanel.isHidden(),'fallback picker supports Escape');
+ await fallback.context().close();
 
  await page.setViewportSize({width:1440,height:1000});
  for(let i=0;i<7;i++){const r=await api.post(baseURL+'/api/spaces',{headers,data:{request_id:(i+4).toString(16).repeat(32),name:'Planning notes '+(i+1),description:''}});assert.equal(r.status(),201);}

@@ -12,7 +12,7 @@ colors:
   paper: '#fff'
   error: '#a9262c'
   hover-surface: '#f0f2f5'
-  field-border: '#c5cbd4'
+  field-border: '#858e9c'
   overlay: '#ffffff'
   overlay-border: '#8a929e'
   overlay-hover: '#f0f2f5'
@@ -26,7 +26,7 @@ colors:
   dark-paper: '#22262d'
   dark-error: '#ff9ca2'
   dark-hover-surface: '#30353e'
-  dark-field-border: '#505866'
+  dark-field-border: '#727d8e'
   dark-overlay: '#2b3039'
   dark-overlay-border: '#747d8b'
   dark-overlay-hover: '#3a404b'
@@ -85,7 +85,6 @@ rounded:
   small: '4px'
   control: '6px'
   overlay: '8px'
-  space-menu: '12px'
 spacing:
   handle-gap: '6px'
   compact: '8px'
@@ -172,15 +171,15 @@ Error red (`error`) appears with a pale red banner and an alert icon. Failure me
 
 Use the platform UI stack in `body`, including the existing Chinese fallbacks. Code samples use the platform monospace stack. There is no separate display family.
 
-Utility text uses the `body` and `label` roles, with smaller secondary metadata. Editable document prose uses the `reading` role at 16px with 1.6 line height. Workspace and document titles reduce to 27px on mobile; editable prose keeps the same line height. Body headings use four `editor-heading-*` roles (32, 26, 22 and 18px). H2–H4 are the ordinary insertion choices; H1 remains available through Markdown and explicit `/h1` search and shares the document title size. On mobile these sizes are 27, 24, 21 and 18px. The title field uses the same wrapping metrics in display and edit states, with an out-of-flow action panel above the title. Placeholder hints use the smaller `placeholder` role and align vertically with the active empty paragraph.
+Utility text uses the `body` and `label` roles, with smaller secondary metadata. Editable document prose uses the `reading` role at 16px with 1.6 line height. The document title uses 27px when the paper is 570px wide or narrower; editable prose keeps the same line height. Body headings use four `editor-heading-*` roles (32, 26, 22 and 18px). H2–H4 are the ordinary insertion choices; H1 remains available through Markdown and explicit `/h1` search. On mobile these sizes are 27, 24, 21 and 18px. The title field uses the same wrapping metrics in display and edit states, with an out-of-flow action panel above the title. Placeholder hints use the smaller `placeholder` role and align vertically with the active empty paragraph.
 
 **The Operate and Read Rule.** Keep workspace utilities compact and document paragraphs spacious.
 
 ## Layout
 
-The desktop application starts with a 248px sticky sidebar and a 64px top bar. The sidebar edge resizes between 200px and 400px while preserving room for the main content. Width and collapse preferences persist per account on the current device. The collapse action aligns with the space-switcher chevron and reveals on sidebar hover or keyboard focus, with a visible control on touch devices. Collapsing removes the sidebar from layout and places an explicit expand control in the top bar; toggling preserves the mounted document editor. The separator supports arrows, Shift+arrows, Home/End, double-click and Enter reset, plus Escape cancellation during pointer resizing. Workspace content has a maximum width of 1400px; the centered reader has a maximum width of 760px.
+The desktop application starts with a 248px sticky sidebar and a 64px top bar. The sidebar edge resizes between 200px and 400px, leaving a 580px main column above the compact breakpoint. Width and collapse preferences persist per account on the current device. The collapse action aligns with the space-switcher chevron and reveals on sidebar hover or keyboard focus, with a visible control on touch devices. Collapsing removes the sidebar from layout and places an explicit expand control in the top bar; toggling preserves the mounted document editor. The separator supports arrows, Shift+arrows, Home/End, double-click and Enter reset, plus Escape cancellation during pointer resizing. The document list has a maximum content width of 960px; the centered reader has a maximum width of 760px.
 
-At 1100px, content gutters tighten. At 800px, the chosen sidebar width is bounded to preserve content space, owner metadata hides, and sign-in becomes a single centered form without the introductory panel. At 600px, navigation becomes a compact horizontal header, the top bar becomes 54px tall, and the table hides date and arrow columns. The reader retains its workspace back link.
+At 1100px, content gutters tighten and the list emphasizes document names over the space overview. At 820px, the workspace switcher and top bar share one 56px row, leaving the main column free. The switcher identifies the current space and retains a 12px viewport inset when open. The document page retains its workspace back link. At 420px and below, language and appearance are available under Preferences in the account menu. The document table hides owner and date as its own available width decreases and keeps the name header accessible when its visual row disappears. Narrow and touch lists expose grips in a dedicated reorder mode, and revealing a row menu never changes the sidebar title width.
 
 Desktop sign-in uses an introduction and preview illustration beside a form capped at 380px. Preserve the same controls and language and appearance menus when the layout collapses.
 
@@ -206,7 +205,7 @@ Primary buttons use Action Blue with white text in light appearance and dark ink
 
 ### Inputs / Fields
 
-Fields use the current paper fill, a thin neutral stroke, the control corner, and readable muted placeholders. Hover strengthens the stroke; focus changes the border to blue. Labels remain above their fields. Buttons, links, and inputs share a visible blue keyboard outline with an offset.
+Fields use the current paper fill, a distinct neutral stroke, the control corner, and readable muted placeholders. Field strokes have more contrast than layout dividers. Hover strengthens the stroke; focus changes the border to blue. Labels remain close above their fields. Buttons, links, and inputs have a visible keyboard outline with an offset.
 
 ### Navigation
 
@@ -214,15 +213,21 @@ Rows combine outlined icons and compact labels. Selection changes both text and 
 
 ### Document List and Reader
 
-The list is a semantic table with linked titles, muted summaries and metadata, thin row dividers, and a pale row hover state. The title link carries the action. The document page uses a centered article with wrapping titles, compact metadata and spacious prose. Its authenticated editor adds one quiet icon-and-text save status and contextual selection tools. That status combines connection, body acknowledgments and title drafts. Automatic-save details or failure instructions live in its tooltip; a retry action appears only for body-save errors. Ctrl+S / Cmd+S show localized toast feedback, while ordinary automatic saves stay quiet. See [Document editor](docs/document-editor.md) for the surface contract.
+The list is a semantic table with 15px linked titles, 12px muted summaries and metadata, thin row dividers, and a pale row hover state. The document page uses a centered article with wrapping titles and spacious prose. Under the title, a compact stack combines the author and current viewers next to the date and save or read-only status. Hover or activate the stack to see the author and the current viewers, grouped by account. The save status combines connection, body acknowledgments and title drafts. Automatic-save details or failure instructions live in its tooltip; a retry action appears only for body-save errors. Ctrl+S / Cmd+S show localized toast feedback, while ordinary automatic saves stay quiet. See [Document editor](docs/document-editor.md) for the surface contract.
+
+The share dialog groups link creation, active links and people with access. Role labels use a subdued fill for read-only access and an accent fill for edit access. Revocation uses a secondary text action in the error color.
 
 ### Feedback
 
 Errors use a text banner and alert icon. Empty states use an icon, heading, and explanation. Loading combines a status message and spinner. Reduced-motion preferences disable animation and transitions.
 
+### Dropdowns and popovers
+
+Single-line options and commands use the same 40px row on desktop and 44px with a coarse pointer. Menu panels use a 6px inner edge and 8px corners. Inside a row, use a 10px text inset and a consistent icon column; keep icons optically smaller than their slots. Inset row highlights by 1px at the top and bottom so adjacent states remain distinct without shrinking the hit area. Groups separate with a single divider and 6px on either side. Keep search, identity, and help visually secondary, and let lists scroll within their panel. Editor choices with a description use a 48px minimum; allow long labels and descriptions to wrap.
+
 ### Space switcher
 
-The space identity sits at the bottom of the sidebar, separate from account controls in the top-right header. It is one button with a 34px letter avatar, the current space name, and a small chevron. Following the supplied FlowUs reference, its popup uses the shared overlay surface and shadow, with the `space-menu` radius to separate it from the editor in both appearances. Space rows are 62px tall with a small dedicated grip, avatar, name, secondary personal/shared label, and a trailing current-space check. Actions follow below dividers; no subscription controls are shown.
+On desktop the space identity sits at the bottom of the sidebar, separate from account controls in the top-right header. It is one button with a letter avatar (34px on desktop, 24px in the narrow header), the current space name, and a small chevron. Its popup uses the shared menu edge and shadow in both appearances. Space rows use a 56px minimum for the dedicated grip, avatar, name, secondary personal/shared label, and trailing current-space check. The single-line commands below the divider use the standard menu row.
 
 Avatars derive a stable pastel color from the space ID: blue (`#dce8fb` / `#344f81`), green (`#d6edde` / `#35604e`), amber (`#fae8b8` / `#725522`), rose (`#f6dce5` / `#754855`), violet (`#e4defa` / `#514783`), or teal (`#d7edf1` / `#3a606b`). These colors identify spaces; blue remains the action color. Use 14px names, 12px secondary labels, 7px avatar corners and 8px trigger corners. The popup width is 320px, capped by viewport width, and its list scrolls independently.
 
@@ -231,7 +236,7 @@ Dragging uses a pointer-captured grip, a midpoint-based insertion line, and a si
 
 ### Personal and space settings
 
-Settings extend the existing Operate interface with a 1040px maximum page, a compact route-based section row, and a 680px content column. Fields cap at 480px. Profile photos use an 80px round preview (64px on mobile), an explicit upload/confirm action, and a remove action. Language and time zone use the same anchored popover picker as the quick controls; the time-zone picker adds search. Appearance presents three labeled miniatures for light, dark, and system modes. Security and membership actions use explicit labels, bounded form feedback, and inline confirmation for leaving/removing collaborators.
+Settings align navigation and section dividers on one column, up to 680px wide; fields cap at 480px. The selected tab names the section, and save actions sit below their associated fields. Profile photos use an 80px round preview (64px on mobile), an explicit upload/confirm action, and a remove action. Language and time zone use the same anchored popover picker as the quick controls; the time-zone picker adds search. Appearance presents three labeled miniatures for light, dark, and system modes, with the selection mark inside the miniature area so it cannot cover the label. Security and membership actions use explicit labels, bounded form feedback, and inline confirmation for leaving/removing collaborators.
 
 Dark appearance uses the `dark-paper`, `dark-sidebar`, `dark-text`, `dark-muted`, `dark-accent` and `dark-border` tokens. It follows the same hierarchy, spacing, and document semantic-color system as light appearance. Quick language and appearance menus sit together in the top bar and on the sign-in page. Scrollbar gutters are stable on page, sidebar and long-lived form scrollers; compact overlays, horizontal document scrollers and hidden layers do not reserve a gutter.
 
@@ -247,7 +252,7 @@ Sidebar titles and their three-dot action share one full-width highlight surface
 
 ### Selection toolbars and menus
 
-Selection hosts share button groups and order: drag, clipboard, inline formatting and colors, alignment, then structural actions. Color and alignment controls share the same split-button behavior: the primary action can be clicked alone, and the arrow opens its anchored menu. The primary side highlights independently; hovering the arrow highlights the full split button.
+Selection hosts share button groups and order: drag, clipboard, inline formatting and colors, alignment, then structural actions. Color and alignment use split buttons with a mouse: the primary action can be clicked alone, and the arrow opens its anchored menu. With a coarse pointer, each becomes a single menu button and the toolbar wraps its groups. Toolbar buttons and command rows use a 44px minimum touch target without enlarging their icons.
 
 Atomic block selections keep cut/copy/paste in the shared clipboard group, with Delete and More actions in the trailing action group. Duplication stays inside More, alongside the existing structural actions. A multi-object selection offers range deletion without single-block actions. Destructive controls inherit the readable semantic error color in either theme.
 
@@ -255,7 +260,7 @@ More keeps the selection toolbar mounted and anchors the shared block action men
 
 ### Toasts
 
-One named notification region sits at the application root. Compact icon-and-text notices use the shared panel surface, boundary and shadow, with a dedicated close button. Stable IDs replace repeated messages; at most three notices stack at the top center of the viewport, 24px from the top on desktop and 16px on mobile. Icons, message text and close controls are vertically centered. New notices settle from an 8px upward offset over 220ms, and exits fade with a shorter 140ms transition before removal. Reduced motion uses a short fade without translation. Optional feedback expires after four seconds, pausing on hover or keyboard focus. Appearance never steals focus; focused dismissal restores it. Native manual popovers preserve notices through page interaction, while open modal dialogs defer them. Status information remains available outside the toast. See [Toasts](docs/toasts.md).
+One named notification region sits at the application root. Compact icon-and-text notices use the shared panel surface, boundary and shadow, with a dedicated close button. Stable IDs replace repeated messages; at most three notices stack at the center of the viewport, 24px from the top on desktop or 12px above the bottom safe area on mobile. Icons, message text and close controls are vertically centered. New notices settle from an 8px upward offset over 220ms, and exits fade with a shorter 140ms transition before removal. Reduced motion uses a short fade without translation. Optional feedback expires after four seconds, pausing on hover or keyboard focus. Appearance never steals focus; focused dismissal restores it. Native manual popovers preserve notices through page interaction, while open modal dialogs defer them. Status information remains available outside the toast. See [Toasts](docs/toasts.md).
 
 ### Tooltips
 
@@ -264,6 +269,8 @@ The application and editor playground share one tooltip lifecycle. Views use `da
 ### Editor affordances and tables
 
 Block handles open menus on click and use a shared tooltip explaining the action. The `handle-gap` token (6px) bridges a visible handle to its block for hover retention; crossing that gap alone never reveals a handle. An open menu or selection toolbar owns a shared hover lock, preventing unrelated hover controls from taking over. Row and column selectors remain visible for the table that owns the active selection or menu.
+
+Code block handles align with the toolbar above the code and appear from both the toolbar and the code body. Inline links open their destination in a separate tab; dragging over the text selects it. A link panel on hover or focus shows the destination and offers editing and removal. The selection toolbar highlights its link control whenever the selection overlaps linked text.
 
 Tables use the same document spacing and typography inside and outside cells. Row and column selectors use 75% opaque backgrounds that remain distinct from header fills. Cell selection handles are 12px square with 1px insets. Insertion controls have 15px square hit areas and reveal 20px buttons. Selected rectangles use a shared outer boundary without doubled internal selection borders. Selection tools follow the resulting area: cells, complete rows, complete columns or the whole table.
 

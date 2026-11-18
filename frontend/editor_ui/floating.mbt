@@ -17,13 +17,16 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|   if(!controls.length){const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}}
   #|   for(const rail of controls){
   #|     const block=[...owner.querySelectorAll('[data-block-id],[data-quote-id],[data-table-id]')].find(element=>(element.dataset.blockId||element.dataset.quoteId||element.dataset.tableId)===rail.dataset.blockRail);
-  #|     if(!block)continue;visible.add(block);
+  #|     if(!block)continue;
+  #|     const header=block.classList.contains('blocks-code-block')?block.parentElement.querySelector(':scope > .blocks-code-controls'):null;
+  #|     const target=header||block;
+  #|     visible.add(target);
   #|     const shared=document[Symbol.for('ourdocs.rail-owner.v1')];
   #|     if(shared?.id!==id){rail.style.visibility='hidden';continue;}
   #|     const blockId=block.dataset.blockId||block.dataset.quoteId||block.dataset.tableId;
   #|     const initialized=!!rail.dataset.motionTarget,changed=rail.dataset.motionTarget!==blockId;
   #|     const previous=!initialized&&shared.visible?shared.rect:null;
-  #|     const rect=block.getBoundingClientRect();
+  #|     const rect=target.getBoundingClientRect(),y=target===block?0:(rect.height-rail.offsetHeight)/2;
   #|     let edge=rect.left-(block.hasAttribute('data-list-depth')?26:0);
   #|     // Container and child handles retain their own nested gutter coordinate.
   #|     const compact=block.parentElement.closest('[data-scope-gutter]')?.dataset.scopeGutter==='compact'||edge<62,gap=parseFloat(getComputedStyle(rail).getPropertyValue('--editor-rail-hover-gap'))||6,offset=rect.left-edge+(compact?36:52)+gap;
@@ -39,12 +42,12 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|     }
   #|     if(changed){rail.dataset.motionTarget=blockId;rail.dataset.motion=initialized||previous?'move':'enter';}
   #|     if(native){
-  #|       if(!rails.has(block)){const anchor=`${name}-block-${++railCounter}`;rails.set(block,{original:block.style.anchorName,anchor});block.style.anchorName=anchor;}
-  #|       set(rail,'--editor-anchor',rails.get(block).anchor);set(rail,'--editor-rail-offset',`${offset}px`);
+  #|       if(!rails.has(target)){const anchor=`${name}-block-${++railCounter}`;rails.set(target,{original:target.style.anchorName,anchor});target.style.anchorName=anchor;}
+  #|       set(rail,'--editor-anchor',rails.get(target).anchor);set(rail,'--editor-rail-offset',`${offset}px`);set(rail,'--editor-rail-y',`${y}px`);
   #|       rail.style.removeProperty('left');rail.style.removeProperty('top');
   #|     }else{
   #|       const host=rail.offsetParent,base=host.getBoundingClientRect();
-  #|       set(rail,'left',`${Math.max(0,rect.left-offset)-base.left+host.scrollLeft}px`);set(rail,'top',`${rect.top-base.top+host.scrollTop}px`);
+  #|       set(rail,'left',`${Math.max(0,rect.left-offset)-base.left+host.scrollLeft}px`);set(rail,'top',`${rect.top+y-base.top+host.scrollTop}px`);
   #|     }
   #|     rail.style.visibility='visible';
   #|     const current=rail.getBoundingClientRect();
@@ -62,7 +65,8 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|   if(panel.dataset.menuAnchor==='trigger'){anchor?.remove();anchor=null;return;}
   #|   const block=panel.dataset.anchorBlock;
   #|   const target=block?[...owner.querySelectorAll('[data-block-id]')].find(element=>element.dataset.blockId===block):null;
-  #|   const rect=block?target?.getBoundingClientRect():document[Symbol.for('ourdocs.blocks.input.v1')].geometry(id);
+  #|   const link=panel.dataset.linkBlock&&[...owner.querySelectorAll('a[data-block-link]')].find(a=>a.dataset.blockLink===panel.dataset.linkOffset&&a.closest('[data-block-id]')?.dataset.blockId===panel.dataset.linkBlock);
+  #|   const rect=panel.hasAttribute('data-link-preview')?[...link?.getClientRects()||[]].at(-1):block?target?.getBoundingClientRect():document[Symbol.for('ourdocs.blocks.input.v1')].geometry(id);
   #|   // Logical state can lead rendering by one frame. Keep a positioned form
   #|   // visible until geometry catches up; hiding its input drops native focus.
   #|   // New panels already start hidden in CSS until their first placement.

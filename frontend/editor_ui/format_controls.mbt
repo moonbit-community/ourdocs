@@ -93,6 +93,7 @@ fn color_split_button(
     active_color is Some(_),
     disabled,
     emit,
+    touch_visual=glyph("text-color"),
     class_="editor-color-split",
     primary_class_="editor-color-apply",
     menu_class_="editor-color-menu",
@@ -113,6 +114,7 @@ fn toolbar_split_button(
   pressed : Bool,
   disabled : Bool,
   emit : @rabbita.Emit[String],
+  touch_visual~ : @html.Html,
   class_~ : String = "",
   primary_class_~ : String = "",
   menu_class_~ : String = "",
@@ -144,7 +146,10 @@ fn toolbar_split_button(
           .data_set("format-action", menu_action)
           .data_set("tooltip", menu_label),
         on_click=emit(menu_action),
-        glyph("chevron"),
+        [
+          glyph("chevron"),
+          @html.span(class="editor-split-touch-icon", touch_visual),
+        ],
       ),
     ],
   )

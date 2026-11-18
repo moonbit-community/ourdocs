@@ -53,7 +53,7 @@ try{
  await paste(copied.html);check(await boxes.count()===3&&await boxes.nth(1).isChecked(),'HTML-only clipboard roundtrip retains completion');
  await caret((await tasks.first().getAttribute('data-block-id')));await chooseBlockType(panel,'numbered-list');await converge();check(await tasks.count()===2,'conversion menu shares task and other list item kinds');
  await chooseBlockType(panel,'todo-list');await converge();check(await tasks.count()===3,'conversion back to task uses the shared type action');
- await page.getByRole('button',{name:'Make read-only',exact:true}).first().click();await converge();check(await boxes.evaluateAll(nodes=>nodes.every(el=>el.disabled)),'read-only disables every task control');
+ await page.getByRole('button',{name:'Make read-only',exact:true}).first().click();await converge();check(await boxes.count()===0&&await surface.locator('.blocks-todo-indicator').count()===await tasks.count(),'read-only shows task completion without editable checkboxes');
  await page.getByRole('button',{name:'Enable editing',exact:true}).first().click();await converge();check(await boxes.evaluateAll(nodes=>nodes.every(el=>!el.disabled)),'leaving read-only restores checkboxes');
  await fresh();await paste('<ul><li><input type="checkbox" checked>Parent task<ul><li><input type="checkbox">Child task</li></ul></li><li><input type="checkbox">Next task</li></ul><p>After tasks</p>');
  check(await surface.locator(':scope > ul[data-list-family=todo]').count()===1,'completed and incomplete siblings remain one task list');

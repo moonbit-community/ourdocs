@@ -1,4 +1,51 @@
 ///|
+fn link_preview(
+  block : String,
+  offset : Int32,
+  address : String,
+  language : String,
+  emit : @rabbita.Emit[ChromeMsg],
+) -> @html.Html {
+  let edit = @i18n.text(language, "editor.editLink")
+  let remove = @i18n.text(language, "editor.removeLink")
+  @html.div(
+    class="editor-floating editor-link-preview",
+    attrs=panel_attrs("link-preview")
+      .data_set("link-preview", "")
+      .data_set("link-block", block)
+      .data_set("link-offset", offset.to_string())
+      .role("group")
+      .aria_label(@i18n.text(language, "editor.link")),
+    [
+      @html.a(
+        class="editor-link-destination",
+        href=address,
+        target=Blank,
+        rel="noopener noreferrer",
+        escape=true,
+        address,
+      ),
+      @html.button(
+        type_="button",
+        class="editor-tool",
+        on_click=emit(Action("link")),
+        attrs=@html.Attrs::build().aria_label(edit).data_set("tooltip", edit),
+        glyph("edit-link"),
+      ),
+      @html.button(
+        type_="button",
+        class="editor-tool",
+        on_click=emit(Action("unlink-preview")),
+        attrs=@html.Attrs::build()
+          .aria_label(remove)
+          .data_set("tooltip", remove),
+        glyph("unlink"),
+      ),
+    ],
+  )
+}
+
+///|
 fn link_popover(
   state : Chrome,
   language : String,

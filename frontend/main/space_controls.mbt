@@ -48,7 +48,6 @@ struct SpaceForm {
   email : String
   error : String
   busy : Bool
-  sent : Bool
   request_id : String
   confirm_member : String
 }
@@ -76,7 +75,6 @@ struct SpaceMenu {
   saving : Bool
   error : String
   previous : Array[SpaceChoice]
-  notice : String
 }
 
 ///|
@@ -122,8 +120,9 @@ fn spaces_navigation(
   session : @rabbita.Val[SessionState],
   expired : @rabbita.Cmd,
 ) -> @rabbita.Val[@html.Html] {
-  let (state, emit) = @rabbita.create_state_with_init(
-    init=emit => {
+  let (state, emit) = @rabbita.create_state_with_input(
+    input=language,
+    init=(emit, _) => {
       (
         SpaceMenu::{
           choices: [],
@@ -131,7 +130,6 @@ fn spaces_navigation(
           saving: false,
           error: "",
           previous: [],
-          notice: "",
         },
         request(
           "/api/spaces",
@@ -142,7 +140,7 @@ fn spaces_navigation(
         ),
       )
     },
-    update=(state, msg, emit) => {
+    update=(state, language, msg, emit) => {
       match msg {
         LoadSpaces =>
           (
@@ -218,7 +216,6 @@ fn spaces_navigation(
               previous: state.choices,
               saving: true,
               error: "",
-              notice: "",
             },
             @rabbita.batch([
               request(
@@ -241,13 +238,12 @@ fn spaces_navigation(
           }
           if response.status == 200 {
             (
-              {
-                ..state,
-                saving: false,
-                previous: [],
-                notice: "spaces.orderSaved",
-              },
-              @rabbita.none,
+              { ..state, saving: false, previous: [], },
+              @toast.show(
+                "spaces:order",
+                @i18n.text(language, "spaces.orderSaved"),
+                tone=Success,
+              ),
             )
           } else {
             (
@@ -265,7 +261,7 @@ fn spaces_navigation(
         _ => (state, @rabbita.none)
       }
     },
-    subscriptions=(_, emit) => {
+    subscriptions=(_, _, emit) => {
       @sub.custom_sub(
         "space-menu:" + user.id,
         Local,
@@ -418,15 +414,6 @@ fn spaces_navigation(
             class="sr-only",
             @i18n.text(language, "spaces.reorderHint"),
           ),
-          p(
-            class="sr-only",
-            attrs=Attrs::build().role("status"),
-            if state.notice.is_empty() {
-              ""
-            } else {
-              @i18n.text(language, state.notice)
-            },
-          ),
           div(class="space-menu-actions", [
             a(
               class="space-menu-action",
@@ -464,7 +451,6 @@ fn create_space_component(
           email: "",
           error: "",
           busy: false,
-          sent: false,
           request_id: document_request_id(),
           confirm_member: "",
         },
@@ -574,8 +560,9 @@ fn space_members_component(
     expired,
     owner=user.id,
   )
-  let (state, emit) = @rabbita.create_state_with_init(
-    init=_ => {
+  let (state, emit) = @rabbita.create_state_with_input(
+    input=language,
+    init=(_, _) => {
       (
         SpaceForm::{
           name: "",
@@ -583,20 +570,18 @@ fn space_members_component(
           email: "",
           error: "",
           busy: false,
-          sent: false,
           request_id: "",
           confirm_member: "",
         },
         @rabbita.none,
       )
     },
-    update=(state, msg, emit) => {
+    update=(state, language, msg, emit) => {
       match msg {
-        InputSpace("email", email) =>
-          ({ ..state, email, sent: false, }, @rabbita.none)
+        InputSpace("email", email) => ({ ..state, email, }, @rabbita.none)
         InviteSpace if !state.busy =>
           (
-            { ..state, busy: true, error: "", sent: false, },
+            { ..state, busy: true, error: "", },
             request(
               "/api/spaces/" + id + "/invitations",
               "POST",
@@ -641,14 +626,19 @@ fn space_members_component(
           }
           if response.status == 202 || response.status == 204 {
             return (
-              {
-                ..state,
-                busy: false,
-                sent: response.status == 202,
-                error: "",
-                confirm_member: "",
-              },
-              refresh(Refresh),
+              { ..state, busy: false, error: "", confirm_member: "", },
+              @rabbita.batch([
+                refresh(Refresh),
+                if response.status == 202 {
+                  @toast.show(
+                    "spaces:invite:" + id,
+                    @i18n.text(language, "spaces.inviteSent"),
+                    tone=Success,
+                  )
+                } else {
+                  @rabbita.none
+                },
+              ]),
             )
           }
           (
@@ -766,15 +756,6 @@ fn space_members_component(
                         },
                       ),
                     ),
-                    if state.sent {
-                      p(
-                        class="form-success",
-                        attrs=Attrs::build().role("status"),
-                        @i18n.text(language, "spaces.inviteSent"),
-                      )
-                    } else {
-                      nothing
-                    },
                     error_banner(language, state.error),
                   ],
                 ),

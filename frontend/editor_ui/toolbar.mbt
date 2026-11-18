@@ -42,6 +42,7 @@ fn selection_toolbar(
       on_click=emit(Action("link")),
       attrs=@html.Attrs::build()
         .aria_label(@i18n.text(language, "editor.link"))
+        .aria_pressed((!selected_links(view.snapshot).is_empty()).to_string())
         .aria_keyshortcuts("Control+k Meta+k")
         .data_set("tooltip", @i18n.text(language, "editor.link")),
       glyph("link"),

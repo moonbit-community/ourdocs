@@ -55,8 +55,16 @@ fn main_space_url(user : User) -> String {
 }
 
 ///|
+fn document_share_path(path : String) -> Bool {
+  path == "/shared" || path.has_prefix("/shared/")
+}
+
+///|
 fn enter_workspace(user : User) -> @rabbita.Cmd {
   let path = pathname()
+  if !document_share_path(path) && !pending_document_share().is_empty() {
+    return @nav.replace_url("/shared")
+  }
   let invitation = pending_invitation("")
   if !invitation.is_empty() && !path.has_prefix("/invitations/") {
     return @nav.replace_url("/invitations/" + invitation)

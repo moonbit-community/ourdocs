@@ -4,6 +4,7 @@ fn Surface::hides_block_handle(self : Surface) -> Bool {
   self is Selection ||
   self is SelectionMenu(_) ||
   self is ColorEditor(_, _) ||
+  self is LinkPreview(_, _, _) ||
   self is LinkEditor(_, _)
 }
 

@@ -85,9 +85,14 @@ jobs:
         timeout-minutes: 5
         run: |
           sh scripts/run-browser-ci.sh moon build --release
+          browser_arch="$(uname -m)-linux-gnu"
+          export LD_LIBRARY_PATH="$PWD/.preview/editor-ci-deps/root/usr/lib/$browser_arch:$PWD/.preview/editor-ci-deps/root/lib/$browser_arch${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export FONTCONFIG_FILE="$PWD/.preview/editor-ci-deps/fonts.conf"
           sh scripts/run-browser-ci.sh node scripts/document-management-browser-test.mjs
           sh scripts/run-browser-ci.sh node scripts/document-lifecycle-browser-test.mjs
           OURDOCS_FORCE_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/document-lifecycle-browser-test.mjs
+          sh scripts/run-browser-ci.sh node scripts/document-sharing-browser-test.mjs
+          OURDOCS_FORCE_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/document-sharing-browser-test.mjs
           sh scripts/run-browser-ci.sh node scripts/table-persistence-browser-test.mjs
           OURDOCS_FORCE_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/table-persistence-browser-test.mjs
           sh scripts/run-browser-ci.sh node scripts/todo-persistence-browser-test.mjs

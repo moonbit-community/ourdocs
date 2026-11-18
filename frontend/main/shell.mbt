@@ -54,7 +54,14 @@ fn workspace_component(
     user.id,
     data,
     refresh,
+    language,
     emit(Expired),
+  )
+  let (shared, refresh_shared) : (@rabbita.Val[LoadState[SharedDocuments]], _) = resource_component(
+    "/api/shared-documents",
+    emit(Expired),
+    owner=user.id,
+    cache=false,
   )
   let newly_created : Ref[String?] = { val: None, }
   let controls = spaces_navigation(
@@ -160,6 +167,14 @@ fn workspace_component(
               }
             })
           }),
+          refresh_shared(Refresh),
+        )
+      } else if document_share_path(current) {
+        claim_share_component(
+          user.id,
+          language,
+          emit(Expired),
+          refresh_shared(Refresh),
         )
       } else if current == "/spaces/" + id + "/trash" {
         document_management.view2(language, (state, language) => {
@@ -195,16 +210,26 @@ fn workspace_component(
       } else if current == "/" ||
         current == "/login" ||
         current.has_prefix("/spaces/") {
-        data.view4(language, create, document_management, (
+        let (reordering, set_reordering) = @rabbita.create_variable(false)
+        data.view5(language, create, document_management, reordering, (
           data,
           language,
           create,
           management,
+          reordering,
         ) => {
           match data {
             Pending => loading_view(language, false)
             Ready(data) =>
-              workspace_view(data, language, create, management, document_emit)
+              workspace_view(
+                data,
+                language,
+                create,
+                management,
+                document_emit,
+                reordering,
+                set_reordering(order => !order),
+              )
             Unavailable(error) =>
               failure_view(language, error, refresh(Refresh))
           }
@@ -221,12 +246,13 @@ fn workspace_component(
     },
     by=current => current,
   )
-  let sidebar_data = data.map4(controls, document_management, layout, (
+  let sidebar_data = data.map5(controls, document_management, layout, shared, (
     data,
     controls,
     management,
     layout,
-  ) => (data, controls, management, layout))
+    shared,
+  ) => (data, controls, management, layout, shared))
   let account = account_menu_component(session, language, path, emit(Logout))
   let chrome = content.map2(account, (content, account) => (content, account))
   sidebar_data.view6(path, language, locale, session, chrome, (
@@ -237,12 +263,20 @@ fn workspace_component(
     session,
     chrome,
   ) => {
-    let (data, controls, management, layout) = data
+    let (data, controls, management, layout, shared) = data
     let (content, account) = chrome
     let (space, documents) = match data {
       Ready(data) => (Some(data.space), data.documents)
       _ => (None, [])
     }
+    let shared = match shared {
+      Ready(list) => list.documents
+      _ => []
+    }
+    let shared_ids : Set[String] = Set(shared.map(doc => doc.id))
+    let at_workspace = path == "/" ||
+      path == "/login" ||
+      path == "/spaces/" + id
     div(
       class="app-shell",
       attrs=Attrs::build()
@@ -253,28 +287,31 @@ fn workspace_component(
         sidebar(
           language,
           space,
-          documents,
+          documents.filter(doc => !shared_ids.contains(doc.id)),
+          shared,
           document_id(path),
-          path == "/" || path == "/login" || path == "/spaces/" + id,
+          at_workspace,
           controls,
           management,
           document_emit,
           layout,
           layout_emit,
         ),
+        workspace_header(
+          space,
+          documents
+          .iter()
+          .concat(shared.iter())
+          .find_first(doc => Some(encoded(doc.id)) == document_id(path))
+          .map(doc => doc.title),
+          at_workspace,
+          language,
+          locale,
+          layout,
+          layout_emit,
+          account,
+        ),
         main_(class="main-panel", [
-          workspace_header(
-            space,
-            documents
-            .iter()
-            .find_first(doc => Some(encoded(doc.id)) == document_id(path))
-            .map(doc => doc.title),
-            language,
-            locale,
-            layout,
-            layout_emit,
-            account,
-          ),
           error_banner(language, session.error),
           document_management_feedback(management, language, document_emit),
           content,
@@ -288,52 +325,57 @@ fn workspace_component(
 fn workspace_header(
   space : Space?,
   document_title : String?,
+  at_workspace : Bool,
   language : String,
   locale : @html.Html,
   layout : SidebarLayout,
   layout_emit : @rabbita.Emit[SidebarMsg],
   account : @html.Html,
 ) -> @html.Html {
-  header(class="workspace-topbar", [
-    if layout.collapsed {
-      button(
-        type_="button",
-        class="icon-button sidebar-expand",
-        on_click=layout_emit(ToggleSidebar),
-        attrs=Attrs::build()
-          .aria_label(@i18n.text(language, "sidebar.expand"))
-          .aria_controls("workspace-sidebar")
-          .aria_expanded("false")
-          .data_set("sidebar-toggle", "expand")
-          .data_set("tooltip", @i18n.text(language, "sidebar.expand")),
-        icon("sidebar-expand"),
-      )
-    } else {
-      nothing
-    },
-    div(class="breadcrumbs", [
-      a(href=space.map(s => "/spaces/\{encoded(s.id)}").unwrap_or("/"), [
-        icon(if document_title is Some(_) { "back" } else { "folder" }),
-        span(
-          space
-          .map(s => s.name)
-          .unwrap_or(@i18n.text(language, "navigation.workspace")),
-        ),
-      ]),
-      if document_title is Some(title) {
-        span(class="breadcrumb-current", [
-          icon("arrow"),
-          span(
-            attrs=Attrs::build()
-              .data_set("breadcrumb-title", "")
-              .data_set("tooltip", title),
-            title,
-          ),
-        ])
+  header(
+    class="workspace-topbar",
+    attrs=Attrs::build().data_set("workspace-home", at_workspace.to_string()),
+    [
+      if layout.collapsed {
+        button(
+          type_="button",
+          class="icon-button sidebar-expand",
+          on_click=layout_emit(ToggleSidebar),
+          attrs=Attrs::build()
+            .aria_label(@i18n.text(language, "sidebar.expand"))
+            .aria_controls("workspace-sidebar")
+            .aria_expanded("false")
+            .data_set("sidebar-toggle", "expand")
+            .data_set("tooltip", @i18n.text(language, "sidebar.expand")),
+          icon("sidebar-expand"),
+        )
       } else {
         nothing
       },
-    ]),
-    div(class="topbar-actions", [locale, account]),
-  ])
+      div(class="breadcrumbs", [
+        a(href=space.map(s => "/spaces/\{encoded(s.id)}").unwrap_or("/"), [
+          icon(if at_workspace { "folder" } else { "back" }),
+          span(
+            space
+            .map(s => s.name)
+            .unwrap_or(@i18n.text(language, "navigation.workspace")),
+          ),
+        ]),
+        if document_title is Some(title) {
+          span(class="breadcrumb-current", [
+            icon("arrow"),
+            span(
+              attrs=Attrs::build()
+                .data_set("breadcrumb-title", "")
+                .data_set("tooltip", title),
+              title,
+            ),
+          ])
+        } else {
+          nothing
+        },
+      ]),
+      div(class="topbar-actions", [locale, account]),
+    ],
+  )
 }

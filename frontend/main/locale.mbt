@@ -95,12 +95,6 @@ fn locale_component(
           ),
           @sub.SubLoader(load_preferences),
         ),
-        @sub.custom_sub(
-          "settings-pickers",
-          Global,
-          PickerBinding,
-          @sub.SubLoader(load_picker_ui),
-        ),
       ])
     },
   )
@@ -113,7 +107,6 @@ fn locale_component(
         chrome_picker(
           "chrome-language",
           @i18n.text(language, "settings.language"),
-          @i18n.locale(language).label,
           "globe",
           state.language,
           @i18n.locales.map(locale => (locale.id, locale.label)),
@@ -123,7 +116,6 @@ fn locale_component(
         chrome_picker(
           "chrome-appearance",
           @i18n.text(language, "settings.appearance"),
-          "",
           if state.appearance == "dark" {
             "moon"
           } else if state.appearance == "light" {
@@ -138,6 +130,7 @@ fn locale_component(
             }
           ],
           emit.map(value => SelectAppearance(value, owner)),
+          show_value=false,
           disabled=state.busy,
         ),
         if !state.error.is_empty() {
@@ -158,69 +151,25 @@ fn locale_component(
 fn chrome_picker(
   id : String,
   label_text : String,
-  caption : String,
   icon_name : String,
   value : String,
   options : Array[(String, String)],
   change : @rabbita.Emit[String],
   disabled~ : Bool = false,
+  show_value~ : Bool = true,
 ) -> @html.Html {
-  div(class="chrome-picker", [
-    button(
-      type_="button",
-      disabled~,
-      id=id + "-trigger",
-      class="settings-picker-trigger chrome-picker-trigger",
-      style=["anchor-name:--" + id],
-      attrs=Attrs::build()
-        .attribute("commandfor", id + "-panel")
-        .attribute("command", "toggle-popover")
-        .aria_haspopup("listbox")
-        .aria_controls(id + "-list")
-        .aria_label(label_text)
-        .data_set("tooltip", label_text),
-      [
-        icon(icon_name),
-        if caption.is_empty() {
-          nothing
-        } else {
-          span(class="chrome-picker-caption", caption)
-        },
-        icon("chevron-down"),
-      ],
-    ),
-    div(
-      id=id + "-panel",
-      class="settings-picker-panel chrome-picker-panel",
-      style=["position-anchor:--" + id],
-      attrs=Attrs::build().popover("auto").attribute("data-settings-picker", id),
-      [
-        div(
-          id=id + "-list",
-          class="settings-picker-options",
-          attrs=Attrs::build().role("listbox").aria_label(label_text),
-          options.map(option => {
-            button(
-              type_="button",
-              class="settings-picker-option",
-              on_click=change(option.0),
-              attrs=Attrs::build()
-                .role("option")
-                .aria_selected((value == option.0).to_string()),
-              [
-                span(option.1),
-                if value == option.0 {
-                  icon("check")
-                } else {
-                  nothing
-                },
-              ],
-            )
-          }),
-        ),
-      ],
-    ),
-  ])
+  @select.view(
+    id + "-trigger",
+    label_text,
+    value,
+    options,
+    change,
+    disabled~,
+    compact=true,
+    prefix=icon(icon_name),
+    show_value~,
+    attrs=Attrs::build().data_set("tooltip", label_text),
+  )
 }
 
 ///|

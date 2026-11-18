@@ -39,6 +39,7 @@ pub(all) struct Document {
   title : String
   summary : String
   author : String
+  author_id : String
   updated_at : String
   title_revision : Int32
 }
@@ -67,6 +68,7 @@ pub fn Store::open(path : String) -> Store raise {
   db.exec_script(accounts_schema)
   db.exec_script(settings_schema)
   db.exec_script(document_management_schema)
+  db.exec_script(document_sharing_schema)
   let store = { db, }
   store.initialize_document_order()
   store.ensure_demo_space_owners()
@@ -122,6 +124,7 @@ fn row_document(row : @moondb.Row) -> Document raise {
     title: row.text_by("title"),
     summary: row.text_by("summary"),
     author: row.text_by("author"),
+    author_id: row.text_by("author_id"),
     updated_at: row.text_by("updated_at"),
     title_revision: row.int_by("title_revision"),
   }
@@ -225,9 +228,10 @@ pub fn Store::document_metadata(
   user : User,
   id : String,
 ) -> Document? raise {
+  guard self.document_access(user, id) is Some(_) else { return None }
   let rows = self.db.query(
-    "SELECT d.*, u.display_name AS author, COALESCE(v.revision, 1) AS title_revision FROM documents d JOIN users u ON u.id = d.author_id JOIN space_members m ON m.space_id = d.space_id LEFT JOIN document_title_versions v ON v.document_id = d.id WHERE d.id = ? AND m.user_id = ? AND NOT EXISTS(SELECT 1 FROM document_trash t WHERE t.document_id=d.id)",
-    [Text(id), Text(user.id)],
+    "SELECT d.*, u.display_name AS author, COALESCE(v.revision, 1) AS title_revision FROM documents d JOIN users u ON u.id = d.author_id LEFT JOIN document_title_versions v ON v.document_id = d.id WHERE d.id = ?",
+    [Text(id)],
   )
   guard rows.length() == 1 else { return None }
   Some(row_document(rows[0]))

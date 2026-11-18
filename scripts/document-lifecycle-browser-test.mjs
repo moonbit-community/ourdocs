@@ -287,11 +287,20 @@ try {
   await page.screenshot({ path: join(directory, 'title-mobile.png'), fullPage: true });
   await titleInput().press('Escape');
   await page.locator('.breadcrumbs a').click();
-  await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'中文',exact:true}).click();
+  async function setCompactLanguage(preferences, option, save, lang) {
+    await page.locator('#account-menu-trigger').click();
+    await page.getByRole('menuitem', { name: preferences, exact: true }).click();
+    await page.locator('#settings-language-trigger').click();
+    await page.getByRole('option', { name: option, exact: true }).click();
+    await page.getByRole('button', { name: save, exact: true }).click();
+    await page.waitForFunction(lang => document.documentElement.lang === lang, lang);
+    await page.locator('.breadcrumbs a').click();
+  }
+  await setCompactLanguage('Preferences', '中文', 'Save changes', 'zh-CN');
   await page.getByRole('button', { name: '新建文档', exact: true }).waitFor();
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'localized create action fits the narrow workspace');
   await page.screenshot({ path: join(directory, 'workspace-mobile-zh.png'), fullPage: true });
-  await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'English',exact:true}).click();
+  await setCompactLanguage('偏好设置', 'English', '保存更改', 'en');
   let releaseCreate;
   const heldCreate = new Promise(resolve => { releaseCreate = resolve; });
   let notifyCommitted;

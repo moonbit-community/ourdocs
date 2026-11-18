@@ -11,6 +11,7 @@ fn[T : Eq + @json.FromJson] resource_component(
   expired : @rabbita.Cmd,
   loaded~ : (T) -> @rabbita.Cmd = _ => @rabbita.none,
   owner~ : String = "",
+  cache~ : Bool = true,
 ) -> (@rabbita.Val[LoadState[T]], @rabbita.Emit[ResourceMsg[T]]) {
   // A child can finish a mutation before this resource's initial GET resolves.
   let pending_changes : Array[(T) -> T] = []
@@ -18,12 +19,13 @@ fn[T : Eq + @json.FromJson] resource_component(
     init=emit => {
       (
         Pending,
-        if owner.is_empty() {
+        if owner.is_empty() || !cache {
           request(
             path,
             "GET",
             Json::null(),
             emit.map(response => Resolved(response)),
+            owner~,
           )
         } else {
           cached_request(path, owner, emit.map(response => Resolved(response)))
@@ -46,12 +48,13 @@ fn[T : Eq + @json.FromJson] resource_component(
         Refresh =>
           (
             Pending,
-            if owner.is_empty() {
+            if owner.is_empty() || !cache {
               request(
                 path,
                 "GET",
                 Json::null(),
                 emit.map(response => Resolved(response)),
+                owner~,
               )
             } else {
               cached_request(

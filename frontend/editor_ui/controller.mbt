@@ -119,6 +119,8 @@ pub fn chrome(
               tips,
             )
           LinkEditor(_, _) => link_popover(state, language, emit)
+          LinkPreview(block, offset, address) =>
+            link_preview(block, offset, address, language, emit)
           _ => @html.nothing
         }
       },
@@ -152,6 +154,12 @@ fn update_chrome(
       }
       let next = match state.surface {
         LinkEditor(_, _) | ColorEditor(_, _) => state.surface
+        LinkPreview(block, offset, address) =>
+          if hovered_link_range(snapshot, block, offset, address) is Some(_) {
+            state.surface
+          } else {
+            Closed
+          }
         BlockMenu(block) | SelectionMenu(block) =>
           if snapshot.document.block(block) is Some(_) {
             state.surface
@@ -425,6 +433,46 @@ fn update_chrome(
         "surfaceclick" =>
           ({ ..state, surface: Closed, dismissed: "", }, position)
         "changed" => ({ ..state, dismissed: "", }, @rabbita.none)
+        "link-preview" => {
+          guard !is_composing(editor.id) &&
+            !(state.surface is LinkEditor(_, _) ||
+            state.surface is ColorEditor(_, _) ||
+            state.surface is BlockMenu(_) ||
+            state.surface is SelectionMenu(_) ||
+            state.surface is Selection ||
+            state.surface is Slash(_, _, _, _)) &&
+            event.offset is Some(offset) &&
+            hovered_link_range(snapshot, event.block, offset, event.target)
+            is Some(_) else {
+            return (state, @rabbita.none)
+          }
+          (
+            {
+              ..state,
+              surface: LinkPreview(event.block, offset, event.target),
+            },
+            position,
+          )
+        }
+        "link-leave" =>
+          if state.surface is LinkPreview(_, _, _) {
+            ({ ..state, surface: Closed, }, position)
+          } else {
+            (state, @rabbita.none)
+          }
+        "edit-focused-link" =>
+          if event.offset is Some(offset) {
+            execute_action(
+              editor,
+              {
+                ..state,
+                surface: LinkPreview(event.block, offset, event.target),
+              },
+              "link",
+            )
+          } else {
+            (state, @rabbita.none)
+          }
         "unhover" => ({ ..state, hovered: "", }, @rabbita.none)
         "outside" | "escape" =>
           (

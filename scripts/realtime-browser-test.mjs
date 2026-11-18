@@ -160,9 +160,17 @@ try {
   const b = await open('charlie');
   check(true, 'two authenticated users join the same durable document');
   const roster = page => page.locator('[data-presence-count]');
+  const presencePanel = page => page.locator('#document-presence-panel');
   await a.locator('[data-presence-count="2"]').waitFor();
   await b.locator('[data-presence-count="2"]').waitFor();
-  check(await a.locator('[data-presence-user="charlie"]').count() === 1, 'authenticated peer name appears in online members');
+  check(await roster(a).locator('.presence-avatar').count() === 2, 'the author and viewer each get one avatar');
+  await roster(a).hover();await presencePanel(a).waitFor();
+  check(await presencePanel(a).locator('[data-presence-user="charlie"]').isVisible(), 'hover reveals authenticated viewers');
+  check(await presencePanel(a).locator('[data-presence-user="alice"]').count() === 1, 'an online author does not appear twice');
+  await a.mouse.move(2, 2);await presencePanel(a).waitFor({state:'hidden'});
+  await roster(a).focus();await a.keyboard.press('Space');await presencePanel(a).waitFor();
+  await a.keyboard.press('Escape');await presencePanel(a).waitFor({state:'hidden'});
+  check(await roster(a).evaluate(el=>el===document.activeElement),'keyboard opens and dismisses the people panel without losing focus');
   const presenceRevision = (await (await a.request.get(`${baseURL}/api/documents/welcome`)).json()).content.revision;
   await surface(a).click(); await a.keyboard.press('ControlOrMeta+Home'); await a.keyboard.press('Shift+ArrowRight');
   await b.waitForFunction(() => [...CSS.highlights.keys()].some(name => name.startsWith('ourdocs-peer-') && CSS.highlights.get(name).size > 0));
@@ -177,6 +185,7 @@ try {
   // Two connections from one user remain separate peers but one visible person.
   const extra = await a.context().newPage();
   await extra.goto(`${baseURL}/documents/welcome`); await saved(extra);
+  await roster(b).click();await presencePanel(b).waitFor();
   await b.locator('[data-presence-user="alice"][data-presence-windows="2"]').waitFor();
   check(await roster(b).getAttribute('data-presence-count') === '2', 'multiple tabs count as one online member');
   await extra.close();
@@ -203,6 +212,7 @@ try {
   }), { hello: packet(0, { vector: [0], updatedAt: 'awareness-v1' }),
     spoof: packet(7, { update: [...Buffer.from(JSON.stringify({ anchor: '', focus: '', user_id: 'bob', name: 'Spoofed person' }))] }) });
   await b.locator('[data-presence-user="alice"][data-presence-windows="2"]').waitFor();
+  await b.keyboard.press('Escape');await presencePanel(b).waitFor({state:'hidden'});
   check(await a.evaluate(() => window.__idlePeer.roster.members.every(person => person.user_id !== 'bob' && person.name !== 'Spoofed person')), 'server authenticates identities instead of trusting presence fields');
   // Stop responding to future rosters: this connection deliberately sends no ping.
   await a.evaluate(() => { window.__idlePeer.socket.onmessage = () => {}; });
@@ -341,7 +351,7 @@ try {
   check(stale.status() === 409, 'legacy snapshot saves retain revision conflict protection');
 
   await a.waitForFunction(() => window.__idlePeer.closed, undefined, { timeout: 40000 });
-  await b.locator('[data-presence-user="alice"][data-presence-windows="1"]').waitFor();
+  await b.locator('[data-presence-user="alice"][data-presence-windows="1"]').waitFor({state:'attached'});
   check(true, 'a silent peer expires without relying on graceful socket cleanup');
   await surface(b).click(); await b.keyboard.press('ControlOrMeta+Home'); await b.keyboard.press('Shift+ArrowRight');
   await a.waitForFunction(() => [...CSS.highlights.keys()].some(name => name.startsWith('ourdocs-peer-') && CSS.highlights.get(name).size > 0));

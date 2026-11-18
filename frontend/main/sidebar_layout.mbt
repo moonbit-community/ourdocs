@@ -125,32 +125,38 @@ extern "js" fn listen_sidebar_resize(
   #|(owner,resized)=>{
   #| const abort=new AbortController(),options={signal:abort.signal};let drag=null;
   #| const handle=target=>{const el=target.closest?.('[data-sidebar-resize]');return el?.closest('[data-sidebar-owner]')?.dataset.sidebarOwner===owner?el:null;};
-  #| const clamp=width=>Math.max(200,Math.min(400,innerWidth-360,Math.round(width)));
+  #| const maxWidth=root=>Math.max(200,Math.min(400,root.clientWidth-parseFloat(getComputedStyle(root).getPropertyValue('--sidebar-main-min'))));
+  #| const clamp=(root,width)=>Math.max(200,Math.min(maxWidth(root),Math.round(width)));
+  #| const resizeRoot=el=>el.closest('[data-sidebar-owner]');
+  #| const sync=el=>{if(!el?.getClientRects().length)return;const root=resizeRoot(el);el.setAttribute('aria-valuemax',String(maxWidth(root)));el.setAttribute('aria-valuenow',String(Math.round(root.querySelector('.sidebar').getBoundingClientRect().width)));};
   #| const finish=(cancel=false)=>{
   #|   if(!drag)return;const value=drag;drag=null;document.documentElement.classList.remove('sidebar-is-resizing');
   #|   if(value.handle.hasPointerCapture?.(value.pointer))value.handle.releasePointerCapture(value.pointer);
-  #|   if(cancel){value.root.style.setProperty('--sidebar-width',value.original+'px');value.handle.setAttribute('aria-valuenow',String(value.original));}
-  #|   else resized(value.width,false);
+  #|   if(cancel){value.root.style.setProperty('--sidebar-width',value.preferred);sync(value.handle);}
+  #|   else if(value.width!==value.original)resized(value.width,false);
+  #|   else {value.root.style.setProperty('--sidebar-width',value.preferred);sync(value.handle);}
   #| };
   #| document.addEventListener('pointerdown',event=>{
-  #|   const el=handle(event.target);if(!el||event.button!==0||innerWidth<=600)return;
-  #|   event.preventDefault();el.focus({preventScroll:true});const root=el.closest('[data-sidebar-owner]'),sidebar=root.querySelector('.sidebar'),width=sidebar.getBoundingClientRect().width;
-  #|   drag={root,handle:el,pointer:event.pointerId,start:event.clientX,original:width,width};el.setPointerCapture(event.pointerId);document.documentElement.classList.add('sidebar-is-resizing');
+  #|   const el=handle(event.target);if(!el?.getClientRects().length||event.button!==0)return;
+  #|   event.preventDefault();el.focus({preventScroll:true});const root=resizeRoot(el),sidebar=root.querySelector('.sidebar'),width=Math.round(sidebar.getBoundingClientRect().width);
+  #|   drag={root,handle:el,pointer:event.pointerId,start:event.clientX,preferred:root.style.getPropertyValue('--sidebar-width'),original:width,width};el.setPointerCapture(event.pointerId);document.documentElement.classList.add('sidebar-is-resizing');
   #| },options);
   #| document.addEventListener('pointermove',event=>{
-  #|   if(!drag||drag.pointer!==event.pointerId)return;event.preventDefault();drag.width=clamp(drag.original+event.clientX-drag.start);
+  #|   if(!drag||drag.pointer!==event.pointerId)return;event.preventDefault();drag.width=clamp(drag.root,drag.original+event.clientX-drag.start);
   #|   drag.root.style.setProperty('--sidebar-width',drag.width+'px');drag.handle.setAttribute('aria-valuenow',String(drag.width));
   #| },options);
   #| document.addEventListener('pointerup',event=>{if(drag?.pointer===event.pointerId)finish();},options);
   #| document.addEventListener('pointercancel',()=>finish(true),options);
   #| document.addEventListener('lostpointercapture',()=>finish(true),options);
   #| window.addEventListener('blur',()=>finish(true),options);
+  #| window.addEventListener('resize',()=>{finish(true);sync([...document.querySelectorAll('[data-sidebar-resize]')].find(handle));},options);
+  #| document.addEventListener('focusin',event=>sync(handle(event.target)),options);
   #| document.addEventListener('keydown',event=>{
   #|   if(drag&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();finish(true);return;}
-  #|   const el=handle(event.target);if(!el)return;
-  #|   const step=event.shiftKey?32:8,current=el.closest('[data-sidebar-owner]').querySelector('.sidebar').getBoundingClientRect().width;
-  #|   if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();resized(clamp(event.key==='Home'?200:event.key==='End'?400:current+(event.key==='ArrowLeft'?-step:step)),false);}
-  #|   else if(event.key==='Enter'){event.preventDefault();resized(248,true);}
+  #|   const el=handle(event.target);if(!el?.getClientRects().length)return;
+  #|   const root=resizeRoot(el),step=event.shiftKey?32:8,current=Math.round(root.querySelector('.sidebar').getBoundingClientRect().width);
+  #|   if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const width=clamp(root,event.key==='Home'?200:event.key==='End'?400:current+(event.key==='ArrowLeft'?-step:step));if(width!==current)resized(width,false);}
+  #|   else if(event.key==='Enter'){event.preventDefault();resized(248,true);requestAnimationFrame(()=>sync(el));}
   #| },options);
   #| document.addEventListener('dblclick',event=>{if(handle(event.target)){event.preventDefault();resized(248,true);}},options);
   #| return()=>{finish(true);abort.abort();};

@@ -10,6 +10,8 @@ import {
 // Values
 pub fn chrome(@browser.Editor, @rabbita.Val[String]) -> @rabbita.Val[@html.Html]
 
+pub fn code_language_picker(@browser.CodeLanguagePicker) -> @html.Html
+
 pub fn view(@browser.Editor, @rabbita.Val[String]) -> @rabbita.Val[@html.Html]
 
 // Errors

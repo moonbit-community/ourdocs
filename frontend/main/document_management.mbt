@@ -3,7 +3,7 @@
 struct DocumentManagement {
   busy : Bool
   error : String
-  notice : String
+  unavailable : Bool
   confirm : Document?
   trash : Array[Document]
   loading_trash : Bool
@@ -67,18 +67,20 @@ fn document_management_component(
   owner : String,
   data : @rabbita.Val[LoadState[SpaceData]],
   refresh : @rabbita.Emit[ResourceMsg[SpaceData]],
+  language : @rabbita.Val[String],
   expired : @rabbita.Cmd,
 ) -> (@rabbita.Val[DocumentManagement], @rabbita.Emit[DocumentManagementMsg]) {
   let generation : Ref[Int32] = { val: 0, }
   let current : Ref[Array[Document]] = { val: [], }
   let previous : Ref[Array[Document]] = { val: [], }
-  let (state, emit) = @rabbita.create_state_with_init(
-    init=emit => {
+  let (state, emit) = @rabbita.create_state_with_input(
+    input=language,
+    init=(emit, _) => {
       (
         DocumentManagement::{
           busy: false,
           error: "",
-          notice: "",
+          unavailable: false,
           confirm: None,
           trash: [],
           loading_trash: pathname() == "/spaces/" + space + "/trash",
@@ -96,11 +98,11 @@ fn document_management_component(
         },
       )
     },
-    update=(state, msg, emit) => {
+    update=(state, language, msg, emit) => {
       match msg {
         AskTrash(document) if !state.busy =>
           (
-            { ..state, confirm: Some(document), error: "", notice: "", },
+            { ..state, confirm: Some(document), error: "", unavailable: false, },
             @rabbita.none,
           )
         CancelTrash => ({ ..state, confirm: None, }, @rabbita.none)
@@ -132,14 +134,13 @@ fn document_management_component(
               return ({ ..state, busy: false, }, @rabbita.none)
             }
             return (
-              {
-                ..state,
-                busy: false,
-                confirm: None,
-                notice: "documents.trashed",
-                error: "",
-              },
+              { ..state, busy: false, confirm: None, error: "", },
               @rabbita.batch([
+                @toast.show(
+                  "documents:trashed:" + space,
+                  @i18n.text(language, "documents.trashed"),
+                  tone=Success,
+                ),
                 @rabbita.perform(_ => @rabbita.none, () => {
                   try {
                     local_transaction(
@@ -237,8 +238,16 @@ fn document_management_component(
           }
           if response.status == 200 {
             return (
-              { ..state, busy: false, notice: "documents.restored", error: "", },
-              @rabbita.batch([emit(LoadTrash), emit(RefreshDocuments)]),
+              { ..state, busy: false, error: "", },
+              @rabbita.batch([
+                @toast.show(
+                  "documents:restored:" + space,
+                  @i18n.text(language, "documents.restored"),
+                  tone=Success,
+                ),
+                emit(LoadTrash),
+                emit(RefreshDocuments),
+              ]),
             )
           }
           (
@@ -268,7 +277,7 @@ fn document_management_component(
           generation.val += 1
           previous.val = current.val
           (
-            { ..state, busy: true, error: "", notice: "", },
+            { ..state, busy: true, error: "", unavailable: false, },
             @rabbita.batch([
               refresh(Modify(data => { ..data, documents: order, })),
               request(
@@ -291,8 +300,12 @@ fn document_management_component(
           }
           if response.status == 200 {
             (
-              { ..state, busy: false, notice: "documents.orderSaved", },
-              @rabbita.none,
+              { ..state, busy: false, },
+              @toast.show(
+                "documents:order:" + space,
+                @i18n.text(language, "documents.orderSaved"),
+                tone=Success,
+              ),
             )
           } else {
             (
@@ -356,13 +369,13 @@ fn document_management_component(
         CheckActiveDocument(current, response) if response.status == 404 &&
           document_id(pathname()) == Some(current) =>
           (
-            { ..state, notice: "documents.noLongerAvailable", },
+            { ..state, unavailable: true, },
             @nav.replace_url("/spaces/" + space),
           )
         _ => (state, @rabbita.none)
       }
     },
-    subscriptions=(_, emit) => {
+    subscriptions=(_, _, emit) => {
       @sub.batch([
         @sub.custom_sub(
           "document-management:" + owner + ":" + space,
@@ -493,11 +506,11 @@ fn document_management_feedback(
       nothing
     },
     error_banner(language, state.error),
-    if !state.notice.is_empty() {
+    if state.unavailable {
       p(
         class="document-management-notice",
         attrs=Attrs::build().role("status"),
-        @i18n.text(language, state.notice),
+        @i18n.text(language, "documents.noLongerAvailable"),
       )
     } else {
       nothing

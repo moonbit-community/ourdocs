@@ -1,13 +1,20 @@
 # Toasts and document save feedback
 
 The shared MoonBit package frontend/toast owns notification state and renders
-one named notification region at the application root, centered 24px below the viewport top (16px on mobile). Message text, leading icon and close control align vertically in the center.
+one named notification region at the application root. On desktop it is centered
+24px below the viewport top. On narrow screens it sits 12px above the bottom
+safe area, leaving the top navigation clear. Message text, leading icon and
+close control align vertically in the center.
 
 Use the show command with a stable ID, translated message, tone and duration.
 The Info, Success and Error variants combine an icon with readable text.
 Stable IDs replace an existing notice and reset its duration. Set duration to
 zero for a persistent notice and use the dismiss command when its underlying
 event resolves. The stack retains at most three notices.
+
+Page components publish explicit action results through `@toast.show`. Show
+success after the server confirms the action. Keep validation, retryable
+errors, and feedback needed during a modal interaction near their controls.
 
 Transient feedback pauses while hovered or keyboard-focused. Close buttons are
 keyboard accessible, and manual dismissal restores focus to another toast or

@@ -130,16 +130,18 @@ fn Store::commit_document_update(
   expected : Int32?,
   supported_schema : Int32,
 ) -> SaveResult raise {
-  guard self.document_metadata(user, id) is Some(_) else { return Missing }
   if bytes.length() > 2097152 {
     return TooLarge
   }
   self.db.begin()
   let mut committed = false
   defer (if !committed { self.db.rollback() catch { _ => () } })
+  guard self.document_access(user, id) is Some({ can_edit: true, .. }) else {
+    return Missing
+  }
   let rows = self.db.query(
-    "SELECT s.* FROM document_states s JOIN documents d ON d.id = s.document_id JOIN space_members m ON m.space_id = d.space_id WHERE s.document_id = ? AND m.user_id = ?",
-    [@moondb.Text(id), @moondb.Text(user.id)],
+    "SELECT * FROM document_states WHERE document_id = ?",
+    [@moondb.Text(id)],
   )
   if rows.is_empty() {
     return Missing

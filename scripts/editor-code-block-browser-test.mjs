@@ -25,8 +25,14 @@ async function insertBelowCode(fromMenu = false) {
   const before = await state();
   const index = before.leaves.findIndex(leaf => leaf.language);
   const original = before.leaves[index];
-  await surface.locator(`[data-block-id=${JSON.stringify(original.id)}]`).hover();
-  await panel.locator(`[data-block-rail=${JSON.stringify(original.id)}] [data-drag-handle]`).click();
+  const code = surface.locator(`[data-block-id=${JSON.stringify(original.id)}]`);
+  const header = surface.locator('.blocks-code-container').filter({ has: page.locator(`[data-block-id=${JSON.stringify(original.id)}]`) }).locator('.blocks-code-controls');
+  const handle = panel.locator(`[data-block-rail=${JSON.stringify(original.id)}] [data-drag-handle]`);
+  await header.hover();await handle.waitFor();await frames();
+  const a = await handle.boundingBox(), b = await header.boundingBox();
+  check(Math.abs(a.y + a.height / 2 - b.y - b.height / 2) < 1 && a.x + a.width <= b.x,
+    `the code block handle sits in the gutter aligned with the language/copy row: ${JSON.stringify({a,b})}`);
+  await code.hover();await handle.click();
   await panel.getByRole('menuitem', { name: 'Insert block below', exact: true }).click();
   await settle(); await converge();
   const inserted = await state();
@@ -68,7 +74,12 @@ try {
   check(first.leaves[0].text.includes('\n  println'), 'code block preserves embedded LF and indentation');
   check(initial.some(s => s.full === 1 && s.incremental >= 0), 'visible code keeps exactly one initial full syntax parse');
   check(await panel.locator('[data-code-language-select]').count() === 1, 'code block exposes a language selector');
-  assert.deepEqual(await panel.locator('[data-code-language-select] option').evaluateAll(options=>options.map(option=>[option.value,option.label])),[['text','Plain text'],['moonbit','MoonBit'],['javascript','JavaScript'],['typescript','TypeScript'],['json','JSON'],['python','Python'],['bash','Bash']],'language selector shows names while preserving parser identifiers');assertions++;
+  const language = panel.locator('[data-code-language-select]');
+  const languages = panel.getByRole('listbox', {name:'Code language'});
+  await language.click();
+  await languages.waitFor();
+  assert.deepEqual(await languages.getByRole('option').evaluateAll(options=>options.map(option=>[option.dataset.value,option.textContent])),[['text','Plain text'],['moonbit','MoonBit'],['javascript','JavaScript'],['typescript','TypeScript'],['json','JSON'],['python','Python'],['bash','Bash']],'language selector shows names while preserving parser identifiers');assertions++;
+  await language.press('Escape');
 
   check(await panel.locator('[data-copy-code]').count() === 1, 'code block exposes a copy action');
   await panel.locator('[data-copy-code]').click();await page.waitForFunction(()=>window.__copiedCode.length>0);
@@ -100,7 +111,9 @@ try {
   await panel.locator(`[data-block-rail=${JSON.stringify(lastId)}] [data-drag-handle]`).click();
   await panel.locator('[data-command-menu]').waitFor();
   await insertBelowCode();
-  await panel.locator('[data-code-language-select]').selectOption('javascript'); await settle();
+  await language.press('Enter');
+  await language.press('j');
+  await language.press('Enter'); await settle();
   check((await state()).leaves[0].language === 'javascript', 'language changes are shared through the block model');
   await surface.focus(); await page.keyboard.press('ControlOrMeta+z'); await settle();
   check((await state()).leaves[0].language === 'moonbit', 'language change is undoable');
@@ -111,13 +124,13 @@ try {
   check((await stats())[0].full===1&&(await stats())[0].incremental>beforeNavigation,'rapid updates retain the original tree');
   await select(0);await panel.getByRole('button',{name:'Make read-only',exact:true}).click();
   await page.waitForFunction(id=>document.getElementById(id).getAttribute('aria-readonly')==='true',await surface.getAttribute('id'));await frames();
-  check(await panel.locator('[data-code-language-select]').isDisabled(),'read-only disables language changes');
+  check(await panel.locator('[data-code-language-select]').count()===0&&await panel.locator('.blocks-code-language').textContent()==='MoonBit','read-only shows the language without an editor control');
   const readOnlySource=(await state()).leaves[0].text;await panel.locator('[data-copy-code]').click();
   check(await page.evaluate(()=>window.__copiedCode.at(-1))===readOnlySource,'read-only code remains copyable');
   await panel.getByRole('button',{name:'Enable editing',exact:true}).click();
   await page.waitForFunction(id=>document.getElementById(id).getAttribute('aria-readonly')==='false',await surface.getAttribute('id'));await frames();
   await page.getByRole('button',{name:'中文',exact:true}).click();await frames();
-  check(await panel.getByLabel('代码语言',{exact:true}).count()===1&&await panel.getByRole('button',{name:'复制代码',exact:true}).count()===1,'code controls follow locale catalogs');
+  check(await panel.getByRole('combobox',{name:'代码语言',exact:true}).count()===1&&await panel.getByRole('button',{name:'复制代码',exact:true}).count()===1,'code controls follow locale catalogs');
   await page.getByRole('button',{name:'English',exact:true}).click();await frames();
   const rightId=await page.locator('[data-editor-panel="editor.right"] .blocks-surface').getAttribute('id');
   await page.evaluate(id=>window.__retiredCodeHighlights=[...CSS.highlights].filter(([name])=>name.startsWith('syntax-'+id+'-')).map(([,value])=>value),rightId);

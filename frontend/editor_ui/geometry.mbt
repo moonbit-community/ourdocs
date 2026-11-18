@@ -47,8 +47,13 @@ extern "js" fn attach_chrome(
   #|  const root = () => document.querySelector(`[data-editor-chrome="${id}"]`);
   #|  const emit = (kind, extra={}) => callback(JSON.stringify({kind, block:'', target:'',after:false,...extra}));
   #|  let hovered = null,hoverTimer=0,pendingHover='';
+  #|  let linkTimer=0;
+  #|  const cancelLink=()=>clearTimeout(linkTimer);
+  #|  const findLink=target=>{const link=target?.closest?.('a[data-block-link]');return link&&surface()?.contains(link)&&surface().getAttribute('aria-readonly')!=='true'?link:null;};
+  #|  const linkData=link=>({block:link.closest('[data-block-id]')?.dataset.blockId||'',offset:Number(link.dataset.blockLink),target:link.getAttribute('href')});
   #|  const cancelHover=()=>{clearTimeout(hoverTimer);hoverTimer=0;pendingHover='';};
   #|  abort.signal.addEventListener('abort',cancelHover,{once:true});
+  #|  abort.signal.addEventListener('abort',cancelLink,{once:true});
   #|  const railOwner=document[Symbol.for('ourdocs.rail-owner.v1')] ||= {id:'',rect:null};
   #|  const claimRail=()=>{if(railOwner.id!==id){if(railOwner.element?.isConnected&&railOwner.visible){const rect=railOwner.element.getBoundingClientRect();railOwner.rect={left:rect.left,top:rect.top,width:rect.width,height:rect.height};}railOwner.id=id;for(const rail of document.querySelectorAll('[data-block-rail]'))if(rail.closest('[data-editor-chrome]')?.dataset.editorChrome!==id)rail.style.visibility='hidden';document.dispatchEvent(new CustomEvent('ourdocs-rail-owner',{detail:id}));}};
   #|  document.addEventListener('ourdocs-rail-owner',event=>{if(event.detail!==id){cancelHover();hovered=null;emit('rail-lost');}},options);
@@ -73,7 +78,8 @@ extern "js" fn attach_chrome(
   #|      const radios=[...colorDialog.querySelectorAll('[role=radio]')],current=radios.indexOf(document.activeElement);
   #|      if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)){
   #|        event.preventDefault();event.stopImmediatePropagation();
-  #|        const base=Math.max(0,current),columns=8,row=Math.floor(base/columns)*columns;
+  #|        const columns=Number(getComputedStyle(event.target.closest('[role=radiogroup]')).getPropertyValue('--editor-color-columns'))||8;
+  #|        const base=Math.max(0,current),row=Math.floor(base/columns)*columns;
   #|        const next=event.key==='Home'?row:event.key==='End'?Math.min(row+columns-1,radios.length-1):event.key==='ArrowUp'?(base+radios.length-columns)%radios.length:event.key==='ArrowDown'?(base+columns)%radios.length:row+(base-row+(event.key==='ArrowLeft'?columns-1:1))%columns;
   #|        radios.forEach((radio,i)=>radio.tabIndex=i===next?0:-1);radios[next]?.focus();return;
   #|      }
@@ -81,7 +87,12 @@ extern "js" fn attach_chrome(
   #|    }
   #|    if (document.documentElement.classList.contains('editor-is-dragging'))return;
   #|    if (surface()?.contains(event.target) && (event.key==='Backspace'||event.key==='Delete'||event.key.length===1)) emit('changed');
-  #|    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); event.stopImmediatePropagation(); emit('link'); return; }
+  #|    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+  #|      event.preventDefault(); event.stopImmediatePropagation();
+  #|      const link=findLink(event.target);
+  #|      if(link)emit('edit-focused-link',linkData(link));else emit('link');
+  #|      return;
+  #|    }
   #|    if ((surface()?.contains(event.target)||event.target.closest?.('[data-drag-handle]')||menu?.contains(event.target))&&event.altKey&&event.shiftKey&&['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit(event.key==='ArrowUp'?'moveup':'movedown',{block:event.target.closest?.('[data-block-rail]')?.dataset.blockRail||menu?.dataset.menuTarget||''});return;}
   #|    if(menu)return;
   #|    if(event.key==='Escape'&&document.querySelector(`[data-table-selection="${id}"]`))return;
@@ -90,10 +101,21 @@ extern "js" fn attach_chrome(
   #|    if (!menu && surface()?.contains(event.target) && event.altKey && event.key === 'F10') { event.preventDefault(); event.stopImmediatePropagation(); emit('block'); }
   #|  };
   #|  document.addEventListener('keydown',keys,{...options,capture:true});
+  #|  document.addEventListener('ourdocs-link-reveal',event=>{const link=findLink(event.target);if(link)emit('link-preview',linkData(link));},options);
+  #|  document.addEventListener('pointerover',event=>{
+  #|    if(event.buttons || event.pointerType==='touch')return;
+  #|    const link=findLink(event.target),old=findLink(event.relatedTarget),preview=root()?.querySelector('[data-link-preview]');
+  #|    if(link&&link===old)return;
+  #|    cancelLink();
+  #|    if(link){linkTimer=setTimeout(()=>{if(link.isConnected)emit('link-preview',linkData(link));},100);return;}
+  #|    if(preview&&!preview.contains(event.target)&&!preview.contains(document.activeElement))linkTimer=setTimeout(()=>emit('link-leave'),180);
+  #|  },options);
   #|  document.addEventListener('pointerdown',event=>{
+  #|    cancelLink();
   #|    const chrome = root();
   #|    if (chrome?.contains(event.target)) {
-  #|      if (event.target.closest('button') && !event.target.closest('[data-link-dialog]')) event.preventDefault();
+  #|      // Keep mouse focus in the editor without canceling WebKit's touch click.
+  #|      if (event.pointerType==='mouse' && event.target.closest('button') && !event.target.closest('[data-link-dialog]')) event.preventDefault();
   #|      return;
   #|    }
   #|    if (surface()?.contains(event.target)){claimRail();emit('surfaceclick');}
@@ -111,11 +133,12 @@ extern "js" fn attach_chrome(
   #|    const marker=[...(surface()?.querySelectorAll('li > [data-block-id]')||[])].reverse().find(block=>{const rect=block.getBoundingClientRect(),list=block.parentElement.parentElement,gutter=parseFloat(getComputedStyle(list).paddingInlineStart)||0;return event.clientX>=rect.left-gutter&&event.clientX<rect.left&&event.clientY>=rect.top&&event.clientY<=rect.bottom;});
   #|    // Quotes and table chrome publish the same DOM-owned container region.
   #|    const region=event.target.closest?.('[data-block-hover-zone]');
-  #|    let element = region?.closest('[data-block-container]')||marker||event.target.closest?.('[data-block-id]')||(event.target.matches?.('[data-quote-id]')?event.target:null);
+  #|    const code=event.target.closest?.('.blocks-code-container')?.querySelector('.blocks-code-block[data-block-id]');
+  #|    let element = region?.closest('[data-block-container]')||marker||code||event.target.closest?.('[data-block-id]')||(event.target.matches?.('[data-quote-id]')?event.target:null);
   #|    const cell=event.target.closest?.('[data-table-cell]');
   #|    if(!element&&cell){const leaves=[...cell.querySelectorAll('[data-block-id]')].filter(leaf=>{const rect=leaf.getBoundingClientRect();return leaf.closest('[data-table-cell]')===cell&&event.clientX>=rect.left&&event.clientX<=rect.right;});element=leaves.reduce((nearest,leaf)=>{const distance=el=>{const rect=el.getBoundingClientRect();return Math.max(rect.top-event.clientY,0,event.clientY-rect.bottom);};return !nearest||distance(leaf)<distance(nearest)?leaf:nearest;},null);}
   #|    if (element && surface()?.contains(element)) {
-  #|      const rect = element.getBoundingClientRect();
+  #|      const rect = (element.classList.contains('blocks-code-block')?element.parentElement:element).getBoundingClientRect();
   #|      hovered={left:rect.left,top:rect.top,bottom:rect.bottom};
   #|      hoverBlock(element.dataset.blockId||element.dataset.quoteId||element.dataset.tableId);
   #|    } else if(event.target.closest?.('[data-table-id]')){cancelHover();hovered=null;emit('unhover');
@@ -125,7 +148,13 @@ extern "js" fn attach_chrome(
   #|      cancelHover();if(!between){hovered=null;emit('unhover');}
   #|    }
   #|  },options);
-  #|  document.addEventListener('focusin',event=>{if(inside(event.target)){claimRail();emit('rail-focus');}else emit('outside');},options);
+  #|  document.addEventListener('focusin',event=>{
+  #|    cancelLink();
+  #|    if(inside(event.target)){
+  #|      claimRail();emit('rail-focus');
+  #|      const link=findLink(event.target);if(link)emit('link-preview',linkData(link));
+  #|    }else emit('outside');
+  #|  },options);
   #|  return {abort,id};
   #|}
 
@@ -167,6 +196,7 @@ priv struct ChromeEvent {
   target : String
   after : Bool
   block : String
+  offset : Int32?
   placement : String?
 }
 

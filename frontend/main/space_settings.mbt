@@ -19,7 +19,6 @@ struct SpaceSettingsState {
   color : String
   busy : Bool
   error : String
-  saved : Bool
   leaving : Bool
 }
 
@@ -43,8 +42,9 @@ fn space_settings_component(
   expired : @rabbita.Cmd,
   updated : @rabbita.Emit[Space],
 ) -> @rabbita.Val[@html.Html] {
-  let (state, emit) = @rabbita.create_state_with_init(
-    init=emit => {
+  let (state, emit) = @rabbita.create_state_with_input(
+    input=language,
+    init=(emit, _) => {
       (
         SpaceSettingsState::{
           settings: None,
@@ -54,7 +54,6 @@ fn space_settings_component(
           color: "auto",
           busy: false,
           error: "",
-          saved: false,
           leaving: false,
         },
         request(
@@ -66,7 +65,7 @@ fn space_settings_component(
         ),
       )
     },
-    update=(state, msg, emit) => {
+    update=(state, language, msg, emit) => {
       match msg {
         LoadedSpaceSettings(response) | SavedSpaceSettings(response) => {
           if response.status == 401 {
@@ -87,12 +86,16 @@ fn space_settings_component(
                   color: next.color,
                   busy: false,
                   error: "",
-                  saved: msg is SavedSpaceSettings(_),
                 },
                 if msg is SavedSpaceSettings(_) {
                   @rabbita.batch([
                     updated(next.space),
                     @cmd.custom_cmd(_ => refresh_space_controls()),
+                    @toast.show(
+                      "settings:space:" + id,
+                      @i18n.text(language, "settings.saved"),
+                      tone=Success,
+                    ),
                   ])
                 } else {
                   @rabbita.none
@@ -129,14 +132,13 @@ fn space_settings_component(
               } else {
                 state.color
               },
-              saved: false,
               error: "",
             },
             @rabbita.none,
           )
         SaveSpaceSettings if !state.busy =>
           (
-            { ..state, busy: true, error: "", saved: false, },
+            { ..state, busy: true, error: "", },
             request(
               "/api/spaces/" + id + "/settings",
               "PUT",
@@ -189,7 +191,7 @@ fn space_settings_component(
         div(class="settings-content", [
           form(class="settings-form", on_submit=emit(SaveSpaceSettings), [
             section(class="settings-section", [
-              h2(@i18n.text(language, "settings.spaceGeneral")),
+              h2(class="sr-only", @i18n.text(language, "settings.spaceGeneral")),
               if !settings.can_manage {
                 p(
                   class="settings-description",
@@ -378,15 +380,6 @@ fn space_settings_component(
             nothing
           },
           error_banner(language, state.error),
-          if state.saved {
-            p(
-              class="form-success",
-              attrs=Attrs::build().role("status"),
-              @i18n.text(language, "settings.saved"),
-            )
-          } else {
-            nothing
-          },
         ])
       } else if state.error.is_empty() {
         loading_view(language, false)

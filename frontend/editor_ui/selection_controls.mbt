@@ -29,7 +29,7 @@ fn selection_control_layout(
         ),
       )
     }
-    output.append(available)
+    output.push(@html.div(class="editor-tool-group", available))
   }
   output
 }

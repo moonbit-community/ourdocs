@@ -87,6 +87,7 @@ pub fn Session::set_focused(self : Session, focused : Bool) -> Unit {
   }
   self.focused = focused
   if !focused {
+    self.typing = None
     self.state = self.state.end_input_sequence()
   }
   self.publish()

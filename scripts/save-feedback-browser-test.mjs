@@ -32,7 +32,7 @@ await context.addInitScript(()=>{
 if(process.env.OURDOCS_TOAST_FALLBACK==='1')await context.addInitScript(()=>{delete HTMLElement.prototype.popover;delete document.ariaNotify;});
 const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
 const status=page.locator('[data-save-status]'),surface=page.locator('.blocks-surface'),toasts=page.locator('[data-toast-id]');
-const saveToast=toasts.filter({hasText:'Changes save automatically'});
+const saveToast=toasts.filter({hasText:'All changes saved.'});
 const check=(value,message)=>{assert.ok(value,message);assertions++;};
 const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 const show=(id,message,duration=1000,tone='Info')=>page.evaluate(({id,message,duration,tone})=>document.dispatchEvent(new CustomEvent('ourdocs-toast',{detail:JSON.stringify({kind:'show',id,message,duration,tone})})),{id,message,duration,tone});
@@ -123,11 +123,14 @@ try{
   check(!(await status.innerText()).includes('All changes saved'),'the combined status never reports saved while disconnected');
   await context.setOffline(false);await key('Control');await saved();await clear();
   await page.locator('#chrome-language-trigger').click();await page.getByRole('option',{name:'中文',exact:true}).click();await page.waitForFunction(()=>document.documentElement.lang.startsWith('zh'));
-  await surface.focus();await key('Meta');await toasts.waitFor();check((await toasts.innerText()).includes('修改会自动保存'),'shortcut feedback is localized');
+  await surface.focus();await key('Meta');await toasts.waitFor();check(await toasts.locator('.ui-toast-message').innerText()==='所有修改已保存。','shortcut feedback is localized');
   check(await status.innerText()==='所有修改已保存','the combined status is localized');
   await page.evaluate(()=>document.documentElement.dataset.theme='dark');await frames();check(await toasts.evaluate(el=>getComputedStyle(el).backgroundColor)==='rgb(43, 48, 57)','toasts use the shared dark overlay surface');
   await page.screenshot({path:join(directory,'saved-dark.png')});
-  await page.setViewportSize({width:390,height:844});await frames();const box=await toasts.boundingBox();check(box.x>=0&&box.x+box.width<=390,'mobile feedback fits the viewport');await page.screenshot({path:join(directory,'mobile.png')});
+  await page.setViewportSize({width:390,height:844});await frames();const box=await toasts.boundingBox();
+  const header=await page.locator('.workspace-topbar').boundingBox();
+  check(box.x>=0&&box.x+box.width<=390&&box.y>header.y+header.height&&box.y+box.height<=844,'mobile feedback fits below navigation and stays inside the viewport');
+  await page.screenshot({path:join(directory,'mobile.png')});
   check(errors.length===0,'no browser errors: '+errors.join('; '));
   console.log('Save feedback and toast framework passed ('+assertions+' assertions). Evidence: '+directory);
 }finally{await context.close();await closeBrowser(browser);if(server)await stopChildServer(server);}

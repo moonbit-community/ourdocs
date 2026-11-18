@@ -1,0 +1,169 @@
+///|
+fn init {
+  bind_select_events()
+}
+
+///|
+extern "js" fn bind_select_events() -> Unit =
+  #|() => {
+  #|  if (typeof document === 'undefined') return;
+  #|  const nativePopover = 'showPopover' in HTMLElement.prototype;
+  #|  const nativeAnchor = nativePopover && CSS.supports('position-area: block-end span-inline-end')
+  #|    && CSS.supports('position-try-fallbacks: flip-block');
+  #|  let open = null;
+  #|  let query = '', lastKey = 0;
+  #|  const options = () => [...open.list.children];
+  #|
+  #|  function highlight(option) {
+  #|    open.active?.removeAttribute('data-active');
+  #|    open.active = option;
+  #|    const focusTarget = open.search || open.trigger;
+  #|    if (!option) { focusTarget.removeAttribute('aria-activedescendant'); return; }
+  #|    option.setAttribute('data-active', '');
+  #|    focusTarget.setAttribute('aria-activedescendant', option.id);
+  #|    const row = option.getBoundingClientRect();
+  #|    const list = open.list.getBoundingClientRect();
+  #|    if (row.top < list.top) open.list.scrollTop += row.top - list.top;
+  #|    else if (row.bottom > list.bottom) open.list.scrollTop += row.bottom - list.bottom;
+  #|  }
+  #|
+  #|  function close() {
+  #|    if (!open) return;
+  #|    const { trigger, panel, active, search } = open;
+  #|    open = null;
+  #|    observer.disconnect();
+  #|    query = '';
+  #|    active?.removeAttribute('data-active');
+  #|    trigger.setAttribute('aria-expanded', 'false');
+  #|    (search || trigger).removeAttribute('aria-activedescendant');
+  #|    panel.removeAttribute('data-select-open');
+  #|    if (nativePopover && panel.matches(':popover-open')) panel.hidePopover();
+  #|  }
+  #|
+  #|  function position() {
+  #|    if (!open) return;
+  #|    const { trigger, panel } = open;
+  #|    if (!trigger.isConnected || trigger.disabled || !panel.isConnected) return close();
+  #|    const target = trigger.getBoundingClientRect();
+  #|    const width = document.documentElement.clientWidth;
+  #|    const height = document.documentElement.clientHeight;
+  #|    panel.style.setProperty('--ui-select-trigger-width', `${Math.min(target.width, width - 16)}px`);
+  #|    if (nativeAnchor) return;
+  #|    const below = height - target.bottom - 12;
+  #|    const above = target.top - 12;
+  #|    const wanted = Math.min(open.list.scrollHeight + (open.search?.offsetHeight || 0) + 8, 240);
+  #|    const flip = below < wanted && above > below;
+  #|    panel.style.maxHeight = `${Math.max(0, Math.min(240, flip ? above : below))}px`;
+  #|    const box = panel.getBoundingClientRect();
+  #|    const start = getComputedStyle(trigger).direction === 'rtl' ? target.right - box.width : target.left;
+  #|    panel.style.left = `${Math.max(8, Math.min(start, width - box.width - 8))}px`;
+  #|    panel.style.top = `${flip ? target.top - box.height - 4 : target.bottom + 4}px`;
+  #|  }
+  #|
+  #|  const observer = new MutationObserver(records => {
+  #|    position();
+  #|    if (open?.search && records.some(record => open.list.contains(record.target))) {
+  #|      highlight(options()[0]);
+  #|    }
+  #|  });
+  #|
+  #|  function show(trigger, fromEnd = false) {
+  #|    close();
+  #|    const panel = document.getElementById(trigger.dataset.uiSelectPanelId);
+  #|    const list = document.getElementById(trigger.getAttribute('aria-controls'));
+  #|    if (!panel || !list || trigger.disabled) return;
+  #|    const search = panel.querySelector('[data-ui-select-search]');
+  #|    if (nativeAnchor) {
+  #|      const anchor = `--select-${CSS.escape(trigger.id)}`;
+  #|      trigger.style.setProperty('anchor-name', anchor);
+  #|      panel.style.setProperty('position-anchor', anchor);
+  #|      panel.setAttribute('data-select-anchor', '');
+  #|    }
+  #|    if (nativePopover) panel.showPopover({ source: trigger });
+  #|    panel.setAttribute('data-select-open', '');
+  #|    trigger.setAttribute('aria-expanded', 'true');
+  #|    open = { trigger, panel, list, search, active: null };
+  #|    position();
+  #|    const items = options();
+  #|    highlight(items.find(option => option.getAttribute('aria-selected') === 'true')
+  #|      || (fromEnd ? items.at(-1) : items[0]));
+  #|    search?.focus({ preventScroll: true });
+  #|    observer.observe(list, { childList: true, subtree: true, characterData: true });
+  #|    observer.observe(trigger, { attributes: true, attributeFilter: ['disabled'] });
+  #|    observer.observe(document.body, { childList: true, subtree: true });
+  #|  }
+  #|
+  #|  document.addEventListener('click', event => {
+  #|    const trigger = event.target.closest?.('[data-ui-select-trigger]');
+  #|    if (trigger && !trigger.disabled) {
+  #|      if (open?.trigger === trigger) close();
+  #|      else { trigger.focus({ preventScroll: true }); show(trigger); }
+  #|    } else if (open?.list.contains(event.target) && event.target.closest?.('[role="option"]')) {
+  #|      if (open.trigger.disabled) event.stopImmediatePropagation();
+  #|      open.trigger.focus({ preventScroll: true });
+  #|      close();
+  #|    }
+  #|  }, true);
+  #|
+  #|  document.addEventListener('keydown', event => {
+  #|    const searching = !!open?.search && event.target === open.search;
+  #|    const trigger = searching ? open.trigger : event.target.closest?.('[data-ui-select-trigger]');
+  #|    if (!trigger || trigger.disabled || event.isComposing || event.keyCode === 229
+  #|      || event.ctrlKey || event.metaKey || event.altKey) return;
+  #|    const key = event.key;
+  #|    const expanded = open?.trigger === trigger;
+  #|    if (expanded && key === 'Tab') {
+  #|      if (searching) trigger.focus({ preventScroll: true });
+  #|      else open.active?.click();
+  #|      close();
+  #|      return;
+  #|    }
+  #|    if (!expanded && key === 'Escape') return;
+  #|    const navigation = ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key);
+  #|    const activate = key === 'Enter' || key === ' ';
+  #|    const printable = !activate && key.length === 1;
+  #|    if (searching && !['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(key)) return;
+  #|    if (!navigation && !activate && !printable && key !== 'Escape') return;
+  #|    event.preventDefault();
+  #|    event.stopImmediatePropagation();
+  #|    if (key === 'Escape') { trigger.focus({ preventScroll: true }); return close(); }
+  #|    if (!expanded) show(trigger, key === 'ArrowUp' || key === 'End');
+  #|    if (!open) return;
+  #|    if (activate) { if (expanded) open.active?.click(); return; }
+  #|    const items = options();
+  #|    if (!items.length) return;
+  #|    const current = items.indexOf(open.active);
+  #|    if (key === 'Home') highlight(items[0]);
+  #|    else if (key === 'End') highlight(items.at(-1));
+  #|    else if (expanded && key === 'ArrowUp') highlight(items[Math.max(0, current - 1)]);
+  #|    else if (expanded && key === 'ArrowDown') highlight(items[Math.min(items.length - 1, current + 1)]);
+  #|    else if (printable) {
+  #|      const letter = key.toLocaleLowerCase();
+  #|      const now = performance.now();
+  #|      const repeated = query === letter;
+  #|      query = now - lastKey > 700 || repeated ? letter : query + letter;
+  #|      lastKey = now;
+  #|      const start = expanded && query.length === 1 ? current + 1 : Math.max(0, current);
+  #|      const ordered = [...items.slice(start), ...items.slice(0, start)];
+  #|      const match = ordered.find(option => option.textContent.trim().toLocaleLowerCase().startsWith(query));
+  #|      if (match) highlight(match);
+  #|    }
+  #|  }, true);
+  #|
+  #|  document.addEventListener('mousedown', event => {
+  #|    if (open?.list.contains(event.target) && event.target.closest?.('[role="option"]')) event.preventDefault();
+  #|  }, true);
+  #|  document.addEventListener('pointerdown', event => {
+  #|    if (open && !open.panel.contains(event.target) && !open.trigger.contains(event.target)) close();
+  #|  }, true);
+  #|  document.addEventListener('focusin', event => {
+  #|    if (open && event.target !== open.trigger && !open.panel.contains(event.target)) close();
+  #|  });
+  #|  document.addEventListener('close', event => {
+  #|    if (open && event.target.contains(open.trigger)) close();
+  #|  }, true);
+  #|  window.addEventListener('resize', position, { passive: true });
+  #|  window.addEventListener('scroll', event => {
+  #|    if (open && event.target !== open.list) position();
+  #|  }, { capture: true, passive: true });
+  #|}
