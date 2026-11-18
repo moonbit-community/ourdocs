@@ -95,6 +95,9 @@ jobs:
       - name: Test account mail and workspace journeys
         timeout-minutes: 5
         run: |
+          browser_arch="$(uname -m)-linux-gnu"
+          export LD_LIBRARY_PATH="$PWD/.preview/editor-ci-deps/root/usr/lib/$browser_arch:$PWD/.preview/editor-ci-deps/root/lib/$browser_arch${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export FONTCONFIG_FILE="$PWD/.preview/editor-ci-deps/fonts.conf"
           sh scripts/run-browser-ci.sh node scripts/account-security-test.mjs
           sh scripts/run-browser-ci.sh node scripts/account-smtp-test.mjs
           sh scripts/run-browser-ci.sh node scripts/accounts-browser-test.mjs

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {mkdir,mkdtemp,copyFile} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {chromium,webkit} from 'playwright';
 import {syntaxAssets} from './syntax-assets.mjs';
@@ -11,8 +12,10 @@ const directory=await mkdtemp(join(root,'.preview/sidebar-layout-')),assets=join
 for(const file of ['index.html','styles.css','favicon.svg','offline-worker.js'])await copyFile(join(root,'frontend/public',file),join(assets,file));
 await copyFile(join(root,'editor/theme.css'),join(assets,'editor.css'));await copyFile(join(root,'_build/js/release/build/ourdocs/frontend/main/main.js'),join(assets,'app.js'));await shellAssets(assets);
 const port=process.env.OURDOCS_SIDEBAR_PORT||'4550',base='http://127.0.0.1:'+port,env={...process.env,OURDOCS_DB:join(directory,'data.sqlite'),OURDOCS_ASSETS:assets,OURDOCS_PORT:port,OURDOCS_ORIGIN:base};
+const dependencies=join(root,'.preview/editor-ci-deps');
+if(process.platform==='linux'&&existsSync(join(dependencies,'root'))){const arch=process.arch==='arm64'?'aarch64-linux-gnu':'x86_64-linux-gnu';env.LD_LIBRARY_PATH=[join(dependencies,'root/usr/lib',arch),join(dependencies,'root/lib',arch),env.LD_LIBRARY_PATH].filter(Boolean).join(':');env.FONTCONFIG_FILE=join(dependencies,'fonts.conf');}
 assert.equal(spawnSync(join(root,'_build/native/release/build/ourdocs/backend/seed/seed.exe'),[],{env,encoding:'utf8'}).status,0);
-const browser=await {chromium,webkit}[process.env.OURDOCS_BROWSER||'chromium'].launch({headless:true}),context=await browser.newContext({viewport:{width:1440,height:1000},serviceWorkers:'block',reducedMotion:'reduce'}),page=await context.newPage(),errors=[];
+const browser=await {chromium,webkit}[process.env.OURDOCS_BROWSER||'chromium'].launch({headless:true,env}),context=await browser.newContext({viewport:{width:1440,height:1000},serviceWorkers:'block',reducedMotion:'reduce'}),page=await context.newPage(),errors=[];
 page.on('pageerror',error=>errors.push(error.message));
 const sidebar=page.locator('.sidebar'),resize=page.locator('[data-sidebar-resize]'),collapse=page.locator('[data-sidebar-toggle=collapse]'),expand=page.locator('[data-sidebar-toggle=expand]'),surface=page.locator('.blocks-surface');
 const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
