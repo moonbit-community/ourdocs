@@ -5,7 +5,6 @@ struct PersonalSettingsState {
   loading : Bool
   busy : Bool
   error : String
-  success : String
   current_password : String
   password : String
   confirm_password : String
@@ -22,8 +21,9 @@ enum PersonalSettingsMsg {
   SavedPersonal(Response)
   ChangePassword
   ChangedPassword(Response)
+  LoadedSessions(Response)
   RevokeSessions
-  SessionResponse(Response)
+  RevokedSessions(Response)
   PickedAvatar(String)
   UploadAvatar
   AvatarResponse(Response)
@@ -39,15 +39,15 @@ fn personal_settings_component(
   apply : @rabbita.Emit[AccountSettings],
   expired : @rabbita.Cmd,
 ) -> @rabbita.Val[@html.Html] {
-  let (state, emit) = @rabbita.create_state_with_init(
-    init=emit => {
+  let (state, emit) = @rabbita.create_state_with_input(
+    input=language,
+    init=(emit, _) => {
       (
         PersonalSettingsState::{
           profile: AccountSettings::initial(user),
           loading: true,
           busy: false,
           error: "",
-          success: "",
           current_password: "",
           password: "",
           confirm_password: "",
@@ -67,13 +67,13 @@ fn personal_settings_component(
             "/api/account/sessions",
             "GET",
             Json::null(),
-            emit.map(response => SessionResponse(response)),
+            emit.map(response => LoadedSessions(response)),
             owner=user.id,
           ),
         ]),
       )
     },
-    update=(state, msg, emit) => {
+    update=(state, language, msg, emit) => {
       match msg {
         LoadedProfile(response)
         | SavedPersonal(response)
@@ -93,14 +93,26 @@ fn personal_settings_component(
                   loading: false,
                   busy: false,
                   error: "",
-                  success: if msg is LoadedProfile(_) {
-                    ""
-                  } else {
-                    "settings.saved"
-                  },
                   avatar_preview: "",
                 },
-                apply(next),
+                @rabbita.batch([
+                  apply(next),
+                  match msg {
+                    SavedPersonal(_) =>
+                      @toast.show(
+                        "settings:personal",
+                        @i18n.text(next.language, "settings.saved"),
+                        tone=Success,
+                      )
+                    AvatarResponse(_) =>
+                      @toast.show(
+                        "settings:avatar",
+                        @i18n.text(language, "settings.avatarUpdated"),
+                        tone=Success,
+                      )
+                    _ => @rabbita.none
+                  },
+                ]),
               )
             }
           }
@@ -133,7 +145,6 @@ fn personal_settings_component(
               ..state,
               profile,
               error: "",
-              success: "",
               query: if field == "query" {
                 value
               } else {
@@ -160,7 +171,7 @@ fn personal_settings_component(
         }
         SavePersonal if !state.busy =>
           (
-            { ..state, busy: true, error: "", success: "", },
+            { ..state, busy: true, error: "", },
             request(
               "/api/account/settings",
               "PUT",
@@ -174,7 +185,7 @@ fn personal_settings_component(
             return ({ ..state, error: "passwordMismatch", }, @rabbita.none)
           }
           (
-            { ..state, busy: true, error: "", success: "", },
+            { ..state, busy: true, error: "", },
             request(
               "/api/account/password",
               "POST",
@@ -196,11 +207,14 @@ fn personal_settings_component(
                 current_password: "",
                 password: "",
                 confirm_password: "",
-                success: "settings.passwordChanged",
                 error: "",
                 sessions: 1,
               },
-              @rabbita.none,
+              @toast.show(
+                "settings:password",
+                @i18n.text(language, "settings.passwordChanged"),
+                tone=Success,
+              ),
             )
           } else {
             (
@@ -211,47 +225,45 @@ fn personal_settings_component(
         }
         RevokeSessions if !state.busy =>
           (
-            { ..state, busy: true, error: "", success: "", },
+            { ..state, busy: true, error: "", },
             request(
               "/api/account/sessions/revoke",
               "POST",
               Json::null(),
-              emit.map(response => SessionResponse(response)),
+              emit.map(response => RevokedSessions(response)),
               owner=user.id,
             ),
           )
-        SessionResponse(response) => {
+        LoadedSessions(response) | RevokedSessions(response) => {
           if response.status == 401 {
             return ({ ..state, busy: false, }, expired)
           }
+          let revoked = msg is RevokedSessions(_)
+          let busy = state.busy && !revoked
           if response.status == 200 &&
             response.data is { "count": Number(count, ..), .. } {
             (
-              {
-                ..state,
-                busy: false,
-                sessions: count.to_int(),
-                success: if state.busy {
-                  "settings.sessionsRevoked"
-                } else {
-                  state.success
-                },
+              { ..state, busy, sessions: count.to_int(), },
+              if revoked {
+                @toast.show(
+                  "settings:sessions",
+                  @i18n.text(language, "settings.sessionsRevoked"),
+                  tone=Success,
+                )
+              } else {
+                @rabbita.none
               },
-              @rabbita.none,
             )
           } else {
             (
-              { ..state, busy: false, error: account_response_error(response), },
+              { ..state, busy, error: account_response_error(response), },
               @rabbita.none,
             )
           }
         }
         PickedAvatar(data) =>
           if data.has_prefix("data:image/png;base64,") {
-            (
-              { ..state, avatar_preview: data, error: "", success: "", },
-              @rabbita.none,
-            )
+            ({ ..state, avatar_preview: data, error: "", }, @rabbita.none)
           } else {
             ({ ..state, error: "account.invalid.avatar", }, @rabbita.none)
           }
@@ -280,7 +292,7 @@ fn personal_settings_component(
         _ => (state, @rabbita.none)
       }
     },
-    subscriptions=(_, emit) => {
+    subscriptions=(_, _, emit) => {
       @sub.custom_sub(
         "settings-ui",
         Local,
@@ -563,15 +575,6 @@ fn personal_settings_component(
             ])
           },
           error_banner(language, state.error),
-          if !state.success.is_empty() {
-            p(
-              class="form-success",
-              attrs=Attrs::build().role("status"),
-              @i18n.text(language, state.success),
-            )
-          } else {
-            nothing
-          },
         ])
       },
     ])

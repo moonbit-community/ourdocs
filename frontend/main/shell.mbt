@@ -54,6 +54,7 @@ fn workspace_component(
     user.id,
     data,
     refresh,
+    language,
     emit(Expired),
   )
   let newly_created : Ref[String?] = { val: None, }

@@ -169,7 +169,6 @@ h1, h2 { text-wrap: balance; }
 .space-member-row { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:14px 0; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
 .space-member-row p, .space-role { color:var(--muted); font-size:12px; }
 .space-member-row strong { font-size:14px; font-weight:550; }
-.form-success { margin-top:16px; color:#247347; font-size:13px; }
 @media (max-width:700px) { .account-main { margin-top:12px; } .account-links a,.account-links button,.spaces-links a { min-height:44px; display:inline-flex; align-items:center; }  }
 .login-panel > h2 { font-size: 27px; font-weight: 650; letter-spacing: -.02em; }
 .panel-description { color: var(--muted); margin: 9px 0 34px; }
@@ -512,7 +511,6 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 
 :root[data-theme=dark] ::selection { background:#3c5685; color:#eef4ff; }
 :root[data-theme=dark] .error-banner {background:#48272d;}
-:root[data-theme=dark] .form-success {color:#94d4ab;}
 :root[data-theme=dark] .primary-button {color:#15243b;}
 :root[data-theme=dark] .appearance-option {background:var(--paper);}
 :root[data-theme=dark] .space-avatar {filter:brightness(.85);}

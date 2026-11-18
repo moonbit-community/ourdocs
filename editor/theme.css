@@ -404,7 +404,9 @@
   .ui-toast { animation: none !important; transition: opacity 100ms linear !important; translate: none; }
 }
 @media (max-width: 600px) {
-  .ui-toast-region { top: 16px; }
+  .ui-toast-region { top: auto; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); width: max-content; max-width: min(360px, calc(100vw - 32px)); }
+  .ui-toast { padding: 4px 6px 4px 12px; }
+  .ui-toast-close { width: 40px; height: 40px; padding: 11px; }
 }
 @media (forced-colors: active) {
   .ui-toast { outline: 1px solid CanvasText; }
