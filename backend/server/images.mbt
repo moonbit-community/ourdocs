@@ -105,7 +105,8 @@ fn AttachmentService::image_routes(
   ctx : @moonback.ModuleContext,
 ) -> Unit raise {
   ctx.post("/api/documents/:id/attachments/:attachment/image", (req, res) => {
-    guard attachment_user(self.db, req, res, mutation=true) is Some(user) else {
+    guard attachment_user(self.db, req, res, mutation=true, write=true)
+      is Some(user) else {
       return
     }
     try {

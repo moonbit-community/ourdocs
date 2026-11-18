@@ -125,10 +125,19 @@ pub(all) struct Document {
   title : String
   summary : String
   author : String
+  author_id : String
   updated_at : String
   title_revision : Int32
 }
 pub fn Document::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct DocumentAccess {
+  can_edit : Bool
+  can_share : Bool
+  shared_only : Bool
+}
+pub fn DocumentAccess::to_json(Self) -> @json.Json
 
 #derive(@json.ToJson)
 pub(all) struct DocumentState {
@@ -217,6 +226,7 @@ pub fn Store::begin_image_upload(Self, User, String, String, String, Int64) -> A
 pub fn Store::begin_registration(Self, String, String, String, String) -> Unit raise
 pub fn Store::cancel_attachment(Self, User, String, String, Int64) -> Attachment raise
 pub fn Store::change_password(Self, User, String, String, String) -> Unit raise
+pub fn Store::claim_document_share(Self, User, String) -> String raise
 pub fn Store::close(Self) -> Unit
 pub fn Store::complete_account_mail(Self, String, Bool) -> Unit raise
 pub fn Store::complete_attachment_upload(Self, User, String, AttachmentAttempt, Int64) -> Attachment raise
@@ -224,11 +234,15 @@ pub fn Store::complete_image_upload(Self, User, String, String, AttachmentAttemp
 pub fn Store::configure_attachment_stores(Self, Map[String, String]) -> Unit raise
 pub fn Store::create_account_session(Self, User) -> String raise
 pub fn Store::create_document(Self, User, String, String, String) -> CreateDocumentResult raise
+pub fn Store::create_document_share(Self, User, String, String) -> @json.Json raise
 pub fn Store::create_space(Self, User, String, String, String) -> Space raise
 pub fn Store::current_user(Self, String) -> User? raise
+pub fn Store::disable_document_share(Self, User, String, String) -> Unit raise
 pub fn Store::document(Self, User, String) -> (Document, Array[Block])? raise
+pub fn Store::document_access(Self, User, String) -> DocumentAccess? raise
 pub fn Store::document_image_dimensions(Self, User, String) -> Map[String, @core.ImageDimensions] raise
 pub fn Store::document_metadata(Self, User, String) -> Document? raise
+pub fn Store::document_shares(Self, User, String) -> @json.Json raise
 pub fn Store::document_state(Self, User, String) -> DocumentState? raise
 pub fn Store::documents(Self, User, String) -> Array[Document] raise
 pub fn Store::expired_attachment_attempts(Self, Int64, storage_id? : String) -> Array[AttachmentAttempt] raise
@@ -248,6 +262,7 @@ pub fn Store::patch_preference(Self, User, String, String) -> AccountSettings ra
 pub fn Store::register_attachment_store(Self, String, String) -> Unit raise
 pub fn Store::release_attachment_attempt(Self, String, Int64) -> Unit raise
 pub fn Store::remove_avatar(Self, User) -> AccountSettings raise
+pub fn Store::remove_document_share(Self, User, String, String) -> Unit raise
 pub fn Store::remove_space_member(Self, User, String, String) -> Unit raise
 pub fn Store::rename_document(Self, User, String, String, Int32) -> RenameDocumentResult raise
 pub fn Store::reorder_documents(Self, User, String, Array[String]) -> Unit raise
@@ -263,6 +278,7 @@ pub fn Store::save_avatar(Self, User, Bytes) -> AccountSettings raise
 pub fn Store::save_document_state(Self, User, String, String, Int32, Int32) -> SaveResult raise
 pub fn Store::seed(Self, rich_documents? : Bool) -> Unit raise
 pub fn Store::session_count(Self, User) -> Int32 raise
+pub fn Store::shared_documents(Self, User) -> Array[Document] raise
 pub fn Store::space(Self, User, String) -> Space? raise
 pub fn Store::space_invitations(Self, User, String) -> Array[SpaceInvitation] raise
 pub fn Store::space_members(Self, User, String) -> Array[SpaceMember] raise

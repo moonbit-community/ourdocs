@@ -405,6 +405,10 @@ async fn Rooms::serve(
             }
           }
           Update if hello && packet.sequence == last_sequence + 1 => {
+            guard db.document_access(user, id) is Some({ can_edit: true, .. }) else {
+              socket.send_close(code=PolicyViolation, reason="access")
+              break
+            }
             if db.document_state(user, id).unwrap().schema_version >
               peer.supported_schema {
               socket.send_close(code=ProtocolError, reason="reload-required")

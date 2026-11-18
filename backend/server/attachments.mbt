@@ -110,6 +110,7 @@ async fn attachment_user(
   req : @moonback.Request,
   res : @moonback.Responder,
   mutation~ : Bool = false,
+  write~ : Bool = false,
 ) -> @store.User? {
   if mutation && req.headers.get("X-Ourdocs-Request") != Some("1") {
     res.send_json(
@@ -127,12 +128,16 @@ async fn attachment_user(
     )
     return None
   }
-  guard db.document_metadata(user, req.params["id"].to_owned()) is Some(_) else {
+  guard db.document_access(user, req.params["id"].to_owned()) is Some(access) else {
     res.send_json(
       { "message": "Document not found or access denied." },
       status=404,
       headers=private_headers(),
     )
+    return None
+  }
+  if write && !access.can_edit {
+    account_error(res, @store.AccountError::Forbidden)
     return None
   }
   Some(user)
@@ -299,7 +304,8 @@ fn AttachmentService::routes(
 ) -> Unit raise {
   self.image_routes(ctx)
   ctx.post("/api/documents/:id/attachments", (req, res) => {
-    guard attachment_user(self.db, req, res, mutation=true) is Some(user) else {
+    guard attachment_user(self.db, req, res, mutation=true, write=true)
+      is Some(user) else {
       return
     }
     try {
@@ -347,7 +353,8 @@ fn AttachmentService::routes(
     req,
     res,
   ) => {
-    guard attachment_user(self.db, req, res, mutation=true) is Some(user) else {
+    guard attachment_user(self.db, req, res, mutation=true, write=true)
+      is Some(user) else {
       return
     }
     self.upload(req, res, user) catch {
@@ -355,7 +362,8 @@ fn AttachmentService::routes(
     }
   })
   ctx.add_route(Delete, "/api/documents/:id/attachments/:attachment", (req, res) => {
-    guard attachment_user(self.db, req, res, mutation=true) is Some(user) else {
+    guard attachment_user(self.db, req, res, mutation=true, write=true)
+      is Some(user) else {
       return
     }
     try {
@@ -410,6 +418,9 @@ fn AttachmentService::routes(
         raise @store.AttachmentInvalid
       }
       let document_id = req.params["id"].to_owned()
+      guard self.db.document_access(user, document_id) is Some(permission) else {
+        raise @store.AttachmentMissing
+      }
       let entries : Map[String, Json] = Map([])
       for id in request.attachment_ids {
         if !entries.contains(id) {
@@ -438,15 +449,25 @@ fn AttachmentService::routes(
               "/attachments/" +
               id +
               (if image { "/image" } else { "/content" })
-            let access = self.config
+            let now = @attachment_storage.now_seconds()
+            let access : @attachment_storage.Access = if permission.shared_only {
+              {
+                url: proxy_url,
+                expires_at: None,
+                refresh_after: None,
+                server_time: now,
+              }
+            } else {
+              self.config
               .store(object.storage_id)
               .access(
                 object.object_key,
                 proxy_url,
                 self.config.url_ttl_seconds,
-                @attachment_storage.now_seconds(),
+                now,
                 image~,
               )
+            }
             {
               "attachment_id": Json(id),
               "access": access.to_json(),

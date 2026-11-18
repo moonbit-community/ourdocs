@@ -133,12 +133,12 @@ pub fn Store::attachment(
   id : String,
   now : Int64,
 ) -> Attachment raise {
-  guard self.document_metadata(user, document_id) is Some(_) else {
+  guard self.document_access(user, document_id) is Some(_) else {
     raise AttachmentMissing
   }
   let rows = self.db.query(
-    "SELECT a.* FROM document_attachments a JOIN documents d ON d.id = a.document_id JOIN space_members m ON m.space_id = d.space_id WHERE a.id = ? AND d.id = ? AND m.user_id = ?",
-    [Text(id), Text(document_id), Text(user.id)],
+    "SELECT * FROM document_attachments WHERE id = ? AND document_id = ?",
+    [Text(id), Text(document_id)],
   )
   guard rows.length() == 1 else { raise AttachmentMissing }
   row_attachment(rows[0], now)
@@ -162,7 +162,8 @@ pub fn Store::reserve_attachment(
   self.db.begin()
   let mut committed = false
   defer (if !committed { self.db.rollback() catch { _ => () } })
-  guard self.document_metadata(user, document_id) is Some(document) else {
+  guard self.document_access(user, document_id) is Some({ can_edit: true, .. }) &&
+    self.document_metadata(user, document_id) is Some(document) else {
     raise AttachmentMissing
   }
   guard attachment_hex(request_id, 32) &&
@@ -245,6 +246,9 @@ pub fn Store::attachment_upload(
   id : String,
   now : Int64,
 ) -> Attachment raise {
+  guard self.document_access(user, document_id) is Some({ can_edit: true, .. }) else {
+    raise AttachmentMissing
+  }
   let attachment = self.attachment(user, document_id, id, now)
   let creator = self.db.query(
     "SELECT creator_id FROM document_attachments WHERE id = ?",
@@ -371,6 +375,9 @@ pub fn Store::cancel_attachment(
   id : String,
   now : Int64,
 ) -> Attachment raise {
+  guard self.document_access(user, document_id) is Some({ can_edit: true, .. }) else {
+    raise AttachmentMissing
+  }
   let attachment = self.attachment(user, document_id, id, now)
   let creator = self.db.query(
     "SELECT creator_id FROM document_attachments WHERE id = ?",

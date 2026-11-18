@@ -343,7 +343,8 @@ async fn main {
         return
       }
       let id = req.params["id"].to_owned()
-      guard db.document_metadata(user, id) is Some(document) &&
+      guard db.document_access(user, id) is Some(access) &&
+        db.document_metadata(user, id) is Some(document) &&
         db.document_state(user, id) is Some(content) else {
         res.send_json(
           { "message": "Document not found or access denied." },
@@ -356,6 +357,7 @@ async fn main {
         {
           "document": document.to_json(),
           "content": content.to_json(),
+          "access": access.to_json(),
           "image_dimensions": @json.to_json(
             db.document_image_dimensions(user, id),
           ),
@@ -464,6 +466,7 @@ async fn main {
     )
     settings_routes(ctx, db, attachments)
     document_management_routes(ctx, db, rooms)
+    document_sharing_routes(ctx, db, rooms)
     // Never serve the SPA as a successful response to a missing API endpoint.
     ctx.get("/api/*path", (_req, res) => {
       res.send_json(
@@ -479,6 +482,19 @@ async fn main {
     let serve_assets = assets.apply((_req, res) => {
       res.send_text("Not found", status=404)
     })
+    let serve_share = (req, res : @moonback.Responder) => {
+      serve_assets(
+        req,
+        @moonback.Responder((status, headers) => {
+          let headers = headers.to_mut()
+          headers.set("Cache-Control", "no-store")
+          headers.set("Referrer-Policy", "no-referrer")
+          res.respond(status~, headers~)
+        }),
+      )
+    }
+    ctx.get("/shared", serve_share)
+    ctx.get("/shared/*path", serve_share)
     ctx.get("/", serve_assets)
     ctx.get("/*path", serve_assets)
   })
