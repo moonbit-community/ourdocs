@@ -454,7 +454,7 @@ pub fn create(
                 snapshot.document.blocks,
                 emit,
                 code_labels,
-                state.read_only || state.composing,
+                state.read_only,
                 images,
                 image_labels,
                 image_action,
@@ -588,7 +588,7 @@ fn render_blocks(
   blocks : Array[@core.Block],
   emit : @rabbita.Emit[Msg],
   labels : (String, String, String),
-  disabled : Bool,
+  read_only : Bool,
   images : Map[String, ImageDisplay],
   image_labels : ImageLabels,
   image_action : (String, String) -> @rabbita.Cmd,
@@ -602,6 +602,7 @@ fn render_blocks(
   paragraph_placeholder : String,
   placeholder_block : String,
 ) -> Map[String, @html.Html] {
+  let disabled = read_only || composing
   let output : Map[String, @html.Html] = Map([])
   let mut cursor = 0
   fn content(
@@ -685,20 +686,25 @@ fn render_blocks(
           class="blocks-code-controls",
           attrs=@html.Attrs::build().contenteditable("false"),
           [
-            @html.select(
-              disabled~,
-              attrs=@html.Attrs::build()
-                .aria_label(labels.0)
-                .data_set("code-language-select", id),
-              on_change=emit.map(value => CodeLanguage(id, value)),
-              @core.code_languages.map(value => {
-                @html.option(
-                  value~,
-                  selected=value == language,
-                  code_language_name(value, labels.2),
-                )
-              }),
-            ),
+            if read_only {
+              @html.span(
+                class="blocks-code-language",
+                code_language_name(language, labels.2),
+              )
+            } else {
+              @select.view(
+                "\{owner}-code-language-\{id}",
+                labels.0,
+                language,
+                @core.code_languages.map(value => {
+                  (value, code_language_name(value, labels.2))
+                }),
+                emit.map(value => CodeLanguage(id, value)),
+                disabled~,
+                compact=true,
+                attrs=@html.Attrs::build().data_set("code-language-select", id),
+              )
+            },
             @html.div(class="blocks-code-actions", [
               @html.button(
                 class="blocks-code-icon-button",

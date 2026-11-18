@@ -64,6 +64,7 @@ let en_messages : Map[String, String] = {
   "settings.language": "Language",
   "settings.timezone": "Time zone",
   "settings.searchTimezone": "Search cities or time zones",
+  "settings.noMatchingTimezones": "No matching time zones",
   "settings.systemTimezone": "Use device time zone",
   "settings.currentTime": "Current time: {time}",
   "settings.appearance": "Appearance",

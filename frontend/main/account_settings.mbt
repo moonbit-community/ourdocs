@@ -481,9 +481,14 @@ fn personal_settings_component(
                     profile.timezone,
                     timezone_choices(language),
                     emit.map(value => PersonalField("timezone", value)),
-                    search=state.query,
-                    query=emit.map(value => PersonalField("query", value)),
-                    search_label=@i18n.text(language, "settings.searchTimezone"),
+                    search={
+                      value: state.query,
+                      change: emit.map(value => PersonalField("query", value)),
+                      label: @i18n.text(language, "settings.searchTimezone"),
+                      empty: @i18n.text(
+                        language, "settings.noMatchingTimezones",
+                      ),
+                    },
                   ),
                   p(
                     class="settings-description",

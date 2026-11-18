@@ -14,8 +14,6 @@ type ImageBinding
 
 type LiveBinding
 
-type PickerBinding
-
 type PreferenceBinding
 
 type SettingsBinding

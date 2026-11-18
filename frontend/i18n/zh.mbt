@@ -64,6 +64,7 @@ let zh_messages : Map[String, String] = {
   "settings.language": "语言",
   "settings.timezone": "时区",
   "settings.searchTimezone": "搜索城市或时区",
+  "settings.noMatchingTimezones": "没有匹配的时区",
   "settings.systemTimezone": "跟随设备时区",
   "settings.currentTime": "当前时间：{time}",
   "settings.appearance": "外观",

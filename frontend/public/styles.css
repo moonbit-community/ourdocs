@@ -482,22 +482,8 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .settings-session-section { display:flex; justify-content:space-between; gap:24px; align-items:center; }
 .settings-session-section .secondary-button { flex:none; }
 .settings-section > .secondary-button { margin-top:18px; }
-.settings-picker-trigger { display:flex; align-items:center; justify-content:space-between; gap:16px; width:100%; min-height:42px; padding:10px 12px; border:1px solid var(--border); border-radius:6px; color:var(--text); background:var(--paper); font:inherit; text-align:left; }
-.settings-picker-trigger:hover { border-color:var(--muted); }
-.settings-picker-trigger .icon { width:16px; height:16px; color:var(--muted); }
-.settings-picker-trigger svg { width:16px; height:16px; }
-.settings-picker-panel { position:fixed; min-width:240px; width:min(400px,calc(100vw - 32px)); max-height:320px; border:1px solid transparent; border-radius:9px; padding:6px; color:var(--text); overflow:hidden; }
-.settings-picker-panel:not([data-open]) { display:none; }
-.settings-picker-panel:popover-open { display:block; }
-@supports (top:anchor(bottom)) { .settings-picker-panel { inset:auto; top:calc(anchor(bottom) + 5px); left:anchor(left); margin:0; position-try-fallbacks:flip-block,flip-inline; } }
-@supports not (top:anchor(bottom)) { .settings-picker-panel { inset:auto; margin:0; } }
-.settings-field input.settings-picker-search { box-sizing:border-box; width:100%; padding:10px 12px; border:0; border-bottom:1px solid var(--border); margin-bottom:6px; outline:none; background:var(--ui-overlay-background); color:var(--text); font:inherit; }
-.settings-picker-options { max-height:252px; overflow:auto; }
-.settings-picker-option { width:100%; display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:38px; padding:9px 10px; border:0; border-radius:5px; color:var(--text); background:transparent; text-align:left; font:inherit; font-size:13px; }
-.settings-picker-option:hover,.settings-picker-option:focus-visible { background:var(--hover-surface,var(--hover-surface)); }
-.settings-picker-option[aria-selected=true] { color:var(--accent); }
-.settings-picker-option .icon { width:16px; height:16px; }
-.settings-picker-empty { padding:14px; color:var(--muted); font-size:13px; }
+.settings-field .ui-select-trigger { min-block-size: 44px; padding-inline: 12px; }
+.settings-field .ui-select-search { min-block-size: 40px; }
 .appearance-options { display:flex; gap:14px; max-width:480px; }
 .appearance-option { position:relative; flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; gap:10px; padding:9px 9px 12px; border:1px solid var(--border); border-radius:8px; color:var(--text); background:var(--paper); font:inherit; font-size:13px; }
 .appearance-option[aria-pressed=true] { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
@@ -522,7 +508,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .danger-button { display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:6px; color:#fff; background:#b72d37; padding:9px 14px; min-height:38px; font:inherit; cursor:pointer; }
 .settings-confirm { margin-top:14px; border:1px solid var(--border); border-radius:7px; padding:14px; font-size:13px; }
 .settings-confirm > div { display:flex; gap:10px; margin-top:14px; }
-@media(max-width:600px) { .settings-page { padding:28px 20px; }.settings-page > h1 {font-size:25px;}.settings-tabs {gap:22px;margin-top:22px;}.settings-section {padding:24px 0;}.settings-session-section {align-items:flex-start;flex-direction:column;gap:14px;}.profile-photo-row {gap:15px;}.profile-photo {width:64px;height:64px;}.appearance-options {gap:8px;}.appearance-option {padding:7px 7px 12px;}.appearance-miniature {height:54px;}.settings-static-row {align-items:flex-start;}.secondary-button,.settings-picker-trigger {min-height:44px;}.settings-picker-panel {width:min(360px,calc(100vw - 32px));} }
+@media(max-width:600px) { .settings-page { padding:28px 20px; }.settings-page > h1 {font-size:25px;}.settings-tabs {gap:22px;margin-top:22px;}.settings-section {padding:24px 0;}.settings-session-section {align-items:flex-start;flex-direction:column;gap:14px;}.profile-photo-row {gap:15px;}.profile-photo {width:64px;height:64px;}.appearance-options {gap:8px;}.appearance-option {padding:7px 7px 12px;}.appearance-miniature {height:54px;}.settings-static-row {align-items:flex-start;}.secondary-button {min-height:44px;} }
 
 :root[data-theme=dark] ::selection { background:#3c5685; color:#eef4ff; }
 :root[data-theme=dark] .error-banner {background:#48272d;}
@@ -536,21 +522,18 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 
 /* Quick preferences use the same picker contract as the settings forms. */
 .chrome-preferences { display:flex; align-items:center; gap:6px; position:relative; }
-.chrome-picker { flex:none; }
-.chrome-picker-trigger.settings-picker-trigger { width:auto; min-height:34px; border:0; gap:7px; padding:7px 9px; background:transparent; font-size:12px; color:var(--muted); }
-.chrome-picker-trigger.settings-picker-trigger:hover,.chrome-picker-trigger[aria-expanded=true] { background:var(--hover-surface,#f0f2f5); color:var(--text); }
-.chrome-picker-trigger > .icon:first-child,.chrome-picker-trigger > .icon:first-child svg { width:17px; height:17px; }
-.chrome-picker-trigger > .icon:last-child,.chrome-picker-trigger > .icon:last-child svg { width:12px; height:12px; }
-.chrome-picker-panel.settings-picker-panel { min-width:170px; width:190px; padding:5px; }
-.chrome-picker-panel .settings-picker-option { min-height:38px; padding:9px 11px; }
+.chrome-preferences > .ui-select { flex: none; }
+.chrome-preferences .ui-select-trigger { min-block-size: 34px; gap: 7px; padding: 6px 8px; font-size: 12px; }
+.chrome-preferences .ui-select-trigger > .icon, .chrome-preferences .ui-select-trigger > .icon svg { width: 17px; height: 17px; }
+.chrome-preferences .ui-select-options { min-inline-size: 170px; }
 .chrome-preference-error { position:absolute; top:calc(100% + 8px); right:0; min-width:220px; padding:8px 10px; font-size:12px; border:1px solid transparent; border-radius:6px; z-index:20; }
-@media(max-width:600px) { .chrome-preferences {gap:2px;}.chrome-picker-trigger.settings-picker-trigger {min-height:36px;padding:7px 5px;gap:4px;}.chrome-picker-trigger > .icon:last-child {display:none;}.chrome-picker-caption {font-size:11px;}.login-header .chrome-picker-caption {display:none;} }
+@media(max-width:600px) { .chrome-preferences {gap:2px;}.chrome-preferences .ui-select-trigger {min-height:36px;padding:7px 5px;gap:4px;}.chrome-preferences .ui-select-chevron, .login-header .ui-select-value {display:none;} }
 /* Reserve vertical scrollbar space where changing content would shift layout.
    Horizontal-only document scrollers and hidden input/overlay layers stay auto. */
 html { scrollbar-gutter:stable; }
 .sidebar nav,.settings-field textarea { scrollbar-gutter:stable; }
 /* Short-lived overlays keep symmetric insets without a reserved scrollbar slot. */
-.space-options,.settings-picker-options,.space-switcher-panel { scrollbar-gutter:auto; scrollbar-width:thin; }
+.space-options,.space-switcher-panel { scrollbar-gutter:auto; scrollbar-width:thin; }
 .blocks-table-scroller,.blocks-code-block,.settings-tabs,.image-viewer,.image-viewer-stage,.blocks-peer-layer,.editor-color-popover { scrollbar-gutter:auto; }
 
 .space-member-actions {display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:flex-end;}
@@ -611,7 +594,7 @@ html { scrollbar-gutter:stable; }
 .workspace-trash-link:hover {color:var(--text);}
 
 /* A shared elevated surface keeps every transient panel distinct from content. */
-.space-switcher-panel, .settings-picker-panel, .document-actions-panel, .chrome-preference-error, .shell-update { --hover-surface:var(--ui-overlay-hover); background:var(--ui-overlay-background); box-shadow:var(--ui-overlay-shadow); }
+.space-switcher-panel, .document-actions-panel, .chrome-preference-error, .shell-update { --hover-surface:var(--ui-overlay-hover); background:var(--ui-overlay-background); box-shadow:var(--ui-overlay-shadow); }
 @media (forced-colors:active) {
-  .space-switcher-panel, .settings-picker-panel, .document-actions-panel, .chrome-preference-error, .shell-update { outline:1px solid CanvasText; }
+  .space-switcher-panel, .document-actions-panel, .chrome-preference-error, .shell-update { outline:1px solid CanvasText; }
 }

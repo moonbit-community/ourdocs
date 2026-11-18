@@ -1,0 +1,24 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ourdocs/blocks/select"
+
+import {
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/html",
+}
+
+// Values
+pub fn view(String, String, String, Array[(String, String)], @cmd.Emit[String], disabled? : Bool, compact? : Bool, prefix? : @html.Html, show_value? : Bool, search? : Search, attrs? : @html.Attrs) -> @html.Html
+
+// Errors
+
+// Types and methods
+pub(all) struct Search {
+  label : String
+  empty : String
+  value : String
+  change : @cmd.Emit[String]
+}
+
+// Type aliases
+
+// Traits

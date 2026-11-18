@@ -5,6 +5,7 @@ import {
   "ourdocs/frontend/tooltip",
   "ourdocs/frontend/toast",
   "ourdocs/frontend/menu",
+  "ourdocs/blocks/select",
   "moonbitlang/core/encoding/base64",
   "moonbit-community/rabbita/cmd",
   "moonbit-community/rabbita/dom",
