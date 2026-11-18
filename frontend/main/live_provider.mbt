@@ -40,6 +40,7 @@ struct LiveProvider {
   mut schema_confirmed : Bool
   mut needs_send : Bool
   mut last_edit_at : Double
+  mut read_only : Bool
   mut last_received : Double
   mut last_ping : Double
   mut retry_at : Double
@@ -102,6 +103,7 @@ fn LiveProvider::new(
     schema_confirmed: false,
     needs_send: false,
     last_edit_at: 0.0,
+    read_only: false,
     last_received: 0.0,
     last_ping: 0.0,
     retry_at: 0.0,
@@ -315,8 +317,15 @@ fn LiveProvider::drain(self : LiveProvider) -> Unit {
         if packet.kind == Sync {
           self.ready = true
           self.retries = 0
-          self.needs_send = true
-          self.view = { ..self.view, connection: "syncing", }
+          self.needs_send = !self.read_only
+          self.view = {
+            ..self.view,
+            connection: if self.read_only {
+              "connected"
+            } else {
+              "syncing"
+            },
+          }
         } else if packet.kind == Ack {
           if packet.sequence != self.pending_sequence ||
             self.pending_sequence == 0 {
@@ -370,7 +379,10 @@ fn LiveProvider::drain(self : LiveProvider) -> Unit {
 
 ///|
 fn LiveProvider::flush(self : LiveProvider) -> Unit {
-  if !self.ready || self.pending_sequence != 0 || self.session.view().composing {
+  if self.read_only ||
+    !self.ready ||
+    self.pending_sequence != 0 ||
+    self.session.view().composing {
     return
   }
   if !self.needs_send && self.generation == self.acknowledged {

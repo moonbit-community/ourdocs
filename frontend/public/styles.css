@@ -303,6 +303,35 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .reading-area { padding: 44px 56px 80px; }
 .document-paper { max-width: 760px; margin: 0 auto; }
 .document-heading-details { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 20px; margin-block-start: 12px; }
+.document-paper-tools { flex: none; margin-inline-start: auto; }
+.document-read-only { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+.document-read-only .icon, .document-read-only svg { width: 14px; height: 14px; }
+.document-share { flex: none; }
+.document-share > button { min-height: 34px; padding: 5px 12px; border-radius: 6px; background: var(--selected); font-weight: 550; }
+.document-share > button:hover { background: var(--hover-surface); }
+.document-share-dialog { width: min(440px, calc(100% - 24px)); max-height: calc(100% - 24px); padding: 24px; border: 1px solid var(--ui-overlay-border, var(--field-border)); border-radius: 8px; color: var(--text); background: var(--paper); overscroll-behavior: contain; }
+.document-share-dialog::backdrop { background: rgb(0 0 0 / 32%); }
+.document-share-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 16px; }
+.document-share-heading h2 { font-size: 18px; font-weight: 650; }
+.document-share-create, .document-share-output, .document-share-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; }
+.document-share-create .ui-select-trigger { min-height: 40px; }
+.document-share-output { margin-block-start: 8px; }
+.document-share-output input { min-width: 0; width: 100%; padding: 8px; color: var(--text); background: var(--paper); border: 1px solid var(--field-border); border-radius: 6px; }
+.document-share-output .text-button { min-height: 40px; padding-inline: 8px; }
+.document-share-notice { margin-block-start: 8px; }
+.document-share-section { margin-block-start: 16px; padding-block-start: 12px; border-block-start: 1px solid var(--border); }
+.document-share-section h3 { font-size: 14px; font-weight: 600; margin-block-end: 4px; }
+.document-share-dialog p, .document-share-id { color: var(--muted); font-size: 13px; }
+.document-share-dialog ul { padding: 0; margin: 0; list-style: none; }
+.document-share-row { min-height: 40px; }
+.document-share-item { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.document-share-item strong { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.document-share-id { font-variant-numeric: tabular-nums; }
+.document-share-role { padding: 2px 8px; border-radius: 4px; background: var(--hover-surface); color: var(--muted); font-size: 12px; font-weight: 550; }
+.document-share-role[data-role="editor"] { background: var(--selected); color: var(--accent); }
+.document-share-row .danger-text-button { padding: 6px 8px; min-height: 36px; border-radius: 6px; font-size: 12px; }
+.document-share-row .danger-text-button:hover { background: var(--hover-surface); }
+.shared-documents { margin-top: 12px; }
 .document-paper h1 { font-size: var(--blocks-heading-1-size, 32px); line-height: 1.35; font-weight: 650; letter-spacing: 0; overflow-wrap: anywhere; }
 .document-meta { display: flex; flex: 1 1 0; align-items: center; flex-wrap: wrap; gap: 6px 14px; min-width: 0; font-size: 12px; color: var(--muted); }
 .document-byline { min-width: 0; overflow-wrap: anywhere; }
@@ -392,6 +421,12 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
   .reading-area { padding: 20px 20px 56px; }
   .document-paper h1 { font-size: 27px; }
   .document-heading-details { align-items: flex-start; gap: 4px 16px; margin-block-start: 8px; }
+  .document-share > button, .document-share-output .text-button, .document-share-create .primary-button,
+  .document-share-create .ui-select-trigger, .document-share-row .danger-text-button { min-height: 44px; }
+  .document-share-dialog { padding: 16px; }
+  .document-share-heading { margin-block-end: 10px; }
+  .document-share-heading .icon-button { width: 44px; height: 44px; }
+  .document-share-create .primary-button { padding-inline: 10px; }
   .document-body { margin-top: 30px; }
   .document-body p { font-size: 16px; line-height: 1.85; }
   .login-header { padding: 0 24px; }
@@ -544,7 +579,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 }
 @media(pointer:coarse) {
   .settings-field > :is(input:not([type=file]),textarea), .settings-field .ui-select-trigger,
-  .settings-field .ui-select-search, .login-panel input { font-size:max(1rem, 1em); min-block-size:48px; }
+  .settings-field .ui-select-search, .login-panel input, .document-share-output input { font-size:max(1rem, 1em); min-block-size:48px; }
   .settings-save-row .primary-button, .settings-section .secondary-button { min-block-size:48px; }
 }
 

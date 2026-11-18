@@ -134,6 +134,9 @@
 .blocks-todo-checkbox:focus-visible { outline: 2px solid var(--blocks-accent); outline-offset: 2px; }
 .blocks-todo-control:has(:disabled), .blocks-todo-checkbox:disabled { cursor: default; }
 .blocks-todo-checkbox:disabled { opacity: .65; }
+.blocks-todo-indicator { cursor: default; }
+.blocks-todo-indicator::before { content: ''; width: 16px; height: 16px; border: 1px solid currentColor; border-radius: 3px; }
+.blocks-todo-indicator[aria-checked="true"]::after { content: ''; position: absolute; width: 5px; height: 9px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
 .blocks-surface [data-todo-content][data-todo-checked="true"] { text-decoration: line-through; color: var(--editor-chrome-muted, #646a73); }
 @media (pointer: coarse) { .blocks-todo-control { width: 44px; height: 44px; left: -35px; top: calc((var(--blocks-line-height, 1.6) * 1em - 44px) / 2); } }
 .blocks-surface li > ul, .blocks-surface li > ol { margin-block: var(--blocks-text-block-gap, 12px) 0; }

@@ -57,6 +57,12 @@ fn workspace_component(
     language,
     emit(Expired),
   )
+  let (shared, refresh_shared) : (@rabbita.Val[LoadState[SharedDocuments]], _) = resource_component(
+    "/api/shared-documents",
+    emit(Expired),
+    owner=user.id,
+    cache=false,
+  )
   let newly_created : Ref[String?] = { val: None, }
   let controls = spaces_navigation(
     user,
@@ -161,6 +167,14 @@ fn workspace_component(
               }
             })
           }),
+          refresh_shared(Refresh),
+        )
+      } else if document_share_path(current) {
+        claim_share_component(
+          user.id,
+          language,
+          emit(Expired),
+          refresh_shared(Refresh),
         )
       } else if current == "/spaces/" + id + "/trash" {
         document_management.view2(language, (state, language) => {
@@ -222,12 +236,13 @@ fn workspace_component(
     },
     by=current => current,
   )
-  let sidebar_data = data.map4(controls, document_management, layout, (
+  let sidebar_data = data.map5(controls, document_management, layout, shared, (
     data,
     controls,
     management,
     layout,
-  ) => (data, controls, management, layout))
+    shared,
+  ) => (data, controls, management, layout, shared))
   let account = account_menu_component(session, language, path, emit(Logout))
   let chrome = content.map2(account, (content, account) => (content, account))
   sidebar_data.view6(path, language, locale, session, chrome, (
@@ -238,12 +253,17 @@ fn workspace_component(
     session,
     chrome,
   ) => {
-    let (data, controls, management, layout) = data
+    let (data, controls, management, layout, shared) = data
     let (content, account) = chrome
     let (space, documents) = match data {
       Ready(data) => (Some(data.space), data.documents)
       _ => (None, [])
     }
+    let shared = match shared {
+      Ready(list) => list.documents
+      _ => []
+    }
+    let shared_ids : Set[String] = Set(shared.map(doc => doc.id))
     let at_workspace = path == "/" ||
       path == "/login" ||
       path == "/spaces/" + id
@@ -257,7 +277,8 @@ fn workspace_component(
         sidebar(
           language,
           space,
-          documents,
+          documents.filter(doc => !shared_ids.contains(doc.id)),
+          shared,
           document_id(path),
           at_workspace,
           controls,
@@ -270,6 +291,7 @@ fn workspace_component(
           space,
           documents
           .iter()
+          .concat(shared.iter())
           .find_first(doc => Some(encoded(doc.id)) == document_id(path))
           .map(doc => doc.title),
           at_workspace,

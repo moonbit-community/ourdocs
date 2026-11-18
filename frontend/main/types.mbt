@@ -41,6 +41,25 @@ struct DocumentData {
   document : Document
   content : StoredState
   image_dimensions : Map[String, @core.ImageDimensions]?
+  access : DocumentAccess?
+}
+
+///|
+#derive(Eq, @json.FromJson, @json.ToJson)
+struct DocumentAccess {
+  can_edit : Bool
+  can_share : Bool
+  shared_only : Bool
+}
+
+///|
+fn DocumentData::can_edit(self : DocumentData) -> Bool {
+  self.access.map(access => access.can_edit).unwrap_or(true)
+}
+
+///|
+fn DocumentData::shared_only(self : DocumentData) -> Bool {
+  self.access is Some({ shared_only: true, .. })
 }
 
 ///|

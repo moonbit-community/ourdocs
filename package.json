@@ -76,6 +76,7 @@
     "test:editor:syntax": "node scripts/editor-syntax-worker-browser-test.mjs",
     "test:persistence:browser": "moon build --release && node scripts/persistence-browser-test.mjs",
     "test:documents:browser": "moon build --release && node scripts/document-lifecycle-browser-test.mjs",
+    "test:documents:sharing": "moon build --release && node scripts/document-sharing-browser-test.mjs",
     "test:drafts:browser": "moon build --release && node scripts/local-drafts-browser-test.mjs",
     "test:offline-shell": "node --test scripts/offline-worker-test.mjs scripts/shell-assets-test.mjs",
     "test:shell-update:browser": "moon build --release && node scripts/shell-update-browser-test.mjs",

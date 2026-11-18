@@ -214,7 +214,9 @@ Rows combine outlined icons and compact labels. Selection changes both text and 
 
 ### Document List and Reader
 
-The list is a semantic table with 15px linked titles, 12px muted summaries and metadata, thin row dividers, and a pale row hover state. The document page uses a centered article with wrapping titles and spacious prose. The author, date, and save status sit below the title. The save status combines connection, body acknowledgments and title drafts. Automatic-save details or failure instructions live in its tooltip; a retry action appears only for body-save errors. Ctrl+S / Cmd+S show localized toast feedback, while ordinary automatic saves stay quiet. See [Document editor](docs/document-editor.md) for the surface contract.
+The list is a semantic table with 15px linked titles, 12px muted summaries and metadata, thin row dividers, and a pale row hover state. The document page uses a centered article with wrapping titles and spacious prose. The author, date, and save or read-only status sit below the title. The save status combines connection, body acknowledgments and title drafts. Automatic-save details or failure instructions live in its tooltip; a retry action appears only for body-save errors. Ctrl+S / Cmd+S show localized toast feedback, while ordinary automatic saves stay quiet. See [Document editor](docs/document-editor.md) for the surface contract.
+
+The share dialog groups link creation, active links and people with access. Role labels use a subdued fill for read-only access and an accent fill for edit access. Revocation uses a secondary text action in the error color.
 
 ### Feedback
 

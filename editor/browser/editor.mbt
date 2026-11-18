@@ -781,7 +781,22 @@ fn render_blocks(
         break
       }
       cursor += 1
-      let children = if item_kind is Todo(checked, _) {
+      let children = if item_kind is Todo(checked, _) && read_only {
+        [
+          @html.span(
+            class="blocks-todo-control blocks-todo-indicator",
+            attrs=@html.Attrs::build()
+              .contenteditable("false")
+              .role("checkbox")
+              .aria_checked(checked.to_string())
+              .aria_readonly("true")
+              .aria_label(todo_label)
+              .aria_labelledby("\{owner}-task-\{id}"),
+            @html.nothing,
+          ),
+          content(id, item_kind, runs),
+        ]
+      } else if item_kind is Todo(checked, _) {
         [
           @html.label(
             class="blocks-todo-control",

@@ -391,6 +391,9 @@ fn signed_out_component(
       if path.has_prefix("/invitations/") {
         pending_invitation(path[13:].to_owned()) |> ignore
       }
+      if document_share_path(path) {
+        pending_document_share() |> ignore
+      }
       match path {
         "/register" =>
           account_forms_component("register", language, locale, authenticated)

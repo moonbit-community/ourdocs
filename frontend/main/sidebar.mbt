@@ -3,6 +3,7 @@ fn sidebar(
   language : String,
   space : Space?,
   documents : Array[Document],
+  shared : Array[Document],
   document_id : String?,
   at_workspace : Bool,
   controls : @html.Html,
@@ -87,6 +88,34 @@ fn sidebar(
             attrs=Attrs::build().on_click(_ => document_actions_emit(LoadTrash)),
             [icon("trash"), span(@i18n.text(language, "documents.trash"))],
           ),
+          if shared.is_empty() {
+            nothing
+          } else {
+            div(
+              class="shared-documents",
+              attrs=Attrs::build().data_set("shared-documents", ""),
+              [
+                p(
+                  class="nav-caption",
+                  @i18n.text(language, "share.sharedWithMe"),
+                ),
+                div(
+                  shared.map(doc => {
+                    a(
+                      class=if document_id == Some(encoded(doc.id)) {
+                        "nav-link document-link selected"
+                      } else {
+                        "nav-link document-link"
+                      },
+                      href="/documents/" + encoded(doc.id),
+                      attrs=Attrs::build().data_set("tooltip", doc.title),
+                      [icon("document"), span(doc.title)],
+                    )
+                  }),
+                ),
+              ],
+            )
+          },
         ],
       ),
       div(class="sidebar-bottom", [

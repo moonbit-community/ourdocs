@@ -48,6 +48,7 @@ fn mounted_document_editor(
   focus_new : Bool,
   owner : String,
   records : DraftBundle,
+  access_lost : @rabbita.Cmd,
 ) -> @rabbita.Val[@html.Html] {
   let initial = try {
     if data.content.schema_version < 1 ||
@@ -70,8 +71,13 @@ fn mounted_document_editor(
       })
   }
   let key = "document:\{data.document.id}:\{replica}"
+  let read_only = !data.can_edit()
+  if read_only {
+    session.dispatch(SetReadOnly(true))
+  }
   let (restored, invalid) = restore_body(session, records.bodies)
   let provider = LiveProvider::new(session, key, data.document.id, data.content)
+  provider.read_only = read_only
   provider.owner = owner
   provider.document = Some(data.document)
   provider.draft_key = local_prefix("body", owner, data.document.id) +
@@ -97,7 +103,11 @@ fn mounted_document_editor(
       let current = provider.view
       (
         current,
-        if current.updated_at != previous.updated_at {
+        if data.shared_only() &&
+          current.error == "save.access" &&
+          previous.error != current.error {
+          access_lost
+        } else if current.updated_at != previous.updated_at {
           on_saved((data.document.id, current.updated_at))
         } else {
           @rabbita.none
@@ -214,7 +224,9 @@ fn mounted_document_editor(
       }
     },
   )
-  title_at_end.val = open_title_at_end
+  if !read_only {
+    title_at_end.val = open_title_at_end
+  }
   let (initial_focus, _) = @rabbita.create_state_with_init(
     init=_ => (false, if focus_new { editor.focus } else { @rabbita.none }),
     update=(value, _ : Unit, _) => (value, @rabbita.none),
@@ -226,7 +238,11 @@ fn mounted_document_editor(
   let summary = saved.map3(editor.state, title_state, (saved, view, title) => {
     document_save_status(saved, view.composing, title)
   })
-  let shortcut = save_shortcut_component(summary, language, data.document.id)
+  let shortcut = if read_only {
+    language.view(_ => nothing)
+  } else {
+    save_shortcut_component(summary, language, data.document.id)
+  }
   let status = summary.view3(language, saved, (status, language, saved) => {
     div(class="document-savebar", [
       span(
@@ -270,14 +286,29 @@ fn mounted_document_editor(
     nothing
   })
   let body = body.view3(locale, shortcut, (body, _, _) => body)
-  let heading = title.map2(metadata, (title, metadata) => (title, metadata))
-  body.view5(status, language, saved, heading, (
+  let heading = if read_only {
+    metadata
+    .view(doc => @html.h1(doc.title))
+    .map2(metadata, (title, doc) => (title, doc))
+  } else {
+    title.map2(metadata, (title, doc) => (title, doc))
+  }
+  let share = if data.access is Some({ can_share: true, .. }) {
+    document_share_component(data.document.id, owner, language)
+  } else {
+    language.view(_ => nothing)
+  }
+  body.view6(status, language, saved, heading, share, (
     body,
     status,
     language,
     saved,
     heading,
+    share,
   ) => {
+    if data.shared_only() && saved.error == "save.access" {
+      return failure_view(language, "missing", @nav.load(pathname()))
+    }
     let (title, doc) = heading
     div(class="reading-area", [
       article(class="document-paper", [
@@ -300,8 +331,16 @@ fn mounted_document_editor(
                   ),
                 }),
               ),
-              status,
+              if read_only {
+                span(class="document-read-only", [
+                  icon("lock"),
+                  span(@i18n.text(language, "share.viewer")),
+                ])
+              } else {
+                status
+              },
             ]),
+            div(class="document-paper-tools", share),
           ]),
         ]),
         presence_view(saved, language, provider.self_id),
