@@ -350,11 +350,14 @@ fn personal_settings_component(
                     autocomplete="new-password",
                     maxlength=100,
                   ),
-                  button(
-                    type_="submit",
-                    class="primary-button",
-                    disabled=state.busy,
-                    @i18n.text(language, "settings.changePassword"),
+                  div(
+                    class="settings-save-row",
+                    button(
+                      type_="submit",
+                      class="primary-button",
+                      disabled=state.busy,
+                      @i18n.text(language, "settings.changePassword"),
+                    ),
                   ),
                 ]),
               ]),
@@ -381,7 +384,7 @@ fn personal_settings_component(
             form(class="settings-form", on_submit=emit(SavePersonal), [
               if path == "/settings/profile" {
                 section(class="settings-section", [
-                  h2(@i18n.text(language, "settings.profile")),
+                  h2(class="sr-only", @i18n.text(language, "settings.profile")),
                   div(class="profile-photo-row", [
                     if !state.avatar_preview.is_empty() {
                       @html.img(
@@ -479,7 +482,10 @@ fn personal_settings_component(
                 ])
               } else {
                 section(class="settings-section", [
-                  h2(@i18n.text(language, "settings.preferences")),
+                  h2(
+                    class="sr-only",
+                    @i18n.text(language, "settings.preferences"),
+                  ),
                   choice_picker(
                     "settings-language",
                     @i18n.text(language, "settings.language"),

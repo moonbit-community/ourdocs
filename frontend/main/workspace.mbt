@@ -30,19 +30,28 @@ fn workspace_view(
       ),
     ])
   }
-  div(class="workspace-content", [
+  div(class="workspace-content workspace-index", [
     div(class="workspace-heading", [
-      span(class="heading-icon", icon("folder")),
       h1(data.space.name),
-      p(data.space.description),
+      if data.space.description.is_empty() {
+        nothing
+      } else {
+        p(data.space.description)
+      },
     ]),
     section(class="documents-section", [
       div(class="section-heading", [
-        h2(@i18n.text(language, "documents.all")),
-        span(
-          class="document-count",
-          @i18n.text(language, "documents.count", count=data.documents.length()),
-        ),
+        div(class="document-list-heading", [
+          h2(@i18n.text(language, "documents.all")),
+          span(
+            class="document-count",
+            @i18n.text(
+              language,
+              "documents.count",
+              count=data.documents.length(),
+            ),
+          ),
+        ]),
         create,
       ]),
       if data.documents.is_empty() {
@@ -63,7 +72,11 @@ fn workspace_view(
                   @i18n.text(language, "documents.reorderHint"),
                 ),
               ),
-              th(scope=Col, @i18n.text(language, "documents.name")),
+              th(
+                scope=Col,
+                class="document-name-column",
+                @i18n.text(language, "documents.name"),
+              ),
               th(
                 scope=Col,
                 class="author-column",

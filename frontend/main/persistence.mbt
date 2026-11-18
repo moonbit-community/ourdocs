@@ -281,26 +281,29 @@ fn mounted_document_editor(
     let (title, doc) = heading
     div(class="reading-area", [
       article(class="document-paper", [
-        span(class="reader-file-icon", icon("document")),
-        title,
-        div(class="document-meta", [
-          span(class="author-dot", nothing),
-          span(doc.author),
-          span(class="meta-separator", "·"),
-          span(
-            @i18n.text(language, "reader.updated", params={
-              "date": short_date(
-                if doc.updated_at > saved.updated_at {
-                  doc.updated_at
-                } else {
-                  saved.updated_at
-                },
-                @i18n.locale(language).tag,
+        header(class="document-heading", [
+          title,
+          div(class="document-heading-details", [
+            div(class="document-meta", [
+              span(class="author-dot", nothing),
+              span(doc.author),
+              span(
+                class="document-byline",
+                @i18n.text(language, "reader.updated", params={
+                  "date": short_date(
+                    if doc.updated_at > saved.updated_at {
+                      doc.updated_at
+                    } else {
+                      saved.updated_at
+                    },
+                    @i18n.locale(language).tag,
+                  ),
+                }),
               ),
-            }),
-          ),
+              status,
+            ]),
+          ]),
         ]),
-        status,
         presence_view(saved, language, provider.self_id),
         body,
       ]),

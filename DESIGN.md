@@ -12,7 +12,7 @@ colors:
   paper: '#fff'
   error: '#a9262c'
   hover-surface: '#f0f2f5'
-  field-border: '#c5cbd4'
+  field-border: '#858e9c'
   overlay: '#ffffff'
   overlay-border: '#8a929e'
   overlay-hover: '#f0f2f5'
@@ -26,7 +26,7 @@ colors:
   dark-paper: '#22262d'
   dark-error: '#ff9ca2'
   dark-hover-surface: '#30353e'
-  dark-field-border: '#505866'
+  dark-field-border: '#727d8e'
   dark-overlay: '#2b3039'
   dark-overlay-border: '#747d8b'
   dark-overlay-hover: '#3a404b'
@@ -172,7 +172,7 @@ Error red (`error`) appears with a pale red banner and an alert icon. Failure me
 
 Use the platform UI stack in `body`, including the existing Chinese fallbacks. Code samples use the platform monospace stack. There is no separate display family.
 
-Utility text uses the `body` and `label` roles, with smaller secondary metadata. Editable document prose uses the `reading` role at 16px with 1.6 line height. Workspace and document titles reduce to 27px on mobile; editable prose keeps the same line height. Body headings use four `editor-heading-*` roles (32, 26, 22 and 18px). H2–H4 are the ordinary insertion choices; H1 remains available through Markdown and explicit `/h1` search and shares the document title size. On mobile these sizes are 27, 24, 21 and 18px. The title field uses the same wrapping metrics in display and edit states, with an out-of-flow action panel above the title. Placeholder hints use the smaller `placeholder` role and align vertically with the active empty paragraph.
+Utility text uses the `body` and `label` roles, with smaller secondary metadata. Editable document prose uses the `reading` role at 16px with 1.6 line height. The document title reduces to 27px on mobile; editable prose keeps the same line height. Body headings use four `editor-heading-*` roles (32, 26, 22 and 18px). H2–H4 are the ordinary insertion choices; H1 remains available through Markdown and explicit `/h1` search and shares the document title size. On mobile these sizes are 27, 24, 21 and 18px. The title field uses the same wrapping metrics in display and edit states, with an out-of-flow action panel above the title. Placeholder hints use the smaller `placeholder` role and align vertically with the active empty paragraph.
 
 **The Operate and Read Rule.** Keep workspace utilities compact and document paragraphs spacious.
 
@@ -180,7 +180,7 @@ Utility text uses the `body` and `label` roles, with smaller secondary metadata.
 
 The desktop application starts with a 248px sticky sidebar and a 64px top bar. The sidebar edge resizes between 200px and 400px while preserving room for the main content. Width and collapse preferences persist per account on the current device. The collapse action aligns with the space-switcher chevron and reveals on sidebar hover or keyboard focus, with a visible control on touch devices. Collapsing removes the sidebar from layout and places an explicit expand control in the top bar; toggling preserves the mounted document editor. The separator supports arrows, Shift+arrows, Home/End, double-click and Enter reset, plus Escape cancellation during pointer resizing. Workspace content has a maximum width of 1400px; the centered reader has a maximum width of 760px.
 
-At 1100px, content gutters tighten. At 800px, the chosen sidebar width is bounded to preserve content space, owner metadata hides, and sign-in becomes a single centered form without the introductory panel. At 600px, navigation becomes a compact horizontal header, the top bar becomes 54px tall, and the table hides date and arrow columns. The reader retains its workspace back link.
+At 1100px, content gutters tighten. At 800px, sign-in becomes a single centered form without the introductory panel. At 600px, the workspace switcher and top bar share one 56px row. The switcher identifies the current space so the list can start with its title and create action. The document page retains its workspace back link. The document table hides owner and date columns as its own available width decreases.
 
 Desktop sign-in uses an introduction and preview illustration beside a form capped at 380px. Preserve the same controls and language and appearance menus when the layout collapses.
 
@@ -206,7 +206,7 @@ Primary buttons use Action Blue with white text in light appearance and dark ink
 
 ### Inputs / Fields
 
-Fields use the current paper fill, a thin neutral stroke, the control corner, and readable muted placeholders. Hover strengthens the stroke; focus changes the border to blue. Labels remain above their fields. Buttons, links, and inputs share a visible blue keyboard outline with an offset.
+Fields use the current paper fill, a distinct neutral stroke, the control corner, and readable muted placeholders. Field strokes have more contrast than layout dividers. Hover strengthens the stroke; focus changes the border to blue. Labels remain close above their fields. Buttons, links, and inputs have a visible keyboard outline with an offset.
 
 ### Navigation
 
@@ -214,7 +214,7 @@ Rows combine outlined icons and compact labels. Selection changes both text and 
 
 ### Document List and Reader
 
-The list is a semantic table with linked titles, muted summaries and metadata, thin row dividers, and a pale row hover state. The title link carries the action. The document page uses a centered article with wrapping titles, compact metadata and spacious prose. Its authenticated editor adds one quiet icon-and-text save status and contextual selection tools. That status combines connection, body acknowledgments and title drafts. Automatic-save details or failure instructions live in its tooltip; a retry action appears only for body-save errors. Ctrl+S / Cmd+S show localized toast feedback, while ordinary automatic saves stay quiet. See [Document editor](docs/document-editor.md) for the surface contract.
+The list is a semantic table with 15px linked titles, 12px muted summaries and metadata, thin row dividers, and a pale row hover state. The document page uses a centered article with wrapping titles and spacious prose. The author, date, and save status sit below the title. The save status combines connection, body acknowledgments and title drafts. Automatic-save details or failure instructions live in its tooltip; a retry action appears only for body-save errors. Ctrl+S / Cmd+S show localized toast feedback, while ordinary automatic saves stay quiet. See [Document editor](docs/document-editor.md) for the surface contract.
 
 ### Feedback
 
@@ -222,7 +222,7 @@ Errors use a text banner and alert icon. Empty states use an icon, heading, and 
 
 ### Space switcher
 
-The space identity sits at the bottom of the sidebar, separate from account controls in the top-right header. It is one button with a 34px letter avatar, the current space name, and a small chevron. Following the supplied FlowUs reference, its popup uses the shared overlay surface and shadow, with the `space-menu` radius to separate it from the editor in both appearances. Space rows are 62px tall with a small dedicated grip, avatar, name, secondary personal/shared label, and a trailing current-space check. Actions follow below dividers; no subscription controls are shown.
+On desktop the space identity sits at the bottom of the sidebar, separate from account controls in the top-right header. It is one button with a letter avatar (34px on desktop, 24px in the narrow header), the current space name, and a small chevron. Following the supplied FlowUs reference, its popup uses the shared overlay surface and shadow, with the `space-menu` radius to separate it from the editor in both appearances. Space rows are 62px tall with a small dedicated grip, avatar, name, secondary personal/shared label, and a trailing current-space check. Actions follow below dividers; no subscription controls are shown.
 
 Avatars derive a stable pastel color from the space ID: blue (`#dce8fb` / `#344f81`), green (`#d6edde` / `#35604e`), amber (`#fae8b8` / `#725522`), rose (`#f6dce5` / `#754855`), violet (`#e4defa` / `#514783`), or teal (`#d7edf1` / `#3a606b`). These colors identify spaces; blue remains the action color. Use 14px names, 12px secondary labels, 7px avatar corners and 8px trigger corners. The popup width is 320px, capped by viewport width, and its list scrolls independently.
 
@@ -231,7 +231,7 @@ Dragging uses a pointer-captured grip, a midpoint-based insertion line, and a si
 
 ### Personal and space settings
 
-Settings extend the existing Operate interface with a 1040px maximum page, a compact route-based section row, and a 680px content column. Fields cap at 480px. Profile photos use an 80px round preview (64px on mobile), an explicit upload/confirm action, and a remove action. Language and time zone use the same anchored popover picker as the quick controls; the time-zone picker adds search. Appearance presents three labeled miniatures for light, dark, and system modes. Security and membership actions use explicit labels, bounded form feedback, and inline confirmation for leaving/removing collaborators.
+Settings align navigation and section dividers on one column, up to 680px wide; fields cap at 480px. The selected tab names the section, and save actions sit below their associated fields. Profile photos use an 80px round preview (64px on mobile), an explicit upload/confirm action, and a remove action. Language and time zone use the same anchored popover picker as the quick controls; the time-zone picker adds search. Appearance presents three labeled miniatures for light, dark, and system modes, with the selection mark inside the miniature area so it cannot cover the label. Security and membership actions use explicit labels, bounded form feedback, and inline confirmation for leaving/removing collaborators.
 
 Dark appearance uses the `dark-paper`, `dark-sidebar`, `dark-text`, `dark-muted`, `dark-accent` and `dark-border` tokens. It follows the same hierarchy, spacing, and document semantic-color system as light appearance. Quick language and appearance menus sit together in the top bar and on the sign-in page. Scrollbar gutters are stable on page, sidebar and long-lived form scrollers; compact overlays, horizontal document scrollers and hidden layers do not reserve a gutter.
 

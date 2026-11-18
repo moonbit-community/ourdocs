@@ -191,7 +191,7 @@ fn space_settings_component(
         div(class="settings-content", [
           form(class="settings-form", on_submit=emit(SaveSpaceSettings), [
             section(class="settings-section", [
-              h2(@i18n.text(language, "settings.spaceGeneral")),
+              h2(class="sr-only", @i18n.text(language, "settings.spaceGeneral")),
               if !settings.can_manage {
                 p(
                   class="settings-description",

@@ -244,6 +244,9 @@ fn workspace_component(
       Ready(data) => (Some(data.space), data.documents)
       _ => (None, [])
     }
+    let at_workspace = path == "/" ||
+      path == "/login" ||
+      path == "/spaces/" + id
     div(
       class="app-shell",
       attrs=Attrs::build()
@@ -256,26 +259,27 @@ fn workspace_component(
           space,
           documents,
           document_id(path),
-          path == "/" || path == "/login" || path == "/spaces/" + id,
+          at_workspace,
           controls,
           management,
           document_emit,
           layout,
           layout_emit,
         ),
+        workspace_header(
+          space,
+          documents
+          .iter()
+          .find_first(doc => Some(encoded(doc.id)) == document_id(path))
+          .map(doc => doc.title),
+          at_workspace,
+          language,
+          locale,
+          layout,
+          layout_emit,
+          account,
+        ),
         main_(class="main-panel", [
-          workspace_header(
-            space,
-            documents
-            .iter()
-            .find_first(doc => Some(encoded(doc.id)) == document_id(path))
-            .map(doc => doc.title),
-            language,
-            locale,
-            layout,
-            layout_emit,
-            account,
-          ),
           error_banner(language, session.error),
           document_management_feedback(management, language, document_emit),
           content,
@@ -289,52 +293,57 @@ fn workspace_component(
 fn workspace_header(
   space : Space?,
   document_title : String?,
+  at_workspace : Bool,
   language : String,
   locale : @html.Html,
   layout : SidebarLayout,
   layout_emit : @rabbita.Emit[SidebarMsg],
   account : @html.Html,
 ) -> @html.Html {
-  header(class="workspace-topbar", [
-    if layout.collapsed {
-      button(
-        type_="button",
-        class="icon-button sidebar-expand",
-        on_click=layout_emit(ToggleSidebar),
-        attrs=Attrs::build()
-          .aria_label(@i18n.text(language, "sidebar.expand"))
-          .aria_controls("workspace-sidebar")
-          .aria_expanded("false")
-          .data_set("sidebar-toggle", "expand")
-          .data_set("tooltip", @i18n.text(language, "sidebar.expand")),
-        icon("sidebar-expand"),
-      )
-    } else {
-      nothing
-    },
-    div(class="breadcrumbs", [
-      a(href=space.map(s => "/spaces/\{encoded(s.id)}").unwrap_or("/"), [
-        icon(if document_title is Some(_) { "back" } else { "folder" }),
-        span(
-          space
-          .map(s => s.name)
-          .unwrap_or(@i18n.text(language, "navigation.workspace")),
-        ),
-      ]),
-      if document_title is Some(title) {
-        span(class="breadcrumb-current", [
-          icon("arrow"),
-          span(
-            attrs=Attrs::build()
-              .data_set("breadcrumb-title", "")
-              .data_set("tooltip", title),
-            title,
-          ),
-        ])
+  header(
+    class="workspace-topbar",
+    attrs=Attrs::build().data_set("workspace-home", at_workspace.to_string()),
+    [
+      if layout.collapsed {
+        button(
+          type_="button",
+          class="icon-button sidebar-expand",
+          on_click=layout_emit(ToggleSidebar),
+          attrs=Attrs::build()
+            .aria_label(@i18n.text(language, "sidebar.expand"))
+            .aria_controls("workspace-sidebar")
+            .aria_expanded("false")
+            .data_set("sidebar-toggle", "expand")
+            .data_set("tooltip", @i18n.text(language, "sidebar.expand")),
+          icon("sidebar-expand"),
+        )
       } else {
         nothing
       },
-    ]),
-    div(class="topbar-actions", [locale, account]),
-  ])
+      div(class="breadcrumbs", [
+        a(href=space.map(s => "/spaces/\{encoded(s.id)}").unwrap_or("/"), [
+          icon(if at_workspace { "folder" } else { "back" }),
+          span(
+            space
+            .map(s => s.name)
+            .unwrap_or(@i18n.text(language, "navigation.workspace")),
+          ),
+        ]),
+        if document_title is Some(title) {
+          span(class="breadcrumb-current", [
+            icon("arrow"),
+            span(
+              attrs=Attrs::build()
+                .data_set("breadcrumb-title", "")
+                .data_set("tooltip", title),
+              title,
+            ),
+          ])
+        } else {
+          nothing
+        },
+      ]),
+      div(class="topbar-actions", [locale, account]),
+    ],
+  )
 }
