@@ -19,6 +19,7 @@ pub struct Session {
   mut peers : Array[RemoteSelection]
   mut focused : Bool
   mut grouping : Bool
+  mut typing : (Double, @core.Point)?
   mut disposed : Bool
 }
 
@@ -79,6 +80,7 @@ fn make_session(store : Store, client_id : UInt64, read_only : Bool) -> Session 
     peers: [],
     focused: false,
     grouping: false,
+    typing: None,
     disposed: false,
   }
 }
@@ -107,15 +109,42 @@ fn Session::publish(self : Session) -> Unit {
 }
 
 ///|
-pub fn Session::dispatch(self : Session, command : @core.Command) -> Unit {
+fn is_typing_replacement(
+  operations : Array[@core.Operation],
+  selection : @core.Selection,
+) -> Bool {
+  match operations {
+    [ReplaceRange(left, right, text, _, [])]
+    | [ReplaceParts(left, right, [text], _, [])] =>
+      left.block == right.block &&
+      (
+        (left == selection.anchor && right == selection.focus) ||
+        (right == selection.anchor && left == selection.focus)
+      ) &&
+      !text.is_empty() &&
+      !text.contains("\n") &&
+      !text.contains("\u2028")
+    _ => false
+  }
+}
+
+///|
+/// `typed_at` is a monotonic millisecond timestamp for direct text input.
+pub fn Session::dispatch(
+  self : Session,
+  command : @core.Command,
+  typed_at? : Double,
+) -> Unit {
   if self.disposed {
     return
   }
   if command == @core.BeginComposition {
-    self.store.end_composition()
+    self.store.break_undo_group()
   }
   let previous = self.state.snapshot()
   let allowed = !self.state.is_read_only() && !self.state.is_composing()
+  let mut selection = previous.selection
+  let mut typing = None
   let next = match command {
     Undo if allowed => {
       let selection = self.store.undo(previous.selection)
@@ -127,20 +156,44 @@ pub fn Session::dispatch(self : Session, command : @core.Command) -> Unit {
     }
     _ => {
       let mut next = self.state
-      for step in self.state.input_steps(command) {
+      for index, step in self.state.input_steps(command) {
+        let operations = step.operations()
+        // Only the literal input can join a typing run. Markdown conversions
+        // must remain separate so undo can recover the complete source.
+        let time = match typed_at {
+          Some(now) if index == 0 &&
+            allowed &&
+            command is InputText(_, _, _) &&
+            is_typing_replacement(operations, selection) => Some(now)
+          _ => None
+        }
+        let adjacent = match (self.typing, time) {
+          (Some((last, caret)), Some(now)) =>
+            selection.anchor == caret &&
+            selection.focus == caret &&
+            now >= last &&
+            now - last < 500.0
+          _ => false
+        }
         self.store.commit(
-          step.operations(),
-          next.snapshot().selection,
-          composing=self.state.is_composing() || self.grouping,
+          operations,
+          selection,
+          merge=self.state.is_composing() || self.grouping || adjacent,
         )
-        next = step.refresh(self.store.document(), step.snapshot().selection)
+        selection = step.snapshot().selection
+        typing = time.map(now => (now, selection.focus))
+        next = step.refresh(self.store.document(), selection)
       }
       next
     }
   }
   self.state = next
+  // The browser reasserts its selection after each committed text update.
+  if !(command is Select(_, _) && selection == previous.selection) {
+    self.typing = typing
+  }
   if command == EndComposition || command is SetReadOnly(_) {
-    self.store.end_composition()
+    self.store.break_undo_group()
     let packets = self.pending.copy()
     self.pending.clear()
     for packet in packets {
@@ -229,6 +282,7 @@ pub fn Session::clear_history(self : Session) -> Result[Unit, String] {
     return Err("Finish composition before clearing history.")
   }
   self.store.clear_history()
+  self.typing = None
   self.publish()
   Ok(())
 }
@@ -272,11 +326,11 @@ pub fn Session::dispatch_group(
     }) {
     return
   }
-  self.store.end_composition()
+  self.store.break_undo_group()
   self.grouping = true
   for command in commands {
     self.dispatch(command)
   }
   self.grouping = false
-  self.store.end_composition()
+  self.store.break_undo_group()
 }

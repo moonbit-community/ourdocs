@@ -190,6 +190,10 @@ fn synchronize(id : String, session : @collab.Session) -> @rabbita.Cmd {
 }
 
 ///|
+extern "js" fn input_time() -> Double =
+  #|() => performance.now()
+
+///|
 fn apply_input(session : @collab.Session, event : InputEvent) -> Unit {
   match event.kind {
     "focus" => session.set_focused(true)
@@ -197,7 +201,10 @@ fn apply_input(session : @collab.Session, event : InputEvent) -> Unit {
     "select" => session.dispatch(Select(event.anchor, event.focus))
     "text" => {
       let length = session.view().snapshot.document.plain_text().length()
-      session.dispatch(InputText(event.start, event.end, event.text))
+      session.dispatch(
+        InputText(event.start, event.end, event.text),
+        typed_at=input_time(),
+      )
       if session.view().snapshot.document.plain_text().length() ==
         length + event.text.length() - (event.end - event.start) {
         session.dispatch(Select(event.anchor, event.focus))

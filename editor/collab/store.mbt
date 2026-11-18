@@ -603,7 +603,7 @@ fn history(
   undo_items~ : Array[@yrs.StackItem[Anchors?]] = [],
   redo_items~ : Array[@yrs.StackItem[Anchors?]] = [],
 ) -> @yrs.UndoManager[Anchors?] {
-  // Capture boundaries are explicit; composition groups until reset.
+  // The session sets capture boundaries; yrs only merges adjacent captures.
   let undo : @yrs.UndoManager[Anchors?] = @yrs.UndoManager(
     clock=() => 1UL,
     capture_timeout_millis=1UL,
@@ -979,17 +979,17 @@ fn list_depth_repairs(
 
 ///|
 /// History retains CRDT deltas and relative selections, never document snapshots.
-/// Ordinary commands are separate undo units; composition explicitly groups them.
+/// Callers explicitly opt in to extending the previous undo item.
 fn Store::commit(
   self : Store,
   operations : Array[@core.Operation],
   before : @core.Selection,
-  composing~ : Bool = false,
+  merge~ : Bool = false,
 ) -> Unit {
   if operations.is_empty() {
     return
   }
-  if !composing {
+  if !merge {
     self.undo.reset()
   }
   ensure_table_paragraph(self, before.anchor)
@@ -1043,13 +1043,10 @@ fn Store::commit(
     origin=b"editor",
   )
   self.undo.unobserve_item_added("selection") |> ignore
-  if !composing {
-    self.undo.reset()
-  }
 }
 
 ///|
-fn Store::end_composition(self : Store) -> Unit {
+fn Store::break_undo_group(self : Store) -> Unit {
   self.undo.reset()
 }
 

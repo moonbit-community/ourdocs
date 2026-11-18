@@ -50,12 +50,13 @@ pub struct Session {
   mut peers : Array[RemoteSelection]
   mut focused : Bool
   mut grouping : Bool
+  mut typing : (Double, @core.Point)?
   mut disposed : Bool
 }
 pub fn Session::clear_history(Self) -> Result[Unit, String]
 pub fn Session::destroy(Self) -> Unit
 pub fn Session::diff(Self, Bytes) -> Result[Bytes, String]
-pub fn Session::dispatch(Self, @core.Command) -> Unit
+pub fn Session::dispatch(Self, @core.Command, typed_at? : Double) -> Unit
 pub fn Session::dispatch_group(Self, Array[@core.Command]) -> Unit
 pub fn Session::export_update(Self) -> Bytes
 pub fn Session::has_block_order(Self) -> Bool

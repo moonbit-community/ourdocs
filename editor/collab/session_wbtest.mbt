@@ -72,6 +72,65 @@ test "concurrent text and marks converge while undo preserves remote input" {
 }
 
 ///|
+test "timed typing undoes a whole replacement and preserves remote edits" {
+  let (a, b) = pair()
+  defer a.destroy()
+  defer b.destroy()
+  let updates : Array[Bytes] = []
+  a.observe_updates("test", packet => updates.push(packet))
+  a.dispatch(Select(4, 1))
+  let before = a.view().snapshot.selection
+  a.dispatch(InputText(1, 4, "X"), typed_at=0.0)
+  // Matching the caret after a text update must not end the group.
+  a.dispatch(Select(2, 2))
+  a.dispatch(InputText(2, 2, "\u{1F680}"), typed_at=220.0)
+  assert_eq(updates.length(), 2)
+  let after = a.view().snapshot.selection
+  b.dispatch(Select(16, 16))
+  b.dispatch(Insert("!"))
+  exchange(a, b)
+  assert_eq(
+    a.view().snapshot.document.plain_text(),
+    "HX\u{1F680}o\nworld\nlast!",
+  )
+  a.dispatch(Undo)
+  exchange(a, b)
+  assert_eq(a.view().snapshot.document.plain_text(), "Hello\nworld\nlast!")
+  assert_eq(a.view().snapshot.selection, before)
+  assert_false(a.view().can_undo)
+  a.dispatch(Redo)
+  exchange(a, b)
+  assert_eq(
+    a.view().snapshot.document.plain_text(),
+    "HX\u{1F680}o\nworld\nlast!",
+  )
+  assert_eq(a.view().snapshot.selection, after)
+}
+
+///|
+test "pauses, caret moves and other edits split timed typing history" {
+  let a = Session::new(client_id=1UL, initial={
+    blocks: [@core.Block::paragraph("a", "")],
+  }).unwrap()
+  defer a.destroy()
+  a.dispatch(InputText(0, 0, "a"), typed_at=0.0)
+  a.dispatch(InputText(1, 1, "b"), typed_at=200.0)
+  a.dispatch(InputText(2, 2, "c"), typed_at=700.0)
+  a.dispatch(InputText(3, 3, "d"), typed_at=760.0)
+  a.dispatch(Select(1, 1))
+  a.dispatch(Select(4, 4))
+  a.dispatch(InputText(4, 4, "e"), typed_at=800.0)
+  a.dispatch(PasteText("paste"))
+  a.dispatch(InputText(10, 10, "f"), typed_at=810.0)
+  assert_eq(a.view().snapshot.document.plain_text(), "abcdepastef")
+  for expected in ["abcdepaste", "abcde", "abcd", "ab", ""] {
+    a.dispatch(Undo)
+    assert_eq(a.view().snapshot.document.plain_text(), expected)
+  }
+  assert_false(a.view().can_undo)
+}
+
+///|
 test "concurrent split and input preserve the original text identity" {
   let (a, b) = pair()
   a.dispatch(Select(2, 2))
