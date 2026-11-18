@@ -82,6 +82,9 @@ try{
  await alice.locator('[data-clipboard-action=paste]').click();await alice.locator('[data-image-attachment]').waitFor();const toolbarId=await alice.locator('[data-image-attachment]').getAttribute('data-image-attachment');await ready(alice,toolbarId);check((await state()).text.trimEnd().endsWith(' paste'),'toolbar Paste accepts clipboard images and preserves the suffix');
  await replace('Retry image');await select(0);let fail=true;await alice.route('**/attachments/*/content',async route=>{if(route.request().method()==='PUT'&&fail){fail=false;await route.abort();}else await route.continue();});await pasteFiles(['retry.png']);
  const failed=alice.locator('[data-image-status=failed]');await failed.waitFor();const failedId=await failed.getAttribute('data-image-attachment');check((await failed.locator('img').getAttribute('src')).startsWith('blob:'),'failed upload keeps its local preview');
+ await failed.evaluate(el=>el.style.width='132px');
+ const retry=failed.getByRole('button',{name:'Try again',exact:true});await retry.scrollIntoViewIfNeeded();
+ check(await retry.evaluate(button=>{const image=button.closest('[data-image-attachment]').getBoundingClientRect(),r=button.getBoundingClientRect();return r.width>=72&&r.height>=32&&r.left>=image.left&&r.right<=image.right&&r.top>=image.top&&r.bottom<=image.bottom&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===button;}),'narrow cell image errors retain a fully visible and hit-testable retry button');
  const retryUpload=alice.waitForRequest(req=>req.method()==='PUT'&&req.url().includes('/attachments/'+failedId+'/content'));
  await failed.getByRole('button',{name:'Try again',exact:true}).click();await retryUpload;await ready(alice,failedId);check(await alice.locator('[data-image-attachment]').count()===1,'retry retains one image block and the attachment identity');await alice.unroute('**/attachments/*/content');
  await replace('Internal');await select(0,8);
