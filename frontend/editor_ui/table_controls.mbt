@@ -1268,13 +1268,13 @@ fn grid_fill_handle(
   }
   @html.button(
     class="editor-grid-fill",
-    title=@i18n.text(language, "editor.tableFillCells"),
     attrs=@html.Attrs::build()
       .aria_label(@i18n.text(language, "editor.tableFillCells"))
       .data_set("grid-fill", "")
       .data_set("table-owner", state.table)
       .data_set("source-row", rows[0])
-      .data_set("source-column", columns[0]),
+      .data_set("source-column", columns[0])
+      .data_set("tooltip", @i18n.text(language, "editor.tableFillCells")),
     @html.nothing,
   )
 }
@@ -1308,8 +1308,7 @@ fn grid_toolbar(
     @html.button(
       class="editor-tool",
       disabled=state.clipboard_busy && (action == "copy" || action == "paste"),
-      title=@i18n.text(language, key),
-      attrs~,
+      attrs=attrs.data_set("tooltip", @i18n.text(language, key)),
       on_click=emit(Action(action)),
       glyph(icon),
     )
@@ -1318,14 +1317,6 @@ fn grid_toolbar(
   if state.axis != "cells" {
     controls["drag"] = @html.button(
       class="editor-tool editor-grid-drag",
-      title=@i18n.text(
-        language,
-        if state.axis == "table" {
-          "editor.tableDragBlock"
-        } else {
-          "editor.tableDragSelection"
-        },
-      ),
       attrs=@html.Attrs::build()
         .aria_label(
           @i18n.text(
@@ -1351,7 +1342,18 @@ fn grid_toolbar(
         )
         .data_set("editor-owner", owner)
         .data_set("table-owner", state.table)
-        .data_set("table-target", state.target),
+        .data_set("table-target", state.target)
+        .data_set(
+          "tooltip",
+          @i18n.text(
+            language,
+            if state.axis == "table" {
+              "editor.tableDragBlock"
+            } else {
+              "editor.tableDragSelection"
+            },
+          ),
+        ),
       glyph("handle"),
     )
   }
@@ -1460,14 +1462,14 @@ fn grid_toolbar(
   )
   controls["more"] = @html.button(
     class="editor-tool",
-    title=@i18n.text(language, "editor.tableMore"),
     attrs=@html.Attrs::build()
       .aria_label(@i18n.text(language, "editor.tableMore"))
       .aria_haspopup("menu")
       .aria_expanded((state.popup == "more").to_string())
       .data_set("grid-action", "more")
       .data_set("menu-trigger", id)
-      .data_set("menu-target", "more"),
+      .data_set("menu-target", "more")
+      .data_set("tooltip", @i18n.text(language, "editor.tableMore")),
     on_click=emit(Action("more")),
     glyph("more"),
   )

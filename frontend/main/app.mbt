@@ -37,8 +37,19 @@ fn main {
         }
       },
     )
-    page.view2(shell_update_component(language), (page, update) => {
-      div([page, update])
-    })
+    let toasts = @toast.view(
+      language.map(language => {
+        (
+          @i18n.text(language, "toast.notifications"),
+          @i18n.text(language, "toast.dismiss"),
+        )
+      }),
+    )
+    page.view4(shell_update_component(language), @tooltip.view(), toasts, (
+      page,
+      update,
+      tooltip,
+      toasts,
+    ) => div([page, update, tooltip, toasts]))
   }).mount("app")
 }

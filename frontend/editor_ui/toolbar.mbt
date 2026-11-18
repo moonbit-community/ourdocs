@@ -1,10 +1,12 @@
 ///|
 fn selection_toolbar(
+  id : String,
   language : String,
   view : @collab.View,
   last_color : ColorChoice,
   emit : @rabbita.Emit[ChromeMsg],
   colors_open~ : Bool = false,
+  more_open~ : Bool = false,
   clipboard_busy~ : Bool = false,
   clipboard_error~ : Bool = false,
 ) -> @html.Html {
@@ -37,11 +39,11 @@ fn selection_toolbar(
     controls["link"] = @html.button(
       class="editor-tool",
       disabled~,
-      title=@i18n.text(language, "editor.link"),
       on_click=emit(Action("link")),
       attrs=@html.Attrs::build()
         .aria_label(@i18n.text(language, "editor.link"))
-        .aria_keyshortcuts("Control+k Meta+k"),
+        .aria_keyshortcuts("Control+k Meta+k")
+        .data_set("tooltip", @i18n.text(language, "editor.link")),
       glyph("link"),
     )
     controls["colors"] = color_split_button(
@@ -52,6 +54,30 @@ fn selection_toolbar(
       disabled,
       emit.map(action => Action(action)),
     )
+  }
+  if selection_context(view.snapshot) == Objects {
+    let blocked = view.read_only || view.composing || clipboard_busy
+    controls["delete"] = object_selection_tool(
+      language,
+      "delete",
+      "editor.deleteSelection",
+      "delete",
+      blocked,
+      emit.map(action => Action(action)),
+    )
+    if selected_object_block(view.snapshot) is Some(block) {
+      controls["more"] = object_selection_tool(
+        language,
+        "more",
+        "editor.blockActions",
+        "more",
+        blocked,
+        emit.map(action => Action(action)),
+        block~,
+        menu="\{id}-commands",
+        expanded=more_open,
+      )
+    }
   }
   let toolbar = @html.div(
     class="editor-floating editor-formatting-stack",
@@ -112,7 +138,6 @@ fn format_tool(
   @html.button(
     class="editor-tool",
     disabled~,
-    title=@i18n.text(language, key),
     on_click=emit(action),
     attrs=@html.Attrs::build()
       .aria_label(@i18n.text(language, key))
@@ -125,7 +150,8 @@ fn format_tool(
           _ => ""
         },
       )
-      .aria_pressed(if pressed { "true" } else { "false" }),
+      .aria_pressed(if pressed { "true" } else { "false" })
+      .data_set("tooltip", @i18n.text(language, key)),
     visual,
   )
 }

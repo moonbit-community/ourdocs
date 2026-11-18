@@ -126,6 +126,27 @@ try {
   await page.screenshot({ path: join(directory, 'document-desktop.png'), fullPage: true });
   await page.reload(); await titleButton('Planning 中文 🚀').waitFor(); await saved();
   check((await page.locator('.blocks-surface').textContent()).includes('A new shared document 中文 🚀'), 'title and body survive reload');
+  // Entering and leaving title editing must preserve wrapping and downstream geometry.
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({width, height:1000});
+    for (const title of ['Planning 中文 🚀', 'A longer title with 中文 characters and several sections '.repeat(3)]) {
+      await titleButton(await page.locator('.document-title-button').textContent()).click();
+      await titleInput().fill(title); await titleInput().press('Enter'); await titleButton(title).waitFor();
+      await page.evaluate(()=>window.scrollTo(0,0));
+      const before = await page.locator('.document-title-heading').boundingBox();
+      const meta = await page.locator('.document-meta').boundingBox();
+      const height = await page.evaluate(()=>document.documentElement.scrollHeight);
+      await titleButton(title).click();
+      const after = await titleInput().boundingBox();
+      const editMeta = await page.locator('.document-meta').boundingBox();
+      check(Math.abs(before.height-after.height)<1 && Math.abs(before.y-after.y)<1, 'title field keeps its line wrapping and height at '+width+'px');
+      check(Math.abs(meta.y-editMeta.y)<1 && Math.abs(height-await page.evaluate(()=>document.documentElement.scrollHeight))<1, 'title editing keeps page and metadata geometry at '+width+'px');
+      await titleInput().press('Escape'); await titleButton(title).waitFor();
+      check(Math.abs((await page.locator('.document-meta').boundingBox()).y-meta.y)<1, 'canceling title editing preserves metadata position');
+    }
+  }
+  await page.setViewportSize({width:1440,height:1000});
+  await page.locator('.document-title-button').click(); await titleInput().fill('Planning 中文 🚀'); await titleInput().press('Enter'); await titleButton('Planning 中文 🚀').waitFor();
   await titleButton('Planning 中文 🚀').click(); await titleInput().fill('Unsaved draft');
   page.once('dialog', dialog => dialog.dismiss()); await page.locator('.breadcrumbs a').click();
   check(new URL(page.url()).pathname === '/documents/' + docId, 'navigation protects unsaved title');
@@ -253,6 +274,12 @@ try {
   await page.getByRole('button', { name: 'Save title', exact: true }).click(); await titleButton('Another writer title').waitFor();
   await stop(); await start(); await page.reload(); await titleButton('Another writer title').waitFor(); await saved();
   check((await page.locator('.blocks-surface').textContent()).includes('A new shared document 中文 🚀'), 'server restart preserves created document, title and body');
+  await page.goto(baseURL + '/documents/' + apiDoc.id); await page.locator('.blocks-surface').waitFor();
+  await page.locator('.blocks-surface').focus(); await page.keyboard.type('#### '); await page.locator('.blocks-surface h4').waitFor();
+  await page.keyboard.insertText('Persisted fourth level'); await saved();
+  check((await (await api.get('/api/documents/' + apiDoc.id)).json()).content.schema_version === 10, 'H4 activates its durable document schema');
+  await page.reload(); await page.locator('.blocks-surface h4').waitFor(); await saved();
+  check(await page.locator('.blocks-surface h4').textContent() === 'Persisted fourth level', 'H4 type and source survive browser reload');
   check(errors.length === 0, 'no browser exceptions: ' + errors.join(', '));
   console.log('Document lifecycle passed (' + assertions + ' assertions). Evidence: ' + directory);
 } catch (error) {

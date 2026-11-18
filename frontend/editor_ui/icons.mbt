@@ -38,6 +38,7 @@ fn glyph(name : String) -> @html.Html {
       "M9 6h12 M9 12h12 M9 18h12 M3 4h1v5 M2 13c0-2 4-2 4 0 0 2-4 3-4 5h4"
     "heading1" => "M4 5v14 M14 5v14 M4 12h10 M18 8l2-2v13"
     "heading2" => "M3 5v14 M12 5v14 M3 12h9 M16 8c0-4 6-4 6 0 0 3-6 4-6 8h6"
+    "heading4" => "M3 5v14 M12 5v14 M3 12h9 M20 6l-4 8h6 M20 11v8"
     "heading3" => "M3 5v14 M12 5v14 M3 12h9 M16 6h5l-3 5c5-1 5 7-1 7"
     "quote" =>
       "M5 7h5v6H5v-6 M14 7h5v6h-5v-6 M10 13c0 4-2 5-4 5 M19 13c0 4-2 5-4 5"

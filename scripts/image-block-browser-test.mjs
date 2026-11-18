@@ -67,6 +67,8 @@ try{
  const id=await image.getAttribute('data-image-attachment');
  await alice.locator('[data-image-status="uploading"]').waitFor();
  const pending=await imageGeometry(alice,id);
+ check(await image.locator('img').evaluate(img=>img.src.startsWith('blob:')&&img.complete&&img.naturalWidth>0),'selected image shows local pixels before upload completes');
+ check(await image.locator('[role=progressbar]').count()===1,'upload progress overlays the local preview');
  check(correctRatio(pending,600,240),'upload placeholder reserves the selected image ratio before any bytes are uploaded');
  await charlie.locator(`[data-image-attachment="${id}"]`).waitFor();
  check(correctRatio(await imageGeometry(charlie,id),600,240),'a collaborator uses the shared image dimensions before preparation');
@@ -84,7 +86,9 @@ try{
  const unselectedPixels=pngPixelSamples(await image.locator('img').screenshot());
  await image.click();await alice.waitForFunction(id=>document.querySelector(`[data-image-attachment="${id}"]`)?.hasAttribute('data-block-selected'),id);
  await alice.getByRole('toolbar').waitFor();
- check(await alice.getByRole('toolbar').getByRole('button').count()===3&&await alice.getByRole('toolbar').locator('[data-clipboard-action]').count()===3,'image selection exposes clipboard actions without text formatting');
+ check(await alice.getByRole('toolbar').getByRole('button').count()===5&&await alice.getByRole('toolbar').locator('[data-clipboard-action]').count()===3,'image selection exposes clipboard and block actions without text formatting');
+ await alice.getByRole('toolbar').locator('[data-selection-action=delete]').click();await image.waitFor({state:'detached'});await surface(alice).focus();await alice.keyboard.press('ControlOrMeta+z');await ready(alice,id);check(await image.getAttribute('data-image-attachment')===id,'toolbar deletion undoes to the same image attachment');
+ await image.click();await alice.getByRole('toolbar').waitFor();
  const selectedPixels=await image.locator('img').screenshot({path:join(directory,'image-selected-pixels.png')});
  check(JSON.stringify(unselectedPixels)===JSON.stringify(pngPixelSamples(selectedPixels)),'selecting an image preserves its visible pixels');
  await alice.screenshot({path:join(directory,'image-selected-desktop.png'),fullPage:true});

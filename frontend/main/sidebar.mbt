@@ -1,16 +1,15 @@
 ///|
 fn sidebar(
-  user : User,
   language : String,
   space : Space?,
   documents : Array[Document],
   document_id : String?,
   at_workspace : Bool,
-  busy : Bool,
-  logout : @rabbita.Cmd,
   controls : @html.Html,
   management : DocumentManagement,
   document_actions_emit : @rabbita.Emit[DocumentManagementMsg],
+  layout : SidebarLayout,
+  layout_emit : @rabbita.Emit[SidebarMsg],
 ) -> @html.Html {
   let space_path = space.map(s => "/spaces/\{encoded(s.id)}").unwrap_or("/")
   let rows : Map[String, @html.Html] = Map([])
@@ -28,7 +27,7 @@ fn sidebar(
               "nav-link document-link"
             },
             href="/documents/" + encoded(doc.id),
-            title=doc.title,
+            attrs=@html.Attrs::build().data_set("tooltip", doc.title),
             [icon("document"), span(doc.title)],
           ),
           document_actions(
@@ -42,64 +41,79 @@ fn sidebar(
       ],
     )
   }
-  aside(class="sidebar", [
-    brand(),
-    controls,
-    nav(
-      attrs=Attrs::build().aria_label(@i18n.text(language, "navigation.label")),
-      [
-        a(
-          class=if at_workspace { "nav-link selected" } else { "nav-link" },
-          href=space_path,
-          [icon("home"), span(@i18n.text(language, "documents.all"))],
-        ),
-        p(class="nav-caption", @i18n.text(language, "navigation.documents")),
-        div(
-          class="sidebar-documents",
-          attrs=Attrs::build()
-            .attribute("data-sort-scope", "documents")
-            .aria_busy(management.busy.to_string()),
-          rows,
-        ),
-        a(
-          class="nav-link document-trash-link",
-          href=space_path + "/trash",
-          attrs=Attrs::build().on_click(_ => document_actions_emit(LoadTrash)),
-          [icon("trash"), span(@i18n.text(language, "documents.trash"))],
-        ),
-      ],
-    ),
-    div(class="sidebar-bottom", [
-      div(class="preview-notice", [
-        icon("lock"),
-        div([
-          @html.strong(@i18n.text(language, "preview.readOnly")),
-          p(@i18n.text(language, "preview.description")),
-        ]),
-      ]),
-      div(class="user-row", [
-        a(
-          class="profile-settings-link",
-          href="/settings/profile",
-          title=@i18n.text(language, "settings.personal"),
-          attrs=Attrs::build().aria_label(
-            @i18n.text(language, "settings.personal"),
-          ),
-          user_avatar(user, "user-avatar"),
-        ),
-        a(class="user-info", href="/settings/profile", [
-          @html.strong(user.display_name),
-          span("@\{user.username}"),
-        ]),
+  aside(
+    class="sidebar",
+    hidden=layout.collapsed,
+    attrs=Attrs::build()
+      .id("workspace-sidebar")
+      .aria_label(@i18n.text(language, "navigation.label")),
+    [
+      div(class="sidebar-heading", [
+        brand(),
         button(
-          class="icon-button",
-          title=@i18n.text(language, "auth.signOut"),
-          disabled=busy,
-          on_click=logout,
-          attrs=Attrs::build().aria_label(@i18n.text(language, "auth.signOut")),
-          icon("logout"),
+          type_="button",
+          class="icon-button sidebar-collapse",
+          on_click=layout_emit(ToggleSidebar),
+          attrs=Attrs::build()
+            .aria_label(@i18n.text(language, "sidebar.collapse"))
+            .aria_controls("workspace-sidebar")
+            .aria_expanded("true")
+            .data_set("sidebar-toggle", "collapse")
+            .data_set("tooltip", @i18n.text(language, "sidebar.collapse")),
+          icon("sidebar-collapse"),
         ),
       ]),
-    ]),
-  ])
+      nav(
+        attrs=Attrs::build().aria_label(
+          @i18n.text(language, "navigation.label"),
+        ),
+        [
+          a(
+            class=if at_workspace { "nav-link selected" } else { "nav-link" },
+            href=space_path,
+            [icon("home"), span(@i18n.text(language, "documents.all"))],
+          ),
+          p(class="nav-caption", @i18n.text(language, "navigation.documents")),
+          div(
+            class="sidebar-documents",
+            attrs=Attrs::build()
+              .attribute("data-sort-scope", "documents")
+              .aria_busy(management.busy.to_string()),
+            rows,
+          ),
+          a(
+            class="nav-link document-trash-link",
+            href=space_path + "/trash",
+            attrs=Attrs::build().on_click(_ => document_actions_emit(LoadTrash)),
+            [icon("trash"), span(@i18n.text(language, "documents.trash"))],
+          ),
+        ],
+      ),
+      div(class="sidebar-bottom", [
+        div(class="preview-notice", [
+          icon("lock"),
+          div([
+            @html.strong(@i18n.text(language, "preview.readOnly")),
+            p(@i18n.text(language, "preview.description")),
+          ]),
+        ]),
+        controls,
+      ]),
+      div(
+        class="sidebar-resize-handle",
+        attrs=Attrs::build()
+          .role("separator")
+          .tabindex(0)
+          .aria_orientation("vertical")
+          .aria_controls("workspace-sidebar")
+          .aria_label(@i18n.text(language, "sidebar.resize"))
+          .aria_valuemin("200")
+          .aria_valuemax("400")
+          .aria_valuenow(layout.width.to_string())
+          .data_set("sidebar-resize", "")
+          .data_set("tooltip", @i18n.text(language, "sidebar.resizeHint")),
+        nothing,
+      ),
+    ],
+  )
 }

@@ -137,8 +137,8 @@ pub fn Document::validate(self : Document) -> String? {
             (kind is Todo(_, depth) && (depth < 0 || depth > max_list_depth)) {
             return Some("List nesting must be between 1 and 8 levels.")
           }
-          if kind is Heading(level) && (level < 1 || level > 3) {
-            return Some("Heading levels must be between 1 and 3.")
+          if kind is Heading(level) && (level < 1 || level > 4) {
+            return Some("Heading levels must be between 1 and 4.")
           }
           if kind is CodeBlock(language) && !code_languages.contains(language) {
             return Some("Unsupported code language.")

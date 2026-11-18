@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-27T18:12:38.019308+00:00",
+  "generatedAt": "2026-11-17T19:22:33.038Z",
   "title": "Design System: Ourdocs",
   "extensions": {
     "colorMeta": {
@@ -8,146 +8,596 @@
         "displayName": "Ink",
         "role": "neutral",
         "tonalRamp": [
-          "oklch(15% 0.0128 258.37)",
-          "oklch(26% 0.0128 258.37)",
-          "oklch(38% 0.0128 258.37)",
-          "oklch(49% 0.0128 258.37)",
-          "oklch(61% 0.0128 258.37)",
-          "oklch(72% 0.0128 258.37)",
-          "oklch(84% 0.0128 258.37)",
-          "oklch(95% 0.0128 258.37)"
+          "oklch(15.00% 0.0128 258.37)",
+          "oklch(26.43% 0.0128 258.37)",
+          "oklch(37.86% 0.0128 258.37)",
+          "oklch(49.29% 0.0128 258.37)",
+          "oklch(60.71% 0.0128 258.37)",
+          "oklch(72.14% 0.0128 258.37)",
+          "oklch(83.57% 0.0128 258.37)",
+          "oklch(95.00% 0.0128 258.37)"
         ]
       },
       "muted": {
         "displayName": "Slate",
         "role": "neutral",
         "tonalRamp": [
-          "oklch(15% 0.0160 258.37)",
-          "oklch(26% 0.0160 258.37)",
-          "oklch(38% 0.0160 258.37)",
-          "oklch(49% 0.0160 258.37)",
-          "oklch(61% 0.0160 258.37)",
-          "oklch(72% 0.0160 258.37)",
-          "oklch(84% 0.0160 258.37)",
-          "oklch(95% 0.0160 258.37)"
+          "oklch(15.00% 0.0160 258.37)",
+          "oklch(26.43% 0.0160 258.37)",
+          "oklch(37.86% 0.0160 258.37)",
+          "oklch(49.29% 0.0160 258.37)",
+          "oklch(60.71% 0.0160 258.37)",
+          "oklch(72.14% 0.0160 258.37)",
+          "oklch(83.57% 0.0160 258.37)",
+          "oklch(95.00% 0.0160 258.37)"
         ]
       },
       "accent": {
         "displayName": "Action Blue",
         "role": "primary",
         "tonalRamp": [
-          "oklch(15% 0.2045 263.37)",
-          "oklch(26% 0.2045 263.37)",
-          "oklch(38% 0.2045 263.37)",
-          "oklch(49% 0.2045 263.37)",
-          "oklch(61% 0.2045 263.37)",
-          "oklch(72% 0.2045 263.37)",
-          "oklch(84% 0.2045 263.37)",
-          "oklch(95% 0.2045 263.37)"
+          "oklch(15.00% 0.2045 263.37)",
+          "oklch(26.43% 0.2045 263.37)",
+          "oklch(37.86% 0.2045 263.37)",
+          "oklch(49.29% 0.2045 263.37)",
+          "oklch(60.71% 0.2045 263.37)",
+          "oklch(72.14% 0.2045 263.37)",
+          "oklch(83.57% 0.2045 263.37)",
+          "oklch(95.00% 0.2045 263.37)"
         ]
       },
       "accent-hover": {
         "displayName": "Deep Action Blue",
         "role": "primary",
         "tonalRamp": [
-          "oklch(15% 0.1791 263.19)",
-          "oklch(26% 0.1791 263.19)",
-          "oklch(38% 0.1791 263.19)",
-          "oklch(49% 0.1791 263.19)",
-          "oklch(61% 0.1791 263.19)",
-          "oklch(72% 0.1791 263.19)",
-          "oklch(84% 0.1791 263.19)",
-          "oklch(95% 0.1791 263.19)"
+          "oklch(15.00% 0.1791 263.19)",
+          "oklch(26.43% 0.1791 263.19)",
+          "oklch(37.86% 0.1791 263.19)",
+          "oklch(49.29% 0.1791 263.19)",
+          "oklch(60.71% 0.1791 263.19)",
+          "oklch(72.14% 0.1791 263.19)",
+          "oklch(83.57% 0.1791 263.19)",
+          "oklch(95.00% 0.1791 263.19)"
         ]
       },
       "selected": {
         "displayName": "Selection Blue",
         "role": "primary",
         "tonalRamp": [
-          "oklch(15% 0.0212 268.43)",
-          "oklch(26% 0.0212 268.43)",
-          "oklch(38% 0.0212 268.43)",
-          "oklch(49% 0.0212 268.43)",
-          "oklch(61% 0.0212 268.43)",
-          "oklch(72% 0.0212 268.43)",
-          "oklch(84% 0.0212 268.43)",
-          "oklch(95% 0.0212 268.43)"
+          "oklch(15.00% 0.0212 268.43)",
+          "oklch(26.43% 0.0212 268.43)",
+          "oklch(37.86% 0.0212 268.43)",
+          "oklch(49.29% 0.0212 268.43)",
+          "oklch(60.71% 0.0212 268.43)",
+          "oklch(72.14% 0.0212 268.43)",
+          "oklch(83.57% 0.0212 268.43)",
+          "oklch(95.00% 0.0212 268.43)"
         ]
       },
       "sidebar": {
         "displayName": "Navigation Gray",
         "role": "neutral",
         "tonalRamp": [
-          "oklch(15% 0.0029 264.54)",
-          "oklch(26% 0.0029 264.54)",
-          "oklch(38% 0.0029 264.54)",
-          "oklch(49% 0.0029 264.54)",
-          "oklch(61% 0.0029 264.54)",
-          "oklch(72% 0.0029 264.54)",
-          "oklch(84% 0.0029 264.54)",
-          "oklch(95% 0.0029 264.54)"
+          "oklch(15.00% 0.0029 264.54)",
+          "oklch(26.43% 0.0029 264.54)",
+          "oklch(37.86% 0.0029 264.54)",
+          "oklch(49.29% 0.0029 264.54)",
+          "oklch(60.71% 0.0029 264.54)",
+          "oklch(72.14% 0.0029 264.54)",
+          "oklch(83.57% 0.0029 264.54)",
+          "oklch(95.00% 0.0029 264.54)"
         ]
       },
       "border": {
         "displayName": "Divider Gray",
         "role": "neutral",
         "tonalRamp": [
-          "oklch(15% 0.0087 264.52)",
-          "oklch(26% 0.0087 264.52)",
-          "oklch(38% 0.0087 264.52)",
-          "oklch(49% 0.0087 264.52)",
-          "oklch(61% 0.0087 264.52)",
-          "oklch(72% 0.0087 264.52)",
-          "oklch(84% 0.0087 264.52)",
-          "oklch(95% 0.0087 264.52)"
+          "oklch(15.00% 0.0087 264.52)",
+          "oklch(26.43% 0.0087 264.52)",
+          "oklch(37.86% 0.0087 264.52)",
+          "oklch(49.29% 0.0087 264.52)",
+          "oklch(60.71% 0.0087 264.52)",
+          "oklch(72.14% 0.0087 264.52)",
+          "oklch(83.57% 0.0087 264.52)",
+          "oklch(95.00% 0.0087 264.52)"
         ]
       },
       "paper": {
         "displayName": "Paper",
         "role": "neutral",
         "tonalRamp": [
-          "oklch(15% 0.0000 89.88)",
-          "oklch(26% 0.0000 89.88)",
-          "oklch(38% 0.0000 89.88)",
-          "oklch(49% 0.0000 89.88)",
-          "oklch(61% 0.0000 89.88)",
-          "oklch(72% 0.0000 89.88)",
-          "oklch(84% 0.0000 89.88)",
-          "oklch(95% 0.0000 89.88)"
+          "oklch(15.00% 0.0000 0.00)",
+          "oklch(26.43% 0.0000 0.00)",
+          "oklch(37.86% 0.0000 0.00)",
+          "oklch(49.29% 0.0000 0.00)",
+          "oklch(60.71% 0.0000 0.00)",
+          "oklch(72.14% 0.0000 0.00)",
+          "oklch(83.57% 0.0000 0.00)",
+          "oklch(95.00% 0.0000 0.00)"
         ]
       },
       "error": {
         "displayName": "Error Red",
         "role": "error",
         "tonalRamp": [
-          "oklch(15% 0.1669 23.95)",
-          "oklch(26% 0.1669 23.95)",
-          "oklch(38% 0.1669 23.95)",
-          "oklch(49% 0.1669 23.95)",
-          "oklch(61% 0.1669 23.95)",
-          "oklch(72% 0.1669 23.95)",
-          "oklch(84% 0.1669 23.95)",
-          "oklch(95% 0.1669 23.95)"
+          "oklch(15.00% 0.1669 23.95)",
+          "oklch(26.43% 0.1669 23.95)",
+          "oklch(37.86% 0.1669 23.95)",
+          "oklch(49.29% 0.1669 23.95)",
+          "oklch(60.71% 0.1669 23.95)",
+          "oklch(72.14% 0.1669 23.95)",
+          "oklch(83.57% 0.1669 23.95)",
+          "oklch(95.00% 0.1669 23.95)"
         ]
+      },
+      "hover-surface": {
+        "displayName": "Hover Surface",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15.00% 0.0046 258.32)",
+          "oklch(26.43% 0.0046 258.32)",
+          "oklch(37.86% 0.0046 258.32)",
+          "oklch(49.29% 0.0046 258.32)",
+          "oklch(60.71% 0.0046 258.32)",
+          "oklch(72.14% 0.0046 258.32)",
+          "oklch(83.57% 0.0046 258.32)",
+          "oklch(95.00% 0.0046 258.32)"
+        ]
+      },
+      "field-border": {
+        "displayName": "Field Border",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15.00% 0.0142 258.35)",
+          "oklch(26.43% 0.0142 258.35)",
+          "oklch(37.86% 0.0142 258.35)",
+          "oklch(49.29% 0.0142 258.35)",
+          "oklch(60.71% 0.0142 258.35)",
+          "oklch(72.14% 0.0142 258.35)",
+          "oklch(83.57% 0.0142 258.35)",
+          "oklch(95.00% 0.0142 258.35)"
+        ]
+      },
+      "overlay": {
+        "displayName": "Overlay",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15.00% 0.0000 0.00)",
+          "oklch(26.43% 0.0000 0.00)",
+          "oklch(37.86% 0.0000 0.00)",
+          "oklch(49.29% 0.0000 0.00)",
+          "oklch(60.71% 0.0000 0.00)",
+          "oklch(72.14% 0.0000 0.00)",
+          "oklch(83.57% 0.0000 0.00)",
+          "oklch(95.00% 0.0000 0.00)"
+        ]
+      },
+      "overlay-border": {
+        "displayName": "Overlay Border",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15.00% 0.0201 258.37)",
+          "oklch(26.43% 0.0201 258.37)",
+          "oklch(37.86% 0.0201 258.37)",
+          "oklch(49.29% 0.0201 258.37)",
+          "oklch(60.71% 0.0201 258.37)",
+          "oklch(72.14% 0.0201 258.37)",
+          "oklch(83.57% 0.0201 258.37)",
+          "oklch(95.00% 0.0201 258.37)"
+        ]
+      },
+      "overlay-hover": {
+        "displayName": "Overlay Hover",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15.00% 0.0046 258.32)",
+          "oklch(26.43% 0.0046 258.32)",
+          "oklch(37.86% 0.0046 258.32)",
+          "oklch(49.29% 0.0046 258.32)",
+          "oklch(60.71% 0.0046 258.32)",
+          "oklch(72.14% 0.0046 258.32)",
+          "oklch(83.57% 0.0046 258.32)",
+          "oklch(95.00% 0.0046 258.32)"
+        ]
+      },
+      "dark-text": {
+        "displayName": "Dark Text",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15.00% 0.0029 264.54)",
+          "oklch(26.43% 0.0029 264.54)",
+          "oklch(37.86% 0.0029 264.54)",
+          "oklch(49.29% 0.0029 264.54)",
+          "oklch(60.71% 0.0029 264.54)",
+          "oklch(72.14% 0.0029 264.54)",
+          "oklch(83.57% 0.0029 264.54)",
+          "oklch(95.00% 0.0029 264.54)"
+        ]
+      },
+      "dark-muted": {
+        "displayName": "Dark Muted",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15.00% 0.0170 262.74)",
+          "oklch(26.43% 0.0170 262.74)",
+          "oklch(37.86% 0.0170 262.74)",
+          "oklch(49.29% 0.0170 262.74)",
+          "oklch(60.71% 0.0170 262.74)",
+          "oklch(72.14% 0.0170 262.74)",
+          "oklch(83.57% 0.0170 262.74)",
+          "oklch(95.00% 0.0170 262.74)"
+        ]
+      },
+      "dark-accent": {
+        "displayName": "Dark Accent",
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15.00% 0.1089 263.88)",
+          "oklch(26.43% 0.1089 263.88)",
+          "oklch(37.86% 0.1089 263.88)",
+          "oklch(49.29% 0.1089 263.88)",
+          "oklch(60.71% 0.1089 263.88)",
+          "oklch(72.14% 0.1089 263.88)",
+          "oklch(83.57% 0.1089 263.88)",
+          "oklch(95.00% 0.1089 263.88)"
+        ]
+      },
+      "dark-accent-hover": {
+        "displayName": "Dark Accent Hover",
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15.00% 0.0722 264.08)",
+          "oklch(26.43% 0.0722 264.08)",
+          "oklch(37.86% 0.0722 264.08)",
+          "oklch(49.29% 0.0722 264.08)",
+          "oklch(60.71% 0.0722 264.08)",
+          "oklch(72.14% 0.0722 264.08)",
+          "oklch(83.57% 0.0722 264.08)",
+          "oklch(95.00% 0.0722 264.08)"
+        ]
+      },
+      "dark-selected": {
+        "displayName": "Dark Selected",
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15.00% 0.0524 262.41)",
+          "oklch(26.43% 0.0524 262.41)",
+          "oklch(37.86% 0.0524 262.41)",
+          "oklch(49.29% 0.0524 262.41)",
+          "oklch(60.71% 0.0524 262.41)",
+          "oklch(72.14% 0.0524 262.41)",
+          "oklch(83.57% 0.0524 262.41)",
+          "oklch(95.00% 0.0524 262.41)"
+        ]
+      },
+      "dark-sidebar": {
+        "displayName": "Dark Sidebar",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15.00% 0.0125 264.28)",
+          "oklch(26.43% 0.0125 264.28)",
+          "oklch(37.86% 0.0125 264.28)",
+          "oklch(49.29% 0.0125 264.28)",
+          "oklch(60.71% 0.0125 264.28)",
+          "oklch(72.14% 0.0125 264.28)",
+          "oklch(83.57% 0.0125 264.28)",
+          "oklch(95.00% 0.0125 264.28)"
+        ]
+      },
+      "dark-border": {
+        "displayName": "Dark Border",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15.00% 0.0189 260.67)",
+          "oklch(26.43% 0.0189 260.67)",
+          "oklch(37.86% 0.0189 260.67)",
+          "oklch(49.29% 0.0189 260.67)",
+          "oklch(60.71% 0.0189 260.67)",
+          "oklch(72.14% 0.0189 260.67)",
+          "oklch(83.57% 0.0189 260.67)",
+          "oklch(95.00% 0.0189 260.67)"
+        ]
+      },
+      "dark-paper": {
+        "displayName": "Dark Paper",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15.00% 0.0143 261.68)",
+          "oklch(26.43% 0.0143 261.68)",
+          "oklch(37.86% 0.0143 261.68)",
+          "oklch(49.29% 0.0143 261.68)",
+          "oklch(60.71% 0.0143 261.68)",
+          "oklch(72.14% 0.0143 261.68)",
+          "oklch(83.57% 0.0143 261.68)",
+          "oklch(95.00% 0.0143 261.68)"
+        ]
+      },
+      "dark-error": {
+        "displayName": "Dark Error",
+        "role": "error",
+        "tonalRamp": [
+          "oklch(15.00% 0.1185 16.18)",
+          "oklch(26.43% 0.1185 16.18)",
+          "oklch(37.86% 0.1185 16.18)",
+          "oklch(49.29% 0.1185 16.18)",
+          "oklch(60.71% 0.1185 16.18)",
+          "oklch(72.14% 0.1185 16.18)",
+          "oklch(83.57% 0.1185 16.18)",
+          "oklch(95.00% 0.1185 16.18)"
+        ]
+      },
+      "dark-hover-surface": {
+        "displayName": "Dark Hover Surface",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15.00% 0.0174 262.25)",
+          "oklch(26.43% 0.0174 262.25)",
+          "oklch(37.86% 0.0174 262.25)",
+          "oklch(49.29% 0.0174 262.25)",
+          "oklch(60.71% 0.0174 262.25)",
+          "oklch(72.14% 0.0174 262.25)",
+          "oklch(83.57% 0.0174 262.25)",
+          "oklch(95.00% 0.0174 262.25)"
+        ]
+      },
+      "dark-field-border": {
+        "displayName": "Dark Field Border",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15.00% 0.0250 261.68)",
+          "oklch(26.43% 0.0250 261.68)",
+          "oklch(37.86% 0.0250 261.68)",
+          "oklch(49.29% 0.0250 261.68)",
+          "oklch(60.71% 0.0250 261.68)",
+          "oklch(72.14% 0.0250 261.68)",
+          "oklch(83.57% 0.0250 261.68)",
+          "oklch(95.00% 0.0250 261.68)"
+        ]
+      },
+      "dark-overlay": {
+        "displayName": "Dark Overlay",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15.00% 0.0177 262.24)",
+          "oklch(26.43% 0.0177 262.24)",
+          "oklch(37.86% 0.0177 262.24)",
+          "oklch(49.29% 0.0177 262.24)",
+          "oklch(60.71% 0.0177 262.24)",
+          "oklch(72.14% 0.0177 262.24)",
+          "oklch(83.57% 0.0177 262.24)",
+          "oklch(95.00% 0.0177 262.24)"
+        ]
+      },
+      "dark-overlay-border": {
+        "displayName": "Dark Overlay Border",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15.00% 0.0240 259.19)",
+          "oklch(26.43% 0.0240 259.19)",
+          "oklch(37.86% 0.0240 259.19)",
+          "oklch(49.29% 0.0240 259.19)",
+          "oklch(60.71% 0.0240 259.19)",
+          "oklch(72.14% 0.0240 259.19)",
+          "oklch(83.57% 0.0240 259.19)",
+          "oklch(95.00% 0.0240 259.19)"
+        ]
+      },
+      "dark-overlay-hover": {
+        "displayName": "Dark Overlay Hover",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15.00% 0.0206 262.61)",
+          "oklch(26.43% 0.0206 262.61)",
+          "oklch(37.86% 0.0206 262.61)",
+          "oklch(49.29% 0.0206 262.61)",
+          "oklch(60.71% 0.0206 262.61)",
+          "oklch(72.14% 0.0206 262.61)",
+          "oklch(83.57% 0.0206 262.61)",
+          "oklch(95.00% 0.0206 262.61)"
+        ]
+      },
+      "tooltip-background": {
+        "displayName": "Tooltip Ink",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15.00% 0.0128 258.37)",
+          "oklch(26.43% 0.0128 258.37)",
+          "oklch(37.86% 0.0128 258.37)",
+          "oklch(49.29% 0.0128 258.37)",
+          "oklch(60.71% 0.0128 258.37)",
+          "oklch(72.14% 0.0128 258.37)",
+          "oklch(83.57% 0.0128 258.37)",
+          "oklch(95.00% 0.0128 258.37)"
+        ]
+      },
+      "tooltip-foreground": {
+        "displayName": "Tooltip White",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15.00% 0.0000 0.00)",
+          "oklch(26.43% 0.0000 0.00)",
+          "oklch(37.86% 0.0000 0.00)",
+          "oklch(49.29% 0.0000 0.00)",
+          "oklch(60.71% 0.0000 0.00)",
+          "oklch(72.14% 0.0000 0.00)",
+          "oklch(83.57% 0.0000 0.00)",
+          "oklch(95.00% 0.0000 0.00)"
+        ]
+      },
+      "dark-tooltip-background": {
+        "displayName": "Dark Tooltip Paper",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15.00% 0.0029 264.54)",
+          "oklch(26.43% 0.0029 264.54)",
+          "oklch(37.86% 0.0029 264.54)",
+          "oklch(49.29% 0.0029 264.54)",
+          "oklch(60.71% 0.0029 264.54)",
+          "oklch(72.14% 0.0029 264.54)",
+          "oklch(83.57% 0.0029 264.54)",
+          "oklch(95.00% 0.0029 264.54)"
+        ]
+      },
+      "dark-tooltip-foreground": {
+        "displayName": "Dark Tooltip Ink",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15.00% 0.0128 258.37)",
+          "oklch(26.43% 0.0128 258.37)",
+          "oklch(37.86% 0.0128 258.37)",
+          "oklch(49.29% 0.0128 258.37)",
+          "oklch(60.71% 0.0128 258.37)",
+          "oklch(72.14% 0.0128 258.37)",
+          "oklch(83.57% 0.0128 258.37)",
+          "oklch(95.00% 0.0128 258.37)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "body": {
+        "displayName": "Body",
+        "purpose": "Compact application UI."
+      },
+      "reading": {
+        "displayName": "Reading",
+        "purpose": "Editable document prose at a consistent line height inside and outside containers."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Workspace headings."
+      },
+      "reader-title": {
+        "displayName": "Reader Title",
+        "purpose": "Document title field."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Control labels."
+      },
+      "editor-heading-1": {
+        "displayName": "Editor Heading 1",
+        "purpose": "Largest heading within the document body."
+      },
+      "editor-heading-2": {
+        "displayName": "Editor Heading 2",
+        "purpose": "Medium document section heading."
+      },
+      "editor-heading-3": {
+        "displayName": "Editor Heading 3",
+        "purpose": "Small document section heading."
+      },
+      "placeholder": {
+        "displayName": "Placeholder",
+        "purpose": "Vertically aligned active empty-paragraph and trailing-writing hints."
       }
     },
     "shadows": [
       {
+        "name": "overlay-light",
+        "value": "0 8px 28px #1f232922, 0 0 0 1px var(--ui-overlay-border)",
+        "purpose": "Shared elevation and edge for transient panels in light appearance."
+      },
+      {
+        "name": "overlay-dark",
+        "value": "0 8px 28px #00000052, 0 0 0 1px var(--ui-overlay-border)",
+        "purpose": "Shared elevation and edge for transient panels in dark appearance."
+      },
+      {
         "name": "preview-paper",
         "value": "0 6px 24px #2548810a",
-        "purpose": "Faint depth inside the sign-in illustration only."
+        "purpose": "Faint paper depth in the sign-in illustration."
+      },
+      {
+        "name": "sortable-row",
+        "value": "0 4px 16px #1f23292b",
+        "purpose": "Lift the active space row while reordering."
+      },
+      {
+        "name": "tooltip-light",
+        "value": "0 4px 12px #1f232926",
+        "purpose": "Compact shadow for inverse dark tooltips in light appearance."
+      },
+      {
+        "name": "tooltip-dark",
+        "value": "0 4px 12px #00000040",
+        "purpose": "Compact shadow for inverse pale tooltips in dark appearance."
       }
     ],
     "motion": [
       {
-        "name": "control-feedback",
+        "name": "application-feedback",
         "value": ".15s",
-        "purpose": "Background and border feedback; disabled for reduced motion."
+        "purpose": "Primary-button fill and sign-in input border feedback."
+      },
+      {
+        "name": "editor-feedback",
+        "value": "110ms",
+        "purpose": "Editor control background, color, border and press feedback."
+      },
+      {
+        "name": "editor-reveal",
+        "value": "160ms",
+        "purpose": "Opacity reveal for floating editor panels."
+      },
+      {
+        "name": "handle-enter",
+        "value": "260ms",
+        "purpose": "First appearance of a previously absent block handle."
+      },
+      {
+        "name": "handle-exit",
+        "value": "220ms",
+        "purpose": "Fade a retiring block handle after its grace period."
+      },
+      {
+        "name": "reveal-ease",
+        "value": "cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "Shared editor reveal and press easing."
+      },
+      {
+        "name": "cell-selector-delay",
+        "value": "120ms",
+        "purpose": "Delay passive cell selector appearance during pointer traversal."
+      },
+      {
+        "name": "cell-selector-feedback",
+        "value": "140ms",
+        "purpose": "Cell selector opacity transition."
       },
       {
         "name": "loading-spinner",
         "value": "spin .8s linear infinite",
         "purpose": "Loading feedback; disabled for reduced motion."
+      },
+      {
+        "name": "tooltip-initial-delay",
+        "value": "500ms",
+        "purpose": "Initial pointer or focus reveal; optional clarification stays quiet during pointer traversal."
+      },
+      {
+        "name": "tooltip-switch-delay",
+        "value": "100ms",
+        "purpose": "Quickly move between already-visible hints."
+      },
+      {
+        "name": "tooltip-close-grace",
+        "value": "140ms",
+        "purpose": "Allow crossing from the trigger to the hoverable hint."
+      },
+      {
+        "name": "toast-enter",
+        "value": "220ms cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "Settle from an 8px upward offset; opacity confirms the save feedback."
+      },
+      {
+        "name": "toast-exit",
+        "value": "140ms ease-out",
+        "purpose": "Fade the inert notice before its cancellable removal."
+      },
+      {
+        "name": "toast-reduced",
+        "value": "100ms linear",
+        "purpose": "Fade only, with no translation, for reduced-motion users."
       }
     ],
     "breakpoints": [
@@ -158,6 +608,10 @@
       {
         "name": "compact",
         "value": "800px"
+      },
+      {
+        "name": "account-actions",
+        "value": "700px"
       },
       {
         "name": "mobile",
@@ -172,7 +626,7 @@
       "refersTo": "button-primary",
       "description": "Main action with hover, keyboard focus, and busy states.",
       "html": "<button class=\"ds-primary\">Sign in</button>",
-      "css": ".ds-primary{font-family:-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif;font-size:14px;line-height:1.5;}.ds-primary{ display: inline-flex; justify-content: center; align-items: center; background: var(--accent); color: white; min-height: 40px; padding: 10px 20px; border: 0; border-radius: 6px; font-weight: 550; transition: background .15s; }.ds-primary:hover{ background: var(--accent-hover); }.ds-primary:focus-visible{outline:3px solid #83a7ff;outline-offset:3px;}.ds-primary:disabled{cursor:wait;opacity:.65}@media(prefers-reduced-motion:reduce){.ds-primary{transition:none}}"
+      "css": ".ds-primary{font-family:-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif;font-size:14px;line-height:1.5;}.ds-primary{display: inline-flex; justify-content: center; align-items: center; background: var(--accent); color: white; min-height: 40px; padding: 10px 20px; border: 0; border-radius: 6px; font-weight: 550; transition: background .15s;}.ds-primary:hover{background: var(--accent-hover);}.ds-primary:disabled{cursor:wait;opacity:.65;}.ds-primary{color:light-dark(white,#15243b);}.ds-primary:focus-visible{outline:3px solid #83a7ff;outline-offset:3px;}@media(prefers-reduced-motion:reduce){.ds-primary{transition:none;animation:none;}}"
     },
     {
       "name": "Text Button",
@@ -180,15 +634,15 @@
       "refersTo": "button-text",
       "description": "Lower emphasis retry action.",
       "html": "<button class=\"ds-text\">Try again</button>",
-      "css": ".ds-text{font-family:-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif;font-size:14px;line-height:1.5;}.ds-text{ border: 0; background: transparent; color: var(--accent); padding: 7px 14px; border-radius: 4px; }.ds-text:hover{ background: var(--selected); }.ds-text:focus-visible{outline:3px solid #83a7ff;outline-offset:3px;}"
+      "css": ".ds-text{font-family:-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif;font-size:14px;line-height:1.5;}.ds-text{border: 0; background: transparent; color: var(--accent); padding: 7px 14px; border-radius: 4px;}.ds-text:hover{background: var(--selected);}.ds-text:focus-visible{outline:3px solid #83a7ff;outline-offset:3px;}"
     },
     {
       "name": "Text Field",
       "kind": "input",
       "refersTo": "input",
-      "description": "Sign-in field with visible label and readable placeholder.",
+      "description": "Theme-aware labeled field with hover, focus, and readable placeholders.",
       "html": "<label class=\"ds-label\" for=\"ds-username\">Username</label><input class=\"ds-input\" id=\"ds-username\" placeholder=\"Enter your username\" autocomplete=\"username\">",
-      "css": ".ds-input{font-family:-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif;font-size:14px;line-height:1.5;}.ds-input{ width: 100%; height: 44px; border: 1px solid #c5cbd4; border-radius: 6px; padding: 0 12px; color: var(--text); background: white; transition: border-color .15s; }.ds-input:hover{ border-color: #8c96a6; }.ds-input:focus{ border-color: var(--accent); }.ds-input::placeholder{ color: var(--muted); font-size: 13px; }.ds-label{font-family:-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif;font-size:14px;line-height:1.5;display:block;font-size:13px;font-weight:550;margin:20px 0 8px}.ds-input{caret-color:var(--accent);max-width:100%}.ds-input:focus-visible{outline:3px solid #83a7ff;outline-offset:3px;}@media(prefers-reduced-motion:reduce){.ds-input{transition:none}}"
+      "css": ".ds-input{font-family:-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif;font-size:14px;line-height:1.5;}.ds-input{width: 100%; height: 44px; border: 1px solid var(--field-border); border-radius: 6px; padding: 0 12px; color: var(--text); background: var(--paper); transition: border-color .15s;}.ds-input:hover{border-color: #8c96a6;}.ds-input:focus{border-color: var(--accent);}.ds-input::placeholder{color: var(--muted); font-size: 13px;}.ds-label{display: block; font-weight: 550; margin: 20px 0 8px; font-size: 13px;}.ds-input{caret-color:var(--accent);max-width:100%;}.ds-label{font-family:inherit;}.ds-input:focus-visible{outline:3px solid #83a7ff;outline-offset:3px;}@media(prefers-reduced-motion:reduce){.ds-input{transition:none;animation:none;}}"
     },
     {
       "name": "Selected Navigation",
@@ -196,21 +650,45 @@
       "refersTo": "navigation-selected",
       "description": "Selected workspace destination.",
       "html": "<nav><a class=\"ds-nav ds-selected\" href=\"#workspace\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m3 10 9-7 9 7 M5 9v11h14V9 M9 20v-7h6v7\"/></svg>All documents</a></nav>",
-      "css": ".ds-nav{font-family:-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif;font-size:14px;line-height:1.5;}.ds-nav{ display: flex; gap: 10px; align-items: center; border-radius: 6px; min-height: 39px; padding: 9px 12px; color: #464c56; font-size: 13px; }.ds-nav:hover{ background: #edf0f5; }.ds-nav.ds-selected{ background: var(--selected); color: var(--accent); font-weight: 550; }.ds-nav{text-decoration:none}.ds-nav:focus-visible{outline:3px solid #83a7ff;outline-offset:3px;}"
+      "css": ".ds-nav{font-family:-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif;font-size:14px;line-height:1.5;}.ds-nav{display: flex; gap: 10px; align-items: center; border-radius: 6px; min-height: 39px; padding: 9px 12px; color: var(--text); font-size: 13px;}.ds-nav:hover{background: var(--hover-surface);}.ds-nav.ds-selected{background: var(--selected); color: var(--accent); font-weight: 550;}.ds-nav{text-decoration:none;}.ds-nav:focus-visible{outline:3px solid #83a7ff;outline-offset:3px;}"
     },
     {
       "name": "Read-only Badge",
       "kind": "chip",
       "description": "Quiet read-only status indicator.",
       "html": "<span class=\"ds-badge\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 11V7a5 5 0 0 1 10 0v4 M5 11h14v10H5z M12 15v2\"/></svg>Read-only</span>",
-      "css": ".ds-badge{font-family:-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif;font-size:14px;line-height:1.5;}.ds-badge{ display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); background: #f5f6f8; padding: 4px 8px; border-radius: 4px; white-space: nowrap; }"
+      "css": ".ds-badge{font-family:-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif;font-size:14px;line-height:1.5;}.ds-badge{display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); background: var(--hover-surface); padding: 4px 8px; border-radius: 4px; white-space: nowrap;}"
+    },
+    {
+      "name": "Shared Action Menu",
+      "kind": "custom",
+      "refersTo": "overlay-panel",
+      "description": "Shared overlay surface, explicit edge and soft downward shadow for block, workspace and preference menus in either appearance.",
+      "html": "<div class=\"ds-menu\"><div class=\"ds-menu-heading\">Image</div><button type=\"button\" class=\"ds-menu-item\"><span class=\"ds-menu-icon\"><svg aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 9h11v11H9z M5 15H3V3h12v2\"/></svg></span><span class=\"ds-menu-copy\">Duplicate block</span></button><button type=\"button\" class=\"ds-menu-item ds-danger\"><span class=\"ds-menu-icon\"><svg aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7\"/></svg></span><span class=\"ds-menu-copy\">Delete block</span></button></div>",
+      "css": ".ds-menu{font-family:-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif;font-size:14px;line-height:1.5;}.ds-menu{box-sizing: border-box; display: flex; flex-direction: column; max-height: calc(100dvh - 16px); color: var(--blocks-ink, #1f2329); background: var(--ui-overlay-background); border-radius: 8px; box-shadow: var(--ui-overlay-shadow); font: 13px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif; white-space: normal;}.ds-menu{--ui-menu-panel-width: 280px; width: min(var(--ui-menu-panel-width), calc(100vw - 16px)); padding: 6px;}.ds-menu-heading{display: flex; align-items: center; gap: 8px; padding: 6px 10px 9px; color: var(--editor-chrome-muted, #646a73); font-size: 11px; font-weight: 600;}.ds-menu-item{display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border: 0; border-radius: 5px; text-align: left; color: var(--blocks-ink, #373c43); background: transparent;}.ds-menu-copy{display: flex; flex-direction: column; gap: 1px;}.ds-menu-icon{display: grid; place-items: center; width: 30px; height: 32px; background: var(--blocks-paper, #fff); border: 1px solid #e4e7ed; border-radius: 4px;}.ds-menu{--editor-chrome-hover:var(--ui-overlay-hover);}.ds-menu-item:hover,.ds-menu-item:focus-visible{background:var(--ui-overlay-hover);}.ds-menu-item{cursor:pointer;}.ds-menu-icon{background:var(--blocks-paper);border-color:var(--editor-chrome-border);}.ds-menu-item.ds-danger{color:var(--blocks-error);}.ds-menu-item:focus-visible{outline:3px solid #83a7ff;outline-offset:3px;}"
+    },
+    {
+      "name": "Object Selection Toolbar",
+      "kind": "custom",
+      "refersTo": "selection-toolbar",
+      "description": "Shared clipboard group followed by Delete and More; More opens the existing block actions from its own trigger while preserving selection tools.",
+      "html": "<div class=\"ds-toolbar\" role=\"toolbar\" aria-label=\"Selection actions\"><button type=\"button\" class=\"ds-tool\" aria-label=\"Cut\"><svg aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6 M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6 M8 8l13 12 M8 16 21 3\"/></svg></button><button type=\"button\" class=\"ds-tool\" aria-label=\"Copy\"><svg aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 9h11v11H9z M5 15H3V3h12v2\"/></svg></button><button type=\"button\" class=\"ds-tool\" aria-label=\"Paste\"><svg aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 3h6v4H9z M8 5H5v16h14V5h-3 M8 11h8 M8 15h8\"/></svg></button><span class=\"ds-tool-divider\" aria-hidden=\"true\"></span><button type=\"button\" class=\"ds-tool ds-danger\" aria-label=\"Delete selection\"><svg aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7\"/></svg></button><button type=\"button\" class=\"ds-tool\" aria-label=\"More actions\"><svg aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12h.01 M12 12h.01 M19 12h.01\"/></svg></button></div>",
+      "css": ".ds-toolbar{font-family:-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif;font-size:14px;line-height:1.5;}.ds-toolbar{display: flex; align-items: center; gap: 2px; padding: 5px; background: var(--ui-overlay-background); border-radius: 6px; box-shadow: var(--ui-overlay-shadow);}.ds-tool{display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 32px; min-height: 32px; padding: 5px 9px; border: 0; background: transparent; color: var(--blocks-ink, #373c43); border-radius: 4px;}.ds-tool-divider{height: 18px; width: 1px; margin-inline: 3px; background: var(--editor-chrome-hover, #e4e7ed);}.ds-toolbar{width:max-content;--editor-chrome-hover:var(--ui-overlay-hover);}.ds-tool{cursor:pointer;transition:background-color 110ms ease-out;color:var(--blocks-ink,var(--text));}.ds-tool:hover{background:var(--ui-overlay-hover);}.ds-danger{color:var(--blocks-error,var(--error));}.ds-tool:focus-visible{outline:3px solid #83a7ff;outline-offset:3px;}@media(prefers-reduced-motion:reduce){.ds-tool{transition:none;animation:none;}}"
+    },
+    {
+      "name": "Tooltip",
+      "kind": "custom",
+      "refersTo": "tooltip",
+      "description": "Optional clarification on an independent inverse surface, distinct from menus and action panels.",
+      "html": "<div class=\"ds-tooltip\" role=\"tooltip\">Click to open the block menu; drag to move</div>",
+      "css": ".ds-tooltip{width:max-content;max-width:280px;padding:6px 9px;border-radius:5px;color:var(--ui-tooltip-foreground);background:var(--ui-tooltip-background);box-shadow:var(--ui-tooltip-shadow);font:12px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,PingFang SC,Microsoft YaHei,sans-serif;white-space:pre-line;overflow-wrap:anywhere;}@media(forced-colors:active){.ds-tooltip{outline:1px solid CanvasText;}}"
     }
   ],
   "narrative": {
     "northStar": "Shared knowledge, quietly organized",
-    "overview": "Ourdocs follows the user-selected Feishu Docs direction: light utility surfaces, precise gray chrome, blue interaction states, and a calm reading area. The workspace favors compact navigation and scanning; the reader gives document text more room. Platform UI typography supports English and Chinese.",
+    "overview": "Ourdocs follows the user-selected Feishu Docs direction: quiet utility surfaces, precise gray chrome, blue interaction states, and a calm reading area. Light and dark appearances preserve the same visual hierarchy. The workspace favors compact navigation and scanning; the editor gives document text more room. Platform UI typography supports English and Chinese.",
     "keyCharacteristics": [
-      "White content surfaces and pale gray navigation.",
+      "White content and pale gray navigation in light appearance; slate content and darker navigation in dark appearance.",
       "Compact utilities and metadata, spacious reading text.",
       "Blue identifies actions and selection; borders organize surfaces.",
       "Responsive navigation preserves a route back from the reader."
@@ -228,20 +706,24 @@
       },
       {
         "name": "The Quiet Surface Rule",
-        "body": "Use tonal separation and thin borders for application structure. Reserve the soft shadow for the sign-in illustration.",
+        "body": "Use tonal separation and thin borders for application structure. Reserve elevation for transient panels, drag previews and the sign-in illustration; positioning wrappers stay transparent.",
         "section": "elevation"
       }
     ],
     "dos": [
-      "Do preserve the platform font stack and English/Chinese language switch.",
+      "Do preserve the platform font stack and English/Chinese language and appearance menus.",
       "Do show visible keyboard focus and distinguish hover, selection, loading, and errors.",
       "Do keep document names as links in a semantic table and reading blocks as text paragraphs.",
-      "Do retain a visible workspace back link when mobile navigation replaces the sidebar."
+      "Do retain a visible workspace back link when mobile navigation replaces the sidebar.",
+      "Do use shared overlay tokens for menus and action panels, and independent inverse tokens for tooltips.",
+      "Do keep document spacing consistent across the root, quotes and table cells."
     ],
     "donts": [
       "Don't add controls for capabilities the application does not implement.",
       "Don't replace the outlined SVG icon family with text glyphs.",
-      "Don't use muted metadata styling for document body text."
+      "Don't use muted metadata styling for document body text.",
+      "Don't recreate selection controls or reorder their button groups per toolbar.",
+      "Don't let hidden editor controls change document layout or reveal a handle solely from its hover-retention gap."
     ]
   }
 }

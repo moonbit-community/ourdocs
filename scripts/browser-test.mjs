@@ -154,7 +154,7 @@ try {
   await page.getByRole('heading', { name: 'Welcome to our shared space', exact: true }).waitFor();
   await capture(page, 'document-en');
   await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'中文',exact:true}).click();
-  await page.getByText('修改会自动保存，并实时同步到此文档的其他已打开副本。').waitFor();
+  await page.waitForFunction(() => document.querySelector('[data-save-status]')?.dataset.tooltip === '修改会自动保存，并实时同步到此文档的其他已打开副本。');
   await capture(page, 'document-zh');
   await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'English',exact:true}).click();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -169,7 +169,7 @@ try {
   await page.getByRole('link', { name: 'Back to my workspace' }).click();
   await page.getByRole('heading', { name: 'Product & Design', exact: true }).waitFor();
   await page.evaluate(() => { window.__ourdocsLogout = true; });
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await page.locator('#account-menu-trigger').click();await page.getByRole('menuitem',{name:'Sign out',exact:true}).click();
   await page.getByRole('heading', { name: 'Welcome to ourdocs' }).waitFor();
   check(await page.evaluate(() => window.__ourdocsLogout === true), 'sign out does not reload the application');
   check(new URL(page.url()).pathname === '/login', 'sign out updates the route');
@@ -199,6 +199,13 @@ try {
   await context.close();
   check(errors.length === 0, `browser has no uncaught errors: ${errors.join(', ')}`);
   console.log(`Browser and API acceptance checks passed (${assertions} assertions). Screenshots: ${output}`);
+} catch (error) {
+  console.error('Browser errors: '+JSON.stringify(errors));
+  for(const [index,context]of browser.contexts().entries())for(const [tab,page]of context.pages().entries()){
+    console.error('Page '+page.url()+': '+await page.locator('body').innerText().catch(()=>'<unavailable>'));
+    await page.screenshot({path:resolve(output,'failure-'+index+'-'+tab+'.png'),fullPage:true,animations:'disabled'}).catch(()=>{});
+  }
+  throw error;
 } finally {
   await api.dispose();
   await browser.close();

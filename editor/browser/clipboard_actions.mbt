@@ -5,6 +5,7 @@ fn clipboard_command(
   session : @collab.Session,
   action : String,
   done : @rabbita.Emit[Bool],
+  receive_images : (Array[ImageFile]) -> @rabbita.Cmd?,
 ) -> @rabbita.Cmd {
   @cmd.custom_cmd(scheduler => {
     let view = session.view()
@@ -30,7 +31,7 @@ fn clipboard_command(
       scheduler.add(done(false))
       return
     }
-    clipboard_exchange(action, request, raw => {
+    clipboard_exchange(action, request, (raw, files) => {
       let result : ClipboardExchange = @json.from_json(@json.parse(raw)) catch {
         _ => { ok: false, internal: "", html: "", text: "", }
       }
@@ -55,6 +56,20 @@ fn clipboard_command(
       let left = doc.offset_of(selection.anchor)
       let right = doc.offset_of(selection.focus)
       let selected = { ..current.snapshot, selection, }
+      if action == "paste" && files.length() > 0 {
+        session.dispatch(Select(left, right))
+        if receive_images(files.iter().to_array()) is Some(command) {
+          scheduler.add(command)
+          scheduler.add(done(true))
+          return
+        }
+        session.dispatch(
+          Select(
+            doc.offset_of(current.snapshot.selection.anchor),
+            doc.offset_of(current.snapshot.selection.focus),
+          ),
+        )
+      }
       if action == "cut" {
         // Concurrent edits within the captured range invalidate deletion, even
         // though writing the originally requested clipboard data succeeded.
@@ -114,7 +129,7 @@ pub fn write_clipboard_fragment(
   done : @rabbita.Emit[Bool],
 ) -> @rabbita.Cmd {
   @cmd.custom_cmd(scheduler => {
-    clipboard_exchange("copy", encode_clipboard_fragment(fragment), raw => {
+    clipboard_exchange("copy", encode_clipboard_fragment(fragment), (raw, _) => {
       let result : ClipboardExchange? = Some(@json.from_json(@json.parse(raw))) catch {
         _ => None
       }
@@ -140,7 +155,7 @@ pub fn read_clipboard_fragment(
   done : @rabbita.Emit[@core.Fragment?],
 ) -> @rabbita.Cmd {
   @cmd.custom_cmd(scheduler => {
-    clipboard_exchange("paste", "", raw => {
+    clipboard_exchange("paste", "", (raw, _) => {
       let result : ClipboardExchange? = Some(@json.from_json(@json.parse(raw))) catch {
         _ => None
       }
@@ -165,11 +180,11 @@ extern "js" fn clipboard_connected(id : String) -> Bool =
 extern "js" fn clipboard_exchange(
   action : String,
   exported : String,
-  callback : (String) -> Unit,
+  callback : (String, FixedArray[ImageFile]) -> Unit,
 ) -> Unit =
   #|(action,exported,callback)=>{
   #| const limit=1048576,internal='web application/x-ourdocs-fragment+json';
-  #| const finish=(ok,data={})=>callback(JSON.stringify({ok,internal:'',html:'',text:'',...data}));
+  #| const finish=(ok,data={},files=[])=>callback(JSON.stringify({ok,internal:'',html:'',text:'',...data}),files);
   #| (async()=>{
   #|   if(action==='copy'||action==='cut'){
   #|     const data=JSON.parse(exported);
@@ -184,6 +199,8 @@ extern "js" fn clipboard_exchange(
   #|     if(data[key]||!item.types.includes(type))continue;const blob=await item.getType(type);if(blob.size>limit*4)continue;
   #|     const value=await blob.text();if(value.length<=limit)data[key]=value;
   #|   }}
-  #|   finish(true,data);
+  #|   const files=[];
+  #|   if(!data.internal)for(const item of items){const type=item.types.find(type=>type.startsWith('image/'));if(type){const blob=await item.getType(type);files.push(new File([blob],'clipboard.'+(type.split('/')[1]||'png'),{type}));}}
+  #|   finish(true,data,files);
   #| })().catch(()=>finish(false));
   #|}

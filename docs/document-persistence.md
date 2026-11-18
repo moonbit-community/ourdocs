@@ -59,7 +59,7 @@ The collaboration route uses MoonBack's `cancel_on_shutdown` middleware. SIGINT/
 
 ## Browser lifecycle
 
-Each document component owns one fresh replica ID, editor session and live provider. A 100 ms tick drains incoming packets and flushes committed edits, with at most one Update awaiting Ack. `Save now` flushes immediately when ready; otherwise it reconnects. There is no competing HTTP autosave path. Connection status and saved/unsaved/saving/error status are localized in English and Chinese.
+Each document component owns one fresh replica ID, editor session and live provider. A 100 ms tick drains incoming packets and flushes committed edits, with at most one Update awaiting Ack. The save shortcut flushes immediately when ready; otherwise it reconnects. There is no competing HTTP autosave path. One localized icon-and-text status summarizes connection, acknowledgment, title, composition and error state.
 
 The provider tracks local edit generations. Only a matching durable Ack acknowledges the generation captured for that send; edits made afterward remain dirty and trigger another update. Imports retain relative selection and local undo history. An initial Sync or a remote Broadcast cannot prematurely clear dirty work. Deletion-only edits are sent and persisted.
 

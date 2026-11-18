@@ -111,6 +111,7 @@ try {
     await run('editor-clipboard-browser-test.mjs', input);
     await run('editor-toolbar-clipboard-browser-test.mjs', input);
     await run('editor-formatting-browser-test.mjs', input);
+    await run('editor-typography-browser-test.mjs', input);
     await run('editor-code-block-browser-test.mjs', input);
     await run('editor-code-copy-browser-test.mjs', input);
     await run('editor-code-wrap-browser-test.mjs', input);
@@ -125,6 +126,9 @@ try {
   }
   await run('editor-quote-style-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
   await run('editor-tips-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
+  await run('tooltip-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
+  await run('tooltip-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium', OURDOCS_ANCHOR_FALLBACK: '1' });
+  await run('tooltip-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium', OURDOCS_ANCHOR_FALLBACK: '1', OURDOCS_TOOLTIP_NO_POPOVER: '1' });
   await run('editor-table-hover-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
   await run('editor-motion-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
   await run('editor-syntax-worker-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });

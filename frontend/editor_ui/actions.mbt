@@ -14,6 +14,40 @@ fn execute_action(
   if is_composing(editor.id) {
     return (close, @rabbita.none)
   }
+  if action.has_prefix("selection:") {
+    let choice = action[10:].to_owned()
+    if choice == "more" {
+      guard selected_object_block(snapshot) is Some(block) else {
+        return (close, editor.focus)
+      }
+      let opened = state.surface != SelectionMenu(block)
+      return (
+        {
+          ..state,
+          surface: if opened {
+            SelectionMenu(block)
+          } else {
+            Selection
+          },
+          menu: @menu.State::new(),
+          menu_pointer: false,
+        },
+        @cmd.custom_cmd(
+          _ => {
+            place_surface(editor.id)
+            if !opened {
+              focus_selection_more(editor.id)
+            }
+          },
+          kind=@cmd.after_render,
+        ),
+      )
+    }
+    guard object_selection_commands(snapshot, choice) is Some(commands) else {
+      return (close, editor.focus)
+    }
+    return (close, editor.commands(commands))
+  }
   if action == "apply-color" {
     let commands = if state.surface is ColorEditor(anchor, focus) {
       guard (editor.resolve)(anchor, focus) is Some((start, end)) else {
@@ -167,7 +201,7 @@ fn execute_action(
     )
   }
   let block = match state.surface {
-    Slash(id, _, _, _) | BlockMenu(id) => id
+    Slash(id, _, _, _) | BlockMenu(id) | SelectionMenu(id) => id
     _ =>
       if state.hovered.is_empty() {
         snapshot.selection.focus.block
@@ -230,10 +264,10 @@ fn execute_action(
     return (close, editor.commands([DeleteBlock(block)]))
   }
   if [
-      "paragraph", "heading1", "heading2", "heading3", "quote", "bulleted-list",
+      "paragraph", "heading1", "heading2", "heading3", "heading4", "quote", "bulleted-list",
       "numbered-list", "todo-list", "code-block", "divider",
     ].contains(action) {
-    if state.surface is BlockMenu(_) &&
+    if (state.surface is BlockMenu(_) || state.surface is SelectionMenu(_)) &&
       !conversion_ids(snapshot, leaf).contains(action) {
       return (close, editor.focus)
     }
@@ -267,6 +301,7 @@ fn insertion_kind(choice : String) -> @core.TextKind? {
     "heading1" => Some(Heading(1))
     "heading2" => Some(Heading(2))
     "heading3" => Some(Heading(3))
+    "heading4" => Some(Heading(4))
     "bulleted-list" => Some(BulletedList)
     "numbered-list" => Some(NumberedList)
     "todo-list" => Some(Todo(false, 0))

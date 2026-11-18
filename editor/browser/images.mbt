@@ -5,6 +5,7 @@ pub(all) struct ImageDisplay {
   status : String
   width : Int32
   height : Int32
+  progress : Int32
   downloading : Bool
 }
 
@@ -13,6 +14,7 @@ pub(all) struct ImageDisplay {
 pub(all) struct ImageLabels {
   loading : String
   uploading : String
+  processing : String
   failed : String
   retry : String
   view : String
@@ -21,7 +23,14 @@ pub(all) struct ImageLabels {
 
 ///|
 pub fn ImageDisplay::empty() -> ImageDisplay {
-  { url: "", status: "loading", width: 0, height: 0, downloading: false, }
+  {
+    url: "",
+    status: "loading",
+    width: 0,
+    height: 0,
+    downloading: false,
+    progress: -1,
+  }
 }
 
 ///|
@@ -49,6 +58,12 @@ fn render_image(
     .data_set("block-atomic", "image")
     .data_set("image-attachment", attrs.attachment_id)
     .data_set("image-status", display.status)
+    .data_set("image-preview", display.url.has_prefix("blob:").to_string())
+    .aria_busy(
+      ["uploading", "processing", "loading"]
+      .contains(display.status)
+      .to_string(),
+    )
     .data_set("image-sized", (dimensions is Some(_)).to_string())
     .contenteditable("false")
     .style("width", attrs.width_percent.to_string() + "%")
@@ -90,6 +105,50 @@ fn render_image(
           .draggable("false")
           .data_set("image-source", attrs.attachment_id),
       )
+    },
+    if !display.url.is_empty() &&
+      ["uploading", "processing", "loading"].contains(display.status) {
+      @html.div(class="blocks-image-transfer", [
+        @html.span(
+          attrs=@html.Attrs::build().role("status"),
+          if display.status == "uploading" {
+            labels.uploading +
+            (if display.progress >= 0 {
+              " " + display.progress.to_string() + "%"
+            } else {
+              ""
+            })
+          } else {
+            labels.processing
+          },
+        ),
+        @html.div(
+          class="blocks-image-progress",
+          attrs=(if display.progress >= 0 {
+              @html.Attrs::build().attribute(
+                "aria-valuenow",
+                display.progress.to_string(),
+              )
+            } else {
+              @html.Attrs::build()
+            })
+            .role("progressbar")
+            .aria_label(labels.uploading)
+            .attribute("aria-valuemin", "0")
+            .attribute("aria-valuemax", "100")
+            .style(
+              "--image-upload-progress",
+              if display.progress >= 0 {
+                display.progress.to_string() + "%"
+              } else {
+                "30%"
+              },
+            ),
+          @html.span(@html.nothing),
+        ),
+      ])
+    } else {
+      @html.nothing
     },
     if !display.url.is_empty() && display.status == "failed" {
       @html.div(class="blocks-image-error", [

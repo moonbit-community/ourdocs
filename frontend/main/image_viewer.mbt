@@ -241,10 +241,10 @@ fn viewer_button(
     type_="button",
     disabled~,
     autofocus~,
-    title=@i18n.text(language, "image.viewer." + name),
     attrs=Attrs::build()
       .data_set("viewer-action", action)
-      .aria_label(@i18n.text(language, "image.viewer." + name)),
+      .aria_label(@i18n.text(language, "image.viewer." + name))
+      .data_set("tooltip", @i18n.text(language, "image.viewer." + name)),
     icon(glyph),
   )
 }
@@ -378,10 +378,13 @@ fn Images::viewer_view(self : Images, language : String) -> @html.Html {
         ),
         button(
           class="image-viewer-percent",
-          title=@i18n.text(language, "image.viewer.actualSize"),
           attrs=Attrs::build()
             .data_set("viewer-action", "actual")
-            .aria_label(@i18n.text(language, "image.viewer.actualSize")),
+            .aria_label(@i18n.text(language, "image.viewer.actualSize"))
+            .data_set(
+              "tooltip",
+              @i18n.text(language, "image.viewer.actualSize"),
+            ),
           "\{(state.zoom * 100).to_int()}%",
         ),
         viewer_button(

@@ -760,7 +760,7 @@ fn State::apply_literal(self : State, command : Command) -> State {
       if kind is CodeBlock(language) && !code_languages.contains(language) {
         return self
       }
-      if kind is Heading(level) && (level < 1 || level > 3) {
+      if kind is Heading(level) && (level < 1 || level > 4) {
         return self
       }
       if (kind is NestedList(_, depth) && (depth < 1 || depth > max_list_depth)) ||

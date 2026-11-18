@@ -1,9 +1,5 @@
 ///|
-#external
-priv type ImageFile
-
-///|
-extern "js" fn pick_image_file() -> @js.Promise[ImageFile] =
+extern "js" fn pick_image_file() -> @js.Promise[@browser.ImageFile] =
   #|() => new Promise(resolve => {
   #| const input=document.createElement('input');input.type='file';input.accept='image/png,image/jpeg,image/webp';input.hidden=true;input.dataset.imagePicker='';document.body.append(input);
   #| const finish=file=>{input.remove();resolve(file||{size:0,type:'',name:''});};
@@ -11,11 +7,13 @@ extern "js" fn pick_image_file() -> @js.Promise[ImageFile] =
   #| })
 
 ///|
-extern "js" fn image_file_size(file : ImageFile) -> Double =
+extern "js" fn image_file_size(file : @browser.ImageFile) -> Double =
   #|file => file.size
 
 ///|
-extern "js" fn image_file_info(file : ImageFile) -> @js.Promise[String] =
+extern "js" fn image_file_info(
+  file : @browser.ImageFile,
+) -> @js.Promise[String] =
   #|async file => {
   #| const url=URL.createObjectURL(file), image=new Image();
   #| let timer;
@@ -35,10 +33,18 @@ extern "js" fn image_file_info(file : ImageFile) -> @js.Promise[String] =
 ///|
 extern "js" fn upload_image_file(
   path : String,
-  file : ImageFile,
+  file : @browser.ImageFile,
   owner : String,
+  progress : (Int32) -> Unit,
 ) -> @js.Promise[String] =
-  #|(path,file,owner) => fetch(path,{method:'PUT',credentials:'same-origin',headers:{'X-Ourdocs-Request':'1','X-Ourdocs-User':owner,'Content-Type':'application/octet-stream'},body:file,signal:AbortSignal.timeout(125000)}).then(async response=>JSON.stringify({status:response.status,data:await response.json()})).catch(()=>JSON.stringify({status:0,data:null}))
+  #|(path,file,owner,progress)=>new Promise(resolve=>{
+  #| const request=new XMLHttpRequest();request.open('PUT',path);request.timeout=125000;
+  #| for(const [key,value]of Object.entries({'X-Ourdocs-Request':'1','X-Ourdocs-User':owner,'Content-Type':'application/octet-stream'}))request.setRequestHeader(key,value);
+  #| request.upload.onprogress=event=>{if(event.lengthComputable)progress(Math.min(100,Math.round(event.loaded/event.total*100)));};
+  #| request.onload=()=>{let data=null;try{data=JSON.parse(request.responseText);}catch{}resolve(JSON.stringify({status:request.status,data}));};
+  #| request.onerror=request.ontimeout=request.onabort=()=>resolve(JSON.stringify({status:0,data:null}));
+  #| request.send(file);
+  #| })
 
 ///|
 extern "js" fn prepare_image_response(
@@ -62,7 +68,7 @@ extern "js" fn listen_images(
 ) -> ImageEvents =
   #|(editorId,callback) => {
   #| const abort=new AbortController(),options={capture:true,signal:abort.signal};
-  #| for(const kind of ['load','error'])document.addEventListener(kind,event=>{const el=event.target;if(el?.matches?.('[data-image-source]')&&document.getElementById(editorId())?.contains(el))callback(el.dataset.imageSource,el.closest('[data-block-id]')?.dataset.blockId||'',kind);},options);
+  #| for(const kind of ['load','error'])document.addEventListener(kind,event=>{const el=event.target;if(el?.matches?.('[data-image-source]')&&!el.src.startsWith('blob:')&&document.getElementById(editorId())?.contains(el))callback(el.dataset.imageSource,el.closest('[data-block-id]')?.dataset.blockId||'',kind);},options);
   #| // The editor captures pointer events for atomic selection. Use the native
   #| // second mouse press before capture retargets dblclick to the input root.
   #| document.addEventListener('mousedown',event=>{const image=event.target.closest?.('[data-image-attachment]');if(event.button!==0||event.detail!==2||event.target.closest('button')||!image||!document.getElementById(editorId())?.contains(image))return;event.preventDefault();event.stopImmediatePropagation();callback(image.dataset.imageAttachment,image.dataset.blockId,'view');},options);
@@ -79,7 +85,7 @@ extern "js" fn now_ms() -> Double =
   #|() => performance.now()
 
 ///|
-extern "js" fn empty_image_file() -> ImageFile =
+extern "js" fn empty_image_file() -> @browser.ImageFile =
   #|() => ({size:0,type:'',name:''})
 
 ///|
@@ -105,3 +111,15 @@ extern "js" fn download_image_file(
 /// already decoded instances of the same attachment keep their current pixels.
 extern "js" fn reload_failed_image(editor : String, block : String) -> Unit =
   #|(id,block) => { for(const el of document.getElementById(id)?.querySelectorAll('[data-block-id]')||[]){if(el.dataset.blockId===block){const image=el.querySelector('[data-image-source]');if(image?.complete&&!image.naturalWidth)image.src=image.getAttribute('src');}} }
+
+///|
+extern "js" fn local_image_url(file : @browser.ImageFile) -> String =
+  #|file => URL.createObjectURL(file)
+
+///|
+extern "js" fn release_image_url(url : String) -> Unit =
+  #|url => URL.revokeObjectURL(url)
+
+///|
+extern "js" fn decode_uploaded_image(url : String) -> @js.Promise[Bool] =
+  #|url=>new Promise(resolve=>{const image=new Image();let timer;const finish=ok=>{clearTimeout(timer);image.onload=image.onerror=null;resolve(ok);};image.onload=()=>finish(true);image.onerror=()=>finish(false);timer=setTimeout(()=>finish(false),30000);image.src=url;})

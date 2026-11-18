@@ -93,7 +93,13 @@ priv type Bridge
 
 ///|
 priv suberror InputBinding {
-  InputBinding(String, @collab.Session, String, @rabbita.Emit[Msg])
+  InputBinding(
+    String,
+    @collab.Session,
+    String,
+    @rabbita.Emit[Msg],
+    (Array[ImageFile]) -> @rabbita.Cmd?,
+  )
 }
 
 ///|
@@ -101,7 +107,9 @@ fn load_binding(
   payload : Error,
   scheduler : &@cmd.Scheduler,
 ) -> @sub.RunningSub? {
-  guard payload is InputBinding(id, session, initial, emit) else { return None }
+  guard payload is InputBinding(id, session, initial, emit, paste_images) else {
+    return None
+  }
   let mut tagger = emit
   let bridge = register(
     id,
@@ -129,6 +137,15 @@ fn load_binding(
       sync_bridge(id, wire(session.view()))
       result
     },
+    files => {
+      match paste_images(files.iter().to_array()) {
+        Some(command) => {
+          scheduler.add(command)
+          true
+        }
+        None => false
+      }
+    },
     input_context(),
     syntax_bridge(id),
   )
@@ -139,7 +156,7 @@ fn load_binding(
       dispose(bridge)
     },
     update_tagger: payload => {
-      if payload is InputBinding(_, _, _, updated) {
+      if payload is InputBinding(_, _, _, updated, _) {
         tagger = updated
       }
     },
@@ -226,10 +243,29 @@ pub fn create(
   images? : @rabbita.Val[Map[String, ImageDisplay]],
   image_labels? : @rabbita.Val[ImageLabels],
   choose_image~ : (ImagePlacement) -> @rabbita.Cmd = _ => @rabbita.none,
+  paste_images~ : (ImagePlacement, Array[ImageFile]) -> @rabbita.Cmd = (_, _) => {
+    @rabbita.none
+  },
   image_action~ : (String, String) -> @rabbita.Cmd = (_, _) => @rabbita.none,
 ) -> Editor {
   let initial = session.view()
   let id = next_editor_id()
+  let receive_images = fn(files : Array[ImageFile]) {
+    let view = session.view()
+    if images is None ||
+      view.read_only ||
+      view.composing ||
+      view.snapshot.selected_leaves().any(leaf => leaf.kind is CodeBlock(_)) {
+      return None
+    }
+    let doc = view.snapshot.document
+    let selection = view.snapshot.selection
+    let (anchor, focus) = session.selection_range_anchors(
+      start=doc.offset_of(selection.anchor),
+      end=doc.offset_of(selection.focus),
+    )
+    Some(paste_images(AtSelection(selection.focus.block, anchor, focus), files))
+  }
   let (state, emit) = @rabbita.create_state_with_init(
     init=_ => (initial, @rabbita.none),
     update=(previous, msg, _) => {
@@ -276,7 +312,7 @@ pub fn create(
       @sub.custom_sub(
         "blocks:\{id}",
         Local,
-        InputBinding(id, session, wire(state), emit),
+        InputBinding(id, session, wire(state), emit, receive_images),
         @sub.SubLoader(load_binding),
       )
     },
@@ -329,6 +365,7 @@ pub fn create(
     label.map(_ => {
       loading: "Loading image…",
       uploading: "Uploading image…",
+      processing: "Preparing image…",
       failed: "Image could not be loaded.",
       retry: "Try again",
       view: "View image",
@@ -435,7 +472,9 @@ pub fn create(
   )
   {
     id,
-    clipboard: (action, done) => clipboard_command(id, session, action, done),
+    clipboard: (action, done) => {
+      clipboard_command(id, session, action, done, receive_images)
+    },
     grid_clipboard: raw => {
       let result = grid_clipboard_request(session, raw)
       sync_bridge(id, wire(session.view()))
@@ -633,22 +672,17 @@ fn render_blocks(
               @html.button(
                 class="blocks-code-icon-button",
                 disabled=composing,
-                title=wrap_label,
                 attrs=@html.Attrs::build()
                   .data_set("code-word-wrap", id)
                   .aria_label(wrap_label)
-                  .aria_pressed(copies.wrapped.contains(id).to_string()),
+                  .aria_pressed(copies.wrapped.contains(id).to_string())
+                  .data_set("tooltip", wrap_label),
                 on_click=copy_emit(ToggleWordWrap(id)),
                 word_wrap_icon(),
               ),
               @html.button(
                 class="blocks-code-icon-button",
                 disabled=status is Some(Pending),
-                title=match status {
-                  Some(Copied) => copy_feedback.copied
-                  Some(Failed) => copy_feedback.failed
-                  _ => labels.1
-                },
                 attrs=@html.Attrs::build()
                   .data_set("copy-code", id)
                   .data_set(
@@ -660,7 +694,15 @@ fn render_blocks(
                       None => "idle"
                     },
                   )
-                  .aria_label(labels.1),
+                  .aria_label(labels.1)
+                  .data_set(
+                    "tooltip",
+                    match status {
+                      Some(Copied) => copy_feedback.copied
+                      Some(Failed) => copy_feedback.failed
+                      _ => labels.1
+                    },
+                  ),
                 on_click=copy_emit(CopyCode(id)),
                 code_copy_icon(status),
               ),
@@ -839,14 +881,14 @@ fn render_blocks(
               controls.push(
                 @html.button(
                   class="blocks-table-cell-select",
-                  title=table_labels.cell,
                   attrs=@html.Attrs::build()
                     .contenteditable("false")
                     .aria_label(table_labels.cell)
                     .data_set("table-cell-select", "")
                     .data_set("hover-affordance", "")
                     .data_set("table-owner", id)
-                    .data_set("table-target", cell),
+                    .data_set("table-target", cell)
+                    .data_set("tooltip", table_labels.cell),
                   @html.nothing,
                 ),
               )

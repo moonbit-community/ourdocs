@@ -30,6 +30,14 @@ Only selected content is copied. Selecting a parent's text does not implicitly c
 
 The browser's paste-as-plain-text shortcut is recognized by physical `KeyV` as well as the logical key, including macOS Option-modified input. The browser still owns invoking the clipboard operation; the editor does not read the clipboard asynchronously or install global interception for ordinary form controls.
 
+## Object selection controls
+
+Selections containing only atomic blocks use clipboard controls plus a direct Delete action. Delete applies the same selected-range command as Backspace, retaining an empty paragraph when the source container loses its final child. One undo restores the selected objects. Selecting a single object also exposes More actions, which opens the shared block menu for that selected identity. Duplication, structural movement, and sibling insertion remain in that menu; no action uses an unrelated hover target. Text and source-code selections keep their own applicable controls.
+
+## Image files
+
+When the host enables image attachments, native paste and the text selection toolbar also accept clipboard image files through the existing authenticated image-upload controller. Internal rich fragments retain priority, and code/plain-text paste keeps its text alternative. The insertion intent uses captured relative selection anchors, and local previews are not serialized into clipboard fragments or document state. See [Images](images.md#clipboard-images-and-local-previews) for formats, limits, progress, and URL lifetime.
+
 ## HTML import boundary
 
 Browser interop parses HTML in an inert template and serializes a bounded tree. MoonBit owns tag semantics, whitespace handling, mark whitelists, fragment validation and insertion. Imported HTML is never mounted as editor content.

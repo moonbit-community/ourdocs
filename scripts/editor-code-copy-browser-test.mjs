@@ -28,7 +28,7 @@ try{
    check(await page.locator('textarea[aria-hidden=true]').count()===0,'temporary fallback textarea is removed');
    if(mode==='failure')check(await panel.getByRole('alert').isVisible(),'copy failure is reported instead of silently ignored');
    else{
-    check(await button.getAttribute('title')==='Copied','successful copy has visible tooltip feedback');
+    check(await button.getAttribute('data-tooltip')==='Copied','successful copy has visible tooltip feedback');
     await panel.getByRole('button',{name:'Make read-only',exact:true}).click();await button.click();await page.waitForFunction(()=>document.querySelector('[data-editor-panel="editor.left"] [data-copy-code]')?.dataset.copyStatus==='copied');
     check(await button.isEnabled(),'read-only code remains copyable');
    }

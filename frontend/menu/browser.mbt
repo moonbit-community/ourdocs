@@ -180,4 +180,4 @@ pub extern "js" fn sync(id : String) -> Unit =
 /// An open menu or a host hover-lock surface pins pointer-driven affordances.
 /// Click/focus may deliberately transfer ownership; hover never does.
 pub extern "js" fn trigger_hover_allowed() -> Bool =
-  #|()=>{if(document.querySelector('[data-hover-lock]'))return false;const locks=document[Symbol.for('ourdocs.menu.trigger-locks.v1')];if(!locks)return true;for(const [id] of locks){if(document.getElementById(id))return false;locks.delete(id);}return true;}
+  #|()=>{if(document.querySelector('[data-hover-lock],[data-ui-tooltip]:hover'))return false;const locks=document[Symbol.for('ourdocs.menu.trigger-locks.v1')];if(!locks)return true;for(const [id] of locks){if(document.getElementById(id))return false;locks.delete(id);}return true;}

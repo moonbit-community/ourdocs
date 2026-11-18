@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import {spawn, spawnSync} from 'node:child_process';
+import {once} from 'node:events';
+import {mkdir, mkdtemp, copyFile, writeFile} from 'node:fs/promises';
+import {join, resolve} from 'node:path';
+import {chromium, request} from 'playwright';
+import {syntaxAssets} from './syntax-assets.mjs';
+import {shellAssets} from './shell-assets.mjs';
+import {chooseBlockType,openBlockActions} from './editor-test-actions.mjs';
+import {testPng,pngPixelSamples,webpFixtures} from './image-test-fixtures.mjs';
+import {stopChildServer, closeBrowser} from './browser-test-cleanup.mjs';
+
+const root=resolve(import.meta.dirname,'..');
+await mkdir(join(root,'.preview'),{recursive:true});
+const directory=await mkdtemp(join(root,'.preview/image-paste-'));
+const assets=join(directory,'public');await mkdir(assets);
+await syntaxAssets(assets);
+for(const file of ['index.html','styles.css','favicon.svg','offline-worker.js'])await copyFile(join(root,'frontend/public',file),join(assets,file));
+await copyFile(join(root,'editor/theme.css'),join(assets,'editor.css'));
+await copyFile(join(root,'_build/js/release/build/ourdocs/frontend/main/main.js'),join(assets,'app.js'));
+await shellAssets(assets);
+const port=process.env.OURDOCS_IMAGE_PORT||'4563',baseURL='http://127.0.0.1:'+port;
+const env={...process.env,OURDOCS_DB:join(directory,'data.sqlite'),OURDOCS_ASSETS:assets,OURDOCS_PORT:port,OURDOCS_ORIGIN:baseURL};
+for(const [name,tool]of [['OURDOCS_FFMPEG','ffmpeg'],['OURDOCS_FFPROBE','ffprobe']]){const found=spawnSync('which',[tool],{encoding:'utf8'});if(!env[name]){assert.equal(found.status,0,`${tool} is required`);env[name]=found.stdout.trim();}}
+const seed=spawnSync(join(root,'_build/native/release/build/ourdocs/backend/seed/seed.exe'),[],{env,encoding:'utf8'});assert.equal(seed.status,0,seed.stderr);
+const sample=testPng();
+const file=join(directory,'diagram.png');await writeFile(file,sample);
+let server,log='';
+async function start(){server=spawn(join(root,'_build/native/release/build/ourdocs/backend/server/server.exe'),[],{env,stdio:['ignore','pipe','pipe']});for(const stream of [server.stdout,server.stderr])stream.on('data',data=>{log+=data;});for(let i=0;i<100;i++){if(server.exitCode!==null)throw new Error(log);try{if((await fetch(baseURL+'/api/health')).ok)return;}catch{}await new Promise(r=>setTimeout(r,50));}throw new Error('Server not ready: '+log);}
+const browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHANNEL?{channel:process.env.PLAYWRIGHT_CHANNEL}:{})});
+const contexts=[],errors=[],network=[];let assertions=0;
+const check=(condition,message)=>{assert.ok(condition,message);assertions++;};
+const surface=page=>page.locator('.blocks-surface');
+async function saved(page){await page.locator('[data-connection-status="connected"]').waitFor();await page.locator('[data-save-status="saved"]').waitFor();}
+async function open(username){const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});contexts.push(context);if(process.env.OURDOCS_FORCE_FALLBACK==='1')await context.addInitScript(()=>Object.defineProperty(window,'EditContext',{value:undefined,configurable:true}));const page=await context.newPage();page.on('pageerror',error=>errors.push(error.stack||error.message));page.on('response',async response=>{if(response.url().includes('/attachment'))network.push({path:new URL(response.url()).pathname,status:response.status(),body:response.request().resourceType()==='image'?'<image bytes>':await response.text().catch(()=>'<unavailable>')});});page.on('requestfailed',req=>network.push({path:new URL(req.url()).pathname,error:req.failure()}));await page.goto(baseURL+'/documents/welcome');await page.getByLabel('Username',{exact:true}).fill(username);await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await surface(page).waitFor();await saved(page);return page;}
+async function insertImage(page){const chooser=page.waitForEvent('filechooser');await chooseBlockType(page,'image');await(await chooser).setFiles(file);await page.locator('[data-image-attachment]').last().waitFor();}
+async function ready(page,id){await page.locator(`[data-image-attachment="${id}"]`).scrollIntoViewIfNeeded();await page.locator(`[data-image-attachment="${id}"][data-image-status="ready"]`).waitFor();await page.waitForFunction(id=>{const img=document.querySelector(`[data-image-attachment="${id}"] img`);return img?.complete&&img.naturalWidth>0;},id);}
+async function imageAction(page,id,action){const blockId=await page.locator(`[data-image-attachment="${id}"]`).getAttribute('data-block-id');await openBlockActions(page,blockId);await page.locator(`[data-command-id="${action}"]`).click();await page.locator('[data-command-menu]').waitFor({state:'hidden'});}
+async function imageGeometry(page,id){return page.locator(`[data-image-attachment="${id}"]`).evaluate(el=>{const r=el.getBoundingClientRect();return {width:r.width,height:r.height,nextTop:el.nextElementSibling?.getBoundingClientRect().top,top:r.top};});}
+function correctRatio(box,width,height){return Math.abs(box.height-box.width*height/width)<1;}
+try{
+ await start();const alice=await open('alice'),charlie=await open('charlie');
+ const state=()=>surface(alice).evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state);
+ async function select(start,end=start){await surface(alice).evaluate((el,{start,end})=>{el.focus({preventScroll:true});document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).callback(JSON.stringify({kind:'select',start:0,end:0,text:'',anchor:start,focus:end}));},{start,end});}
+ async function replace(text){await surface(alice).focus();await alice.keyboard.press('ControlOrMeta+a');await alice.keyboard.insertText(text);await saved(alice);}
+ async function pasteFiles(names=['pasted.png'],extra={}){
+  await surface(alice).evaluate((el,{bytes,names,extra})=>{const data=new DataTransfer();for(const name of names)data.items.add(new File([Uint8Array.from(bytes)],name,{type:'image/png'}));for(const [type,value]of Object.entries(extra))data.setData(type,value);el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));},{bytes:[...sample],names,extra});
+ }
+ await alice.addInitScript(()=>{window.__releasedImageUrls=[];const release=URL.revokeObjectURL;URL.revokeObjectURL=url=>{window.__releasedImageUrls.push(url);return release.call(URL,url);};});
+ await alice.reload();await surface(alice).waitFor();await saved(alice);
+ await replace('Prefix suffix');await select(7);
+ let releaseUpload;const held=new Promise(resolve=>releaseUpload=resolve);
+ await alice.route('**/attachments/*/content',async route=>{if(route.request().method()==='PUT')await held;await route.continue();});
+ await pasteFiles();const uploading=alice.locator('[data-image-status=uploading]');await uploading.waitFor();const id=await uploading.getAttribute('data-image-attachment'),block=await uploading.getAttribute('data-block-id');
+ await alice.waitForFunction(id=>{const i=document.querySelector('[data-image-attachment="'+id+'"] img');return i?.complete&&i.naturalWidth>0;},id);
+ const local=await uploading.locator('img').getAttribute('src');check(local.startsWith('blob:'),'image paste displays local pixels while upload is held');
+ check(await uploading.locator('[role=progressbar]').count()===1,'upload progress is separate from the visible image');
+ check(await surface(alice).locator(':scope > p').allTextContents().then(t=>t.includes('Prefix ')&&t.includes('suffix')),'pasting an image splits prose at the captured caret');
+ await charlie.locator('[data-image-attachment="'+id+'"]').waitFor();check(await charlie.locator('[data-image-attachment="'+id+'"] img').count()===0,'a collaborator receives the attachment identity without the private blob URL');
+ await alice.screenshot({path:join(directory,'local-preview-uploading.png'),fullPage:true});
+ let releaseRemote;const remote=new Promise(resolve=>releaseRemote=resolve);await alice.route('**/attachments/'+id+'/image',async route=>{if(route.request().method()==='GET')await remote;await route.continue();});
+ releaseUpload();await alice.locator('[data-image-attachment="'+id+'"][data-image-status=loading]').waitFor();check(await alice.locator('[data-image-attachment="'+id+'"] img').getAttribute('src')===local,'server preparation does not remove the local preview while remote bytes are pending');
+ releaseRemote();await ready(alice,id);await ready(charlie,id);await saved(alice);
+ check(!(await alice.locator('[data-image-attachment="'+id+'"] img').getAttribute('src')).startsWith('blob:'),'successful remote decode replaces the local URL');
+ check(await alice.evaluate(url=>window.__releasedImageUrls.includes(url),local),'replaced local object URL is released');
+ const doc=await(await alice.context().request.get(baseURL+'/api/documents/welcome')).json();check(!JSON.stringify(doc).includes('blob:'),'blob URLs never enter the saved document response');
+ await alice.unroute('**/attachments/*/content');await alice.unroute('**/attachments/'+id+'/image');
+ await surface(alice).focus();await alice.keyboard.press('ControlOrMeta+z');await alice.locator('[data-block-id="'+block+'"]').waitFor({state:'detached'});check((await state()).text==='Prefix suffix','one undo restores the exact prose after image paste');await alice.keyboard.press('ControlOrMeta+Shift+z');await ready(alice,id);
+ await replace('Select this tail');await select(0,11);await pasteFiles(['first.png','second.png']);await alice.waitForFunction(()=>document.querySelectorAll('[data-image-attachment]').length===2);
+ const names=await alice.locator('[data-image-attachment] img').evaluateAll(nodes=>nodes.map(n=>n.alt));check(JSON.stringify(names)===JSON.stringify(['first.png','second.png']),'multiple pasted images preserve clipboard order');
+ check((await state()).text.endsWith(' tail'),'image paste replaces only the selected text');
+ for(const attachment of await alice.locator('[data-image-attachment]').evaluateAll(nodes=>nodes.map(n=>n.dataset.imageAttachment)))await ready(alice,attachment);
+ await alice.context().grantPermissions(['clipboard-read','clipboard-write']);
+ await replace('Native clipboard');await select(7);
+ await alice.evaluate(async bytes=>{await navigator.clipboard.write([new ClipboardItem({'image/png':new Blob([Uint8Array.from(bytes)],{type:'image/png'})})]);},[...sample]);
+ await alice.keyboard.press('ControlOrMeta+v');await alice.locator('[data-image-attachment]').waitFor();const nativeId=await alice.locator('[data-image-attachment]').getAttribute('data-image-attachment');await ready(alice,nativeId);check((await state()).leaves.filter(l=>!l.is_atom).map(l=>l.text).join('')==='Native clipboard','real keyboard paste imports image bytes from the browser clipboard');
+ await replace('Quote content');await select(5);await chooseBlockType(alice,'quote');await select(3);await pasteFiles(['quoted.png']);await alice.locator('blockquote [data-image-attachment]').waitFor();check(true,'pasted images remain inside their quote container');
+ await replace('');await alice.keyboard.insertText('/table');await alice.locator('[data-command-id=table]').click();await surface(alice).locator('[data-table-cell]').first().locator('p').click();await pasteFiles(['cell.png']);await alice.locator('[data-table-cell] [data-image-attachment]').waitFor();check(true,'cell image paste uses the same upload pipeline');
+ const cellId=await alice.locator('[data-table-cell] [data-image-attachment]').getAttribute('data-image-attachment');await ready(alice,cellId);
+ await replace('Toolbar paste');await select(0,7);
+ await alice.evaluate(bytes=>{Object.defineProperty(navigator.clipboard,'read',{configurable:true,value:async()=>[{types:['image/png'],getType:async()=>new Blob([Uint8Array.from(bytes)],{type:'image/png'})}]});},[...sample]);
+ await alice.locator('[data-clipboard-action=paste]').click();await alice.locator('[data-image-attachment]').waitFor();const toolbarId=await alice.locator('[data-image-attachment]').getAttribute('data-image-attachment');await ready(alice,toolbarId);check((await state()).text.trimEnd().endsWith(' paste'),'toolbar Paste accepts clipboard images and preserves the suffix');
+ await replace('Retry image');await select(0);let fail=true;await alice.route('**/attachments/*/content',async route=>{if(route.request().method()==='PUT'&&fail){fail=false;await route.abort();}else await route.continue();});await pasteFiles(['retry.png']);
+ const failed=alice.locator('[data-image-status=failed]');await failed.waitFor();const failedId=await failed.getAttribute('data-image-attachment');check((await failed.locator('img').getAttribute('src')).startsWith('blob:'),'failed upload keeps its local preview');
+ await failed.evaluate(el=>el.style.width='132px');
+ const retry=failed.getByRole('button',{name:'Try again',exact:true});await retry.scrollIntoViewIfNeeded();
+ check(await retry.evaluate(button=>{const image=button.closest('[data-image-attachment]').getBoundingClientRect(),r=button.getBoundingClientRect();return r.width>=72&&r.height>=32&&r.left>=image.left&&r.right<=image.right&&r.top>=image.top&&r.bottom<=image.bottom&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===button;}),'narrow cell image errors retain a fully visible and hit-testable retry button');
+ const retryUpload=alice.waitForRequest(req=>req.method()==='PUT'&&req.url().includes('/attachments/'+failedId+'/content'));
+ await failed.getByRole('button',{name:'Try again',exact:true}).click();await retryUpload;await ready(alice,failedId);check(await alice.locator('[data-image-attachment]').count()===1,'retry retains one image block and the attachment identity');await alice.unroute('**/attachments/*/content');
+ await replace('Internal');await select(0,8);
+ const copied=await surface(alice).evaluate(el=>JSON.parse(document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).clipboard(JSON.stringify({kind:'copy',internal:'',html:'',text:'',plain:false}))));
+ await select(8);await pasteFiles(['ignored.png'],{'application/x-ourdocs-fragment+json':copied.internal});await alice.waitForFunction(()=>document.querySelector('.blocks-surface').textContent.includes('InternalInternal'));check(await alice.locator('[data-image-attachment]').count()===0&&(await state()).leaves.map(l=>l.text).join('')==='InternalInternal','internal rich fragments take precedence over clipboard file representations');
+ await replace('Code');await chooseBlockType(alice,'code-block');await select(4);await pasteFiles(['code-image.png'],{'text/plain':' text fallback'});await alice.waitForFunction(()=>document.querySelector('.blocks-code-block')?.textContent==='Code text fallback');check(await alice.locator('[data-image-attachment]').count()===0,'code context keeps the text alternative instead of uploading an image');
+ await saved(alice);await alice.reload();await surface(alice).waitFor();check((await state()).leaves.map(l=>l.text).join('')==='Code text fallback','paste changes persist and restore without local-only URLs');
+ check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Image paste and local preview passed ('+assertions+' assertions). Evidence: '+directory);
+}catch(error){console.error(error.stack||String(error));console.error(log);console.error(network);for(const context of contexts)for(const page of context.pages()){console.error(await page.locator('body').innerText());console.error(await page.locator('[data-image-attachment]').evaluateAll(elements=>elements.map(el=>({id:el.dataset.imageAttachment,status:el.dataset.imageStatus,html:el.innerHTML}))));console.error('errors',errors);await page.screenshot({path:join(directory,'failure-'+contexts.indexOf(context)+'.png'),fullPage:true});}throw error;}finally{await writeFile(join(directory,'server.log'),log);for(const context of contexts)await context.close();await closeBrowser(browser);if(server)await stopChildServer(server);}

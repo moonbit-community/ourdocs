@@ -19,7 +19,7 @@ try{
   let current=await state(),index=after?2:1;
   check(current.leaves.length===4&&current.leaves[index].text===''&&current.leaves[index].language===''&&!current.leaves[index].is_atom,'clicking '+parent+' directly inserts a paragraph');
   check(await surface.locator(`[data-block-id=${JSON.stringify(current.leaves[index].id)}]`).evaluate(el=>el.tagName)==='P','default insertion is paragraph regardless of reference type');await undo(original);
-  for(const type of ['heading1','heading2','heading3','bulleted-list','numbered-list','code-block','quote','divider']){
+  for(const type of ['heading2','heading3','heading4','bulleted-list','numbered-list','code-block','quote','divider']){
    await menu(reference);await panel.locator(`[data-command-id=${parent}]`).hover();await panel.locator('[data-menu-depth="1"]').waitFor();
    check(await panel.locator('[data-menu-depth="1"] > .ui-menu-items').evaluate(el=>el.scrollHeight<=el.clientHeight+1),'insertion types use the available viewport instead of an independent smaller scroll limit');
    const trigger=await panel.locator(`[data-command-id=${parent}]`).boundingBox(),child=await panel.locator('[data-menu-depth="1"]').boundingBox();

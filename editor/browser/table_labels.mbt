@@ -37,7 +37,6 @@ fn table_insert_button(
 ) -> @html.Html {
   @html.button(
     class="blocks-table-insert",
-    title=label,
     attrs=@html.Attrs::build()
       .contenteditable("false")
       .aria_label(label)
@@ -47,7 +46,8 @@ fn table_insert_button(
       .data_set("table-target", target)
       .style("--axis-anchor", anchor)
       .data_set("insert-first", first.to_string())
-      .data_set("insert-after", after.to_string()),
+      .data_set("insert-after", after.to_string())
+      .data_set("tooltip", label),
     @html.span(
       class="blocks-table-insert-icon",
       @svg.svg(
@@ -89,7 +89,6 @@ fn table_axis_controls(
   let columns : Map[String, @html.Html] = Map([])
   controls["corner"] = @html.button(
     class="blocks-table-corner-select",
-    title=labels.select_table,
     attrs=@html.Attrs::build()
       .contenteditable("false")
       .aria_label(labels.select_table)
@@ -97,7 +96,8 @@ fn table_axis_controls(
       .data_set("table-axis", "table")
       .data_set("hover-affordance", "")
       .data_set("table-owner", table)
-      .data_set("table-target", table),
+      .data_set("table-target", table)
+      .data_set("tooltip", labels.select_table),
     @svg.svg(
       view_box="0 0 24 24",
       width=14,
@@ -112,7 +112,6 @@ fn table_axis_controls(
   for index, column in data.columns {
     columns["column:select:" + column.id] = @html.button(
       class="blocks-table-column-select",
-      title=labels.column,
       attrs=@html.Attrs::build()
         .contenteditable("false")
         .aria_label(labels.column + " " + (index + 1).to_string())
@@ -123,7 +122,8 @@ fn table_axis_controls(
         )
         .data_set("hover-affordance", "")
         .data_set("table-owner", table)
-        .data_set("table-target", column.id),
+        .data_set("table-target", column.id)
+        .data_set("tooltip", labels.column),
       @html.text((index + 1).to_string()),
     )
     controls["column:resize:" + column.id] = @html.span(
@@ -180,7 +180,6 @@ fn table_axis_controls(
     )
     controls["row:select:" + row] = @html.button(
       class="blocks-table-row-select",
-      title=labels.row,
       attrs=@html.Attrs::build()
         .contenteditable("false")
         .aria_label(labels.row + " " + (index + 1).to_string())
@@ -188,7 +187,8 @@ fn table_axis_controls(
         .style("--axis-anchor", table_anchor(owner, table, "row:" + row))
         .data_set("hover-affordance", "")
         .data_set("table-owner", table)
-        .data_set("table-target", row),
+        .data_set("table-target", row)
+        .data_set("tooltip", labels.row),
       @html.text((index + 1).to_string()),
     )
     controls["row:before:" + row] = table_insert_button(
