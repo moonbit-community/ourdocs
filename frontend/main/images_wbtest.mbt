@@ -145,3 +145,68 @@ test "image instance display is isolated across duplicate blocks and attachment 
     "https://cdn.example.com/new",
   )
 }
+
+///|
+test "stale access and metadata responses cannot replace local upload or retry state" {
+  let id = "att-" + "c".repeat(32)
+  let attrs : @core.ImageAttributes = {
+    attachment_id: id,
+    alt: "Local image",
+    width_percent: 100,
+    dimensions: None,
+  }
+  let session = @collab.Session::new(client_id=902UL, initial={
+    blocks: [Text("image", Image(attrs), [])],
+  }).unwrap()
+  defer session.destroy()
+  let images : Images = {
+    session,
+    document_id: "doc",
+    owner: "alice",
+    sources: Map([]),
+    jobs: Map([]),
+    cache: Map([]),
+    editor_id: "",
+    notice: "",
+    access_started: 0,
+    access_busy: true,
+    disposed: false,
+    viewer_id: "test-viewer",
+    viewer: ImageViewer::empty(),
+    downloads: Set([]),
+    previews: Map([]),
+  }
+  images.jobs[id] = {
+    file: empty_image_file(),
+    info: {
+      name: "local.png",
+      size: 1,
+      prefix: [],
+      dimensions: { width: 20, height: 10, },
+    },
+    request_id: "request",
+    placement: AfterBlock("image"),
+    previous_text: "",
+    remaining: [],
+    busy: true,
+  }
+  let emit : @rabbita.Emit[ImageMsg] = @cmd.Emit(_ => @rabbita.none)
+  for status in ["uploading", "failed"] {
+    images.sources[id] = {
+      ..@browser.ImageDisplay::empty(),
+      url: "blob:local-preview",
+      status,
+    }
+    images.update(
+      AccessImages([id], { status: 503, data: Json::null(), }),
+      emit,
+    )
+    |> ignore
+    assert_eq(images.sources[id].status, status)
+    assert_eq(images.sources[id].url, "blob:local-preview")
+    images.update(MetadataImage(id, { status: 404, data: Json::null(), }), emit)
+    |> ignore
+    assert_eq(images.sources[id].status, status)
+    assert_eq(images.jobs[id].busy, true)
+  }
+}

@@ -567,6 +567,10 @@ fn Images::update(
       }
       let commands = []
       for id in ids {
+        // A response started before a local upload must not replace its state.
+        if self.jobs.contains(id) {
+          continue
+        }
         let entry = self.entry(id)
         let result = batch.bind(batch => batch.attachments.get(id))
         if result is Some({ access: Some(access), image: Some(dimensions), .. }) &&
@@ -657,6 +661,9 @@ fn Images::update(
       @rabbita.batch(commands)
     }
     MetadataImage(id, response) => {
+      if self.jobs.contains(id) {
+        return @rabbita.none
+      }
       if response.status == 200 &&
         response.data is { "status": String(status), .. } {
         if status == "pending" {
