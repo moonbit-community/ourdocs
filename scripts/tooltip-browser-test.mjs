@@ -109,7 +109,8 @@ try{
   await page.evaluate(()=>{
     const spacer=document.createElement('div');spacer.id='tooltip-scroll-fixture';spacer.style.cssText='height:1800px;padding-top:900px';spacer.innerHTML='<button id="tip-scroll" aria-label="Scroll action" data-tooltip="Follows the document">Scroll</button>';document.body.append(spacer);
   });
-  const scrolling=page.locator('#tip-scroll');await scrolling.scrollIntoViewIfNeeded();await scrolling.hover();await visible().waitFor();const before=await visible().boundingBox();
+  const scrolling=page.locator('#tip-scroll');await scrolling.scrollIntoViewIfNeeded();
+  await page.keyboard.press('Tab');await scrolling.focus();await page.mouse.move(10,10);await visible().waitFor();const before=await visible().boundingBox();
   await page.evaluate(()=>window.scrollBy(0,80));await frames();const after=await visible().boundingBox();
   check(Math.abs(before.y-after.y-80)<1.1,'tooltip follows document scrolling without stale coordinates');
   await page.evaluate(()=>document.documentElement.classList.add('editor-resizing-table'));await frames();

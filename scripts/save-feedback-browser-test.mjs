@@ -56,7 +56,7 @@ try{
   check(await page.locator('.document-footer').count()===0,'automatic-save footer is removed');
   check(await status.getAttribute('data-tooltip')==='Changes save automatically. Edits sync live with other open copies of this document.','the automatic-save explanation moves to the status tooltip');
   check(await toasts.count()===0,'automatic saves do not produce unsolicited toasts');
-  await status.focus();await page.locator('[data-ui-tooltip]').filter({visible:true}).waitFor();
+  await page.keyboard.press('Tab');await status.focus();await page.locator('[data-ui-tooltip]').filter({visible:true}).waitFor();
   check(await page.locator('[data-ui-tooltip]').filter({visible:true}).innerText()===await status.getAttribute('data-tooltip'),'keyboard focus exposes the save explanation');
   await page.keyboard.press('Escape');await surface.focus();check(await key('Control'),'Control+S suppresses the browser save dialog');
   await saveToast.waitFor();check(await saveToast.getAttribute('data-toast-tone')==='success','confirmed saves show success feedback');

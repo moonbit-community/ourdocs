@@ -23,6 +23,10 @@ const baseURL = `http://127.0.0.1:${port}`;
 const env = { ...process.env, OURDOCS_DB: join(directory, 'data.sqlite'), OURDOCS_ASSETS: assets, OURDOCS_PORT: String(port) };
 const seed = spawnSync(join(root, '_build/native/release/build/ourdocs/backend/seed/seed.exe'), [], { env, encoding: 'utf8' });
 assert.equal(seed.status, 0, seed.stderr);
+const fixtureSchema = spawnSync('sqlite3', [env.OURDOCS_DB, 'PRAGMA user_version;'], {encoding:'utf8'});
+assert.equal(fixtureSchema.status, 0, fixtureSchema.stderr);
+const fixtureVersion = Number(fixtureSchema.stdout.trim());
+assert.ok(Number.isInteger(fixtureVersion) && fixtureVersion >= 2);
 // Reproduce a version-1 database without losing the preexisting users/paragraphs.
 const legacy = spawnSync('sqlite3', [env.OURDOCS_DB, "CREATE TABLE persistence_fixture_states AS SELECT * FROM document_states WHERE document_id <> 'welcome'; DROP TABLE document_states; PRAGMA user_version = 1;"], { encoding: 'utf8' });
 assert.equal(legacy.status, 0, legacy.stderr);
@@ -71,10 +75,12 @@ async function open(username = 'alice') {
     window.__heldAcks = [];
     window.__failSync = false;
     window.__sockets = [];
+    window.__socketCloses = [];
     window.WebSocket = class extends Native {
       constructor(...args) {
         super(...args);
         window.__sockets.push(this);
+        this.addEventListener('close', event => window.__socketCloses.push({code:event.code,reason:event.reason}));
         this.addEventListener('open', () => {
           // Drive the provider's existing policy-error path without invalidating
           // the session used by the independent logout regression below.
@@ -105,7 +111,7 @@ try {
   await start();
   // Migration coverage starts with one legacy document; preserve unrelated
   // canonical rich fixtures, whose flattened projection is not a new document.
-  const restoreFixtures = spawnSync('sqlite3', [env.OURDOCS_DB, 'INSERT INTO document_states SELECT * FROM persistence_fixture_states; DROP TABLE persistence_fixture_states;'], { encoding: 'utf8' });
+  const restoreFixtures = spawnSync('sqlite3', [env.OURDOCS_DB, 'BEGIN; INSERT INTO document_states SELECT * FROM persistence_fixture_states; DROP TABLE persistence_fixture_states; PRAGMA user_version = ' + fixtureVersion + '; COMMIT;'], { encoding: 'utf8' });
   assert.equal(restoreFixtures.status, 0, restoreFixtures.stderr);
   check((await api.get('/api/documents/welcome')).status() === 401, 'anonymous load rejected');
   check((await api.put('/api/documents/welcome/state', { data: {} })).status() === 401, 'anonymous save rejected');
@@ -469,6 +475,12 @@ try {
   await writeFile(join(directory, 'database-proof.txt'), blob.stdout);
   check(errors.length === 0, `no uncaught browser errors: ${errors.join(', ')}`);
   console.log(`Persistence acceptance passed (${assertions} assertions; ${engine}). Evidence: ${directory}`);
+} catch (error) {
+  const diagnostics=[];
+  for(const context of contexts)for(const page of context.pages())diagnostics.push(await page.evaluate(()=>({url:location.href,status:document.querySelector('[data-save-status]')?.outerHTML,sockets:window.__sockets?.map(socket=>({state:socket.readyState})),closes:window.__socketCloses,body:document.querySelector('.blocks-surface')?.textContent})).catch(()=>({closed:true})));
+  await writeFile(join(directory,'failure.json'),JSON.stringify({error:String(error),errors,diagnostics},null,2));
+  console.error(JSON.stringify(diagnostics));
+  throw error;
 } finally {
   for (const context of contexts) {
     for (const page of context.pages()) page.on('dialog', dialog => dialog.accept());
