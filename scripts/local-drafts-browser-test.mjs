@@ -111,11 +111,11 @@ async function records(target, prefix = '') {
 async function bodyLocal(target = page) { await target.waitForFunction(() => document.querySelector('[data-body-local-status]')?.dataset.bodyLocalStatus === 'saved'); }
 async function bodySynced(target = page) {
   await target.locator('[data-connection-status="connected"]').waitFor();
-  await target.locator('[data-save-status="saved"]').waitFor();
+  await target.locator('[data-body-save-status="saved"]').waitFor();
 }
 async function reconnect() {
   await context.setOffline(false);
-  await page.getByRole('button', { name: /^(Save now|Retry saving)$/ }).evaluate(button => { if (!button.disabled) button.click(); });
+  await page.keyboard.press('ControlOrMeta+s');
   await bodySynced();
 }
 async function disconnect() {
@@ -175,14 +175,14 @@ try {
   await remote.getByRole('button', { name: 'Save title', exact: true }).click();
   await remote.getByRole('button', { name: 'Edit title: Remote renamed title', exact: true }).waitFor();
   await context.setOffline(false);
-  await page.getByRole('button', { name: /^(Save now|Retry saving)$/ }).click();
+  await page.keyboard.press('ControlOrMeta+s');
   await page.waitForFunction(() => {
     const text = document.querySelector('.blocks-surface')?.textContent;
     return text.includes('LOCAL OFFLINE 中文 🚀 ') && text.includes('REMOTE CONCURRENT ');
   });
   await bodySynced();
   check((await page.locator('.blocks-surface').textContent()).includes('REMOTE CONCURRENT '), 'recovered CRDT merges concurrent server edits');
-  await page.getByRole('button', { name: 'Save title', exact: true }).click();
+  if(await page.getByRole('button', { name: 'Save title', exact: true }).count())await page.getByRole('button', { name: 'Save title', exact: true }).click();
   await page.getByRole('alert').filter({ hasText: 'Someone changed the title' }).waitFor();
   check(await titleInput().inputValue() === 'Offline title draft', 'recovered title retains draft when its base revision conflicts');
   await page.getByRole('button', { name: 'Save my title', exact: true }).click();
@@ -274,7 +274,7 @@ try {
   await page.waitForFunction(() => document.getElementById('document-title-input')?.value === 'Second tab title draft');
   check(await titleInput().inputValue() === 'Second tab title draft', 'a recovered title is an explicit user choice rather than a last-writer overwrite');
   await reconnect();
-  await page.getByRole('button', { name: 'Save title', exact: true }).click();
+  if(await page.getByRole('button', { name: 'Save title', exact: true }).count())await page.getByRole('button', { name: 'Save title', exact: true }).click();
   await titleButton('Second tab title draft').waitFor();
 
   await disconnect(); await insert(page, 'ACCOUNT PRIVATE DRAFT '); await bodyLocal();
@@ -295,7 +295,7 @@ try {
     socket.onclose = () => resolve(opened);
   }));
   check(!wrongSocket, 'a cached WebSocket connection cannot upgrade under another account');
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await page.locator('#account-menu-trigger').click();await page.getByRole('menuitem',{name:'Sign out',exact:true}).click();
   await login(page, 'alice'); await openDocument();
   await page.waitForFunction(() => document.querySelector('.blocks-surface')?.textContent.includes('ACCOUNT PRIVATE DRAFT'));
   await bodySynced();

@@ -20,6 +20,8 @@ type PreferenceBinding
 
 type SettingsBinding
 
+type SidebarBinding
+
 type SpaceMenuBinding
 
 type TitleGuard
@@ -29,6 +31,11 @@ type TitleGuard
 type AccountForm
 
 type AccountFormMsg
+
+#derive(Eq)
+type AccountMenu
+
+type AccountMenuMsg
 
 #derive(Eq, @json.FromJson, @json.ToJson)
 type AccountSettings
@@ -96,6 +103,9 @@ type Response
 
 type RouteMsg
 
+#derive(Eq)
+type SaveStatus
+
 type SaveUpdateListener
 
 type SessionMsg
@@ -107,6 +117,11 @@ type SessionState
 type ShellUpdate
 
 type ShellUpdateMsg
+
+#derive(Eq, @json.FromJson, @json.ToJson)
+type SidebarLayout
+
+type SidebarMsg
 
 #derive(Eq, @json.FromJson)
 type Space

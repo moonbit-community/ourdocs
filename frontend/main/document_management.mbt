@@ -390,13 +390,13 @@ fn document_grip(doc : Document, language : String, busy : Bool) -> @html.Html {
   button(
     type_="button",
     class="document-grip",
-    title=@i18n.text(language, "documents.reorderHint"),
     attrs=Attrs::build()
       .attribute("data-sort-handle", "")
       .aria_label(
         @i18n.text(language, "documents.reorder", params={ "title": doc.title }),
       )
-      .aria_disabled(busy.to_string()),
+      .aria_disabled(busy.to_string())
+      .data_set("tooltip", @i18n.text(language, "documents.reorderHint")),
     icon("grip"),
   )
 }
@@ -415,7 +415,6 @@ fn document_actions(
       type_="button",
       id=id + "-trigger",
       class="document-more",
-      title=@i18n.text(language, "documents.actions"),
       style=["anchor-name:--" + id],
       attrs=Attrs::build()
         .aria_label(
@@ -424,7 +423,8 @@ fn document_actions(
           }),
         )
         .attribute("commandfor", id)
-        .attribute("command", "toggle-popover"),
+        .attribute("command", "toggle-popover")
+        .data_set("tooltip", @i18n.text(language, "documents.actions")),
       icon("more"),
     ),
     div(

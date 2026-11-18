@@ -97,7 +97,12 @@ fn main {
     let panels = left.view2(right, (left, right) => {
       @html.div(class="editor-columns", [left, right])
     })
-    language.view3(transport, panels, (language, transport, panels) => {
+    language.view4(transport, panels, @tooltip.view(), (
+      language,
+      transport,
+      panels,
+      tooltip,
+    ) => {
       let choices = @i18n.locales.map(locale => {
         @html.button(
           class=if language == locale.id { "locale active" } else { "locale" },
@@ -109,6 +114,7 @@ fn main {
         )
       })
       @html.div([
+        tooltip,
         @html.header(class="playground-header", [
           @html.a(href="/", class="wordmark", "ourdocs"),
           @html.span(class="header-divider", "/"),

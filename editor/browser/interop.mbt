@@ -5,10 +5,11 @@ extern "js" fn register(
   initial : String,
   callback : (String) -> Unit,
   clipboard : (String) -> String,
+  paste_images : (FixedArray[ImageFile]) -> Bool,
   input_context : InputContext,
   syntax : SyntaxBridge,
 ) -> Bridge =
-  #|(id, initial, callback, clipboard, inputContext, syntax) => {
+  #|(id, initial, callback, clipboard, pasteImages, inputContext, syntax) => {
   #|  const key = Symbol.for('ourdocs.blocks.input.v1');
   #|  if (!document[key]) {
   #|    const selectionName = 'ourdocs-blocks-selection';
@@ -557,8 +558,8 @@ extern "js" fn register(
   #|        schedule(entry);
   #|      });
   #|    }
-  #|    manager.register = (id, initial, callback, clipboard, syntax) => {
-  #|      const entry = { id, syntax, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [], inputLocks:new Set(), inputRestore:null };
+  #|    manager.register = (id, initial, callback, clipboard, pasteImages, syntax) => {
+  #|      const entry = { id, syntax, pasteImages, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [], inputLocks:new Set(), inputRestore:null };
   #|      manager.entries.set(id, entry);
   #|      syntax.sync(entry.state.leaves);
   #|      if (!available()) return entry;
@@ -642,6 +643,10 @@ extern "js" fn register(
   #|        element.addEventListener('paste', event => {
   #|          event.preventDefault();
   #|          if (!event.clipboardData || entry.inputLocks.size || entry.state.readOnly || manager.composing) return;
+  #|          const internal=event.clipboardData.getData('application/x-ourdocs-fragment+json');
+  #|          const files=[...(event.clipboardData.files||[])].filter(file=>file.type.startsWith('image/'));
+  #|          if(!files.length)for(const item of event.clipboardData.items||[]){if(item.kind==='file'&&item.type.startsWith('image/')){const file=item.getAsFile();if(file)files.push(file);}}
+  #|          if(files.length&&!internal&&!entry.plainPaste&&entry.pasteImages(files)){entry.plainPaste=false;return;}
   #|          const read = type => { const value = event.clipboardData.getData(type); return value.length <= 1048576 ? value : ''; };
   #|          entry.clipboard(JSON.stringify({ kind: 'paste', internal: read('application/x-ourdocs-fragment+json'),
   #|            html: read('text/html'), text: read('text/plain'), plain: entry.plainPaste }));
@@ -848,7 +853,7 @@ extern "js" fn register(
   #|    };
   #|    document[key] = manager;
   #|  }
-  #|  return document[key].register(id, initial, callback, clipboard, syntax);
+  #|  return document[key].register(id, initial, callback, clipboard, pasteImages, syntax);
   #|}
 
 ///|

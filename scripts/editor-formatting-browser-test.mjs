@@ -300,7 +300,7 @@ try {
   dialog = await palette();
   const blueChoice = dialog.getByRole('radio', { name: 'Blue text', exact: true });
   equal(await blueChoice.getAttribute('aria-checked'), 'true', 'the active swatch stays selected after a theme change');
-  check(await dialog.getByRole('radio').evaluateAll(nodes => nodes.every(node => node.title === node.getAttribute('aria-label'))), 'every swatch uses its localized accessible color name as the native title');
+  check(await dialog.getByRole('radio').evaluateAll(nodes => nodes.every(node => node.dataset.tooltip === node.getAttribute('aria-label') && !node.hasAttribute('title'))), 'every swatch uses its localized accessible color name as the shared tooltip');
   equal(await dialog.locator('.editor-color-tip, [data-tooltip-align]').count(), 0, 'no custom tooltip is rendered when a swatch receives focus');
   await page.mouse.move(5, 5); await blueChoice.focus();
   await page.screenshot({ path: resolve(output, 'dark-theme.png'), fullPage: true });

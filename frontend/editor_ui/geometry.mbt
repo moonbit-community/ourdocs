@@ -146,6 +146,10 @@ extern "js" fn focus_colors(id : String) -> Unit =
   #|(id) => { const dialog=document.querySelector(`[data-editor-chrome="${id}"] [data-color-dialog]`); (dialog?.querySelector('[aria-checked="true"]')||dialog?.querySelector('button'))?.focus({preventScroll:true}); }
 
 ///|
+extern "js" fn focus_selection_more(id : String) -> Unit =
+  #|id=>document.querySelector('[data-editor-chrome="'+id+'"] [data-selection-action="more"]')?.focus({preventScroll:true})
+
+///|
 extern "js" fn place_surface(id : String) -> Unit =
   #|(id) => {
   #|  const root=document.querySelector(`[data-editor-chrome="${id}"]`);

@@ -44,7 +44,8 @@ fn block_type(_snapshot : @core.Snapshot, leaf : @core.Leaf) -> String {
     CodeBlock(_) => "code-block"
     Heading(1) => "heading1"
     Heading(2) => "heading2"
-    Heading(_) => "heading3"
+    Heading(3) => "heading3"
+    Heading(_) => "heading4"
     BulletedList => "bulleted-list"
     NumberedList => "numbered-list"
     Todo(_, _) => "todo-list"
@@ -58,6 +59,7 @@ fn block_type_label(type_ : String) -> String {
     "heading1" => "editor.heading1"
     "heading2" => "editor.heading2"
     "heading3" => "editor.heading3"
+    "heading4" => "editor.heading4"
     "bulleted-list" => "editor.bulletedList"
     "numbered-list" => "editor.numberedList"
     "todo-list" => "editor.todoList"
@@ -80,7 +82,7 @@ fn conversion_ids(
     []
   } else {
     [
-      "paragraph", "heading1", "heading2", "heading3", "quote", "bulleted-list",
+      "paragraph", "heading1", "heading2", "heading3", "heading4", "quote", "bulleted-list",
       "numbered-list", "todo-list", "code-block",
     ].filter(id => {
       id != block_type(snapshot, leaf) &&
@@ -130,7 +132,10 @@ fn command_tree(
   images~ : Bool = false,
 ) -> Array[@menu.Item] {
   command_choices(
-    chrome.surface,
+    match chrome.surface {
+      SelectionMenu(block) => BlockMenu(block)
+      surface => surface
+    },
     menu_items(chrome, language, snapshot, images~),
     language,
     snapshot,
@@ -166,7 +171,7 @@ fn command_choices(
         snapshot.document.leaves().iter().find_first(leaf => leaf.id == block) {
         Some(leaf) => {
           let allowed = conversion_ids(snapshot, leaf)
-          block_choices(language)
+          block_choices(language, document_heading=true)
           .filter(item => allowed.contains(item.id))
           .map(item => {
             @menu.Item::new(
@@ -238,4 +243,26 @@ fn command_choices(
       },
     )
   })
+}
+
+///|
+/// Whole-object actions derive their target from the logical selection.
+fn selected_object_block(snapshot : @core.Snapshot) -> String? {
+  guard selection_context(snapshot) == Objects else { return None }
+  match snapshot.selected_leaves() {
+    [leaf] => Some(leaf.id)
+    _ => None
+  }
+}
+
+///|
+fn object_selection_commands(
+  snapshot : @core.Snapshot,
+  action : String,
+) -> Array[@core.Command]? {
+  guard selection_context(snapshot) == Objects else { return None }
+  if action == "delete" {
+    return Some([Backspace])
+  }
+  None
 }

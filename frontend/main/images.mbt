@@ -21,11 +21,12 @@ fn image_content_type(prefix : Array[Int32]) -> String? {
 
 ///|
 priv struct ImageJob {
-  file : ImageFile
+  file : @browser.ImageFile
   info : ImageFileInfo
   request_id : String
   placement : @browser.ImagePlacement
   previous_text : String
+  remaining : Array[@browser.ImageFile]
   mut busy : Bool
 }
 
@@ -53,6 +54,7 @@ priv struct Images {
   viewer_id : String
   mut viewer : ImageViewer
   downloads : Set[String]
+  previews : Map[String, String]
 }
 
 ///|
@@ -60,8 +62,15 @@ priv enum ImageMsg {
   TickImages
   RefreshImages
   PickImage(@browser.ImagePlacement)
-  PickedImage(@browser.ImagePlacement, ImageFile)
-  HashedImage(@browser.ImagePlacement, ImageFile, String)
+  PickedImage(@browser.ImagePlacement, Array[@browser.ImageFile])
+  HashedImage(
+    @browser.ImagePlacement,
+    @browser.ImageFile,
+    Array[@browser.ImageFile],
+    String,
+  )
+  UploadProgress(String, Int32)
+  DecodedImage(String, @browser.ImageDisplay, Bool)
   ReservedImage(ImageJob, Response)
   UploadedImage(String, Response)
   PreparedImage(String, Response)
@@ -170,15 +179,24 @@ fn Images::send_upload(
   self.sources[id] = {
     ..self.sources.get(id).unwrap_or(@browser.ImageDisplay::empty()),
     status: "uploading",
+    progress: 0,
   }
-  @rabbita.perform(response => emit(UploadedImage(id, response)), () => {
-    @json.from_json(
-      @json.parse(
-        upload_image_file(self.path(id, "/content"), job.file, self.owner).wait(),
-      ),
-    ) catch {
-      _ => { status: 0, data: Json::null(), }
-    }
+  @cmd.custom_cmd(scheduler => {
+    scheduler.add(
+      @rabbita.perform(response => emit(UploadedImage(id, response)), () => {
+        @json.from_json(
+          @json.parse(
+            upload_image_file(self.path(id, "/content"), job.file, self.owner, progress => {
+              if !self.disposed {
+                scheduler.add(emit(UploadProgress(id, progress)))
+              }
+            }).wait(),
+          ),
+        ) catch {
+          _ => { status: 0, data: Json::null(), }
+        }
+      }),
+    )
   })
 }
 
@@ -260,17 +278,58 @@ fn Images::update(
       self.tick(emit)
     }
     ViewerEvent(input) => self.viewer_input(input, emit)
+    UploadProgress(id, progress) => {
+      if self.jobs.get(id).map(job => job.busy) == Some(true) {
+        let display = self.sources
+          .get(id)
+          .unwrap_or(@browser.ImageDisplay::empty())
+        self.sources[id] = { ..display, progress, }
+      }
+      @rabbita.none
+    }
+    DecodedImage(id, display, success) => {
+      if !self.previews.contains(id) {
+        return @rabbita.none
+      }
+      if !success {
+        self.failed(id, retryable=true)
+        return @rabbita.none
+      }
+      let preview_url = self.previews[id]
+      self.previews.remove(id)
+      self.sources[id] = { ..display, status: "ready", }
+      for leaf in self.session.view().snapshot.document.leaves() {
+        if leaf.kind is Image(attrs) && attrs.attachment_id == id {
+          self.sources.remove("block:" + leaf.id + ":" + id) |> ignore
+        }
+      }
+      @cmd.custom_cmd(
+        _ => release_image_url(preview_url),
+        kind=@cmd.after_render,
+      )
+    }
     PickImage(placement) => {
       if self.session.view().read_only || self.session.view().composing {
         return @rabbita.none
       }
-      @rabbita.perform(file => emit(PickedImage(placement, file)), () => {
+      @rabbita.perform(file => emit(PickedImage(placement, [file])), () => {
         pick_image_file().wait() catch {
           _ => empty_image_file()
         }
       })
     }
-    PickedImage(placement, file) => {
+    PickedImage(placement, files) => {
+      if self.session.view().read_only ||
+        self.session.view().composing ||
+        files.is_empty() {
+        return @rabbita.none
+      }
+      if files.length() > 16 {
+        self.notice = "image.invalid"
+        return @rabbita.none
+      }
+      let file = files[0]
+      let remaining = files[1:].to_owned()
       if image_file_size(file) == 0 {
         return @rabbita.none
       }
@@ -279,13 +338,12 @@ fn Images::update(
         return @rabbita.none
       }
       self.notice = "image.preparing"
-      @rabbita.perform(raw => emit(HashedImage(placement, file, raw)), () => {
-        image_file_info(file).wait() catch {
-          _ => ""
-        }
-      })
+      @rabbita.perform(
+        raw => emit(HashedImage(placement, file, remaining, raw)),
+        () => image_file_info(file).wait() catch { _ => "" },
+      )
     }
-    HashedImage(placement, file, raw) => {
+    HashedImage(placement, file, remaining, raw) => {
       let block = placement.reference()
       // Detect supported formats from the same bytes used for the digest.
       let json = @json.parse(raw) catch {
@@ -330,6 +388,7 @@ fn Images::update(
         request_id: document_request_id(),
         placement,
         previous_text: leaf.text,
+        remaining,
         busy: false,
       }
       request(
@@ -373,8 +432,11 @@ fn Images::update(
         )
       }
       self.jobs[id] = job
+      let preview_url = local_image_url(job.file)
+      self.previews[id] = preview_url
       self.sources[id] = {
         ..@browser.ImageDisplay::empty(),
+        url: preview_url,
         status: "uploading",
         width: job.info.dimensions.width,
         height: job.info.dimensions.height,
@@ -398,6 +460,29 @@ fn Images::update(
           }
           commands.push(InsertImage(attrs))
         }
+        AtSelection(_, anchor, focus) => {
+          guard self.session.resolve_selection(anchor, focus) is Some(selection) else {
+            self.jobs.remove(id) |> ignore
+            self.previews.remove(id) |> ignore
+            release_image_url(preview_url)
+            return @rabbita.none
+          }
+          let doc = view.snapshot.document
+          commands.push(
+            Select(
+              doc.offset_of(selection.anchor),
+              doc.offset_of(selection.focus),
+            ),
+          )
+          commands.push(
+            PasteFragment({
+              version: 1,
+              blocks: [@core.Block::Text("clipboard-image", Image(attrs), [])],
+              open_start: false,
+              open_end: false,
+            }),
+          )
+        }
         BeforeBlock(_) | AfterBlock(_) =>
           commands.push(
             InsertBlock({
@@ -410,7 +495,21 @@ fn Images::update(
       }
       self.session.dispatch_group(commands)
       self.notice = ""
-      self.send_upload(id, emit)
+      @rabbita.batch([
+        self.send_upload(id, emit),
+        if !job.remaining.is_empty() {
+          let image = self.session.view().snapshot.document
+            .leaves()
+            .iter()
+            .find_first(leaf => {
+              leaf.kind is Image(attrs) && attrs.attachment_id == id
+            })
+            .unwrap()
+          emit(PickedImage(AfterBlock(image.id), job.remaining))
+        } else {
+          @rabbita.none
+        },
+      ])
     }
     UploadedImage(id, response) => {
       guard self.jobs.get(id) is Some(job) else { return @rabbita.none }
@@ -418,6 +517,11 @@ fn Images::update(
         job.busy = false
         self.failed(id)
         return @rabbita.none
+      }
+      self.sources[id] = {
+        ..self.sources.get(id).unwrap_or(@browser.ImageDisplay::empty()),
+        status: "processing",
+        progress: -1,
       }
       @rabbita.perform(response => emit(PreparedImage(id, response)), () => {
         @json.from_json(
@@ -484,25 +588,39 @@ fn Images::update(
             width: dimensions.width,
             height: dimensions.height,
             downloading: false,
+            progress: -1,
           }
-          self.sources[id] = next
-          for leaf in self.session.view().snapshot.document.leaves() {
-            if leaf.kind is Image(attrs) && attrs.attachment_id == id {
-              let previous = self.sources.get("block:" + leaf.id + ":" + id)
-              if previous
-                .map(display => {
-                  display.status == "ready" || display.status == "failed"
-                })
-                .unwrap_or(false) {
-                continue
+          if self.previews.contains(id) {
+            commands.push(
+              @rabbita.perform(
+                success => emit(DecodedImage(id, next, success)),
+                () => {
+                  decode_uploaded_image(next.url).wait() catch {
+                    _ => false
+                  }
+                },
+              ),
+            )
+          } else {
+            self.sources[id] = next
+            for leaf in self.session.view().snapshot.document.leaves() {
+              if leaf.kind is Image(attrs) && attrs.attachment_id == id {
+                let previous = self.sources.get("block:" + leaf.id + ":" + id)
+                if previous
+                  .map(display => {
+                    display.status == "ready" || display.status == "failed"
+                  })
+                  .unwrap_or(false) {
+                  continue
+                }
+                self.sources["block:" + leaf.id + ":" + id] = next
+                commands.push(
+                  @cmd.custom_cmd(
+                    _ => reload_failed_image(self.editor_id, leaf.id),
+                    kind=@cmd.after_render,
+                  ),
+                )
               }
-              self.sources["block:" + leaf.id + ":" + id] = next
-              commands.push(
-                @cmd.custom_cmd(
-                  _ => reload_failed_image(self.editor_id, leaf.id),
-                  kind=@cmd.after_render,
-                ),
-              )
             }
           }
           entry.next_request = now_ms() +
@@ -668,6 +786,10 @@ fn load_image_binding(
       stop_image_viewer(viewer)
       images.session.unobserve("images:" + images.document_id)
       images.jobs.clear()
+      for _, url in images.previews {
+        release_image_url(url)
+      }
+      images.previews.clear()
       images.sources.clear()
       images.cache.clear()
     },
@@ -717,6 +839,7 @@ fn image_component(
     viewer_id: "image-viewer-" + document_request_id(),
     viewer: ImageViewer::empty(),
     downloads: Set([]),
+    previews: Map([]),
   }
   let (state, emit) = @rabbita.create_state_with_init(
     init=_ => ((sources.copy(), "", images.viewer), @rabbita.none),

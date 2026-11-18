@@ -126,23 +126,23 @@ fn toolbar_split_button(
       @html.button(
         class="editor-tool editor-split-primary " + primary_class_,
         disabled~,
-        title=primary_label,
         attrs=@html.Attrs::build()
           .aria_label(primary_label)
           .aria_pressed(pressed.to_string())
-          .data_set("format-action", primary_action),
+          .data_set("format-action", primary_action)
+          .data_set("tooltip", primary_label),
         on_click=emit(primary_action),
         primary_visual,
       ),
       @html.button(
         class="editor-tool editor-split-menu " + menu_class_,
         disabled~,
-        title=menu_label,
         attrs=menu_attrs
           .aria_label(menu_label)
           .aria_haspopup(popup)
           .aria_expanded(expanded.to_string())
-          .data_set("format-action", menu_action),
+          .data_set("format-action", menu_action)
+          .data_set("tooltip", menu_label),
         on_click=emit(menu_action),
         glyph("chevron"),
       ),

@@ -40,6 +40,7 @@ fn kind_value(kind : @core.TextKind) -> @yrs.Any {
   @yrs.Integer(
     match kind.list_base() {
       Paragraph => 0L
+      Heading(4) => 10L
       Heading(level) => level.to_int64()
       BulletedList => 4L
       NumberedList => 5L
@@ -55,7 +56,9 @@ fn kind_value(kind : @core.TextKind) -> @yrs.Any {
 ///|
 /// Minimum reader capability for the shared state, including ordered fragments.
 pub fn Session::required_schema(self : Session) -> Int32 {
-  if entries(self.store).any(item => item.kind is Todo(_, _)) {
+  if entries(self.store).any(item => item.kind is Heading(4)) {
+    10
+  } else if entries(self.store).any(item => item.kind is Todo(_, _)) {
     9
   } else if self.store.tables.length() > 0 {
     8
@@ -217,6 +220,7 @@ fn entries(store : Store) -> Array[Entry] {
               ("block-kind", Integer(7L)) => kind = Divider
               ("block-kind", Integer(8L)) => is_image = true
               ("block-kind", Integer(9L)) => kind = Todo(false, 0)
+              ("block-kind", Integer(10L)) => kind = Heading(4)
               ("todo-checked", Bool(value)) => checked = value
               ("image", String(value)) =>
                 image = Some(@json.from_json(@json.parse(value))) catch {

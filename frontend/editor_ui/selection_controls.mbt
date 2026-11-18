@@ -56,9 +56,44 @@ fn clipboard_tool(
   @html.button(
     class="editor-tool",
     disabled~,
-    title=@i18n.text(language, "editor." + action),
-    attrs~,
+    attrs=attrs.data_set("tooltip", @i18n.text(language, "editor." + action)),
     on_click=emit(action),
     glyph(action),
+  )
+}
+
+///|
+fn object_selection_tool(
+  language : String,
+  action : String,
+  label : String,
+  icon : String,
+  disabled : Bool,
+  emit : @rabbita.Emit[String],
+  block~ : String = "",
+  menu~ : String = "",
+  expanded~ : Bool = false,
+) -> @html.Html {
+  let attrs = @html.Attrs::build()
+    .aria_label(@i18n.text(language, label))
+    .data_set("selection-action", action)
+  let attrs = if action == "more" {
+    attrs
+    .aria_haspopup("menu")
+    .aria_controls(menu)
+    .aria_expanded(expanded.to_string())
+    .data_set("menu-trigger", menu)
+    .data_set("menu-open-on", "click")
+    .data_set("menu-target", block)
+  } else {
+    attrs
+  }
+  @html.button(
+    type_="button",
+    class="editor-tool",
+    disabled~,
+    attrs=attrs.data_set("tooltip", @i18n.text(language, label)),
+    on_click=emit("selection:" + action),
+    glyph(icon),
   )
 }

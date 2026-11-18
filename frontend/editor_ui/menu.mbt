@@ -10,7 +10,7 @@ fn command_menu(
   tips : @html.Html,
 ) -> @html.Html {
   let block = match state.surface {
-    BlockMenu(block) => block
+    BlockMenu(block) | SelectionMenu(block) => block
     _ => ""
   }
   let type_ = match snapshot.document.block(block) {

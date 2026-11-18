@@ -132,6 +132,7 @@ fn markdown_block_rule(
       "#" => Some(Kind(Heading(1)))
       "##" => Some(Kind(Heading(2)))
       "###" => Some(Kind(Heading(3)))
+      "####" => Some(Kind(Heading(4)))
       ">" =>
         if state.current.document.quote_paths()[leaf.id].length() < 32 {
           Some(QuoteRule)

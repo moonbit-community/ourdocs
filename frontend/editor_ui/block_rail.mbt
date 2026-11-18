@@ -1,7 +1,10 @@
 ///|
 /// Selection controls replace block affordances until the selection is dismissed.
 fn Surface::hides_block_handle(self : Surface) -> Bool {
-  self is Selection || self is ColorEditor(_, _) || self is LinkEditor(_, _)
+  self is Selection ||
+  self is SelectionMenu(_) ||
+  self is ColorEditor(_, _) ||
+  self is LinkEditor(_, _)
 }
 
 ///|
@@ -101,7 +104,6 @@ fn block_rail(
           @html.button(
             class="editor-rail-button",
             disabled=state.rail_retiring > 0,
-            title=@i18n.text(language, "editor.dragBlock"),
             on_click=emit(Action("block:" + block)),
             attrs=@html.Attrs::build()
               .aria_label(@i18n.text(language, "editor.blockActions"))
@@ -118,15 +120,10 @@ fn block_rail(
                 } else {
                   "false"
                 },
-              ),
+              )
+              .data_set("tooltip", @i18n.text(language, "editor.dragBlock")),
             [
-              @html.span(
-                class="editor-rail-type",
-                attrs=@html.Attrs::build().title(
-                  @i18n.text(language, block_type_label(type_)),
-                ),
-                glyph(type_),
-              ),
+              @html.span(class="editor-rail-type", glyph(type_)),
               glyph("handle"),
             ],
           ),

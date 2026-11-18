@@ -17,7 +17,7 @@ fn insert_block(state : State, insertion : BlockInsertion) -> State {
   let doc = state.current.document
   guard doc.block(insertion.reference) is Some(source) else { return state }
   let kind = insertion.kind
-  if (kind is Heading(level) && (level < 1 || level > 3)) ||
+  if (kind is Heading(level) && (level < 1 || level > 4)) ||
     (kind is CodeBlock(language) && !code_languages.contains(language)) ||
     (kind is Image(attrs) && !attrs.valid()) ||
     (kind is NestedList(_, depth) && (depth < 1 || depth > max_list_depth)) ||

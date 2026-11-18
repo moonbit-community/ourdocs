@@ -129,12 +129,14 @@ fn mounted_document_editor(
     image_labels=language.map(language => {
       loading: @i18n.text(language, "image.loading"),
       uploading: @i18n.text(language, "image.uploading"),
+      processing: @i18n.text(language, "image.processing"),
       failed: @i18n.text(language, "image.failed"),
       retry: @i18n.text(language, "action.retry"),
       view: @i18n.text(language, "image.viewer.open"),
       download: @i18n.text(language, "image.download"),
     }),
     choose_image=block => image_emit(PickImage(block)),
+    paste_images=(placement, files) => image_emit(PickedImage(placement, files)),
     image_action=(id, kind) => image_emit(ImageEvent("", id, kind)),
     code_language=language.map(language => {
       @i18n.text(language, "editor.codeLanguage")
@@ -175,7 +177,7 @@ fn mounted_document_editor(
   )
   images.editor_id = editor.id
   let (metadata, set_metadata) = @rabbita.create_variable(data.document)
-  let title = document_title_component(
+  let (title, title_state) = document_title_component(
     data.document,
     language,
     @cmd.Emit(document => {
@@ -200,75 +202,53 @@ fn mounted_document_editor(
   let body = component.view3(initial_focus, image_notice, (view, _, notice) => {
     div(class="document-editing", [notice, view])
   })
-  let status = saved.view3(language, editor.state, (saved, language, view) => {
-    let dirty = saved.dirty
+  let summary = saved.map3(editor.state, title_state, (saved, view, title) => {
+    document_save_status(saved, view.composing, title)
+  })
+  let shortcut = save_shortcut_component(summary, language, data.document.id)
+  let status = summary.view3(language, saved, (status, language, saved) => {
     div(class="document-savebar", [
       span(
-        class="connection-status",
-        attrs=Attrs::build().data_set("connection-status", saved.connection),
-        @i18n.text(language, "sync." + saved.connection),
-      ),
-      span(
-        class="local-draft-status",
-        hidden=saved.local_status == "ready" || saved.local_status == "saved",
-        attrs=Attrs::build()
-          .role("status")
-          .data_set("body-local-status", saved.local_status),
-        @i18n.text(language, "local." + saved.local_status),
-      ),
-      span(
+        class="document-save-status",
         attrs=Attrs::build()
           .role("status")
           .aria_live("polite")
+          .tabindex(0)
+          .data_set("connection-status", saved.connection)
+          .data_set("save-status", status.kind)
           .data_set(
-            "save-status",
+            "body-save-status",
             if !saved.error.is_empty() {
               "error"
             } else if saved.busy {
               "saving"
-            } else if dirty {
+            } else if saved.dirty {
               "unsaved"
             } else {
               "saved"
             },
-          ),
-        @i18n.text(
-          language,
-          if !saved.error.is_empty() {
-            saved.error
-          } else if dirty && saved.local_status == "saved" {
-            "local.saved"
-          } else if saved.busy {
-            "save.saving"
-          } else if view.composing || dirty {
-            "save.unsaved"
-          } else {
-            "save.saved"
-          },
-        ),
+          )
+          .data_set("body-local-status", saved.local_status)
+          .data_set("tooltip", @i18n.text(language, status.detail)),
+        [icon(status.icon), span(@i18n.text(language, status.label))],
       ),
-      button(
-        class="text-button",
-        disabled=saved.busy ||
-          view.composing ||
-          (!dirty && saved.connection == "connected" && saved.error.is_empty()),
-        on_click=emit(RetryLive),
-        @i18n.text(
-          language,
-          if saved.error.is_empty() {
-            "save.now"
-          } else {
-            "save.retry"
-          },
-        ),
-      ),
+      if !saved.error.is_empty() {
+        button(
+          class="text-button",
+          disabled=saved.busy,
+          on_click=emit(RetryLive),
+          @i18n.text(language, "save.retry"),
+        )
+      } else {
+        nothing
+      },
     ])
   })
   let locale = language.view(language => {
     set_leave_message(@i18n.text(language, "save.leave"))
     nothing
   })
-  let body = body.view2(locale, (body, _) => body)
+  let body = body.view3(locale, shortcut, (body, _, _) => body)
   let heading = title.map2(metadata, (title, metadata) => (title, metadata))
   body.view5(status, language, saved, heading, (
     body,
@@ -302,7 +282,6 @@ fn mounted_document_editor(
         status,
         presence_view(saved, language, provider.self_id),
         body,
-        footer(class="document-footer", @i18n.text(language, "save.note")),
       ]),
     ])
   })

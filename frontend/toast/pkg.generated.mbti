@@ -1,0 +1,30 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ourdocs/frontend/toast"
+
+import {
+  "moonbit-community/rabbita",
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/html",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn dismiss(String) -> @cmd.Cmd
+
+pub fn show(String, String, tone? : Tone, duration? : Int32) -> @cmd.Cmd
+
+pub fn view(@rabbita.Val[(String, String)]) -> @rabbita.Val[@html.Html]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @json.FromJson, @json.ToJson)
+pub(all) enum Tone {
+  Info
+  Success
+  Error
+}
+
+// Type aliases
+
+// Traits

@@ -11,7 +11,7 @@ async function select(index){await surface.evaluate((el,index)=>{el.focus({preve
 async function anchorCheck(label){await frames();const h=await handle.boundingBox(),m=await menu.boundingBox();check(Math.abs(m.x-h.x)<1.1&&Math.abs(m.y-(h.y+h.height+6))<1.1,label+': '+JSON.stringify({h,m,styles:await menu.evaluate(el=>({native:el.dataset.positioning,style:el.getAttribute('style'),top:getComputedStyle(el).top,anchor:getComputedStyle(el).positionAnchor,trigger:document.querySelector('[data-menu-trigger]')?.getAttribute('style')}))}));}
 try{
  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');await surface.waitFor();await select(1);await handle.waitFor();
- await handle.hover();await page.waitForTimeout(650);check(await menu.count()===0,'block handle hover never opens its menu');check((await handle.getAttribute('title')).includes('Click to open'),'block handle title explains click to open');
+ await handle.hover();await page.waitForTimeout(650);check(await menu.count()===0,'block handle hover never opens its menu');check((await handle.getAttribute('data-tooltip')).includes('Click to open'),'block handle tooltip explains click to open');
  await page.mouse.move(5,5);await page.waitForTimeout(450);check(await menu.count()===0,'leaving the trigger cancels pending hover opening');
  await select(1);await handle.click();await menu.waitFor();await anchorCheck('click menu anchors to its handle');
  check(await menu.evaluate(el=>el===document.activeElement),'click opens and focuses the menu');

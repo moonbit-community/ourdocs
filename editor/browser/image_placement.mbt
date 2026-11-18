@@ -3,6 +3,7 @@
 #derive(Eq)
 pub(all) enum ImagePlacement {
   AtCursor(String)
+  AtSelection(String, Bytes, Bytes)
   BeforeBlock(String)
   AfterBlock(String)
 }
@@ -10,9 +11,14 @@ pub(all) enum ImagePlacement {
 ///|
 pub fn ImagePlacement::reference(self : ImagePlacement) -> String {
   match self {
-    AtCursor(id) | BeforeBlock(id) | AfterBlock(id) => id
+    AtCursor(id) | AtSelection(id, _, _) | BeforeBlock(id) | AfterBlock(id) =>
+      id
   }
 }
 
 ///|
 pub extend ImagePlacement with Eq::{equal, not_equal}
+
+///|
+#external
+pub type ImageFile

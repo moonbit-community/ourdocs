@@ -17,3 +17,5 @@ Triggers support a cancellable 400 ms hover preview without stealing input focus
 A parent may declare a default action as well as children. Pointer click and Enter/Space run that default action; hover previews the children and Right enters them. Items without a default action retain ordinary submenu behavior.
 
 An open trigger menu locks its source against hover-driven transfers, including other mounted menu hosts. The shared browser adapter cancels pending hover opens and publishes a scoped trigger lock; hosts respect that lock before changing pointer-owned affordances. Closing/unmounting retires the lock, while deliberate click/focus may transfer ownership.
+
+Compact menu option lists use `scrollbar-gutter: auto` and thin native scrollbars. Unlike stable page and sidebar scrollers, a short menu never reserves an empty right-side track. Overflow remains scrollable by pointer, wheel and keyboard using the platform scrollbar behavior.

@@ -24,7 +24,7 @@ const env = { ...process.env, OURDOCS_DB: join(directory, 'data.sqlite'), OURDOC
 const seed = spawnSync(join(root, '_build/native/release/build/ourdocs/backend/seed/seed.exe'), [], { env, encoding: 'utf8' });
 assert.equal(seed.status, 0, seed.stderr);
 // Reproduce a version-1 database without losing the preexisting users/paragraphs.
-const legacy = spawnSync('sqlite3', [env.OURDOCS_DB, 'DROP TABLE document_states; PRAGMA user_version = 1;'], { encoding: 'utf8' });
+const legacy = spawnSync('sqlite3', [env.OURDOCS_DB, "CREATE TABLE persistence_fixture_states AS SELECT * FROM document_states WHERE document_id <> 'welcome'; DROP TABLE document_states; PRAGMA user_version = 1;"], { encoding: 'utf8' });
 assert.equal(legacy.status, 0, legacy.stderr);
 let server;
 let serverLog = '';
@@ -103,13 +103,17 @@ async function open(username = 'alice') {
 
 try {
   await start();
+  // Migration coverage starts with one legacy document; preserve unrelated
+  // canonical rich fixtures, whose flattened projection is not a new document.
+  const restoreFixtures = spawnSync('sqlite3', [env.OURDOCS_DB, 'INSERT INTO document_states SELECT * FROM persistence_fixture_states; DROP TABLE persistence_fixture_states;'], { encoding: 'utf8' });
+  assert.equal(restoreFixtures.status, 0, restoreFixtures.stderr);
   check((await api.get('/api/documents/welcome')).status() === 401, 'anonymous load rejected');
   check((await api.put('/api/documents/welcome/state', { data: {} })).status() === 401, 'anonymous save rejected');
   await api.post('/api/login', { data: { username: 'alice', password: 'Ourdocs123!' } });
   const initial = (await (await api.get('/api/documents/welcome')).json()).content;
   check(initial.schema_version === 1 && initial.revision === 1 && initial.state.length > 0, 'GET bootstraps canonical state');
   check((await (await api.get('/api/documents/welcome')).json()).content.state === initial.state, 'repeated GET preserves identical CRDT identity');
-  for (const invalid of [{ ...initial, schema_version: 9 }, { ...initial, state: '!bad' }, { ...initial, state: 'AAAA' }, { ...initial, revision: 0 }]) {
+  for (const invalid of [{ ...initial, schema_version: 11 }, { ...initial, state: '!bad' }, { ...initial, state: 'AAAA' }, { ...initial, revision: 0 }]) {
     check((await api.put('/api/documents/welcome/state', { data: invalid })).status() === 400, 'malformed/unsupported state rejected');
   }
   const noHeader = await request.newContext({ baseURL, storageState: await api.storageState() });
@@ -260,12 +264,12 @@ try {
   await a.getByRole('link', { name: 'Design principles: let the content lead', exact: true }).click();
   check(new URL(a.url()).pathname === '/documents/welcome', 'canceling navigation retains unsaved editor');
   a.once('dialog', dialog => dialog.dismiss());
-  await a.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await a.locator('#account-menu-trigger').click();await a.getByRole('menuitem',{name:'Sign out',exact:true}).click();
   check(await surface(a).count() === 1, 'canceling sign-out retains unsaved editor');
   // Confirming sign-out is not evidence that an asynchronous logout succeeded.
   await a.route('**/api/logout', route => route.abort());
   a.once('dialog', dialog => dialog.accept());
-  await a.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await a.locator('#account-menu-trigger').click();await a.getByRole('menuitem',{name:'Sign out',exact:true}).click();
   await a.getByRole('alert').waitFor();
   check(await a.evaluate(() => [...window[Symbol.for('ourdocs.unsaved')].values()].some(Boolean)),
     'failed confirmed sign-out retains the unsaved-work guard');
@@ -274,7 +278,8 @@ try {
   check(new URL(a.url()).pathname === '/documents/welcome', 'failed sign-out still warns before discarding edits');
   await a.unroute('**/api/logout');
   await a.locator('#chrome-language-trigger').click(); await a.getByRole('option', {name:'中文',exact:true}).click();
-  await a.getByText('文档已不存在或你已失去访问权限。修改尚未保存。').waitFor();
+  await a.waitForFunction(() => document.querySelector('[data-save-status=error]')?.dataset.tooltip === '文档已不存在或你已失去访问权限。修改尚未保存。');
+  check(true, 'localized save failure remains available in the status tooltip');
   check((await surface(a).textContent()).includes('Retry content '), 'locale switch retains unsaved content');
   await a.evaluate(() => { window.__failSync = false; });
   await a.getByRole('button', { name: '重试保存', exact: true }).click();

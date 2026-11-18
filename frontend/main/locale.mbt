@@ -171,14 +171,14 @@ fn chrome_picker(
       disabled~,
       id=id + "-trigger",
       class="settings-picker-trigger chrome-picker-trigger",
-      title=label_text,
       style=["anchor-name:--" + id],
       attrs=Attrs::build()
         .attribute("commandfor", id + "-panel")
         .attribute("command", "toggle-popover")
         .aria_haspopup("listbox")
         .aria_controls(id + "-list")
-        .aria_label(label_text),
+        .aria_label(label_text)
+        .data_set("tooltip", label_text),
       [
         icon(icon_name),
         if caption.is_empty() {

@@ -362,3 +362,60 @@ test "child type conversion preserves its quote and container actions unwrap exp
     assert_eq(next.snapshot().document.leaves()[0].text, "Keep")
   }
 }
+
+///|
+test "object toolbar actions use the selected identity and retain empty containers" {
+  let document : @core.Document = {
+    blocks: [
+      @core.Block::paragraph("outside", "Keep"),
+      Quote("quote", [Text("divider", Divider, [])]),
+    ],
+  }
+  let initial = @core.State::new(document).unwrap()
+  let selected = initial.apply(Select(5, 6)).snapshot()
+  assert_eq(selected_object_block(selected), Some("divider"))
+  assert_eq(object_selection_commands(selected, "duplicate"), None)
+  let removed = initial
+    .apply(Select(5, 6))
+    .apply(object_selection_commands(selected, "delete").unwrap()[0])
+  assert_eq(removed.snapshot().document.blocks[0], document.blocks[0])
+  match removed.snapshot().document.blocks[1] {
+    Quote("quote", [Text(_, Paragraph, [])]) => ()
+    _ => fail("Deleting the sole object must preserve its container")
+  }
+  let multiple : @core.Document = {
+    blocks: [Text("a", Divider, []), Text("b", Divider, [])],
+  }
+  let selection = @core.State::new(multiple)
+    .unwrap()
+    .apply(Select(0, 3))
+    .snapshot()
+  assert_eq(selected_object_block(selection), None)
+  assert_eq(object_selection_commands(selection, "duplicate"), None)
+  assert_eq(object_selection_commands(selection, "delete"), Some([Backspace]))
+  let prose = menu_snapshot("Text", 0)
+  assert_eq(object_selection_commands(prose, "delete"), None)
+}
+
+///|
+test "section headings are primary and document headings remain explicitly searchable" {
+  let choices = block_choices("en")
+  assert_false(choices.any(item => item.id == "heading1"))
+  for id in ["heading2", "heading3", "heading4"] {
+    assert_true(choices.any(item => item.id == id))
+  }
+  assert_true(
+    block_choices("en", query="h1").any(item => item.id == "heading1"),
+  )
+  let state = @core.State::new(@core.Document::empty()).unwrap()
+  let converted = type_commands(state.snapshot(), "b0", "heading4").fold(
+    init=state,
+    (current, command) => current.apply(command),
+  )
+  assert_eq(converted.snapshot().document.leaves()[0].kind, @core.Heading(4))
+  assert_eq(
+    block_type(converted.snapshot(), converted.snapshot().document.leaves()[0]),
+    "heading4",
+  )
+  assert_eq(block_type_label("heading4"), "editor.heading4")
+}

@@ -5,6 +5,7 @@ priv enum Surface {
   Selection
   Slash(String, String, Int32, Int32)
   BlockMenu(String)
+  SelectionMenu(String)
   LinkEditor(Bytes, Bytes)
   ColorEditor(Bytes, Bytes)
 }
@@ -89,6 +90,7 @@ fn block_choices(
   language : String,
   query~ : String = "",
   images~ : Bool = false,
+  document_heading~ : Bool = false,
 ) -> Array[Choice] {
   let items = [
     (
@@ -102,6 +104,9 @@ fn block_choices(
     ),
     (
       "heading3", "editor.heading3", "editor.heading3Hint", "heading3", "h3 heading 三级 标题",
+    ),
+    (
+      "heading4", "editor.heading4", "editor.heading4Hint", "heading4", "h4 heading 四级 标题",
     ),
     ("table", "editor.table", "editor.tableHint", "table", "table grid 表格"),
     (
@@ -131,7 +136,8 @@ fn block_choices(
   .iter()
   .filter_map(item => {
     let (id, key, hint, icon, search) = item
-    if id == "image" && !images {
+    if (id == "image" && !images) ||
+      (id == "heading1" && query.is_empty() && !document_heading) {
       return None
     }
     let label = @i18n.text(language, key)
@@ -207,6 +213,7 @@ fn type_commands(
           "heading1" => Heading(1)
           "heading2" => Heading(2)
           "heading3" => Heading(3)
+          "heading4" => Heading(4)
           "bulleted-list" => BulletedList
           "numbered-list" => NumberedList
           "todo-list" => Todo(false, 0)
@@ -228,7 +235,8 @@ fn menu_items(
 ) -> Array[Choice] {
   match chrome.surface {
     Slash(_, query, _, _) => block_choices(language, query~, images~)
-    BlockMenu(block) => node_choices(snapshot, block, language)
+    BlockMenu(block) | SelectionMenu(block) =>
+      node_choices(snapshot, block, language)
     _ => []
   }
 }

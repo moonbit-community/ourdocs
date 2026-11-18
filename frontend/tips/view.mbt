@@ -108,18 +108,21 @@ fn visible_tips(
       [
         @html.button(
           class="ui-tip-copy",
-          title=if state.2 == 1 {
-            copy_labels.1
-          } else if state.2 == 2 {
-            copy_labels.2
-          } else {
-            copy_labels.0
-          },
           on_click=emit(Copy),
           attrs=@html.Attrs::build()
             .aria_label(copy_labels.0)
             .data_set("tip-copy", "")
-            .data_set("copy-status", state.2.to_string()),
+            .data_set("copy-status", state.2.to_string())
+            .data_set(
+              "tooltip",
+              if state.2 == 1 {
+                copy_labels.1
+              } else if state.2 == 2 {
+                copy_labels.2
+              } else {
+                copy_labels.0
+              },
+            ),
           @svg.svg(
             width=16,
             height=16,
@@ -144,11 +147,11 @@ fn visible_tips(
         if input.0.length() > 1 {
           @html.button(
             class="ui-tip-previous",
-            title=previous_label,
             on_click=emit(Previous),
             attrs=@html.Attrs::build()
               .aria_label(previous_label)
-              .data_set("tip-previous", ""),
+              .data_set("tip-previous", "")
+              .data_set("tooltip", previous_label),
             @svg.svg(
               width=12,
               height=12,

@@ -62,7 +62,7 @@ test "schema validation and normalization protect block identities and links" {
     })
     is Err(_),
   )
-  assert_true(State::new({ blocks: [Text("a", Heading(4), [])], }) is Err(_))
+  assert_true(State::new({ blocks: [Text("a", Heading(5), [])], }) is Err(_))
   assert_true(
     State::new({ blocks: [Block::paragraph("a", "two\nlines")], }) is Err(_),
   )

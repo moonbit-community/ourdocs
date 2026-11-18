@@ -94,6 +94,7 @@ test "image instance display is isolated across duplicate blocks and attachment 
     url: "https://cdn.example.com/new",
     status: "loading",
     downloading: false,
+    progress: -1,
     width: 20,
     height: 10,
   }
@@ -101,6 +102,7 @@ test "image instance display is isolated across duplicate blocks and attachment 
     url: "https://cdn.example.com/decoded",
     status: "ready",
     downloading: false,
+    progress: -1,
     width: 20,
     height: 10,
   }
@@ -108,6 +110,7 @@ test "image instance display is isolated across duplicate blocks and attachment 
     url: "https://cdn.example.com/new",
     status: "failed",
     downloading: false,
+    progress: -1,
     width: 20,
     height: 10,
   }
@@ -126,6 +129,7 @@ test "image instance display is isolated across duplicate blocks and attachment 
     viewer_id: "test-viewer",
     viewer: ImageViewer::empty(),
     downloads: Set([]),
+    previews: Map([]),
   }
   assert_eq(images.image_display("p", first.attachment_id).status, "ready")
   assert_eq(images.image_display("copy", first.attachment_id).status, "failed")

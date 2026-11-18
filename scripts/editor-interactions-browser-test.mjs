@@ -69,7 +69,7 @@ try{
  await page.keyboard.press('Enter');await surface(left).locator('h2').waitFor();check(await surface(left).textContent()==='','slash trigger is removed on conversion');
  await page.keyboard.press('ControlOrMeta+z');await page.waitForFunction(()=>document.querySelector('[data-editor-panel="editor.left"] .blocks-surface')?.textContent==='/h2');check(true,'slash conversion undoes atomically');
  await replace(left,'/missing');await menu(left);check(await left.getByText('No matching blocks',{exact:true}).isVisible(),'empty slash results are explained');await page.keyboard.press('Escape');await left.locator('[data-command-menu]').waitFor({state:'hidden'});check(await surface(left).textContent()==='/missing','escape preserves literal slash text');
- await replace(left,'/');await menu(left);await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');await surface(left).locator('h2').waitFor();check(true,'menu keyboard selection confirms heading');
+ await replace(left,'/');await menu(left);await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');await surface(left).locator('h2').waitFor();check(true,'menu keyboard selection confirms heading');
  await page.keyboard.insertText('Alpha beta');await select(left,0,5);await left.getByRole('toolbar').waitFor();
  check(await page.evaluate(()=>[...(CSS.highlights.get('ourdocs-blocks-selection')||[])].length)>0,'local selection remains Custom Highlights');
  await left.getByRole('button',{name:'Bold',exact:true}).click();await surface(left).locator('strong').waitFor();check(await surface(left).locator('strong').textContent()==='Alpha','floating toolbar preserves selection while formatting');

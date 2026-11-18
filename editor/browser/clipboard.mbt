@@ -242,7 +242,9 @@ fn html_fragment(html : String) -> @core.Fragment? {
       } else if node.tag == "img" {
         append(runs, attr(node, "alt"), marked, pre)
       } else {
-        let block = ["p", "div", "h1", "h2", "h3", "pre"].contains(node.tag)
+        let block = ["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "pre"].contains(
+          node.tag,
+        )
         if block &&
           !runs.is_empty() &&
           !runs.last().unwrap().text.has_suffix("\u2028") {
@@ -563,7 +565,8 @@ fn html_fragment(html : String) -> @core.Fragment? {
         let kind : @core.TextKind = match node.tag {
           "h1" => Heading(1)
           "h2" => Heading(2)
-          "h3" | "h4" | "h5" | "h6" => Heading(3)
+          "h3" => Heading(3)
+          "h4" | "h5" | "h6" => Heading(4)
           _ => Paragraph
         }
         let children = if node.tag == "tr" {

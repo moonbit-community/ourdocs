@@ -170,7 +170,6 @@ fn color_palette(
               )
               @html.button(
                 class="editor-color-option",
-                title=label,
                 on_click=emit(
                   (if background { "background:" } else { "foreground:" }) +
                   name,
@@ -190,7 +189,8 @@ fn color_palette(
                       -1
                     },
                   )
-                  .data_set("color-value", name),
+                  .data_set("color-value", name)
+                  .data_set("tooltip", label),
                 if background {
                   background_color_sample(
                     if name == "default" {

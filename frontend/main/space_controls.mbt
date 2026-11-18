@@ -120,7 +120,6 @@ fn spaces_navigation(
   selected : @rabbita.Val[String],
   language : @rabbita.Val[String],
   session : @rabbita.Val[SessionState],
-  logout : @rabbita.Cmd,
   expired : @rabbita.Cmd,
 ) -> @rabbita.Val[@html.Html] {
   let (state, emit) = @rabbita.create_state_with_init(
@@ -295,7 +294,6 @@ fn spaces_navigation(
             type_="button",
             class="space-reorder-grip",
             disabled=state.choices.length() < 2,
-            title=@i18n.text(language, "spaces.reorderHint"),
             attrs=Attrs::build()
               .aria_label(
                 @i18n.text(language, "spaces.reorder", params={
@@ -304,7 +302,8 @@ fn spaces_navigation(
               )
               .attribute("data-sort-handle", "")
               .aria_describedby("space-reorder-help")
-              .aria_disabled(state.saving.to_string()),
+              .aria_disabled(state.saving.to_string())
+              .data_set("tooltip", @i18n.text(language, "spaces.reorderHint")),
             icon("grip"),
           ),
           a(
@@ -352,12 +351,12 @@ fn spaces_navigation(
         id="space-switcher",
         type_="button",
         class="space-switcher",
-        title=current_space.name,
         attrs=Attrs::build()
           .attribute("commandfor", "space-switcher-panel")
           .attribute("command", "toggle-popover")
           .aria_controls("space-switcher-panel")
-          .aria_label(@i18n.text(language, "spaces.switch")),
+          .aria_label(@i18n.text(language, "spaces.switch"))
+          .data_set("tooltip", current_space.name),
         [
           space_avatar(
             current_space,
@@ -444,16 +443,6 @@ fn spaces_navigation(
               [icon("users"), span(@i18n.text(language, "spaces.members"))],
             ),
           ]),
-          div(
-            class="space-menu-footer",
-            button(
-              type_="button",
-              class="space-menu-action",
-              disabled=session.busy,
-              on_click=logout,
-              [icon("logout"), span(@i18n.text(language, "auth.signOut"))],
-            ),
-          ),
         ],
       ),
     ])

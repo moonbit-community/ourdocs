@@ -58,7 +58,7 @@ fn presence_view(
           span(
             class="presence-person presence-color-\{entry.color}",
             attrs=Attrs::build()
-              .title(description)
+              .data_set("tooltip", description)
               .data_set("presence-user", entry.user_id)
               .data_set("presence-windows", windows.to_string()),
             [

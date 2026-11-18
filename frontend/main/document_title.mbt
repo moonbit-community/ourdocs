@@ -63,7 +63,7 @@ fn document_title_component(
   owner : String,
   records : Array[LocalRecord],
   storage_failed : Bool,
-) -> @rabbita.Val[@html.Html] {
+) -> (@rabbita.Val[@html.Html], @rabbita.Val[TitleModel]) {
   let key = "title:\{document.id}"
   let mut draft_key = local_prefix("title", owner, document.id) +
     document_request_id()
@@ -175,7 +175,10 @@ fn document_title_component(
           }
         TitleComposition(composing) => ({ ..state, composing, }, @rabbita.none)
         FinalizedTitleComposition(draft) =>
-          ({ ..state, composing: false, draft, }, @rabbita.none)
+          (
+            { ..state, composing: false, draft: single_line_title(draft), },
+            @rabbita.none,
+          )
         RestoreTitle(index) if !state.busy &&
           index >= 0 &&
           index < choices.length() =>
@@ -215,7 +218,10 @@ fn document_title_component(
             @cmd.custom_cmd(_ => focus_title_input(), kind=@cmd.after_render),
           )
         TitleInput(draft) if !state.busy =>
-          ({ ..state, draft, error: "", }, @rabbita.none)
+          (
+            { ..state, draft: single_line_title(draft), error: "", },
+            @rabbita.none,
+          )
         CancelTitle if !state.busy && state.uncertain =>
           (
             { ..state, busy: true, error: "", },
@@ -445,7 +451,7 @@ fn document_title_component(
       )
     },
   )
-  state.view2(language, (state, language) => {
+  let view = state.view2(language, (state, language) => {
     let recovery = div(class="local-title-recovery", [
       if state.local_status == "ready" {
         nothing
@@ -514,45 +520,61 @@ fn document_title_component(
             for_="document-title-input",
             @i18n.text(language, "title.label"),
           ),
-          input(
-            id="document-title-input",
-            class="document-title-input",
-            value=state.draft,
-            maxlength=200,
-            read_only=state.busy,
-            on_input=emit.map(value => TitleInput(value)),
-            attrs=Attrs::build()
-              .aria_invalid(
-                if state.error.is_empty() {
-                  "false"
-                } else {
-                  "true"
-                },
-              )
-              .on_compositionstart(_ => emit(TitleComposition(true)))
-              .on_compositionend(_ => {
-                @cmd.custom_cmd(scheduler => {
-                  // Some engines send the committed input after compositionend.
-                  after_transaction(() => {
-                    scheduler.add(
-                      emit(FinalizedTitleComposition(title_input_value())),
-                    )
+          div(class="document-title-field", [
+            span(
+              class="document-title-measure",
+              attrs=Attrs::build().aria_hidden("true"),
+              if state.draft.is_empty() {
+                "\u{200b}"
+              } else {
+                state.draft
+              },
+            ),
+            @html.textarea(
+              id="document-title-input",
+              class="document-title-input",
+              value=state.draft,
+              maxlength=200,
+              rows=1,
+              read_only=state.busy,
+              on_input=emit.map(value => TitleInput(value)),
+              attrs=Attrs::build()
+                .aria_invalid(
+                  if state.error.is_empty() {
+                    "false"
+                  } else {
+                    "true"
+                  },
+                )
+                .on_compositionstart(_ => emit(TitleComposition(true)))
+                .on_compositionend(_ => {
+                  @cmd.custom_cmd(scheduler => {
+                    // Some engines send the committed input after compositionend.
+                    after_transaction(() => {
+                      scheduler.add(
+                        emit(FinalizedTitleComposition(title_input_value())),
+                      )
+                    })
                   })
                 })
-              })
-              .on_keydown(event => {
-                if event.key() == "Enter" && event.is_composing() {
-                  event.prevent_default()
-                  return @rabbita.none
-                }
-                if event.key() == "Escape" && !event.is_composing() {
-                  event.prevent_default()
-                  emit(CancelTitle)
-                } else {
-                  @rabbita.none
-                }
-              }),
-          ),
+                .on_keydown(event => {
+                  if event.key() == "Enter" && event.is_composing() {
+                    event.prevent_default()
+                    return @rabbita.none
+                  }
+                  if event.key() == "Escape" && !event.is_composing() {
+                    event.prevent_default()
+                    emit(CancelTitle)
+                  } else if event.key() == "Enter" {
+                    event.prevent_default()
+                    emit(SaveTitle)
+                  } else {
+                    @rabbita.none
+                  }
+                }),
+              nothing,
+            ),
+          ]),
           recovery,
           div(class="document-title-actions", [
             button(
@@ -599,7 +621,7 @@ fn document_title_component(
         ],
       )
     } else {
-      div([
+      div(class="document-title-region", [
         h1(
           class="document-title-heading",
           attrs=Attrs::build().aria_label(state.document.title),
@@ -618,4 +640,10 @@ fn document_title_component(
       ])
     }
   })
+  (view, state)
+}
+
+///|
+fn single_line_title(value : String) -> String {
+  value.replace_all(old="\r", new="").replace_all(old="\n", new="")
 }

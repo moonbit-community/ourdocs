@@ -79,17 +79,20 @@ pub fn chrome(
         @html.nothing
       } else {
         match state.surface {
-          Selection =>
+          Selection | SelectionMenu(_) =>
             selection_toolbar(
+              editor.id,
               language,
               view,
               state.last_color,
               emit,
+              more_open=state.surface is SelectionMenu(_),
               clipboard_busy=state.clipboard_busy,
               clipboard_error=state.clipboard_error,
             )
           ColorEditor(_, _) =>
             selection_toolbar(
+              editor.id,
               language,
               view,
               state.last_color,
@@ -98,7 +101,14 @@ pub fn chrome(
               clipboard_busy=state.clipboard_busy,
               clipboard_error=state.clipboard_error,
             )
-          Slash(_, _, _, _) | BlockMenu(_) =>
+          _ => @html.nothing
+        }
+      },
+      if view.read_only || view.composing {
+        @html.nothing
+      } else {
+        match state.surface {
+          Slash(_, _, _, _) | BlockMenu(_) | SelectionMenu(_) =>
             command_menu(
               editor.id,
               state,
@@ -109,7 +119,7 @@ pub fn chrome(
               tips,
             )
           LinkEditor(_, _) => link_popover(state, language, emit)
-          Closed => @html.nothing
+          _ => @html.nothing
         }
       },
     ])
@@ -142,7 +152,7 @@ fn update_chrome(
       }
       let next = match state.surface {
         LinkEditor(_, _) | ColorEditor(_, _) => state.surface
-        BlockMenu(block) =>
+        BlockMenu(block) | SelectionMenu(block) =>
           if snapshot.document.block(block) is Some(_) {
             state.surface
           } else {
@@ -198,7 +208,8 @@ fn update_chrome(
       }
       if state.surface is LinkEditor(_, _) ||
         state.surface is ColorEditor(_, _) ||
-        state.surface is BlockMenu(_) {
+        state.surface is BlockMenu(_) ||
+        state.surface is SelectionMenu(_) {
         return (state, @rabbita.none)
       }
       let next = slash_input(state.surface, event, snapshot)
@@ -267,7 +278,12 @@ fn update_chrome(
       if event is Open(block, last) {
         let next = {
           ..state,
-          surface: BlockMenu(block),
+          surface: if state.surface is Selection ||
+            state.surface is SelectionMenu(_) {
+            SelectionMenu(block)
+          } else {
+            BlockMenu(block)
+          },
           menu: @menu.State::new(),
           menu_pointer: false,
         }
@@ -296,7 +312,9 @@ fn update_chrome(
       if is_composing(editor.id) {
         return (state, @rabbita.none)
       }
-      guard state.surface is BlockMenu(_) || state.surface is Slash(_, _, _, _) else {
+      guard state.surface is BlockMenu(_) ||
+        state.surface is SelectionMenu(_) ||
+        state.surface is Slash(_, _, _, _) else {
         return (state, @rabbita.none)
       }
       let result = @menu.update(
@@ -312,14 +330,29 @@ fn update_chrome(
       match result.effect {
         Run(action) => execute_action(editor, next, action)
         Close(restore) =>
-          (
-            { ..next, surface: Closed, dismissed: selection_key(snapshot), },
-            if restore {
-              editor.focus
-            } else {
-              @rabbita.none
-            },
-          )
+          if state.surface is SelectionMenu(_) {
+            (
+              { ..next, surface: Selection, },
+              @cmd.custom_cmd(
+                _ => {
+                  place_surface(editor.id)
+                  if restore {
+                    focus_selection_more(editor.id)
+                  }
+                },
+                kind=@cmd.after_render,
+              ),
+            )
+          } else {
+            (
+              { ..next, surface: Closed, dismissed: selection_key(snapshot), },
+              if restore {
+                editor.focus
+              } else {
+                @rabbita.none
+              },
+            )
+          }
         None => (next, position)
       }
     }
