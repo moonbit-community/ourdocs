@@ -7,6 +7,7 @@ fn status_title() -> TitleModel {
       title: "Title",
       summary: "",
       author: "Writer",
+      author_id: Some("writer"),
       updated_at: "",
       title_revision: 1,
     },

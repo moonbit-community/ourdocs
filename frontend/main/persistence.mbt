@@ -123,6 +123,12 @@ fn mounted_document_editor(
           LiveBinding(provider, emit),
           @sub.SubLoader(load_live_binding),
         ),
+        @sub.custom_sub(
+          "document-presence",
+          Local,
+          PresenceBinding,
+          @sub.SubLoader(load_presence_binding),
+        ),
       ])
     },
   )
@@ -316,8 +322,7 @@ fn mounted_document_editor(
           title,
           div(class="document-heading-details", [
             div(class="document-meta", [
-              span(class="author-dot", nothing),
-              span(doc.author),
+              presence_view(doc, saved, language, provider.self_id),
               span(
                 class="document-byline",
                 @i18n.text(language, "reader.updated", params={
@@ -343,7 +348,6 @@ fn mounted_document_editor(
             div(class="document-paper-tools", share),
           ]),
         ]),
-        presence_view(saved, language, provider.self_id),
         body,
       ]),
     ])

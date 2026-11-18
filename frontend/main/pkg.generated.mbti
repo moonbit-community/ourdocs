@@ -16,6 +16,8 @@ type LiveBinding
 
 type PreferenceBinding
 
+type PresenceBinding
+
 type SettingsBinding
 
 type SidebarBinding

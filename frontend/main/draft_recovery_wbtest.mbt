@@ -62,6 +62,7 @@ test "cached baselines retain independently newer body and title revisions" {
     title: "Latest title",
     summary: "",
     author: "Author",
+    author_id: Some("author"),
     updated_at: "2026-11-09T00:00:00Z",
     title_revision: 9,
   }
