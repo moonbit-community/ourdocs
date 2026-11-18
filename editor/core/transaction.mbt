@@ -101,6 +101,33 @@ fn replace_blocks(
 }
 
 ///|
+fn clear_selected_document(state : State, start : Int32, end : Int32) -> State? {
+  let doc = state.current.document
+  guard doc.blocks.length() > 1 &&
+    start == 0 &&
+    end > 0 &&
+    end == doc.plain_text().length() else {
+    return None
+  }
+  let tables = doc.table_definitions()
+  guard !tables.is_empty() else { return None }
+  let inserted = insert_sibling(state, doc.blocks[0].id(), Paragraph, false)
+  let paragraph = inserted.current.document.blocks[0]
+  let operations = inserted.operations.copy()
+  for table, _ in tables {
+    operations.push(EditTable(table, Remove))
+  }
+  for leaf in doc.leaves() {
+    operations.push(RemoveTextBlock(leaf.id))
+  }
+  Some({
+    ..inserted,
+    current: { ..inserted.current, document: { blocks: [paragraph], }, },
+    operations,
+  })
+}
+
+///|
 fn replace_text(
   state : State,
   start : Int32,
@@ -108,6 +135,12 @@ fn replace_text(
   value : String,
   parts? : Array[String],
 ) -> State {
+  // The complete document can be replaced; partial ranges may not cross cells.
+  if clear_selected_document(state, start.min(end), start.max(end))
+    is Some(cleared) {
+    let next = replace_text(cleared, 0, 0, value, parts?)
+    return { ..next, operations: [..cleared.operations, ..next.operations], }
+  }
   let doc = state.current.document
   let left = doc.point_at(start.min(end))
   let right = doc.point_at(start.max(end))

@@ -50,7 +50,7 @@ try{
  check(await page.locator('#account-menu').evaluate(el=>el===document.activeElement),'account menu shares keyboard navigation');
  await page.keyboard.press('Escape');
  const breadcrumb=page.locator('[data-breadcrumb-title]');check(await breadcrumb.innerText()==='Welcome to our shared space','breadcrumb shows the real document title');
- await page.getByRole('button',{name:'Edit title: Welcome to our shared space',exact:true}).click();await page.getByLabel('Document title',{exact:true}).fill('Navigation title');await page.getByRole('button',{name:'Save title',exact:true}).click();
+ await page.getByRole('button',{name:'Edit title: Welcome to our shared space',exact:true}).click();await page.getByLabel('Document title',{exact:true}).fill('Navigation title');await page.getByLabel('Document title',{exact:true}).blur();
  await page.waitForFunction(()=>document.querySelector('[data-breadcrumb-title]')?.textContent==='Navigation title');check(true,'saving the document title updates the breadcrumb');
  await page.evaluate(()=>window.scrollBy(0,250));await frames();check(Math.abs((await page.locator('.workspace-topbar').boundingBox()).y)<1,'top navigation sticks to the viewport while scrolling');await page.evaluate(()=>window.scrollTo(0,0));await frames();
  await page.locator('#space-switcher').click();await page.locator('#space-switcher-panel').waitFor();

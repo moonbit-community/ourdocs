@@ -7,18 +7,11 @@ export const syntaxVersion = 'v1';
 export const moonbitSourceRevision = '389cc6c59c1da40e1be1d0e7c78a2546f642bce0';
 export async function syntaxAssets(destination) {
   const out = join(destination, 'syntax', syntaxVersion);
-  const cache = join(root, '.preview', 'syntax-cache');
-  await mkdir(out, { recursive: true }); await mkdir(cache, { recursive: true });
+  await mkdir(out, { recursive: true });
   const wasmHash = 'da01afaedb937841e1d93f9e5c8df3d0cb659d329d2f37444d27087dfb0b9e67';
-  const cached = join(cache, wasmHash + '.wasm');
-  let moonbit;
-  try { moonbit = await readFile(cached); } catch {
-    const response = await fetch('https://moonbitlang.github.io/tree-sitter-moonbit/tree-sitter-moonbit.wasm', { signal: AbortSignal.timeout(30000) });
-    if (!response.ok) throw new Error('Could not obtain pinned MoonBit grammar');
-    moonbit = Buffer.from(await response.arrayBuffer());
-  }
-  if (createHash('sha256').update(moonbit).digest('hex') !== wasmHash) throw new Error('MoonBit grammar checksum changed; review and repin the asset before building');
-  await writeFile(cached, moonbit); await writeFile(join(out, 'moonbit.wasm'), moonbit);
+  const moonbit = await readFile(join(root, 'editor/syntax/moonbit.wasm'));
+  if (createHash('sha256').update(moonbit).digest('hex') !== wasmHash) throw new Error('Vendored MoonBit grammar checksum mismatch');
+  await writeFile(join(out, 'moonbit.wasm'), moonbit);
   for (const language of ['javascript','typescript','python','json','bash']) {
     const pkg = join(root, 'node_modules', 'tree-sitter-' + language);
     await copyFile(join(pkg, 'tree-sitter-' + language + '.wasm'), join(out, language + '.wasm'));

@@ -55,8 +55,8 @@ fn selection_toolbar(
       emit.map(action => Action(action)),
     )
   }
-  if selection_context(view.snapshot) == Objects {
-    let blocked = view.read_only || view.composing || clipboard_busy
+  let blocked = view.read_only || view.composing || clipboard_busy
+  if selection_delete_command(view.snapshot) is Some(_) {
     controls["delete"] = object_selection_tool(
       language,
       "delete",
@@ -65,19 +65,19 @@ fn selection_toolbar(
       blocked,
       emit.map(action => Action(action)),
     )
-    if selected_object_block(view.snapshot) is Some(block) {
-      controls["more"] = object_selection_tool(
-        language,
-        "more",
-        "editor.blockActions",
-        "more",
-        blocked,
-        emit.map(action => Action(action)),
-        block~,
-        menu="\{id}-commands",
-        expanded=more_open,
-      )
-    }
+  }
+  if selected_object_block(view.snapshot) is Some(block) {
+    controls["more"] = object_selection_tool(
+      language,
+      "more",
+      "editor.blockActions",
+      "more",
+      blocked,
+      emit.map(action => Action(action)),
+      block~,
+      menu="\{id}-commands",
+      expanded=more_open,
+    )
   }
   let toolbar = @html.div(
     class="editor-floating editor-formatting-stack",

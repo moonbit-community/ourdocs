@@ -4,6 +4,7 @@
 struct LiveView {
   connection : String
   dirty : Bool
+  editing : Bool
   busy : Bool
   error : String
   revision : Int32
@@ -11,6 +12,9 @@ struct LiveView {
   members : Array[@sync.Member]
   local_status : String
 }
+
+///|
+let body_save_delay_ms = 500.0
 
 ///|
 #external
@@ -35,6 +39,7 @@ struct LiveProvider {
   mut ready : Bool
   mut schema_confirmed : Bool
   mut needs_send : Bool
+  mut last_edit_at : Double
   mut last_received : Double
   mut last_ping : Double
   mut retry_at : Double
@@ -75,6 +80,7 @@ fn LiveProvider::new(
     view: {
       connection: "connecting",
       dirty: false,
+      editing: false,
       busy: false,
       error: "",
       revision: initial.revision,
@@ -95,6 +101,7 @@ fn LiveProvider::new(
     ready: false,
     schema_confirmed: false,
     needs_send: false,
+    last_edit_at: 0.0,
     last_received: 0.0,
     last_ping: 0.0,
     retry_at: 0.0,
@@ -128,6 +135,9 @@ fn LiveProvider::publish(self : LiveProvider) -> Unit {
   self.view = {
     ..self.view,
     dirty,
+    editing: dirty &&
+    self.generation != self.sent_generation &&
+    clock_ms() - self.last_edit_at < body_save_delay_ms,
     busy: self.pending_sequence != 0,
     local_status: if self.local_error || self.recovery_error {
       "error"
@@ -422,7 +432,13 @@ fn LiveProvider::tick(self : LiveProvider) -> Unit {
     return
   }
   self.drain()
-  self.flush()
+  if self.generation == self.acknowledged ||
+    now - self.last_edit_at >= body_save_delay_ms {
+    self.flush()
+    if self.view.editing {
+      self.publish()
+    }
+  }
   self.flush_presence(now)
   if self.ready && now - self.last_ping >= 5000.0 {
     self.last_ping = now
@@ -447,6 +463,7 @@ fn LiveProvider::start(self : LiveProvider, notify : () -> Unit) -> Unit {
       return
     }
     self.generation += 1
+    self.last_edit_at = clock_ms()
     // Observe updates synchronously but export only after the yrs transaction.
     self.publish()
     self.queue_checkpoint()

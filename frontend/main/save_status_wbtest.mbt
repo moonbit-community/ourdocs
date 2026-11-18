@@ -17,6 +17,8 @@ fn status_title() -> TitleModel {
     error: "",
     local_status: "ready",
     composing: false,
+    blur_pending: false,
+    draft_base: None,
   }
 }
 
@@ -25,6 +27,7 @@ fn status_live() -> LiveView {
   {
     connection: "connected",
     dirty: false,
+    editing: false,
     busy: false,
     error: "",
     revision: 1,
@@ -53,6 +56,14 @@ test "a single save status prioritizes connection and pending acknowledgments" {
   )
   assert_eq(
     document_save_status(
+      { ..live, busy: true, dirty: true, editing: true, },
+      false,
+      title,
+    ).kind,
+    "editing",
+  )
+  assert_eq(
+    document_save_status(
       { ..live, connection: "offline", dirty: true, local_status: "saved", },
       false,
       title,
@@ -72,6 +83,10 @@ test "unsaved titles and composition never report all changes saved" {
   let dirty = { ..title, editing: true, draft: "Draft", }
   assert_eq(document_save_status(live, false, dirty).kind, "unsaved")
   assert_eq(
+    document_save_status(live, false, { ..dirty, editing: false, }).kind,
+    "unsaved",
+  )
+  assert_eq(
     document_save_status(live, false, { ..dirty, busy: true, }).kind,
     "saving",
   )
@@ -79,7 +94,7 @@ test "unsaved titles and composition never report all changes saved" {
     document_save_status(live, false, { ..dirty, error: "title.conflict", }).label,
     "save.titleAttention",
   )
-  assert_eq(document_save_status(live, true, title).kind, "unsaved")
+  assert_eq(document_save_status(live, true, title).kind, "editing")
   assert_eq(
     document_save_status(live, false, { ..title, composing: true, }).kind,
     "unsaved",

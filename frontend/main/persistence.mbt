@@ -123,6 +123,7 @@ fn mounted_document_editor(
     language,
     data.image_dimensions.unwrap_or(Map([])),
   )
+  let title_at_end : Ref[@rabbita.Cmd] = { val: @rabbita.none, }
   let editor = @browser.create(
     session,
     images=image_sources,
@@ -174,10 +175,11 @@ fn mounted_document_editor(
     unsupported=language.map(language => {
       @i18n.text(language, "editor.unsupported")
     }),
+    backspace_at_start=() => title_at_end.val,
   )
   images.editor_id = editor.id
   let (metadata, set_metadata) = @rabbita.create_variable(data.document)
-  let (title, title_state) = document_title_component(
+  let (title, title_state, open_title_at_end) = document_title_component(
     data.document,
     language,
     @cmd.Emit(document => {
@@ -193,7 +195,26 @@ fn mounted_document_editor(
     owner,
     records.titles,
     records.failed,
+    () => {
+      let doc = (editor.read)().document
+      match doc.blocks.get(0) {
+        Some(block) =>
+          @rabbita.batch([
+            (editor.dispatch)(
+              InsertBlock({
+                reference: block.id(),
+                kind: Paragraph,
+                after: false,
+                quoted: false,
+              }),
+            ),
+            editor.focus,
+          ])
+        None => editor.focus
+      }
+    },
   )
+  title_at_end.val = open_title_at_end
   let (initial_focus, _) = @rabbita.create_state_with_init(
     init=_ => (false, if focus_new { editor.focus } else { @rabbita.none }),
     update=(value, _ : Unit, _) => (value, @rabbita.none),

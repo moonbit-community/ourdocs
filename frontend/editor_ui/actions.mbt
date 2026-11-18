@@ -43,10 +43,11 @@ fn execute_action(
         ),
       )
     }
-    guard object_selection_commands(snapshot, choice) is Some(commands) else {
+    guard choice == "delete" &&
+      selection_delete_command(snapshot) is Some(command) else {
       return (close, editor.focus)
     }
-    return (close, editor.commands(commands))
+    return (close, editor.commands([command]))
   }
   if action == "apply-color" {
     let commands = if state.surface is ColorEditor(anchor, focus) {

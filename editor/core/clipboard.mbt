@@ -187,6 +187,13 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
   let source = Document::{ blocks: fragment.blocks, }.copy().normalize_lists()
   let incoming = source.leaves()
   let (start, end) = selected_bounds(state.current)
+  if clear_selected_document(state, start, end) is Some(cleared) {
+    let next = paste_fragment(cleared, fragment)
+    if next.operations.is_empty() {
+      return state
+    }
+    return { ..next, operations: [..cleared.operations, ..next.operations], }
+  }
   let doc = state.current.document
   let left = doc.point_at(start)
   let right = doc.point_at(end)

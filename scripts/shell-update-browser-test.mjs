@@ -166,6 +166,7 @@ try {
   await page.getByLabel('Document title', { exact: true }).fill('');
   await page.getByRole('button', { name: 'Save and refresh', exact: true }).click();
   await page.getByText('Changes could not be saved. Check your connection or resolve the document error, then try again.', { exact: true }).waitFor({ timeout: 20000 });
+  await page.locator('.document-title-button').click();
   check(await build(page) === b.build && await page.getByLabel('Document title', { exact: true }).inputValue() === '', 'invalid title blocks reload and preserves the draft');
   await page.getByLabel('Document title', { exact: true }).fill('Title saved before upgrade');
   await page.getByRole('button', { name: 'Save and refresh', exact: true }).click();

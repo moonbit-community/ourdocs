@@ -102,5 +102,23 @@ try{
  await page.setViewportSize({width:390,height:844});await frames();await menu(first);await panel.locator('[data-command-id=turn]').click();await panel.locator('[data-menu-depth="1"]').waitFor();await frames();
  const narrow=await panel.locator('[data-menu-depth="1"]').boundingBox();check(narrow.x>=7&&narrow.x+narrow.width<=383&&narrow.y>=7&&narrow.y+narrow.height<=837,'submenu stays within a narrow viewport: '+JSON.stringify(narrow));
  await page.screenshot({path:resolve(output,'type-menu-mobile.png')});
+ await page.keyboard.press('Escape');await panel.locator('[data-menu-depth="1"]').waitFor({state:'hidden'});
+ if(await panel.locator('[data-command-menu]').count())await page.keyboard.press('Escape');
+ await panel.locator('[data-command-menu]').waitFor({state:'hidden'});
+ await surface.focus();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText('let answer = 42');await select(0);
+ await chooseBlockType(panel,'code-block');
+ const code=surface.locator('.blocks-code-block'),codeId=await code.getAttribute('data-block-id');
+ const codeTools=panel.getByRole('toolbar',{name:'Selection actions',exact:true});
+ const deleteCode=codeTools.getByRole('button',{name:'Delete selection',exact:true});
+ await select(0,3);await codeTools.waitFor();
+ check(await deleteCode.count()===0,'a partial selection of the only code block cannot delete the block');
+ await page.keyboard.press('ControlOrMeta+a');await deleteCode.waitFor();
+ check(await deleteCode.isEnabled(),'selecting all in a code-only document exposes Delete in the selection toolbar');
+ await page.screenshot({path:resolve(output,'code-select-all-toolbar.png')});
+ await deleteCode.click();await code.waitFor({state:'detached'});
+ const afterDelete=await state();
+ check(afterDelete.blockCount===1&&afterDelete.text===''&&afterDelete.leaves[0].language==='','Delete removes the code block and leaves an editable empty paragraph');
+ await page.keyboard.press('ControlOrMeta+z');await code.waitFor();
+ check(await code.getAttribute('data-block-id')===codeId&&(await state()).text==='let answer = 42','one undo restores the exact code block and its source');
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log(`Contextual editor controls passed (${assertions} assertions; ${engine}${fallback?'; compatibility':''}). Evidence: ${output}`);
 }finally{await context.close();await browser.close();}

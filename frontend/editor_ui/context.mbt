@@ -256,13 +256,22 @@ fn selected_object_block(snapshot : @core.Snapshot) -> String? {
 }
 
 ///|
-fn object_selection_commands(
-  snapshot : @core.Snapshot,
-  action : String,
-) -> Array[@core.Command]? {
-  guard selection_context(snapshot) == Objects else { return None }
-  if action == "delete" {
-    return Some([Backspace])
+fn selection_delete_command(snapshot : @core.Snapshot) -> @core.Command? {
+  if selection_context(snapshot) == Objects {
+    return Some(Backspace)
   }
-  None
+  guard snapshot.document.blocks is [Text(block, CodeBlock(_), runs)] else {
+    return None
+  }
+  let { anchor, focus, } = snapshot.selection
+  let end = runs.fold(init=0, (length, run) => length + run.text.length())
+  guard end > 0 && anchor.block == block && focus.block == block else {
+    return None
+  }
+  if (anchor.offset == 0 && focus.offset == end) ||
+    (focus.offset == 0 && anchor.offset == end) {
+    Some(DeleteBlock(block))
+  } else {
+    None
+  }
 }

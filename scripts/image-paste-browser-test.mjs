@@ -6,7 +6,7 @@ import {join, resolve} from 'node:path';
 import {chromium, request} from 'playwright';
 import {syntaxAssets} from './syntax-assets.mjs';
 import {shellAssets} from './shell-assets.mjs';
-import {chooseBlockType,openBlockActions} from './editor-test-actions.mjs';
+import {chooseBlockType,openBlockActions,selectWholeTable} from './editor-test-actions.mjs';
 import {testPng,pngPixelSamples,webpFixtures} from './image-test-fixtures.mjs';
 import {stopChildServer, closeBrowser} from './browser-test-cleanup.mjs';
 
@@ -77,6 +77,10 @@ try{
  await replace('Quote content');await select(5);await chooseBlockType(alice,'quote');await select(3);await pasteFiles(['quoted.png']);await alice.locator('blockquote [data-image-attachment]').waitFor();check(true,'pasted images remain inside their quote container');
  await replace('');await alice.keyboard.insertText('/table');await alice.locator('[data-command-id=table]').click();await surface(alice).locator('[data-table-cell]').first().locator('p').click();await pasteFiles(['cell.png']);await alice.locator('[data-table-cell] [data-image-attachment]').waitFor();check(true,'cell image paste uses the same upload pipeline');
  const cellId=await alice.locator('[data-table-cell] [data-image-attachment]').getAttribute('data-image-attachment');await ready(alice,cellId);
+ const table=surface(alice).locator('[data-table-id]');
+ const tableTools=await selectWholeTable(table);
+ await tableTools.getByRole('button',{name:'Delete table',exact:true}).click();
+ await table.waitFor({state:'detached'});
  await replace('Toolbar paste');await select(0,7);
  await alice.evaluate(bytes=>{Object.defineProperty(navigator.clipboard,'read',{configurable:true,value:async()=>[{types:['image/png'],getType:async()=>new Blob([Uint8Array.from(bytes)],{type:'image/png'})}]});},[...sample]);
  await alice.locator('[data-clipboard-action=paste]').click();await alice.locator('[data-image-attachment]').waitFor();const toolbarId=await alice.locator('[data-image-attachment]').getAttribute('data-image-attachment');await ready(alice,toolbarId);check((await state()).text.trimEnd().endsWith(' paste'),'toolbar Paste accepts clipboard images and preserves the suffix');
