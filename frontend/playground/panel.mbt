@@ -9,6 +9,7 @@ fn editor_panel(
     code_language=language.map(language => {
       @i18n.text(language, "editor.codeLanguage")
     }),
+    code_language_picker=@editor_ui.code_language_picker,
     copy_code=language.map(language => @i18n.text(language, "editor.copyCode")),
     copy_feedback=language.map(language => {
       copied: @i18n.text(language, "editor.codeCopied"),

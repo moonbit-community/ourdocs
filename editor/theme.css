@@ -180,9 +180,9 @@
 .blocks-underline { text-decoration: underline; text-underline-offset: 3px; }
 .blocks-surface .blocks-code-block { display: block; box-sizing: border-box; margin: 0; padding: 14px 16px; border: 1px solid var(--editor-chrome-border); border-radius: 4px; background: var(--blocks-code-background); color: var(--blocks-ink); font: 14px/22px ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre; overflow-x: auto; overflow-wrap: normal; tab-size: 2; min-height: 50px; }
 .blocks-code-controls { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 10px; background: var(--blocks-code-background); border: 1px solid var(--editor-chrome-border); border-bottom: 0; border-radius: 4px 4px 0 0; font: 12px/1.5 -apple-system, BlinkMacSystemFont, sans-serif; white-space: normal; }
-.blocks-code-controls .blocks-code-icon-button { color: var(--editor-chrome-muted); border: 0; background: transparent; font: inherit; padding: 3px 6px; }
+.blocks-code-controls :is(.blocks-code-icon-button, .blocks-native-code-picker) { color: var(--editor-chrome-muted); border: 0; background: transparent; font: inherit; padding: 3px 6px; }
 .blocks-code-language { color: var(--editor-chrome-muted); padding: 3px 6px; }
-.blocks-code-controls .blocks-code-icon-button:focus-visible { outline: 2px solid var(--blocks-accent); outline-offset: 1px; }
+.blocks-code-controls :is(.blocks-code-icon-button, .blocks-native-code-picker):focus-visible { outline: 2px solid var(--blocks-accent); outline-offset: 1px; }
 .blocks-code-container .blocks-code-block { border-top-left-radius: 0; border-top-right-radius: 0; }
 .blocks-surface strong { font-weight: 700; }
 .blocks-caret { position: absolute; z-index: 5; width: 1.5px; background: var(--blocks-accent, #245bdb); pointer-events: none; animation: blocks-blink 1.1s step-end infinite; }

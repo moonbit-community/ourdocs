@@ -2,7 +2,6 @@ import {
   "moonbit-community/rabbita/svg",
   "ourdocs/blocks/core",
   "ourdocs/blocks/collab",
-  "ourdocs/blocks/select",
   "moonbit-community/rabbita",
   "moonbit-community/rabbita/html",
   "moonbit-community/rabbita/cmd",

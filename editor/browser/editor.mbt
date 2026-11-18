@@ -255,6 +255,7 @@ pub fn create(
   unsupported~ : @rabbita.Val[String],
   on_change? : @rabbita.Emit[@core.Document],
   code_language? : @rabbita.Val[String],
+  code_language_picker~ : (CodeLanguagePicker) -> @html.Html = native_code_language_picker,
   copy_code? : @rabbita.Val[String],
   copy_feedback? : @rabbita.Val[CodeCopyLabels],
   plain_text? : @rabbita.Val[String],
@@ -461,6 +462,7 @@ pub fn create(
                 snapshot.document.blocks,
                 emit,
                 code_labels,
+                code_language_picker,
                 state.read_only,
                 images,
                 image_labels,
@@ -599,6 +601,7 @@ fn render_blocks(
   blocks : Array[@core.Block],
   emit : @rabbita.Emit[Msg],
   labels : (String, String, String),
+  code_language_picker : (CodeLanguagePicker) -> @html.Html,
   read_only : Bool,
   images : Map[String, ImageDisplay],
   image_labels : ImageLabels,
@@ -708,18 +711,17 @@ fn render_blocks(
                 code_language_name(language, labels.2),
               )
             } else {
-              @select.view(
-                "\{owner}-code-language-\{id}",
-                labels.0,
-                language,
-                @core.code_languages.map(value => {
+              code_language_picker({
+                id: "\{owner}-code-language-\{id}",
+                block: id,
+                label: labels.0,
+                value: language,
+                options: @core.code_languages.map(value => {
                   (value, code_language_name(value, labels.2))
                 }),
-                emit.map(value => CodeLanguage(id, value)),
-                disabled~,
-                compact=true,
-                attrs=@html.Attrs::build().data_set("code-language-select", id),
-              )
+                change: emit.map(value => CodeLanguage(id, value)),
+                disabled,
+              })
             },
             @html.div(class="blocks-code-actions", [
               @html.button(
@@ -966,6 +968,7 @@ fn render_blocks(
               data.cell(id, row, column.id),
               emit,
               labels,
+              code_language_picker,
               disabled,
               images,
               image_labels,
@@ -1104,9 +1107,9 @@ fn render_blocks(
       }
       Quote(id, children) => {
         let content = render_blocks(
-          owner, children, emit, labels, disabled, images, image_labels, image_action,
-          copies, copy_emit, copy_feedback, wrap_label, composing, table_labels,
-          todo_label, paragraph_placeholder, placeholder_block,
+          owner, children, emit, labels, code_language_picker, disabled, images,
+          image_labels, image_action, copies, copy_emit, copy_feedback, wrap_label,
+          composing, table_labels, todo_label, paragraph_placeholder, placeholder_block,
         )
         // Decoration owns a real hit region without adding a document block.
         content["chrome:hover"] = @html.span(
