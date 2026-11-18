@@ -62,7 +62,8 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|   if(panel.dataset.menuAnchor==='trigger'){anchor?.remove();anchor=null;return;}
   #|   const block=panel.dataset.anchorBlock;
   #|   const target=block?[...owner.querySelectorAll('[data-block-id]')].find(element=>element.dataset.blockId===block):null;
-  #|   const rect=block?target?.getBoundingClientRect():document[Symbol.for('ourdocs.blocks.input.v1')].geometry(id);
+  #|   const link=panel.dataset.linkBlock&&[...owner.querySelectorAll('a[data-block-link]')].find(a=>a.dataset.blockLink===panel.dataset.linkOffset&&a.closest('[data-block-id]')?.dataset.blockId===panel.dataset.linkBlock);
+  #|   const rect=panel.hasAttribute('data-link-preview')?[...link?.getClientRects()||[]].at(-1):block?target?.getBoundingClientRect():document[Symbol.for('ourdocs.blocks.input.v1')].geometry(id);
   #|   // Logical state can lead rendering by one frame. Keep a positioned form
   #|   // visible until geometry catches up; hiding its input drops native focus.
   #|   // New panels already start hidden in CSS until their first placement.

@@ -131,7 +131,24 @@ test "link editing expands a collapsed cursor to its marked text range" {
     selection: { anchor: doc.point_at(9), focus: doc.point_at(9), },
     marks: [Link("https://example.com")],
   }
-  assert_eq(link_range(snapshot), (7, 11))
+  assert_eq(selected_links(snapshot), [(7, 11, "https://example.com")])
+  assert_eq(
+    hovered_link_range(snapshot, "link", 9, "https://example.com"),
+    Some((7, 11)),
+  )
+  assert_eq(
+    selected_links({
+      ..snapshot,
+      selection: { anchor: doc.point_at(15), focus: doc.point_at(8), },
+    }),
+    [(7, 11, "https://example.com")],
+  )
+  assert_true(
+    selected_links({
+      ..snapshot,
+      selection: { anchor: doc.point_at(0), focus: doc.point_at(7), },
+    }).is_empty(),
+  )
 }
 
 ///|

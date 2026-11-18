@@ -341,6 +341,7 @@ let zh_messages : Map[String, String] = {
   "editor.redo": "重做",
   "editor.link": "链接地址",
   "editor.linkPlaceholder": "https://example.com",
+  "editor.editLink": "编辑链接",
   "editor.applyLink": "应用链接",
   "editor.removeLink": "移除链接",
   "editor.invalidLink": "请使用 http、https 或 mailto 地址。",

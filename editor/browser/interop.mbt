@@ -441,6 +441,7 @@ extern "js" fn register(
   #|    };
   #|    const keydown = (entry, event) => {
   #|      if(entry.inputLocks.size){event.preventDefault();return;}
+  #|      if(event.target.closest?.('a[data-block-link]'))return;
   #|      if(event.target.closest?.(".blocks-todo-control,.blocks-code-controls,.blocks-image button,[data-table-axis],[data-table-cell-select],[data-table-insert],[data-resize-column],[data-resize-row]"))return;
   #|      if (manager.active === entry && !entry.state.readOnly) manager.context.focus?.();
   #|      if (event.isComposing || manager.composing) return;
@@ -644,7 +645,18 @@ extern "js" fn register(
   #|            if (!entry.state.readOnly && !manager.composing) send(entry, 'enter');
   #|          }
   #|        }, options);
-  #|        element.addEventListener('click', event => { if (event.target.closest('a')) event.preventDefault(); }, options);
+  #|        // Pointer activation waits until release; keyboard activation does not use drag state.
+  #|        let consumedLinkPress=false;
+  #|        const openLink=link=>{
+  #|          let url;try{url=new URL(link.href);}catch{return;}
+  #|          if(['http:','https:','mailto:'].includes(url.protocol))window.open(url.href,'_blank','noopener,noreferrer');
+  #|        };
+  #|        element.addEventListener('click', event => {
+  #|          const link=event.target.closest?.('a[data-block-link]');
+  #|          if(!link)return;
+  #|          if(event.detail>0){if(consumedLinkPress)event.preventDefault();return;}
+  #|          if(event.isTrusted&&!entry.state.readOnly){event.preventDefault();openLink(link);}
+  #|        }, options);
   #|        const copy = (event, cut) => {
   #|          event.preventDefault();
   #|          if(entry.inputLocks.size)return;
@@ -695,6 +707,8 @@ extern "js" fn register(
   #|          if(entry.inputLocks.size)return;
   #|          const hit=event.target.closest?.('[data-block-atomic]');
   #|          const clickedAtom=hit&&element.contains(hit)?entry.state.leaves.find(leaf=>leaf.is_atom&&leaf.id===hit.dataset.blockId):null;
+  #|          const link=event.target.closest?.('a[data-block-link]');
+  #|          consumedLinkPress=!!link;
   #|          const trailing = clicks === 1 && trailingAllowed(event) && trailingHit(event.clientX, event.clientY);
   #|          element.focus({ preventScroll: true });
   #|          activate(entry);
@@ -708,11 +722,13 @@ extern "js" fn register(
   #|            const unit = selectionUnit(entry, event.clientX, event.clientY, granularity);
   #|            anchor = unit.start; focus = unit.end;
   #|          }
-  #|          drag = { anchor, end:focus, granularity, id:pointerId, atom:atom&&!event.shiftKey?atom:null, origin:{x:event.clientX,y:event.clientY}, moved:false, trailing: trailing ? {x:event.clientX,y:event.clientY} : null };
+  #|          drag = { anchor, end:focus, granularity, id:pointerId, atom:atom&&!event.shiftKey?atom:null, origin:{x:event.clientX,y:event.clientY}, moved:false, trailing: trailing ? {x:event.clientX,y:event.clientY} : null,
+  #|            link:link&&clicks===1&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!manager.composing&&!entry.state.composing?{href:link.getAttribute('href'),block:link.closest('[data-block-id]'),offset:link.dataset.blockLink}:null };
   #|          element.setPointerCapture(pointerId);
   #|          if (!trailing) select(entry, anchor, focus);
   #|        };
   #|        element.addEventListener('pointerdown', event => {
+  #|          consumedLinkPress=false;
   #|          if(event.target.closest?.('.blocks-image button,.blocks-todo-control'))return;
   #|          if(event.target.closest?.(".blocks-code-controls"))return;
   #|          if (event.button !== 0) return;
@@ -734,6 +750,7 @@ extern "js" fn register(
   #|          element.toggleAttribute('data-trailing-hover', !event.buttons && trailingAllowed(event) && trailingHit(event.clientX,event.clientY));
   #|          if (!drag || event.pointerId !== drag.id) return;
   #|          if (!(event.buttons & 1)) { endSelection(); return; }
+  #|          if(drag.link&&(Math.hypot(event.clientX-drag.origin.x,event.clientY-drag.origin.y)>4||offsetAt(entry,event.clientX,event.clientY)!==drag.anchor))drag.link=null;
   #|          if (drag.trailing) {
   #|            if (Math.hypot(event.clientX-drag.trailing.x,event.clientY-drag.trailing.y) <= 4) return;
   #|            drag.trailing = null;
@@ -757,8 +774,14 @@ extern "js" fn register(
   #|        element.addEventListener('pointerup', event => {
   #|          if (event.pointerId !== drag?.id && event.pointerId !== mousePointer) return;
   #|          const append = drag?.trailing && trailingAllowed(event) && trailingHit(event.clientX,event.clientY) && Math.hypot(event.clientX-drag.trailing.x,event.clientY-drag.trailing.y) <= 4;
+  #|          const link=drag?.link,hit=link&&document.elementFromPoint(event.clientX,event.clientY)?.closest('a[data-block-link]');
+  #|          const open=hit&&element.contains(hit)&&hit.closest('[data-block-id]')?.dataset.blockId===link.block?.dataset.blockId&&hit.dataset.blockLink===link.offset&&hit.getAttribute('href')===link.href&&Math.hypot(event.clientX-drag.origin.x,event.clientY-drag.origin.y)<=4&&event.isTrusted;
   #|          endSelection();
   #|          if (append) { element.removeAttribute('data-trailing-hover'); send(entry, 'trailing-paragraph'); }
+  #|          if(open){
+  #|            if(event.pointerType==='touch'&&!entry.state.readOnly)hit.dispatchEvent(new Event('ourdocs-link-reveal',{bubbles:true}));
+  #|            openLink(hit);
+  #|          }
   #|        }, options);
   #|        for (const name of ['pointercancel', 'lostpointercapture']) element.addEventListener(name, event => { if (event.pointerId === drag?.id || event.pointerId === mousePointer) endSelection(); }, options);
   #|        const resize = new ResizeObserver(() => schedule(entry));

@@ -267,6 +267,8 @@ The application and editor playground share one tooltip lifecycle. Views use `da
 
 Block handles open menus on click and use a shared tooltip explaining the action. The `handle-gap` token (6px) bridges a visible handle to its block for hover retention; crossing that gap alone never reveals a handle. An open menu or selection toolbar owns a shared hover lock, preventing unrelated hover controls from taking over. Row and column selectors remain visible for the table that owns the active selection or menu.
 
+Inline links open their destination in a separate tab; dragging over the text selects it. A link panel on hover or focus shows the destination and offers editing and removal. The selection toolbar highlights its link control whenever the selection overlaps linked text.
+
 Tables use the same document spacing and typography inside and outside cells. Row and column selectors use 75% opaque backgrounds that remain distinct from header fills. Cell selection handles are 12px square with 1px insets. Insertion controls have 15px square hit areas and reveal 20px buttons. Selected rectangles use a shared outer boundary without doubled internal selection borders. Selection tools follow the resulting area: cells, complete rows, complete columns or the whole table.
 
 CSS anchors keep menus, toolbars and table guides tied to their owning elements while scrolling. Floating roots stay free of transforms so anchored children retain their coordinate space. Feedback and reveal timings live in the sidecar; reduced-motion preferences remove spatial movement.

@@ -342,6 +342,7 @@ let en_messages : Map[String, String] = {
   "editor.redo": "Redo",
   "editor.link": "Link address",
   "editor.linkPlaceholder": "https://example.com",
+  "editor.editLink": "Edit link",
   "editor.applyLink": "Apply link",
   "editor.removeLink": "Remove link",
   "editor.invalidLink": "Use an http, https, or mailto address.",

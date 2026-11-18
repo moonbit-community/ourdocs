@@ -47,8 +47,13 @@ extern "js" fn attach_chrome(
   #|  const root = () => document.querySelector(`[data-editor-chrome="${id}"]`);
   #|  const emit = (kind, extra={}) => callback(JSON.stringify({kind, block:'', target:'',after:false,...extra}));
   #|  let hovered = null,hoverTimer=0,pendingHover='';
+  #|  let linkTimer=0;
+  #|  const cancelLink=()=>clearTimeout(linkTimer);
+  #|  const findLink=target=>{const link=target?.closest?.('a[data-block-link]');return link&&surface()?.contains(link)&&surface().getAttribute('aria-readonly')!=='true'?link:null;};
+  #|  const linkData=link=>({block:link.closest('[data-block-id]')?.dataset.blockId||'',offset:Number(link.dataset.blockLink),target:link.getAttribute('href')});
   #|  const cancelHover=()=>{clearTimeout(hoverTimer);hoverTimer=0;pendingHover='';};
   #|  abort.signal.addEventListener('abort',cancelHover,{once:true});
+  #|  abort.signal.addEventListener('abort',cancelLink,{once:true});
   #|  const railOwner=document[Symbol.for('ourdocs.rail-owner.v1')] ||= {id:'',rect:null};
   #|  const claimRail=()=>{if(railOwner.id!==id){if(railOwner.element?.isConnected&&railOwner.visible){const rect=railOwner.element.getBoundingClientRect();railOwner.rect={left:rect.left,top:rect.top,width:rect.width,height:rect.height};}railOwner.id=id;for(const rail of document.querySelectorAll('[data-block-rail]'))if(rail.closest('[data-editor-chrome]')?.dataset.editorChrome!==id)rail.style.visibility='hidden';document.dispatchEvent(new CustomEvent('ourdocs-rail-owner',{detail:id}));}};
   #|  document.addEventListener('ourdocs-rail-owner',event=>{if(event.detail!==id){cancelHover();hovered=null;emit('rail-lost');}},options);
@@ -81,7 +86,12 @@ extern "js" fn attach_chrome(
   #|    }
   #|    if (document.documentElement.classList.contains('editor-is-dragging'))return;
   #|    if (surface()?.contains(event.target) && (event.key==='Backspace'||event.key==='Delete'||event.key.length===1)) emit('changed');
-  #|    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); event.stopImmediatePropagation(); emit('link'); return; }
+  #|    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+  #|      event.preventDefault(); event.stopImmediatePropagation();
+  #|      const link=findLink(event.target);
+  #|      if(link)emit('edit-focused-link',linkData(link));else emit('link');
+  #|      return;
+  #|    }
   #|    if ((surface()?.contains(event.target)||event.target.closest?.('[data-drag-handle]')||menu?.contains(event.target))&&event.altKey&&event.shiftKey&&['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit(event.key==='ArrowUp'?'moveup':'movedown',{block:event.target.closest?.('[data-block-rail]')?.dataset.blockRail||menu?.dataset.menuTarget||''});return;}
   #|    if(menu)return;
   #|    if(event.key==='Escape'&&document.querySelector(`[data-table-selection="${id}"]`))return;
@@ -90,7 +100,17 @@ extern "js" fn attach_chrome(
   #|    if (!menu && surface()?.contains(event.target) && event.altKey && event.key === 'F10') { event.preventDefault(); event.stopImmediatePropagation(); emit('block'); }
   #|  };
   #|  document.addEventListener('keydown',keys,{...options,capture:true});
+  #|  document.addEventListener('ourdocs-link-reveal',event=>{const link=findLink(event.target);if(link)emit('link-preview',linkData(link));},options);
+  #|  document.addEventListener('pointerover',event=>{
+  #|    if(event.buttons || event.pointerType==='touch')return;
+  #|    const link=findLink(event.target),old=findLink(event.relatedTarget),preview=root()?.querySelector('[data-link-preview]');
+  #|    if(link&&link===old)return;
+  #|    cancelLink();
+  #|    if(link){linkTimer=setTimeout(()=>{if(link.isConnected)emit('link-preview',linkData(link));},100);return;}
+  #|    if(preview&&!preview.contains(event.target)&&!preview.contains(document.activeElement))linkTimer=setTimeout(()=>emit('link-leave'),180);
+  #|  },options);
   #|  document.addEventListener('pointerdown',event=>{
+  #|    cancelLink();
   #|    const chrome = root();
   #|    if (chrome?.contains(event.target)) {
   #|      if (event.target.closest('button') && !event.target.closest('[data-link-dialog]')) event.preventDefault();
@@ -125,7 +145,13 @@ extern "js" fn attach_chrome(
   #|      cancelHover();if(!between){hovered=null;emit('unhover');}
   #|    }
   #|  },options);
-  #|  document.addEventListener('focusin',event=>{if(inside(event.target)){claimRail();emit('rail-focus');}else emit('outside');},options);
+  #|  document.addEventListener('focusin',event=>{
+  #|    cancelLink();
+  #|    if(inside(event.target)){
+  #|      claimRail();emit('rail-focus');
+  #|      const link=findLink(event.target);if(link)emit('link-preview',linkData(link));
+  #|    }else emit('outside');
+  #|  },options);
   #|  return {abort,id};
   #|}
 
@@ -167,6 +193,7 @@ priv struct ChromeEvent {
   target : String
   after : Bool
   block : String
+  offset : Int32?
   placement : String?
 }
 

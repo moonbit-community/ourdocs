@@ -541,7 +541,7 @@ pub fn Editor::command(self : Editor, command : @core.Command) -> @rabbita.Cmd {
 }
 
 ///|
-fn render_run(run : @core.Run) -> @html.Html {
+fn render_run(run : @core.Run, offset : Int32) -> @html.Html {
   // LF is a CSS segment break; U+2028 remains the one-unit domain separator.
   // Their identical UTF-16 length keeps DOM range offsets unchanged.
   let mut result = @html.text(run.text.replace_all(old="\u2028", new="\n"))
@@ -568,8 +568,12 @@ fn render_run(run : @core.Run) -> @html.Html {
       Link(url) =>
         @html.a(
           href=url,
+          target=Blank,
           rel="noopener noreferrer",
-          attrs=@html.Attrs::build().tabindex(-1),
+          escape=true,
+          attrs=@html.Attrs::build()
+            .draggable("false")
+            .data_set("block-link", offset.to_string()),
           result,
         )
     }
@@ -669,7 +673,12 @@ fn render_blocks(
     } else if kind is CodeBlock(_) {
       [@html.text(runs.map(run => run.text).join(""))]
     } else {
-      runs.map(render_run)
+      let mut offset = 0
+      runs.map(run => {
+        let start = offset
+        offset += run.text.length()
+        render_run(run, start)
+      })
     }
     if runs.last() is Some(last) &&
       (

@@ -6,6 +6,7 @@ priv enum Surface {
   Slash(String, String, Int32, Int32)
   BlockMenu(String)
   SelectionMenu(String)
+  LinkPreview(String, Int32, String)
   LinkEditor(Bytes, Bytes)
   ColorEditor(Bytes, Bytes)
 }
@@ -271,13 +272,7 @@ fn node_choices(
 }
 
 ///|
-fn link_range(snapshot : @core.Snapshot) -> (Int32, Int32) {
-  let start = snapshot.document.offset_of(snapshot.selection.anchor)
-  let end = snapshot.document.offset_of(snapshot.selection.focus)
-  if start != end {
-    return (start, end)
-  }
-  let leaf = active_leaf(snapshot)
+fn link_spans(leaf : @core.Leaf) -> Array[(Int32, Int32, String)] {
   let spans : Array[(Int32, Int32, String)] = []
   let mut at = leaf.start
   for run in leaf.runs {
@@ -303,10 +298,47 @@ fn link_range(snapshot : @core.Snapshot) -> (Int32, Int32) {
     }
     at = next
   }
-  for (left, right, _) in spans {
-    if start >= left && start <= right {
-      return (left, right)
+  spans
+}
+
+///|
+fn selected_links(snapshot : @core.Snapshot) -> Array[(Int32, Int32, String)] {
+  let anchor = snapshot.document.offset_of(snapshot.selection.anchor)
+  let focus = snapshot.document.offset_of(snapshot.selection.focus)
+  if anchor == focus {
+    let spans = link_spans(active_leaf(snapshot))
+    return match
+      spans.iter().find_first(span => anchor >= span.0 && anchor < span.1) {
+      Some(span) => [span]
+      None => spans.filter(span => span.1 == anchor)
     }
   }
-  (start, end)
+  let start = anchor.min(focus)
+  let end = anchor.max(focus)
+  let result = []
+  for leaf in snapshot.selected_leaves() {
+    result.append(
+      link_spans(leaf).filter(span => span.0 < end && span.1 > start),
+    )
+  }
+  result
+}
+
+///|
+fn hovered_link_range(
+  snapshot : @core.Snapshot,
+  block : String,
+  offset : Int32,
+  address : String,
+) -> (Int32, Int32)? {
+  guard @core.safe_link(address) else { return None }
+  guard snapshot.document.leaves().iter().find_first(leaf => leaf.id == block)
+    is Some(leaf) else {
+    return None
+  }
+  let at = leaf.start + offset
+  link_spans(leaf)
+  .iter()
+  .find_first(span => span.0 <= at && at < span.1 && span.2 == address)
+  .map(span => (span.0, span.1))
 }
