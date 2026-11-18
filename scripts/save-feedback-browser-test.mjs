@@ -102,6 +102,17 @@ try{
   await surface.focus();await page.keyboard.press('ControlOrMeta+Home');await page.evaluate(()=>window.holdSaveAcks=true);await page.keyboard.insertText('Pending acknowledgment ');
   await page.locator('[data-save-status=saving]').waitFor();await key('Control');await toasts.waitFor();check(!(await toasts.innerText()).includes('All changes saved'),'pending server acknowledgments never produce a saved claim');
   await page.evaluate(()=>{window.holdSaveAcks=false;for(const [socket,data]of window.saveAcks.splice(0))socket.dispatchEvent(new MessageEvent('message',{data}));});await saved();await clear();
+  await page.evaluate(()=>window.holdSaveAcks=true);
+  await page.keyboard.press('End');
+  for(const char of 'debounced') {
+    await page.keyboard.insertText(char);
+    await page.waitForTimeout(100);
+    check(await status.getAttribute('data-save-status')==='editing'&&await status.innerText()==='Editing','the save indicator stays on Editing during a typing burst');
+  }
+  check(await page.evaluate(()=>window.saveAcks.length===0),'a typing burst does not send intermediate body updates');
+  await page.waitForFunction(()=>window.saveAcks.length===1);
+  await page.locator('[data-save-status=saving]').waitFor();
+  await page.evaluate(()=>{window.holdSaveAcks=false;for(const [socket,data]of window.saveAcks.splice(0))socket.dispatchEvent(new MessageEvent('message',{data}));});await saved();
   await page.getByRole('button',{name:/^Edit title:/}).click();await page.getByLabel('Document title',{exact:true}).fill('Shortcut saves the title');
   await page.locator('[data-save-status=unsaved]').waitFor();check(await status.innerText()==='Unsaved changes','an unsaved title is included in the single document status');
   await key('Meta');await toasts.waitFor();check(!(await toasts.innerText()).includes('All changes saved'),'a pending title never produces a saved claim');

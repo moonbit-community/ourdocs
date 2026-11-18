@@ -9,15 +9,27 @@ struct TitleModel {
   error : String
   local_status : String
   composing : Bool
+  blur_pending : Bool
+  draft_base : (String, Int32)?
+}
+
+///|
+fn TitleModel::pending(self : TitleModel) -> Bool {
+  self.busy ||
+  self.uncertain ||
+  self.draft.trim().to_owned() != self.document.title
 }
 
 ///|
 enum TitleMsg {
-  EditTitle
+  EditTitle(Bool)
   TitleInput(String)
+  BlurTitle
+  EnterTitle
+  TitleTick
   SaveTitle
   CancelTitle
-  TitleResponse(Response)
+  TitleResponse(Response, String)
   ReconciledTitle(Response)
   CheckpointTitle
   SaveTitleForUpdate
@@ -63,7 +75,8 @@ fn document_title_component(
   owner : String,
   records : Array[LocalRecord],
   storage_failed : Bool,
-) -> (@rabbita.Val[@html.Html], @rabbita.Val[TitleModel]) {
+  enter_body : () -> @rabbita.Cmd,
+) -> (@rabbita.Val[@html.Html], @rabbita.Val[TitleModel], @rabbita.Cmd) {
   let key = "title:\{document.id}"
   let mut draft_key = local_prefix("title", owner, document.id) +
     document_request_id()
@@ -71,6 +84,7 @@ fn document_title_component(
   let owned_records : Map[String, String] = Map([])
   let resolved_titles : Set[String] = Set([])
   let selected_record : Ref[LocalRecord?] = { val: None, }
+  let mut save_at = 0.0
   fn restored(record : LocalRecord) -> TitleDraft? {
     try {
       let draft : TitleDraft = @json.from_json(@json.parse(record.value))
@@ -137,6 +151,8 @@ fn document_title_component(
           "ready"
         },
         composing: false,
+        blur_pending: false,
+        draft_base: initial.map(draft => (draft.base_title, draft.revision)),
       }
       if state.editing {
         set_unsaved(key, true)
@@ -145,7 +161,7 @@ fn document_title_component(
     },
     update=(state, message, emit) => {
       let message = if message is SaveTitleForUpdate {
-        if !state.editing && !state.uncertain {
+        if !state.pending() {
           return (state, @rabbita.none)
         }
         if state.error == "title.conflict" {
@@ -154,6 +170,17 @@ fn document_title_component(
         SaveTitle
       } else {
         message
+      }
+      if message is TitleTick &&
+        (
+          save_at == 0.0 ||
+          clock_ms() < save_at ||
+          state.busy ||
+          state.composing ||
+          !state.error.is_empty() ||
+          !state.pending()
+        ) {
+        return (state, @rabbita.none)
       }
       let (next, command) = match message {
         CheckpointTitle => (state, @rabbita.none)
@@ -173,12 +200,21 @@ fn document_title_component(
           } else {
             (state, @rabbita.none)
           }
-        TitleComposition(composing) => ({ ..state, composing, }, @rabbita.none)
-        FinalizedTitleComposition(draft) =>
+        TitleComposition(composing) if state.editing =>
+          ({ ..state, composing, }, @rabbita.none)
+        FinalizedTitleComposition(draft) if state.editing => {
+          if save_at == 0.0 {
+            save_at = clock_ms() + 1000.0
+          }
           (
             { ..state, composing: false, draft: single_line_title(draft), },
-            @rabbita.none,
+            if state.blur_pending {
+              emit(BlurTitle)
+            } else {
+              @rabbita.none
+            },
           )
+        }
         RestoreTitle(index) if !state.busy &&
           index >= 0 &&
           index < choices.length() =>
@@ -187,12 +223,14 @@ fn document_title_component(
             draft_key = local_prefix("title", owner, document.id) +
               document_request_id()
             last_value.val = ""
+            save_at = 0.0
             selected_record.val = Some(choices[index])
             (
               {
                 ..state,
                 draft: draft.draft,
                 editing: true,
+                draft_base: Some((draft.base_title, draft.revision)),
                 uncertain: draft.uncertain ||
                 records.any(record => {
                   restored(record) is Some(other) &&
@@ -207,22 +245,40 @@ fn document_title_component(
                 },
                 local_status: "restored",
               },
-              @cmd.custom_cmd(_ => focus_title_input(), kind=@cmd.after_render),
+              @cmd.custom_cmd(
+                _ => focus_title_input(false),
+                kind=@cmd.after_render,
+              ),
             )
           } else {
             ({ ..state, local_status: "error", }, @rabbita.none)
           }
-        EditTitle =>
+        EditTitle(at_end) =>
           (
-            { ..state, editing: true, error: "", },
-            @cmd.custom_cmd(_ => focus_title_input(), kind=@cmd.after_render),
+            { ..state, editing: true, },
+            @cmd.custom_cmd(
+              _ => focus_title_input(at_end),
+              kind=@cmd.after_render,
+            ),
           )
-        TitleInput(draft) if !state.busy =>
+        TitleInput(draft) if state.editing => {
+          if !state.composing && save_at == 0.0 {
+            save_at = clock_ms() + 1000.0
+          }
           (
-            { ..state, draft: single_line_title(draft), error: "", },
+            {
+              ..state,
+              draft: single_line_title(draft),
+              error: if state.error == "title.conflict" {
+                state.error
+              } else {
+                ""
+              },
+            },
             @rabbita.none,
           )
-        CancelTitle if !state.busy && state.uncertain =>
+        }
+        CancelTitle if !state.busy && !state.composing && state.uncertain =>
           (
             { ..state, busy: true, error: "", },
             request(
@@ -233,26 +289,86 @@ fn document_title_component(
               owner~,
             ),
           )
-        CancelTitle if !state.busy =>
+        CancelTitle if !state.busy && !state.composing => {
+          save_at = 0.0
           (
-            { ..state, draft: state.document.title, editing: false, error: "", },
+            {
+              ..state,
+              draft: state.document.title,
+              editing: false,
+              error: "",
+              blur_pending: false,
+              draft_base: None,
+            },
             @cmd.custom_cmd(_ => focus_title_heading(), kind=@cmd.after_render),
           )
-        SaveTitle if !state.busy && !state.composing && local_user_id() == owner => {
+        }
+        BlurTitle if state.editing && state.composing =>
+          ({ ..state, blur_pending: true, }, @rabbita.none)
+        BlurTitle | EnterTitle if state.editing && !state.composing => {
+          let title = state.draft.trim().to_owned()
+          let valid = !title.is_empty() && title.length() <= 200
+          let enter = message is EnterTitle
+          let next = {
+            ..state,
+            editing: enter && !valid,
+            blur_pending: false,
+            error: if !valid && state.error.is_empty() {
+              "title.invalid"
+            } else {
+              state.error
+            },
+          }
+          if !next.editing && next.error.is_empty() && next.pending() {
+            save_at = clock_ms()
+          }
+          (
+            next,
+            @rabbita.batch([
+              if !next.editing && next.error.is_empty() {
+                emit(TitleTick)
+              } else {
+                @rabbita.none
+              },
+              if enter && valid {
+                enter_body()
+              } else {
+                @rabbita.none
+              },
+            ]),
+          )
+        }
+        SaveTitle | TitleTick if !state.busy &&
+          !state.composing &&
+          local_user_id() == owner => {
           let title = state.draft.trim().to_owned()
           if title.is_empty() || title.length() > 200 {
-            ({ ..state, error: "title.invalid", }, @rabbita.none)
+            if message is SaveTitle {
+              ({ ..state, error: "title.invalid", }, @rabbita.none)
+            } else {
+              (state, @rabbita.none)
+            }
           } else if title == state.document.title && !state.uncertain {
             (
-              { ..state, draft: title, editing: false, error: "", },
-              @cmd.custom_cmd(
-                _ => focus_title_heading(),
-                kind=@cmd.after_render,
-              ),
+              {
+                ..state,
+                draft: title,
+                editing: false,
+                error: "",
+                draft_base: None,
+              },
+              @rabbita.none,
             )
           } else {
+            save_at = clock_ms() + 1000.0
             (
-              { ..state, busy: true, uncertain: true, error: "", },
+              {
+                ..state,
+                busy: true,
+                uncertain: true,
+                error: "",
+                editing: state.editing && message is TitleTick,
+              },
               request(
                 "/api/documents/\{encoded(document.id)}/title",
                 "PUT",
@@ -260,35 +376,35 @@ fn document_title_component(
                   "title": title,
                   "title_revision": state.document.title_revision,
                 },
-                emit.map(response => TitleResponse(response)),
+                emit.map(response => TitleResponse(response, state.draft)),
                 owner~,
               ),
             )
           }
         }
-        TitleResponse(response) =>
+        TitleResponse(response, submitted) =>
           if response.status == 200 || response.status == 409 {
             try {
               let document : Document = @json.from_json(response.data)
               if response.status == 200 {
+                if state.draft.trim().to_owned() == document.title &&
+                  !state.composing {
+                  save_at = 0.0
+                }
                 (
                   {
+                    ..state,
                     document,
-                    draft: document.title,
-                    editing: false,
+                    draft: if !state.editing && state.draft == submitted {
+                      document.title
+                    } else {
+                      state.draft
+                    },
                     busy: false,
                     uncertain: false,
-                    error: "",
-                    local_status: "ready",
-                    composing: false,
+                    draft_base: None,
                   },
-                  @rabbita.batch([
-                    changed(document),
-                    @cmd.custom_cmd(
-                      _ => focus_title_heading(),
-                      kind=@cmd.after_render,
-                    ),
-                  ]),
+                  @rabbita.batch([changed(document), emit(TitleTick)]),
                 )
               } else {
                 (
@@ -298,6 +414,11 @@ fn document_title_component(
                     busy: false,
                     uncertain: false,
                     error: "title.conflict",
+                    draft_base: Some(
+                      state.draft_base.unwrap_or(
+                        (state.document.title, state.document.title_revision),
+                      ),
+                    ),
                   },
                   changed(document),
                 )
@@ -342,6 +463,8 @@ fn document_title_component(
                   error: "",
                   local_status: "ready",
                   composing: false,
+                  blur_pending: false,
+                  draft_base: None,
                 },
                 @rabbita.batch([
                   changed(document),
@@ -376,16 +499,18 @@ fn document_title_component(
           }
         _ => (state, @rabbita.none)
       }
-      let pending = next.editing &&
-        (next.draft != next.document.title || next.uncertain)
+      let pending = next.pending()
       let mut next = next
       let mut storage_command = @rabbita.none
       if pending && !next.composing {
+        let (base_title, revision) = next.draft_base.unwrap_or(
+          (next.document.title, next.document.title_revision),
+        )
         let draft : TitleDraft = {
           version: 1,
           draft: next.draft,
-          base_title: next.document.title,
-          revision: next.document.title_revision,
+          base_title,
+          revision,
           uncertain: next.uncertain,
         }
         let value = @json.ToJson::to_json(draft).stringify()
@@ -434,27 +559,34 @@ fn document_title_component(
           },
         }
       }
-      set_unsaved(
-        key,
-        next.busy ||
-        next.uncertain ||
-        (next.editing && next.draft != next.document.title),
-      )
+      set_unsaved(key, pending || next.composing)
       (next, @rabbita.batch([storage_command, command]))
     },
     subscriptions=(_, emit) => {
-      @sub.custom_sub(
-        key,
-        Local,
-        TitleGuard(key, emit),
-        @sub.SubLoader(load_title_guard),
-      )
+      @sub.batch([
+        @sub.every(100, emit(TitleTick)),
+        @sub.custom_sub(
+          key,
+          Local,
+          TitleGuard(key, emit),
+          @sub.SubLoader(load_title_guard),
+        ),
+      ])
     },
   )
   let view = state.view2(language, (state, language) => {
     let recovery = div(class="local-title-recovery", [
-      if state.local_status == "ready" {
-        nothing
+      if state.local_status == "ready" ||
+        state.local_status == "saving" ||
+        state.local_status == "saved" {
+        span(
+          hidden=true,
+          attrs=Attrs::build().data_set(
+            "title-local-status",
+            state.local_status,
+          ),
+          nothing,
+        )
       } else {
         p(
           class="local-draft-status",
@@ -502,146 +634,184 @@ fn document_title_component(
         nothing
       },
     ])
-    if state.editing {
-      form(
-        class="document-title-form",
-        attrs=Attrs::build().data_set(
-          "title-composing",
-          if state.composing {
-            "true"
-          } else {
-            "false"
-          },
-        ),
-        on_submit=emit(SaveTitle),
-        [
-          label(
-            class="sr-only",
-            for_="document-title-input",
-            @i18n.text(language, "title.label"),
-          ),
-          div(class="document-title-field", [
-            span(
-              class="document-title-measure",
-              attrs=Attrs::build().aria_hidden("true"),
-              if state.draft.is_empty() {
-                "\u{200b}"
-              } else {
-                state.draft
-              },
+    div(
+      class="document-title-region",
+      attrs=Attrs::build().data_set(
+        "title-composing",
+        if state.composing {
+          "true"
+        } else {
+          "false"
+        },
+      ),
+      [
+        if state.editing {
+          div([
+            label(
+              class="sr-only",
+              for_="document-title-input",
+              @i18n.text(language, "title.label"),
             ),
-            @html.textarea(
-              id="document-title-input",
-              class="document-title-input",
-              value=state.draft,
-              maxlength=200,
-              rows=1,
-              read_only=state.busy,
-              on_input=emit.map(value => TitleInput(value)),
-              attrs=Attrs::build()
-                .aria_invalid(
-                  if state.error.is_empty() {
-                    "false"
-                  } else {
-                    "true"
-                  },
-                )
-                .on_compositionstart(_ => emit(TitleComposition(true)))
-                .on_compositionend(_ => {
-                  @cmd.custom_cmd(scheduler => {
-                    // Some engines send the committed input after compositionend.
-                    after_transaction(() => {
-                      scheduler.add(
-                        emit(FinalizedTitleComposition(title_input_value())),
-                      )
+            div(class="document-title-field", [
+              span(
+                class="document-title-measure",
+                attrs=Attrs::build().aria_hidden("true"),
+                if state.draft.is_empty() {
+                  "\u{200b}"
+                } else {
+                  state.draft
+                },
+              ),
+              @html.textarea(
+                id="document-title-input",
+                class="document-title-input",
+                value=state.draft,
+                maxlength=200,
+                rows=1,
+                on_input=emit.map(value => TitleInput(value)),
+                attrs=Attrs::build()
+                  .aria_invalid(
+                    if state.error == "title.invalid" {
+                      "true"
+                    } else {
+                      "false"
+                    },
+                  )
+                  .aria_describedby(
+                    if state.error == "title.invalid" {
+                      "document-title-error"
+                    } else {
+                      ""
+                    },
+                  )
+                  .attribute("enterkeyhint", "next")
+                  .on_blur(event => {
+                    if event
+                      .related_target()
+                      .bind(target => target.to_element())
+                      .bind(element => {
+                        element.closest(
+                          ".local-title-recovery, .document-title-actions",
+                        )
+                      })
+                      is Some(_) {
+                      @rabbita.none
+                    } else {
+                      emit(BlurTitle)
+                    }
+                  })
+                  .on_compositionstart(_ => emit(TitleComposition(true)))
+                  .on_compositionend(_ => {
+                    @cmd.custom_cmd(scheduler => {
+                      // Some engines send the committed input after compositionend.
+                      after_transaction(() => {
+                        scheduler.add(
+                          emit(FinalizedTitleComposition(title_input_value())),
+                        )
+                      })
                     })
                   })
-                })
-                .on_keydown(event => {
-                  if event.key() == "Enter" && event.is_composing() {
-                    event.prevent_default()
-                    return @rabbita.none
-                  }
-                  if event.key() == "Escape" && !event.is_composing() {
-                    event.prevent_default()
-                    emit(CancelTitle)
-                  } else if event.key() == "Enter" {
-                    event.prevent_default()
-                    emit(SaveTitle)
-                  } else {
-                    @rabbita.none
-                  }
-                }),
-              nothing,
-            ),
-          ]),
-          recovery,
-          div(class="document-title-actions", [
-            button(
-              type_="submit",
-              class="text-button",
-              disabled=state.busy,
-              @i18n.text(
-                language,
-                if state.busy {
-                  "title.saving"
-                } else if state.error == "title.conflict" {
-                  "title.overwrite"
-                } else {
-                  "title.save"
-                },
+                  .on_keydown(event => {
+                    if state.composing || event.is_composing() || ime_key(event) {
+                      return @rabbita.none
+                    }
+                    if event.key() == "Escape" {
+                      event.prevent_default()
+                      emit(CancelTitle)
+                    } else if event.key() == "Enter" {
+                      event.prevent_default()
+                      if event.repeat() {
+                        @rabbita.none
+                      } else {
+                        emit(EnterTitle)
+                      }
+                    } else {
+                      @rabbita.none
+                    }
+                  }),
+                nothing,
               ),
-            ),
-            button(
-              type_="button",
-              class="text-button title-cancel",
-              disabled=state.busy,
-              on_click=emit(CancelTitle),
-              @i18n.text(
-                language,
-                if state.error == "title.conflict" {
-                  "title.useLatest"
-                } else {
-                  "title.cancel"
-                },
-              ),
-            ),
-          ]),
-          if state.error.is_empty() {
-            nothing
+            ]),
+          ])
+        } else {
+          let display_title = if state.error.is_empty() &&
+            !state.draft.trim().is_empty() {
+            state.draft.trim().to_owned()
           } else {
+            state.document.title
+          }
+          h1(
+            class="document-title-heading",
+            attrs=Attrs::build().aria_label(display_title),
+            button(
+              class="document-title-button",
+              on_click=emit(EditTitle(false)),
+              attrs=Attrs::build().aria_label(
+                @i18n.text(language, "title.edit", params={
+                  "title": display_title,
+                }),
+              ),
+              display_title,
+            ),
+          )
+        },
+        recovery,
+        if state.error.is_empty() {
+          nothing
+        } else {
+          div([
             p(
               class="document-title-error",
-              attrs=Attrs::build().role("alert"),
+              attrs=Attrs::build().id("document-title-error").role("alert"),
               @i18n.text(language, state.error, params={
                 "title": state.document.title,
               }),
-            )
-          },
-        ],
-      )
-    } else {
-      div(class="document-title-region", [
-        h1(
-          class="document-title-heading",
-          attrs=Attrs::build().aria_label(state.document.title),
-          button(
-            class="document-title-button",
-            on_click=emit(EditTitle),
-            attrs=Attrs::build().aria_label(
-              @i18n.text(language, "title.edit", params={
-                "title": state.document.title,
-              }),
             ),
-            state.document.title,
-          ),
-        ),
-        recovery,
-      ])
-    }
+            div(class="document-title-actions", [
+              if state.error == "title.invalid" {
+                nothing
+              } else {
+                button(
+                  type_="button",
+                  class="text-button",
+                  disabled=state.busy || state.composing,
+                  on_click=emit(SaveTitle),
+                  @i18n.text(
+                    language,
+                    if state.error == "title.conflict" {
+                      "title.overwrite"
+                    } else {
+                      "save.retry"
+                    },
+                  ),
+                )
+              },
+              button(
+                type_="button",
+                class="text-button",
+                disabled=state.busy || state.composing,
+                on_click=emit(CancelTitle),
+                @i18n.text(
+                  language,
+                  if state.error == "title.conflict" {
+                    "title.useLatest"
+                  } else {
+                    "title.discard"
+                  },
+                ),
+              ),
+            ]),
+          ])
+        },
+      ],
+    )
   })
-  (view, state)
+  (view, state, emit(EditTitle(true)))
 }
+
+///|
+extern "js" fn ime_key(event : @dom.KeyboardEvent) -> Bool =
+  #|(event) => event.keyCode === 229
 
 ///|
 fn single_line_title(value : String) -> String {

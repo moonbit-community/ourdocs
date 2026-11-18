@@ -54,6 +54,8 @@ const api = await request.newContext({ baseURL, extraHTTPHeaders: { 'X-Ourdocs-R
 const unprotected = await request.newContext({ baseURL });
 const titleInput = () => page.getByRole('textbox', { name: 'Document title', exact: true });
 const titleButton = title => page.getByRole('button', { name: 'Edit title: ' + title, exact: true });
+const retryTitle = () => page.locator('.document-title-actions').getByRole('button', { name: 'Retry saving', exact: true });
+const discardTitle = () => page.getByRole('button', { name: 'Discard title draft', exact: true });
 async function saved() { await page.locator('[data-save-status="saved"]').waitFor(); }
 try {
   await start();
@@ -112,9 +114,10 @@ try {
   await page.waitForFunction(() => document.querySelector('.blocks-surface')?.textContent.includes('A new shared document 中文 🚀'));
   await saved();
   await titleButton('Untitled document').click(); await titleInput().fill('Planning 中文 🚀');
-  await page.getByRole('button', { name: 'Save title', exact: true }).click();
+  check(await page.locator('.document-title-actions').count() === 0, 'normal title editing has no save or cancel buttons');
+  await page.locator('.document-meta').click();
   await titleButton('Planning 中文 🚀').waitFor();
-  check(await titleButton('Planning 中文 🚀').evaluate(element => document.activeElement === element), 'saving restores keyboard focus to the title heading');
+  check(await titleInput().count() === 0, 'clicking outside commits the title and exits editing');
   await page.locator('.sidebar-documents').getByRole('link', { name: 'Planning 中文 🚀', exact: true }).waitFor();
   check((await (await api.get('/api/documents/' + docId)).json()).document.title === 'Planning 中文 🚀', 'title saved to the server and sidebar');
   await page.locator('.blocks-surface').focus(); await page.keyboard.press('ControlOrMeta+z');
@@ -126,12 +129,63 @@ try {
   await page.screenshot({ path: join(directory, 'document-desktop.png'), fullPage: true });
   await page.reload(); await titleButton('Planning 中文 🚀').waitFor(); await saved();
   check((await page.locator('.blocks-surface').textContent()).includes('A new shared document 中文 🚀'), 'title and body survive reload');
+  const titlePath = '**/api/documents/' + docId + '/title';
+  let releaseTitle;
+  const holdTitle = new Promise(resolve => { releaseTitle = resolve; });
+  const submittedTitles = [];
+  await page.route(titlePath, async route => {
+    submittedTitles.push(route.request().postDataJSON().title);
+    if (submittedTitles.length === 1) await holdTitle;
+    await route.continue();
+  });
+  await titleButton('Planning 中文 🚀').click();
+  await titleInput().fill('Throttled draft');
+  await titleInput().press('End');
+  const firstTitleRequest = page.waitForRequest(titlePath);
+  await titleInput().pressSequentially(' while typing', { delay: 120 });
+  await firstTitleRequest;
+  check(submittedTitles.length === 1 && submittedTitles[0].startsWith('Throttled draft'), 'title autosaves while continuous typing without overlapping requests');
+  await titleInput().fill('Latest throttled draft');
+  await titleInput().blur();
+  await titleInput().waitFor({ state: 'detached' });
+  check(await titleInput().count() === 0, 'blur exits while an autosave is still in flight');
+  releaseTitle();
+  await saved();
+  check(submittedTitles.length === 2 && submittedTitles[1] === 'Latest throttled draft', 'the final title flush preserves newer edits after an older response');
+  await page.unroute(titlePath);
+  await titleButton('Latest throttled draft').click();
+  await titleInput().fill('Planning 中文 🚀'); await titleInput().blur(); await saved();
+  const body = page.locator('.blocks-surface');
+  await titleButton('Planning 中文 🚀').click();
+  await titleInput().evaluate(input => {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true }));
+  });
+  check(await titleInput().count() === 1, 'an IME confirmation key does not exit the title or insert a paragraph');
+  await titleInput().press('Enter');
+  await page.waitForFunction(() => document.activeElement?.matches('.blocks-surface'));
+  await page.keyboard.insertText('New first paragraph');
+  await body.locator('p').first().filter({ hasText: 'New first paragraph' }).waitFor();
+  check((await body.locator('p').nth(1).textContent()).includes('A new shared document'), 'Enter inserts and focuses a paragraph before existing content');
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('ControlOrMeta+z');
+  await body.locator('p').first().filter({ hasText: 'A new shared document' }).waitFor();
+  await saved();
+  await body.focus(); await page.keyboard.press('ControlOrMeta+Home');
+  const bodyBeforeBackspace = await body.textContent();
+  await page.keyboard.press('Backspace');
+  await titleInput().waitFor();
+  await page.waitForFunction(() => {
+    const title = document.getElementById('document-title-input');
+    return document.activeElement === title && title.selectionStart === title.value.length && title.selectionEnd === title.value.length;
+  });
+  check(await body.textContent() === bodyBeforeBackspace, 'Backspace at the start of the body focuses the end of the title without changing the body');
+  await titleInput().press('Escape'); await titleButton('Planning 中文 🚀').waitFor();
   // Entering and leaving title editing must preserve wrapping and downstream geometry.
   for (const width of [1440, 390]) {
     await page.setViewportSize({width, height:1000});
-    for (const title of ['Planning 中文 🚀', 'A longer title with 中文 characters and several sections '.repeat(3)]) {
+    for (const title of ['Planning 中文 🚀', 'A longer title with 中文 characters and several sections '.repeat(3).trim()]) {
       await titleButton(await page.locator('.document-title-button').textContent()).click();
-      await titleInput().fill(title); await titleInput().press('Enter'); await titleButton(title).waitFor();
+      await titleInput().fill(title); await titleInput().blur(); await titleButton(title).waitFor(); await saved();
       await page.evaluate(()=>window.scrollTo(0,0));
       const before = await page.locator('.document-title-heading').boundingBox();
       const meta = await page.locator('.document-meta').boundingBox();
@@ -146,19 +200,24 @@ try {
     }
   }
   await page.setViewportSize({width:1440,height:1000});
-  await page.locator('.document-title-button').click(); await titleInput().fill('Planning 中文 🚀'); await titleInput().press('Enter'); await titleButton('Planning 中文 🚀').waitFor();
+  await page.locator('.document-title-button').click(); await titleInput().fill('Planning 中文 🚀'); await titleInput().blur(); await titleButton('Planning 中文 🚀').waitFor(); await saved();
   await titleButton('Planning 中文 🚀').click(); await titleInput().fill('Unsaved draft');
+  await page.route('**/api/documents/' + docId + '/title', route => route.abort());
   page.once('dialog', dialog => dialog.dismiss()); await page.locator('.breadcrumbs a').click();
   check(new URL(page.url()).pathname === '/documents/' + docId, 'navigation protects unsaved title');
+  await retryTitle().waitFor();
   await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'中文',exact:true}).click();
+  await page.locator('.document-title-button').click();
   check(await page.getByRole('textbox', { name: '文档标题', exact: true }).inputValue() === 'Unsaved draft', 'locale change retains title draft');
+  await page.unroute('**/api/documents/' + docId + '/title');
+  await page.getByRole('textbox', { name: '文档标题', exact: true }).press('Escape'); await page.locator('.document-title-button').waitFor();
+  check(await page.locator('.document-title-button').evaluate(element => document.activeElement === element), 'canceling restores keyboard focus');
   await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'English',exact:true}).click();
-  await titleInput().press('Escape'); await titleButton('Planning 中文 🚀').waitFor();
-  check(await titleButton('Planning 中文 🚀').evaluate(element => document.activeElement === element), 'canceling restores keyboard focus');
   await titleButton('Planning 中文 🚀').click(); await titleInput().fill('Retry title');
   await page.route('**/api/documents/' + docId + '/title', route => route.abort());
-  await page.getByRole('button', { name: 'Save title', exact: true }).click();
+  await titleInput().blur();
   await page.getByRole('alert').filter({ hasText: 'Could not save the title' }).waitFor();
+  await page.locator('.document-title-button').click();
   check(await titleInput().inputValue() === 'Retry title', 'failed rename retains draft');
   await page.unroute('**/api/documents/' + docId + '/title');
   let titleRequests = 0;
@@ -166,11 +225,11 @@ try {
     titleRequests++;
     if (titleRequests === 1) { await route.fetch(); await route.abort(); } else await route.continue();
   });
-  await page.getByRole('button', { name: 'Save title', exact: true }).click();
+  await retryTitle().click();
   await page.getByRole('alert').filter({ hasText: 'Could not save the title' }).waitFor();
   const committedTitle = (await (await api.get('/api/documents/' + docId)).json()).document;
   check(committedTitle.title === 'Retry title', 'lost rename response preserves committed title');
-  await page.getByRole('button', { name: 'Save title', exact: true }).click(); await titleButton('Retry title').waitFor();
+  await retryTitle().click(); await titleButton('Retry title').waitFor(); await saved();
   check((await (await api.get('/api/documents/' + docId)).json()).document.title_revision === committedTitle.title_revision, 'rename retry acknowledges the same value without another revision');
   await page.unroute('**/api/documents/' + docId + '/title');
   // A lost save response leaves the old title unacknowledged. Saving that old
@@ -179,42 +238,44 @@ try {
   await page.route('**/api/documents/' + docId + '/title', async route => {
     await route.fetch(); await route.abort();
   });
-  await page.getByRole('button', { name: 'Save title', exact: true }).click();
+  await titleInput().blur();
   await page.getByRole('alert').filter({ hasText: 'Could not save the title' }).waitFor();
   await page.unroute('**/api/documents/' + docId + '/title');
-  await titleInput().fill('Retry title');
+  await page.locator('.document-title-button').click(); await titleInput().fill('Retry title');
   check(await page.evaluate(() => [...window[Symbol.for('ourdocs.unsaved')].values()].some(Boolean)), 'uncertain title save remains guarded even when the draft matches the old title');
-  await page.getByRole('button', { name: 'Save title', exact: true }).click();
+  await titleInput().blur();
   await page.getByRole('alert').filter({ hasText: 'Someone changed the title' }).waitFor();
   check((await (await api.get('/api/documents/' + docId)).json()).document.title === 'Committed without response', 'reverting an uncertain rename checks the committed server title');
-  await page.getByRole('button', { name: 'Save my title', exact: true }).click(); await titleButton('Retry title').waitFor();
+  await page.getByRole('button', { name: 'Save my title', exact: true }).click(); await titleButton('Retry title').waitFor(); await saved();
   await titleButton('Retry title').click(); await titleInput().fill('Committed before cancel');
   await page.route('**/api/documents/' + docId + '/title', async route => { await route.fetch(); await route.abort(); });
-  await page.getByRole('button', { name: 'Save title', exact: true }).click();
+  await titleInput().blur();
   await page.getByRole('alert').filter({ hasText: 'Could not save the title' }).waitFor();
   await page.unroute('**/api/documents/' + docId + '/title');
   await page.route('**/api/documents/' + docId, route => route.abort());
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await discardTitle().click();
   await page.getByRole('alert').filter({ hasText: 'Could not save the title' }).waitFor();
+  await page.locator('.document-title-button').click();
   check(await titleInput().inputValue() === 'Committed before cancel', 'failed cancel reconciliation retains the draft');
   check(await page.evaluate(() => [...window[Symbol.for('ourdocs.unsaved')].values()].some(Boolean)), 'failed cancel reconciliation retains unsaved ownership');
   await page.unroute('**/api/documents/' + docId);
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click(); await titleButton('Committed before cancel').waitFor();
+  await discardTitle().click(); await titleButton('Committed before cancel').waitFor(); await saved();
   check(await page.locator('.sidebar-documents').getByRole('link', { name: 'Committed before cancel', exact: true }).count() === 1, 'cancel after an uncertain write reconciles the committed title and sidebar');
   await titleButton('Committed before cancel').click(); await titleInput().fill('Retry title');
-  await page.getByRole('button', { name: 'Save title', exact: true }).click(); await titleButton('Retry title').waitFor();
+  await titleInput().blur(); await titleButton('Retry title').waitFor(); await saved();
   await titleButton('Retry title').click(); await titleInput().fill('My conflicting title');
   const current = (await (await api.get('/api/documents/' + docId)).json()).document;
   await api.put('/api/documents/' + docId + '/title', { data: { title: 'Another writer title', title_revision: current.title_revision } });
-  await page.getByRole('button', { name: 'Save title', exact: true }).click();
+  await titleInput().blur();
   await page.getByRole('alert').filter({ hasText: 'Someone changed the title' }).waitFor();
+  await page.locator('.document-title-button').click();
   check(await titleInput().inputValue() === 'My conflicting title', 'conflict keeps the local draft without overwriting remote title');
   await page.getByRole('button', { name: 'Use latest title', exact: true }).click(); await titleButton('Another writer title').waitFor();
   await titleButton('Another writer title').click(); await titleInput().fill('   ');
   await titleInput().press('Enter');
   await page.getByRole('alert').filter({ hasText: 'Use a single-line title' }).waitFor();
   check(await titleInput().inputValue() === '   ', 'empty title validation retains the draft');
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await discardTitle().click();
   await page.locator('.breadcrumbs a').click();
   await page.locator('.document-table').getByRole('link', { name: 'Another writer title', exact: true }).waitFor();
   check(true, 'workspace list receives renamed title without reload');
@@ -224,7 +285,7 @@ try {
   await titleButton('Another writer title').click(); await titleInput().fill('A longer mobile title 中文 '.repeat(5));
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'long title form fits narrow viewport');
   await page.screenshot({ path: join(directory, 'title-mobile.png'), fullPage: true });
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await titleInput().press('Escape');
   await page.locator('.breadcrumbs a').click();
   await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'中文',exact:true}).click();
   await page.getByRole('button', { name: '新建文档', exact: true }).waitFor();
@@ -262,7 +323,7 @@ try {
   });
   await page.reload(); await spaceFetched; await titleButton('Another writer title').waitFor();
   await titleButton('Another writer title').click(); await titleInput().fill('Renamed before sidebar load');
-  await page.getByRole('button', { name: 'Save title', exact: true }).click(); await titleButton('Renamed before sidebar load').waitFor();
+  await titleInput().blur(); await titleButton('Renamed before sidebar load').waitFor(); await saved();
   releaseSpace();
   await page.waitForFunction(id => {
     const link = [...document.querySelectorAll('.sidebar-documents a')].find(link => link.getAttribute('href') === '/documents/' + id);
@@ -271,7 +332,7 @@ try {
   check(true, 'a delayed space response cannot discard a completed title change');
   await page.unroute('**/api/spaces/product/documents');
   await titleButton('Renamed before sidebar load').click(); await titleInput().fill('Another writer title');
-  await page.getByRole('button', { name: 'Save title', exact: true }).click(); await titleButton('Another writer title').waitFor();
+  await titleInput().blur(); await titleButton('Another writer title').waitFor(); await saved();
   await stop(); await start(); await page.reload(); await titleButton('Another writer title').waitFor(); await saved();
   check((await page.locator('.blocks-surface').textContent()).includes('A new shared document 中文 🚀'), 'server restart preserves created document, title and body');
   await page.goto(baseURL + '/documents/' + apiDoc.id); await page.locator('.blocks-surface').waitFor();

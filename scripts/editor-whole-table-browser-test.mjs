@@ -15,7 +15,8 @@ const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>r
 async function converge(){await page.waitForFunction(()=>{const trees=[...document.querySelectorAll('.panel-footer pre')];return trees.length===2&&trees[0].textContent===trees[1].textContent;});await frames();}
 async function select(table){await page.keyboard.press('Escape');const corner=table.locator(':scope > [data-table-axis-controls] > [data-table-axis=table]');await revealTableControls(corner);await corner.click();await toolbar.waitFor();await frames();}
 async function more(table){await select(table);await toolbar.locator('[data-grid-action=more]').click();await menu.waitFor();}
-async function fixture(){await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4504');await surface.click();await page.keyboard.press('ControlOrMeta+a');await surface.evaluate(el=>{const data=new DataTransfer();data.setData('text/html','<p>Before</p><table><tr><th>Header</th><th>Notes</th></tr><tr><td>Body</td><td>Detail</td></tr></table><p>After</p>');el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));});await surface.locator('[data-table-id]').waitFor();await converge();return surface.locator(':scope > [data-table-id]');}
+async function fixture(before='<p>Before</p>',after='<p>After</p>'){await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4504');await surface.click();await page.keyboard.press('ControlOrMeta+a');await surface.evaluate((el,{before,after})=>{const data=new DataTransfer();data.setData('text/html',before+'<table><tr><th>Header</th><th>Notes</th></tr><tr><td>Body</td><td>Detail</td></tr></table>'+after);el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));},{before,after});await surface.locator('[data-table-id]').waitFor();await converge();return surface.locator(':scope > [data-table-id]');}
+const copyHtml=locator=>locator.evaluate(el=>{const data=new DataTransfer();el.dispatchEvent(new ClipboardEvent('copy',{clipboardData:data,bubbles:true,cancelable:true}));return data.getData('text/html');});
 try{
  let table=await fixture(),id=await table.getAttribute('data-table-id');const corner=table.locator(':scope > [data-table-axis-controls] > [data-table-axis=table]');
  await revealTableControls(corner);await corner.hover();await frames();check(await panel.locator('[data-block-rail='+JSON.stringify(id)+']').count()===0,'table hover never creates a separate floating block handle');
@@ -42,5 +43,36 @@ try{
  await select(table);await toolbar.getByRole('button',{name:'Delete table',exact:true}).click();await table.waitFor({state:'detached'});check(await surface.locator(':scope > p').allTextContents().then(texts=>texts.includes('Before')&&texts.includes('After')),'table toolbar deletion preserves neighboring blocks');
  await surface.focus();await page.keyboard.press('ControlOrMeta+z');await table.waitFor();await select(table);
  await mkdir('.preview/whole-table',{recursive:true});await page.screenshot({path:'.preview/whole-table/'+engine+'.png',fullPage:true});
+ table=await fixture('','');
+ await table.locator('[data-table-cell] p').first().click();
+ await page.keyboard.press('ControlOrMeta+a');await toolbar.waitFor();await frames();
+ check(await surface.getAttribute('data-grid-axis')==='table'&&await table.locator('[data-cell-selected]').count()===4,'select all in a single-table document selects the whole grid');
+ check((await copyHtml(toolbar)).includes('<table>'),'single-table select all copies a structured table');
+ table=await fixture('','<p>After</p>');
+ for(const start of [table.locator('[data-table-cell] p').first(),surface.locator(':scope > p').last()]){
+  await start.click();await page.keyboard.press('ControlOrMeta+a');await frames();
+  const html=await copyHtml(surface);
+  check(await table.getAttribute('data-block-selected')!==null&&html.includes('<table>')&&html.includes('<p>After</p>'),'select all from a table cell or body includes the table and following paragraph');
+ }
+ await table.locator(':scope > [data-table-axis-controls] > [data-table-axis=table]').press('Enter');await toolbar.waitFor();
+ await toolbar.press('ControlOrMeta+a');await toolbar.waitFor({state:'hidden'});await frames();
+ check((await copyHtml(surface)).includes('<p>After</p>'),'select all from the active grid toolbar expands to the mixed document');
+ await page.keyboard.press('Backspace');await table.waitFor({state:'detached'});await converge();
+ check(await surface.locator(':scope > p').allTextContents().then(texts=>texts.join('')===''),'deleting the full selection clears table and prose together');
+ await page.keyboard.press('ControlOrMeta+z');await table.waitFor();await converge();
+ check((await surface.textContent()).includes('After'),'undo restores the table and prose as one edit');
+ if(engine==='chromium'&&process.env.OURDOCS_EDITOR_POLYFILL!=='1'){
+  await surface.press('ControlOrMeta+a');
+  const cdp=await context.newCDPSession(page);
+  await cdp.send('Input.imeSetComposition',{text:'ni',selectionStart:2,selectionEnd:2});await frames();
+  check(await table.count()===1,'IME preedit keeps the original table until a candidate is committed');
+  await cdp.send('Input.imeSetComposition',{text:'',selectionStart:0,selectionEnd:0});await frames();
+  check(await table.count()===1&&(await surface.textContent()).includes('After'),'cancelled composition keeps the full mixed document');
+  await surface.press('ControlOrMeta+a');
+  await cdp.send('Input.imeSetComposition',{text:'ni',selectionStart:2,selectionEnd:2});
+  await cdp.send('Input.insertText',{text:'\u4f60'});await cdp.detach();
+  await table.waitFor({state:'detached'});await converge();
+  check(await surface.locator(':scope > p').allTextContents().then(texts=>texts.join('')==='\u4f60'),'IME replaces the full mixed selection');
+ }
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Whole table controls passed ('+assertions+' assertions; '+engine+').');
 }finally{await context.close();await browser.close();}

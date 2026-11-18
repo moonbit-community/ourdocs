@@ -21,7 +21,7 @@ extern "js" fn register(
   #|    };
   #|    const leaves = entry => [...entry.element.querySelectorAll('[data-block-id]')];
   #|    const chromeOwnsFocus = entry => !!document.querySelector(`[data-editor-chrome="${entry.id}"]`)?.contains(document.activeElement);
-  #|    const clearAtomSelection = entry => entry.element?.querySelectorAll('[data-block-selected]').forEach(el=>el.removeAttribute('data-block-selected'));
+  #|    const clearBlockSelection = entry => entry.element?.querySelectorAll('[data-block-selected]').forEach(el=>el.removeAttribute('data-block-selected'));
   #|    const leafElement = (entry, id) => leaves(entry).find(element => element.dataset.blockId === id);
   #|    const location = (entry, offset) => {
   #|      offset = Math.max(0, Math.min(offset, entry.state.text.length));
@@ -209,19 +209,32 @@ extern "js" fn register(
   #|      if (!entry.element || entry.disposed) return;
   #|      paintPeers(entry);
   #|      const caret = entry.element.parentElement.querySelector('[data-blocks-caret]');
-  #|      if (manager.active !== entry || entry.inputLocks.size) { clearAtomSelection(entry); if (caret) caret.hidden = true; return; }
+  #|      if (manager.active !== entry || entry.inputLocks.size) { clearBlockSelection(entry); if (caret) caret.hidden = true; return; }
   #|      const { anchor, focus } = entry.state;
   #|      if (!matchesRender(entry)) {
   #|        clearHighlights();
-  #|        clearAtomSelection(entry);
+  #|        clearBlockSelection(entry);
   #|        // Model input is synchronous; Rabbita may render on a later frame.
   #|        // Mutation observation will repaint after the matching DOM arrives.
   #|        if (caret) caret.hidden = true;
   #|        return;
   #|      }
-  #|      for(const atom of entry.state.leaves.filter(leaf=>leaf.is_atom)){
-  #|        leafElement(entry,atom.id)?.toggleAttribute('data-block-selected',(document.activeElement===entry.element||chromeOwnsFocus(entry))&&document.hasFocus()&&Math.min(anchor,focus)<=atom.start&&Math.max(anchor,focus)>=atom.start+1);
+  #|      const start=Math.min(anchor,focus),end=Math.max(anchor,focus),showBlocks=(document.activeElement===entry.element||chromeOwnsFocus(entry))&&document.hasFocus();
+  #|      const selectedBlocks=new Set();
+  #|      if(showBlocks&&start!==end){
+  #|        const tableBounds=new Map(),rendered=leaves(entry);
+  #|        for(const [index,leaf] of entry.state.leaves.entries()){
+  #|          const el=rendered[index],last=leaf.start+leaf.text.length;
+  #|          if(leaf.is_atom&&start<=leaf.start&&end>=last)selectedBlocks.add(el);
+  #|          for(let table=el.closest('[data-table-id]');table;table=table.parentElement.closest('[data-table-id]')){
+  #|            const bounds=tableBounds.get(table);
+  #|            tableBounds.set(table,[bounds?.[0]??leaf.start,last]);
+  #|          }
+  #|        }
+  #|        for(const [table,[first,last]] of tableBounds)if(start<=first&&end>=last)selectedBlocks.add(table);
   #|      }
+  #|      for(const el of entry.element.querySelectorAll('[data-block-selected]'))if(!selectedBlocks.has(el))el.removeAttribute('data-block-selected');
+  #|      for(const el of selectedBlocks)el.setAttribute('data-block-selected','');
   #|      if (anchor !== focus && !manager.composing) {
   #|        replaceHighlight(selectionName, highlightRanges(entry, Math.min(anchor, focus), Math.max(anchor, focus)));
   #|      } else {
@@ -250,7 +263,7 @@ extern "js" fn register(
   #|      entry.frame = requestAnimationFrame(() => { entry.frame = 0; paint(entry); });
   #|    };
   #|    const updateContext = entry => {
-  #|      if (manager.active !== entry || entry.inputLocks.size || entry.state.readOnly || !manager.context) return;
+  #|      if (manager.active !== entry || entry.inputLocks.size || entry.state.readOnly || !manager.context || entry.compositionReplacement !== undefined) return;
   #|      const context = manager.context;
   #|      if (context.text !== entry.state.text) {
   #|        let start = 0;
@@ -269,9 +282,12 @@ extern "js" fn register(
   #|      if (manager.composing && manager.owner === entry) {
   #|        manager.context.finishComposition?.();
   #|        if (!manager.composing) return;
+  #|        const before=entry.compositionReplacement, text=manager.context.text;
+  #|        entry.compositionReplacement=undefined;
   #|        manager.composing = false;
   #|        manager.owner = null;
   #|        entry.formats = [];
+  #|        if(before!==undefined&&text&&text!==before)send(entry,'text',{start:0,end:before.length,text,anchor:text.length,focus:text.length});
   #|        send(entry, 'compositionend');
   #|        clearHighlight(imeName);
   #|      }
@@ -298,7 +314,7 @@ extern "js" fn register(
   #|      manager.active = entry;
   #|      manager.attached = null;
   #|      if (previous) {
-  #|        clearAtomSelection(previous);
+  #|        clearBlockSelection(previous);
   #|        detachContext(previous);
   #|        const caret = previous.element.parentElement.querySelector('[data-blocks-caret]');
   #|        if (caret) caret.hidden = true;
@@ -405,9 +421,11 @@ extern "js" fn register(
   #|      const next = positions.find(part => part.index >= offset && (!word || part.isWordLike));
   #|      return next ? next.index + next.segment.length : text.length;
   #|    };
-  #|    const select = (entry, anchor, focus, affinity = null) => {
-  #|      const anchorLeaf=entry.state.leaves.find(leaf=>anchor<=leaf.start+leaf.text.length),cell=leafElement(entry,anchorLeaf?.id)?.closest('[data-table-cell]');
-  #|      if(cell){const inCell=entry.state.leaves.filter(leaf=>cell.contains(leafElement(entry,leaf.id)));if(inCell.length)focus=Math.max(inCell[0].start,Math.min(focus,inCell.at(-1).start+inCell.at(-1).text.length));}
+  #|    const select = (entry, anchor, focus, affinity = null, withinCell = true) => {
+  #|      if(withinCell){
+  #|        const anchorLeaf=entry.state.leaves.find(leaf=>anchor<=leaf.start+leaf.text.length),cell=leafElement(entry,anchorLeaf?.id)?.closest('[data-table-cell]');
+  #|        if(cell){const inCell=entry.state.leaves.filter(leaf=>cell.contains(leafElement(entry,leaf.id)));if(inCell.length)focus=Math.max(inCell[0].start,Math.min(focus,inCell.at(-1).start+inCell.at(-1).text.length));}
+  #|      }
   #|      entry.preferredX = null;
   #|      entry.caretAffinity = affinity;
   #|      // Safari's context menu can select rendered DOM text independently of
@@ -434,7 +452,7 @@ extern "js" fn register(
   #|        const key = event.key.toLowerCase();
   #|        if (event.shiftKey && event.code === 'Digit8') command = 'bulleted-list';
   #|        if (event.shiftKey && event.code === 'Digit7') command = 'numbered-list';
-  #|        if (key === 'a') { event.preventDefault(); select(entry, 0, text.length); return; }
+  #|        if (key === 'a') { event.preventDefault(); select(entry, 0, text.length, null, false); return; }
   #|        if (key === 'b') command = 'bold';
   #|        if (key === 'i') command = 'italic';
   #|        if (key === 'u') command = 'underline';
@@ -460,6 +478,7 @@ extern "js" fn register(
   #|        event.preventDefault();
   #|        if (!readOnly) {
   #|          const backwards = event.key === 'Backspace';
+  #|          if(backwards&&anchor===0&&focus===0&&!modifier&&!event.altKey&&!event.shiftKey&&!event.repeat){send(entry,'backspace-start');return;}
   #|          const leaf = entry.state.leaves.find(leaf => focus === leaf.start);
   #|          if(start===end){
   #|            const index=entry.state.leaves.findIndex(leaf=>focus<=leaf.start+leaf.text.length),current=entry.state.leaves[index];
@@ -523,7 +542,7 @@ extern "js" fn register(
   #|      const context = manager.context;
   #|      context.addEventListener('textupdate', event => {
   #|        const entry = manager.composing ? manager.owner : manager.active;
-  #|        if (!entry || entry.inputLocks.size || entry.state.readOnly) return;
+  #|        if (!entry || entry.inputLocks.size || entry.state.readOnly || entry.compositionReplacement !== undefined) return;
   #|        clearHighlights();
   #|        send(entry, 'text', { start: event.updateRangeStart, end: event.updateRangeEnd, text: event.text, anchor: event.selectionStart, focus: event.selectionEnd });
   #|      });
@@ -532,6 +551,10 @@ extern "js" fn register(
   #|        if(!manager.active||manager.active.inputLocks.size)return;
   #|        manager.owner = manager.active;
   #|        manager.composing = true;
+  #|        // A full selection across a table would remove structure. Keep preedit
+  #|        // in the input context so cancelling never commits that removal.
+  #|        const {text,anchor,focus,blockCount}=manager.owner.state;
+  #|        if(blockCount>1&&Math.min(anchor,focus)===0&&Math.max(anchor,focus)===text.length&&manager.owner.element.querySelector('[data-table-id]'))manager.owner.compositionReplacement=text;
   #|        clearHighlights();
   #|        if (manager.owner) manager.owner.formats = [];
   #|        send(manager.owner, 'compositionstart');
@@ -550,7 +573,7 @@ extern "js" fn register(
   #|      });
   #|      context.addEventListener('textformatupdate', event => {
   #|        const entry = manager.owner || manager.active;
-  #|        if (!entry) return;
+  #|        if (!entry || entry.compositionReplacement !== undefined) return;
   #|        // Live DOM Ranges can expand when Rabbita replaces a text node.
   #|        // Retain offsets and rebuild after rendering instead of highlighting
   #|        // stale nodes (which WebKit may underline across the entire line).
@@ -590,7 +613,7 @@ extern "js" fn register(
   #|            // The toolbar and its forms still own this editor's selection.
   #|            // Preserve visible ranges while swatches receive keyboard focus.
   #|            if(chromeOwnsFocus(entry)){schedule(entry);return;}
-  #|            clearAtomSelection(entry);
+  #|            clearBlockSelection(entry);
   #|            if (manager.active === entry) {
   #|              manager.active = null;
   #|              clearHighlight(selectionName);
@@ -797,6 +820,7 @@ extern "js" fn register(
   #|    manager.suspendPeers = id => { const entry = manager.entries.get(id); if (entry) { entry.suspendPeers = true; clearPeers(entry); } };
   #|    manager.finish = id => { const entry = manager.entries.get(id); if (entry) finishComposition(entry); };
   #|    manager.focus = id => { const entry = manager.entries.get(id); if (!entry?.element || entry.inputLocks.size) return; entry.element.focus({ preventScroll: true }); activate(entry); };
+  #|    manager.selectAll = id => {const entry=manager.entries.get(id);if(!entry?.element||entry.inputLocks.size||manager.composing)return;manager.focus(id);select(entry,0,entry.state.text.length,null,false);};
   #|    // Pointer editing owns an input lease, not a hidden caret. Releasing the
   #|    // last lease restores platform input without changing logical selection.
   #|    manager.suspendInput = id => {

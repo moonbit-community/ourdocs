@@ -76,6 +76,14 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|   set(panel,'--editor-anchor',name);
   #|   const box=panel.getBoundingClientRect(),backward=panel.dataset.floatingPanel==='selection'&&panel.dataset.selectionDirection==='backward',above=panel.dataset.floatingPanel==='selection'&&!backward;
   #|   set(panel,'--editor-panel-width',`${box.width}px`);
+  #|   if(native&&panel.dataset.menuMode==='suggestions'){
+  #|     const height=`${box.height}px`;
+  #|     // Reset the browser's remembered fallback when filtering resizes the menu.
+  #|     if(panel.style.getPropertyValue('--editor-panel-height')!==height){
+  #|       set(panel,'--editor-panel-height',height);
+  #|       panel.toggleAttribute('data-retry-anchor',!panel.hasAttribute('data-retry-anchor'));
+  #|     }
+  #|   }
   #|   if(!native){
   #|     const gap=8,host=panel.offsetParent,hostBox=host.getBoundingClientRect();
   #|     let top=above?rect.top-box.height-gap:rect.bottom+gap;

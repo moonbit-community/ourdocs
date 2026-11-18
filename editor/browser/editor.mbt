@@ -32,6 +32,7 @@ priv struct WireLeaf {
 #derive(ToJson)
 priv struct Wire {
   text : String
+  blockCount : Int32
   anchor : Int32
   focus : Int32
   readOnly : Bool
@@ -64,6 +65,7 @@ fn wire(state : @collab.View) -> String {
   let snapshot = state.snapshot
   {
     text: snapshot.document.plain_text(),
+    blockCount: snapshot.document.blocks.length(),
     anchor: snapshot.document.offset_of(snapshot.selection.anchor),
     focus: snapshot.document.offset_of(snapshot.selection.focus),
     peers: state.peers,
@@ -99,6 +101,7 @@ priv suberror InputBinding {
     String,
     @rabbita.Emit[Msg],
     (Array[ImageFile]) -> @rabbita.Cmd?,
+    (() -> @rabbita.Cmd)?,
   )
 }
 
@@ -107,7 +110,15 @@ fn load_binding(
   payload : Error,
   scheduler : &@cmd.Scheduler,
 ) -> @sub.RunningSub? {
-  guard payload is InputBinding(id, session, initial, emit, paste_images) else {
+  guard payload
+    is InputBinding(
+      id,
+      session,
+      initial,
+      emit,
+      paste_images,
+      backspace_at_start,
+    ) else {
     return None
   }
   let mut tagger = emit
@@ -117,6 +128,11 @@ fn load_binding(
     raw => {
       try {
         let event : InputEvent = @json.from_json(@json.parse(raw))
+        if event.kind == "backspace-start" &&
+          backspace_at_start is Some(move_focus) {
+          scheduler.add(move_focus())
+          return
+        }
         // EditContext and rapid key events need the new logical selection before
         // the next animation frame. Rabbita renders the committed session later.
         apply_input(session, event)
@@ -156,7 +172,7 @@ fn load_binding(
       dispose(bridge)
     },
     update_tagger: payload => {
-      if payload is InputBinding(_, _, _, updated, _) {
+      if payload is InputBinding(_, _, _, updated, _, _) {
         tagger = updated
       }
     },
@@ -200,7 +216,7 @@ fn apply_input(session : @collab.Session, event : InputEvent) -> Unit {
         })
       session.dispatch(Insert(if code { "\n" } else { "\u2028" }))
     }
-    "backspace" => session.dispatch(Backspace)
+    "backspace" | "backspace-start" => session.dispatch(Backspace)
     "delete-forward" => session.dispatch(DeleteForward)
     "indent-list" => session.dispatch(IndentList)
     "outdent-list" => session.dispatch(OutdentList)
@@ -247,6 +263,7 @@ pub fn create(
     @rabbita.none
   },
   image_action~ : (String, String) -> @rabbita.Cmd = (_, _) => @rabbita.none,
+  backspace_at_start? : () -> @rabbita.Cmd,
 ) -> Editor {
   let initial = session.view()
   let id = next_editor_id()
@@ -312,7 +329,14 @@ pub fn create(
       @sub.custom_sub(
         "blocks:\{id}",
         Local,
-        InputBinding(id, session, wire(state), emit, receive_images),
+        InputBinding(
+          id,
+          session,
+          wire(state),
+          emit,
+          receive_images,
+          backspace_at_start,
+        ),
         @sub.SubLoader(load_binding),
       )
     },
@@ -415,6 +439,13 @@ pub fn create(
               .data_set(
                 "trailing-paragraph",
                 snapshot.document.has_trailing_paragraph().to_string(),
+              )
+              .data_set(
+                "only-table",
+                match snapshot.document.blocks {
+                  [Table(table, _)] => table
+                  _ => ""
+                },
               )
               .data_set("blocks-editor", id),
             {

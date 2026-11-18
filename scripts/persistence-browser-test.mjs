@@ -245,7 +245,8 @@ try {
   await insert(a, 'In flight one ');
   await a.waitForFunction(() => window.__heldAcks.length > 0);
   await insert(a, 'In flight two ');
-  check(await status(a).getAttribute('data-save-status') === 'saving', 'new edits do not prematurely clear saving');
+  await a.locator('[data-save-status="editing"]').waitFor();
+  check(await status(a).getAttribute('data-body-save-status') === 'saving', 'new edits show Editing without acknowledging an in-flight save');
   await a.evaluate(() => {
     window.__holdAcks = false;
     for (const [socket, data] of window.__heldAcks.splice(0)) socket.dispatchEvent(new MessageEvent('message', { data }));

@@ -7,6 +7,7 @@ import {
   "ourdocs/frontend/menu",
   "moonbitlang/core/encoding/base64",
   "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/dom",
   "ourdocs/blocks/browser",
   "ourdocs/blocks/collab",
   "ourdocs/frontend/i18n",

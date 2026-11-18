@@ -40,6 +40,7 @@ fn icon(name : String) -> @html.Html {
     "previous" => "m15 5-7 7 7 7"
     "chevron-down" => "m6 9 6 6 6-6"
     "check" => "m5 12 4 4L19 6"
+    "pencil" => "m16 3 5 5-12 12-6 1 1-6L16 3z M14 5l5 5"
     "cloud" => "M7 18a5 5 0 0 1-1-10 7 7 0 0 1 13 2 4 4 0 0 1-1 8H7"
     "cloud-off" =>
       "m3 3 18 18 M7 18a5 5 0 0 1-2-9 M9 5a7 7 0 0 1 10 5 4 4 0 0 1 2 6 M10 18h5"

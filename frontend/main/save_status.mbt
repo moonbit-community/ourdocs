@@ -22,9 +22,7 @@ fn document_save_status(
       icon: "alert",
     }
   }
-  let title_pending = title.busy ||
-    title.uncertain ||
-    (title.editing && title.draft != title.document.title)
+  let title_pending = title.pending()
   if title_pending && !title.error.is_empty() {
     return {
       kind: "error",
@@ -57,6 +55,14 @@ fn document_save_status(
       icon: "sync",
     }
   }
+  if live.editing || composing {
+    return {
+      kind: "editing",
+      label: "save.editing",
+      detail: "save.note",
+      icon: "pencil",
+    }
+  }
   if live.busy || title.busy {
     return {
       kind: "saving",
@@ -65,7 +71,7 @@ fn document_save_status(
       icon: "sync",
     }
   }
-  if composing || title.composing || live.dirty || title_pending {
+  if live.dirty || title.composing || title_pending {
     return {
       kind: "unsaved",
       label: "save.unsaved",
@@ -119,7 +125,7 @@ fn save_shortcut_component(
           match status.kind {
             "saved" => "save.toastSaved"
             "offline" => "save.offlineHint"
-            "unsaved" => "save.toastPending"
+            "unsaved" | "editing" => "save.toastPending"
             _ => "save.toastSaving"
           },
         )

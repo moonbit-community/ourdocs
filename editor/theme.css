@@ -187,6 +187,8 @@
 .editor-formatting-stack[data-positioning="anchor"][data-selection-direction="backward"] { left: clamp(8px, calc(anchor(right) - var(--editor-panel-width)), calc(100vw - var(--editor-panel-width) - 8px)); bottom: auto; top: calc(anchor(bottom) + 8px); }
 .editor-floating[data-positioning="fallback"] { position: absolute; }
 @position-try --editor-floating-viewport { top: 8px; bottom: auto; }
+.editor-command-menu[data-menu-mode="suggestions"][data-positioning="anchor"][data-retry-anchor] { position-try-fallbacks: --editor-floating-above, --editor-floating-viewport; }
+@position-try --editor-floating-above { top: auto; bottom: calc(anchor(top) + 8px); }
 .editor-selection-toolbar { display: flex; align-items: center; gap: 2px; padding: 5px; background: var(--ui-overlay-background); border-radius: 6px; box-shadow: var(--ui-overlay-shadow); }
 [data-editor-ui] { anchor-scope: --editor-color-toolbar, --editor-color-trigger; }
 .editor-formatting-stack { width: max-content; background: transparent; box-shadow: none; border-radius: 0; pointer-events: none; anchor-name: --editor-color-toolbar; }
@@ -518,6 +520,7 @@
 .blocks-table-cell-select:hover, .blocks-table-cell-select:focus-visible { background: var(--blocks-accent); }
 /* A composited selection layer tints every child kind without changing content. */
 .blocks-table [data-cell-selected]::after { content: ''; position: absolute; inset: -1px 0 0 -1px; pointer-events: none; z-index: 4; background: var(--blocks-grid-selection-tint); border: solid var(--blocks-accent); border-width: var(--cell-selection-top, 0) var(--cell-selection-right, 0) var(--cell-selection-bottom, 0) var(--cell-selection-left, 0); }
+.blocks-table[data-block-selected] { outline: 2px solid var(--blocks-accent); outline-offset: 2px; }
 .blocks-table [data-selection-top] { --cell-selection-top: 2px; }
 .blocks-table [data-selection-right] { --cell-selection-right: 2px; }
 .blocks-table [data-selection-bottom] { --cell-selection-bottom: 2px; }

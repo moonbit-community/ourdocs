@@ -36,7 +36,7 @@ try{
   const id=expected.at(-1),original=await(await api.get(baseURL+'/api/documents/'+id)).json();
   await page.goto(baseURL+'/documents/'+id);await page.locator('.document-title-button').waitFor();
   await page.locator('.document-title-button').click();await page.locator('.document-title-input').fill(original.document.title+' '+label);
-  await page.getByRole('button',{name:'Save title',exact:true}).click();await page.locator('.document-title-button').filter({hasText:label}).waitFor();
+  await page.locator('.document-title-input').blur();await page.locator('.document-title-button').filter({hasText:label}).waitFor();await page.locator('[data-save-status="saved"]').waitFor();
   check(JSON.stringify(await sidebarIds())===JSON.stringify(expected),label+': local title edits keep the sidebar order');
   await page.locator('.blocks-surface p').first().click();await page.keyboard.press('End');await page.keyboard.insertText(' Stable ordering '+label+'.');
   let persisted;

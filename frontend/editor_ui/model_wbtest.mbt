@@ -374,10 +374,9 @@ test "object toolbar actions use the selected identity and retain empty containe
   let initial = @core.State::new(document).unwrap()
   let selected = initial.apply(Select(5, 6)).snapshot()
   assert_eq(selected_object_block(selected), Some("divider"))
-  assert_eq(object_selection_commands(selected, "duplicate"), None)
   let removed = initial
     .apply(Select(5, 6))
-    .apply(object_selection_commands(selected, "delete").unwrap()[0])
+    .apply(selection_delete_command(selected).unwrap())
   assert_eq(removed.snapshot().document.blocks[0], document.blocks[0])
   match removed.snapshot().document.blocks[1] {
     Quote("quote", [Text(_, Paragraph, [])]) => ()
@@ -391,10 +390,39 @@ test "object toolbar actions use the selected identity and retain empty containe
     .apply(Select(0, 3))
     .snapshot()
   assert_eq(selected_object_block(selection), None)
-  assert_eq(object_selection_commands(selection, "duplicate"), None)
-  assert_eq(object_selection_commands(selection, "delete"), Some([Backspace]))
+  assert_eq(selection_delete_command(selection), Some(Backspace))
   let prose = menu_snapshot("Text", 0)
-  assert_eq(object_selection_commands(prose, "delete"), None)
+  assert_eq(selection_delete_command(prose), None)
+}
+
+///|
+test "only a complete selection of a sole code block can delete it from the toolbar" {
+  let code : @core.Block = Text("code", CodeBlock("moonbit"), [
+    { text: "let x = 1", marks: [], },
+  ])
+  let state = @core.State::new({ blocks: [code], }).unwrap()
+  for (anchor, focus) in [(0, 9), (9, 0)] {
+    let snapshot = state.apply(Select(anchor, focus)).snapshot()
+    assert_eq(selection_delete_command(snapshot), Some(DeleteBlock("code")))
+    assert_eq(selected_object_block(snapshot), None)
+  }
+  for (anchor, focus) in [(0, 8), (1, 9), (0, 0)] {
+    assert_eq(
+      selection_delete_command(state.apply(Select(anchor, focus)).snapshot()),
+      None,
+    )
+  }
+  let mixed = @core.State::new({
+    blocks: [code, @core.Block::paragraph("prose", "Text")],
+  }).unwrap()
+  assert_eq(
+    selection_delete_command(mixed.apply(Select(0, 9)).snapshot()),
+    None,
+  )
+  assert_eq(
+    selection_delete_command(mixed.apply(Select(0, 14)).snapshot()),
+    None,
+  )
 }
 
 ///|

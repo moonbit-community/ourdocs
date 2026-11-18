@@ -140,7 +140,7 @@ try {
   await insert(page, 'LOCAL OFFLINE 中文 🚀 '); await bodyLocal();
   await page.getByRole('button', { name: /^Edit title:/ }).click();
   await titleInput().fill('Offline title draft');
-  await page.locator('[data-title-local-status="saved"]').waitFor();
+  await page.locator('[data-title-local-status="saved"]').waitFor({ state: 'attached' });
   await titleInput().evaluate(input => {
     window.__titleWrites = [];
     window.__draftOriginalPut = IDBObjectStore.prototype.put;
@@ -172,8 +172,9 @@ try {
   await insert(remote, 'REMOTE CONCURRENT '); await bodySynced(remote);
   await remote.getByRole('button', { name: /^Edit title:/ }).click();
   await remote.getByRole('textbox', { name: 'Document title', exact: true }).fill('Remote renamed title');
-  await remote.getByRole('button', { name: 'Save title', exact: true }).click();
+  await remote.getByRole('textbox', { name: 'Document title', exact: true }).blur();
   await remote.getByRole('button', { name: 'Edit title: Remote renamed title', exact: true }).waitFor();
+  await remote.locator('[data-save-status="saved"]').waitFor();
   await context.setOffline(false);
   await page.keyboard.press('ControlOrMeta+s');
   await page.waitForFunction(() => {
@@ -182,8 +183,8 @@ try {
   });
   await bodySynced();
   check((await page.locator('.blocks-surface').textContent()).includes('REMOTE CONCURRENT '), 'recovered CRDT merges concurrent server edits');
-  if(await page.getByRole('button', { name: 'Save title', exact: true }).count())await page.getByRole('button', { name: 'Save title', exact: true }).click();
   await page.getByRole('alert').filter({ hasText: 'Someone changed the title' }).waitFor();
+  if (!(await titleInput().count())) await page.locator('.document-title-button').click();
   check(await titleInput().inputValue() === 'Offline title draft', 'recovered title retains draft when its base revision conflicts');
   await page.getByRole('button', { name: 'Save my title', exact: true }).click();
   await titleButton('Offline title draft').waitFor();
@@ -193,11 +194,11 @@ try {
   await page.reload(); await bodySynced(); await titleButton('Offline title draft').waitFor();
   check((await page.locator('.blocks-surface').textContent()).includes('LOCAL OFFLINE'), 'merged edits survive a subsequent online reload');
   await titleButton('Offline title draft').click(); await titleInput().fill('Temporary reverted title');
-  await page.locator('[data-title-local-status="saved"]').waitFor();
+  await page.locator('[data-title-local-status="saved"]').waitFor({ state: 'attached' });
   await titleInput().fill('Offline title draft');
   await page.waitForTimeout(50);
   check((await records(page, 'title:alice:welcome:')).length === 0, 'reverting an unsubmitted title to its acknowledged value clears that local candidate');
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await titleInput().press('Escape');
 
   await page.evaluate(() => { window.__draftHoldAcks = true; });
   await insert(page, 'ACK FIRST '); await bodyLocal();
@@ -256,10 +257,10 @@ try {
   await insert(second, 'SECOND TAB '); await bodyLocal(second);
   check((await records(page, 'body:alice:welcome:')).length === 2, 'same-account tabs keep independent writer records');
   await page.getByRole('button', { name: /^Edit title:/ }).click(); await titleInput().fill('First tab title draft');
-  await page.locator('[data-title-local-status="saved"]').waitFor();
+  await page.locator('[data-title-local-status="saved"]').waitFor({ state: 'attached' });
   await second.getByRole('button', { name: /^Edit title:/ }).click();
   await second.getByRole('textbox', { name: 'Document title', exact: true }).fill('Second tab title draft');
-  await second.locator('[data-title-local-status="saved"]').waitFor();
+  await second.locator('[data-title-local-status="saved"]').waitFor({ state: 'attached' });
   await page.close({ runBeforeUnload: false }); await second.close({ runBeforeUnload: false });
   page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
   await openDocument();
@@ -274,8 +275,9 @@ try {
   await page.waitForFunction(() => document.getElementById('document-title-input')?.value === 'Second tab title draft');
   check(await titleInput().inputValue() === 'Second tab title draft', 'a recovered title is an explicit user choice rather than a last-writer overwrite');
   await reconnect();
-  if(await page.getByRole('button', { name: 'Save title', exact: true }).count())await page.getByRole('button', { name: 'Save title', exact: true }).click();
+  if (await titleInput().count()) await titleInput().blur();
   await titleButton('Second tab title draft').waitFor();
+  await saved();
 
   await disconnect(); await insert(page, 'ACCOUNT PRIVATE DRAFT '); await bodyLocal();
   check(!(await remote.locator('.blocks-surface').textContent()).includes('ACCOUNT PRIVATE DRAFT'), 'the account-isolation fixture contains an unsent local edit');

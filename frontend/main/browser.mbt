@@ -62,8 +62,8 @@ extern "js" fn document_request_id() -> String =
   #|() => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
 
 ///|
-extern "js" fn focus_title_input() -> Unit =
-  #|() => { const input = document.getElementById('document-title-input'); input?.focus(); input?.select(); }
+extern "js" fn focus_title_input(at_end : Bool) -> Unit =
+  #|(atEnd) => { const input = document.getElementById('document-title-input'); if (!input) return; input.focus(); if(atEnd)input.setSelectionRange(input.value.length,input.value.length);else input.select(); }
 
 ///|
 extern "js" fn title_input_value() -> String =
