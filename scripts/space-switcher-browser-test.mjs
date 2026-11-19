@@ -15,6 +15,10 @@ const dependencies=join(root,'.preview/editor-ci-deps');if(process.platform==='l
 assert.equal(spawnSync(join(root,'_build/native/release/build/ourdocs/backend/seed/seed.exe'),[],{env,encoding:'utf8'}).status,0);
 const browser=await (process.env.OURDOCS_SWITCHER_BROWSER==='webkit'?(await import('playwright')).webkit:chromium).launch({headless:true,env}),contexts=[],errors=[];let server,log='',checks=0;const check=(value,message)=>{assert.ok(value,message);checks++;};
 async function pageFor(){const context=await browser.newContext({serviceWorkers:'block',viewport:{width:1440,height:1000},reducedMotion:'reduce'});contexts.push(context);const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));return page;}
+async function aboveRight(panel,trigger){
+ const t=await trigger.boundingBox(),p=await panel.boundingBox();
+ check(Math.abs(p.x+p.width-t.x-t.width)<1&&Math.abs(t.y-p.y-p.height-6)<1,'space menu opens above with matching right edges: '+JSON.stringify({trigger:t,panel:p}));
+}
 try{
  server=spawn(join(root,'_build/native/release/build/ourdocs/backend/server/server.exe'),[],{env,stdio:['ignore','pipe','pipe']});for(const stream of [server.stdout,server.stderr])stream.on('data',data=>log+=data);
  for(let i=0;i<100;i++){if(server.exitCode!==null)throw Error(log);try{if((await fetch(baseURL+'/api/health')).ok)break;}catch{}await new Promise(done=>setTimeout(done,100));}
@@ -36,7 +40,7 @@ try{
  check(await firstRow.locator('.space-reorder-grip').evaluate(grip=>getComputedStyle(grip).opacity==='1'&&getComputedStyle(grip).pointerEvents==='auto'),'hovering a space item reveals its reorder grip');
  check(await page.locator('.space-reorder-grip').nth(1).evaluate(grip=>getComputedStyle(grip).opacity==='0')&&(await firstRow.boundingBox()).width===rowWidth,'other grips stay hidden and revealing one does not change the row width');
  await page.mouse.move(900,60);await firstRow.locator('.space-reorder-grip').focus();check(await firstRow.locator('.space-reorder-grip').evaluate(grip=>getComputedStyle(grip).opacity==='1'),'keyboard focus reveals the reorder grip without mouse hover');await trigger().focus();
- const t=await trigger().boundingBox(),p=await panel().boundingBox();check(Math.abs(p.x-t.x)<2&&p.y+p.height<=t.y+1&&t.y-p.y-p.height<14,'popover anchors directly above the bottom space identity');
+ await aboveRight(panel(),trigger());
  await panel().screenshot({path:join(directory,'space-switcher-detail.png'),animations:'disabled'});await page.screenshot({path:join(directory,'space-switcher-desktop.png'),fullPage:true,animations:'disabled'});
  await page.keyboard.press('Escape');await panel().waitFor({state:'hidden'});check(await trigger().evaluate(el=>el===document.activeElement),'Escape restores focus to trigger');
  await trigger().focus();await page.keyboard.press('ArrowDown');await panel().waitFor({state:'visible'});await page.waitForFunction(()=>document.activeElement?.matches('.space-option'));check(await page.locator('.space-option').first().evaluate(el=>el===document.activeElement),'keyboard open enters first space');
@@ -59,22 +63,27 @@ try{
  await page.locator('.space-reorder-grip').first().focus();await page.keyboard.press('ArrowDown');await panel().getByRole('alert').waitFor();check(JSON.stringify(await ids())===JSON.stringify(dragOrder),'save failure restores the previous order');await page.unroute('**/api/spaces/order');
  await page.keyboard.press('Escape');await page.reload();await page.waitForFunction(()=>document.querySelectorAll('.space-option').length===5);check(JSON.stringify(await ids())===JSON.stringify(dragOrder),'pointer order survives reload');
  const inside=async(target,width,height)=>{
+  await target.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
   const box=await target.boundingBox();
   check(box&&box.x>=11.5&&box.x+box.width<=width-11.5&&box.y>=11.5&&box.y+box.height<=height-11.5,'space picker keeps its viewport inset: '+JSON.stringify(box));
  };
  await page.setViewportSize({width:390,height:844});await trigger().click();await inside(panel(),390,844);
+ const mobileTrigger=await trigger().boundingBox(),mobilePanel=await panel().boundingBox();
+ check(Math.abs(mobilePanel.y-mobileTrigger.y-mobileTrigger.height-6)<1,'space menu opens below the compact header when there is no room above');
  await page.setViewportSize({width:320,height:460});await inside(panel(),320,460);await page.screenshot({path:join(directory,'space-switcher-mobile.png'),fullPage:true,animations:'disabled'});
  await panel().getByRole('link',{name:'Create space',exact:true}).click();await page.getByRole('heading',{name:'Create space',exact:true}).waitFor();check(await panel().isHidden(),'navigation closes the popup');
 
  const fallback=await pageFor();await fallback.context().addCookies(await page.context().cookies());
  await fallback.addInitScript(()=>{
    const supports=CSS.supports.bind(CSS);
-   CSS.supports=(...args)=>args[0]==='(top:anchor(bottom)) and (position-try-fallbacks:flip-block)'?false:supports(...args);
+   CSS.supports=(...args)=>args[0]==='(bottom:anchor(top)) and (position-try-fallbacks:flip-block)'?false:supports(...args);
  });
- await fallback.setViewportSize({width:320,height:460});await fallback.goto(baseURL+'/documents/welcome');
- await fallback.getByRole('button',{name:'Switch space',exact:true}).click();
+ await fallback.goto(baseURL+'/documents/welcome');
+ const fallbackTrigger=fallback.getByRole('button',{name:'Switch space',exact:true});
+ await fallbackTrigger.click();
  const fallbackPanel=fallback.locator('#space-switcher-panel[data-positioning=fallback]');
- await fallbackPanel.waitFor();await inside(fallbackPanel,320,460);
+ await fallbackPanel.waitFor();await aboveRight(fallbackPanel,fallbackTrigger);
+ await fallback.setViewportSize({width:320,height:460});await inside(fallbackPanel,320,460);
  await fallback.keyboard.press('Escape');check(await fallbackPanel.isHidden(),'fallback picker supports Escape');
  await fallback.context().close();
 
