@@ -58,6 +58,8 @@ jobs:
           OURDOCS_TOAST_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/save-feedback-browser-test.mjs
       - name: Test native and compatibility editor input
         timeout-minutes: 20
+        env:
+          OURDOCS_EDITOR_WORKERS: '2'
         run: npm run test:editor:ci
       - name: Test attachment API and private delivery
         timeout-minutes: 3

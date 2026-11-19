@@ -68,6 +68,8 @@ const sharedSuites = [
 const allSuites = [...inputSuites, ...sharedSuites];
 const compatibilitySuites = process.env.OURDOCS_EDITOR_FULL_COMPATIBILITY === '1'
   ? allSuites : inputSuites;
+const workers = Number(process.env.OURDOCS_EDITOR_WORKERS ?? '1');
+if (![1, 2].includes(workers)) throw new Error('OURDOCS_EDITOR_WORKERS must be 1 or 2.');
 const directory = resolve(root, '.preview/editor-ci');
 await mkdir(directory, { recursive: true });
 const logPath = resolve(directory, 'preview.log');
@@ -88,8 +90,14 @@ const server = spawn(process.execPath, ['scripts/editor-preview.mjs'], {
   cwd: root, env, stdio: ['ignore', log.fd, log.fd],
 });
 const stopped = once(server, 'exit');
-let child;
-const interrupted = signal => { child?.kill(signal); server.kill(signal); process.exitCode = 1; };
+const children = new Set();
+let interruptedSignal;
+const interrupted = signal => {
+  interruptedSignal = signal;
+  for (const child of children) child.kill(signal);
+  server.kill(signal);
+  process.exitCode = 1;
+};
 const interrupt = () => interrupted('SIGINT');
 const terminate = () => interrupted('SIGTERM');
 process.once('SIGINT', interrupt);
@@ -98,17 +106,18 @@ process.once('SIGTERM', terminate);
 async function run(script, overrides = {}) {
   console.log('Running ' + script + ' ' + JSON.stringify(overrides));
   if (process.platform === 'linux') console.log('PID usage before suite: ' + (await readFile('/sys/fs/cgroup/pids.current', 'utf8').catch(() => 'unavailable')).trim());
+  if (interruptedSignal) throw new Error('Editor tests interrupted: ' + interruptedSignal);
   const diagnostics = ['editor-trailing-browser-test.mjs', 'editor-markdown-browser-test.mjs'].includes(script)
     ? { DEBUG: [env.DEBUG, 'pw:browser'].filter(Boolean).join(',') } : {};
   // Each browser owns descendants outside Node's direct child list. Adopt and
   // reap them per suite so a long matrix cannot exhaust the runner's PID limit.
   const command = reaper || process.execPath;
   const args = reaper ? ['-s', '-g', '--', process.execPath, 'scripts/' + script] : ['scripts/' + script];
-  child = spawn(command, args, {
+  const child = spawn(command, args, {
     cwd: root, env: { ...env, ...diagnostics, ...overrides }, stdio: 'inherit',
   });
-  const [code, signal] = await once(child, 'exit');
-  child = undefined;
+  children.add(child);
+  const [code, signal] = await once(child, 'exit').finally(() => children.delete(child));
   if (code !== 0) {
     if (process.platform === 'linux') {
       for (const file of ['/proc/meminfo', '/sys/fs/cgroup/memory.events', '/sys/fs/cgroup/memory.current', '/sys/fs/cgroup/memory.max', '/sys/fs/cgroup/pids.events', '/sys/fs/cgroup/pids.current', '/sys/fs/cgroup/pids.max']) {
@@ -117,6 +126,23 @@ async function run(script, overrides = {}) {
     }
     throw new Error(script + ' failed: ' + (signal || code));
   }
+}
+
+async function runSuites(suites, input) {
+  let next = 0;
+  let failure;
+  // The playground is stateless and each suite runs in its own browser.
+  // Finish work already in flight, but do not start another suite after failure.
+  await Promise.all(Array.from({ length: workers }, async () => {
+    while (next < suites.length && !failure) {
+      try {
+        await run(suites[next++], input);
+      } catch (error) {
+        failure ??= error;
+      }
+    }
+  }));
+  if (failure) throw failure;
 }
 
 try {
@@ -134,8 +160,8 @@ try {
   for (const [fallback, suites] of [['0', allSuites], ['1', compatibilitySuites]]) {
     const input = { OURDOCS_EDITOR_BROWSER: 'chromium', OURDOCS_EDITOR_POLYFILL: fallback };
     const started = performance.now();
-    for (const script of suites) await run(script, input);
-    console.log(`Passed ${suites.length} ${fallback === '1' ? 'compatibility' : 'native'} editor suites in ${((performance.now() - started) / 1000).toFixed(1)}s.`);
+    await runSuites(suites, input);
+    console.log(`Passed ${suites.length} ${fallback === '1' ? 'compatibility' : 'native'} editor suites in ${((performance.now() - started) / 1000).toFixed(1)}s (${workers} workers).`);
   }
   await run('editor-quote-style-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
   await run('editor-tips-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
