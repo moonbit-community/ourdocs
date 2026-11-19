@@ -1,12 +1,18 @@
 ///|
 #derive(Eq, @json.FromJson, @json.ToJson)
 struct SidebarLayout {
-  width : Int32
+  width : Int32?
   collapsed : Bool
 }
 
 ///|
-let sidebar_default_width : Int32 = 260
+let sidebar_min_width : Int32 = 200
+
+///|
+let sidebar_base_width : Int32 = 260
+
+///|
+let sidebar_max_width : Int32 = 480
 
 ///|
 enum SidebarMsg {
@@ -17,7 +23,12 @@ enum SidebarMsg {
 
 ///|
 fn SidebarLayout::normalized(self : SidebarLayout) -> SidebarLayout {
-  { ..self, width: self.width.max(200).min(400), }
+  {
+    ..self,
+    width: self.width.map(width => {
+      width.max(sidebar_min_width).min(sidebar_max_width)
+    }),
+  }
 }
 
 ///|
@@ -27,8 +38,8 @@ fn update_sidebar_layout(
 ) -> SidebarLayout {
   match msg {
     ToggleSidebar => { ..state, collapsed: !state.collapsed, }
-    ResizeSidebar(width) => { ..state, width, }.normalized()
-    ResetSidebar => { ..state, width: sidebar_default_width, }
+    ResizeSidebar(width) => { ..state, width: Some(width), }.normalized()
+    ResetSidebar => { ..state, width: None, }
   }
 }
 
@@ -46,7 +57,7 @@ fn sidebar_layout_component(
       let state : SidebarLayout = @json.from_json(
         @json.parse(load_sidebar_layout(owner)),
       ) catch {
-        _ => { width: sidebar_default_width, collapsed: false, }
+        _ => { width: None, collapsed: false, }
       }
       (state.normalized(), @rabbita.none)
     },
@@ -129,10 +140,16 @@ extern "js" fn listen_sidebar_resize(
   #|(owner,resized,reset)=>{
   #| const abort=new AbortController(),options={signal:abort.signal};let drag=null;
   #| const handle=target=>{const el=target.closest?.('[data-sidebar-resize]');return el?.closest('[data-sidebar-owner]')?.dataset.sidebarOwner===owner?el:null;};
-  #| const maxWidth=root=>Math.max(200,Math.min(400,root.clientWidth-parseFloat(getComputedStyle(root).getPropertyValue('--sidebar-main-min'))));
-  #| const clamp=(root,width)=>Math.max(200,Math.min(maxWidth(root),Math.round(width)));
+  #| const limits=root=>{
+  #|   const style=getComputedStyle(root),min=parseFloat(style.getPropertyValue('--sidebar-min-width'));
+  #|   const max=parseFloat(style.getPropertyValue('--sidebar-max-width')),main=parseFloat(style.getPropertyValue('--sidebar-main-min'));
+  #|   return {min,max:Math.max(min,Math.min(max,root.clientWidth-main))};
+  #| };
+  #| const clamp=(width,min,max)=>Math.max(min,Math.min(max,width));
   #| const resizeRoot=el=>el.closest('[data-sidebar-owner]');
-  #| const sync=el=>{if(!el?.getClientRects().length)return;const root=resizeRoot(el);el.setAttribute('aria-valuemax',String(maxWidth(root)));el.setAttribute('aria-valuenow',String(Math.round(root.querySelector('.sidebar').getBoundingClientRect().width)));};
+  #| const sync=el=>{if(!el?.getClientRects().length)return;const root=resizeRoot(el);el.setAttribute('aria-valuemax',String(limits(root).max));el.setAttribute('aria-valuenow',String(Math.round(root.querySelector('.sidebar').getBoundingClientRect().width)));};
+  #| const syncCurrent=()=>sync([...document.querySelectorAll('[data-sidebar-resize]')].find(handle));
+  #| const initialSync=requestAnimationFrame(syncCurrent);
   #| const finish=(cancel=false)=>{
   #|   if(!drag)return;const value=drag;drag=null;document.documentElement.classList.remove('sidebar-is-resizing');
   #|   if(value.handle.hasPointerCapture?.(value.pointer))value.handle.releasePointerCapture(value.pointer);
@@ -146,22 +163,25 @@ extern "js" fn listen_sidebar_resize(
   #|   drag={root,handle:el,pointer:event.pointerId,start:event.clientX,preferred:root.style.getPropertyValue('--sidebar-width'),original:width,width};el.setPointerCapture(event.pointerId);document.documentElement.classList.add('sidebar-is-resizing');
   #| },options);
   #| document.addEventListener('pointermove',event=>{
-  #|   if(!drag||drag.pointer!==event.pointerId)return;event.preventDefault();drag.width=clamp(drag.root,drag.original+event.clientX-drag.start);
+  #|   if(!drag||drag.pointer!==event.pointerId)return;event.preventDefault();
+  #|   const {min,max}=limits(drag.root);drag.width=clamp(Math.round(drag.original+event.clientX-drag.start),min,max);
   #|   drag.root.style.setProperty('--sidebar-width',drag.width+'px');drag.handle.setAttribute('aria-valuenow',String(drag.width));
   #| },options);
   #| document.addEventListener('pointerup',event=>{if(drag?.pointer===event.pointerId)finish();},options);
   #| document.addEventListener('pointercancel',()=>finish(true),options);
   #| document.addEventListener('lostpointercapture',()=>finish(true),options);
   #| window.addEventListener('blur',()=>finish(true),options);
-  #| window.addEventListener('resize',()=>{finish(true);sync([...document.querySelectorAll('[data-sidebar-resize]')].find(handle));},options);
+  #| window.addEventListener('resize',()=>{finish(true);syncCurrent();},options);
   #| document.addEventListener('focusin',event=>sync(handle(event.target)),options);
   #| document.addEventListener('keydown',event=>{
   #|   if(drag&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();finish(true);return;}
   #|   const el=handle(event.target);if(!el?.getClientRects().length)return;
   #|   const root=resizeRoot(el),step=event.shiftKey?32:8,current=Math.round(root.querySelector('.sidebar').getBoundingClientRect().width);
-  #|   if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const width=clamp(root,event.key==='Home'?200:event.key==='End'?400:current+(event.key==='ArrowLeft'?-step:step));if(width!==current)resized(width);}
-  #|   else if(event.key==='Enter'){event.preventDefault();reset();requestAnimationFrame(()=>sync(el));}
+  #|   if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){
+  #|     event.preventDefault();const {min,max}=limits(root),width=event.key==='Home'?min:event.key==='End'?max:clamp(current+(event.key==='ArrowLeft'?-step:step),min,max);
+  #|     if(width!==current){resized(width);requestAnimationFrame(()=>sync(el));}
+  #|   }else if(event.key==='Enter'){event.preventDefault();reset();requestAnimationFrame(()=>sync(el));}
   #| },options);
-  #| document.addEventListener('dblclick',event=>{if(handle(event.target)){event.preventDefault();reset();}},options);
-  #| return()=>{finish(true);abort.abort();};
+  #| document.addEventListener('dblclick',event=>{const el=handle(event.target);if(el){event.preventDefault();reset();requestAnimationFrame(()=>sync(el));}},options);
+  #| return()=>{finish(true);abort.abort();cancelAnimationFrame(initialSync);};
   #|}

@@ -301,7 +301,15 @@ fn workspace_component(
       attrs=Attrs::build()
         .data_set("sidebar-owner", user.id)
         .data_set("sidebar-collapsed", layout.collapsed.to_string())
-        .style("--sidebar-width", layout.width.to_string() + "px"),
+        .style("--sidebar-min-width", "\{sidebar_min_width}px")
+        .style("--sidebar-base-width", "\{sidebar_base_width}px")
+        .style("--sidebar-max-width", "\{sidebar_max_width}px")
+        .style(
+          "--sidebar-width",
+          layout.width
+          .map(width => "\{width}px")
+          .unwrap_or("var(--sidebar-auto-width)"),
+        ),
       [
         sidebar(
           language,

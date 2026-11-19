@@ -142,9 +142,9 @@ fn sidebar(
           .aria_orientation("vertical")
           .aria_controls("workspace-sidebar")
           .aria_label(@i18n.text(language, "sidebar.resize"))
-          .aria_valuemin("200")
-          .aria_valuemax("400")
-          .aria_valuenow(layout.width.to_string())
+          .aria_valuemin(sidebar_min_width.to_string())
+          .aria_valuemax(sidebar_max_width.to_string())
+          .aria_valuenow(layout.width.unwrap_or(sidebar_base_width).to_string())
           .data_set("sidebar-resize", "")
           .data_set("tooltip", @i18n.text(language, "sidebar.resizeHint")),
         nothing,
