@@ -177,7 +177,7 @@ Utility text uses the `body` and `label` roles, with smaller secondary metadata.
 
 ## Layout
 
-The desktop sidebar starts at 260px. Each desktop reading gutter is 5% of the viewport width with a 56px minimum. Once the main column can fit the 760px document paper and both gutters, the sidebar and main column share additional width until the sidebar reaches 480px. On narrower desktop windows, the sidebar can shrink to 200px to keep 580px for the main column. Pointer and keyboard resizing set a manual width. A double-click or Enter on the separator restores automatic sizing. Width and collapse preferences persist per account on the current device.
+The desktop sidebar auto-sizes with `clamp(200px, 25vw, 480px)`. Its effective maximum also accounts for the available width while preserving a 580px main column. The centered document paper remains capped at 760px, with reading gutters that grow with the viewport. Pointer and keyboard resizing set a manual width. A double-click or Enter on the separator restores automatic sizing. Width and collapse preferences persist per account on the current device.
 
 The collapse action aligns with the space-switcher chevron and reveals on sidebar hover or keyboard focus, with a visible control on touch devices. The sidebar slides as a unit while the main column follows its edge (220ms to open, 180ms to close). On compact screens, the controls fade in. Reduced motion switches immediately, and dragging always follows the pointer directly. The expand control appears in the 64px top bar. Toggling preserves the mounted document editor. The separator also supports arrows, Shift+arrows, Home/End, and Escape cancellation during pointer resizing. The document list has a maximum content width of 960px.
 

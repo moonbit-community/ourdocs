@@ -302,7 +302,6 @@ fn workspace_component(
         .data_set("sidebar-owner", user.id)
         .data_set("sidebar-collapsed", layout.collapsed.to_string())
         .style("--sidebar-min-width", "\{sidebar_min_width}px")
-        .style("--sidebar-base-width", "\{sidebar_base_width}px")
         .style("--sidebar-max-width", "\{sidebar_max_width}px")
         .style(
           "--sidebar-width",

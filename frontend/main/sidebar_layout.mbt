@@ -9,9 +9,6 @@ struct SidebarLayout {
 let sidebar_min_width : Int32 = 200
 
 ///|
-let sidebar_base_width : Int32 = 260
-
-///|
 let sidebar_max_width : Int32 = 480
 
 ///|
@@ -138,18 +135,33 @@ extern "js" fn listen_sidebar_resize(
   reset : () -> Unit,
 ) -> () -> Unit =
   #|(owner,resized,reset)=>{
-  #| const abort=new AbortController(),options={signal:abort.signal};let drag=null;
+  #| const abort=new AbortController(),options={signal:abort.signal};let drag=null,mountedHandle;
   #| const handle=target=>{const el=target.closest?.('[data-sidebar-resize]');return el?.closest('[data-sidebar-owner]')?.dataset.sidebarOwner===owner?el:null;};
   #| const limits=root=>{
-  #|   const style=getComputedStyle(root),min=parseFloat(style.getPropertyValue('--sidebar-min-width'));
-  #|   const max=parseFloat(style.getPropertyValue('--sidebar-max-width')),main=parseFloat(style.getPropertyValue('--sidebar-main-min'));
-  #|   return {min,max:Math.max(min,Math.min(max,root.clientWidth-main))};
+  #|   const style=getComputedStyle(root),available=root.clientWidth;
+  #|   const min=parseFloat(style.getPropertyValue('--sidebar-min-width'));
+  #|   const main=parseFloat(style.getPropertyValue('--sidebar-main-min'));
+  #|   const maxWidth=parseFloat(style.getPropertyValue('--sidebar-max-width'));
+  #|   const ratio=parseFloat(style.getPropertyValue('--sidebar-max-ratio'));
+  #|   const max=Math.min(maxWidth,innerWidth*ratio,available-main);
+  #|   return {min,max:Math.max(min,Math.floor(max))};
   #| };
   #| const clamp=(width,min,max)=>Math.max(min,Math.min(max,width));
   #| const resizeRoot=el=>el.closest('[data-sidebar-owner]');
-  #| const sync=el=>{if(!el?.getClientRects().length)return;const root=resizeRoot(el);el.setAttribute('aria-valuemax',String(limits(root).max));el.setAttribute('aria-valuenow',String(Math.round(root.querySelector('.sidebar').getBoundingClientRect().width)));};
-  #| const syncCurrent=()=>sync([...document.querySelectorAll('[data-sidebar-resize]')].find(handle));
-  #| const initialSync=requestAnimationFrame(syncCurrent);
+  #| const currentWidth=root=>Math.round(root.querySelector('.sidebar').getBoundingClientRect().width);
+  #| const sync=el=>{
+  #|   if(!el?.getClientRects().length)return;
+  #|   const root=resizeRoot(el),{min,max}=limits(root);
+  #|   el.setAttribute('aria-valuemax',String(max));
+  #|   el.setAttribute('aria-valuenow',String(clamp(currentWidth(root),min,max)));
+  #| };
+  #| const syncCurrent=()=>{
+  #|   mountedHandle=[...document.querySelectorAll('[data-sidebar-resize]')].find(handle);
+  #|   sync(mountedHandle);
+  #| };
+  #| const mounts=new MutationObserver(()=>{if(!mountedHandle?.isConnected)syncCurrent();});
+  #| mounts.observe(document.getElementById('app'),{childList:true,subtree:true});
+  #| syncCurrent();
   #| const finish=(cancel=false)=>{
   #|   if(!drag)return;const value=drag;drag=null;document.documentElement.classList.remove('sidebar-is-resizing');
   #|   if(value.handle.hasPointerCapture?.(value.pointer))value.handle.releasePointerCapture(value.pointer);
@@ -159,7 +171,7 @@ extern "js" fn listen_sidebar_resize(
   #| };
   #| document.addEventListener('pointerdown',event=>{
   #|   const el=handle(event.target);if(!el?.getClientRects().length||event.button!==0)return;
-  #|   event.preventDefault();el.focus({preventScroll:true});const root=resizeRoot(el),sidebar=root.querySelector('.sidebar'),width=Math.round(sidebar.getBoundingClientRect().width);
+  #|   event.preventDefault();el.focus({preventScroll:true});const root=resizeRoot(el),width=currentWidth(root);
   #|   drag={root,handle:el,pointer:event.pointerId,start:event.clientX,preferred:root.style.getPropertyValue('--sidebar-width'),original:width,width};el.setPointerCapture(event.pointerId);document.documentElement.classList.add('sidebar-is-resizing');
   #| },options);
   #| document.addEventListener('pointermove',event=>{
@@ -176,12 +188,12 @@ extern "js" fn listen_sidebar_resize(
   #| document.addEventListener('keydown',event=>{
   #|   if(drag&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();finish(true);return;}
   #|   const el=handle(event.target);if(!el?.getClientRects().length)return;
-  #|   const root=resizeRoot(el),step=event.shiftKey?32:8,current=Math.round(root.querySelector('.sidebar').getBoundingClientRect().width);
+  #|   const root=resizeRoot(el),step=event.shiftKey?32:8,current=currentWidth(root);
   #|   if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){
   #|     event.preventDefault();const {min,max}=limits(root),width=event.key==='Home'?min:event.key==='End'?max:clamp(current+(event.key==='ArrowLeft'?-step:step),min,max);
   #|     if(width!==current){resized(width);requestAnimationFrame(()=>sync(el));}
   #|   }else if(event.key==='Enter'){event.preventDefault();reset();requestAnimationFrame(()=>sync(el));}
   #| },options);
   #| document.addEventListener('dblclick',event=>{const el=handle(event.target);if(el){event.preventDefault();reset();requestAnimationFrame(()=>sync(el));}},options);
-  #| return()=>{finish(true);abort.abort();cancelAnimationFrame(initialSync);};
+  #| return()=>{finish(true);abort.abort();mounts.disconnect();};
   #|}

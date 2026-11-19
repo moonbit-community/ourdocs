@@ -196,11 +196,11 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 }
 .app-shell {
   --sidebar-main-min: 580px;
-  --sidebar-main-preferred: calc(var(--document-paper-max) + 2 * var(--reading-gutter));
-  --sidebar-surplus: max(0px, 100% - var(--sidebar-base-width) - var(--sidebar-main-preferred));
-  /* Share space beyond the full-width paper and its gutters equally. */
-  --sidebar-auto-width: calc(var(--sidebar-base-width) + var(--sidebar-surplus) / 2);
-  --sidebar-track: clamp(var(--sidebar-min-width), var(--sidebar-width), min(var(--sidebar-max-width), 100% - var(--sidebar-main-min)));
+  --sidebar-max-width: 480px;
+  --sidebar-max-ratio: .25;
+  --sidebar-width-limit: min(var(--sidebar-max-width), calc(100dvw * var(--sidebar-max-ratio)), calc(100% - var(--sidebar-main-min)));
+  --sidebar-auto-width: clamp(var(--sidebar-min-width), calc(100dvw * var(--sidebar-max-ratio)), var(--sidebar-max-width));
+  --sidebar-track: clamp(var(--sidebar-min-width), var(--sidebar-width, var(--sidebar-auto-width)), var(--sidebar-width-limit));
   --sidebar-open-progress: 1;
   --sidebar-motion-duration: 220ms;
   display: grid;

@@ -1,13 +1,9 @@
 ///|
-test "sidebar preferences clamp malformed widths without losing collapse state" {
-  assert_eq(
-    SidebarLayout::{ width: Some(-100), collapsed: true, }.normalized().width,
-    Some(200),
-  )
-  assert_eq(
-    SidebarLayout::{ width: Some(900), collapsed: false, }.normalized().width,
-    Some(480),
-  )
+test "sidebar preferences clamp widths to the supported range" {
+  let too_narrow : SidebarLayout = { width: Some(-100), collapsed: true, }
+  assert_true(too_narrow.normalized() == { width: Some(200), collapsed: true, })
+  let wide : SidebarLayout = { width: Some(900), collapsed: false, }
+  assert_true(wide.normalized() == { width: Some(480), collapsed: false, })
 }
 
 ///|
