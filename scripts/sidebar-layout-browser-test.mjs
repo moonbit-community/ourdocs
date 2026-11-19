@@ -15,7 +15,7 @@ const port=process.env.OURDOCS_SIDEBAR_PORT||'4550',base='http://127.0.0.1:'+por
 const dependencies=join(root,'.preview/editor-ci-deps');
 if(process.platform==='linux'&&existsSync(join(dependencies,'root'))){const arch=process.arch==='arm64'?'aarch64-linux-gnu':'x86_64-linux-gnu';env.LD_LIBRARY_PATH=[join(dependencies,'root/usr/lib',arch),join(dependencies,'root/lib',arch),env.LD_LIBRARY_PATH].filter(Boolean).join(':');env.FONTCONFIG_FILE=join(dependencies,'fonts.conf');}
 assert.equal(spawnSync(join(root,'_build/native/release/build/ourdocs/backend/seed/seed.exe'),[],{env,encoding:'utf8'}).status,0);
-const browser=await {chromium,webkit}[process.env.OURDOCS_BROWSER||'chromium'].launch({headless:true,env}),context=await browser.newContext({viewport:{width:1600,height:1000},serviceWorkers:'block',reducedMotion:'reduce'}),page=await context.newPage(),errors=[];
+const browser=await {chromium,webkit}[process.env.OURDOCS_BROWSER||'chromium'].launch({headless:true,env}),context=await browser.newContext({viewport:{width:1680,height:1000},serviceWorkers:'block',reducedMotion:'reduce'}),page=await context.newPage(),errors=[];
 page.on('pageerror',error=>errors.push(error.message));
 const sidebar=page.locator('.sidebar'),resize=page.locator('[data-sidebar-resize]'),collapse=page.locator('[data-sidebar-toggle=collapse]'),expand=page.locator('[data-sidebar-toggle=expand]'),surface=page.locator('.blocks-surface');
 const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
@@ -55,17 +55,25 @@ try{
  for(let i=0;i<100;i++){if(server.exitCode!==null)throw Error(log);try{if((await fetch(base+'/api/health')).ok)break;}catch{}await new Promise(done=>setTimeout(done,100));}
  await page.goto(base+'/documents/welcome');await page.getByLabel('Username',{exact:true}).fill('alice');await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await surface.waitFor();await page.locator('[data-save-status=saved]').waitFor();
  check(await width()===480,'wide desktop starts with the maximum sidebar width');
- for(const [available,expected] of [[830,250],[840,260],[1000,260],[1132,260],[1280,334],[1440,414],[1572,480],[1800,480]]){
+ for(const available of [830,840,1000,1132,1280,1440,1680,1920]){
   await sizeShell(available);
+  const gutter=Math.max(56,page.viewportSize().width*.05);
+  const fullPaper=760+2*gutter;
+  const expected=Math.round(Math.min(480,available-580,260+Math.max(0,available-260-fullPaper)/2));
+  const [start,end]=await page.locator('.reading-area').evaluate(el=>{
+   const style=getComputedStyle(el);
+   return [parseFloat(style.paddingInlineStart),parseFloat(style.paddingInlineEnd)];
+  });
+  check(Math.abs(start-gutter)<.05&&Math.abs(end-gutter)<.05,`${available}px of available width gives equal ${gutter}px desktop gutters`);
   check(await width()===expected,`${available}px of available width gives a ${expected}px automatic sidebar`);
   check(await resize.getAttribute('aria-valuenow')===String(expected),'separator announces the automatic width after resizing the window');
   check((await page.locator('.main-panel').boundingBox()).width>=580,'automatic sidebar leaves at least 580px for the main column');
-  if(available>=1132){
-   check((await page.locator('.document-paper').boundingBox()).width===760,'growing the sidebar leaves the full document width and reading gutters');
+  if(available-260>=fullPaper){
+   check((await page.locator('.document-paper').boundingBox()).width>=759.95,'growing the sidebar leaves the full document width and reading gutters');
   }
  }
  check((await stored())?.width==null,'resizing the window does not save a manual width');
- await sizeShell(1600);
+ await sizeShell(1680);
  await page.mouse.move(1400,800);await page.locator('.workspace-topbar').click();await frames();await page.waitForTimeout(150);
  check(await collapse.evaluate(el=>getComputedStyle(el).opacity==='0'&&getComputedStyle(el).pointerEvents==='none'),'collapse action stays hidden outside sidebar hover and focus');
  await sidebar.hover();await page.waitForTimeout(150);
@@ -99,7 +107,7 @@ try{
  check(await resize.getAttribute('aria-valuenow')==='320','separator announces the current width');
  await aligned('Resized width');
  await sizeShell(830);check(await width()===250&&(await stored()).width===320,'a narrow desktop clamps the manual width without overwriting it');
- await sizeShell(1600);check(await width()===320,'the manual width returns as space becomes available');
+ await sizeShell(1680);check(await width()===320,'the manual width returns as space becomes available');
  await page.reload();await surface.waitFor();check(await width()===320,'refresh restores the chosen width');
  await surface.evaluate(el=>{window.originalSidebarEditor=el;window.originalSidebarEntry=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id);});
  await sidebar.hover();await collapse.hover();await page.waitForTimeout(650);await page.locator('[data-ui-tooltip]').filter({visible:true}).waitFor();await collapse.click();await expand.waitFor();check(!(await sidebar.isVisible()),'collapse removes the sidebar from layout');
@@ -132,17 +140,19 @@ try{
  check(await expand.isVisible(),'workspace navigation keeps the collapsed preference');
  await expand.click();await collapse.waitFor();
  await page.goto(base+'/documents/welcome');await surface.waitFor();
- await sizeShell(1600);check(await width()===480,'automatic sizing survives reload and collapse');
+ await sizeShell(1680);check(await width()===480,'automatic sizing survives reload and collapse');
  await resize.focus();await page.keyboard.press('End');await frames();
  await page.keyboard.press('ArrowLeft');await frames();check(await width()===472,'keyboard resize sets a manual width again');
  for(const width of [821,820,768,601,600]){
    await page.setViewportSize({width,height:844});await frames();
    check(await resize.isVisible()===(width>820),`resize edge follows the compact breakpoint at ${width}px`);
-   check((await page.locator('.document-paper').boundingBox()).width>=480,`reader keeps at least 480px of text space at ${width}px`);
+   const minimumTextWidth=width>820?468:480;
+   check((await page.locator('.document-paper').boundingBox()).width>=minimumTextWidth,`reader keeps at least ${minimumTextWidth}px of text space at ${width}px`);
  }
  check((await stored()).width===472,'compact layout does not overwrite the desktop preference');
- await sizeShell(1600);check(await width()===472,'wider viewport restores the preferred sidebar width');
+ await sizeShell(1680);check(await width()===472,'wider viewport restores the preferred sidebar width');
  await page.setViewportSize({width:390,height:844});await frames();check(!(await resize.isVisible()),'mobile layout removes the desktop resize edge');
+ check(await page.locator('.reading-area').evaluate(el=>getComputedStyle(el).paddingInlineStart==='20px'),'phone layouts keep compact reading gutters');
  check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile sidebar does not create horizontal overflow');
  await sidebar.hover();await collapse.click();await expand.waitFor();check(await expand.isVisible(),'mobile collapsed navigation has an explicit reopen control');
  await expand.click();await collapse.waitFor();check(await sidebar.isVisible(),'mobile navigation can be reopened');
