@@ -6,6 +6,9 @@ struct SidebarLayout {
 }
 
 ///|
+let sidebar_default_width : Int32 = 260
+
+///|
 enum SidebarMsg {
   ToggleSidebar
   ResizeSidebar(Int32)
@@ -25,7 +28,7 @@ fn update_sidebar_layout(
   match msg {
     ToggleSidebar => { ..state, collapsed: !state.collapsed, }
     ResizeSidebar(width) => { ..state, width, }.normalized()
-    ResetSidebar => { ..state, width: 248, }
+    ResetSidebar => { ..state, width: sidebar_default_width, }
   }
 }
 
@@ -43,7 +46,7 @@ fn sidebar_layout_component(
       let state : SidebarLayout = @json.from_json(
         @json.parse(load_sidebar_layout(owner)),
       ) catch {
-        _ => { width: 248, collapsed: false, }
+        _ => { width: sidebar_default_width, collapsed: false, }
       }
       (state.normalized(), @rabbita.none)
     },
@@ -82,11 +85,11 @@ fn load_sidebar_binding(
 ) -> @sub.RunningSub? {
   guard payload is SidebarBinding(owner, emit) else { return None }
   let mut tagger = emit
-  let stop = listen_sidebar_resize(owner, (width, reset) => {
-    scheduler.add(
-      tagger(if reset { ResetSidebar } else { ResizeSidebar(width) }),
-    )
-  })
+  let stop = listen_sidebar_resize(
+    owner,
+    width => scheduler.add(tagger(ResizeSidebar(width))),
+    () => scheduler.add(tagger(ResetSidebar)),
+  )
   Some({
     unload: _ => stop(),
     update_tagger: payload => {
@@ -120,9 +123,10 @@ extern "js" fn focus_sidebar_collapse() -> Unit =
 ///|
 extern "js" fn listen_sidebar_resize(
   owner : String,
-  resized : (Int32, Bool) -> Unit,
+  resized : (Int32) -> Unit,
+  reset : () -> Unit,
 ) -> () -> Unit =
-  #|(owner,resized)=>{
+  #|(owner,resized,reset)=>{
   #| const abort=new AbortController(),options={signal:abort.signal};let drag=null;
   #| const handle=target=>{const el=target.closest?.('[data-sidebar-resize]');return el?.closest('[data-sidebar-owner]')?.dataset.sidebarOwner===owner?el:null;};
   #| const maxWidth=root=>Math.max(200,Math.min(400,root.clientWidth-parseFloat(getComputedStyle(root).getPropertyValue('--sidebar-main-min'))));
@@ -133,7 +137,7 @@ extern "js" fn listen_sidebar_resize(
   #|   if(!drag)return;const value=drag;drag=null;document.documentElement.classList.remove('sidebar-is-resizing');
   #|   if(value.handle.hasPointerCapture?.(value.pointer))value.handle.releasePointerCapture(value.pointer);
   #|   if(cancel){value.root.style.setProperty('--sidebar-width',value.preferred);sync(value.handle);}
-  #|   else if(value.width!==value.original)resized(value.width,false);
+  #|   else if(value.width!==value.original)resized(value.width);
   #|   else {value.root.style.setProperty('--sidebar-width',value.preferred);sync(value.handle);}
   #| };
   #| document.addEventListener('pointerdown',event=>{
@@ -155,9 +159,9 @@ extern "js" fn listen_sidebar_resize(
   #|   if(drag&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();finish(true);return;}
   #|   const el=handle(event.target);if(!el?.getClientRects().length)return;
   #|   const root=resizeRoot(el),step=event.shiftKey?32:8,current=Math.round(root.querySelector('.sidebar').getBoundingClientRect().width);
-  #|   if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const width=clamp(root,event.key==='Home'?200:event.key==='End'?400:current+(event.key==='ArrowLeft'?-step:step));if(width!==current)resized(width,false);}
-  #|   else if(event.key==='Enter'){event.preventDefault();resized(248,true);requestAnimationFrame(()=>sync(el));}
+  #|   if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const width=clamp(root,event.key==='Home'?200:event.key==='End'?400:current+(event.key==='ArrowLeft'?-step:step));if(width!==current)resized(width);}
+  #|   else if(event.key==='Enter'){event.preventDefault();reset();requestAnimationFrame(()=>sync(el));}
   #| },options);
-  #| document.addEventListener('dblclick',event=>{if(handle(event.target)){event.preventDefault();resized(248,true);}},options);
+  #| document.addEventListener('dblclick',event=>{if(handle(event.target)){event.preventDefault();reset();}},options);
   #| return()=>{finish(true);abort.abort();};
   #|}

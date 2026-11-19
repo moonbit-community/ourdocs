@@ -31,7 +31,7 @@ try{
  server=spawn(join(root,'_build/native/release/build/ourdocs/backend/server/server.exe'),[],{env,stdio:['ignore','pipe','pipe']});for(const stream of [server.stdout,server.stderr])stream.on('data',value=>log+=value);
  for(let i=0;i<100;i++){if(server.exitCode!==null)throw Error(log);try{if((await fetch(base+'/api/health')).ok)break;}catch{}await new Promise(done=>setTimeout(done,100));}
  await page.goto(base+'/documents/welcome');await page.getByLabel('Username',{exact:true}).fill('alice');await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await surface.waitFor();await page.locator('[data-save-status=saved]').waitFor();
- check(await width()===248,'desktop starts with the documented sidebar width');
+ check(await width()===260,'desktop starts with the documented sidebar width');
  await page.mouse.move(1400,800);await page.locator('.workspace-topbar').click();await frames();await page.waitForTimeout(150);
  check(await collapse.evaluate(el=>getComputedStyle(el).opacity==='0'&&getComputedStyle(el).pointerEvents==='none'),'collapse action stays hidden outside sidebar hover and focus');
  await sidebar.hover();await page.waitForTimeout(150);
@@ -59,7 +59,7 @@ try{
  await page.keyboard.press('Escape');
  check(await resize.getAttribute('role')==='separator'&&await resize.getAttribute('aria-orientation')==='vertical','resize edge exposes keyboard separator semantics');
  await surface.evaluate(el=>{window.originalSidebarEditor=el;window.originalSidebarEntry=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id);});
- let box=await resize.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+300);await page.mouse.down();await page.mouse.move(box.x+box.width/2+72,box.y+300,{steps:8});
+ let box=await resize.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+300);await page.mouse.down();await page.mouse.move(box.x+box.width/2+60,box.y+300,{steps:8});
  check(await width()===320,'pointer dragging resizes immediately before release');
  await page.mouse.up();await frames();check((await stored()).width===320,'release persists the new width');
  check(await resize.getAttribute('aria-valuenow')==='320','separator announces the current width');
@@ -78,10 +78,10 @@ try{
  await page.keyboard.press('Home');await frames();check(await width()===200,'Home selects minimum width');
  await aligned('Minimum width');
  await page.keyboard.press('End');await frames();check(await width()===400,'End selects maximum width');
- await page.keyboard.press('Enter');await frames();check(await width()===248,'Enter resets the width');
+ await page.keyboard.press('Enter');await frames();check(await width()===260,'Enter resets the width');
  box=await resize.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+200);await page.mouse.down();await page.mouse.move(box.x+80,box.y+200);await page.keyboard.press('Escape');await page.mouse.up();await frames();
- check(await width()===248&&(await stored()).width===248,'Escape cancels a resize without saving the intermediate width');
- await resize.focus();await page.keyboard.press('ArrowRight');await frames();await resize.dblclick();await frames();check(await width()===248,'double-click resets the width');
+ check(await width()===260&&(await stored()).width===260,'Escape cancels a resize without saving the intermediate width');
+ await resize.focus();await page.keyboard.press('ArrowRight');await frames();await resize.dblclick();await frames();check(await width()===260,'double-click resets the width');
  await page.screenshot({path:join(directory,'expanded.png')});
  await sidebar.hover();await collapse.click();await expand.waitFor();await page.waitForFunction(()=>JSON.parse(localStorage.getItem('ourdocs.sidebar.v1:alice')).collapsed);await page.reload();await expand.waitFor();check(!(await sidebar.isVisible()),'collapsed state survives refresh');
  await page.getByRole('link',{name:'Product & Design',exact:true}).click();await page.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();

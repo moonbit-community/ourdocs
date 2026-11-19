@@ -190,7 +190,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .login-footer { padding: 22px 24px 28px; text-align: center; font-size: 12px; color: var(--muted); }
 .error-banner { display: flex; align-items: flex-start; gap: 9px; background: #fff0f0; color: var(--error); font-size: 13px; border-radius: 6px; padding: 11px 13px; margin-top: 18px; }
 .error-banner p { flex: 1; }
-.app-shell { --sidebar-main-min: 580px; display: grid; grid-template: "sidebar topbar" auto "sidebar main" 1fr / clamp(200px, var(--sidebar-width, 248px), calc(100% - var(--sidebar-main-min))) minmax(0, 1fr); min-height: 100vh; }
+.app-shell { --sidebar-main-min: 580px; display: grid; grid-template: "sidebar topbar" auto "sidebar main" 1fr / clamp(200px, var(--sidebar-width, 260px), calc(100% - var(--sidebar-main-min))) minmax(0, 1fr); min-height: 100vh; }
 .app-shell[data-sidebar-collapsed="true"] { grid-template: "topbar" auto "main" 1fr / minmax(0, 1fr); }
 .sidebar[hidden] { display: none; }
 .sidebar { grid-area: sidebar; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; background: var(--sidebar); border-right: 1px solid var(--border); padding: 26px 14px 0; }
