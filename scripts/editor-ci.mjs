@@ -6,6 +6,68 @@ import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const root = resolve(import.meta.dirname, '..');
+// Repeat editing behaviors that depend on the browser input adapter.
+const inputSuites = [
+  'editor-browser-test.mjs',
+  'editor-interactions-browser-test.mjs',
+  'editor-block-start-browser-test.mjs',
+  'editor-container-browser-test.mjs',
+  'editor-container-exit-drag-browser-test.mjs',
+  'editor-table-browser-test.mjs',
+  'editor-table-clipboard-browser-test.mjs',
+  'editor-nested-tables-browser-test.mjs',
+  'editor-nested-table-caret-browser-test.mjs',
+  'editor-input-lease-browser-test.mjs',
+  'editor-context-browser-test.mjs',
+  'editor-slash-browser-test.mjs',
+  'editor-insertion-browser-test.mjs',
+  'editor-navigation-browser-test.mjs',
+  'editor-pointer-selection-browser-test.mjs',
+  'editor-lists-browser-test.mjs',
+  'editor-nested-lists-browser-test.mjs',
+  'editor-clipboard-browser-test.mjs',
+  'editor-toolbar-clipboard-browser-test.mjs',
+  'editor-formatting-browser-test.mjs',
+  'editor-code-block-browser-test.mjs',
+  'editor-code-wrap-browser-test.mjs',
+  'editor-composition-layout-browser-test.mjs',
+  'editor-ime-geometry-browser-test.mjs',
+  'editor-ime-activation-browser-test.mjs',
+  'editor-trailing-browser-test.mjs',
+  'editor-divider-browser-test.mjs',
+  'editor-markdown-browser-test.mjs',
+  'editor-todo-browser-test.mjs',
+];
+// These cover shared rendering, controls, and pointer gestures rather than
+// the second input adapter. Run them once unless doing a full matrix locally.
+const sharedSuites = [
+  'editor-table-sizing-browser-test.mjs',
+  'editor-table-fill-browser-test.mjs',
+  'editor-table-selection-threshold-browser-test.mjs',
+  'editor-table-layout-browser-test.mjs',
+  'editor-table-spacing-browser-test.mjs',
+  'editor-block-spacing-browser-test.mjs',
+  'editor-table-overflow-browser-test.mjs',
+  'editor-table-axis-scroll-browser-test.mjs',
+  'editor-table-guides-browser-test.mjs',
+  'editor-table-selection-kind-browser-test.mjs',
+  'editor-table-autoscroll-browser-test.mjs',
+  'editor-table-scroll-chain-browser-test.mjs',
+  'editor-table-selection-paint-browser-test.mjs',
+  'editor-menu-trigger-browser-test.mjs',
+  'editor-quote-handle-browser-test.mjs',
+  'editor-handle-hover-gap-browser-test.mjs',
+  'editor-table-handle-hit-browser-test.mjs',
+  'editor-whole-table-browser-test.mjs',
+  'editor-sorting-browser-test.mjs',
+  'editor-drop-indicators-browser-test.mjs',
+  'editor-typography-browser-test.mjs',
+  'editor-code-copy-browser-test.mjs',
+  'editor-placeholder-browser-test.mjs',
+];
+const allSuites = [...inputSuites, ...sharedSuites];
+const compatibilitySuites = process.env.OURDOCS_EDITOR_FULL_COMPATIBILITY === '1'
+  ? allSuites : inputSuites;
 const directory = resolve(root, '.preview/editor-ci');
 await mkdir(directory, { recursive: true });
 const logPath = resolve(directory, 'preview.log');
@@ -69,60 +131,11 @@ try {
     if (Date.now() >= deadline) throw new Error('Editor preview startup timed out; inspect ' + directory);
     await delay(100);
   }
-  for (const fallback of ['0', '1']) {
+  for (const [fallback, suites] of [['0', allSuites], ['1', compatibilitySuites]]) {
     const input = { OURDOCS_EDITOR_BROWSER: 'chromium', OURDOCS_EDITOR_POLYFILL: fallback };
-    await run('editor-browser-test.mjs', input);
-    await run('editor-interactions-browser-test.mjs', input);
-    await run('editor-block-start-browser-test.mjs', input);
-    await run('editor-container-browser-test.mjs', input);
-    await run('editor-container-exit-drag-browser-test.mjs', input);
-    await run('editor-table-browser-test.mjs', input);
-    await run('editor-table-sizing-browser-test.mjs', input);
-    await run('editor-table-fill-browser-test.mjs', input);
-    await run('editor-table-clipboard-browser-test.mjs', input);
-    await run('editor-nested-tables-browser-test.mjs', input);
-    await run('editor-nested-table-caret-browser-test.mjs', input);
-    await run('editor-table-selection-threshold-browser-test.mjs', input);
-    await run('editor-table-layout-browser-test.mjs', input);
-    await run('editor-table-spacing-browser-test.mjs', input);
-    await run('editor-block-spacing-browser-test.mjs', input);
-    await run('editor-table-overflow-browser-test.mjs', input);
-    await run('editor-table-axis-scroll-browser-test.mjs', input);
-    await run('editor-table-guides-browser-test.mjs', input);
-    await run('editor-table-selection-kind-browser-test.mjs', input);
-    await run('editor-table-autoscroll-browser-test.mjs', input);
-    await run('editor-table-scroll-chain-browser-test.mjs', input);
-    await run('editor-table-selection-paint-browser-test.mjs', input);
-    await run('editor-input-lease-browser-test.mjs', input);
-    await run('editor-context-browser-test.mjs', input);
-    await run('editor-slash-browser-test.mjs', input);
-    await run('editor-insertion-browser-test.mjs', input);
-    await run('editor-menu-trigger-browser-test.mjs', input);
-    await run('editor-quote-handle-browser-test.mjs', input);
-    await run('editor-handle-hover-gap-browser-test.mjs', input);
-    await run('editor-table-handle-hit-browser-test.mjs', input);
-    await run('editor-whole-table-browser-test.mjs', input);
-    await run('editor-navigation-browser-test.mjs', input);
-    await run('editor-pointer-selection-browser-test.mjs', input);
-    await run('editor-sorting-browser-test.mjs', input);
-    await run('editor-drop-indicators-browser-test.mjs', input);
-    await run('editor-lists-browser-test.mjs', input);
-    await run('editor-nested-lists-browser-test.mjs', input);
-    await run('editor-clipboard-browser-test.mjs', input);
-    await run('editor-toolbar-clipboard-browser-test.mjs', input);
-    await run('editor-formatting-browser-test.mjs', input);
-    await run('editor-typography-browser-test.mjs', input);
-    await run('editor-code-block-browser-test.mjs', input);
-    await run('editor-code-copy-browser-test.mjs', input);
-    await run('editor-code-wrap-browser-test.mjs', input);
-    await run('editor-composition-layout-browser-test.mjs', input);
-    await run('editor-placeholder-browser-test.mjs', input);
-    await run('editor-ime-geometry-browser-test.mjs', input);
-    await run('editor-ime-activation-browser-test.mjs', input);
-    await run('editor-trailing-browser-test.mjs', input);
-    await run('editor-divider-browser-test.mjs', input);
-    await run('editor-markdown-browser-test.mjs', input);
-    await run('editor-todo-browser-test.mjs', input);
+    const started = performance.now();
+    for (const script of suites) await run(script, input);
+    console.log(`Passed ${suites.length} ${fallback === '1' ? 'compatibility' : 'native'} editor suites in ${((performance.now() - started) / 1000).toFixed(1)}s.`);
   }
   await run('editor-quote-style-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
   await run('editor-tips-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
