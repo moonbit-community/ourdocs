@@ -2,7 +2,7 @@
 test "personal settings persist independently and reject invalid values atomically" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, token) = store.login("alice", "Ourdocs123!").unwrap()
   let (bob, _) = store.login("bob", "Ourdocs123!").unwrap()
   let saved = store.save_account_settings(
@@ -59,7 +59,7 @@ test "password change checks the current password and preserves only the current
 test "space settings enforce ownership and removing a member preserves their personal space" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
   let (charlie, token) = store.login("charlie", "Ourdocs123!").unwrap()
   let changed = store.update_space_settings(
@@ -103,7 +103,7 @@ test "space settings enforce ownership and removing a member preserves their per
 test "quick preference patches preserve profile data and other preferences" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (user, _) = store.login("alice", "Ourdocs123!").unwrap()
   store.save_account_settings(
     user, "Author", "en", "Asia/Shanghai", "system", "Profile bio",

@@ -23,7 +23,7 @@ fn elapse_mention_cooldowns(store : Store) -> Unit raise {
 test "mention delivery is authorized, durable, and unique across undo and redo" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
   let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
   let (bob, _) = store.login("bob", "Ourdocs123!").unwrap()
@@ -188,7 +188,7 @@ test "mention delivery is authorized, durable, and unique across undo and redo" 
 test "removing a pending mention cancels its reminder even when redone" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
   let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
   let state = store.document_state(alice, "welcome").unwrap()
@@ -243,7 +243,7 @@ test "removing a pending mention cancels its reminder even when redone" {
 test "upgrading a legacy inbox keeps existing reminders visible" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
   store.db.exec_script(
     "ALTER TABLE document_mentions DROP COLUMN deliver_at; ALTER TABLE document_mentions DROP COLUMN todo_preview;",
@@ -264,7 +264,7 @@ test "upgrading a legacy inbox keeps existing reminders visible" {
 test "a pending space invite can be mentioned without creating any reminder" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
   let (bob, _) = store.login("bob", "Ourdocs123!").unwrap()
   let origin = "https://docs.example.test"
@@ -335,7 +335,7 @@ test "a pending space invite can be mentioned without creating any reminder" {
 test "a to-do mention previews the text saved by the end of its cooldown" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
   let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
   let state = store.document_state(alice, "welcome").unwrap()

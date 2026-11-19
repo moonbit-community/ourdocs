@@ -2,7 +2,7 @@
 test "document trash revokes reads and writes while preserving state for exact restoration" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
   let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
   let (bob, _) = store.login("bob", "Ourdocs123!").unwrap()
@@ -49,7 +49,7 @@ test "document trash revokes reads and writes while preserving state for exact r
 test "document positions are stable before the first manual reorder" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
   let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
   store.db.execute("UPDATE documents SET updated_at='2000-01-01T00:00:00Z'", [])
@@ -93,7 +93,7 @@ test "document positions are stable before the first manual reorder" {
 test "document order initialization preserves saved positions and retained trash" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
   store.db.execute("DELETE FROM document_order", []) |> ignore
   let initial = store.db
@@ -149,7 +149,7 @@ test "document order initialization preserves saved positions and retained trash
 test "document ordering is shared atomic and unaffected by a title edit" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
   let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
   let order = store.documents(alice, "product").map(doc => doc.id).rev()

@@ -2,7 +2,7 @@
 test "missed mention mail is opt-in and sends one digest for unread reminders" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
   let origin = "https://docs.example.test"
   let opt_in = () => {
@@ -107,7 +107,7 @@ test "a queued digest is dropped if its only reminder is read, inaccessible, or 
   for reason in ["read", "revoked", "disabled"] {
     let store = Store::open(":memory:")
     defer store.close()
-    store.seed()
+    store.seed_for_test()
     let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
     store.db.exec_script(
       (
@@ -148,7 +148,7 @@ test "mail retries exclude individual reminders that lost access or were read" {
   let origin = "https://docs.example.test/"
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
   let (bob, _) = store.login("bob", "Ourdocs123!").unwrap()
   guard store.create_document(

@@ -1,7 +1,7 @@
 ///|
 fn attachment_test_setup() -> (Store, User, User, User) raise {
   let store = Store::open(":memory:")
-  store.seed()
+  store.seed_for_test()
   let users = store.db
     .query("SELECT * FROM users ORDER BY id", [])
     .map(row_user)

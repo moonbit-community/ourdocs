@@ -1,12 +1,21 @@
 ///|
 pub fn Store::seed(self : Store, rich_documents~ : Bool = false) -> Unit raise {
+  self.seed_with_password_hasher(password_hash, rich_documents~)
+}
+
+///|
+fn Store::seed_with_password_hasher(
+  self : Store,
+  hash_password : (String) -> String raise,
+  rich_documents~ : Bool,
+) -> Unit raise {
   // Import only into an empty database. Never reset passwords on a restart.
   guard self.db.query("SELECT id FROM users LIMIT 1", []).is_empty() else {
     return
   }
-  let alice_hash = password_hash("Ourdocs123!")
-  let bob_hash = password_hash("Ourdocs123!")
-  let charlie_hash = password_hash("Ourdocs123!")
+  let alice_hash = hash_password("Ourdocs123!")
+  let bob_hash = hash_password("Ourdocs123!")
+  let charlie_hash = hash_password("Ourdocs123!")
   self.db.begin()
   errdefer self.db.rollback()
   self.db.execute("INSERT INTO spaces VALUES (?, ?, ?)", [

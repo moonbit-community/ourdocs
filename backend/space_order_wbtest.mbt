@@ -2,7 +2,7 @@
 test "space order is personal persistent and cannot include inaccessible or duplicate spaces" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
   let (bob, _) = store.login("bob", "Ourdocs123!").unwrap()
   let project = store.create_space(alice, "a".repeat(32), "Reading group", "")
