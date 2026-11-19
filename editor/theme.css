@@ -292,7 +292,7 @@
 .editor-block-rail[data-motion="move"] { transition: top 200ms cubic-bezier(.34,.69,.1,1), left 40ms cubic-bezier(.34,.69,.1,1); }
 .editor-block-rail[data-positioning="anchor"] { position-anchor: var(--editor-anchor); inset: auto; left: max(0px, calc(anchor(left) - var(--editor-rail-offset))); top: calc(anchor(top) + var(--editor-rail-y, 0px)); position-visibility: anchors-visible; }
 .editor-block-rail[data-positioning="fallback"] { position: absolute; }
-.editor-rail-button { display: flex; align-items: center; justify-content: center; gap: 2px; width: 52px; height: 30px; padding: 3px; border: 1px solid var(--editor-chrome-border, #e4e7ed); border-radius: 4px; color: #8a909a; background: var(--blocks-paper, #fff); }
+.editor-rail-button { display: flex; align-items: center; justify-content: center; gap: 2px; width: 52px; height: 30px; padding: 3px; border: 1px solid var(--editor-chrome-border, #e4e7ed); border-radius: 4px; color: #8a909a; background: var(--blocks-paper, #fff); cursor: pointer; }
 .editor-rail-type { display: flex; color: var(--blocks-accent, #245bdb); }
 .editor-block-rail[data-compact="true"] .editor-rail-type .editor-glyph { width: 16px; }
 .editor-block-rail[data-compact="true"] .editor-rail-type svg { width: 16px; }
@@ -317,24 +317,38 @@
 .editor-is-dragging { overflow-anchor: none; }
 .editor-is-dragging, .editor-is-dragging * { cursor: grabbing !important; user-select: none !important; }
 [data-drag-source="true"] { opacity: .45; }
-.editor-is-dragging .blocks-surface [data-drag-source="origin"] { outline: 1px dashed var(--blocks-accent); outline-offset: 2px; }
 .editor-drag-preview { position: fixed; z-index: 120; pointer-events: none; box-sizing: border-box; max-width: calc(100vw - 16px); max-height: 160px; overflow: hidden; overflow-wrap: anywhere; padding: 10px 12px; color: var(--blocks-ink); background: var(--ui-overlay-background); border: 1px solid transparent; border-radius: 6px; box-shadow: var(--ui-overlay-shadow); font: 14px/1.6 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; opacity: .78; }
 .editor-drag-preview p, .editor-drag-preview li { margin: 0; }
 [data-editor-ui][data-dragging] :is(.editor-floating, .editor-block-rail) { visibility: hidden !important; pointer-events: none !important; }
 .editor-drag-preview .editor-drag-grid { margin: 0; }
+.editor-drop-indicator,
+.editor-is-dragging .blocks-surface :is([data-drag-source="origin"], [data-drop-placement="replace-empty"]) {
+  position: relative;
+}
+.editor-drop-indicator::after,
+.editor-is-dragging .blocks-surface :is([data-drag-source="origin"], [data-drop-placement="replace-empty"])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  inset-inline-start: var(--editor-drop-outline-start, 0px);
+  border: 1px dashed var(--blocks-accent);
+  border-radius: 4px;
+  pointer-events: none;
+}
+.editor-drop-indicator::after,
+.editor-is-dragging .blocks-surface [data-drop-placement="replace-empty"]::after {
+  background: color-mix(in srgb, var(--blocks-accent) 5%, transparent);
+}
 .editor-drop-indicator {
   display: block;
   box-sizing: border-box;
   block-size: calc(var(--blocks-line-height, 1.6) * 1em);
-  border: 1px dashed var(--blocks-accent);
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--blocks-accent) 5%, transparent);
   pointer-events: none;
 }
 .blocks-surface li > .editor-drop-indicator { margin-block-start: var(--blocks-text-block-gap, 12px); }
 @media (forced-colors: active) {
-  .editor-drop-indicator { border-color: Highlight; }
-  .editor-is-dragging .blocks-surface [data-drag-source="origin"] { outline-color: Highlight; }
+  .editor-drop-indicator::after,
+  .editor-is-dragging .blocks-surface :is([data-drag-source="origin"], [data-drop-placement="replace-empty"])::after { border-color: Highlight; }
 }
 
 /* Image atoms keep their intrinsic ratio while loading and during selection. */

@@ -78,12 +78,13 @@ async function inspect(name, sourceIndex, targetIndex, after, capture = false) {
   await beginDrag(source.id, target.id, after);
   const preview = await page.locator('.editor-drop-indicator').evaluate(line => {
     const rect = line.getBoundingClientRect(), style = getComputedStyle(line), surface = line.closest('.blocks-surface');
+    const border = getComputedStyle(line, '::after');
     return { left: rect.left, right: rect.right, height: rect.height, lineHeight: parseFloat(getComputedStyle(surface).lineHeight),
-      position: style.position, border: style.borderBlockStartStyle, target: line.dataset.dropTarget, after: line.dataset.dropAfter,
+      position: style.position, border: border.borderBlockStartStyle, radius: border.borderRadius, target: line.dataset.dropTarget, after: line.dataset.dropAfter,
       previous: line.previousElementSibling?.outerHTML.slice(0,120), next: line.nextElementSibling?.outerHTML.slice(0,120) };
   });
   check(preview.target === target.id && preview.after === String(after), name + ': preview uses the intended insertion boundary: ' + JSON.stringify({target,preview}));
-  check(preview.position === 'static' && preview.border === 'dashed' && Math.abs(preview.height - preview.lineHeight) < 1, name + ': the dashed slot occupies one body line in the destination flow');
+  check(preview.position === 'relative' && preview.border === 'dashed' && preview.radius === '4px' && Math.abs(preview.height - preview.lineHeight) < 1, name + ': the dashed slot occupies one body line in the destination flow');
   check(JSON.stringify(await snapshot()) === JSON.stringify(before), name + ': showing the slot leaves the document order and text intact');
   if (capture) await page.screenshot({ path: resolve(output, name + '.png'), fullPage: true });
   await page.mouse.up(); await settle();
@@ -92,10 +93,13 @@ async function inspect(name, sourceIndex, targetIndex, after, capture = false) {
   const moved = surface.locator(`[data-block-id=${JSON.stringify(source.id)}]`);
   const actual = await moved.evaluate(element => {
     const rect = element.getBoundingClientRect();
-    return { left: rect.left, right: rect.right, list: element.parentElement.matches('li'), tag: element.tagName };
+    const listed = element.parentElement.matches('li');
+    let outer = element.closest('ul,ol');
+    while (outer?.parentElement.matches('li')) outer = outer.parentElement.parentElement;
+    return { left: listed ? outer.getBoundingClientRect().left : rect.left, right: rect.right, list: listed, tag: element.tagName };
   });
   check(actual.list === isList && actual.tag === source.tag, name + ': dropping retains the source block type');
-  check(Math.abs(preview.left - actual.left) < 1 && Math.abs(preview.right - actual.right) < 1, name + ': indicator matches the dropped block horizontal bounds');
+  check(Math.abs(preview.left - actual.left) < 1 && Math.abs(preview.right - actual.right) < 1, name + ': indicator spans the content column and includes any marker gutter');
   if (name.includes('paragraph-list')) check(await surface.locator(':scope > ul').count() === 2, name + ': a paragraph splits a list instead of becoming an item');
   await surface.focus(); await page.keyboard.press('ControlOrMeta+z');
   await page.waitForFunction(before => {

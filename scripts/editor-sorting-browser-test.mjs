@@ -41,7 +41,7 @@ async function at(id, index) {
   await converge();
 }
 
-async function beginDrag(source, target, after = true) {
+async function beginDrag(source, target, after = true, marker = source === target ? '[data-drag-source="origin"]' : '.editor-drop-indicator') {
   await block(left, source).hover();
   const handle = handleFor(source);
   await handle.waitFor();
@@ -51,7 +51,7 @@ async function beginDrag(source, target, after = true) {
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(to.x + Math.min(to.width / 2, 80), after ? to.y + to.height - 2 : to.y + 2, { steps: 12 });
-  await page.locator(source === target ? '[data-drag-source="origin"]' : '.editor-drop-indicator').waitFor();
+  await page.locator(marker).waitFor();
   await frames();
 }
 
@@ -72,10 +72,11 @@ try {
   });
   await beginDrag(initial[0], initial[0]);
   const originStyles = await origin.evaluate(el => {
-    const { opacity, outlineStyle } = getComputedStyle(el);
-    return { opacity, outlineStyle };
+    const { borderTopStyle, borderRadius, top, bottom } = getComputedStyle(el, '::after');
+    return { opacity: getComputedStyle(el).opacity, borderTopStyle, borderRadius, top, bottom };
   });
-  check(originStyles.opacity === '1' && originStyles.outlineStyle === 'dashed', 'hovering the source outlines it without dimming');
+  check(originStyles.opacity === '1' && originStyles.borderTopStyle === 'dashed', 'hovering the source outlines it without dimming');
+  check(originStyles.borderRadius === '4px' && originStyles.top === '0px' && originStyles.bottom === '0px', 'the origin frame matches the block height and uses the same radius as the gap');
   check(await placeholder.count() === 0 && (await block(left, initial[1]).boundingBox()).y === nextBlock.y, 'the source outline leaves surrounding blocks in place');
   check(await page.locator('.editor-drag-preview').evaluate(el => Number(getComputedStyle(el).opacity)) === .78, 'the moving preview is translucent');
   await page.mouse.move(nextBlock.x + 40, nextBlock.y + nextBlock.height - 2);
@@ -218,6 +219,78 @@ try {
   await page.waitForFunction(() => !document.querySelector('.editor-drag-preview,.editor-drop-indicator'));
   await page.mouse.up();
   check(await surface(left).count() === 1 && !await page.locator('html').evaluate(element => element.classList.contains('editor-is-dragging')), 'unmount disposes drag overlays and global source styling');
+
+  await page.reload();
+  await surface(left).focus();
+  await page.keyboard.press('ControlOrMeta+a');
+  await surface(left).evaluate(element => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/html', '<p><strong>Move me</strong></p><p>Between</p><p></p><p>After</p>');
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  });
+  const blank = surface(left).locator('[data-empty-paragraph]');
+  await blank.waitFor();
+  await converge();
+  const [moving, between, empty, following] = await ids(left);
+  await block(left, moving).hover();
+  await handleFor(moving).waitFor();
+  await blank.hover();
+  const blankButton = left.locator(`[data-block-rail=${JSON.stringify(empty)}] .editor-rail-button`);
+  await blankButton.waitFor();
+  check(await blankButton.locator('.editor-rail-type').isVisible() && await blankButton.locator(':scope > .editor-glyph').count() === 0 && await handleFor(empty).count() === 0, 'the empty paragraph has a type icon and no six-dot grip');
+  const emptyBounds = await blank.boundingBox();
+  const followingBounds = await block(left, following).boundingBox();
+  await blankButton.hover();
+  await page.mouse.down();
+  await page.mouse.move(emptyBounds.x + 60, emptyBounds.y + 3);
+  await frames();
+  check(await page.locator('.editor-drag-preview').count() === 0, 'starting from the type-only button does not drag the empty paragraph');
+  await page.mouse.up();
+  await blankButton.click();
+  const blankMenu = left.locator('[data-command-menu]');
+  await blankMenu.waitFor();
+  check(await blankMenu.getAttribute('data-menu-target') === empty && await blankButton.getAttribute('aria-expanded') === 'true', 'the type-only button opens the empty paragraph actions');
+  await page.keyboard.press('Escape');
+  await blankMenu.waitFor({ state: 'detached' });
+  await blank.click();
+  await page.keyboard.press('Alt+F10');
+  await blankMenu.waitFor();
+  check(await blankMenu.getAttribute('data-menu-target') === empty && await handleFor(empty).count() === 0, 'the empty paragraph still exposes its actions by keyboard');
+  await page.keyboard.press('Escape');
+  await blankMenu.waitFor({ state: 'detached' });
+
+  const replacement = '[data-drop-placement="replace-empty"]';
+  await beginDrag(moving, empty, false, replacement);
+  check(await blank.evaluate(el => {
+    const frame = getComputedStyle(el, '::after');
+    return frame.borderTopStyle === 'dashed' && frame.borderRadius === '4px' && frame.top === '0px' && frame.bottom === '0px';
+  }), 'the dashed frame fits the empty paragraph and matches the regular placeholder');
+  check(await placeholder.count() === 0 && (await block(left, following).boundingBox()).y === followingBounds.y, 'replacement leaves the next paragraph in place');
+  check(await block(left, moving).getAttribute('data-drag-source') === 'true', 'the source dims because replacement changes the document');
+  await page.mouse.move(emptyBounds.x + 45, emptyBounds.y + emptyBounds.height - 2);
+  await frames();
+  check(await blank.getAttribute('data-drop-placement') === 'replace-empty', 'both halves of the empty paragraph replace the same slot');
+  await page.mouse.up();
+  await at(moving, 1);
+  check(JSON.stringify(await ids(left)) === JSON.stringify([between, moving, following]) && await block(left, moving).locator('strong').textContent() === 'Move me', 'drop replaces only the blank and keeps source identity and formatting');
+  check(await page.locator(replacement).count() === 0, 'release clears the replacement frame');
+  await page.keyboard.press('ControlOrMeta+z');
+  await at(moving, 0);
+  check(JSON.stringify(await ids(left)) === JSON.stringify([moving, between, empty, following]), 'one undo restores both the source order and the empty paragraph');
+  await beginDrag(moving, empty, true, replacement);
+  await surface(right).evaluate((element, id) => {
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
+    const leaf = entry.state.leaves.find(leaf => leaf.id === id);
+    entry.callback(JSON.stringify({ kind: 'text', start: leaf.start, end: leaf.start, text: 'Peer text', anchor: leaf.start + 9, focus: leaf.start + 9 }));
+  }, empty);
+  await page.locator(replacement).waitFor({ state: 'detached' });
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await converge();
+  check(await block(left, empty).textContent() === 'Peer text' && (await ids(left))[0] === moving, 'an edited target loses its replacement frame without losing the peer text');
+  await block(left, empty).hover();
+  await handleFor(empty).waitFor();
+  check(await handleFor(empty).isVisible(), 'a filled paragraph gets its drag handle back');
   check(errors.length === 0, `no browser exceptions: ${errors.join(', ')}`);
   console.log(`Block sorting passed (${assertions} assertions; ${engine}). Evidence: ${output}`);
 } catch (error) {

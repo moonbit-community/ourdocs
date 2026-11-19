@@ -65,7 +65,7 @@ try{
   await page.keyboard.press('ControlOrMeta+z');await converge();check(JSON.stringify(await tree())===JSON.stringify(original),'container-boundary movement is one undo action');
  }
  for(const nested of [false,true]){
-  const children='<blockquote><p>Quoted first</p><ul><li>Quoted last</li></ul></blockquote><p></p>';
+  const children='<blockquote><p>Quoted first</p><ul><li>Quoted last</li></ul></blockquote><p>Move past the quote</p>';
   await fixture(nested?'<blockquote>'+children+'</blockquote>':children);
   const scope=nested?surface.locator(':scope > blockquote'):surface;
   const source=scope.locator(':scope > p'),sourceId=await source.getAttribute('data-block-id'),quote=scope.locator(':scope > blockquote'),quoteId=await quote.getAttribute('data-quote-id'),original=await tree();
@@ -90,12 +90,27 @@ try{
   await fixture(sourceHtml+'<ol><li>Parent without children</li></ol>');
   const original=await tree(),source=surface.locator('[data-block-id]').first(),target=surface.locator('ol [data-block-id]').first(),id=await source.getAttribute('data-block-id');
   await source.hover();const handle=await left.locator(`[data-block-rail=${JSON.stringify(id)}] button`).boundingBox(),box=await target.boundingBox();
-  await page.mouse.move(handle.x+handle.width/2,handle.y+handle.height/2);await page.mouse.down();await page.mouse.move(box.x+125,box.y+box.height-2,{steps:12});await page.locator('.editor-drop-indicator').waitFor();await frames();
-  check(await page.locator('.editor-drop-indicator').getAttribute('data-drop-placement')==='inside-list','the indented lower region creates an explicit child destination');
-  check(await page.locator('.editor-drop-indicator').evaluate((el,x)=>Math.abs(el.getBoundingClientRect().left-x-26)<1,box.x),'the child indicator previews one additional indentation level');
-  await page.mouse.up();await converge();const child=surface.locator(`[data-block-id=${JSON.stringify(id)}]`);
-  check(await child.getAttribute('data-list-depth')==='1'&&await child.evaluate(el=>el.parentElement.parentElement.parentElement.matches('li')),'dropping creates the first nested item with unchanged identity');
-  await page.keyboard.press('ControlOrMeta+z');await converge();check(JSON.stringify(await tree())===JSON.stringify(original),'list-child conversion and movement undo together');
+  const isList=sourceHtml.startsWith('<ul>');
+  await page.mouse.move(handle.x+handle.width/2,handle.y+handle.height/2);await page.mouse.down();
+  if(isList){
+   const from=await source.boundingBox();await page.mouse.move(from.x-12,from.y+from.height/2);
+   const row=surface.locator('li[data-drag-source="origin"]');await row.waitFor();
+   check(await row.evaluate(el=>{
+    const decoration=getComputedStyle(el,'::after');
+    const gutter=el.getBoundingClientRect().left-el.closest('ul').getBoundingClientRect().left;
+    return gutter>0&&Math.abs(gutter+parseFloat(decoration.left))<1&&decoration.borderTopStyle==='dashed';
+   }),'the in-place list frame spans the bullet gutter as well as the text');
+  }
+  await page.mouse.move(box.x+125,box.y+box.height-2,{steps:12});await page.locator('.editor-drop-indicator').waitFor();await frames();
+  const marker=page.locator('.editor-drop-indicator');
+  check(await marker.getAttribute('data-drop-placement')===''&&await marker.getAttribute('data-drop-after')==='true','the lower right part of a list item targets its ordinary after slot');
+  check(await marker.evaluate(el=>Math.abs(el.getBoundingClientRect().left-el.closest('ol').getBoundingClientRect().left)<1),'the marker includes the list marker gutter');
+  await page.mouse.up();await converge();const moved=surface.locator(`[data-block-id=${JSON.stringify(id)}]`);
+  check(await moved.evaluate((el,list)=>{
+   const block=list?el.closest('ul'):el;
+   return block?.previousElementSibling?.matches('ol')&&(list?el.dataset.listDepth==='0':el.matches('p'));
+  },isList),'dropping to the right keeps the source type and does not create a child');
+  await page.keyboard.press('ControlOrMeta+z');await converge();check(JSON.stringify(await tree())===JSON.stringify(original),'reordering beside a list item undoes in one action');
  }
  check(errors.length===0,'no browser errors: '+errors.join('; '));await page.screenshot({path:resolve(output,'container-boundaries.png'),fullPage:true});
  console.log(`Container editing passed (${assertions} assertions; ${engine}${fallback?'; compatibility':''}).`);

@@ -701,9 +701,14 @@ fn render_blocks(
       _ => "div"
     }
     let attrs = @html.Attrs::build().data_set("block-id", id)
-    let attrs = if kind == Paragraph &&
+    let empty = @core.Block::Text(id, kind, runs).is_empty_paragraph()
+    let attrs = if empty {
+      attrs.data_set("empty-paragraph", "")
+    } else {
+      attrs
+    }
+    let attrs = if empty &&
       id == placeholder_block &&
-      runs.all(run => run.text.is_empty()) &&
       !paragraph_placeholder.is_empty() {
       attrs.data_set("paragraph-placeholder", paragraph_placeholder)
     } else {

@@ -34,7 +34,7 @@ export async function openTableActions(block) {
 }
 
 export async function openBlockActions(scope, block) {
-  const surface=scope.locator('.blocks-surface'),page=typeof scope.page==='function'?scope.page():scope;
+  const surface=scope.locator('.blocks-surface');
   const selected=await surface.evaluate(el=>{const state=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state;return state.anchor!==state.focus;});
   if(selected){
     // Selection tools deliberately suppress handle hover. The documented
@@ -42,7 +42,7 @@ export async function openBlockActions(scope, block) {
     await surface.press('Alt+F10');
   }else{
     await surface.locator(`[data-block-id=${JSON.stringify(block)}]`).hover();
-    await scope.locator(`[data-block-rail=${JSON.stringify(block)}] [data-drag-handle]`).click();
+    await scope.locator(`[data-block-rail=${JSON.stringify(block)}] .editor-rail-button`).click();
   }
   await scope.locator('[data-command-menu]').waitFor();
 }
@@ -69,7 +69,7 @@ export async function chooseBlockType(scope, command) {
     await scope.locator(`[data-command-menu] [data-command-id=${JSON.stringify(command)}]`).click();
     await scope.locator('[data-command-menu]').waitFor({state:'hidden'});return;
   }
-  const current=await scope.locator(`[data-block-rail=${JSON.stringify(block)}] [data-drag-handle]`).getAttribute('data-block-type');
+  const current=await scope.locator(`[data-block-rail=${JSON.stringify(block)}] .editor-rail-button`).getAttribute('data-block-type');
   const quoted=await surface.locator(`[data-block-id=${JSON.stringify(block)}]`).evaluate(el=>!!el.closest('blockquote'));
   if(command==='quote'&&quoted){
     await surface.press('Escape');await scope.locator('[data-command-menu]').waitFor({state:'hidden'});
