@@ -14,31 +14,36 @@ fn sidebar(
 ) -> @html.Html {
   let space_path = space.map(s => "/spaces/\{encoded(s.id)}").unwrap_or("/")
   let rows : Map[String, @html.Html] = Map([])
-  for doc in documents {
+  for index, doc in documents {
     rows[doc.id] = div(
       class="sidebar-document-row",
       attrs=Attrs::build().attribute("data-sort-id", doc.id),
       [
-        document_grip(doc, language, management.busy),
-        div(class="sidebar-document-content", [
-          a(
-            class=if document_id == Some(encoded(doc.id)) {
-              "nav-link document-link selected"
-            } else {
-              "nav-link document-link"
-            },
-            href="/documents/" + encoded(doc.id),
-            attrs=@html.Attrs::build().data_set("tooltip", doc.title),
-            [icon("document"), span(doc.title)],
-          ),
-          document_actions(
-            doc,
-            language,
-            management.busy,
-            document_actions_emit,
-            "sidebar",
-          ),
-        ]),
+        a(
+          class=if document_id == Some(encoded(doc.id)) {
+            "nav-link document-link selected"
+          } else {
+            "nav-link document-link"
+          },
+          href="/documents/" + encoded(doc.id),
+          attrs=Attrs::build()
+            .data_set("tooltip", doc.title)
+            .attribute("data-sort-link", "")
+            .draggable("false")
+            .aria_keyshortcuts("Alt+Shift+ArrowUp Alt+Shift+ArrowDown"),
+          [icon("document"), span(doc.title)],
+        ),
+        document_actions(
+          doc,
+          language,
+          management.busy,
+          document_actions_emit,
+          "sidebar",
+          move_steps=[
+            ("up", index > 0),
+            ("down", index + 1 < documents.length()),
+          ],
+        ),
       ],
     )
   }

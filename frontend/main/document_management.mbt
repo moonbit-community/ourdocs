@@ -421,6 +421,7 @@ fn document_actions(
   busy : Bool,
   emit : @rabbita.Emit[DocumentManagementMsg],
   location : String,
+  move_steps~ : Array[(String, Bool)] = [],
 ) -> @html.Html {
   let id = "document-actions-" + location + "-" + doc.id
   div(class="document-actions", [
@@ -450,6 +451,28 @@ fn document_actions(
           icon("document"),
           span(@i18n.text(language, "documents.open")),
         ]),
+        ..move_steps.map(step => {
+          let (direction, enabled) = step
+          button(
+            type_="button",
+            class="document-action-item",
+            disabled=busy || !enabled,
+            attrs=Attrs::build().data_set("sort-step", direction),
+            [
+              icon("arrow-" + direction),
+              span(
+                @i18n.text(
+                  language,
+                  if direction == "up" {
+                    "documents.moveUp"
+                  } else {
+                    "documents.moveDown"
+                  },
+                ),
+              ),
+            ],
+          )
+        }),
         button(
           type_="button",
           class="document-action-item danger",
@@ -569,7 +592,7 @@ extern "js" fn listen_document_menus() -> () -> Unit =
   #| const close=p=>{if(p.matches(':popover-open'))p.hidePopover();};
   #| const position=p=>{if(CSS.supports('top:anchor(bottom)'))return;const trigger=document.getElementById(p.id+'-trigger');if(!trigger)return;const r=trigger.getBoundingClientRect();p.style.left=Math.max(8,Math.min(innerWidth-p.offsetWidth-8,r.right-p.offsetWidth))+'px';p.style.top=Math.max(8,Math.min(innerHeight-p.offsetHeight-8,r.bottom+4))+'px';};
   #| on('toggle',event=>{if(event.target instanceof Element&&event.target.matches('[data-document-menu]')&&event.newState==='open')position(event.target);},{capture:true});
-  #| on('click',event=>{const t=event.target instanceof Element?event.target:null;if(!t)return;const p=t.closest('[data-document-menu]');if(p&&t.closest('a,button'))close(p);const trigger=t.closest('.document-more');if(trigger&&!('commandForElement'in HTMLButtonElement.prototype)){event.preventDefault();const p=document.getElementById(trigger.getAttribute('commandfor'));p.matches(':popover-open')?p.hidePopover():p.showPopover({source:trigger});}},{capture:true});
+  #| on('click',event=>{const t=event.target instanceof Element?event.target:null;if(!t)return;const p=t.closest('[data-document-menu]');if(p&&t.closest('a,button:not(:disabled)'))close(p);const trigger=t.closest('.document-more');if(trigger&&!('commandForElement'in HTMLButtonElement.prototype)){event.preventDefault();const p=document.getElementById(trigger.getAttribute('commandfor'));p.matches(':popover-open')?p.hidePopover():p.showPopover({source:trigger});}},{capture:true});
   #| on('keydown',event=>{const t=event.target instanceof Element?event.target:null;if(!t)return;let p=t.closest('[data-document-menu]');if(t.closest('.document-more')&&['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();const trigger=t.closest('.document-more');p=document.getElementById(trigger.getAttribute('commandfor'));if(!p.matches(':popover-open'))p.showPopover({source:trigger});(event.key==='ArrowUp'?[...p.querySelectorAll('a,button')].at(-1):p.querySelector('a,button'))?.focus();return;}if(!p)return;if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();close(p);document.getElementById(p.id+'-trigger')?.focus();}else if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){event.preventDefault();const list=[...p.querySelectorAll('a,button:not(:disabled)')],at=list.indexOf(document.activeElement),next=event.key==='Home'?0:event.key==='End'?list.length-1:(at+(event.key==='ArrowUp'?-1:1)+list.length)%list.length;list[next]?.focus();}},{capture:true});
   #| const update=()=>document.querySelectorAll('[data-document-menu]:popover-open').forEach(position);window.addEventListener('resize',update,{signal});window.addEventListener('scroll',update,{signal,capture:true});return()=>controller.abort();
   #| }

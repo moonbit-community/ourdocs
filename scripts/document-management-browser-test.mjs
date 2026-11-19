@@ -33,9 +33,29 @@ try{
  check(await firstListRow.locator('.document-grip,.document-more').evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node).opacity==='1')),'row hover reveals both list actions');
  check(Math.abs((await firstListRow.boundingBox()).width-firstListGeometry.width)<1,'revealing actions preserves row geometry');
  const firstSidebarRow=page.locator('.sidebar-document-row').first(),sidebarLink=firstSidebarRow.locator('.document-link');
- const titleWidth=(await sidebarLink.boundingBox()).width;
+ const sidebarTitle=sidebarLink.locator('span:not(.icon)'),sidebarMore=firstSidebarRow.locator('.document-more');
+ const titleWidth=(await sidebarTitle.boundingBox()).width;
+ check(await firstSidebarRow.locator('.document-grip').count()===0,'sidebar documents have no separate drag handle');
+ check(await sidebarLink.evaluate(link=>{
+  const name=link.querySelector('span:not(.icon)'),icon=link.querySelector('.icon'),home=link.closest('nav').querySelector('.nav-link:not(.document-link)');
+  const homeName=home.querySelector('span:not(.icon)'),homeIcon=home.querySelector('.icon');
+  return Math.abs(name.getBoundingClientRect().left-homeName.getBoundingClientRect().left)<1&&Math.abs(icon.getBoundingClientRect().left-homeIcon.getBoundingClientRect().left)<1;
+ }),'sidebar document icons and names share the workspace navigation columns');
+ check(await sidebarLink.evaluate(link=>{
+  const title=link.querySelector('span:not(.icon)'),nav=link.closest('nav'),home=nav.querySelector('.nav-link');
+  const [rowBox,navBox]=[link,nav].map(el=>el.getBoundingClientRect());
+  return Math.abs(title.getBoundingClientRect().left-home.querySelector('span:not(.icon)').getBoundingClientRect().left)<1
+   &&Math.abs(rowBox.left-navBox.left-(navBox.right-rowBox.right))<1
+   &&Math.abs(rowBox.right-title.getBoundingClientRect().right-parseFloat(getComputedStyle(link).paddingInlineStart))<1;
+ }),'sidebar titles align with workspace navigation and use symmetric space without a button slot');
+ check(await sidebarMore.evaluate(el=>getComputedStyle(el).opacity==='0'&&getComputedStyle(el).pointerEvents==='none'),'the hidden menu cannot intercept a click');
  await firstSidebarRow.hover();
- check(Math.abs((await sidebarLink.boundingBox()).width-titleWidth)<1,'revealing sidebar actions preserves title width');
+ check(Math.abs((await sidebarTitle.boundingBox()).width-titleWidth)<1,'revealing sidebar actions preserves title width');
+ check(await sidebarTitle.evaluate(el=>{
+  const style=getComputedStyle(el),button=el.closest('.sidebar-document-row').querySelector('.document-more').getBoundingClientRect();
+  return style.textOverflow==='ellipsis'&&Math.abs(el.getBoundingClientRect().right-parseFloat(style.paddingInlineEnd)-button.left)<1;
+ }),'the title keeps a visible ellipsis immediately before the floating action');
+ check(await sidebarMore.evaluate(el=>{const opacity=Number(getComputedStyle(el).opacity);return opacity>0&&opacity<1;}),'row hover reveals a translucent menu button');
  async function editTailInPlace(expected,label){
   const id=expected.at(-1),original=await(await api.get(baseURL+'/api/documents/'+id)).json();
   await page.goto(baseURL+'/documents/'+id);await page.locator('.document-title-button').waitFor();
@@ -64,7 +84,38 @@ try{
 
  const newDocResponse=await api.post(baseURL+'/api/spaces/product/documents',{headers,data:{request_id:'c'.repeat(32),title:'New ordered note'}});assert.equal(newDocResponse.status(),201);const newDoc=await newDocResponse.json();const withNew=(await(await api.get(baseURL+'/api/spaces/product/documents')).json()).documents.map(doc=>doc.id);check(withNew[0]===newDoc.id&&JSON.stringify(withNew.slice(1))===JSON.stringify(order),'new documents prepend without disturbing the saved order');await api.delete(baseURL+'/api/documents/'+newDoc.id,{headers});
  const charlie=await request.newContext({baseURL,extraHTTPHeaders:headers});await charlie.post('/api/login',{data:{username:'charlie',password:'Ourdocs123!'}});check(JSON.stringify((await(await charlie.get('/api/spaces/product/documents')).json()).documents.map(d=>d.id))===JSON.stringify(order),'collaborators see the same manual order');
- const grip=page.locator('.sidebar-document-row').first().locator('.document-grip');await grip.focus();const keyboardSaved=page.waitForResponse(r=>r.url().endsWith('/documents/order')&&r.request().method()==='PUT');await page.keyboard.press('ArrowDown');await keyboardSaved;await page.waitForFunction(id=>document.querySelectorAll('.document-table tbody tr')[1]?.dataset.sortId===id,order[0]);await page.waitForFunction(()=>document.querySelector('.document-table tbody')?.getAttribute('aria-busy')==='false');check((await ids())[1]===order[0],'sidebar keyboard reorder updates the workspace');
+ const sidebarSource=page.locator('.sidebar-document-row').nth(1).locator('.document-link');
+ const sourceBox=await sidebarSource.boundingBox(),targetBox=await firstSidebarRow.boundingBox();
+ async function dragSidebarRow(){
+  await page.mouse.move(sourceBox.x+32,sourceBox.y+sourceBox.height/2);
+  await page.mouse.down();
+  await page.mouse.move(sourceBox.x+32,targetBox.y+4,{steps:10});
+  check(await page.locator('.sidebar-documents[data-drop]').count()===1,'dragging the document link shows a sidebar insertion line');
+ }
+ await dragSidebarRow();await page.keyboard.press('Escape');await page.mouse.up();
+ const canceledOrder=await sidebarIds(),canceledUrl=page.url();
+ check(canceledUrl.endsWith('/spaces/product')&&JSON.stringify(canceledOrder)===JSON.stringify(order),'canceling a row drag neither reorders nor opens the document: '+JSON.stringify({canceledUrl,canceledOrder,order}));
+ const canceledTarget=await firstSidebarRow.getAttribute('data-sort-id'),canceledTitle=await firstSidebarRow.locator('.document-link').innerText();
+ await firstSidebarRow.locator('.document-link').click();await page.getByRole('heading',{name:canceledTitle,exact:true}).waitFor();
+ check(page.url().endsWith('/documents/'+canceledTarget),'a normal title click still opens the canceled drag target');
+ await page.goto(baseURL+'/spaces/product');await firstSidebarRow.waitFor();
+ await dragSidebarRow();
+ const sorted=()=>page.waitForResponse(r=>r.url().endsWith('/documents/order')&&r.request().method()==='PUT');
+ const sidebarSaved=sorted();await page.mouse.up();assert.equal((await sidebarSaved).status(),200);
+ await page.waitForFunction(id=>document.querySelector('.sidebar-document-row')?.dataset.sortId===id&&document.querySelector('.sidebar-documents')?.getAttribute('aria-busy')==='false',order[1]);
+ check(page.url().endsWith('/spaces/product')&&(await ids())[0]===order[1],'dropping a document row saves its position without following its link');
+ const focusedLink=firstSidebarRow.locator('.document-link');
+ check(await focusedLink.evaluate(el=>el===document.activeElement),'dropping keeps focus on the moved document link');
+ const keyboardSaved=sorted();await focusedLink.press('Alt+Shift+ArrowDown');assert.equal((await keyboardSaved).status(),200);
+ await page.waitForFunction(id=>document.querySelector('.sidebar-document-row')?.dataset.sortId===id&&document.querySelector('.sidebar-documents')?.getAttribute('aria-busy')==='false',order[0]);
+ check(JSON.stringify(await ids())===JSON.stringify(order),'focused document links support keyboard reordering');
+ await sidebarMore.press('ArrowDown');
+ const moveUp=page.getByRole('button',{name:'Move up',exact:true}),moveDown=page.getByRole('button',{name:'Move down',exact:true});
+ await moveDown.waitFor();
+ check(await moveUp.isDisabled(),'the first document cannot move higher');
+ const menuSaved=sorted();await moveDown.click();assert.equal((await menuSaved).status(),200);
+ await page.waitForFunction(id=>document.querySelectorAll('.sidebar-document-row')[1]?.dataset.sortId===id&&document.querySelector('.sidebar-documents')?.getAttribute('aria-busy')==='false',order[0]);
+ check((await ids())[1]===order[0],'the sidebar menu moves a document without a drag gesture');
  const keyboardOrder=await ids();await page.route('**/documents/order',route=>route.fulfill({status:500,contentType:'application/json',body:'{"error":"server"}'}));await page.locator('.document-table tbody tr').first().locator('.document-grip').focus();await page.keyboard.press('ArrowDown');await page.getByRole('alert').waitFor();await page.waitForFunction(expected=>JSON.stringify([...document.querySelectorAll('.document-table tbody tr')].map(r=>r.dataset.sortId))===expected,JSON.stringify(keyboardOrder));check(true,'failed document-order save restores the previous order');await page.unroute('**/documents/order');
 
  const peer=await pageFor();await peer.goto(baseURL+'/login');await peer.getByLabel('Username',{exact:true}).fill('charlie');await peer.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await peer.getByRole('button',{name:'Sign in',exact:true}).click();await peer.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();await peer.goto(baseURL+'/documents/welcome');await peer.getByRole('heading',{name:'Welcome to our shared space',exact:true}).waitFor();await peer.locator('[data-save-status=saved]').waitFor();
@@ -73,7 +124,7 @@ try{
  await page.locator('.document-trash-link').click();await page.getByRole('heading',{name:'Trash',exact:true}).waitFor();await page.locator('.trash-document-row').filter({hasText:'Welcome to our shared space'}).getByRole('button',{name:'Restore',exact:true}).waitFor();await page.reload();await page.locator('.trash-document-row').filter({hasText:'Welcome to our shared space'}).getByRole('button',{name:'Restore',exact:true}).waitFor();check(true,'trash supports direct entry and reload');await page.locator('.trash-document-row').filter({hasText:'Welcome to our shared space'}).getByRole('button',{name:'Restore',exact:true}).click();await page.waitForFunction(()=>![...document.querySelectorAll('.trash-document-row')].some(row=>row.textContent.includes('Welcome to our shared space')));const restored=await(await api.get(baseURL+'/api/documents/welcome')).json();check(restored.content.state===before.content.state&&restored.content.revision===before.content.revision,'restore retains the exact document state and revision');
  await toast('Document restored.').waitFor();
  await page.getByRole('link',{name:'All documents',exact:true}).click();await page.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();check(JSON.stringify(await ids())===JSON.stringify(keyboardOrder),'restored document returns to the manual position');
- await page.getByRole('link',{name:'Welcome to our shared space',exact:false}).last().click();await page.getByRole('heading',{name:'Welcome to our shared space',exact:true}).waitFor();await page.locator('.sidebar-document-row[data-sort-id="welcome"]').hover();await page.locator('.sidebar-document-row[data-sort-id="welcome"] .document-more').click();await page.getByRole('button',{name:'Move to trash',exact:true}).click();await page.locator('.document-trash-confirm').getByRole('button',{name:'Move to trash',exact:true}).click();await page.waitForURL(baseURL+'/spaces/product');check(true,'deleting the open document returns to its space');
+ await page.locator('.sidebar-document-row[data-sort-id="welcome"] .document-link').click();await page.getByRole('heading',{name:'Welcome to our shared space',exact:true}).waitFor();await page.locator('.sidebar-document-row[data-sort-id="welcome"]').hover();await page.locator('.sidebar-document-row[data-sort-id="welcome"] .document-more').click();await page.getByRole('button',{name:'Move to trash',exact:true}).click();await page.locator('.document-trash-confirm').getByRole('button',{name:'Move to trash',exact:true}).click();await page.waitForURL(baseURL+'/spaces/product');check(true,'clicking a sidebar row opens its document, and deleting it returns to its space');
  const denied=await request.newContext({baseURL,extraHTTPHeaders:headers});await denied.post('/api/login',{data:{username:'bob',password:'Ourdocs123!'}});check((await denied.delete('/api/documents/welcome')).status()===404,'outside account cannot trash a document');check((await denied.post('/api/documents/welcome/restore')).status()===404,'outside account cannot restore a document');check((await denied.get('/api/spaces/product/trash')).status()===404,'trash listing is space-authorized');await denied.dispose();
  const simple=await request.newContext({baseURL});check((await simple.delete('/api/documents/welcome')).status()===403,'delete requires a non-simple source header');check((await simple.put('/api/spaces/product/documents/order',{headers,data:{documents:keyboardOrder}})).status()===401,'anonymous document ordering is rejected');await simple.dispose();
  await api.post(baseURL+'/api/documents/welcome/restore',{headers});await page.reload();await page.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();
