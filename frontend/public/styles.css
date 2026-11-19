@@ -194,6 +194,10 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .app-shell[data-sidebar-collapsed="true"] { grid-template: "topbar" auto "main" 1fr / minmax(0, 1fr); }
 .sidebar[hidden] { display: none; }
 .sidebar { grid-area: sidebar; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; background: var(--sidebar); border-right: 1px solid var(--border); padding: 26px 14px 0; }
+@media (width > 820px) {
+  /* Keep the viewport-height sidebar pinned when scroll offsets round up. */
+  .sidebar { margin-block-end: -1px; }
+}
 .sidebar:has(.space-switcher-panel[data-open]) { z-index: 60; }
 .sidebar-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding-inline-end: 4px; }
 .sidebar-heading > .brand { margin-left: 12px; font-size: 22px; min-width: 0; }
