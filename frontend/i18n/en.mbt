@@ -68,6 +68,8 @@ let en_messages : Map[String, String] = {
   "documents.reorder": "Reorder {title}",
   "documents.reorderMode": "Reorder documents",
   "documents.reorderHint": "Drag to reorder, or use arrow keys on the handle.",
+  "documents.moveUp": "Move up",
+  "documents.moveDown": "Move down",
   "documents.moveToTrash": "Move to trash",
   "documents.trash": "Trash",
   "documents.trashConfirm": "Move “{title}” to trash?",

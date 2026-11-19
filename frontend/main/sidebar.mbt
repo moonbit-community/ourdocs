@@ -14,40 +14,46 @@ fn sidebar(
 ) -> @html.Html {
   let space_path = space.map(s => "/spaces/\{encoded(s.id)}").unwrap_or("/")
   let rows : Map[String, @html.Html] = Map([])
-  for doc in documents {
+  for index, doc in documents {
     rows[doc.id] = div(
       class="sidebar-document-row",
       attrs=Attrs::build().attribute("data-sort-id", doc.id),
       [
-        document_grip(doc, language, management.busy),
-        div(class="sidebar-document-content", [
-          a(
-            class=if document_id == Some(encoded(doc.id)) {
-              "nav-link document-link selected"
-            } else {
-              "nav-link document-link"
-            },
-            href="/documents/" + encoded(doc.id),
-            attrs=@html.Attrs::build().data_set("tooltip", doc.title),
-            [icon("document"), span(doc.title)],
-          ),
-          document_actions(
-            doc,
-            language,
-            management.busy,
-            document_actions_emit,
-            "sidebar",
-          ),
-        ]),
+        a(
+          class=if document_id == Some(encoded(doc.id)) {
+            "nav-link document-link selected"
+          } else {
+            "nav-link document-link"
+          },
+          href="/documents/" + encoded(doc.id),
+          attrs=Attrs::build()
+            .data_set("tooltip", doc.title)
+            .attribute("data-sort-link", "")
+            .draggable("false")
+            .aria_keyshortcuts("Alt+Shift+ArrowUp Alt+Shift+ArrowDown"),
+          [icon("document"), span(doc.title)],
+        ),
+        document_actions(
+          doc,
+          language,
+          management.busy,
+          document_actions_emit,
+          "sidebar",
+          move_steps=[
+            ("up", index > 0),
+            ("down", index + 1 < documents.length()),
+          ],
+        ),
       ],
     )
   }
+  let attrs = Attrs::build()
+    .id("workspace-sidebar")
+    .aria_label(@i18n.text(language, "navigation.label"))
   aside(
     class="sidebar",
     hidden=layout.collapsed,
-    attrs=Attrs::build()
-      .id("workspace-sidebar")
-      .aria_label(@i18n.text(language, "navigation.label")),
+    attrs=if layout.collapsed { attrs.attribute("inert", "") } else { attrs },
     [
       div(class="sidebar-heading", [
         brand(),
@@ -81,12 +87,6 @@ fn sidebar(
               .attribute("data-sort-scope", "documents")
               .aria_busy(management.busy.to_string()),
             rows,
-          ),
-          a(
-            class="nav-link document-trash-link",
-            href=space_path + "/trash",
-            attrs=Attrs::build().on_click(_ => document_actions_emit(LoadTrash)),
-            [icon("trash"), span(@i18n.text(language, "documents.trash"))],
           ),
           if shared.is_empty() {
             nothing
@@ -136,9 +136,7 @@ fn sidebar(
           .aria_orientation("vertical")
           .aria_controls("workspace-sidebar")
           .aria_label(@i18n.text(language, "sidebar.resize"))
-          .aria_valuemin("200")
-          .aria_valuemax("400")
-          .aria_valuenow(layout.width.to_string())
+          .aria_valuemin(sidebar_min_width.to_string())
           .data_set("sidebar-resize", "")
           .data_set("tooltip", @i18n.text(language, "sidebar.resizeHint")),
         nothing,

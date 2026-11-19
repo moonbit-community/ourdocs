@@ -45,7 +45,7 @@ extern "js" fn listen_space_menu(
   #| const on=(target,type,handler,options={})=>target.addEventListener(type,handler,{...options,signal});
   #| const panel=()=>document.getElementById('space-switcher-panel'), trigger=()=>document.getElementById('space-switcher');
   #| const native='showPopover' in HTMLElement.prototype;
-  #| const anchored=native&&CSS.supports('(top:anchor(bottom)) and (position-try-fallbacks:flip-block)');
+  #| const anchored=native&&CSS.supports('(bottom:anchor(top)) and (position-try-fallbacks:flip-block)');
   #| const open=()=>{const p=panel();return !!p&&(native?p.matches(':popover-open'):p.hasAttribute('data-open'));};
   #| let enter=false;
   #| const items=()=>[...(panel()?.querySelectorAll('a[href],button:not(.space-reorder-grip):not(:disabled)')||[])];
@@ -55,8 +55,8 @@ extern "js" fn listen_space_menu(
   #|  const r=t.getBoundingClientRect(),w=p.offsetWidth,h=p.offsetHeight,style=getComputedStyle(p);
   #|  const inset=parseFloat(style.getPropertyValue('--space-menu-inset')),gap=parseFloat(style.getPropertyValue('--space-menu-gap'));
   #|  const {clientWidth,clientHeight}=document.documentElement, below=r.bottom+gap,above=r.top-gap-h;
-  #|  p.style.left=Math.max(inset,Math.min(clientWidth-w-inset,r.left))+'px';
-  #|  p.style.top=(below+h<=clientHeight-inset?below:above>=inset?above:inset)+'px';
+  #|  p.style.left=Math.max(inset,Math.min(clientWidth-w-inset,r.right-w))+'px';
+  #|  p.style.top=(above>=inset?above:below+h<=clientHeight-inset?below:inset)+'px';
   #| };
   #| const close=(restore=false)=>{const p=panel();if(!p||!open())return;if(restore)trigger()?.focus({preventScroll:true});if(native)p.hidePopover();else p.removeAttribute('data-open');trigger()?.setAttribute('aria-expanded','false');if(restore)trigger()?.focus({preventScroll:true});};
   #| const show=(keyboard=false)=>{const p=panel();if(!p)return;enter=keyboard;if(native){p.showPopover({source:trigger()});if(keyboard){(keyboard==='last'?items().at(-1):items()[0])?.focus({preventScroll:true});enter=false;}}else{p.setAttribute('data-open','');trigger()?.setAttribute('aria-expanded','true');position();if(keyboard)(keyboard==='last'?items().at(-1):items()[0])?.focus();enter=false;}};

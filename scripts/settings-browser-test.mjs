@@ -17,6 +17,20 @@ for(const [key,tool]of [['OURDOCS_FFMPEG','ffmpeg'],['OURDOCS_FFPROBE','ffprobe'
 assert.equal(spawnSync(join(root,'_build/native/release/build/ourdocs/backend/seed/seed.exe'),[],{env,encoding:'utf8'}).status,0);
 const browser=await (process.env.OURDOCS_SETTINGS_BROWSER==='webkit'?(await import('playwright')).webkit:chromium).launch({headless:true,env}),contexts=[],errors=[];let server,log='',checks=0;const check=(value,message)=>{assert.ok(value,message);checks++;};
 async function pageFor(){const context=await browser.newContext({serviceWorkers:'block',viewport:{width:1440,height:1000},reducedMotion:'reduce'});contexts.push(context);const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));return page;}
+async function spaceSettingsGeometry(page, fieldId) {
+ return page.locator('.settings-page').evaluate((section, id) => {
+  const box = el => {
+   const {x, y, width, height} = el.getBoundingClientRect();
+   return [x, y + window.scrollY, width, height];
+  };
+  const field = section.querySelector('#' + id);
+  const {x, width, height} = field.getBoundingClientRect();
+  return {
+   header: ['h1', '.settings-intro', '.settings-tabs'].map(selector => box(section.querySelector(selector))),
+   field: [x, width, height, getComputedStyle(field).borderColor],
+  };
+ }, fieldId);
+}
 try{
  server=spawn(join(root,'_build/native/release/build/ourdocs/backend/server/server.exe'),[],{env,stdio:['ignore','pipe','pipe']});for(const stream of [server.stdout,server.stderr])stream.on('data',data=>log+=data);
  for(let i=0;i<100;i++){if(server.exitCode!==null)throw Error(log);try{if((await fetch(baseURL+'/api/health')).ok)break;}catch{}await new Promise(done=>setTimeout(done,100));}
@@ -73,7 +87,21 @@ try{
  const member=await request.newContext({baseURL,extraHTTPHeaders:headers});await member.post('/api/login',{data:{username:'charlie',password:'Ourdocs123!'}});check((await member.put('/api/spaces/product/settings',{data:{name:'Forbidden',description:'',icon:'',color:'auto'}})).status()===403,'ordinary members cannot edit space details');
  const invalid=await api.put(baseURL+'/api/account/settings',{headers,data:{display_name:'Alice Studio',language:'en',timezone:'Invalid/Zone',appearance:'dark',bio:''}});check(invalid.status()===400,'invalid IANA time zones are rejected by the server');
  const unauthenticated=await request.newContext({baseURL});check((await unauthenticated.put('/api/account/settings',{data:{}})).status()===403,'settings mutations require request-source protection');await unauthenticated.dispose();
- await page.getByRole('link',{name:'Collaborators',exact:true}).click();await page.getByRole('button',{name:'Remove collaborator',exact:true}).click();await page.getByRole('button',{name:'Cancel',exact:true}).waitFor();check((await member.get('/api/documents/welcome')).status()===200,'confirmation does not remove a collaborator prematurely');await page.locator('.settings-confirm').getByRole('button',{name:'Remove collaborator',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('.settings-confirm'));check((await member.get('/api/documents/welcome')).status()===404,'removed collaborator loses document access');await member.dispose();
+ for (const [width, height] of [[1440, 1000], [390, 844]]) {
+  await page.setViewportSize({width, height});
+  await page.locator('#settings-space-name').waitFor();
+  const general = await spaceSettingsGeometry(page, 'settings-space-name');
+  const collaborators = page.getByRole('link',{name:'Collaborators',exact:true});
+  await collaborators.click();
+  await page.locator('#invite-email').waitFor();
+  check(await page.getByRole('heading',{name:'Space settings',level:1,exact:true}).count()===1&&await collaborators.getAttribute('aria-current')==='page','space settings keeps its title and marks Collaborators current');
+  assert.deepEqual(await spaceSettingsGeometry(page, 'invite-email'), general, 'Space settings tabs share a header, gutters and field geometry at '+width+'px');
+  check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'collaborators fit at '+width+'px');
+  await page.screenshot({path:join(directory,'space-collaborators-'+width+'.png'),fullPage:true,animations:'disabled'});
+  if (width===1440) await page.getByRole('link',{name:'General',exact:true}).click();
+ }
+ await page.setViewportSize({width:1440,height:1000});
+ await page.getByRole('button',{name:'Remove collaborator',exact:true}).click();await page.getByRole('button',{name:'Cancel',exact:true}).waitFor();check((await member.get('/api/documents/welcome')).status()===200,'confirmation does not remove a collaborator prematurely');await page.locator('.settings-confirm').getByRole('button',{name:'Remove collaborator',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('.settings-confirm'));check((await member.get('/api/documents/welcome')).status()===404,'removed collaborator loses document access');await member.dispose();
  await page.locator('#account-menu-trigger').click();await page.getByRole('menuitem',{name:'Personal settings',exact:true}).click();await page.getByRole('button',{name:'Remove',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('.user-avatar img'));check(true,'avatar removal restores the identity initial');
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Personal and space settings passed ('+checks+' assertions). Evidence: '+directory);
 }catch(error){console.error(log);console.error(errors);for(const [index,context]of contexts.entries())for(const page of context.pages()){console.error(await page.locator('body').innerText());await page.screenshot({path:join(directory,'failure-'+index+'.png'),fullPage:true,animations:'disabled'});}throw error;}finally{await writeFile(join(directory,'server.log'),log);for(const context of contexts)await context.close();await closeBrowser(browser);if(server)await stopChildServer(server);}
