@@ -42,12 +42,13 @@ fn sidebar(
       ],
     )
   }
+  let attrs = Attrs::build()
+    .id("workspace-sidebar")
+    .aria_label(@i18n.text(language, "navigation.label"))
   aside(
     class="sidebar",
     hidden=layout.collapsed,
-    attrs=Attrs::build()
-      .id("workspace-sidebar")
-      .aria_label(@i18n.text(language, "navigation.label")),
+    attrs=if layout.collapsed { attrs.attribute("inert", "") } else { attrs },
     [
       div(class="sidebar-heading", [
         brand(),

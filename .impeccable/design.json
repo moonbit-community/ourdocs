@@ -598,6 +598,16 @@
         "name": "toast-reduced",
         "value": "100ms linear",
         "purpose": "Fade only, with no translation, for reduced-motion users."
+      },
+      {
+        "name": "sidebar-open",
+        "value": "220ms cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "Reveal the sidebar at its saved width while the desktop document area makes room; fade the controls in on compact screens."
+      },
+      {
+        "name": "sidebar-close",
+        "value": "180ms cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "Slide the desktop sidebar away while the document fills the space; reveal the compact expand control."
       }
     ],
     "breakpoints": [

@@ -27,6 +27,25 @@ async function aligned(label){
  const button=await collapse.locator('svg').boundingBox(),chevron=await page.locator('#space-switcher > .icon svg').boundingBox();
  check(Math.abs(button.x+button.width/2-chevron.x-chevron.width/2)<.6,label+': collapse and space-switcher icons share a center line: '+JSON.stringify({button,chevron,heading:await page.locator('.sidebar-heading').boundingBox(),control:await collapse.boundingBox(),switcher:await page.locator('#space-switcher').boundingBox()}));
 }
+async function toggleAtMidpoint(button){
+ return button.evaluate(async control=>{
+  const shell=control.closest('.app-shell'),sidebar=shell.querySelector('.sidebar'),main=shell.querySelector('.main-panel');
+  getComputedStyle(shell).transitionProperty;
+  control.click();
+  const deadline=performance.now()+1000;
+  let transition;
+  do{
+   await new Promise(done=>requestAnimationFrame(done));
+   [transition]=shell.getAnimations();
+  }while(!transition&&performance.now()<deadline);
+  if(!transition)throw new Error('Expected a sidebar transition');
+  transition.pause();transition.currentTime=transition.effect.getTiming().duration/4;
+  const rail=sidebar.getBoundingClientRect();
+  const frame={width:rail.width,right:rail.right,mainLeft:main.getBoundingClientRect().left,inert:sidebar.inert};
+  transition.finish();
+  return frame;
+ });
+}
 try{
  server=spawn(join(root,'_build/native/release/build/ourdocs/backend/server/server.exe'),[],{env,stdio:['ignore','pipe','pipe']});for(const stream of [server.stdout,server.stderr])stream.on('data',value=>log+=value);
  for(let i=0;i<100;i++){if(server.exitCode!==null)throw Error(log);try{if((await fetch(base+'/api/health')).ok)break;}catch{}await new Promise(done=>setTimeout(done,100));}
@@ -73,6 +92,13 @@ try{
  check(await surface.evaluate(el=>el===window.originalSidebarEditor&&document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id)===window.originalSidebarEntry),'collapse keeps the current document editor and input session mounted');
  await expand.click();await collapse.waitFor();check(await width()===320,'expanding restores the previous width');
  check(await collapse.evaluate(el=>document.activeElement===el),'expanding restores focus to the sidebar control');
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ for(const [toggle,closing] of [[collapse,true],[expand,false]]){
+  const frame=await toggleAtMidpoint(toggle);
+  check(frame.mainLeft>0&&frame.mainLeft<320&&Math.abs(frame.right-frame.mainLeft)<1&&Math.abs(frame.width-320)<1,'the sidebar and document share a moving edge without squeezing navigation: '+JSON.stringify(frame));
+  check(frame.inert===closing,'the closing sidebar leaves the tab order immediately');
+ }
+ await page.emulateMedia({reducedMotion:'reduce'});
  await resize.focus();await page.keyboard.press('ArrowRight');await frames();check(await width()===328,'Right arrow increases width');
  await page.keyboard.press('Shift+ArrowLeft');await frames();check(await width()===296,'Shift arrow uses the larger width increment');
  await page.keyboard.press('Home');await frames();check(await width()===200,'Home selects minimum width');
