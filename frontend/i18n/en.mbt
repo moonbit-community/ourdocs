@@ -339,6 +339,8 @@ let en_messages : Map[String, String] = {
   "editor.heading2": "Heading 2",
   "editor.heading3": "Heading 3",
   "editor.heading4": "Heading 4",
+  "editor.collapseSection": "Collapse section",
+  "editor.expandSection": "Expand section",
   "editor.bold": "Bold",
   "editor.italic": "Italic",
   "editor.underline": "Underline",

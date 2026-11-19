@@ -105,12 +105,12 @@ pub fn Session::view(self : Session) -> View {
 /// Check a structural drop using the current planner without committing it.
 pub fn Session::would_move_block(
   self : Session,
-  block : String,
-  destination : @core.BlockDestination,
+  command : @core.Command,
 ) -> Bool {
   !self.disposed &&
   !self.state.is_composing() &&
-  !self.state.apply(MoveBlockTo(block, destination)).operations().is_empty()
+  (command is MoveBlockTo(_, _) || command is MoveHeadingSectionTo(_, _)) &&
+  !self.state.apply(command).operations().is_empty()
 }
 
 ///|

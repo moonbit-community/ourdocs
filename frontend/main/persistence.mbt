@@ -190,6 +190,10 @@ fn mounted_document_editor(
     paragraph_placeholder=language.map(language => {
       @i18n.text(language, "editor.writingHint")
     }),
+    heading_fold_labels=language.map(language => {
+      collapse: @i18n.text(language, "editor.collapseSection"),
+      expand: @i18n.text(language, "editor.expandSection"),
+    }),
     label=language.map(language => @i18n.text(language, "save.body")),
     unsupported=language.map(language => {
       @i18n.text(language, "editor.unsupported")

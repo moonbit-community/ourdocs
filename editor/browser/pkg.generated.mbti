@@ -14,7 +14,7 @@ import {
 // Values
 pub fn cached_clipboard() -> String
 
-pub fn create(@collab.Session, label~ : @rabbita.Val[String], unsupported~ : @rabbita.Val[String], on_change? : @cmd.Emit[@core.Document], code_language? : @rabbita.Val[String], code_language_picker? : (CodeLanguagePicker) -> @html.Html, copy_code? : @rabbita.Val[String], copy_feedback? : @rabbita.Val[CodeCopyLabels], plain_text? : @rabbita.Val[String], word_wrap? : @rabbita.Val[String], continue_writing? : @rabbita.Val[String], paragraph_placeholder? : @rabbita.Val[String], table_labels? : @rabbita.Val[TableLabels], todo_label? : @rabbita.Val[String], images? : @rabbita.Val[Map[String, ImageDisplay]], image_labels? : @rabbita.Val[ImageLabels], choose_image? : (ImagePlacement) -> @cmd.Cmd, paste_images? : (ImagePlacement, Array[ImageFile]) -> @cmd.Cmd, image_action? : (String, String) -> @cmd.Cmd, backspace_at_start? : () -> @cmd.Cmd) -> Editor
+pub fn create(@collab.Session, label~ : @rabbita.Val[String], unsupported~ : @rabbita.Val[String], on_change? : @cmd.Emit[@core.Document], code_language? : @rabbita.Val[String], code_language_picker? : (CodeLanguagePicker) -> @html.Html, copy_code? : @rabbita.Val[String], copy_feedback? : @rabbita.Val[CodeCopyLabels], plain_text? : @rabbita.Val[String], word_wrap? : @rabbita.Val[String], continue_writing? : @rabbita.Val[String], paragraph_placeholder? : @rabbita.Val[String], heading_fold_labels? : @rabbita.Val[HeadingFoldLabels], table_labels? : @rabbita.Val[TableLabels], todo_label? : @rabbita.Val[String], images? : @rabbita.Val[Map[String, ImageDisplay]], image_labels? : @rabbita.Val[ImageLabels], choose_image? : (ImagePlacement) -> @cmd.Cmd, paste_images? : (ImagePlacement, Array[ImageFile]) -> @cmd.Cmd, image_action? : (String, String) -> @cmd.Cmd, backspace_at_start? : () -> @cmd.Cmd) -> Editor
 
 pub fn decode_clipboard_fragment(String, String, plain? : Bool) -> @core.Fragment?
 
@@ -64,7 +64,7 @@ pub(all) struct Editor {
   state : @rabbita.Val[@collab.View]
   dispatch : @cmd.Emit[@core.Command]
   read : () -> @core.Snapshot
-  would_move_block : (String, @core.BlockDestination) -> Bool
+  would_move_block : (@core.Command) -> Bool
   focus : @cmd.Cmd
   images_enabled : Bool
   choose_image : (ImagePlacement) -> @cmd.Cmd
@@ -73,6 +73,14 @@ pub(all) struct Editor {
 }
 pub fn Editor::command(Self, @core.Command) -> @cmd.Cmd
 pub fn Editor::commands(Self, Array[@core.Command]) -> @cmd.Cmd
+
+#derive(Eq)
+pub(all) struct HeadingFoldLabels {
+  collapse : String
+  expand : String
+}
+pub fn HeadingFoldLabels::equal(Self, Self) -> Bool
+pub fn HeadingFoldLabels::not_equal(Self, Self) -> Bool
 
 #derive(Eq)
 pub(all) struct ImageDisplay {

@@ -879,8 +879,10 @@ fn State::apply_literal(self : State, command : Command) -> State {
     DuplicateBlock(id) => duplicate_block(self, id)
     MoveBlock(_, _, _) if self.composing => self
     MoveBlock(id, target, after) => move_block(self, id, target, after)
-    MoveBlockTo(_, _) if self.composing => self
+    MoveBlockTo(_, _) | MoveHeadingSectionTo(_, _) if self.composing => self
     MoveBlockTo(id, destination) => move_block_to(self, id, destination)
+    MoveHeadingSectionTo(id, destination) =>
+      move_block_to(self, id, destination, section=true)
   }
 }
 

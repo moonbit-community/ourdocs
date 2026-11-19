@@ -387,13 +387,12 @@ fn update_chrome(
           (
             { ..state, surface: Closed, hovered: event.block, },
             editor.commands([
-              MoveBlockTo(
+              block_drop_command(
                 event.block,
-                block_drop_destination(
-                  event.target,
-                  event.after,
-                  event.placement.unwrap_or(""),
-                ),
+                event.target,
+                event.after,
+                event.placement.unwrap_or(""),
+                event.section.unwrap_or(false),
               ),
             ]),
           )

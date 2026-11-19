@@ -168,6 +168,50 @@
 .blocks-surface h2 { font-size: var(--blocks-heading-2-size); }
 .blocks-surface h3 { font-size: var(--blocks-heading-3-size); }
 .blocks-surface h4 { font-size: var(--blocks-heading-4-size); }
+.blocks-surface [data-folded-content] { display: none !important; }
+.blocks-surface [data-heading-section] { position: relative; }
+.blocks-heading-toggle {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 100%;
+  display: grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 1.35em;
+  min-block-size: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: var(--editor-chrome-muted);
+  background: transparent;
+  font: inherit;
+  opacity: 0;
+  pointer-events: none;
+  cursor: pointer;
+}
+.blocks-heading-toggle::before {
+  content: '';
+  inline-size: 8px;
+  block-size: 8px;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  background: currentColor;
+  rotate: -135deg;
+}
+.blocks-heading-toggle[aria-expanded="false"]::before { rotate: 135deg; }
+[data-heading-section]:hover > .blocks-heading-toggle,
+.blocks-heading-toggle:focus-visible { opacity: 1; pointer-events: auto; }
+.blocks-heading-toggle:is(:hover, :focus-visible) { color: var(--blocks-ink); background: var(--editor-chrome-hover); }
+.blocks-heading-toggle:focus-visible { outline: 2px solid var(--blocks-accent); outline-offset: -2px; }
+.editor-is-dragging .blocks-heading-toggle { visibility: hidden; }
+@media (max-width: 920px) {
+  .blocks-heading-toggle { inline-size: 20px; }
+}
+@media (hover: none) {
+  .blocks-heading-toggle { opacity: 1; pointer-events: auto; }
+}
+@media (forced-colors: active) {
+  .blocks-heading-toggle::before { forced-color-adjust: none; color: ButtonText; }
+}
 .blocks-surface blockquote { --blocks-quote-padding: 17px; --blocks-quote-rule-width: 2px; position: relative; margin: 0; padding: 0 0 0 var(--blocks-quote-padding); border-left: var(--blocks-quote-rule-width) solid var(--blocks-quote-border, #c4cad4); opacity: var(--blocks-quote-opacity, .68); }
 .blocks-quote-hover-zone { position: absolute; z-index: 1; left: calc(-1 * var(--blocks-quote-rule-width)); top: 0; bottom: 0; width: calc(var(--blocks-quote-padding) + var(--blocks-quote-rule-width)); cursor: default; }
 /* Composite the complete quoted content once, including markers and media. */
@@ -298,6 +342,8 @@
 .editor-block-rail[data-compact="true"] .editor-rail-type svg { width: 16px; }
 .editor-block-rail[data-compact="true"] .editor-rail-button > .editor-glyph { display: none; }
 .editor-block-rail[data-compact="true"] .editor-rail-button { width: 36px; min-width: 36px; gap: 1px; padding: 2px; }
+.editor-block-rail[data-compact="grip"] .editor-rail-button { width: var(--editor-rail-grip-width, 24px); min-width: 0; padding: 0; }
+.editor-block-rail[data-compact="grip"] .editor-rail-type { display: none; }
 .editor-link-popover { width: 320px; padding: 12px; }
 .editor-link-preview { box-sizing: border-box; display: flex; align-items: center; gap: 2px; width: max-content; max-width: min(340px, calc(100vw - 16px)); padding: 4px; }
 .editor-link-destination { min-width: 0; padding: 7px 8px; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--blocks-accent); text-decoration: underline; text-underline-offset: 3px; }

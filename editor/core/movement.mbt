@@ -4,6 +4,7 @@
 pub(all) enum BlockDestination {
   Before(String)
   After(String)
+  AfterHeadingSection(String)
   ReplaceEmpty(String)
 }
 
@@ -12,11 +13,16 @@ fn move_block_to(
   state : State,
   id : String,
   destination : BlockDestination,
+  section~ : Bool = false,
 ) -> State {
   let doc = state.current.document
   let (target, after) = match destination {
     Before(id) | ReplaceEmpty(id) => (id, false)
     After(id) => (id, true)
+    AfterHeadingSection(id) => {
+      guard doc.heading_section(id).last() is Some(last) else { return state }
+      (last.id(), true)
+    }
   }
   guard id != target &&
     doc.block(id) is Some(source) &&
@@ -28,21 +34,34 @@ fn move_block_to(
     (!target_block.is_empty_paragraph() || source.is_empty_paragraph()) {
     return state
   }
-  let source_leaves = doc.block_leaves(id)
+  let section_blocks = if section { doc.heading_section(id) } else { [] }
+  if section && section_blocks.length() < 2 {
+    return state
+  }
+  let section_doc : Document = { blocks: section_blocks, }
+  let section_ids = section_blocks.map(block => block.id())
+  let source_leaves = if section {
+    section_doc.leaves()
+  } else {
+    doc.block_leaves(id)
+  }
   let group = source_leaves.map(leaf => leaf.id)
   if group.contains(target) ||
+    section_doc.block(target) is Some(_) ||
     Document::{ blocks: [source], }.block(target) is Some(_) {
     return state
   }
-  let depth = match target_block {
-    Text(_, kind, _) => kind.list_depth()
+  let depth = match (destination, target_block) {
+    (AfterHeadingSection(_), _) => 0
+    (_, Text(_, kind, _)) => kind.list_depth()
     _ => 0
   }
   let delta = depth - source_leaves[0].kind.list_depth()
   if depth > max_list_depth {
     return state
   }
-  if source is Text(_, _, _) &&
+  if !section &&
+    source is Text(_, _, _) &&
     source_leaves.any(leaf => {
       leaf.kind.is_list() && leaf.kind.list_depth() + delta > max_list_depth
     }) {
@@ -52,7 +71,8 @@ fn move_block_to(
   fn remove(blocks : Array[Block]) -> Array[Block] {
     let out = []
     for block in blocks {
-      if block.id() == id && block is (Quote(_, _) | Table(_, _)) {
+      if section_ids.contains(block.id()) ||
+        (block.id() == id && block is (Quote(_, _) | Table(_, _))) {
         moved.push(block)
       } else {
         match block {
@@ -121,7 +141,21 @@ fn move_block_to(
   }
   let operations : Array[Operation] = [
     ..placeholders,
-    if source is (Quote(_, _) | Table(_, _)) {
+    if section {
+      let containers = section_blocks.filter_map(block => {
+        match block {
+          Quote(key, _) | Table(key, _) => Some(key)
+          _ => None
+        }
+      })
+      MoveSectionBlocks(
+        containers,
+        group,
+        anchor,
+        after,
+        document.quote_paths()[id],
+      )
+    } else if source is (Quote(_, _) | Table(_, _)) {
       let path = document.quote_paths()[group[0]]
       let root = path.search(id).unwrap()
       MoveContainerBlock(id, group, anchor, after, path[:root].to_owned())
@@ -131,7 +165,7 @@ fn move_block_to(
       MoveListSubtree(group, anchor, after)
     },
   ]
-  if source is Text(_, _, _) {
+  if !section && source is Text(_, _, _) {
     for leaf in source_leaves {
       if leaf.kind.is_list() && delta != 0 {
         operations.push(SetListDepth(leaf.id, leaf.kind.list_depth() + delta))

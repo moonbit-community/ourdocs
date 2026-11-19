@@ -23,8 +23,8 @@ fn load_chrome(
   let drag = attach_drag(
     id,
     create_drag_feedback,
-    (source, target, after, placement) => {
-      would_move(source, block_drop_destination(target, after, placement))
+    (source, target, after, placement, section) => {
+      would_move(block_drop_command(source, target, after, placement, section))
     },
     raw => scheduler.add(tagger(Event(raw))),
   )
@@ -75,7 +75,7 @@ extern "js" fn attach_chrome(
   #|  };
   #|  const inside = target => surface()?.contains(target) || root()?.contains(target);
   #|  const keys = event => {
-  #|    if(event.target.closest?.(".blocks-code-controls,.blocks-todo-control"))return;
+  #|    if(event.target.closest?.(".blocks-code-controls,.blocks-todo-control,[data-heading-toggle]"))return;
   #|    const menu = root()?.querySelector('[data-command-menu]');
   #|    const input=document[Symbol.for('ourdocs.blocks.input.v1')];
   #|    if (event.isComposing || input?.entries.get(id)?.state.composing || input?.composing && input?.owner?.id===id) return;
@@ -135,7 +135,12 @@ extern "js" fn attach_chrome(
   #|    const rail=event.target.closest?.('[data-block-rail]');if(rail&&root()?.contains(rail)){hoverBlock(rail.dataset.blockRail,true);return;}
   #|    // The gutter only retains the current visible handle; it cannot reveal one.
   #|    const current=root()?.querySelector('[data-block-rail][data-presence="shown"]'),button=current?.querySelector('.editor-rail-button');
-  #|    if(button){const box=button.getBoundingClientRect(),css=getComputedStyle(current),scale=box.width/(parseFloat(getComputedStyle(button).width)||box.width),gap=(parseFloat(css.getPropertyValue('--editor-rail-hover-gap'))||6)*scale;if(css.visibility!=='hidden'&&railOwner.id===id&&event.clientX>=box.right&&event.clientX<box.right+gap&&event.clientY>=box.top&&event.clientY<=box.bottom){cancelHover();return;}}
+  #|    if(button){
+  #|      const box=button.getBoundingClientRect(),css=getComputedStyle(current),scale=box.width/(parseFloat(getComputedStyle(button).width)||box.width);
+  #|      const gap=(parseFloat(css.getPropertyValue('--editor-rail-hover-gap'))||6)*scale,x=event.clientX;
+  #|      const bridge=current.hasAttribute('data-trailing-rail')?x>=box.left-gap&&x<box.left:x>=box.right&&x<box.right+gap;
+  #|      if(css.visibility!=='hidden'&&railOwner.id===id&&bridge&&event.clientY>=box.top&&event.clientY<=box.bottom){cancelHover();return;}
+  #|    }
   #|    // Native markers belong to their list item even though the marker lives
   #|    // outside its text element and may hit-test as the enclosing list.
   #|    const marker=[...(surface()?.querySelectorAll('li > [data-block-id]')||[])].reverse().find(block=>{const rect=block.getBoundingClientRect(),list=block.parentElement.parentElement,gutter=parseFloat(getComputedStyle(list).paddingInlineStart)||0;return event.clientX>=rect.left-gutter&&event.clientX<rect.left&&event.clientY>=rect.top&&event.clientY<=rect.bottom;});
@@ -206,6 +211,7 @@ priv struct ChromeEvent {
   block : String
   offset : Int32?
   placement : String?
+  section : Bool?
 }
 
 ///|

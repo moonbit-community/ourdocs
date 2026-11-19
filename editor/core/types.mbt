@@ -116,6 +116,7 @@ pub(all) enum Operation {
   MoveTextBlock(String, String, Bool)
   MoveListSubtree(Array[String], String, Bool)
   MoveContainerBlock(String, Array[String], String, Bool, Array[String])
+  MoveSectionBlocks(Array[String], Array[String], String, Bool, Array[String])
   EditTable(String, TableEdit)
 }
 
@@ -165,6 +166,7 @@ pub(all) enum Command {
   DuplicateBlock(String)
   MoveBlock(String, String, Bool)
   MoveBlockTo(String, BlockDestination)
+  MoveHeadingSectionTo(String, BlockDestination)
   InsertTable(String, Bool)
   TableAction(String, TableEdit)
   ClearTableCells(String, Array[String], Array[String])
