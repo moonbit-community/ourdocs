@@ -142,9 +142,7 @@ extern "js" fn listen_sidebar_resize(
   #|   const min=parseFloat(style.getPropertyValue('--sidebar-min-width'));
   #|   const main=parseFloat(style.getPropertyValue('--sidebar-main-min'));
   #|   const maxWidth=parseFloat(style.getPropertyValue('--sidebar-max-width'));
-  #|   const ratio=parseFloat(style.getPropertyValue('--sidebar-max-ratio'));
-  #|   const max=Math.min(maxWidth,innerWidth*ratio,available-main);
-  #|   return {min,max:Math.max(min,Math.floor(max))};
+  #|   return {min,max:Math.max(min,Math.min(maxWidth,available-main))};
   #| };
   #| const clamp=(width,min,max)=>Math.max(min,Math.min(max,width));
   #| const resizeRoot=el=>el.closest('[data-sidebar-owner]');

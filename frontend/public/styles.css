@@ -196,10 +196,8 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 }
 .app-shell {
   --sidebar-main-min: 580px;
-  --sidebar-max-width: 480px;
-  --sidebar-max-ratio: .25;
-  --sidebar-width-limit: min(var(--sidebar-max-width), calc(100dvw * var(--sidebar-max-ratio)), calc(100% - var(--sidebar-main-min)));
-  --sidebar-auto-width: clamp(var(--sidebar-min-width), calc(100dvw * var(--sidebar-max-ratio)), var(--sidebar-max-width));
+  --sidebar-width-limit: min(var(--sidebar-max-width), calc(100% - var(--sidebar-main-min)));
+  --sidebar-auto-width: clamp(var(--sidebar-min-width), 25dvw, var(--sidebar-max-width));
   --sidebar-track: clamp(var(--sidebar-min-width), var(--sidebar-width, var(--sidebar-auto-width)), var(--sidebar-width-limit));
   --sidebar-open-progress: 1;
   --sidebar-motion-duration: 220ms;
