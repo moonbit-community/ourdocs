@@ -14,13 +14,14 @@ fn rail_blocks(state : Chrome, snapshot : @core.Snapshot) -> Array[String] {
   if state.surface.hides_block_handle() {
     return []
   }
-  let valid = snapshot.document.block_ids()
   let menu = match state.surface {
     BlockMenu(id) => id
     _ => ""
   }
   for id in [menu, state.hovered] {
-    if valid.contains(id) && snapshot.document.table(id) is None {
+    if !id.is_empty() &&
+      snapshot.document.block(id) is Some(node) &&
+      !(node is Table(_, _)) {
       return [id]
     }
   }
@@ -79,6 +80,27 @@ fn block_rail(
         Table(_, _) => "table"
         _ => block_type(snapshot, snapshot.document.block_leaves(block)[0])
       }
+      let draggable = !node.is_empty_paragraph()
+      let button_attrs = @html.Attrs::build()
+        .aria_label(@i18n.text(language, "editor.blockActions"))
+        .data_set("menu-trigger", "\{id}-commands")
+        .data_set("menu-open-on", "click")
+        .data_set("menu-target", block)
+        .data_set("block-type", type_)
+        .aria_keyshortcuts("Alt+Shift+ArrowUp Alt+Shift+ArrowDown")
+        .aria_haspopup("menu")
+        .aria_expanded((state.surface == BlockMenu(block)).to_string())
+        .data_set(
+          "tooltip",
+          @i18n.text(
+            language,
+            if draggable {
+              "editor.dragBlock"
+            } else {
+              "editor.blockActions"
+            },
+          ),
+        )
       @html.div(
         class="editor-block-rail",
         attrs=@html.Attrs::build()
@@ -106,26 +128,18 @@ fn block_rail(
             class="editor-rail-button",
             disabled=state.rail_retiring > 0,
             on_click=emit(Action("block:" + block)),
-            attrs=@html.Attrs::build()
-              .aria_label(@i18n.text(language, "editor.blockActions"))
-              .data_set("drag-handle", "")
-              .data_set("menu-trigger", "\{id}-commands")
-              .data_set("menu-open-on", "click")
-              .data_set("menu-target", block)
-              .data_set("block-type", type_)
-              .aria_keyshortcuts("Alt+Shift+ArrowUp Alt+Shift+ArrowDown")
-              .aria_haspopup("menu")
-              .aria_expanded(
-                if state.surface == BlockMenu(block) {
-                  "true"
-                } else {
-                  "false"
-                },
-              )
-              .data_set("tooltip", @i18n.text(language, "editor.dragBlock")),
+            attrs=if draggable {
+              button_attrs.data_set("drag-handle", "")
+            } else {
+              button_attrs
+            },
             [
               @html.span(class="editor-rail-type", glyph(type_)),
-              glyph("handle"),
+              if draggable {
+                glyph("handle")
+              } else {
+                @html.nothing
+              },
             ],
           ),
         ],

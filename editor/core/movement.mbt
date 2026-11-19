@@ -4,7 +4,7 @@
 pub(all) enum BlockDestination {
   Before(String)
   After(String)
-  InsideList(String)
+  ReplaceEmpty(String)
 }
 
 ///|
@@ -15,36 +15,27 @@ fn move_block_to(
 ) -> State {
   let doc = state.current.document
   let (target, after) = match destination {
-    Before(id) => (id, false)
+    Before(id) | ReplaceEmpty(id) => (id, false)
     After(id) => (id, true)
-    InsideList(id) => (id, true)
   }
   guard id != target &&
     doc.block(id) is Some(source) &&
     doc.block(target) is Some(target_block) else {
     return state
   }
-  let source_leaves = doc.block_leaves(id)
-  let nesting = destination is InsideList(_)
-  let nested_kind = if nesting {
-    guard source is Text(_, source_kind, _) &&
-      source_kind.supports_inline_formatting() &&
-      target_block is Text(_, parent_kind, _) &&
-      parent_kind.is_list() else {
-      return state
-    }
-    Some(parent_kind.list_family())
-  } else {
-    None
+  let replacing = destination is ReplaceEmpty(_)
+  if replacing &&
+    (!target_block.is_empty_paragraph() || source.is_empty_paragraph()) {
+    return state
   }
+  let source_leaves = doc.block_leaves(id)
   let group = source_leaves.map(leaf => leaf.id)
   if group.contains(target) ||
     Document::{ blocks: [source], }.block(target) is Some(_) {
     return state
   }
-  let reference_leaves = doc.block_leaves(target)
   let depth = match target_block {
-    Text(_, kind, _) => kind.list_depth() + (if nesting { 1 } else { 0 })
+    Text(_, kind, _) => kind.list_depth()
     _ => 0
   }
   let delta = depth - source_leaves[0].kind.list_depth()
@@ -67,15 +58,7 @@ fn move_block_to(
         match block {
           Text(key, kind, runs) if group.contains(key) =>
             moved.push(
-              Text(
-                key,
-                if key == id && nested_kind is Some(base) && !kind.is_list() {
-                  base.with_list_depth(depth)
-                } else {
-                  kind.with_list_depth(kind.list_depth() + delta)
-                },
-                runs,
-              ),
+              Text(key, kind.with_list_depth(kind.list_depth() + delta), runs),
             )
           Quote(key, children) => out.push(Quote(key, remove(children)))
           Table(key, data) => out.push(Table(key, data.map_cells(key, remove)))
@@ -97,18 +80,15 @@ fn move_block_to(
   })
   let reference = rest.block_leaves(target)
   guard !reference.is_empty() else { return state }
-  let anchor = if nesting {
-    target
-  } else if after {
+  let anchor = if after {
     reference.last().unwrap().id
   } else {
     reference[0].id
   }
-  let insertion_target = if !nesting &&
-    after &&
+  let insertion_target = if after &&
     target_block is Text(_, kind, _) &&
     kind.is_list() {
-    reference_leaves.last().unwrap().id
+    anchor
   } else {
     target
   }
@@ -119,7 +99,9 @@ fn move_block_to(
         if !after {
           out.append(moved)
         }
-        out.push(block)
+        if !replacing {
+          out.push(block)
+        }
         if after {
           out.append(moved)
         }
@@ -150,10 +132,6 @@ fn move_block_to(
     },
   ]
   if source is Text(_, _, _) {
-    if nested_kind is Some(base) && !source_leaves[0].kind.is_list() {
-      operations.push(SetBlockKind(id, base))
-      operations.push(SetListDepth(id, depth))
-    }
     for leaf in source_leaves {
       if leaf.kind.is_list() && delta != 0 {
         operations.push(SetListDepth(leaf.id, leaf.kind.list_depth() + delta))
@@ -161,7 +139,36 @@ fn move_block_to(
     }
   }
   operations.append(path_operations(doc, document))
-  record(state, { ..state.current, document, }, counter, operations)
+  let mut snapshot = { ..state.current, document, }
+  if replacing {
+    // Keep the target marker available as an ordering anchor until after the move.
+    operations.push(RemoveTextBlock(target))
+    let { anchor, focus, } = snapshot.selection
+    if anchor.block == target || focus.block == target {
+      let start = Point::{ block: group[0], offset: 0, }
+      snapshot = {
+        ..snapshot,
+        selection: {
+          anchor: if anchor.block == target {
+            start
+          } else {
+            anchor
+          },
+          focus: if focus.block == target {
+            start
+          } else {
+            focus
+          },
+        },
+        marks: if focus.block == target {
+          marks_at(document, start)
+        } else {
+          snapshot.marks
+        },
+      }
+    }
+  }
+  record(state, snapshot, counter, operations)
 }
 
 ///|

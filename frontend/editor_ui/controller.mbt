@@ -51,7 +51,7 @@ pub fn chrome(
         @sub.custom_sub(
           "chrome:\{editor.id}",
           Local,
-          ChromeBinding(editor.id, emit),
+          ChromeBinding(editor, emit),
           @sub.SubLoader(load_chrome),
         ),
       ])
@@ -389,13 +389,11 @@ fn update_chrome(
             editor.commands([
               MoveBlockTo(
                 event.block,
-                if event.placement == Some("inside-list") {
-                  InsideList(event.target)
-                } else if event.after {
-                  After(event.target)
-                } else {
-                  Before(event.target)
-                },
+                block_drop_destination(
+                  event.target,
+                  event.after,
+                  event.placement.unwrap_or(""),
+                ),
               ),
             ]),
           )

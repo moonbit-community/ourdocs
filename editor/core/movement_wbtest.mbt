@@ -58,48 +58,42 @@ test "container moves retain complete subtrees and reject cycles" {
 }
 
 ///|
-test "explicit list-child destinations create the first child and preserve list subtrees" {
-  for kind in [Paragraph, Heading(2), BulletedList, NumberedList] {
-    let doc : Document = {
-      blocks: [
-        deletion_target(kind),
-        Text("parent", NumberedList, [{ text: "Parent", marks: [], }]),
-      ],
-    }
-    let moved = State::new(doc)
-      .unwrap()
-      .apply(MoveBlockTo("target", InsideList("parent")))
-      .snapshot().document
-    assert_eq(moved.leaves().map(leaf => leaf.id), ["parent", "target"])
-    assert_eq(moved.leaves()[1].kind.list_depth(), 1)
-    assert_eq(
-      moved.leaves()[1].kind.list_base(),
-      if kind.is_list() {
-        kind
-      } else {
-        NumberedList
-      },
-    )
-    assert_eq(moved.leaves()[1].runs, doc.leaves()[0].runs)
-    assert_eq(moved.validate(), None)
-  }
+test "replacement moves into the empty paragraph's scope and retains selection" {
+  let source : Block = Text("source", Heading(2), [
+    { text: "Keep", marks: [Bold], },
+  ])
   let doc : Document = {
     blocks: [
-      Text("a", BulletedList, []),
-      Text("child", NestedList(false, 1), []),
-      Text("parent", NumberedList, []),
+      source,
+      Quote("q", [Block::paragraph("blank", "")]),
+      Text("heading", Heading(1), []),
+      Block::paragraph("spacer", " "),
+      Block::paragraph("spare", ""),
     ],
   }
-  let moved = State::new(doc)
-    .unwrap()
-    .apply(MoveBlockTo("a", InsideList("parent")))
-    .snapshot().document
-  assert_eq(moved.leaves().map(leaf => leaf.kind.list_depth()), [0, 1, 2])
   let state = State::new(doc).unwrap()
+  let caret = doc.offset_of({ block: "blank", offset: 0, })
+  let moved = state
+    .apply(Select(caret, caret))
+    .apply(MoveBlockTo("source", ReplaceEmpty("blank")))
   assert_eq(
-    state.apply(MoveBlockTo("a", InsideList("child"))).snapshot(),
-    state.snapshot(),
+    moved.snapshot().document.blocks,
+    [Quote("q", [source]), ..doc.blocks[2:]],
   )
+  assert_eq(moved.snapshot().selection.focus, { block: "source", offset: 0, })
+  assert_eq(moved.snapshot().marks, [Bold])
+  for
+    (source, target) in [
+      ("source", "heading"),
+      ("source", "spacer"),
+      ("spare", "blank"),
+      ("q", "blank"),
+    ] {
+    assert_eq(
+      state.apply(MoveBlockTo(source, ReplaceEmpty(target))).operations(),
+      [],
+    )
+  }
 }
 
 ///|

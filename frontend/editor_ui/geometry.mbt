@@ -1,6 +1,6 @@
 ///|
 priv suberror ChromeBinding {
-  ChromeBinding(String, @rabbita.Emit[ChromeMsg])
+  ChromeBinding(@browser.Editor, @rabbita.Emit[ChromeMsg])
 }
 
 ///|
@@ -12,15 +12,22 @@ fn load_chrome(
   payload : Error,
   scheduler : &@cmd.Scheduler,
 ) -> @sub.RunningSub? {
-  guard payload is ChromeBinding(id, emit) else { return None }
+  guard payload is ChromeBinding(editor, emit) else { return None }
+  let id = editor.id
   let mut tagger = emit
+  let mut would_move = editor.would_move_block
   let bridge = attach_chrome(id, @menu.trigger_hover_allowed, raw => {
     scheduler.add(tagger(Event(raw)))
   })
   let floating = attach_floating(id)
-  let drag = attach_drag(id, create_drag_feedback, raw => {
-    scheduler.add(tagger(Event(raw)))
-  })
+  let drag = attach_drag(
+    id,
+    create_drag_feedback,
+    (source, target, after, placement) => {
+      would_move(source, block_drop_destination(target, after, placement))
+    },
+    raw => scheduler.add(tagger(Event(raw))),
+  )
   Some({
     unload: _ => {
       detach_drag(drag)
@@ -28,8 +35,9 @@ fn load_chrome(
       detach_chrome(bridge)
     },
     update_tagger: payload => {
-      if payload is ChromeBinding(_, next) {
+      if payload is ChromeBinding(next_editor, next) {
         tagger = next
+        would_move = next_editor.would_move_block
       }
     },
   })
@@ -93,7 +101,7 @@ extern "js" fn attach_chrome(
   #|      if(link)emit('edit-focused-link',linkData(link));else emit('link');
   #|      return;
   #|    }
-  #|    if ((surface()?.contains(event.target)||event.target.closest?.('[data-drag-handle]')||menu?.contains(event.target))&&event.altKey&&event.shiftKey&&['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit(event.key==='ArrowUp'?'moveup':'movedown',{block:event.target.closest?.('[data-block-rail]')?.dataset.blockRail||menu?.dataset.menuTarget||''});return;}
+  #|    if ((surface()?.contains(event.target)||event.target.closest?.('.editor-rail-button')||menu?.contains(event.target))&&event.altKey&&event.shiftKey&&['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit(event.key==='ArrowUp'?'moveup':'movedown',{block:event.target.closest?.('[data-block-rail]')?.dataset.blockRail||menu?.dataset.menuTarget||''});return;}
   #|    if(menu)return;
   #|    if(event.key==='Escape'&&document.querySelector(`[data-table-selection="${id}"]`))return;
   #|    if(event.key==='Escape'&&(document.documentElement.classList.contains('editor-resizing-table')||document.documentElement.classList.contains('editor-filling-table')))return;
@@ -126,7 +134,7 @@ extern "js" fn attach_chrome(
   #|    // Browser hit testing wins over the decoration behind a floating handle.
   #|    const rail=event.target.closest?.('[data-block-rail]');if(rail&&root()?.contains(rail)){hoverBlock(rail.dataset.blockRail,true);return;}
   #|    // The gutter only retains the current visible handle; it cannot reveal one.
-  #|    const current=root()?.querySelector('[data-block-rail][data-presence="shown"]'),button=current?.querySelector('[data-drag-handle]');
+  #|    const current=root()?.querySelector('[data-block-rail][data-presence="shown"]'),button=current?.querySelector('.editor-rail-button');
   #|    if(button){const box=button.getBoundingClientRect(),css=getComputedStyle(current),scale=box.width/(parseFloat(getComputedStyle(button).width)||box.width),gap=(parseFloat(css.getPropertyValue('--editor-rail-hover-gap'))||6)*scale;if(css.visibility!=='hidden'&&railOwner.id===id&&event.clientX>=box.right&&event.clientX<box.right+gap&&event.clientY>=box.top&&event.clientY<=box.bottom){cancelHover();return;}}
   #|    // Native markers belong to their list item even though the marker lives
   #|    // outside its text element and may hit-test as the enclosing list.

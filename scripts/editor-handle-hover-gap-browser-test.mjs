@@ -13,13 +13,16 @@ try{
  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4504');await surface.click();await page.keyboard.press('ControlOrMeta+a');
  await surface.evaluate(el=>{const data=new DataTransfer();data.setData('text/html','<p>Outside paragraph</p><blockquote><p>Quoted child</p></blockquote><table><tr><td><p>Cell child</p></td><td>Other cell</td></tr></table><p>After table</p>');el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));});
  await surface.locator('[data-table-content]').waitFor();await frames();
+ let topLevelWidth;
  for(const kind of ['outside','quote','cell']){
   const child=kind==='outside'?surface.locator(':scope > p').first():kind==='quote'?surface.locator('blockquote > p'):surface.locator('[data-table-cell] p').first();
   await page.mouse.move(5,5);await child.hover();const id=await child.getAttribute('data-block-id');await panel.locator('[data-block-rail='+JSON.stringify(id)+']').waitFor();await frames();
   const box=await handle.boundingBox(),leaf=await child.boundingBox();check(Math.abs(leaf.x-box.x-box.width-6)<.1,kind+' handle leaves exactly six pixels before its child text');
-  const compact=await rail.getAttribute('data-compact')==='true',grip=handle.locator(':scope > .editor-glyph');
+  const grip=handle.locator(':scope > .editor-glyph');
   check(await grip.locator('path').getAttribute('d')==='M9 5h.01 M15 5h.01 M9 12h.01 M15 12h.01 M9 19h.01 M15 19h.01',kind+' shared grip uses the original dotted icon');
-  check(await grip.isVisible()===!compact&&await handle.locator('.editor-rail-type').isVisible(),kind+' compact handles show only block type while ordinary handles retain the grip');
+  check(await grip.isVisible()&&await handle.locator('.editor-rail-type').isVisible(),kind+' draggable block shows the type icon and a six-dot grip');
+  if(kind==='outside')topLevelWidth=box.width;
+  else check(Math.abs(box.width-topLevelWidth)<.1,kind+' handle matches the top-level handle width');
   await handle.hover();
   for(const inset of [12,8,4.5,2,.5]){
    await page.mouse.move(box.x+box.width-inset,box.y+box.height/2);await page.waitForTimeout(85);

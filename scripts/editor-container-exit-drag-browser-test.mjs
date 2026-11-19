@@ -35,7 +35,14 @@ try{
   await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();await page.mouse.move(to.x+offset,after?to.y+to.height+48:to.y-24,{steps:12});
   const line=page.locator('.editor-drop-indicator:not([hidden])');await line.waitFor();await frames();
   check(await line.getAttribute('data-drop-target')===target&&await line.getAttribute('data-drop-scope')==='container'&&await line.getAttribute('data-drop-after')===String(after),kind+' '+(after?'below':'above')+' boundary owns the exterior drop at '+offset+'px without a neighboring paragraph');
-  check(await line.evaluate((el,{x,y,width})=>{const r=el.getBoundingClientRect();return Math.abs(r.left-x)<.1&&Math.abs(r.top-y)<.1&&Math.abs(r.width-width)<.1;},{x:to.x,y:after?to.y+to.height:to.y,width:to.width}),kind+' exterior preview spans the complete container boundary');
+  check(await line.evaluate((el,{after,source})=>{
+   const neighbor=after?el.previousElementSibling:el.nextElementSibling;
+   if(!neighbor)throw Error('Missing container next to the placeholder: '+el.parentElement.outerHTML.slice(0,500));
+   const r=neighbor.getBoundingClientRect(),slot=el.getBoundingClientRect();
+   const dragged=el.closest('.blocks-surface').querySelector('[data-table-id='+JSON.stringify(source)+']').getBoundingClientRect();
+   return neighbor.hasAttribute('data-block-container')&&Math.abs(slot.left-r.left)<.1&&Math.abs(slot.width-r.width)<.1&&
+    (after?slot.top>=r.bottom:r.top>=slot.bottom)&&slot.height<dragged.height;
+  },{after,source}),kind+' exterior placeholder occupies one short block alongside the complete container');
   const preview=await line.evaluate(el=>({target:el.dataset.dropTarget,after:el.dataset.dropAfter==='true',placement:el.dataset.dropPlacement,scope:el.dataset.dropScope}));
   const shiftOnRelease=kind==='table'&&after&&offset===80;
   if(shiftOnRelease)await page.evaluate(()=>window.__shiftDocumentOnRelease=true);

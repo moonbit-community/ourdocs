@@ -170,26 +170,38 @@ test "real container destinations and complete quote moves converge and undo" {
 }
 
 ///|
-test "first list-child drop converges without losing source text or undo identity" {
+test "replacing an empty paragraph converges and undoes as one move" {
+  let source : @core.Block = Text("source", NumberedList, [
+    { text: "Keep", marks: [Bold], },
+  ])
+  let child : @core.Block = Text("child", NestedList(true, 1), [
+    { text: "Child", marks: [], },
+  ])
   let doc : @core.Document = {
     blocks: [
-      @core.Block::paragraph("source", "Keep"),
-      Text("parent", NumberedList, [{ text: "Parent", marks: [], }]),
+      Quote("from", [source, child]),
+      @core.Block::paragraph("middle", "Middle"),
+      Quote("to", [@core.Block::paragraph("blank", "")]),
     ],
   }
   let a = Session::new(client_id=818UL, initial=doc).unwrap()
   let b = Session::join(client_id=819UL, a.export_update()).unwrap()
   defer a.destroy()
   defer b.destroy()
-  a.dispatch(MoveBlockTo("source", InsideList("parent")))
+  a.dispatch(MoveBlockTo("source", ReplaceEmpty("blank")))
   exchange(a, b)
-  assert_eq(a.view().snapshot.document.leaves().map(leaf => leaf.kind), [
-    NumberedList,
-    NestedList(true, 1),
-  ])
+  let moved = a.view().snapshot.document
+  assert_eq(moved.blocks[2], Quote("to", [source, child]))
+  assert_eq(moved.block("blank"), None)
+  assert_true(moved.blocks[0] is Quote("from", [Text(_, Paragraph, [])]))
+  assert_eq(b.view().snapshot.document, moved)
   a.dispatch(Undo)
   exchange(a, b)
   assert_eq(a.view().snapshot.document, doc)
+  assert_eq(b.view().snapshot.document, doc)
+  a.dispatch(Redo)
+  exchange(a, b)
+  assert_eq(b.view().snapshot.document, moved)
 }
 
 ///|

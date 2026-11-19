@@ -10,15 +10,18 @@ fn todo_fixture() -> State {
 }
 
 ///|
-test "dropping a paragraph under a completed task creates an unchecked child" {
+test "dropping a paragraph after a completed task preserves both block types" {
   let state = State::new({
     blocks: [
-      Text("task", Todo(true, 0), [{ text: "Parent", marks: [], }]),
-      Block::paragraph("body", "Child"),
+      Block::paragraph("body", "After"),
+      Text("task", Todo(true, 0), [{ text: "Task", marks: [], }]),
     ],
   }).unwrap()
-  let moved = state.apply(MoveBlockTo("body", InsideList("task")))
-  assert_eq(moved.snapshot().document.leaves()[1].kind, Todo(false, 1))
+  let moved = state.apply(MoveBlockTo("body", After("task")))
+  assert_eq(moved.snapshot().document.leaves().map(leaf => leaf.kind), [
+    Todo(true, 0),
+    Paragraph,
+  ])
   assert_eq(moved.snapshot().document.validate(), None)
 }
 

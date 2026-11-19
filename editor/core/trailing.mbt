@@ -1,9 +1,11 @@
 ///|
+pub fn Block::is_empty_paragraph(self : Block) -> Bool {
+  self is Text(_, Paragraph, runs) && runs.all(run => run.text.is_empty())
+}
+
+///|
 pub fn Document::has_trailing_paragraph(self : Document) -> Bool {
-  match self.blocks.last() {
-    Some(Text(_, Paragraph, runs)) => runs.all(run => run.text.is_empty())
-    _ => false
-  }
+  self.blocks.last() is Some(block) && block.is_empty_paragraph()
 }
 
 ///|

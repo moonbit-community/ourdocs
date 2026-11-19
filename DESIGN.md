@@ -185,7 +185,7 @@ At 1100px, workspace gutters tighten and the list emphasizes document names over
 
 Desktop sign-in uses an introduction and preview illustration beside a form capped at 380px. Preserve the same controls and language and appearance menus when the layout collapses.
 
-Document siblings share the `block` spacing token (12px), including paragraphs, quotes, lists, code, media and tables. The same spacing contract applies inside quotes and table cells. Editor controls sit outside document flow and do not contribute to block spacing. Page, sidebar and long-lived form scrollers reserve stable gutters; compact overlays and horizontal table and code scrollers reserve no extra gutter.
+Document siblings share the `block` spacing token (12px), including paragraphs, quotes, lists, code, media and tables. The same spacing contract applies inside quotes and table cells. A block drag dims the source and opens a one-line placeholder with the same sibling spacing at insertion points. Dropping onto an empty paragraph outlines its existing slot for replacement. The original slot gets an outline around the full-opacity source. All three frames use the same dashed stroke and 4px radius. List frames include the marker gutter. Editor controls sit outside document flow and do not contribute to block spacing. Page, sidebar and long-lived form scrollers reserve stable gutters; compact overlays and horizontal table and code scrollers reserve no extra gutter.
 
 ## Elevation & Depth
 
