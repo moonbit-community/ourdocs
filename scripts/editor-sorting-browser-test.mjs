@@ -61,10 +61,26 @@ try {
   const initial = await ids(left);
   check(initial.length >= 4, 'sample has independent blocks');
   const rich = await block(left, initial[2]).innerHTML();
+  const firstY = await block(left, initial[0]).evaluate(el => el.getBoundingClientRect().top + scrollY);
+  const nextBlock = await block(left, initial[1]).boundingBox();
+  const firstBlock = await block(left, initial[0]).boundingBox();
   await beginDrag(initial[2], initial[0], false);
   check(await page.locator('.editor-drag-preview').count() === 1, 'drag has a text preview');
-  check(await page.locator('.editor-drop-indicator').getAttribute('data-drop-target') === initial[0], 'insertion indicator targets a stable block ID');
+  const placeholder = surface(left).locator('.editor-drop-indicator');
+  check(await placeholder.getAttribute('data-drop-target') === initial[0], 'drop placeholder targets a stable block ID');
+  const layout = await placeholder.evaluate(el => {
+    const style = getComputedStyle(el);
+    return {height: el.getBoundingClientRect().height, gap: parseFloat(style.getPropertyValue('--blocks-text-block-gap')),
+      nextY: el.nextElementSibling.getBoundingClientRect().top + scrollY};
+  });
+  check(Math.abs(layout.nextY - firstY - layout.height - layout.gap) < 1, 'the placeholder pushes the next block down by one line and one block gap');
+  await frames();
+  check(await placeholder.getAttribute('data-drop-target') === initial[0] && await block(left, initial[0]).evaluate(el => el.getBoundingClientRect().top + scrollY) === layout.nextY, 'the slot stays put when the pointer stops');
   await page.screenshot({ path: output + '/drag-desktop.png', fullPage: true });
+  await page.mouse.move(nextBlock.x + 40, nextBlock.y + nextBlock.height / 2 + 2); await frames();
+  check(await placeholder.count() === 1 && await placeholder.getAttribute('data-drop-target') === initial[1], 'moving the pointer opens a single slot at the new target');
+  check(Math.abs(await block(left, initial[0]).evaluate(el => el.getBoundingClientRect().top + scrollY) - firstY) < 1, 'moving the slot closes the previous gap');
+  await page.mouse.move(firstBlock.x + 40, firstBlock.y + 2); await frames();
   await page.mouse.up();
   await at(initial[2], 0);
   check((await ids(left))[0] === initial[2], 'drop moves the rich block before the first block');
