@@ -7,10 +7,10 @@ fn selected_bounds(snapshot : Snapshot) -> (Int32, Int32) {
 
 ///|
 fn select(snapshot : Snapshot, anchor : Int32, focus : Int32) -> Snapshot {
-  let selection = {
+  let selection = mention_selection(snapshot.document, {
     anchor: snapshot.document.point_at(anchor),
     focus: snapshot.document.point_at(focus),
-  }
+  })
   {
     ..snapshot,
     selection,
@@ -135,15 +135,18 @@ fn replace_text(
   value : String,
   parts? : Array[String],
 ) -> State {
+  let doc = state.current.document
+  let { anchor: left, focus: right, } = mention_selection(doc, {
+    anchor: doc.point_at(start.min(end)),
+    focus: doc.point_at(start.max(end)),
+  })
+  let start = doc.offset_of(left)
+  let end = doc.offset_of(right)
   // The complete document can be replaced; partial ranges may not cross cells.
-  if clear_selected_document(state, start.min(end), start.max(end))
-    is Some(cleared) {
+  if clear_selected_document(state, start, end) is Some(cleared) {
     let next = replace_text(cleared, 0, 0, value, parts?)
     return { ..next, operations: [..cleared.operations, ..next.operations], }
   }
-  let doc = state.current.document
-  let left = doc.point_at(start.min(end))
-  let right = doc.point_at(start.max(end))
   if left.block != right.block &&
     (
       doc.table_location(left.block) is Some(_) ||
@@ -152,8 +155,6 @@ fn replace_text(
     doc.table_location(left.block) != doc.table_location(right.block) {
     return state
   }
-  let start = doc.offset_of(left)
-  let end = doc.offset_of(right)
   if start == end && value.is_empty() && parts.unwrap_or([]).length() <= 1 {
     return state
   }
@@ -675,6 +676,8 @@ fn State::apply_literal(self : State, command : Command) -> State {
     Undo | Redo => self // History belongs to the collaboration adapter.
     Replace(start, end, text) => replace_text(self, start, end, text)
     InputText(start, end, text) => replace_text(self, start, end, text)
+    InsertMention(start, end, mention) =>
+      insert_mention(self, start, end, mention)
     PasteFragment(_) if self.composing => self
     PasteFragment(fragment) => paste_fragment(self, fragment)
     PasteText(_) if self.composing => self

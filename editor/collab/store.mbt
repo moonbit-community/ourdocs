@@ -56,21 +56,26 @@ fn kind_value(kind : @core.TextKind) -> @yrs.Any {
 ///|
 /// Minimum reader capability for the shared state, including ordered fragments.
 pub fn Session::required_schema(self : Session) -> Int32 {
-  if entries(self.store).any(item => item.kind is Heading(4)) {
+  let items = entries(self.store)
+  if items.any(item => {
+      item.runs.any(run => run.marks.any(mark => mark is Mention(_)))
+    }) {
+    11
+  } else if items.any(item => item.kind is Heading(4)) {
     10
-  } else if entries(self.store).any(item => item.kind is Todo(_, _)) {
+  } else if items.any(item => item.kind is Todo(_, _)) {
     9
   } else if self.store.tables.length() > 0 {
     8
-  } else if entries(self.store).any(item => item.kind is Image(_)) {
+  } else if items.any(item => item.kind is Image(_)) {
     7
-  } else if entries(self.store).any(item => item.kind == Divider) {
+  } else if items.any(item => item.kind == Divider) {
     6
-  } else if entries(self.store).any(item => item.kind is CodeBlock(_)) {
+  } else if items.any(item => item.kind is CodeBlock(_)) {
     5
-  } else if entries(self.store).any(item => item.kind.list_depth() > 0) {
+  } else if items.any(item => item.kind.list_depth() > 0) {
     4
-  } else if entries(self.store).any(item => item.kind.is_list()) {
+  } else if items.any(item => item.kind.is_list()) {
     3
   } else if self.has_block_order() {
     2
@@ -122,6 +127,7 @@ fn marker_attributes(
     ("background", Null),
     ("code", Null),
     ("link", Null),
+    ("mention", Null),
   ]
 }
 
@@ -135,6 +141,7 @@ fn inline_attributes(marks : Array[@core.Mark]) -> Array[(String, @yrs.Any)] {
     ("background", Null),
     ("code", Null),
     ("link", Null),
+    ("mention", Null),
     ("block-kind", Null),
     ("image", Null),
     ("code-language", Null),
@@ -153,6 +160,8 @@ fn inline_attributes(marks : Array[@core.Mark]) -> Array[(String, @yrs.Any)] {
         Background(color) => ("background", String(color.key()))
         Code => ("code", Bool(true))
         Link(url) => ("link", String(url))
+        Mention(mention) =>
+          ("mention", String(@json.to_json(mention).stringify()))
       },
     )
   }
@@ -173,6 +182,14 @@ fn marks_of(attrs : ReadOnlyArray[(String, @yrs.Any)]) -> Array[@core.Mark] {
         is Some(color) => marks.push(Background(color))
       ("code", Bool(true)) => marks.push(Code)
       ("link", String(url)) if @core.safe_link(url) => marks.push(Link(url))
+      ("mention", String(raw)) if raw.length() <= 1600 => {
+        let mention : @core.Mention = @json.from_json(@json.parse(raw)) catch {
+          _ => continue
+        }
+        if mention.valid() {
+          marks.push(Mention(mention))
+        }
+      }
       _ => ()
     }
   }
@@ -679,7 +696,7 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
           store.text.insert_with_attributes(
             at,
             run.text,
-            inline_attributes(run.marks),
+            inline_attributes(run.without_mention().marks),
           )
           at += run.text.length()
         }
@@ -798,6 +815,7 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
         Background(color) => ("background", String(color.key()))
         Code => ("code", Bool(true))
         Link(url) => ("link", String(url))
+        Mention(_) => return
       }
       for (item, from, to) in spans {
         if to > from {

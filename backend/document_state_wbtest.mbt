@@ -10,7 +10,7 @@ fn test_state_session(
 test "sorted states upgrade monotonically and reject clients without order support" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
   let initial = store.document_state(alice, "welcome").unwrap()
   let a = test_state_session(initial, 401UL)
@@ -70,7 +70,7 @@ test "sorted states upgrade monotonically and reject clients without order suppo
 test "failed sorted commit rolls back database activation and canonical state together" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
   let initial = store.document_state(alice, "welcome").unwrap()
   let session = test_state_session(initial, 404UL)
@@ -110,7 +110,7 @@ test "failed sorted commit rolls back database activation and canonical state to
 test "version two table migration preserves canonical bytes revisions and sessions" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, token) = store.login("alice", "Ourdocs123!").unwrap()
   let initial = store.document_state(alice, "welcome").unwrap()
   // Recreate the deployed v2 constraint before running the actual migration.
@@ -150,7 +150,7 @@ test "version two table migration preserves canonical bytes revisions and sessio
 test "document state bootstraps once, retains block identities and stores bytes" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
   let initial = store.document_state(alice, "welcome").unwrap()
   let again = store.document_state(alice, "welcome").unwrap()
@@ -187,7 +187,7 @@ test "document state bootstraps once, retains block identities and stores bytes"
 test "conditional saves merge competing tabs and preserve local undo" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
   let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
   let initial = store.document_state(alice, "welcome").unwrap()
@@ -277,7 +277,7 @@ test "conditional saves merge competing tabs and preserve local undo" {
 test "state authorization and invalid saves do not mutate durable content" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
   let (bob, _) = store.login("bob", "Ourdocs123!").unwrap()
   assert_true(store.document_state(bob, "welcome") is None)
@@ -293,7 +293,7 @@ test "state authorization and invalid saves do not mutate durable content" {
     store.save_document_state(alice, "missing", initial.state, 1, 1) is Missing,
   )
   assert_true(
-    store.save_document_state(alice, "welcome", initial.state, 11, 1) is Invalid,
+    store.save_document_state(alice, "welcome", initial.state, 12, 1) is Invalid,
   )
   assert_true(
     store.save_document_state(alice, "welcome", "!not base64", 1, 1) is Invalid,
@@ -323,7 +323,7 @@ test "state authorization and invalid saves do not mutate durable content" {
 test "incremental writes share snapshot authority and duplicate delivery is idempotent" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
   let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
   let (bob, _) = store.login("bob", "Ourdocs123!").unwrap()

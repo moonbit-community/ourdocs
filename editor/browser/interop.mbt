@@ -408,18 +408,27 @@ extern "js" fn register(
   #|      // belongs to that glyph's word, not the segment after the caret.
   #|      const previous = offset > start && [...(range(entry, offset - 1, offset)?.getClientRects() || [])].some(rect => x >= rect.left && x < rect.right && y >= rect.top && y <= rect.bottom);
   #|      const local = Math.max(0, Math.min(leaf.text.length - 1, offset - start - (previous ? 1 : 0)));
+  #|      const mention = leaf.mention_spans.find(([a,b])=>a<=start+local&&start+local<b);
+  #|      if(mention)return {start:mention[0],end:mention[1]};
   #|      const part = segments(leaf.text, 'word').find(part => part.index <= local && part.index + part.segment.length > local);
   #|      return part ? {start:start + part.index, end:start + part.index + part.segment.length} : {start, end};
   #|    };
   #|    const step = (entry, offset, direction, word = false) => {
   #|      const text = entry.state.text;
   #|      const positions = segments(text, word ? 'word' : 'grapheme');
-  #|      if (direction < 0) {
-  #|        const before = positions.filter(part => part.index < offset && (!word || part.isWordLike));
-  #|        return before.at(-1)?.index ?? 0;
+  #|      const before = direction < 0;
+  #|      const next = before
+  #|        ? positions.findLast(part => part.index < offset && (!word || part.isWordLike))?.index ?? 0
+  #|        : positions.find(part => part.index >= offset && (!word || part.isWordLike));
+  #|      const edge = before ? next : next ? next.index + next.segment.length : text.length;
+  #|      for (const leaf of entry.state.leaves) {
+  #|        for (const [start,end] of leaf.mention_spans) {
+  #|          if ((start < edge && edge < end) || (before ? offset === end : offset === start)) {
+  #|            return before ? start : end;
+  #|          }
+  #|        }
   #|      }
-  #|      const next = positions.find(part => part.index >= offset && (!word || part.isWordLike));
-  #|      return next ? next.index + next.segment.length : text.length;
+  #|      return edge;
   #|    };
   #|    const select = (entry, anchor, focus, affinity = null, withinCell = true) => {
   #|      if(withinCell){
@@ -441,7 +450,7 @@ extern "js" fn register(
   #|    };
   #|    const keydown = (entry, event) => {
   #|      if(entry.inputLocks.size){event.preventDefault();return;}
-  #|      if(event.target.closest?.('a[data-block-link]'))return;
+  #|      if(event.target.closest?.('a[data-block-link],[data-mention-id]'))return;
   #|      if(event.target.closest?.(".blocks-todo-control,.blocks-code-controls,.blocks-image button,[data-table-axis],[data-table-cell-select],[data-table-insert],[data-resize-column],[data-resize-row]"))return;
   #|      if (manager.active === entry && !entry.state.readOnly) manager.context.focus?.();
   #|      if (event.isComposing || manager.composing) return;

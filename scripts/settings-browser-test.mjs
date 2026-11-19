@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {mkdir,mkdtemp,copyFile,writeFile} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {existsSync,readFileSync} from 'node:fs';
 import {chromium,request} from 'playwright';
 import {syntaxAssets} from './syntax-assets.mjs';
@@ -39,6 +40,12 @@ try{
  await success('Profile photo updated.').waitFor();
  await page.screenshot({path:join(directory,'profile-desktop.png'),fullPage:true,animations:'disabled'});
  await page.getByRole('link',{name:'Preferences',exact:true}).click();
+ const emailMentions=page.getByRole('checkbox',{name:'Email me about missed mentions'});
+ await emailMentions.waitFor();check(await emailMentions.isDisabled(),'accounts without a verified address cannot turn on digests');
+ const verifiedFixture=new DatabaseSync(env.OURDOCS_DB);
+ try{verifiedFixture.exec("PRAGMA busy_timeout=5000; INSERT INTO account_profiles(user_id,email,verified_at) VALUES('alice','settings@example.test',unixepoch());");}finally{verifiedFixture.close();}
+ await page.reload();await emailMentions.waitFor();check(await emailMentions.isEnabled()&&!await emailMentions.isChecked(),'verified accounts can opt in and default to off');
+ await emailMentions.check();
  const timezone=page.getByRole('button',{name:'Time zone',exact:true});await timezone.press('ArrowDown');
  const timezoneSearch=page.getByRole('combobox',{name:'Search cities or time zones',exact:true});await timezoneSearch.fill('no-such-timezone');await page.getByText('No matching time zones',{exact:true}).waitFor();
  await timezoneSearch.fill('Shanghai');await page.getByRole('option',{name:'Asia/Shanghai',exact:true}).waitFor();
@@ -46,6 +53,7 @@ try{
  await page.getByRole('button',{name:'Dark',exact:true}).click();await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');await success('Changes saved.').waitFor();check(true,'appearance is applied after saving');
  check(await page.evaluate(()=>window[Symbol.for('ourdocs.timezone')])==='Asia/Shanghai','selected time zone is applied to date rendering');check(await page.locator('html').evaluate(el=>getComputedStyle(el).colorScheme)==='dark','browser chrome receives the dark color scheme');
  await page.screenshot({path:join(directory,'preferences-dark-desktop.png'),fullPage:true,animations:'disabled'});await page.reload();await page.getByRole('button',{name:'Dark',exact:true}).waitFor();check(await page.getByRole('button',{name:'Dark',exact:true}).getAttribute('aria-pressed')==='true','appearance preference survives reload');
+ check(await emailMentions.isChecked(),'missed mention email preference survives reload');
  await page.locator('#settings-language-trigger').click();await page.getByRole('option',{name:'中文',exact:true}).click();await page.getByRole('button',{name:'Save changes',exact:true}).click();await page.getByRole('heading',{name:'个人设置',exact:true}).waitFor();check(await page.locator('html').getAttribute('lang')==='zh-CN','saved language applies across the app');
  await page.getByRole('region',{name:'通知',exact:true}).getByText('更改已保存。',{exact:true}).waitFor();
  await page.locator('#settings-language-trigger').click();await page.getByRole('option',{name:'English',exact:true}).click();await page.getByRole('button',{name:'保存更改',exact:true}).click();await page.getByRole('heading',{name:'Personal settings',exact:true}).waitFor();
@@ -55,6 +63,8 @@ try{
  await page.locator('#chrome-appearance-trigger').click();const quickSaved=page.waitForResponse(r=>r.url().endsWith('/api/account/preferences')&&r.request().method()==='PUT');await page.getByRole('option',{name:'Light',exact:true}).click();await quickSaved;await page.waitForFunction(()=>document.documentElement.dataset.theme==='light');check((await (await api.get(baseURL+'/api/account/settings')).json()).appearance==='light','quick appearance action persists to account');
  await page.locator('#chrome-language-trigger').click();await page.getByRole('option',{name:'中文',exact:true}).click();await page.getByRole('heading',{name:'个人设置',exact:true}).waitFor();await page.waitForFunction(()=>!document.querySelector('.chrome-preference-error'));check((await (await api.get(baseURL+'/api/account/settings')).json()).timezone==='Asia/Shanghai','quick preference patch preserves the saved timezone');
  await page.locator('#chrome-language-trigger').click();await page.getByRole('option',{name:'English',exact:true}).click();await page.getByRole('heading',{name:'Personal settings',exact:true}).waitFor();
+ await emailMentions.uncheck();await page.getByRole('button',{name:'Save changes',exact:true}).click();
+ await success('Changes saved.').waitFor();check((await (await api.get(baseURL+'/api/account/settings')).json()).email_missed_mentions===false,'email can be turned back off');
  const gutter=await page.evaluate(()=>({root:getComputedStyle(document.documentElement).scrollbarGutter,picker:getComputedStyle(document.querySelector('.ui-select-list')).scrollbarGutter}));check(gutter.root==='stable'&&gutter.picker==='auto','the page reserves a stable gutter while compact pickers keep symmetric insets');
  await page.getByRole('link',{name:'Security',exact:true}).click();await page.getByRole('button',{name:'Sign out other devices',exact:true}).click();await success('Other devices have been signed out.').waitFor();check((await other.get('/api/me')).status()===401,'revoke other devices invalidates the other session');await other.dispose();
  await page.getByLabel('Current password',{exact:true}).fill('wrong');await page.getByLabel('New password',{exact:true}).fill('NewSettingsPassword123!');await page.getByLabel('Confirm new password',{exact:true}).fill('NewSettingsPassword123!');await page.getByRole('button',{name:'Change password',exact:true}).click();await page.getByText('The current password is incorrect.',{exact:true}).waitFor();check(true,'incorrect current password has actionable feedback');await page.getByLabel('Current password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Change password',exact:true}).click();await success('Password changed. This device stays signed in.').waitFor();check((await api.get(baseURL+'/api/me')).status()===200,'password change preserves the current device');

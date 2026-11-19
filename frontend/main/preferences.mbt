@@ -8,6 +8,7 @@ struct AccountSettings {
   appearance : String
   bio : String
   avatar_version : String
+  email_missed_mentions : Bool
 }
 
 ///|
@@ -20,6 +21,7 @@ fn AccountSettings::initial(user : User) -> AccountSettings {
     appearance: "system",
     bio: "",
     avatar_version: user.avatar_version.unwrap_or(""),
+    email_missed_mentions: false,
   }
 }
 

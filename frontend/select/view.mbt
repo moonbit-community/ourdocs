@@ -17,6 +17,7 @@ pub fn view(
   disabled~ : Bool = false,
   compact~ : Bool = false,
   prefix~ : @html.Html = @html.nothing,
+  chevron? : @html.Html,
   show_value~ : Bool = true,
   search? : Search,
   attrs~ : @html.Attrs = @html.Attrs::build(),
@@ -64,9 +65,13 @@ pub fn view(
           @html.nothing
         },
         @html.span(
-          class="ui-select-chevron",
+          class=if chevron is Some(_) {
+            "ui-select-chevron"
+          } else {
+            "ui-select-chevron ui-select-chevron-default"
+          },
           attrs=@html.Attrs::build().aria_hidden("true"),
-          @html.nothing,
+          chevron.unwrap_or(@html.nothing),
         ),
       ],
     ),

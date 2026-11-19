@@ -2,7 +2,7 @@
 test "document creation is authorized atomic and retry safe" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
   let (bob, _) = store.login("bob", "Ourdocs123!").unwrap()
   let key = "0123456789abcdef0123456789abcdef"
@@ -94,7 +94,7 @@ test "document creation is authorized atomic and retry safe" {
 test "title edits retain body state and detect concurrent renames" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
   let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
   let (bob, _) = store.login("bob", "Ourdocs123!").unwrap()

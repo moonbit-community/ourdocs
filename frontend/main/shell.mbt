@@ -3,11 +3,19 @@ fn authenticated_component(
   user : User,
   session : @rabbita.Val[SessionState],
   emit : @rabbita.Emit[SessionMsg],
-  path : @rabbita.Val[String],
+  route : @rabbita.Val[RouteLocation],
   language : @rabbita.Val[String],
   locale : @rabbita.Val[@html.Html],
+  visit_mention : @rabbita.Emit[(String, String, @rabbita.Cmd)],
 ) -> @rabbita.Val[@html.Html] {
+  let path = route.map(route => route.path)
   let (_, apply_preferences) = account_preferences(user, emit)
+  let notifications = notifications_component(
+    user,
+    language,
+    emit(Expired),
+    visit_mention,
+  )
   let (layout, layout_emit) = sidebar_layout_component(user.id)
   let (selected_space, set_space) = @rabbita.create_variable(
     encoded(user.main_space_id),
@@ -23,7 +31,7 @@ fn authenticated_component(
     id => {
       workspace_component(
         id, user, session, emit, path, language, locale, set_space, apply_preferences,
-        layout, layout_emit,
+        layout, layout_emit, route, notifications,
       )
     },
     by=id => id,
@@ -43,6 +51,8 @@ fn workspace_component(
   apply_preferences : @rabbita.Emit[AccountSettings],
   layout : @rabbita.Val[SidebarLayout],
   layout_emit : @rabbita.Emit[SidebarMsg],
+  route : @rabbita.Val[RouteLocation],
+  notifications : @rabbita.Val[@html.Html],
 ) -> @rabbita.Val[@html.Html] {
   let (data, refresh) : (@rabbita.Val[LoadState[SpaceData]], _) = resource_component(
     "/api/spaces/\{id}/documents",
@@ -168,6 +178,13 @@ fn workspace_component(
             })
           }),
           refresh_shared(Refresh),
+          route.map(route => {
+            if document_id(route.path) == Some(id) {
+              (route.mention, route.activation)
+            } else {
+              ("", 0)
+            }
+          }),
         )
       } else if document_share_path(current) {
         claim_share_component(
@@ -254,7 +271,9 @@ fn workspace_component(
     shared,
   ) => (data, controls, management, layout, shared))
   let account = account_menu_component(session, language, path, emit(Logout))
-  let chrome = content.map2(account, (content, account) => (content, account))
+  let chrome = content.map3(account, notifications, (content, account, inbox) => {
+    (content, account, inbox)
+  })
   sidebar_data.view6(path, language, locale, session, chrome, (
     data,
     path,
@@ -264,7 +283,7 @@ fn workspace_component(
     chrome,
   ) => {
     let (data, controls, management, layout, shared) = data
-    let (content, account) = chrome
+    let (content, account, inbox) = chrome
     let (space, documents) = match data {
       Ready(data) => (Some(data.space), data.documents)
       _ => (None, [])
@@ -310,6 +329,7 @@ fn workspace_component(
           layout,
           layout_emit,
           account,
+          inbox,
         ),
         main_(class="main-panel", [
           error_banner(language, session.error),
@@ -331,6 +351,7 @@ fn workspace_header(
   layout : SidebarLayout,
   layout_emit : @rabbita.Emit[SidebarMsg],
   account : @html.Html,
+  inbox : @html.Html,
 ) -> @html.Html {
   header(
     class="workspace-topbar",
@@ -375,7 +396,7 @@ fn workspace_header(
           nothing
         },
       ]),
-      div(class="topbar-actions", [locale, account]),
+      div(class="topbar-actions", [locale, inbox, account]),
     ],
   )
 }

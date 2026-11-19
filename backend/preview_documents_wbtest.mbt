@@ -2,7 +2,7 @@
 test "application seed imports natural structured documents once without overwriting edits" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed(rich_documents=true)
+  store.seed_for_test(rich_documents=true)
   let (alice, token) = store.login("alice", "Ourdocs123!").unwrap()
   let (bob, _) = store.login("bob", "Ourdocs123!").unwrap()
   let mut has_lists = false
@@ -69,7 +69,7 @@ test "application seed imports natural structured documents once without overwri
     is Saved(_),
   )
   let edited = store.document_state(alice, "welcome").unwrap()
-  store.seed(rich_documents=true)
+  store.seed_for_test(rich_documents=true)
   assert_eq(store.document_state(alice, "welcome").unwrap().state, edited.state)
   assert_eq(
     store.document_state(alice, "welcome").unwrap().revision,

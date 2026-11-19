@@ -363,7 +363,8 @@
 .ui-select-trigger:focus-visible { outline: 2px solid var(--blocks-accent); outline-offset: 1px; }
 .ui-select-trigger:disabled { opacity: .55; cursor: default; }
 .ui-select-value { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ui-select-chevron { flex: 0 0 auto; inline-size: 7px; block-size: 7px; margin-inline: 2px; margin-block-start: -3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
+.ui-select-chevron { display: flex; align-items: center; flex: none; }
+.ui-select-chevron-default { inline-size: 7px; block-size: 7px; margin-inline: 2px; margin-block-start: -3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
 .ui-select-options {
   display: none; position: fixed; z-index: 101; box-sizing: border-box;
   inline-size: max-content; min-inline-size: max(114px, var(--ui-select-trigger-width, 0px));
@@ -420,7 +421,11 @@
 }
 .ui-toast-close:hover { background: var(--ui-overlay-hover); color: var(--blocks-ink); }
 .ui-toast-close:focus-visible { outline: 2px solid var(--blocks-accent); outline-offset: 2px; }
-.ui-toast-announcer { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Keep screen reader announcements from extending the document's scroll area. */
+.ui-toast-announcer {
+  position: fixed; inset-block-start: 0; inset-inline-start: 0;
+  width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
 @media (prefers-reduced-motion: no-preference) {
   .ui-toast { translate: 0; transition: opacity 160ms ease-out, translate 220ms cubic-bezier(.16, 1, .3, 1); }
   .ui-toast[data-closing] { translate: 0 -6px; transition-duration: 140ms; }
@@ -718,3 +723,12 @@ html.editor-resizing-table [data-hover-affordance]:not([data-hover-pinned=true])
 
 /* Destructive actions stay in the shared trailing selection-action group. */
 .editor-selection-toolbar .editor-tool[data-selection-action="delete"] { color:var(--blocks-error); }
+
+.blocks-mention { color: var(--blocks-accent); border-radius: 3px; }
+.blocks-mention[tabindex]:hover { background: var(--blocks-grid-selection-tint); }
+.blocks-mention[data-mention-highlight] { background: var(--blocks-grid-selection-tint); outline: 1px solid var(--blocks-accent); outline-offset: 2px; }
+.blocks-mention:focus-visible { outline: 2px solid var(--blocks-accent); outline-offset: 2px; }
+@media (forced-colors: active) {
+  .blocks-mention { color: LinkText; }
+  .blocks-mention:is([data-mention-highlight], :focus-visible) { outline-color: Highlight; }
+}

@@ -48,7 +48,8 @@ pub fn Block::id(self : Block) -> String {
 fn rekey_block(block : Block, identity : (String) -> String) -> Block {
   let key = identity(block.id())
   match block {
-    Text(_, kind, runs) => Text(key, kind, runs.copy())
+    Text(_, kind, runs) =>
+      Text(key, kind, runs.map(run => run.without_mention()))
     Quote(_, children) =>
       Quote(key, children.map(child => rekey_block(child, identity)))
     Table(old, data) => {

@@ -2,7 +2,7 @@
 test "list state activation is atomic monotonic and rejects older writers" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, token) = store.login("alice", "Ourdocs123!").unwrap()
   let initial = store.document_state(alice, "welcome").unwrap()
   let session = test_state_session(initial, 811UL)
@@ -77,7 +77,7 @@ test "list state activation is atomic monotonic and rejects older writers" {
 test "version three migration preserves existing sorted states bytes revisions and sessions" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, token) = store.login("alice", "Ourdocs123!").unwrap()
   let initial = store.document_state(alice, "welcome").unwrap()
   let session = test_state_session(initial, 813UL)

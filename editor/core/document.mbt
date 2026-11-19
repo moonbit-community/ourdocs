@@ -170,12 +170,16 @@ fn normalize_marks(marks : Array[Mark]) -> Array[Mark] {
       result.push(expected)
     }
   }
+  let mut mention : Mention? = None
   let mut link : String? = None
   let mut foreground : TextColor? = None
   let mut background : BackgroundColor? = None
   for mark in marks {
     if mark is Link(url) && safe_link(url) {
       link = Some(url)
+    }
+    if mark is Mention(value) && value.valid() {
+      mention = Some(value)
     }
     if mark is Foreground(color) {
       foreground = Some(color)
@@ -190,7 +194,9 @@ fn normalize_marks(marks : Array[Mark]) -> Array[Mark] {
   if background is Some(color) {
     result.push(Background(color))
   }
-  if link is Some(url) {
+  if mention is Some(value) {
+    result.push(Mention(value))
+  } else if link is Some(url) {
     result.push(Link(url))
   }
   result
@@ -334,7 +340,7 @@ fn marks_at(doc : Document, point : Point) -> Array[Mark] {
       let mut offset = 0
       for run in leaf.runs {
         if point.offset <= offset + run.text.length() {
-          return run.marks.copy()
+          return run.without_mention().marks
         }
         offset = offset + run.text.length()
       }

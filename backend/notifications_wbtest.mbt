@@ -1,0 +1,379 @@
+///|
+fn add_test_mention(
+  session : @collab.Session,
+  id : String,
+  recipient : String,
+  name : String,
+) -> Unit {
+  let doc = session.view().snapshot.document
+  let last = doc.leaves().last().unwrap()
+  let end = last.start + last.text.length()
+  session.dispatch_group([
+    Replace(end, end, " @"),
+    InsertMention(end + 1, end + 2, { id, user_id: recipient, name, }),
+  ])
+}
+
+///|
+fn elapse_mention_cooldowns(store : Store) -> Unit raise {
+  store.db.exec_script("UPDATE document_mentions SET deliver_at = 0;")
+}
+
+///|
+test "mention delivery is authorized, durable, and unique across undo and redo" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed_for_test()
+  let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
+  let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
+  let (bob, _) = store.login("bob", "Ourdocs123!").unwrap()
+  assert_eq(
+    store.mention_candidates(alice, "welcome", "").map(person => person.id),
+    [alice.id, charlie.id],
+  )
+  assert_eq(
+    store.mention_candidates(alice, "welcome", "ALICE").map(person => person.id),
+    [alice.id],
+  )
+  assert_true(
+    try {
+      ignore(store.mention_candidates(bob, "welcome", ""))
+      false
+    } catch {
+      AccountError::Missing => true
+      _ => false
+    },
+  )
+  let initial = store.document_state(alice, "welcome").unwrap()
+  let session = test_state_session(initial, 2820UL)
+  defer session.destroy()
+  add_test_mention(
+    session,
+    "00000000000000000000000000000001",
+    charlie.id,
+    charlie.display_name,
+  )
+  assert_eq(session.required_schema(), 11)
+  let update = session.export_update()
+  assert_true(
+    store.apply_document_update(alice, "welcome", update, supported_schema=10)
+    is Invalid,
+  )
+  assert_eq(store.notifications(charlie, 0L, false).unread, 0)
+  assert_eq(store.db.query("PRAGMA user_version", [])[0].int(0), 2)
+  store.db.exec_script(
+    "CREATE TRIGGER fail_inbox BEFORE INSERT ON document_mentions BEGIN SELECT RAISE(ABORT, 'fail inbox'); END;",
+  )
+  assert_true(
+    try {
+      ignore(store.apply_document_update(alice, "welcome", update))
+      false
+    } catch {
+      _ => true
+    },
+  )
+  assert_eq(
+    store.document_state(alice, "welcome").unwrap().revision,
+    initial.revision,
+  )
+  assert_eq(store.db.query("PRAGMA user_version", [])[0].int(0), 2)
+  store.db.exec_script("DROP TRIGGER fail_inbox;")
+  guard store.apply_document_update(alice, "welcome", update) is Saved(saved) else {
+    fail("Mention state must persist")
+  }
+  assert_eq(saved.schema_version, 11)
+  assert_eq(store.db.query("PRAGMA user_version", [])[0].int(0), 12)
+  guard store.apply_document_update(alice, "welcome", update) is Saved(retry) else {
+    fail("Replayed update must be acknowledged")
+  }
+  assert_eq(retry.revision, saved.revision)
+  assert_eq(
+    store.db.query(
+      "SELECT deliver_at - unixepoch(created_at) FROM document_mentions",
+      [],
+    )[0].int(0),
+    300,
+  )
+  assert_eq(store.notifications(charlie, 0L, false).items.length(), 0)
+  assert_eq(store.notifications(charlie, 0L, false, summary=true).unread, 0)
+  store.read_notifications(charlie, Some(1L))
+  store.read_notifications(charlie, None)
+  elapse_mention_cooldowns(store)
+  let inbox = store.notifications(charlie, 0L, false)
+  assert_eq(inbox.unread, 1)
+  assert_eq(
+    inbox.items[0].mention_id,
+    session.view().snapshot.document.mentions()[0].id,
+  )
+  assert_eq(inbox.items[0].actor, alice.display_name)
+  store.read_notifications(alice, Some(1L))
+  assert_eq(store.notifications(charlie, 0L, true).unread, 1)
+  store.read_notifications(charlie, None)
+  assert_eq(store.notifications(charlie, 0L, true).items.length(), 0)
+  assert_eq(store.notifications(charlie, 0L, false).items.length(), 1)
+  session.dispatch(Undo)
+  assert_true(
+    store.apply_document_update(alice, "welcome", session.export_update())
+    is Saved(_),
+  )
+  assert_eq(session.view().snapshot.document.mentions().length(), 0)
+  session.dispatch(Redo)
+  assert_true(
+    store.apply_document_update(alice, "welcome", session.export_update())
+    is Saved(_),
+  )
+  assert_eq(store.notifications(charlie, 0L, false).unread, 0)
+  assert_eq(store.notifications(charlie, 0L, false).items.length(), 1)
+  let leaves = session.view().snapshot.document.leaves()
+  let mentioned_block = leaves.last().unwrap().id
+  session.dispatch(MoveBlock(mentioned_block, leaves[0].id, false))
+  assert_eq(session.view().snapshot.document.leaves()[0].id, mentioned_block)
+  assert_true(
+    store.apply_document_update(alice, "welcome", session.export_update())
+    is Saved(_),
+  )
+  assert_eq(
+    store.notifications(charlie, 0L, false).items[0].mention_id,
+    inbox.items[0].mention_id,
+  )
+  assert_eq(store.notifications(charlie, 0L, false).items.length(), 1)
+  add_test_mention(
+    session,
+    "00000000000000000000000000000002",
+    bob.id,
+    bob.display_name,
+  )
+  assert_true(
+    store.apply_document_update(alice, "welcome", session.export_update())
+    is Saved(_),
+  )
+  let share = store.create_document_share(alice, "welcome", "viewer")
+  guard share is { "token": String(token), .. } else {
+    fail("Missing share token")
+  }
+  ignore(store.claim_document_share(bob, token))
+  assert_eq(
+    store.mention_profile(alice, "welcome", bob.id).unwrap().access,
+    "shared",
+  )
+  assert_eq(
+    store.mention_profile(bob, "welcome", alice.id).unwrap().access,
+    "member",
+  )
+  assert_eq(
+    store.mention_candidates(alice, "welcome", "BoB").map(person => person.id),
+    [bob.id],
+  )
+  elapse_mention_cooldowns(store)
+  assert_eq(store.notifications(bob, 0L, false).items.length(), 0)
+  add_test_mention(
+    session,
+    "00000000000000000000000000000003",
+    bob.id,
+    bob.display_name,
+  )
+  assert_true(
+    store.apply_document_update(alice, "welcome", session.export_update())
+    is Saved(_),
+  )
+  elapse_mention_cooldowns(store)
+  assert_eq(store.notifications(bob, 0L, false).unread, 1)
+  store.remove_document_share(alice, "welcome", bob.id)
+  assert_eq(store.notifications(bob, 0L, false).items.length(), 0)
+  assert_eq(store.notifications(bob, 0L, false, summary=true).unread, 0)
+  assert_eq(store.mention_candidates(alice, "welcome", "bob").length(), 0)
+}
+
+///|
+test "removing a pending mention cancels its reminder even when redone" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed_for_test()
+  let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
+  let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
+  let state = store.document_state(alice, "welcome").unwrap()
+  let session = test_state_session(state, 2840UL)
+  defer session.destroy()
+  add_test_mention(
+    session,
+    "00000000000000000000000000000001",
+    charlie.id,
+    charlie.display_name,
+  )
+  assert_true(
+    store.apply_document_update(alice, "welcome", session.export_update())
+    is Saved(_),
+  )
+  session.dispatch(Undo)
+  assert_true(
+    store.apply_document_update(alice, "welcome", session.export_update())
+    is Saved(_),
+  )
+  session.dispatch(Redo)
+  assert_true(
+    store.apply_document_update(alice, "welcome", session.export_update())
+    is Saved(_),
+  )
+  add_test_mention(
+    session,
+    "00000000000000000000000000000002",
+    charlie.id,
+    charlie.display_name,
+  )
+  add_test_mention(
+    session,
+    "00000000000000000000000000000003",
+    alice.id,
+    alice.display_name,
+  )
+  assert_true(
+    store.apply_document_update(alice, "welcome", session.export_update())
+    is Saved(_),
+  )
+  assert_eq(session.view().snapshot.document.mentions().length(), 3)
+  elapse_mention_cooldowns(store)
+  assert_eq(
+    store.notifications(charlie, 0L, false).items.map(item => item.mention_id),
+    ["00000000000000000000000000000002"],
+  )
+  assert_eq(store.notifications(alice, 0L, false).items.length(), 0)
+}
+
+///|
+test "upgrading a legacy inbox keeps existing reminders visible" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed_for_test()
+  let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
+  store.db.exec_script(
+    "ALTER TABLE document_mentions DROP COLUMN deliver_at; ALTER TABLE document_mentions DROP COLUMN todo_preview;",
+  )
+  store.db.execute(
+    "INSERT INTO document_mentions(document_id, mention_id, recipient_id) VALUES ('welcome', 'legacy', ?)",
+    [Text(charlie.id)],
+  )
+  |> ignore
+  store.initialize_notifications()
+  let inbox = store.notifications(charlie, 0L, false)
+  assert_eq(inbox.unread, 1)
+  assert_eq(inbox.items.map(item => item.mention_id), ["legacy"])
+  assert_eq(inbox.items[0].todo_preview, None)
+}
+
+///|
+test "a pending space invite can be mentioned without creating any reminder" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed_for_test()
+  let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
+  let (bob, _) = store.login("bob", "Ourdocs123!").unwrap()
+  let origin = "https://docs.example.test"
+  store.invite_to_space(alice, "product", "unknown@example.com", origin)
+  store.invite_to_space(alice, "product", "bob@example.com", origin)
+  assert_true(store.mention_candidates(alice, "welcome", "bob").is_empty())
+  assert_true(store.mention_candidates(alice, "welcome", "unknown").is_empty())
+  let account =
+    #|INSERT INTO account_profiles(user_id,email,verified_at) VALUES ('bob','bob@example.com',unixepoch());
+    #|INSERT INTO mention_email_preferences(user_id,enabled_at) VALUES ('bob',unixepoch()-8000);
+  store.db.exec_script(account)
+  assert_eq(
+    store.mention_candidates(alice, "welcome", "bob").map(person => person.id),
+    [bob.id],
+  )
+  assert_eq(
+    store.mention_profile(alice, "welcome", bob.id).unwrap().access,
+    "invited",
+  )
+  assert_true(store.mention_profile(bob, "welcome", alice.id) is None)
+  assert_true(store.document_access(bob, "welcome") is None)
+  let state = store.document_state(alice, "welcome").unwrap()
+  let session = test_state_session(state, 2850UL)
+  defer session.destroy()
+  let pending_id = "00000000000000000000000000000003"
+  add_test_mention(session, pending_id, bob.id, bob.display_name)
+  assert_true(
+    store.apply_document_update(alice, "welcome", session.export_update())
+    is Saved(_),
+  )
+  let body = store.db.query(
+    "SELECT body FROM account_email_outbox WHERE purpose='invitation' AND recipient='bob@example.com'",
+    [],
+  )[0].text(0)
+  let start = body.find("/invitations/").unwrap() + "/invitations/".length()
+  let code = body[start:start + 32].to_owned()
+  assert_true(store.accept_space_invitation(bob, code) is Some(_))
+  assert_eq(
+    store.mention_profile(alice, "welcome", bob.id).unwrap().access,
+    "member",
+  )
+  store.db.exec_script(
+    "UPDATE document_mentions SET deliver_at=unixepoch()-4000;",
+  )
+  assert_true(store.notifications(bob, 0L, false).items.is_empty())
+  store.queue_missed_mention_mail()
+  assert_eq(
+    store.db.query(
+      "SELECT count(*) FROM account_email_outbox WHERE purpose='missed_mentions'",
+      [],
+    )[0].int(0),
+    0,
+  )
+  let member_id = "00000000000000000000000000000004"
+  add_test_mention(session, member_id, bob.id, bob.display_name)
+  assert_true(
+    store.apply_document_update(alice, "welcome", session.export_update())
+    is Saved(_),
+  )
+  elapse_mention_cooldowns(store)
+  assert_eq(
+    store.notifications(bob, 0L, false).items.map(item => item.mention_id),
+    [member_id],
+  )
+}
+
+///|
+test "a to-do mention previews the text saved by the end of its cooldown" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed_for_test()
+  let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
+  let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
+  let state = store.document_state(alice, "welcome").unwrap()
+  let session = test_state_session(state, 2851UL)
+  defer session.destroy()
+  let leaf = session.view().snapshot.document.leaves().last().unwrap()
+  let end = leaf.start + leaf.text.length()
+  session.dispatch_group([Select(end, end), SetKind(Todo(false, 0))])
+  let id = "00000000000000000000000000000005"
+  add_test_mention(session, id, charlie.id, charlie.display_name)
+  assert_true(
+    store.apply_document_update(alice, "welcome", session.export_update())
+    is Saved(_),
+  )
+  assert_true(store.notifications(charlie, 0L, false).items.is_empty())
+  let append = (text : String) => {
+    let leaf = session.view().snapshot.document.leaves().last().unwrap()
+    let end = leaf.start + leaf.text.length()
+    session.dispatch(Replace(end, end, text))
+  }
+  append(" Review the release notes")
+  let expected = session.view().snapshot.document.leaves().last().unwrap().text
+  assert_true(
+    store.apply_document_update(alice, "welcome", session.export_update())
+    is Saved(_),
+  )
+  elapse_mention_cooldowns(store)
+  assert_eq(
+    store.notifications(charlie, 0L, false).items[0].todo_preview,
+    Some(expected),
+  )
+  append(" after publication")
+  assert_true(
+    store.apply_document_update(alice, "welcome", session.export_update())
+    is Saved(_),
+  )
+  assert_eq(
+    store.notifications(charlie, 0L, false).items[0].todo_preview,
+    Some(expected),
+  )
+}

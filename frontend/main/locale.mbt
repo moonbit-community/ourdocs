@@ -167,6 +167,7 @@ fn chrome_picker(
     disabled~,
     compact=true,
     prefix=icon(icon_name),
+    chevron=icon("chevron-down"),
     show_value~,
     attrs=Attrs::build().data_set("tooltip", label_text),
   )

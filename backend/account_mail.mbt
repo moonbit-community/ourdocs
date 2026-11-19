@@ -9,7 +9,13 @@ pub(all) struct AccountMail {
 
 ///|
 /// Claim in the single service worker, with a lease so a restart can retry.
-pub fn Store::next_account_mail(self : Store) -> AccountMail? raise {
+pub fn Store::next_account_mail(
+  self : Store,
+  origin~ : String,
+) -> AccountMail? raise {
+  self.db.begin()
+  let mut committed = false
+  defer (if !committed { self.db.rollback() catch { _ => () } })
   self.db.execute(
     "UPDATE account_email_outbox SET status='pending' WHERE status='sending' AND next_attempt<=unixepoch()",
     [],
@@ -25,23 +31,38 @@ pub fn Store::next_account_mail(self : Store) -> AccountMail? raise {
     [],
   )
   |> ignore
-  let rows = self.db.query(
-    "SELECT id,recipient,subject,body FROM account_email_outbox WHERE status='pending' AND attempts<8 AND next_attempt<=unixepoch() ORDER BY created_at,id LIMIT 1",
-    [],
-  )
-  guard rows is [row] else { return None }
-  let id = row.text_by("id")
-  self.db.execute(
-    "UPDATE account_email_outbox SET status='sending',attempts=attempts+1,next_attempt=unixepoch()+300 WHERE id=?",
-    [Text(id)],
-  )
-  |> ignore
-  Some({
-    id,
-    recipient: row.text_by("recipient"),
-    subject: row.text_by("subject"),
-    body: row.text_by("body"),
-  })
+  let mail = while true {
+    let rows = self.db.query(
+      "SELECT id,recipient,subject,body,purpose FROM account_email_outbox WHERE status='pending' AND attempts<8 AND next_attempt<=unixepoch() ORDER BY (purpose='missed_mentions'),created_at,id LIMIT 1",
+      [],
+    )
+    guard rows is [row] else { break None }
+    let id = row.text_by("id")
+    let (subject, body) = if row.text_by("purpose") == "missed_mentions" {
+      guard self.missed_mention_mail_content(id, origin) is Some(content) else {
+        self.db.execute(
+          "UPDATE account_email_outbox SET status='cancelled',body='' WHERE id=?",
+          [Text(id)],
+        )
+        |> ignore
+        continue
+      }
+      content
+    } else {
+      (row.text_by("subject"), row.text_by("body"))
+    }
+    self.db.execute(
+      "UPDATE account_email_outbox SET status='sending',attempts=attempts+1,next_attempt=unixepoch()+300 WHERE id=?",
+      [Text(id)],
+    )
+    |> ignore
+    break Some({ id, recipient: row.text_by("recipient"), subject, body, })
+  } nobreak {
+    None
+  }
+  self.db.commit()
+  committed = true
+  mail
 }
 
 ///|

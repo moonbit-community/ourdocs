@@ -59,7 +59,7 @@ pub fn Store::open(path : String) -> Store raise {
   errdefer db.close()
   db.exec_script("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;")
   let version = db.query("PRAGMA user_version", [])[0].int(0)
-  if version > 11 {
+  if version > 12 {
     fail("Database schema is newer than this server supports.")
   }
   db.exec_script("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;")
@@ -70,6 +70,7 @@ pub fn Store::open(path : String) -> Store raise {
   db.exec_script(document_management_schema)
   db.exec_script(document_sharing_schema)
   let store = { db, }
+  store.initialize_notifications()
   store.initialize_document_order()
   store.ensure_demo_space_owners()
   // Opening a release must not migrate an existing database irreversibly.

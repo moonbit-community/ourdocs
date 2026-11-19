@@ -9,6 +9,7 @@ fn reader_component(
   focus_new : Bool,
   on_saved : @rabbita.Emit[(String, String)],
   refresh_shared : @rabbita.Cmd,
+  mention : @rabbita.Val[(String, Int32)],
 ) -> @rabbita.Val[@html.Html] {
   let (data, refresh) : (@rabbita.Val[LoadState[DocumentData]], _) = resource_component(
     "/api/documents/\{id}",
@@ -38,6 +39,8 @@ fn reader_component(
             focus_new,
             owner,
             @rabbita.batch([refresh(Refresh), refresh_shared]),
+            mention,
+            expired,
           )
         Unavailable(error) =>
           language.view(language => {

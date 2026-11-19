@@ -2,7 +2,7 @@
 test "divider activation is transactional and rejects pre-divider writers" {
   let store = Store::open(":memory:")
   defer store.close()
-  store.seed()
+  store.seed_for_test()
   let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
   let initial = store.document_state(alice, "welcome").unwrap()
   let session = test_state_session(initial, 971UL)

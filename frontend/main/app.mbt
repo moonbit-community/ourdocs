@@ -2,7 +2,8 @@
 fn main {
   prepare_offline_shell()
   @rabbita.new(() => {
-    let path = router_component()
+    let (route, visit_mention) = router_component()
+    let path = route.map(route => route.path)
     let (session, emit) = session_component()
     let (language, locale) = locale_component(session)
     let page = session.switch_by(
@@ -10,7 +11,9 @@ fn main {
         if state.checking {
           language.view(language => loading_view(language, true))
         } else if state.user is Some(user) {
-          authenticated_component(user, session, emit, path, language, locale)
+          authenticated_component(
+            user, session, emit, route, language, locale, visit_mention,
+          )
         } else if state.error == "network" || state.error == "server" {
           language.view(language => {
             failure_view(language, state.error, emit(RetrySession))

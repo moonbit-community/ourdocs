@@ -8,6 +8,9 @@ pub fn Fragment::validate(self : Fragment) -> Bool {
   }
   let doc : Document = { blocks: self.blocks, }
   doc.validate() is None &&
+  !doc
+  .leaves()
+  .any(leaf => leaf.runs.any(run => run.marks.any(mark => mark is Mention(_)))) &&
   doc.leaves().length() <= 10000 &&
   doc.plain_text().length() <= clipboard_limit
 }
@@ -101,7 +104,8 @@ pub fn Snapshot::fragment(self : Snapshot) -> Fragment? {
       let id = "clip:\{counter}"
       counter += 1
       match block {
-        Text(_, kind, runs) => Text(id, kind, normalize_runs(runs))
+        Text(_, kind, runs) =>
+          Text(id, kind, normalize_runs(runs.map(run => run.without_mention())))
         Quote(_, children) => Quote(id, rekey(children))
         Table(old, data) => {
           let cells = Map([])
@@ -488,6 +492,7 @@ fn clipboard_inline(runs : Array[Run]) -> String {
           "<span data-ourdocs-background-color=\"\{color.key()}\" style=\"background-color:\{color.light_hex()}\">\{html}</span>"
         Code => "<code>\{html}</code>"
         Link(url) => "<a href=\"\{clipboard_escape(url)}\">\{html}</a>"
+        Mention(_) => html
       }
     }
     html

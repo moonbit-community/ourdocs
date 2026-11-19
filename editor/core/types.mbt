@@ -30,6 +30,7 @@ pub(all) enum Mark {
   Background(BackgroundColor)
   Code
   Link(String)
+  Mention(Mention)
 }
 
 ///|
@@ -138,6 +139,7 @@ pub(all) enum Command {
   Select(Int32, Int32)
   Replace(Int32, Int32, String)
   InputText(Int32, Int32, String)
+  InsertMention(Int32, Int32, Mention)
   Insert(String)
   PasteFragment(Fragment)
   PasteText(String)
@@ -226,6 +228,7 @@ pub fn State::refresh(
   document : Document,
   selection : Selection,
 ) -> State {
+  let selection = mention_selection(document, selection)
   let markdown_task = if self.markdown_task is Some(id) &&
     self.current.selection == selection &&
     self.current.document.block(id) == document.block(id) {
