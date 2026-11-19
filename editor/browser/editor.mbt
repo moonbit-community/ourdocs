@@ -1046,7 +1046,6 @@ fn render_blocks(
                 @html.fragment(controls),
                 @html.div(
                   class="blocks-table-cell-content blocks-flow",
-                  attrs=@html.Attrs::build().data_set("scope-gutter", "compact"),
                   rendered,
                 ),
               ],
@@ -1176,8 +1175,7 @@ fn render_blocks(
           class="blocks-flow",
           attrs=@html.Attrs::build()
             .data_set("quote-id", id)
-            .data_set("block-container", "")
-            .data_set("scope-gutter", "normal"),
+            .data_set("block-container", ""),
           content,
         )
         cursor += 1
