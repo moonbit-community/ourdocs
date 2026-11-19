@@ -1,6 +1,6 @@
 ///|
 priv suberror ChromeBinding {
-  ChromeBinding(String, @rabbita.Emit[ChromeMsg])
+  ChromeBinding(@browser.Editor, @rabbita.Emit[ChromeMsg])
 }
 
 ///|
@@ -12,15 +12,22 @@ fn load_chrome(
   payload : Error,
   scheduler : &@cmd.Scheduler,
 ) -> @sub.RunningSub? {
-  guard payload is ChromeBinding(id, emit) else { return None }
+  guard payload is ChromeBinding(editor, emit) else { return None }
+  let id = editor.id
   let mut tagger = emit
+  let mut would_move = editor.would_move_block
   let bridge = attach_chrome(id, @menu.trigger_hover_allowed, raw => {
     scheduler.add(tagger(Event(raw)))
   })
   let floating = attach_floating(id)
-  let drag = attach_drag(id, create_drag_feedback, raw => {
-    scheduler.add(tagger(Event(raw)))
-  })
+  let drag = attach_drag(
+    id,
+    create_drag_feedback,
+    (source, target, after, placement) => {
+      would_move(source, block_drop_destination(target, after, placement))
+    },
+    raw => scheduler.add(tagger(Event(raw))),
+  )
   Some({
     unload: _ => {
       detach_drag(drag)
@@ -28,8 +35,9 @@ fn load_chrome(
       detach_chrome(bridge)
     },
     update_tagger: payload => {
-      if payload is ChromeBinding(_, next) {
+      if payload is ChromeBinding(next_editor, next) {
         tagger = next
+        would_move = next_editor.would_move_block
       }
     },
   })

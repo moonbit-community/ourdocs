@@ -51,7 +51,7 @@ async function beginDrag(source, target, after = true) {
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(to.x + Math.min(to.width / 2, 80), after ? to.y + to.height - 2 : to.y + 2, { steps: 12 });
-  await page.locator('.editor-drop-indicator').waitFor();
+  await page.locator(source === target ? '[data-drag-source="origin"]' : '.editor-drop-indicator').waitFor();
   await frames();
 }
 
@@ -64,9 +64,33 @@ try {
   const firstY = await block(left, initial[0]).evaluate(el => el.getBoundingClientRect().top + scrollY);
   const nextBlock = await block(left, initial[1]).boundingBox();
   const firstBlock = await block(left, initial[0]).boundingBox();
+  const placeholder = surface(left).locator('.editor-drop-indicator');
+  const origin = block(left, initial[0]);
+  await page.evaluate(() => {
+    window.__blockDropCount = 0;
+    document.addEventListener('ourdocs-block-drop', () => window.__blockDropCount++);
+  });
+  await beginDrag(initial[0], initial[0]);
+  const originStyles = await origin.evaluate(el => {
+    const { opacity, outlineStyle } = getComputedStyle(el);
+    return { opacity, outlineStyle };
+  });
+  check(originStyles.opacity === '1' && originStyles.outlineStyle === 'dashed', 'hovering the source outlines it without dimming');
+  check(await placeholder.count() === 0 && (await block(left, initial[1]).boundingBox()).y === nextBlock.y, 'the source outline leaves surrounding blocks in place');
+  check(await page.locator('.editor-drag-preview').evaluate(el => Number(getComputedStyle(el).opacity)) === .78, 'the moving preview is translucent');
+  await page.mouse.move(nextBlock.x + 40, nextBlock.y + nextBlock.height - 2);
+  await page.waitForFunction(() => document.querySelector('[data-drag-source="true"]'));
+  check(await placeholder.count() === 1 && await origin.evaluate(el => Number(getComputedStyle(el).opacity)) < 1, 'a different drop position opens a gap and dims the source');
+  await page.mouse.move(nextBlock.x + 40, nextBlock.y + 2);
+  await page.locator('[data-drag-source="origin"]').waitFor();
+  check(await placeholder.count() === 0 && await origin.evaluate(el => getComputedStyle(el).opacity) === '1', 'the equivalent slot before the next block restores the origin outline and opacity');
+  await page.mouse.up();
+  await frames();
+  check(JSON.stringify(await ids(left)) === JSON.stringify(initial) && await page.evaluate(() => window.__blockDropCount === 0), 'an origin drop keeps the same order and emits no move');
+  check(await page.locator('.editor-drag-preview,[data-drag-source]').count() === 0, 'an origin drop clears the outline and preview');
+
   await beginDrag(initial[2], initial[0], false);
   check(await page.locator('.editor-drag-preview').count() === 1, 'drag has a text preview');
-  const placeholder = surface(left).locator('.editor-drop-indicator');
   check(await placeholder.getAttribute('data-drop-target') === initial[0], 'drop placeholder targets a stable block ID');
   const layout = await placeholder.evaluate(el => {
     const style = getComputedStyle(el);
@@ -137,7 +161,7 @@ try {
 
   // Leave the editor before release: cross-editor drops are canceled.
   const beforeOutside = await ids(left);
-  await beginDrag(initial[1], initial[2], true);
+  await beginDrag(initial[1], initial.at(-1), true);
   const other = await surface(right).boundingBox();
   await page.mouse.move(other.x + other.width / 2, other.y + 20);
   await frames();
@@ -162,7 +186,7 @@ try {
 
   await page.setViewportSize({ width: 1440, height: 1000 });
   const beforeReadOnly = await ids(left);
-  await beginDrag(initial[1], initial[2], true);
+  await beginDrag(initial[1], initial.at(-1), true);
   await left.getByRole('button', { name: 'Make read-only', exact: true }).evaluate(button => button.click());
   await page.waitForFunction(() => !document.querySelector('.editor-drag-preview,.editor-drop-indicator'));
   await page.mouse.up();

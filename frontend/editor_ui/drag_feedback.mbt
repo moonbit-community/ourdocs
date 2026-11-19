@@ -1,5 +1,5 @@
 ///|
-/// Block and grid drags share preview rendering, source dimming and cleanup.
+/// Block and grid drags share preview rendering and cleanup.
 /// Hit testing and the domain move remain with their respective controllers.
 #external
 priv type DragFeedback
@@ -41,7 +41,7 @@ extern "js" fn create_drag_feedback(
   #|   const img=block.querySelector('img');if(img){const clone=img.cloneNode();clone.removeAttribute('loading');clone.style.cssText='display:block;max-width:100%;max-height:120px;object-fit:contain';preview.append(clone);}
   #| }else if(block?.matches('[data-block-atomic=divider]'))preview.append(document.createElement('hr'));
   #| else if(sources[0]){preview.append(clean(sources[0]));preview.style.width=Math.min(360,sources[0].getBoundingClientRect().width)+'px';}
-  #| const chrome=document.querySelector(`[data-editor-ui="${owner}"]`);chrome?.setAttribute('data-dragging','');for(const node of sources)node.setAttribute('data-drag-source','true');document.documentElement.classList.add('editor-is-dragging');document.body.append(preview);
+  #| const chrome=document.querySelector(`[data-editor-ui="${owner}"]`);chrome?.setAttribute('data-dragging','');if(axis!=='block')for(const node of sources)node.setAttribute('data-drag-source','true');document.documentElement.classList.add('editor-is-dragging');document.body.append(preview);
   #| const releaseInput=document[Symbol.for('ourdocs.blocks.input.v1')]?.suspendInput(owner)||(()=>{});
   #| let disposed=false;
   #| return {move(x,y){if(disposed)return;preview.style.left=`${Math.max(8,Math.min(x+14,innerWidth-preview.offsetWidth-8))}px`;preview.style.top=`${Math.max(8,Math.min(y+12,innerHeight-preview.offsetHeight-8))}px`;},dispose(){if(disposed)return;disposed=true;preview.remove();for(const node of sources)node.removeAttribute('data-drag-source');chrome?.removeAttribute('data-dragging');document.documentElement.classList.remove('editor-is-dragging');releaseInput();}};

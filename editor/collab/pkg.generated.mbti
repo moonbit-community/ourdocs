@@ -77,6 +77,7 @@ pub fn Session::state_vector(Self) -> Bytes
 pub fn Session::unobserve(Self, String) -> Unit
 pub fn Session::unobserve_updates(Self, String) -> Unit
 pub fn Session::view(Self) -> View
+pub fn Session::would_move_block(Self, String, @core.BlockDestination) -> Bool
 
 pub struct Store {
   doc : @yrs.Doc

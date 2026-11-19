@@ -10,6 +10,7 @@ pub(all) struct Editor {
   state : @rabbita.Val[@collab.View]
   dispatch : @rabbita.Emit[@core.Command]
   read : () -> @core.Snapshot
+  would_move_block : (String, @core.BlockDestination) -> Bool
   focus : @rabbita.Cmd
   images_enabled : Bool
   choose_image : (ImagePlacement) -> @rabbita.Cmd
@@ -550,6 +551,9 @@ pub fn create(
     state,
     dispatch: emit.map(command => Dispatch(command)),
     read: () => session.view().snapshot,
+    would_move_block: (block, destination) => {
+      session.would_move_block(block, destination)
+    },
     focus: @cmd.custom_cmd(_ => focus_bridge(id), kind=@cmd.after_render),
   }
 }

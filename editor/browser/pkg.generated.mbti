@@ -64,6 +64,7 @@ pub(all) struct Editor {
   state : @rabbita.Val[@collab.View]
   dispatch : @cmd.Emit[@core.Command]
   read : () -> @core.Snapshot
+  would_move_block : (String, @core.BlockDestination) -> Bool
   focus : @cmd.Cmd
   images_enabled : Bool
   choose_image : (ImagePlacement) -> @cmd.Cmd
