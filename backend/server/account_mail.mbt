@@ -108,9 +108,10 @@ async fn deliver_account_mail(
 async fn account_mail_worker(
   db : @store.Store,
   transport : AccountMailTransport,
+  origin : String,
 ) -> Unit {
   while true {
-    let message = db.next_account_mail() catch { _ => None }
+    let message = db.next_account_mail(origin~) catch { _ => None }
     if message is Some(message) {
       let success = try {
         deliver_account_mail(transport, message)

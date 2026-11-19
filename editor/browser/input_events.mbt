@@ -53,5 +53,9 @@ extern "js" fn stop_input_events(bridge : InputEventsBridge) -> Unit =
   #|bridge=>bridge.abort()
 
 ///|
+extern "js" fn notify_view_update(id : String) -> Unit =
+  #|id=>document.dispatchEvent(new CustomEvent('ourdocs-editor-view',{detail:id}))
+
+///|
 extern "js" fn notify_input_event(id : String, raw : String) -> Unit =
   #|(id,raw)=>document.dispatchEvent(new CustomEvent('ourdocs-editor-input',{detail:{id,raw}}))

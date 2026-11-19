@@ -88,3 +88,5 @@ Awareness is negotiated with Hello timestamp `awareness-v1`, `awareness-v1;block
 [Code blocks](code-blocks.md) activate database version 6 on the first accepted code save, inside the same transaction. Schema-5 content requires `code-v1`; old clients cannot overwrite it. Source and language are canonical CRDT content; syntax trees and colors remain disposable browser state.
 
 [Dividers](dividers.md) activate database version 7 on the first accepted divider save in the same transaction. Schema-6 content requires `divider-v1`; older readers and writers cannot access it. Divider identity and order are canonical CRDT content; its one-unit input placeholder is projection-only.
+
+[Mentions](mentions-and-notifications.md) activate database version 12 and document schema 11. The `mention-v1` capability protects the inline identity from older clients. Queuing or canceling a mention notification is part of the document transaction. A successful save starts a five-minute cooldown before the notification appears in the inbox.

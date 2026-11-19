@@ -2,32 +2,110 @@
 enum RouteMsg {
   Navigate(@url.UrlRequest)
   Changed(@url.Url)
+  VisitMention(String, String, @rabbita.Cmd)
 }
 
 ///|
-fn router_component() -> @rabbita.Val[String] {
-  let (path, _) = @rabbita.create_state_with_init(
-    init=_ => (pathname(), @rabbita.none),
-    update=(path, msg, _) => {
+#derive(Eq)
+priv struct RouteLocation {
+  path : String
+  mention : String
+  activation : Int32
+}
+
+///|
+fn route_location(
+  path : String,
+  fragment : String,
+  activation : Int32,
+) -> RouteLocation {
+  let mention = if path.has_prefix("/documents/") &&
+    fragment.has_prefix("mention-") {
+    let id = fragment[8:].to_owned()
+    if id.length() == 32 &&
+      id.iter().all(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+      id
+    } else {
+      ""
+    }
+  } else {
+    ""
+  }
+  { path, mention, activation, }
+}
+
+///|
+fn router_component() -> (
+  @rabbita.Val[RouteLocation],
+  @rabbita.Emit[(String, String, @rabbita.Cmd)],
+) {
+  let (route, emit) = @rabbita.create_state_with_init(
+    init=_ => (route_location(pathname(), location_hash(), 0), @rabbita.none),
+    update=(route, msg, _) => {
       match msg {
-        Navigate(Internal(url)) =>
-          if "/\{url.path}" == path {
-            (path, @rabbita.none)
-          } else if navigation_allowed() {
-            ("/\{url.path}", @nav.push_url(url.to_string()))
-          } else {
-            (path, @rabbita.none)
+        VisitMention(path, mention, mark_read) => {
+          if path != route.path && !navigation_allowed() {
+            return (route, @rabbita.none)
           }
+          let navigate = if path == route.path && mention == route.mention {
+            @rabbita.none
+          } else {
+            @nav.push_url(path + "#mention-" + mention)
+          }
+          (
+            { path, mention, activation: route.activation + 1, },
+            @rabbita.batch([navigate, mark_read]),
+          )
+        }
+        Navigate(Internal(url)) => {
+          let next = route_location(
+            "/\{url.path}",
+            url.fragment.unwrap_or(""),
+            route.activation,
+          )
+          if next == route {
+            (route, @rabbita.none)
+          } else if next.path == route.path || navigation_allowed() {
+            (next, @nav.push_url(url.to_string()))
+          } else {
+            (route, @rabbita.none)
+          }
+        }
         // Full navigations use beforeunload; keep dirty ownership until disposal.
-        Navigate(External(url)) => (path, @nav.load(url))
-        Changed(url) =>
-          if "/\{url.path}" == path {
-            (path, @rabbita.none)
+        Navigate(External(url)) => (route, @nav.load(url))
+        Changed(url) => {
+          let next = route_location(
+            "/\{url.path}",
+            url.fragment.unwrap_or(""),
+            route.activation,
+          )
+          if next == route {
+            (route, @rabbita.none)
+          } else if next.path == route.path {
+            (next, @rabbita.none)
           } else if navigation_allowed() {
-            ("/\{url.path}", @nav.scroll_to_top(behavior=Instant))
+            (
+              next,
+              if next.mention.is_empty() {
+                @nav.scroll_to_top(behavior=Instant)
+              } else {
+                @rabbita.none
+              },
+            )
           } else {
-            (path, @nav.push_url(path))
+            (
+              route,
+              @nav.push_url(
+                route.path +
+                (if route.mention.is_empty() {
+                  ""
+                } else {
+                  "#mention-" + route.mention
+                }),
+              ),
+            )
           }
+        }
       }
     },
     subscriptions=(_, emit) => {
@@ -37,7 +115,7 @@ fn router_component() -> @rabbita.Val[String] {
       ])
     },
   )
-  path
+  (route, emit.map(event => VisitMention(event.0, event.1, event.2)))
 }
 
 ///|

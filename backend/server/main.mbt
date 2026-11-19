@@ -467,6 +467,7 @@ async fn main {
     settings_routes(ctx, db, attachments)
     document_management_routes(ctx, db, rooms)
     document_sharing_routes(ctx, db, rooms)
+    notification_routes(ctx, db)
     // Never serve the SPA as a successful response to a missing API endpoint.
     ctx.get("/api/*path", (_req, res) => {
       res.send_json(
@@ -503,7 +504,15 @@ async fn main {
   println("Ourdocs: http://127.0.0.1:\{port}")
   @async.with_task_group() <| group => {
     if !(mail is Disabled) {
-      group.spawn_bg(no_wait=true, () => account_mail_worker(db, mail))
+      group.spawn_bg(no_wait=true, () => account_mail_worker(db, mail, origin))
+      group.spawn_bg(no_wait=true, () => {
+        while true {
+          db.queue_missed_mention_mail() catch {
+            _ => ()
+          }
+          @async.sleep(60000)
+        }
+      })
     }
     group.spawn_bg(no_wait=true, () => {
       while true {

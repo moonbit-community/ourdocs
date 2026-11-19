@@ -54,6 +54,7 @@ pub(all) struct AccountSettings {
   appearance : String
   bio : String
   avatar_version : String
+  email_missed_mentions : Bool
 }
 pub fn AccountSettings::to_json(Self) -> @json.Json
 
@@ -147,6 +148,40 @@ pub(all) struct DocumentState {
   updated_at : String
 }
 pub fn DocumentState::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct MentionCandidate {
+  id : String
+  name : String
+  handle : String
+}
+
+#derive(@json.ToJson)
+pub(all) struct MentionProfile {
+  name : String
+  handle : String
+  has_avatar : Bool
+  access : String
+}
+
+#derive(@json.ToJson)
+pub(all) struct Notification {
+  id : String
+  document_id : String
+  title : String
+  mention_id : String
+  actor : String
+  created_at : String
+  unread : Bool
+  todo_preview : String?
+}
+
+#derive(@json.ToJson)
+pub(all) struct NotificationPage {
+  items : Array[Notification]
+  unread : Int32
+  next : String?
+}
 
 pub(all) enum RenameDocumentResult {
   Renamed(Document)
@@ -255,10 +290,16 @@ pub fn Store::is_image_object(Self, String) -> Bool raise
 pub fn Store::leave_space(Self, User, String) -> Unit raise
 pub fn Store::login(Self, String, String) -> (User, String)? raise
 pub fn Store::logout(Self, String) -> Unit raise
-pub fn Store::next_account_mail(Self) -> AccountMail? raise
+pub fn Store::mention_avatar(Self, User, String, String) -> Bytes? raise
+pub fn Store::mention_candidates(Self, User, String, String) -> Array[MentionCandidate] raise
+pub fn Store::mention_profile(Self, User, String, String) -> MentionProfile? raise
+pub fn Store::next_account_mail(Self, origin~ : String) -> AccountMail? raise
+pub fn Store::notifications(Self, User, Int64, Bool, summary? : Bool) -> NotificationPage raise
 pub fn Store::open(String) -> Self raise
 pub fn Store::owns_space(Self, User, String) -> Bool raise
 pub fn Store::patch_preference(Self, User, String, String) -> AccountSettings raise
+pub fn Store::queue_missed_mention_mail(Self) -> Unit raise
+pub fn Store::read_notifications(Self, User, Int64?) -> Unit raise
 pub fn Store::register_attachment_store(Self, String, String) -> Unit raise
 pub fn Store::release_attachment_attempt(Self, String, Int64) -> Unit raise
 pub fn Store::remove_avatar(Self, User) -> AccountSettings raise
@@ -273,7 +314,7 @@ pub fn Store::reset_password(Self, String, String, String) -> Bool raise
 pub fn Store::restore_document(Self, User, String) -> Document raise
 pub fn Store::revoke_invitation(Self, User, String, String) -> Unit raise
 pub fn Store::revoke_other_sessions(Self, User, String) -> Unit raise
-pub fn Store::save_account_settings(Self, User, String, String, String, String, String) -> AccountSettings raise
+pub fn Store::save_account_settings(Self, User, String, String, String, String, String, email_missed_mentions? : Bool) -> AccountSettings raise
 pub fn Store::save_avatar(Self, User, Bytes) -> AccountSettings raise
 pub fn Store::save_document_state(Self, User, String, String, Int32, Int32) -> SaveResult raise
 pub fn Store::seed(Self, rich_documents? : Bool) -> Unit raise

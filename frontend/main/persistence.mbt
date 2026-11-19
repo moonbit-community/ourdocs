@@ -49,6 +49,8 @@ fn mounted_document_editor(
   owner : String,
   records : DraftBundle,
   access_lost : @rabbita.Cmd,
+  mention : @rabbita.Val[(String, Int32)],
+  expired : @rabbita.Cmd,
 ) -> @rabbita.Val[@html.Html] {
   let initial = try {
     if data.content.schema_version < 1 ||
@@ -239,9 +241,19 @@ fn mounted_document_editor(
     update=(value, _ : Unit, _) => (value, @rabbita.none),
   )
   let component = @editor_ui.view(editor, language)
-  let body = component.view3(initial_focus, image_notice, (view, _, notice) => {
-    div(class="document-editing", [notice, view])
-  })
+  let picker = if read_only {
+    @rabbita.Val::constant(nothing)
+  } else {
+    mention_picker(editor, data.document.id, owner, language, expired)
+  }
+  let jump = mention_jump(editor.id, mention, language, saved)
+  let body = component.view5(initial_focus, image_notice, picker, jump, (
+    view,
+    _,
+    notice,
+    picker,
+    jump,
+  ) => div(class="document-editing", [notice, jump, view, picker]))
   let summary = saved.map3(editor.state, title_state, (saved, view, title) => {
     document_save_status(saved, view.composing, title)
   })
@@ -292,7 +304,10 @@ fn mounted_document_editor(
     set_leave_message(@i18n.text(language, "save.leave"))
     nothing
   })
-  let body = body.view3(locale, shortcut, (body, _, _) => body)
+  let card = mention_profile_card(editor.id, data.document.id, owner, language)
+  let body = body.view4(locale, shortcut, card, (body, _, _, card) => {
+    div([body, card])
+  })
   let heading = if read_only {
     metadata
     .view(doc => @html.h1(doc.title))

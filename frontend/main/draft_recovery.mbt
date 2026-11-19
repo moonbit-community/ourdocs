@@ -56,6 +56,8 @@ fn document_editor_component(
   focus_new : Bool,
   owner : String,
   access_lost : @rabbita.Cmd,
+  mention : @rabbita.Val[(String, Int32)],
+  expired : @rabbita.Cmd,
 ) -> @rabbita.Val[@html.Html] {
   if !data.can_edit() {
     return mounted_document_editor(
@@ -67,6 +69,8 @@ fn document_editor_component(
       owner,
       { bodies: [], titles: [], failed: false, },
       access_lost,
+      mention,
+      expired,
     )
   }
   let (records, _) = @rabbita.create_state_with_init(
@@ -87,7 +91,7 @@ fn document_editor_component(
         Some(records) =>
           mounted_document_editor(
             data, language, on_saved, metadata_changed, focus_new, owner, records,
-            access_lost,
+            access_lost, mention, expired,
           )
       }
     },

@@ -12,7 +12,11 @@ type DocumentManagementBinding
 
 type ImageBinding
 
+type InboxBinding
+
 type LiveBinding
+
+type MentionPickerBinding
 
 type PreferenceBinding
 

@@ -548,6 +548,11 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .settings-section > .sr-only + :is(.settings-field,.profile-photo-row,.settings-description) { margin-block-start:0; }
 .settings-field > label,.settings-field-label { display:block; color:var(--text); font-size:13px; font-weight:600; margin-bottom:6px; }
 .settings-section > .settings-field-label { margin-top:18px; }
+.settings-mention-email { margin-block-start: 18px; }
+.settings-mention-email-label { min-block-size: 44px; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.settings-mention-email-label input { inline-size: 1.2em; block-size: 1.2em; margin: 0; accent-color: var(--accent); }
+.settings-mention-email-label:has(:disabled) { color: var(--muted); cursor: not-allowed; }
+.settings-mention-email .settings-description { margin-block-start: 0; margin-inline-start: calc(1.2em + 8px); }
 .settings-field > :is(input:not([type=file]),textarea) { width:100%; padding:9px 12px; border:1px solid var(--field-border); border-radius:6px; color:var(--text); background:var(--paper); font:inherit; min-block-size:44px; }
 .settings-field > :is(input:not([type=file]),textarea):hover { border-color:var(--muted); }
 .settings-field > :is(input:not([type=file]),textarea):focus-visible { border-color:var(--accent); outline:2px solid var(--accent); outline-offset:2px; }
@@ -716,4 +721,119 @@ html { scrollbar-gutter:stable; }
 .space-switcher-panel, .document-actions-panel, .chrome-preference-error, .shell-update { --hover-surface:var(--ui-overlay-hover); background:var(--ui-overlay-background); box-shadow:var(--ui-overlay-shadow); }
 @media (forced-colors:active) {
   .space-switcher-panel, .document-actions-panel, .chrome-preference-error, .shell-update { outline:1px solid CanvasText; }
+}
+
+/* Mention suggestions follow the editor caret without changing line geometry. */
+.mention-picker {
+  position: fixed; z-index: 105; visibility: hidden;
+  inline-size: min(292px, calc(100vw - 16px));
+  overflow: auto; overscroll-behavior: contain;
+  padding: var(--ui-menu-inset); border-radius: var(--ui-menu-panel-radius);
+  color: var(--text); background: var(--ui-overlay-background); box-shadow: var(--ui-overlay-shadow);
+  font: var(--ui-menu-font);
+}
+.mention-picker[data-positioned] { visibility: visible; }
+.mention-picker-label { padding: 5px var(--ui-menu-row-inset) 7px; font-size: 12px; font-weight: 550; color: var(--muted); }
+.mention-picker-feedback { margin: 0; padding: 8px var(--ui-menu-row-inset) 11px; color: var(--muted); }
+.mention-options { display: grid; gap: 2px; }
+.mention-option {
+  display: flex; align-items: center; gap: var(--ui-menu-column-gap);
+  min-block-size: var(--ui-menu-row-min); padding: 4px var(--ui-menu-row-inset);
+  border-radius: var(--ui-menu-row-radius); cursor: pointer;
+}
+.mention-option[aria-selected="true"], .mention-option:hover { background: var(--ui-overlay-hover); }
+.mention-option .presence-avatar { inline-size: 28px; block-size: 28px; flex: none; margin: 0; border: 0; }
+.mention-person { display: grid; flex: 1; min-inline-size: 0; }
+.mention-person-name { font-weight: 550; }
+.mention-person-handle, .mention-self { font-size: 11px; color: var(--muted); }
+.mention-self { flex: none; }
+.mention-person > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mention-unavailable { margin: 0 0 16px; padding: 8px 12px; border-radius: var(--ui-menu-row-radius); color: var(--muted); background: var(--sidebar); font-size: 13px; }
+
+/* The profile lives outside the text surface so it never contributes document offsets. */
+.mention-profile {
+  position: fixed; z-index: 106; visibility: hidden;
+  display: flex; align-items: center; gap: 10px;
+  inline-size: min(224px, calc(100vw - 16px)); padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: var(--ui-menu-panel-radius);
+  background: var(--ui-overlay-background); color: var(--text); box-shadow: var(--ui-overlay-shadow);
+  font: var(--ui-menu-font); user-select: text;
+}
+.mention-profile[data-positioned] { visibility: visible; }
+.mention-profile .presence-avatar { inline-size: 36px; block-size: 36px; flex: none; margin: 0; border: 0; object-fit: cover; }
+.mention-profile-copy { display: grid; min-inline-size: 0; }
+.mention-profile-copy > :is(.mention-profile-name, .mention-profile-handle) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mention-profile-name { font-weight: 600; }
+.mention-profile-handle { min-block-size: 1.4em; font-size: 12px; color: var(--muted); }
+.mention-profile-access { margin-block-start: 4px; font-size: 12px; color: var(--muted); }
+
+/* Account-wide inbox, with the same surface and spacing as the workspace menus. */
+.notification-control { position: relative; flex: none; }
+.notification-bell { position: relative; inline-size: 36px; block-size: 36px; padding: 0; }
+.notification-bell:is(:hover, [aria-expanded="true"]), .notification-control:has(.notification-inbox:popover-open) .notification-bell { color: var(--text); background: var(--hover-surface); }
+.notification-count {
+  position: absolute; inset-block-start: 1px; inset-inline-start: calc(50% + 1px);
+  min-inline-size: 16px; padding: 0 3px; border: 1px solid var(--paper); border-radius: 10px;
+  color: var(--on-accent); background: var(--accent); font: 650 10px/14px system-ui, sans-serif;
+  white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.notification-inbox {
+  position: fixed; z-index: 110; inset: 60px 24px auto auto; margin: 0;
+  inline-size: min(370px, calc(100vw - 16px)); max-block-size: min(520px, calc(100dvh - 72px));
+  padding: 0; border: 0; border-radius: var(--ui-menu-panel-radius);
+  color: var(--text); background: var(--ui-overlay-background); box-shadow: var(--ui-overlay-shadow);
+  font: var(--ui-menu-font); display: none; overflow: hidden; overscroll-behavior: contain;
+}
+.notification-inbox:where(:popover-open, [data-open]) { display: flex; flex-direction: column; }
+.notification-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 12px 4px 16px;
+}
+.notification-header h2 { margin: 0; font-size: 17px; line-height: 1.35; font-weight: 650; }
+.notification-mark-all, .notification-filter {
+  min-block-size: 32px; padding: 4px 8px; border: 0; border-radius: var(--ui-menu-row-radius);
+  background: transparent; font: inherit; font-weight: 550;
+}
+.notification-mark-all { color: var(--accent); white-space: nowrap; }
+.notification-mark-all:disabled { color: var(--muted); cursor: default; }
+.notification-mark-all:hover:not(:disabled), .notification-filter:hover { background: var(--ui-overlay-hover); }
+.notification-filters { display: flex; gap: 4px; padding: 0 12px 8px; border-block-end: 1px solid var(--border); }
+.notification-filter { min-inline-size: 48px; color: var(--muted); }
+.notification-filter[aria-pressed="true"] { color: var(--accent); background: var(--selected); }
+.notification-list {
+  display: grid; gap: 2px; min-block-size: 0; margin: 0; padding: var(--ui-menu-inset); list-style: none;
+  overflow: auto; overscroll-behavior: contain;
+}
+.notification-row {
+  display: flex; align-items: flex-start; gap: 10px; min-block-size: 72px;
+  padding: 10px 10px; border-radius: var(--ui-menu-row-radius); color: var(--text); text-decoration: none;
+}
+.notification-row[data-unread="true"] { background: var(--subtle); }
+.notification-row:is(:hover, :focus-visible) { background: var(--ui-overlay-hover); color: var(--text); text-decoration: none; }
+.notification-row .presence-avatar { flex: none; inline-size: 32px; block-size: 32px; margin: 1px 0 0; border: 0; }
+.notification-row-content { display: grid; flex: 1; min-inline-size: 0; }
+.notification-message, .notification-document { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notification-message { font-weight: 500; }
+.notification-row[data-unread="true"] .notification-message { font-weight: 650; }
+.notification-document { color: var(--text); }
+.notification-todo { margin-block-start: 3px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.notification-date { margin-block-start: 3px; font-size: 11px; color: var(--muted); }
+.notification-unread-dot { flex: none; inline-size: 7px; block-size: 7px; margin-block-start: 7px; border-radius: 50%; background: var(--accent); }
+.notification-empty { display: grid; justify-items: center; gap: 4px; padding: 26px 18px 30px; text-align: center; color: var(--muted); }
+.notification-empty p, .notification-error { margin: 0; }
+.notification-empty .notification-empty-title { color: var(--text); font-weight: 600; }
+.notification-error { padding: 8px 16px 0; color: var(--error); }
+.notification-pagination { display: flex; justify-content: flex-end; gap: 4px; padding: 4px 8px; border-block-start: 1px solid var(--border); }
+@media (max-width: 820px) {
+  .notification-bell { inline-size: var(--ui-touch-target); block-size: var(--ui-touch-target); }
+  .notification-count { inset-block-start: 5px; }
+  .notification-inbox { inset: 54px 8px auto auto; max-block-size: min(520px, calc(100dvh - 62px)); }
+}
+@media (pointer: coarse) {
+  .notification-mark-all, .notification-filter { min-block-size: var(--ui-touch-target); }
+}
+@media (forced-colors: active) {
+  .mention-picker, .notification-inbox { outline: 1px solid CanvasText; }
+  .mention-option[aria-selected="true"], .notification-filter[aria-pressed="true"], .notification-unread-dot { outline: 1px solid Highlight; }
+  .notification-count { border-color: ButtonText; }
 }

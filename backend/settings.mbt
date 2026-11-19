@@ -8,6 +8,7 @@ pub(all) struct AccountSettings {
   appearance : String
   bio : String
   avatar_version : String
+  email_missed_mentions : Bool
 }
 
 ///|
@@ -42,7 +43,7 @@ pub fn Store::account_settings(
   user : User,
 ) -> AccountSettings raise {
   let rows = self.db.query(
-    "SELECT u.display_name,COALESCE(p.email,'') AS email,COALESCE(s.language,'en') AS language,COALESCE(s.timezone,'system') AS timezone,COALESCE(s.appearance,'system') AS appearance,COALESCE(s.bio,'') AS bio,COALESCE(a.version,'') AS avatar_version FROM users u LEFT JOIN account_profiles p ON p.user_id=u.id LEFT JOIN user_settings s ON s.user_id=u.id LEFT JOIN user_avatars a ON a.user_id=u.id WHERE u.id=?",
+    "SELECT u.display_name,COALESCE(p.email,'') AS email,COALESCE(s.language,'en') AS language,COALESCE(s.timezone,'system') AS timezone,COALESCE(s.appearance,'system') AS appearance,COALESCE(s.bio,'') AS bio,COALESCE(a.version,'') AS avatar_version, EXISTS(SELECT 1 FROM mention_email_preferences m WHERE m.user_id=u.id AND p.verified_at>0) AS email_missed_mentions FROM users u LEFT JOIN account_profiles p ON p.user_id=u.id LEFT JOIN user_settings s ON s.user_id=u.id LEFT JOIN user_avatars a ON a.user_id=u.id WHERE u.id=?",
     [Text(user.id)],
   )
   guard rows is [row] else { raise AccountError::Missing }
@@ -54,6 +55,7 @@ pub fn Store::account_settings(
     appearance: row.text_by("appearance"),
     bio: row.text_by("bio"),
     avatar_version: row.text_by("avatar_version"),
+    email_missed_mentions: row.int_by("email_missed_mentions") == 1,
   }
 }
 
@@ -66,6 +68,7 @@ pub fn Store::save_account_settings(
   timezone : String,
   appearance : String,
   bio : String,
+  email_missed_mentions? : Bool,
 ) -> AccountSettings raise {
   let name = name.trim().to_owned()
   if !valid_title(name) ||
@@ -89,6 +92,28 @@ pub fn Store::save_account_settings(
     [Text(user.id), Text(language), Text(timezone), Text(appearance), Text(bio)],
   )
   |> ignore
+  if email_missed_mentions is Some(enabled) {
+    if enabled {
+      guard !self.db
+        .query(
+          "SELECT 1 FROM account_profiles WHERE user_id=? AND verified_at>0",
+          [Text(user.id)],
+        )
+        .is_empty() else {
+        raise AccountError::Invalid("settings")
+      }
+      self.db.execute(
+        "INSERT INTO mention_email_preferences(user_id) VALUES (?) ON CONFLICT(user_id) DO NOTHING",
+        [Text(user.id)],
+      )
+      |> ignore
+    } else {
+      self.db.execute("DELETE FROM mention_email_preferences WHERE user_id=?", [
+        Text(user.id),
+      ])
+      |> ignore
+    }
+  }
   let settings = self.account_settings(user)
   self.db.commit()
   committed = true

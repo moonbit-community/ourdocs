@@ -367,12 +367,13 @@ test "revoked and expired invitations cannot grant space membership" {
 
 ///|
 test "mail worker drops expired codes and clears delivered secrets" {
+  let origin = "https://docs.example.test"
   let store = Store::open(":memory:")
   defer store.close()
   store.begin_registration(
     "mail-user", "Mail", "mail@example.com", "PasswordForTesting123!",
   )
-  let message = store.next_account_mail().unwrap()
+  let message = store.next_account_mail(origin~).unwrap()
   assert_true(message.body.contains("code is: "))
   store.complete_account_mail(message.id, true)
   assert_eq(
@@ -381,13 +382,13 @@ test "mail worker drops expired codes and clears delivered secrets" {
     ])[0].text(0),
     "",
   )
-  assert_true(store.next_account_mail() is None)
+  assert_true(store.next_account_mail(origin~) is None)
   store.begin_registration(
     "expired-mail", "Mail", "expired@example.com", "PasswordForTesting123!",
   )
   store.db.execute("UPDATE account_challenges SET expires_at=unixepoch()-1", [])
   |> ignore
-  assert_true(store.next_account_mail() is None)
+  assert_true(store.next_account_mail(origin~) is None)
   assert_eq(
     store.db.query(
       "SELECT status FROM account_email_outbox WHERE recipient='expired@example.com'",

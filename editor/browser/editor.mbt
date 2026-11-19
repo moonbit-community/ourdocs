@@ -26,6 +26,7 @@ priv struct WireLeaf {
   list : Bool
   language : String
   is_atom : Bool
+  mention_spans : Array[(Int32, Int32)]
 }
 
 ///|
@@ -79,6 +80,13 @@ fn wire(state : @collab.View) -> String {
       text: leaf.text,
       list: leaf.kind.is_list(),
       is_atom: leaf.kind.is_atomic(),
+      mention_spans: if leaf.kind is CodeBlock(_) {
+        []
+      } else {
+        @core.mention_spans(leaf.runs).map(span => {
+          (leaf.start + span.0, leaf.start + span.1)
+        })
+      },
       language: match leaf.kind {
         CodeBlock(language) => language
         _ => ""
@@ -184,7 +192,10 @@ fn synchronize(id : String, session : @collab.Session) -> @rabbita.Cmd {
   // Pointer input updates the session synchronously. An older render command
   // must not restore its captured caret over a newer in-progress drag.
   @cmd.custom_cmd(
-    _ => sync_bridge(id, wire(session.view())),
+    _ => {
+      sync_bridge(id, wire(session.view()))
+      notify_view_update(id)
+    },
     kind=@cmd.after_render,
   )
 }
@@ -556,6 +567,7 @@ fn render_run(run : @core.Run, offset : Int32) -> @html.Html {
   let mut result = @html.text(run.text.replace_all(old="\u2028", new="\n"))
   for mark in run.marks {
     result = match mark {
+      Mention(_) => result // The renderer wraps the full occurrence across formats.
       Bold => @html.strong(result)
       Italic => @html.em(result)
       Underline => @html.span(class="blocks-underline", result)
@@ -588,6 +600,42 @@ fn render_run(run : @core.Run, offset : Int32) -> @html.Html {
     }
   }
   result
+}
+
+///|
+fn render_runs(runs : Array[@core.Run]) -> Array[@html.Html] {
+  let spans = @core.mention_spans(runs)
+  let output = []
+  let mut offset = 0
+  let mut run_index = 0
+  let mut span_index = 0
+  while run_index < runs.length() {
+    if spans.get(span_index) is Some((left, right, mention)) && offset == left {
+      let label = []
+      while run_index < runs.length() && offset < right {
+        let run = runs[run_index]
+        label.push(render_run(run, offset))
+        offset += run.text.length()
+        run_index += 1
+      }
+      output.push(
+        @html.span(
+          class="blocks-mention",
+          attrs=@html.Attrs::build()
+            .data_set("mention-id", mention.id)
+            .data_set("mention-user", mention.user_id),
+          label,
+        ),
+      )
+      span_index += 1
+    } else {
+      let run = runs[run_index]
+      output.push(render_run(run, offset))
+      offset += run.text.length()
+      run_index += 1
+    }
+  }
+  output
 }
 
 ///|
@@ -683,12 +731,7 @@ fn render_blocks(
     } else if kind is CodeBlock(_) {
       [@html.text(runs.map(run => run.text).join(""))]
     } else {
-      let mut offset = 0
-      runs.map(run => {
-        let start = offset
-        offset += run.text.length()
-        render_run(run, start)
-      })
+      render_runs(runs)
     }
     if runs.last() is Some(last) &&
       (

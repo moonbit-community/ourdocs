@@ -17,6 +17,7 @@ struct PersonalSettingsState {
 enum PersonalSettingsMsg {
   LoadedProfile(Response)
   PersonalField(String, String)
+  SetMissedMentionEmail(Bool)
   SavePersonal
   SavedPersonal(Response)
   ChangePassword
@@ -169,6 +170,15 @@ fn personal_settings_component(
             @rabbita.none,
           )
         }
+        SetMissedMentionEmail(enabled) =>
+          (
+            {
+              ..state,
+              profile: { ..state.profile, email_missed_mentions: enabled, },
+              error: "",
+            },
+            @rabbita.none,
+          )
         SavePersonal if !state.busy =>
           (
             { ..state, busy: true, error: "", },
@@ -560,6 +570,33 @@ fn personal_settings_component(
                       }
                     ],
                   ),
+                  div(class="settings-mention-email", [
+                    label(class="settings-mention-email-label", [
+                      @html.input(
+                        input_type=Checkbox,
+                        checked=profile.email_missed_mentions,
+                        attrs=Attrs::build()
+                          .disabled(state.busy || profile.email.is_empty())
+                          .aria_describedby("settings-mention-email-help"),
+                        on_change=emit.map(_ => {
+                          SetMissedMentionEmail(!profile.email_missed_mentions)
+                        }),
+                      ),
+                      span(@i18n.text(language, "settings.emailMissedMentions")),
+                    ]),
+                    p(
+                      id="settings-mention-email-help",
+                      class="settings-description",
+                      @i18n.text(
+                        language,
+                        if profile.email.is_empty() {
+                          "settings.missedMentionsNeedsEmail"
+                        } else {
+                          "settings.missedMentionsHelp"
+                        },
+                      ),
+                    ),
+                  ]),
                 ])
               },
               div(

@@ -1,0 +1,433 @@
+///|
+#derive(Eq)
+priv struct MentionQuery {
+  block : String
+  offset : Int32
+  start : Int32
+  end : Int32
+  text : String
+  insert_space : Bool
+}
+
+///|
+fn mention_query(view : @collab.View) -> MentionQuery? {
+  let { document, selection, .. } = view.snapshot
+  if view.read_only || view.composing || selection.anchor != selection.focus {
+    return None
+  }
+  let point = selection.focus
+  guard document.leaves().iter().find_first(leaf => leaf.id == point.block)
+    is Some(leaf) &&
+    !leaf.kind.is_atomic() &&
+    !(leaf.kind is CodeBlock(_)) else {
+    return None
+  }
+  let prefix = leaf.text[:point.offset]
+  guard prefix.rev_find("@") is Some(offset) else { return None }
+  if offset > 0 {
+    guard prefix[offset - 1:offset].iter().next() is Some(before) else {
+      return None
+    }
+    if (before >= 'a' && before <= 'z') ||
+      (before >= 'A' && before <= 'Z') ||
+      (before >= '0' && before <= '9') ||
+      "@_+.-".contains_char(before) {
+      return None
+    }
+  }
+  let text = prefix[offset + 1:]
+  if text.length() > 80 ||
+    text.contains_any(
+      chars="\t\n\r\u2028\u2029/\\,;:!?()[]{}，。！？、；：）】」『』",
+    ) ||
+    text.has_prefix(" ") ||
+    text.contains("  ") {
+    return None
+  }
+  let mut position = 0
+  for run in @core.project_mentions(leaf.runs) {
+    let end = position + run.text.length()
+    if position <= offset &&
+      offset < end &&
+      run.marks.any(mark => mark is Mention(_)) {
+      return None
+    }
+    position = end
+  }
+  Some({
+    block: point.block,
+    offset,
+    start: leaf.start + offset,
+    end: leaf.start + point.offset,
+    text: text.trim().to_owned(),
+    insert_space: point.offset == leaf.text.length() ||
+    !" \t\u2028\u3000".contains(leaf.text[point.offset:point.offset + 1]),
+  })
+}
+
+///|
+#derive(Eq, FromJson)
+priv struct MentionPerson {
+  id : String
+  name : String
+  handle : String
+}
+
+///|
+#derive(Eq)
+priv struct MentionPicker {
+  query : MentionQuery?
+  dismissed : (String, Int32)?
+  people : Array[MentionPerson]
+  active : Int32
+  pending : Bool
+  failed : Bool
+}
+
+///|
+priv enum MentionMsg {
+  CheckMention
+  SearchMention(MentionQuery)
+  MentionResults(MentionQuery, Response)
+  MentionKey(String)
+  ChooseMention(Int32)
+  HoverMention(Int32)
+}
+
+///|
+suberror MentionPickerBinding {
+  MentionPickerBinding(String, @rabbita.Emit[MentionMsg])
+}
+
+///|
+extern "js" fn mount_mention_picker(
+  id : String,
+  handle : (String) -> Unit,
+) -> (Bool) -> Unit =
+  #|(id, handle) => {
+  #| const abort = new AbortController(), options = {signal:abort.signal,capture:true};
+  #| const owner = () => document.getElementById(id);
+  #| const panel = () => document.getElementById(`${id}-mention-picker`);
+  #| const focused = () => owner()===document.activeElement && document.hasFocus();
+  #| let frame=0, enabled=false;
+  #| const clear = () => {
+  #|   const editor=owner(); if (!editor?.hasAttribute('data-mention-suggestions')) return;
+  #|   for (const name of ['aria-controls','aria-activedescendant','aria-haspopup','data-mention-suggestions']) editor.removeAttribute(name);
+  #| };
+  #| const place = () => {
+  #|   const popup=panel(), editor=owner();
+  #|   if (!popup || !focused()) {popup?.removeAttribute('data-positioned');clear();return;}
+  #|   const bounds=document[Symbol.for('ourdocs.blocks.input.v1')]?.geometry(id);
+  #|   const viewport=window.visualViewport;
+  #|   const left=viewport?.offsetLeft||0, top=viewport?.offsetTop||0;
+  #|   const right=left+(viewport?.width||window.innerWidth), bottom=top+(viewport?.height||window.innerHeight);
+  #|   if(!bounds||bounds.bottom<top||bounds.top>bottom){popup.removeAttribute('data-positioned');clear();return;}
+  #|   const below=Math.max(0,bottom-bounds.bottom-14), above=Math.max(0,bounds.top-top-14);
+  #|   const flip=below<Math.min(220,popup.scrollHeight)&&above>below;
+  #|   popup.style.maxHeight=`${Math.max(48,flip?above:below)}px`;
+  #|   popup.style.left=`${Math.max(left+8,Math.min(bounds.left,right-popup.offsetWidth-8))}px`;
+  #|   popup.style.top=`${flip?Math.max(top+8,bounds.top-popup.offsetHeight-6):bounds.bottom+6}px`;
+  #|   popup.dataset.positioned='true';
+  #|   const list=popup.querySelector('[role=listbox]'), active=list?.querySelector('[aria-selected=true]');
+  #|   if(!list){clear();return;}
+  #|   editor.dataset.mentionSuggestions=''; editor.setAttribute('aria-controls',list.id);
+  #|   editor.setAttribute('aria-haspopup','listbox');
+  #|   if(active){
+  #|     editor.setAttribute('aria-activedescendant',active.id);
+  #|     const row=active.getBoundingClientRect(), box=popup.getBoundingClientRect();
+  #|     if(row.top<box.top)popup.scrollTop-=box.top-row.top;
+  #|     if(row.bottom>box.bottom)popup.scrollTop+=row.bottom-box.bottom;
+  #|   }else editor.removeAttribute('aria-activedescendant');
+  #| };
+  #| const schedule=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(place);};
+  #| window.addEventListener('keydown',event=>{
+  #|   const popup=panel();
+  #|   if(!popup?.hasAttribute('data-positioned')||!focused()||document[Symbol.for('ourdocs.blocks.input.v1')]?.composing||event.isComposing||event.keyCode===229||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+  #|   if(event.key==='Escape'||(['ArrowDown','ArrowUp','Enter'].includes(event.key)&&popup.querySelector('[role=option]'))){
+  #|     event.preventDefault();event.stopImmediatePropagation();handle(event.key);
+  #|   }
+  #| },options);
+  #| window.addEventListener('pointerdown',event=>{
+  #|   if(panel()?.contains(event.target))return;
+  #|   if(!owner()?.contains(event.target)&&panel())handle('Escape');
+  #| },options);
+  #| document.addEventListener('focusin',event=>{
+  #|   if(owner()===event.target){if(enabled)handle('context');schedule();}
+  #|   else if(panel()&&!panel().contains(event.target)){clear();handle('Escape');}
+  #| },options);
+  #| document.addEventListener('ourdocs-editor-view',event=>{if(event.detail===id){handle('context');schedule();}},options);
+  #| window.addEventListener('scroll',event=>{if(!panel()?.contains(event.target))schedule();},options);
+  #| window.addEventListener('resize',schedule,options);
+  #| window.visualViewport?.addEventListener('resize',schedule,options);
+  #| window.visualViewport?.addEventListener('scroll',schedule,options);
+  #| window.addEventListener('blur',()=>{if(panel())handle('Escape');},options);
+  #| return live=>{enabled=live;if(live)schedule();else{clear();abort.abort();cancelAnimationFrame(frame);}};
+  #| }
+
+///|
+extern "js" fn mention_editor_focused(id : String) -> Bool =
+  #|id=>document.getElementById(id)===document.activeElement&&document.hasFocus()
+
+///|
+fn load_mention_picker(
+  payload : Error,
+  scheduler : &@cmd.Scheduler,
+) -> @sub.RunningSub? {
+  guard payload is MentionPickerBinding(id, emit) else { return None }
+  let mut emit = emit
+  let mount = mount_mention_picker(id, key => {
+    scheduler.add(
+      if key == "context" {
+        emit(CheckMention)
+      } else {
+        emit(MentionKey(key))
+      },
+    )
+  })
+  mount(true)
+  Some({
+    unload: _ => mount(false),
+    update_tagger: payload => {
+      if payload is MentionPickerBinding(_, updated) {
+        emit = updated
+        mount(true)
+      }
+    },
+  })
+}
+
+///|
+fn mention_picker(
+  editor : @browser.Editor,
+  document : String,
+  owner : String,
+  language : @rabbita.Val[String],
+  expired : @rabbita.Cmd,
+) -> @rabbita.Val[@html.Html] {
+  let input = editor.state.map(mention_query)
+  let (state, emit) = @rabbita.create_state_with_input(
+    input~,
+    init=(emit, _) => {
+      (
+        {
+          query: None,
+          dismissed: None,
+          people: [],
+          active: 0,
+          pending: false,
+          failed: false,
+        },
+        emit(CheckMention),
+      )
+    },
+    update=(state : MentionPicker, current, msg, emit) => {
+      match msg {
+        CheckMention => {
+          let key = current.map(query => (query.block, query.offset))
+          let dismissed = if key == state.dismissed {
+            state.dismissed
+          } else {
+            None
+          }
+          let query = if dismissed is Some(_) ||
+            !mention_editor_focused(editor.id) {
+            None
+          } else {
+            current
+          }
+          if query == state.query && dismissed == state.dismissed {
+            return (state, @rabbita.none)
+          }
+          let command = match query {
+            Some(query) =>
+              @rabbita.delay(
+                emit(SearchMention(query)),
+                if query.text.is_empty() {
+                  0
+                } else {
+                  140
+                },
+              )
+            None => @rabbita.none
+          }
+          (
+            {
+              query,
+              dismissed,
+              people: [],
+              active: 0,
+              pending: query is Some(_),
+              failed: false,
+            },
+            command,
+          )
+        }
+        SearchMention(query) if state.query == Some(query) &&
+          current == Some(query) =>
+          (
+            state,
+            request(
+              "/api/documents/\{encoded(document)}/mention-candidates?q=\{encoded(query.text)}",
+              "GET",
+              Json::null(),
+              emit.map(response => MentionResults(query, response)),
+              owner~,
+            ),
+          )
+        MentionResults(query, response) if state.query == Some(query) &&
+          current == Some(query) => {
+          if response.status == 401 {
+            return ({ ..state, query: None, }, expired)
+          }
+          let people : Array[MentionPerson]? = if response.status == 200 {
+            Some(@json.from_json(response.data)) catch {
+              _ => None
+            }
+          } else {
+            None
+          }
+          (
+            {
+              ..state,
+              people: people.unwrap_or([]),
+              pending: false,
+              failed: people is None,
+            },
+            @rabbita.none,
+          )
+        }
+        MentionKey("Escape") =>
+          (
+            {
+              ..state,
+              query: None,
+              dismissed: current.map(query => (query.block, query.offset)),
+            },
+            @rabbita.none,
+          )
+        MentionKey("ArrowDown") if !state.people.is_empty() =>
+          (
+            { ..state, active: (state.active + 1) % state.people.length(), },
+            @rabbita.none,
+          )
+        MentionKey("ArrowUp") if !state.people.is_empty() =>
+          (
+            {
+              ..state,
+              active: (state.active + state.people.length() - 1) %
+              state.people.length(),
+            },
+            @rabbita.none,
+          )
+        HoverMention(active) if state.people.get(active) is Some(_) =>
+          ({ ..state, active, }, @rabbita.none)
+        MentionKey("Enter") => (state, emit(ChooseMention(state.active)))
+        ChooseMention(index) => {
+          guard current is Some(query) &&
+            state.query == current &&
+            state.people.get(index) is Some(person) else {
+            return (state, @rabbita.none)
+          }
+          let mention : @core.Mention = {
+            id: document_request_id(),
+            user_id: person.id,
+            name: person.name,
+          }
+          if !mention.valid() {
+            return (state, @rabbita.none)
+          }
+          let commands : Array[@core.Command] = [
+            InsertMention(query.start, query.end, mention),
+          ]
+          if query.insert_space {
+            commands.push(Insert(" "))
+          }
+          (
+            {
+              ..state,
+              query: None,
+              dismissed: Some((query.block, query.offset)),
+            },
+            @rabbita.batch([(editor.group)(commands), editor.focus]),
+          )
+        }
+        _ => (state, @rabbita.none)
+      }
+    },
+    subscriptions=(_, _, emit) => {
+      @sub.custom_sub(
+        "mention-picker:\{editor.id}",
+        Local,
+        MentionPickerBinding(editor.id, emit),
+        @sub.SubLoader(load_mention_picker),
+      )
+    },
+  )
+  state.view2(language, (state, language) => {
+    if state.query is None {
+      return nothing
+    }
+    let id = editor.id + "-mention-picker"
+    let label = @i18n.text(language, "mention.people")
+    div(id~, class="mention-picker", [
+      div(class="mention-picker-label", label),
+      if state.people.is_empty() {
+        p(
+          class="mention-picker-feedback",
+          attrs=Attrs::build().role("status"),
+          @i18n.text(
+            language,
+            if state.pending {
+              "mention.searching"
+            } else if state.failed {
+              "mention.failed"
+            } else {
+              "mention.empty"
+            },
+          ),
+        )
+      } else {
+        div(
+          id=id + "-list",
+          class="mention-options",
+          attrs=Attrs::build().role("listbox").aria_label(label),
+          state.people.mapi((index, person) => {
+            div(
+              id=id + "-option-" + index.to_string(),
+              class="mention-option",
+              attrs=Attrs::build()
+                .role("option")
+                .aria_selected((state.active == index).to_string())
+                .on_mouseenter(_ => emit(HoverMention(index)))
+                .on_mousedown(event => {
+                  event.prevent_default()
+                  @rabbita.none
+                }),
+              on_click=emit(ChooseMention(index)),
+              [
+                presence_avatar({
+                  id: person.id,
+                  name: person.name,
+                  color: None,
+                  windows: 1,
+                }),
+                div(class="mention-person", [
+                  span(class="mention-person-name", person.name),
+                  span(class="mention-person-handle", "@" + person.handle),
+                ]),
+                if person.id == owner {
+                  span(
+                    class="mention-self",
+                    @i18n.text(language, "mention.you"),
+                  )
+                } else {
+                  nothing
+                },
+              ],
+            )
+          }),
+        )
+      },
+    ])
+  })
+}

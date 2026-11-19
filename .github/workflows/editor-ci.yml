@@ -93,6 +93,8 @@ jobs:
           OURDOCS_FORCE_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/document-lifecycle-browser-test.mjs
           sh scripts/run-browser-ci.sh node scripts/document-sharing-browser-test.mjs
           OURDOCS_FORCE_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/document-sharing-browser-test.mjs
+          sh scripts/run-browser-ci.sh node scripts/document-mentions-browser-test.mjs
+          OURDOCS_FORCE_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/document-mentions-browser-test.mjs
           sh scripts/run-browser-ci.sh node scripts/table-persistence-browser-test.mjs
           OURDOCS_FORCE_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/table-persistence-browser-test.mjs
           sh scripts/run-browser-ci.sh node scripts/todo-persistence-browser-test.mjs

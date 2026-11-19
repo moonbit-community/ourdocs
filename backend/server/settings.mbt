@@ -81,7 +81,8 @@ fn settings_routes(
       )
       return
     }
-    guard metadata_body(req)
+    let body = metadata_body(req)
+    guard body
       is Some(
         {
           "display_name": String(name),
@@ -95,6 +96,15 @@ fn settings_routes(
       account_error(res, @store.AccountError::Invalid("settings"))
       return
     }
+    let email_missed_mentions = match body {
+      Some({ "email_missed_mentions": True, .. }) => Some(true)
+      Some({ "email_missed_mentions": False, .. }) => Some(false)
+      Some({ "email_missed_mentions": _, .. }) => {
+        account_error(res, @store.AccountError::Invalid("settings"))
+        return
+      }
+      _ => None
+    }
     if !supported_timezone(timezone) {
       account_error(res, @store.AccountError::Invalid("settings"))
       return
@@ -102,7 +112,15 @@ fn settings_routes(
     account_reply(res, () => {
       (
         db
-        .save_account_settings(user, name, language, timezone, appearance, bio)
+        .save_account_settings(
+          user,
+          name,
+          language,
+          timezone,
+          appearance,
+          bio,
+          email_missed_mentions?,
+        )
         .to_json(),
         200,
         private_headers(),

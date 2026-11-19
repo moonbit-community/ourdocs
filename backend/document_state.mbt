@@ -103,7 +103,7 @@ pub fn Store::save_document_state(
     return TooLarge
   }
   let bytes = @base64.decode(state) catch { _ => return Invalid }
-  if (schema_version < 1 || schema_version > 10) || revision < 1 {
+  if (schema_version < 1 || schema_version > 11) || revision < 1 {
     return Invalid
   }
   self.commit_document_update(user, id, bytes, Some(revision), schema_version)
@@ -116,7 +116,7 @@ pub fn Store::apply_document_update(
   user : User,
   id : String,
   update : Bytes,
-  supported_schema~ : Int32 = 10,
+  supported_schema~ : Int32 = 11,
 ) -> SaveResult raise {
   self.commit_document_update(user, id, update, None, supported_schema)
 }
@@ -160,12 +160,19 @@ fn Store::commit_document_update(
     Err(_) => return Invalid
   }
   defer incoming.destroy()
-  if incoming.receive(bytes) is Err(_) ||
-    incoming.has_pending_updates() ||
-    incoming.view().snapshot.document.validate() is Some(_) {
+  let previous_mentions = if current.schema_version == 11 {
+    mention_occurrences(incoming.view().snapshot.document)
+  } else {
+    Map([])
+  }
+  if incoming.receive(bytes) is Err(_) || incoming.has_pending_updates() {
     return Invalid
   }
-  for leaf in incoming.view().snapshot.document.leaves() {
+  let document = incoming.view().snapshot.document
+  if document.validate() is Some(_) {
+    return Invalid
+  }
+  for leaf in document.leaves() {
     if leaf.kind is Image(attrs) {
       // Pending/failed identities remain valid for collaborative placeholders;
       // only same-document reservations may enter durable content.
@@ -212,6 +219,14 @@ fn Store::commit_document_update(
     [@moondb.Text(id), @moondb.Text(id)],
   )
   |> ignore
+  if schema_version == 11 {
+    self.reconcile_mentions(
+      user,
+      id,
+      previous_mentions,
+      mention_occurrences(document),
+    )
+  }
   let saved = state_from_row(
     self.db.query("SELECT * FROM document_states WHERE document_id = ?", [
       @moondb.Text(id),
@@ -231,7 +246,10 @@ fn Store::activate_document_schema(
   self : Store,
   schema_version : Int32,
 ) -> Unit raise {
-  if schema_version == 10 &&
+  if schema_version == 11 &&
+    self.db.query("PRAGMA user_version", [])[0].int(0) < 12 {
+    self.db.exec_script(mention_migration)
+  } else if schema_version == 10 &&
     self.db.query("PRAGMA user_version", [])[0].int(0) < 11 {
     self.db.exec_script(heading4_migration)
   } else if schema_version == 9 &&

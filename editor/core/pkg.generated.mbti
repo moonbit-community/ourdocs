@@ -13,6 +13,10 @@ pub let code_languages : Array[String]
 
 pub let max_list_depth : Int32
 
+pub fn mention_spans(Array[Run]) -> Array[(Int32, Int32, Mention)]
+
+pub fn project_mentions(Array[Run]) -> Array[Run]
+
 pub fn safe_link(String) -> Bool
 
 pub fn table_cell_id(String, String, String) -> String
@@ -129,6 +133,7 @@ pub(all) enum Command {
   Select(Int32, Int32)
   Replace(Int32, Int32, String)
   InputText(Int32, Int32, String)
+  InsertMention(Int32, Int32, Mention)
   Insert(String)
   PasteFragment(Fragment)
   PasteText(String)
@@ -189,6 +194,7 @@ pub fn Document::has_trailing_paragraph(Self) -> Bool
 pub fn Document::leaves(Self) -> Array[Leaf]
 pub fn Document::list_move_target(Self, String, Bool) -> String?
 pub fn Document::list_subtree(Self, String) -> Array[String]
+pub fn Document::mentions(Self) -> Array[Mention]
 pub fn Document::normalize_lists(Self) -> Self
 pub fn Document::not_equal(Self, Self) -> Bool
 pub fn Document::offset_of(Self, Point) -> Int32
@@ -293,12 +299,21 @@ pub(all) enum Mark {
   Background(BackgroundColor)
   Code
   Link(String)
+  Mention(Mention)
 }
 pub fn Mark::equal(Self, Self) -> Bool
 pub fn Mark::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Mark::not_equal(Self, Self) -> Bool
 pub fn Mark::to_json(Self) -> @json.Json
 pub fn Mark::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Mention {
+  id : String
+  user_id : String
+  name : String
+}
+pub fn Mention::valid(Self) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Operation {
@@ -343,6 +358,7 @@ pub fn Run::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonD
 pub fn Run::not_equal(Self, Self) -> Bool
 pub fn Run::to_json(Self) -> @json.Json
 pub fn Run::to_repr(Self) -> @debug.Repr
+pub fn Run::without_mention(Self) -> Self
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct Selection {
