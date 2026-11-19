@@ -135,7 +135,7 @@ extern "js" fn listen_sidebar_resize(
   reset : () -> Unit,
 ) -> () -> Unit =
   #|(owner,resized,reset)=>{
-  #| const abort=new AbortController(),options={signal:abort.signal};let drag=null,mountedHandle;
+  #| const abort=new AbortController(),options={signal:abort.signal};let drag=null,mountedHandle,nav;
   #| const handle=target=>{const el=target.closest?.('[data-sidebar-resize]');return el?.closest('[data-sidebar-owner]')?.dataset.sidebarOwner===owner?el:null;};
   #| const limits=root=>{
   #|   const style=getComputedStyle(root),available=root.clientWidth;
@@ -155,8 +155,20 @@ extern "js" fn listen_sidebar_resize(
   #|   el.setAttribute('aria-valuemax',String(max));
   #|   el.setAttribute('aria-valuenow',String(clamp(currentWidth(root),min,max)));
   #| };
+  #| const alignNavigation=()=>{
+  #|   if(!nav?.offsetWidth)return;
+  #|   // Fit native scrollbar gutters inside the shared sidebar inset.
+  #|   const gutter=(nav.offsetWidth-nav.clientWidth)/2+'px',style=nav.closest('.sidebar').style;
+  #|   if(style.getPropertyValue('--sidebar-nav-gutter')!==gutter)style.setProperty('--sidebar-nav-gutter',gutter);
+  #| };
+  #| const navSize=new ResizeObserver(alignNavigation);
   #| const syncCurrent=()=>{
   #|   mountedHandle=[...document.querySelectorAll('[data-sidebar-resize]')].find(handle);
+  #|   const nextNav=mountedHandle?.closest('.sidebar')?.querySelector('nav');
+  #|   if(nextNav!==nav){
+  #|     navSize.disconnect();nav=nextNav;
+  #|     if(nav){navSize.observe(nav);alignNavigation();}
+  #|   }
   #|   sync(mountedHandle);
   #| };
   #| const mounts=new MutationObserver(()=>{if(!mountedHandle?.isConnected)syncCurrent();});
@@ -195,5 +207,5 @@ extern "js" fn listen_sidebar_resize(
   #|   }else if(event.key==='Enter'){event.preventDefault();reset();requestAnimationFrame(()=>sync(el));}
   #| },options);
   #| document.addEventListener('dblclick',event=>{const el=handle(event.target);if(el){event.preventDefault();reset();requestAnimationFrame(()=>sync(el));}},options);
-  #| return()=>{finish(true);abort.abort();mounts.disconnect();};
+  #| return()=>{finish(true);abort.abort();mounts.disconnect();navSize.disconnect();};
   #|}

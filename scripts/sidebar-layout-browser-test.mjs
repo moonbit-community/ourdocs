@@ -38,6 +38,22 @@ const check=(value,message)=>{assert.ok(value,message);assertions++;};
 async function aligned(label){
  const button=await collapse.locator('svg').boundingBox(),chevron=await page.locator('#space-switcher > .icon svg').boundingBox();
  check(Math.abs(button.x+button.width/2-chevron.x-chevron.width/2)<.6,label+': collapse and space-switcher icons share a center line: '+JSON.stringify({button,chevron,heading:await page.locator('.sidebar-heading').boundingBox(),control:await collapse.boundingBox(),switcher:await page.locator('#space-switcher').boundingBox()}));
+ const positions=await sidebar.evaluate(rail=>{
+  const box=selector=>rail.querySelector(selector).getBoundingClientRect().toJSON();
+  const links=[...rail.querySelectorAll('nav .nav-link')].map(link=>({
+   row:link.getBoundingClientRect().toJSON(),icon:link.querySelector('.icon').getBoundingClientRect().toJSON(),
+  }));
+  return {rail:rail.getBoundingClientRect().toJSON(),brand:box('.brand-mark'),caption:box('.nav-caption'),
+   selected:box('.document-link.selected'),action:box('.selected + .document-actions .document-more'),
+   avatar:box('#space-switcher .space-avatar'),switcher:box('#space-switcher'),links};
+ });
+ const {rail,brand,caption,selected,action,avatar,switcher,links}=positions;
+ const near=(left,right)=>Math.abs(left-right)<1;
+ check([caption,avatar,...links.map(link=>link.icon)].every(item=>near(item.left,brand.left)),label+': the logo, menu icons, group title and space avatar align: '+JSON.stringify(positions));
+ check([switcher,...links.map(link=>link.row)].every(item=>near(item.left,selected.left)&&near(item.right,selected.right)),label+': navigation highlights and the bottom switcher share the same row edges');
+ const inset=selected.left-rail.left;
+ check(inset>=8&&inset<20&&near(inset,rail.right-selected.right),label+': the selected background uses compact symmetric outer insets');
+ check(brand.left>selected.left&&near(brand.left-selected.left,selected.right-action.right),label+': the selected background extends evenly past the logo column and trailing action');
 }
 async function toggleAtMidpoint(button){
  return button.evaluate(async control=>{
