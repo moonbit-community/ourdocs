@@ -655,141 +655,150 @@ fn space_members_component(
     state,
     language,
   ) => {
-    section(class="workspace-content space-settings", [
-      h1(@i18n.text(language, "spaces.members")),
-      settings_navigation(language, "/spaces/" + id + "/members", space_id=id),
-      p(class="panel-description", @i18n.text(language, "spaces.membersHint")),
+    space_settings_page(language, id, "/members", [
       match members {
         Pending => loading_view(language, false)
         Unavailable(error) => failure_view(language, error, refresh(Refresh))
         Ready(data) =>
-          div([
-            div(
-              class="space-member-list",
-              data.members.map(person => {
-                div(class="space-member-row", [
-                  div([
-                    @html.strong(person.display_name),
-                    p("@" + person.username),
-                  ]),
-                  div(class="space-member-actions", [
-                    span(
-                      class="space-role",
-                      @i18n.text(language, "spaces.role." + person.role),
-                    ),
-                    if data.can_invite && person.id != user.id {
-                      button(
-                        type_="button",
-                        class="danger-text-button",
-                        disabled=state.busy,
-                        on_click=emit(AskRemoveMember(person.id)),
-                        @i18n.text(language, "settings.removeMember"),
-                      )
-                    } else {
-                      nothing
-                    },
-                  ]),
-                ])
-              }),
-            ),
-            if !state.confirm_member.is_empty() {
-              div(class="settings-confirm", [
-                p(
-                  @i18n.text(language, "settings.removeConfirm", params={
-                    "name": data.members
-                    .iter()
-                    .find_first(person => person.id == state.confirm_member)
-                    .map(person => person.display_name)
-                    .unwrap_or(""),
-                  }),
-                ),
-                div([
-                  button(
-                    type_="button",
-                    class="danger-button",
-                    disabled=state.busy,
-                    on_click=emit(RemoveMember(state.confirm_member)),
-                    @i18n.text(language, "settings.removeMember"),
-                  ),
-                  button(
-                    type_="button",
-                    class="secondary-button",
-                    on_click=emit(CancelRemoveMember),
-                    @i18n.text(language, "action.cancel"),
-                  ),
-                ]),
-              ])
-            } else {
-              nothing
-            },
-            if data.can_invite {
-              div([
-                h2(@i18n.text(language, "spaces.invite")),
-                form(
-                  class="space-form invite-form",
-                  on_submit=emit(InviteSpace),
-                  [
-                    label(
-                      for_="invite-email",
-                      @i18n.text(language, "account.email"),
-                    ),
-                    input(
-                      id="invite-email",
-                      name="email",
-                      input_type=Email,
-                      auto_complete="email",
-                      value=state.email,
-                      required=true,
-                      maxlength=254,
-                      on_input=emit.map(value => InputSpace("email", value)),
-                    ),
-                    button(
-                      type_="submit",
-                      class="primary-button",
-                      disabled=state.busy,
-                      @i18n.text(
-                        language,
-                        if state.busy {
-                          "account.working"
-                        } else {
-                          "spaces.sendInvite"
-                        },
+          div(class="settings-content", [
+            section(class="settings-section", [
+              h2(@i18n.text(language, "spaces.members")),
+              p(
+                class="settings-description",
+                @i18n.text(language, "spaces.membersHint"),
+              ),
+              div(
+                class="space-member-list",
+                data.members.map(person => {
+                  div(class="space-member-row", [
+                    div([
+                      @html.strong(person.display_name),
+                      p("@" + person.username),
+                    ]),
+                    div(class="space-member-actions", [
+                      span(
+                        class="space-role",
+                        @i18n.text(language, "spaces.role." + person.role),
                       ),
-                    ),
-                    error_banner(language, state.error),
-                  ],
-                ),
-                h2(@i18n.text(language, "spaces.invitations")),
-                div(
-                  class="space-invitation-list",
-                  data.invitations.map(invitation => {
-                    div(class="space-member-row", [
-                      div([
-                        span(invitation.email),
-                        p(
-                          @i18n.text(
-                            language,
-                            "spaces.invitation." + invitation.status,
-                          ),
-                        ),
-                      ]),
-                      if invitation.status == "pending" {
+                      if data.can_invite && person.id != user.id {
                         button(
-                          class="text-button",
+                          type_="button",
+                          class="danger-text-button",
                           disabled=state.busy,
-                          on_click=emit(RevokeSpace(invitation.id)),
-                          @i18n.text(language, "spaces.revoke"),
+                          on_click=emit(AskRemoveMember(person.id)),
+                          @i18n.text(language, "settings.removeMember"),
                         )
                       } else {
                         nothing
                       },
-                    ])
-                  }),
-                ),
+                    ]),
+                  ])
+                }),
+              ),
+              if !state.confirm_member.is_empty() {
+                div(class="settings-confirm", [
+                  p(
+                    @i18n.text(language, "settings.removeConfirm", params={
+                      "name": data.members
+                      .iter()
+                      .find_first(person => person.id == state.confirm_member)
+                      .map(person => person.display_name)
+                      .unwrap_or(""),
+                    }),
+                  ),
+                  div([
+                    button(
+                      type_="button",
+                      class="danger-button",
+                      disabled=state.busy,
+                      on_click=emit(RemoveMember(state.confirm_member)),
+                      @i18n.text(language, "settings.removeMember"),
+                    ),
+                    button(
+                      type_="button",
+                      class="secondary-button",
+                      on_click=emit(CancelRemoveMember),
+                      @i18n.text(language, "action.cancel"),
+                    ),
+                  ]),
+                ])
+              } else {
+                nothing
+              },
+            ]),
+            if data.can_invite {
+              div([
+                section(class="settings-section", [
+                  h2(@i18n.text(language, "spaces.invite")),
+                  form(class="settings-form", on_submit=emit(InviteSpace), [
+                    div(class="settings-field", [
+                      label(
+                        for_="invite-email",
+                        @i18n.text(language, "account.email"),
+                      ),
+                      input(
+                        id="invite-email",
+                        name="email",
+                        input_type=Email,
+                        auto_complete="email",
+                        value=state.email,
+                        required=true,
+                        maxlength=254,
+                        on_input=emit.map(value => InputSpace("email", value)),
+                      ),
+                    ]),
+                    div(
+                      class="settings-save-row",
+                      button(
+                        type_="submit",
+                        class="primary-button",
+                        disabled=state.busy,
+                        @i18n.text(
+                          language,
+                          if state.busy {
+                            "account.working"
+                          } else {
+                            "spaces.sendInvite"
+                          },
+                        ),
+                      ),
+                    ),
+                    error_banner(language, state.error),
+                  ]),
+                ]),
+                section(class="settings-section", [
+                  h2(@i18n.text(language, "spaces.invitations")),
+                  div(
+                    class="space-invitation-list",
+                    data.invitations.map(invitation => {
+                      div(class="space-member-row", [
+                        div([
+                          span(invitation.email),
+                          p(
+                            @i18n.text(
+                              language,
+                              "spaces.invitation." + invitation.status,
+                            ),
+                          ),
+                        ]),
+                        if invitation.status == "pending" {
+                          button(
+                            class="text-button",
+                            disabled=state.busy,
+                            on_click=emit(RevokeSpace(invitation.id)),
+                            @i18n.text(language, "spaces.revoke"),
+                          )
+                        } else {
+                          nothing
+                        },
+                      ])
+                    }),
+                  ),
+                ]),
               ])
             } else {
               p(
-                class="field-hint",
+                class="settings-description",
                 @i18n.text(language, "spaces.ownerInviteHint"),
               )
             },

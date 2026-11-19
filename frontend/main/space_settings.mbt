@@ -183,10 +183,7 @@ fn space_settings_component(
     },
   )
   state.view2(language, (state, language) => {
-    section(class="workspace-content settings-page", [
-      h1(@i18n.text(language, "settings.space")),
-      p(class="settings-intro", @i18n.text(language, "settings.spaceHint")),
-      settings_navigation(language, "/spaces/" + id + "/settings", space_id=id),
+    space_settings_page(language, id, "/settings", [
       if state.settings is Some(settings) {
         div(class="settings-content", [
           form(class="settings-form", on_submit=emit(SaveSpaceSettings), [

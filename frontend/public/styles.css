@@ -166,9 +166,6 @@ h1, h2 { text-wrap: balance; }
 .space-form input, .space-form textarea { width:100%; min-height:44px; padding:10px 12px; border:1px solid var(--border); border-radius:6px; color:var(--text); background:var(--paper); font:inherit; }
 .space-form textarea { resize:vertical; }
 .space-form .primary-button { margin-top:20px; }
-.space-member-row { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:14px 0; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
-.space-member-row p, .space-role { color:var(--muted); font-size:12px; }
-.space-member-row strong { font-size:14px; font-weight:550; }
 @media (max-width:700px) { .account-main { margin-top:12px; } .account-links a,.account-links button,.spaces-links a { min-height:44px; display:inline-flex; align-items:center; }  }
 .login-panel > h2 { font-size: 27px; font-weight: 650; letter-spacing: -.02em; }
 .panel-description { color: var(--muted); margin: 9px 0 34px; }
@@ -576,6 +573,12 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .settings-section { padding:24px 0; border-bottom:1px solid var(--border); }
 .settings-section h2 { font-size:17px; line-height:1.4; font-weight:600; }
 .settings-description { font-size:13px; line-height:1.6; color:var(--muted); margin-top:6px; }
+.space-member-list, .space-invitation-list { margin-block-start:12px; }
+.space-member-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 16px; padding-block:12px; overflow-wrap:anywhere; }
+.space-member-row + .space-member-row { border-block-start:1px solid var(--border); }
+.space-member-row p, .space-role { color:var(--muted); font-size:12px; }
+.space-member-row strong { font-size:14px; font-weight:550; }
+.space-member-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:4px 16px; margin-inline-start:auto; }
 .settings-form :is(.settings-field,.settings-static-row,.profile-photo-row) { max-width:480px; }
 .settings-field { margin-top:18px; }
 .settings-section > .sr-only + :is(.settings-field,.profile-photo-row,.settings-description) { margin-block-start:0; }
@@ -680,7 +683,6 @@ html { scrollbar-gutter:stable; }
 .space-options,.space-switcher-panel { scrollbar-gutter:auto; scrollbar-width:thin; }
 .blocks-table-scroller,.blocks-code-block,.image-viewer,.image-viewer-stage,.blocks-peer-layer,.editor-color-popover { scrollbar-gutter:auto; }
 
-.space-member-actions {display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:flex-end;}
 
 /* Document lists share the same dedicated grip and midpoint drop contract. */
 [data-sort-scope] {position:relative;}

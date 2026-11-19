@@ -41,6 +41,24 @@ fn settings_navigation(
 }
 
 ///|
+fn space_settings_page(
+  language : String,
+  space_id : String,
+  tab : String,
+  content : Array[@html.Html],
+) -> @html.Html {
+  section(
+    class="workspace-content settings-page",
+    [
+      h1(@i18n.text(language, "settings.space")),
+      p(class="settings-intro", @i18n.text(language, "settings.spaceHint")),
+      settings_navigation(language, "/spaces/" + space_id + tab, space_id~),
+      ..content,
+    ],
+  )
+}
+
+///|
 fn setting_input(
   id : String,
   label_text : String,
