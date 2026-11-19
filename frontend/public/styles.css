@@ -769,7 +769,6 @@ html { scrollbar-gutter:stable; }
 @media (prefers-reduced-motion:no-preference) {
   .sidebar-document-row .document-more { transition:opacity 120ms ease-out; }
 }
-.document-trash-link {margin-top:18px;color:var(--muted);}
 .document-management-feedback {max-width:1200px;margin:0 auto;}
 .document-management-feedback:has(.document-trash-confirm),.document-management-feedback:has(.document-management-notice),.document-management-feedback:has(.error-banner) {padding:18px 32px 0;}
 .document-trash-confirm {display:flex;align-items:center;justify-content:space-between;gap:20px;padding:16px 18px;border:1px solid var(--border);border-radius:8px;background:var(--sidebar);font-size:13px;}
@@ -803,11 +802,6 @@ html { scrollbar-gutter:stable; }
   }
   .sidebar nav .nav-link, .sidebar-document-row .document-more { min-block-size:var(--ui-touch-target); }
 }
-
-.workspace-trash-link {display:inline-flex;align-items:center;gap:7px;margin-top:22px;color:var(--muted);font-size:12px;}
-.workspace-trash-link .icon,.workspace-trash-link svg {width:15px;height:15px;}
-.workspace-trash-link:hover {color:var(--text);}
-@media (width > 820px) { .app-shell[data-sidebar-collapsed="false"] .workspace-trash-link { display:none; } }
 
 /* A shared elevated surface keeps every transient panel distinct from content. */
 .space-switcher-panel, .document-actions-panel, .chrome-preference-error, .shell-update { --hover-surface:var(--ui-overlay-hover); background:var(--ui-overlay-background); box-shadow:var(--ui-overlay-shadow); }

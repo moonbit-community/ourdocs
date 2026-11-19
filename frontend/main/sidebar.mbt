@@ -88,12 +88,6 @@ fn sidebar(
               .aria_busy(management.busy.to_string()),
             rows,
           ),
-          a(
-            class="nav-link document-trash-link",
-            href=space_path + "/trash",
-            attrs=Attrs::build().on_click(_ => document_actions_emit(LoadTrash)),
-            [icon("trash"), span(@i18n.text(language, "documents.trash"))],
-          ),
           if shared.is_empty() {
             nothing
           } else {

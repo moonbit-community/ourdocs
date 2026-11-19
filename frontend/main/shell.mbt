@@ -80,6 +80,7 @@ fn workspace_component(
     language,
     session,
     emit(Expired),
+    load_trash=document_emit(LoadTrash),
   )
   let metadata_changed = refresh.map((document : Document) => {
     Modify(data => {

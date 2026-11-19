@@ -119,6 +119,7 @@ fn spaces_navigation(
   language : @rabbita.Val[String],
   session : @rabbita.Val[SessionState],
   expired : @rabbita.Cmd,
+  load_trash~ : @rabbita.Cmd,
 ) -> @rabbita.Val[@html.Html] {
   let (state, emit) = @rabbita.create_state_with_input(
     input=language,
@@ -428,6 +429,12 @@ fn spaces_navigation(
               class="space-menu-action",
               href="/spaces/" + selected + "/members",
               [icon("users"), span(@i18n.text(language, "spaces.members"))],
+            ),
+            a(
+              class="space-menu-action",
+              href="/spaces/" + selected + "/trash",
+              attrs=Attrs::build().on_click(_ => load_trash),
+              [icon("trash"), span(@i18n.text(language, "documents.trash"))],
             ),
           ]),
         ],

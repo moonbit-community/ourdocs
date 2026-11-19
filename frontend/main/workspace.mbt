@@ -142,12 +142,6 @@ fn workspace_view(
         )
       },
     ]),
-    a(
-      class="workspace-trash-link",
-      href="/spaces/" + encoded(data.space.id) + "/trash",
-      attrs=Attrs::build().on_click(_ => emit(LoadTrash)),
-      [icon("trash"), span(@i18n.text(language, "documents.trash"))],
-    ),
     p(class="workspace-footnote", [
       icon("lock"),
       span(@i18n.text(language, "documents.membersOnly")),
