@@ -231,7 +231,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .preview-notice svg { width: 15px; height: 17px; }
 .preview-notice strong { font-size: 11px; font-weight: 550; }
 .preview-notice p { font-size: 10px; line-height: 1.7; margin-top: 3px; }
-.user-row { display: flex; gap: 9px; align-items: center; flex: none; padding-inline-start: 16px; border-inline-start: 1px solid var(--border); }
+.user-row { display: flex; gap: 9px; align-items: center; flex: none; }
 .user-avatar { width: 32px; height: 32px; display: grid; place-items: center; flex: 0 0 auto; background: #e0eafa; color: #31538a; border-radius: 50%; font-size: 12px; font-weight: 600; }
 .user-info { min-width: 0; max-width: 120px; }
 .user-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -263,7 +263,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .breadcrumbs .icon, .breadcrumbs svg { width: 16px; height: 16px; }
 .breadcrumb-current { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .breadcrumb-current .icon { color: #a0a6af; width: 12px; }
-.topbar-actions { display: flex; align-items: center; gap: 24px; flex-shrink: 0; }
+.topbar-actions { --topbar-action-gap: 6px; display: flex; align-items: center; gap: var(--topbar-action-gap); flex-shrink: 0; }
 .read-only-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); background: var(--hover-surface); padding: 4px 8px; border-radius: 4px; white-space: nowrap; }
 .read-only-badge .icon, .read-only-badge svg { width: 12px; height: 12px; }
 .workspace-content { padding: 52px 56px; max-width: 1400px; margin: 0 auto; }
@@ -407,13 +407,13 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
   .space-trigger-name { font-size: 13px; }
   .space-switcher > .icon, .space-switcher > .icon svg { width: 12px; height: 12px; }
   .space-reorder-grip { min-height:var(--ui-touch-target); width:var(--ui-touch-target); }
-  .user-row { border: 0; padding: 0; gap: 4px; }
+  .user-row { gap: 4px; }
   .user-info { display: none; }
   .user-avatar { width: 28px; height: 28px; }
   .account-menu-trigger { padding: 3px; }
   .account-menu-trigger > .icon, .read-only-badge { display: none; }
   .workspace-topbar { height: 56px; padding: 0 8px 0 2px; gap: 2px; }
-  .workspace-topbar .topbar-actions { gap: 2px; }
+  .topbar-actions { --topbar-action-gap: 2px; }
   .workspace-topbar :is(.sidebar-expand, .account-menu-trigger) { width: var(--ui-touch-target); height: var(--ui-touch-target); justify-content: center; }
   .breadcrumbs { font-size: 13px; }
   .breadcrumbs > a { min-height: var(--ui-touch-target); }
@@ -631,7 +631,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 :root[data-theme=dark] .space-options[data-drop]::after {background:var(--accent);}
 
 /* Quick preferences use the same picker contract as the settings forms. */
-.chrome-preferences { display:flex; align-items:center; gap:6px; position:relative; }
+.chrome-preferences { display:flex; align-items:center; gap:var(--topbar-action-gap, 6px); position:relative; }
 .chrome-preferences > .ui-select { flex: none; }
 .chrome-preferences .ui-select-trigger { min-block-size: 34px; gap: 7px; padding: 6px 8px; font-size: 12px; }
 .chrome-preferences .ui-select-trigger > .icon, .chrome-preferences .ui-select-trigger > .icon svg { width: 17px; height: 17px; }
