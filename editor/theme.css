@@ -363,7 +363,8 @@
 .ui-select-trigger:focus-visible { outline: 2px solid var(--blocks-accent); outline-offset: 1px; }
 .ui-select-trigger:disabled { opacity: .55; cursor: default; }
 .ui-select-value { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ui-select-chevron { flex: 0 0 auto; inline-size: 7px; block-size: 7px; margin-inline: 2px; margin-block-start: -3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
+.ui-select-chevron { display: flex; align-items: center; flex: none; }
+.ui-select-chevron-default { inline-size: 7px; block-size: 7px; margin-inline: 2px; margin-block-start: -3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
 .ui-select-options {
   display: none; position: fixed; z-index: 101; box-sizing: border-box;
   inline-size: max-content; min-inline-size: max(114px, var(--ui-select-trigger-width, 0px));

@@ -239,7 +239,10 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .user-info > span { display: block; font-size: 10px; color: var(--muted); }
 .account-menu-trigger { display: flex; align-items: center; gap: 9px; padding: 4px 6px; border: 0; border-radius: 7px; background: transparent; color: var(--text); text-align: left; font: inherit; }
 .account-menu-trigger:hover, .account-menu-trigger[aria-expanded="true"] { background: var(--hover-surface); }
-.account-menu-trigger > .icon, .account-menu-trigger > .icon svg { width: 14px; height: 14px; color: var(--muted); }
+.account-menu-trigger > .icon, .account-menu-trigger > .icon svg,
+.chrome-preferences .ui-select-chevron > .icon, .chrome-preferences .ui-select-chevron svg {
+  inline-size: 14px; block-size: 14px; color: var(--muted);
+}
 .account-menu-panel { width: min(240px, calc(100vw - 16px)); }
 .account-menu-heading { display: flex; flex-direction: column; gap: 3px; }
 .account-menu-heading strong { color: var(--text); font-size: 13px; font-weight: 550; }
