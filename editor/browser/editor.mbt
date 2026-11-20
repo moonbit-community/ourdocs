@@ -8,6 +8,8 @@ pub(all) struct Editor {
   resolve : (Bytes, Bytes) -> (Int32, Int32)?
   view : @rabbita.Val[@html.Html]
   state : @rabbita.Val[@collab.View]
+  folded_headings : @rabbita.Val[Set[String]]
+  set_heading_fold : @rabbita.Emit[(String, Bool)]
   dispatch : @rabbita.Emit[@core.Command]
   read : () -> @core.Snapshot
   would_move_block : (@core.Command) -> Bool
@@ -60,7 +62,7 @@ priv enum Msg {
   Group(Array[@core.Command])
   Refresh
   CodeLanguage(String, String)
-  ToggleHeading(String)
+  SetHeadingFold(String, Bool)
   RevealHeading(String)
 }
 
@@ -324,7 +326,8 @@ pub fn create(
         }
         Group(commands) => session.dispatch_group(commands)
         Refresh => ()
-        ToggleHeading(id) => folded = toggle_heading(session, folded, id)
+        SetHeadingFold(id, collapsed) =>
+          folded = set_heading_fold(session, folded, id, collapsed)
         RevealHeading(id) => {
           folded = folded.copy()
           folded.remove(id) |> ignore
@@ -589,6 +592,8 @@ pub fn create(
     },
     view,
     state,
+    folded_headings: editor_state.map(model => model.1),
+    set_heading_fold: emit.map(request => SetHeadingFold(request.0, request.1)),
     dispatch: emit.map(command => Dispatch(command)),
     read: () => session.view().snapshot,
     would_move_block: command => session.would_move_block(command),

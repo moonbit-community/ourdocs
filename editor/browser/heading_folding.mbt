@@ -28,7 +28,7 @@ fn heading_fold_button(
     type_="button",
     class="blocks-heading-toggle",
     disabled=composing,
-    on_click=emit(ToggleHeading(id)),
+    on_click=emit(SetHeadingFold(id, !collapsed)),
     attrs=@html.Attrs::build()
       .contenteditable("false")
       .data_set("heading-toggle", id)
@@ -40,11 +40,15 @@ fn heading_fold_button(
 }
 
 ///|
-fn toggle_heading(
+fn set_heading_fold(
   session : @collab.Session,
   folded : Set[String],
   id : String,
+  collapsed : Bool,
 ) -> Set[String] {
+  if folded.contains(id) == collapsed {
+    return folded
+  }
   let view = session.view()
   let { document, selection, .. } = view.snapshot
   let section = document.heading_section(id)
@@ -52,7 +56,7 @@ fn toggle_heading(
     return folded
   }
   let next = folded.copy()
-  if next.contains(id) {
+  if !collapsed {
     next.remove(id)
     return next
   }

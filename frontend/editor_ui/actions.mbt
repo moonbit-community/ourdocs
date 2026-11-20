@@ -227,6 +227,15 @@ fn execute_action(
       }
   }
 
+  if action == "collapse-section" || action == "expand-section" {
+    return (
+      close,
+      @rabbita.batch([
+        (editor.set_heading_fold)((block, action == "collapse-section")),
+        editor.focus,
+      ]),
+    )
+  }
   if action == "insert:image" || action == "insert-before:image" {
     return choose_image(
       editor,

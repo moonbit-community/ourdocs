@@ -80,9 +80,33 @@ try {
 
   const headingMenu = leftPanel.locator('[data-command-menu]');
   const moveTip = headingMenu.locator('[data-tips] [data-tip-active="true"]');
+  const collapseSection = headingMenu.getByRole('menuitem', { name: 'Collapse section', exact: true });
+  const expandSection = headingMenu.getByRole('menuitem', { name: 'Expand section', exact: true });
   await handle.click();
   await moveTip.waitFor();
   assert.match(await moveTip.textContent(), /Collapse the heading, then drag it to move the entire section\./);
+  assert.equal(await expandSection.count(), 0);
+  await collapseSection.click();
+  await headingMenu.waitFor({ state: 'hidden' });
+  await firstDetail.waitFor({ state: 'hidden' });
+  assert.equal(await button(first).getAttribute('aria-expanded'), 'false');
+  assert.equal(await textBlock(right, 'p', 'First detail').isVisible(), true);
+
+  await first.hover();
+  await handle.press('ArrowDown');
+  await expandSection.waitFor();
+  assert.equal(await collapseSection.count(), 0);
+  assert.equal(await expandSection.getAttribute('data-active'), 'true');
+  await headingMenu.press('Enter');
+  await headingMenu.waitFor({ state: 'hidden' });
+  await firstDetail.waitFor();
+  assert.equal(await button(first).getAttribute('aria-expanded'), 'true');
+
+  await standalone.hover();
+  const standaloneId = await standalone.getAttribute('data-block-id');
+  await leftPanel.locator(`[data-block-rail=${JSON.stringify(standaloneId)}] [data-drag-handle]`).click();
+  await headingMenu.waitFor();
+  assert.equal(await collapseSection.count() + await expandSection.count(), 0);
   await page.keyboard.press('Escape');
   await headingMenu.waitFor({ state: 'hidden' });
 

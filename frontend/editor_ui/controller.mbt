@@ -3,8 +3,11 @@ pub fn chrome(
   editor : @browser.Editor,
   language : @rabbita.Val[String],
 ) -> @rabbita.Val[@html.Html] {
+  let context = language.map2(editor.folded_headings, (language, folded) => {
+    (language, folded)
+  })
   let (state, emit) = @rabbita.create_state_with_input(
-    input=language,
+    input=context,
     init=(_, _) => {
       (
         {
@@ -25,9 +28,10 @@ pub fn chrome(
         @rabbita.none,
       )
     },
-    update=(state, current_language, msg, emit) => {
+    update=(state, context, msg, emit) => {
+      let (current_language, folded) = context
       let (next, command) = update_chrome(
-        editor, state, msg, current_language, emit,
+        editor, state, msg, current_language, folded, emit,
       )
       (
         if rail_is_owner(editor.id) {
@@ -86,7 +90,8 @@ pub fn chrome(
   let menu_tips = table_tips.map2(heading_tips, (table, heading) => {
     @html.fragment([table, heading])
   })
-  state.view4(language, editor.state, menu_tips, (state, language, view, tips) => {
+  state.view4(context, editor.state, menu_tips, (state, context, view, tips) => {
+    let (language, folded) = context
     @html.div(attrs=@html.Attrs::build().data_set("editor-chrome", editor.id), [
       block_rail(
         editor.id,
@@ -137,6 +142,7 @@ pub fn chrome(
               view.snapshot,
               emit,
               editor.images_enabled,
+              folded,
               tips,
             )
           LinkEditor(_, _) => link_popover(state, language, emit)
@@ -155,6 +161,7 @@ fn update_chrome(
   state : Chrome,
   msg : ChromeMsg,
   language : String,
+  folded : Set[String],
   emit : @rabbita.Emit[ChromeMsg],
 ) -> (Chrome, @rabbita.Cmd) {
   let snapshot = (editor.read)()
@@ -220,6 +227,7 @@ fn update_chrome(
               language,
               snapshot,
               images=editor.images_enabled,
+              folded~,
             )
             if next is Slash(_, _, _, _) {
               @menu.update(items, @menu.State::new(), First).state
@@ -260,6 +268,7 @@ fn update_chrome(
                 language,
                 snapshot,
                 images=editor.images_enabled,
+                folded~,
               ),
               @menu.State::new(),
               First,
@@ -321,6 +330,7 @@ fn update_chrome(
           language,
           snapshot,
           images=editor.images_enabled,
+          folded~,
         )
         return (
           {
@@ -347,7 +357,13 @@ fn update_chrome(
         return (state, @rabbita.none)
       }
       let result = @menu.update(
-        command_tree(state, language, snapshot, images=editor.images_enabled),
+        command_tree(
+          state,
+          language,
+          snapshot,
+          images=editor.images_enabled,
+          folded~,
+        ),
         state.menu,
         event,
       )

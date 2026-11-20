@@ -233,11 +233,12 @@ fn menu_items(
   language : String,
   snapshot : @core.Snapshot,
   images~ : Bool = false,
+  folded~ : Set[String] = Set([]),
 ) -> Array[Choice] {
   match chrome.surface {
     Slash(_, query, _, _) => block_choices(language, query~, images~)
     BlockMenu(block) | SelectionMenu(block) =>
-      node_choices(snapshot, block, language)
+      node_choices(snapshot, block, language, folded=folded.contains(block))
     _ => []
   }
 }
@@ -247,8 +248,9 @@ fn node_choices(
   snapshot : @core.Snapshot,
   block : String,
   language : String,
+  folded~ : Bool = false,
 ) -> Array[Choice] {
-  node_action_ids(snapshot, block).map(id => {
+  node_action_ids(snapshot, block, folded~).map(id => {
     let (label, detail, icon) = match id {
       "table-header-row" => ("editor.tableHeaderRow", "", "table-header-row")
       "table-header-column" =>
@@ -257,6 +259,8 @@ fn node_choices(
       "table-reset-row-heights" =>
         ("editor.tableResetAllRowHeights", "", "align-middle")
       "unwrap" => ("editor.unwrapContainer", "", "paragraph")
+      "collapse-section" => ("editor.collapseSection", "", "right")
+      "expand-section" => ("editor.expandSection", "", "down")
       "turn" => ("editor.turnInto", "", "paragraph")
       "indent-list" => ("editor.indentList", "Tab", "right")
       "outdent-list" => ("editor.outdentList", "Shift+Tab", "left")
