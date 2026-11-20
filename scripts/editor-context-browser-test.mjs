@@ -46,7 +46,11 @@ try{
  await page.screenshot({path:resolve(output,'type-menu.png')});
  await page.keyboard.press('ArrowLeft');await panel.locator('[data-menu-depth="1"]').waitFor({state:'hidden'});
  check(await panel.locator('[data-command-menu]').evaluate(el=>document.activeElement===el),'Left returns focus to the parent menu');
- await page.keyboard.press('Home');await page.keyboard.press('ArrowRight');await frames();
+ await page.keyboard.press('Home');
+ await panel.locator('[data-command-id=collapse-section][data-active=true]').waitFor();
+ await page.keyboard.press('ArrowDown');
+ await panel.locator('[data-command-id=turn][data-active=true]').waitFor();
+ await page.keyboard.press('ArrowRight');await frames();
  check(await panel.locator('[data-menu-depth="1"]').evaluate(el=>document.activeElement===el&&!!el.getAttribute('aria-activedescendant')),'Right enters the submenu with an accessible active item');
  await page.keyboard.press('End');await frames();
  check(await panel.locator('[data-menu-depth="1"] [data-active=true]').getAttribute('data-command-id')==='code-block','End reaches the last submenu item');
@@ -56,8 +60,8 @@ try{
  check(await panel.locator('[data-menu-depth="1"] [data-active=true]').getAttribute('data-command-id')==='heading2','typeahead finds a submenu action without editing text');
  await page.keyboard.press('Escape');await panel.locator('[data-menu-depth="1"]').waitFor({state:'hidden'});
  check(await panel.locator('[data-command-menu]').isVisible(),'Escape returns from the submenu to block actions');
- await page.keyboard.press('Home');await panel.locator('[data-menu-depth="1"]').waitFor();
- check(await panel.locator('[data-menu-depth="1"]').isVisible(),'keyboard activation also opens the submenu');
+ await page.keyboard.press('Enter');await panel.locator('[data-menu-depth="1"]').waitFor();
+ check(await panel.locator('[data-menu-depth="1"]').evaluate(el=>document.activeElement===el),'Enter reopens the active conversion submenu');
  await page.keyboard.press('Escape');
  const beforeTab=JSON.stringify((await state()).leaves);await page.keyboard.press('Tab');await panel.locator('[data-command-menu]').waitFor({state:'hidden'});await frames();
  check(JSON.stringify((await state()).leaves)===beforeTab,'Tab dismisses without activating a command');
