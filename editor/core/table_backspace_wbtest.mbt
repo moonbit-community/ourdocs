@@ -1,5 +1,5 @@
 ///|
-test "cell boundary deletion skips merged coordinates and never leaves the first cell" {
+test "cell boundary Backspace skips merged coordinates and leaves an empty first cell" {
   let table : TableData = {
     rows: ["r1", "r2"],
     columns: [
@@ -25,12 +25,12 @@ test "cell boundary deletion skips merged coordinates and never leaves the first
     merges: [{ rows: ["r1"], columns: ["b", "c"], }],
   }
   let state = State::new({
-    blocks: [Block::paragraph("before", "Before"), Table("table", table)],
+    blocks: [Block::paragraph("before", "Before 😀"), Table("table", table)],
   }).unwrap()
   let document = state.snapshot().document
   for
     (source, target) in [
-      ("table|r1|a|p", { block: "table|r1|a|p", offset: 0, }),
+      ("table|r1|a|p", { block: "before", offset: "Before 😀".length(), }),
       ("table|r2|a|p", { block: "tail", offset: "End 😀".length(), }),
       ("heading", { block: "heading", offset: 0, }),
     ] {
@@ -40,4 +40,9 @@ test "cell boundary deletion skips merged coordinates and never leaves the first
     assert_eq(next.snapshot().document, document)
     assert_true(next.operations().is_empty())
   }
+  let at_start = State::new({ blocks: [Table("table", table)], }).unwrap()
+  let next = at_start.apply(Backspace)
+  assert_eq(next.snapshot().selection, at_start.snapshot().selection)
+  assert_eq(next.snapshot().document, at_start.snapshot().document)
+  assert_true(next.operations().is_empty())
 }

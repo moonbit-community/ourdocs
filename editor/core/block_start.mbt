@@ -31,7 +31,7 @@ fn backspace_boundary(state : State) -> State? {
       let cell = Document::{ blocks: data.cell(table, row, column), }.leaves()
       if cell[0].id == leaf.id {
         if cell.length() == 1 && leaf.kind == Paragraph && leaf.text.is_empty() {
-          return Some(navigate_table(state, true, at_end=true))
+          return Some(navigate_table(state, true, backspace=true))
         }
         return Some(state)
       }
