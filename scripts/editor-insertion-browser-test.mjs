@@ -8,17 +8,31 @@ const panel=page.locator('[data-editor-panel="editor.left"]'),surface=panel.loca
 const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 const state=()=>surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state);
 let assertions=0;const check=(value,message)=>{assert.ok(value,message);assertions++;};
-async function menu(id){await surface.locator(`[data-block-id=${JSON.stringify(id)}]`).hover();await panel.locator(`[data-block-rail=${JSON.stringify(id)}] [data-drag-handle]`).click();await panel.locator('[data-command-menu]').waitFor();await frames();}
+async function menu(id){await surface.locator(`[data-block-id=${JSON.stringify(id)}]`).hover();await panel.locator(`[data-block-rail=${JSON.stringify(id)}] [data-menu-trigger]`).click();await panel.locator('[data-command-menu]').waitFor();await frames();}
 async function undo(expected){await surface.focus();await page.keyboard.press('ControlOrMeta+z');await frames();check(JSON.stringify((await state()).leaves)===JSON.stringify(expected),'undo restores original blocks and identities');}
 try{
  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');await surface.waitFor();await surface.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText('Before\nTarget\nAfter');await frames();
  const original=(await state()).leaves,reference=original[1].id;
+ const blockMenu=panel.locator('[data-command-menu]');
+ await menu(reference);
+ check((await blockMenu.locator('.ui-menu-heading').textContent())==='Text','a filled text block has the Text menu heading');
+ const dropTip=blockMenu.locator('[data-tip-active="true"]');
+ await dropTip.waitFor();
+ check((await dropTip.textContent()).includes('Drop a block onto an empty text block to replace it.'),'the tip appears in a filled text block menu');
+ await page.keyboard.press('Escape');await blockMenu.waitFor({state:'hidden'});
  for(const after of [false,true]){
   const parent=after?'insert':'insert-before';
   await menu(reference);await panel.locator(`[data-command-id=${parent}]`).click();await panel.locator('[data-command-menu]').waitFor({state:'hidden'});await frames();
   let current=await state(),index=after?2:1;
   check(current.leaves.length===4&&current.leaves[index].text===''&&current.leaves[index].language===''&&!current.leaves[index].is_atom,'clicking '+parent+' directly inserts a paragraph');
-  check(await surface.locator(`[data-block-id=${JSON.stringify(current.leaves[index].id)}]`).evaluate(el=>el.tagName)==='P','default insertion is paragraph regardless of reference type');await undo(original);
+  check(await surface.locator(`[data-block-id=${JSON.stringify(current.leaves[index].id)}]`).evaluate(el=>el.tagName)==='P','default insertion is paragraph regardless of reference type');
+  if(after){
+   await menu(current.leaves[index].id);
+   await dropTip.waitFor();
+   check((await dropTip.textContent()).includes('Drop a block onto an empty text block to replace it.'),'the tip also appears in an empty text block menu');
+   await page.keyboard.press('Escape');await blockMenu.waitFor({state:'hidden'});
+  }
+  await undo(original);
   for(const type of ['heading2','heading3','heading4','bulleted-list','numbered-list','code-block','quote','divider']){
    await menu(reference);await panel.locator(`[data-command-id=${parent}]`).hover();await panel.locator('[data-menu-depth="1"]').waitFor();
    check(await panel.locator('[data-menu-depth="1"] > .ui-menu-items').evaluate(el=>el.scrollHeight<=el.clientHeight+1),'insertion types use the available viewport instead of an independent smaller scroll limit');

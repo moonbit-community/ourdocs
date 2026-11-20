@@ -95,7 +95,7 @@ fn block_choices(
 ) -> Array[Choice] {
   let items = [
     (
-      "paragraph", "editor.paragraph", "editor.paragraphHint", "paragraph", "text paragraph 正文 文本",
+      "paragraph", "editor.paragraph", "editor.paragraphHint", "paragraph", "text paragraph 正文 段落 文本",
     ),
     (
       "heading1", "editor.heading1", "editor.heading1Hint", "heading1", "h1 heading title 一级 标题",

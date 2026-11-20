@@ -69,15 +69,25 @@ pub fn chrome(
       view.snapshot.document.table(block) is Some(_)
     }),
   )
-  let heading_tips = @tips.view(
-    editor.id + "-heading-tips",
-    language.map(language => {
-      [@html.text(@i18n.text(language, "editor.headingTipMoveSection"))]
+  let block_tip = state.map2(editor.state, (state, view) => {
+    guard state.surface is BlockMenu(block) else { return None }
+    let document = view.snapshot.document
+    match document.block(block) {
+      Some(Text(_, Paragraph, _)) => Some("editor.textTipDrop")
+      Some(Text(_, Heading(_), _)) if document.heading_section(block).length() >
+        1 => Some("editor.headingTipMoveSection")
+      _ => None
+    }
+  })
+  let block_tips = @tips.view(
+    editor.id + "-block-tips",
+    language.map2(block_tip, (language, tip) => {
+      match tip {
+        Some(key) => [@html.text(@i18n.text(language, key))]
+        None => []
+      }
     }),
-    state.map2(editor.state, (state, view) => {
-      state.surface is BlockMenu(block) &&
-      view.snapshot.document.heading_section(block).length() > 1
-    }),
+    block_tip.map(tip => tip is Some(_)),
     language.map(language => @i18n.text(language, "editor.previousTip")),
     language.map(language => {
       (
@@ -87,8 +97,8 @@ pub fn chrome(
       )
     }),
   )
-  let menu_tips = table_tips.map2(heading_tips, (table, heading) => {
-    @html.fragment([table, heading])
+  let menu_tips = table_tips.map2(block_tips, (table, block) => {
+    @html.fragment([table, block])
   })
   state.view4(context, editor.state, menu_tips, (state, context, view, tips) => {
     let (language, folded) = context
