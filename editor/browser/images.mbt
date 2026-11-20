@@ -40,6 +40,7 @@ fn render_image(
   sources : Map[String, ImageDisplay],
   labels : ImageLabels,
   action : (String, String) -> @rabbita.Cmd,
+  attributes : @html.Attrs,
 ) -> @html.Html {
   let display = sources
     .get("block:" + id + ":" + attrs.attachment_id)
@@ -53,7 +54,7 @@ fn render_image(
     .filter(size => size.valid())
     .map(size => (size.width, size.height))
   }
-  let attributes = @html.Attrs::build()
+  let attributes = attributes
     .data_set("block-id", id)
     .data_set("block-atomic", "image")
     .data_set("image-attachment", attrs.attachment_id)

@@ -653,7 +653,9 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
     MoveListSubtree(ids, target, after) =>
       record_group_move(store, ids, target, after)
     MoveContainerBlock(id, leaves, target, after, parent) =>
-      record_container_move(store, id, leaves, target, after, parent)
+      record_structural_move(store, [id], leaves, target, after, parent)
+    MoveSectionBlocks(containers, leaves, target, after, parent) =>
+      record_structural_move(store, containers, leaves, target, after, parent)
     SetTodoChecked(id, checked) =>
       if ordered_entries(store).iter().find_first(item => item.id == id)
         is Some(item) &&
@@ -846,6 +848,7 @@ fn quote_path_repairs(
         touched.add(target)
       }
       MoveListSubtree(ids, target, _)
+      | MoveSectionBlocks(_, ids, target, _, _)
       | MoveContainerBlock(_, ids, target, _, _) => {
         for id in ids {
           touched.add(id)
@@ -922,6 +925,7 @@ fn list_depth_repairs(
         touched.add(target)
       }
       MoveListSubtree(ids, target, _)
+      | MoveSectionBlocks(_, ids, target, _, _)
       | MoveContainerBlock(_, ids, target, _, _) => {
         for id in ids {
           touched.add(id)
@@ -1018,7 +1022,8 @@ fn Store::commit(
         [reference]
       MoveTextBlock(source, target, _) => [source, target]
       MoveListSubtree(_, target, _) => [target]
-      MoveContainerBlock(_, leaves, target, _, _) => [..leaves, target]
+      MoveContainerBlock(_, leaves, target, _, _)
+      | MoveSectionBlocks(_, leaves, target, _, _) => [..leaves, target]
       SetBlockKind(id, _) | SetQuotePath(id, _) => [id]
       FormatRange(left, right, _, _)
       | ReplaceRange(left, right, _, _, _)

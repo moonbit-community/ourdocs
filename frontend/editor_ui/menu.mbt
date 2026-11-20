@@ -7,6 +7,7 @@ fn command_menu(
   snapshot : @core.Snapshot,
   emit : @rabbita.Emit[ChromeMsg],
   images : Bool,
+  folded : Set[String],
   tips : @html.Html,
 ) -> @html.Html {
   let block = match state.surface {
@@ -22,7 +23,7 @@ fn command_menu(
   }
   @menu.view(
     "\{id}-commands",
-    command_tree(state, language, snapshot, images~),
+    command_tree(state, language, snapshot, images~, folded~),
     state.menu,
     emit.map(event => Menu(event)),
     class_="editor-floating editor-command-menu",

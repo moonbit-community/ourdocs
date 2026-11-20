@@ -60,6 +60,7 @@ const sharedSuites = [
   'editor-table-handle-hit-browser-test.mjs',
   'editor-whole-table-browser-test.mjs',
   'editor-sorting-browser-test.mjs',
+  'editor-heading-folding-browser-test.mjs',
   'editor-drop-indicators-browser-test.mjs',
   'editor-typography-browser-test.mjs',
   'editor-code-copy-browser-test.mjs',

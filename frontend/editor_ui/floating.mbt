@@ -17,7 +17,7 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|   if(!controls.length){const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}}
   #|   for(const rail of controls){
   #|     const block=[...owner.querySelectorAll('[data-block-id],[data-quote-id],[data-table-id]')].find(element=>(element.dataset.blockId||element.dataset.quoteId||element.dataset.tableId)===rail.dataset.blockRail);
-  #|     if(!block)continue;
+  #|     if(!block||block.closest('[data-folded-content]')){rail.style.visibility='hidden';continue;}
   #|     const header=block.classList.contains('blocks-code-block')?block.parentElement.querySelector(':scope > .blocks-code-controls'):null;
   #|     const target=header||block;
   #|     visible.add(target);
@@ -26,13 +26,23 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|     const blockId=block.dataset.blockId||block.dataset.quoteId||block.dataset.tableId;
   #|     const initialized=!!rail.dataset.motionTarget,changed=rail.dataset.motionTarget!==blockId;
   #|     const previous=!initialized&&shared.visible?shared.rect:null;
-  #|     const rect=target.getBoundingClientRect(),y=target===block?0:(rect.height-rail.offsetHeight)/2;
+  #|     const rect=target.getBoundingClientRect();
   #|     let edge=rect.left-(block.hasAttribute('data-list-depth')?26:0);
   #|     // Container and child handles retain their own nested gutter coordinate.
-  #|     const compact=!rail.querySelector('[data-drag-handle]')||edge<62;
   #|     const gap=parseFloat(getComputedStyle(rail).getPropertyValue('--editor-rail-hover-gap'))||6;
-  #|     const offset=rect.left-edge+(compact?36:52)+gap;
-  #|     rail.dataset.compact=String(compact);rail.dataset.positioning=native?'anchor':'fallback';
+  #|     const fold=block.querySelector(':scope > [data-heading-toggle]')?.getBoundingClientRect();
+  #|     if(fold)edge=fold.left;
+  #|     const compact=fold&&edge<36+gap?'grip':String(!rail.querySelector('[data-drag-handle]')||edge<62);
+  #|     const trailing=fold&&edge<24;
+  #|     const trailingRoom=trailing?document.documentElement.clientWidth-rect.right:0;
+  #|     const width=trailing?Math.min(24,Math.max(16,trailingRoom)):compact==='grip'?24:compact==='true'?36:52;
+  #|     const leadingGap=compact==='grip'?Math.min(gap,Math.max(0,edge-width)):gap;
+  #|     const left=trailing?rect.right+Math.min(gap,Math.max(0,trailingRoom-width)):edge-width-leadingGap;
+  #|     const offset=rect.left-left;
+  #|     const y=fold?(fold.height-rail.offsetHeight)/2:target===block?0:(rect.height-rail.offsetHeight)/2;
+  #|     rail.toggleAttribute('data-trailing-rail',!!trailing);
+  #|     if(compact==='grip')set(rail,'--editor-rail-grip-width',`${width}px`);else rail.style.removeProperty('--editor-rail-grip-width');
+  #|     rail.dataset.compact=compact;rail.dataset.positioning=native?'anchor':'fallback';
   #|     // Only a new editor owner needs an explicit starting position. Repeated
   #|     // target changes keep one CSS transition and the browser's current value.
   #|     if(previous){

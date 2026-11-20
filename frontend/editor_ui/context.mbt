@@ -92,7 +92,11 @@ fn conversion_ids(
 }
 
 ///|
-fn node_action_ids(snapshot : @core.Snapshot, block : String) -> Array[String] {
+fn node_action_ids(
+  snapshot : @core.Snapshot,
+  block : String,
+  folded~ : Bool = false,
+) -> Array[String] {
   guard snapshot.document.block(block) is Some(node) else { return [] }
   let ids = []
   match node {
@@ -102,6 +106,10 @@ fn node_action_ids(snapshot : @core.Snapshot, block : String) -> Array[String] {
       ])
     Quote(_, _) => ids.push("unwrap")
     Text(_, kind, _) => {
+      if kind is Heading(_) &&
+        snapshot.document.heading_section(block).length() > 1 {
+        ids.push(if folded { "expand-section" } else { "collapse-section" })
+      }
       let leaf = snapshot.document.block_leaves(block)[0]
       if !conversion_ids(snapshot, leaf).is_empty() {
         ids.push("turn")
@@ -130,13 +138,14 @@ fn command_tree(
   language : String,
   snapshot : @core.Snapshot,
   images~ : Bool = false,
+  folded~ : Set[String] = Set([]),
 ) -> Array[@menu.Item] {
   command_choices(
     match chrome.surface {
       SelectionMenu(block) => BlockMenu(block)
       surface => surface
     },
-    menu_items(chrome, language, snapshot, images~),
+    menu_items(chrome, language, snapshot, images~, folded~),
     language,
     snapshot,
     images~,

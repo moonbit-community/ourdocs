@@ -8,9 +8,11 @@ pub(all) struct Editor {
   resolve : (Bytes, Bytes) -> (Int32, Int32)?
   view : @rabbita.Val[@html.Html]
   state : @rabbita.Val[@collab.View]
+  folded_headings : @rabbita.Val[Set[String]]
+  set_heading_fold : @rabbita.Emit[(String, Bool)]
   dispatch : @rabbita.Emit[@core.Command]
   read : () -> @core.Snapshot
-  would_move_block : (String, @core.BlockDestination) -> Bool
+  would_move_block : (@core.Command) -> Bool
   focus : @rabbita.Cmd
   images_enabled : Bool
   choose_image : (ImagePlacement) -> @rabbita.Cmd
@@ -60,6 +62,8 @@ priv enum Msg {
   Group(Array[@core.Command])
   Refresh
   CodeLanguage(String, String)
+  SetHeadingFold(String, Bool)
+  RevealHeading(String)
 }
 
 ///|
@@ -137,6 +141,10 @@ fn load_binding(
     raw => {
       try {
         let event : InputEvent = @json.from_json(@json.parse(raw))
+        if event.kind == "reveal-heading" {
+          scheduler.add(tagger(RevealHeading(event.text)))
+          return
+        }
         if event.kind == "backspace-start" &&
           backspace_at_start is Some(move_focus) {
           scheduler.add(move_focus())
@@ -274,6 +282,7 @@ pub fn create(
   word_wrap? : @rabbita.Val[String],
   continue_writing? : @rabbita.Val[String],
   paragraph_placeholder? : @rabbita.Val[String],
+  heading_fold_labels? : @rabbita.Val[HeadingFoldLabels],
   table_labels? : @rabbita.Val[TableLabels],
   todo_label? : @rabbita.Val[String],
   images? : @rabbita.Val[Map[String, ImageDisplay]],
@@ -303,9 +312,11 @@ pub fn create(
     )
     Some(paste_images(AtSelection(selection.focus.block, anchor, focus), files))
   }
-  let (state, emit) = @rabbita.create_state_with_init(
-    init=_ => (initial, @rabbita.none),
-    update=(previous, msg, _) => {
+  let (editor_state, emit) = @rabbita.create_state_with_init(
+    init=_ => ((initial, Set([])), @rabbita.none),
+    update=(model, msg, _) => {
+      let (previous, folded) = model
+      let mut folded = folded
       match msg {
         Dispatch(command) => {
           if command is SetReadOnly(_) {
@@ -315,6 +326,12 @@ pub fn create(
         }
         Group(commands) => session.dispatch_group(commands)
         Refresh => ()
+        SetHeadingFold(id, collapsed) =>
+          folded = set_heading_fold(session, folded, id, collapsed)
+        RevealHeading(id) => {
+          folded = folded.copy()
+          folded.remove(id) |> ignore
+        }
         CodeLanguage(block, language) =>
           if @core.code_languages.contains(language) &&
             !previous.composing &&
@@ -336,16 +353,27 @@ pub fn create(
           }
       }
       let updated = session.view()
-      let notification = if previous.snapshot.document !=
-        updated.snapshot.document &&
-        on_change is Some(notify) {
+      let document_changed = previous.snapshot.document !=
+        updated.snapshot.document
+      if !folded.is_empty() &&
+        (
+          document_changed ||
+          previous.snapshot.selection != updated.snapshot.selection
+        ) {
+        folded = visible_selection(folded, updated.snapshot)
+      }
+      let notification = if document_changed && on_change is Some(notify) {
         notify(updated.snapshot.document)
       } else {
         @rabbita.none
       }
-      (updated, @rabbita.batch([synchronize(id, session), notification]))
+      (
+        (updated, folded),
+        @rabbita.batch([synchronize(id, session), notification]),
+      )
     },
-    subscriptions=(state, emit) => {
+    subscriptions=(model, emit) => {
+      let (state, _) = model
       @sub.custom_sub(
         "blocks:\{id}",
         Local,
@@ -361,6 +389,7 @@ pub fn create(
       )
     },
   )
+  let state = editor_state.map(model => model.0)
   let (copies, copy_emit) = code_controls(id, session)
   let code_labels = code_language
     .unwrap_or(label.map(_ => "Code language"))
@@ -417,7 +446,20 @@ pub fn create(
     }),
   )
   let images = images.unwrap_or(label.map(_ => Map([])))
-  let render_state = state.map2(copies, (state, copies) => (state, copies))
+  let fold_labels = heading_fold_labels.unwrap_or(
+    label.map(_ => { collapse: "Collapse section", expand: "Expand section", }),
+  )
+  let render_state = editor_state.map3(copies, fold_labels, (
+    model,
+    copies,
+    fold_labels,
+  ) => {
+    (
+      model.0,
+      copies,
+      HeadingFolds::{ collapsed: model.1, labels: fold_labels, },
+    )
+  })
   let view = render_state.view6(
     label,
     unsupported,
@@ -425,7 +467,7 @@ pub fn create(
     images,
     image_labels,
     (state, label, unsupported, labels, images, image_labels) => {
-      let (state, copies) = state
+      let (state, copies, folds) = state
       let (labels, todo_label) = labels
       let (
         (((code_labels, copy_feedback), writing, wrap_label), placeholder),
@@ -486,6 +528,7 @@ pub fn create(
                 state.composing,
                 table_labels,
                 todo_label,
+                folds,
                 if state.read_only {
                   ""
                 } else {
@@ -549,11 +592,11 @@ pub fn create(
     },
     view,
     state,
+    folded_headings: editor_state.map(model => model.1),
+    set_heading_fold: emit.map(request => SetHeadingFold(request.0, request.1)),
     dispatch: emit.map(command => Dispatch(command)),
     read: () => session.view().snapshot,
-    would_move_block: (block, destination) => {
-      session.would_move_block(block, destination)
-    },
+    would_move_block: command => session.would_move_block(command),
     focus: @cmd.custom_cmd(_ => focus_bridge(id), kind=@cmd.after_render),
   }
 }
@@ -665,6 +708,7 @@ fn render_blocks(
   composing : Bool,
   table_labels : TableLabels,
   todo_label : String,
+  folds : HeadingFolds,
   paragraph_placeholder : String,
   placeholder_block : String,
 ) -> Map[String, @html.Html] {
@@ -675,13 +719,15 @@ fn render_blocks(
     id : String,
     kind : @core.TextKind,
     runs : Array[@core.Run],
+    attrs : @html.Attrs,
+    foldable : Bool,
   ) -> @html.Html {
-    if kind is Image(attrs) {
-      return render_image(id, attrs, images, image_labels, image_action)
+    if kind is Image(image) {
+      return render_image(id, image, images, image_labels, image_action, attrs)
     }
     if kind == Divider {
       return @html.div(
-        attrs=@html.Attrs::build()
+        attrs=attrs
           .class("blocks-divider")
           .data_set("block-id", id)
           .data_set("block-atomic", "divider")
@@ -700,7 +746,22 @@ fn render_blocks(
       CodeBlock(_) => "pre"
       _ => "div"
     }
-    let attrs = @html.Attrs::build().data_set("block-id", id)
+    let outer = attrs
+    let attrs = if kind is CodeBlock(_) { @html.Attrs::build() } else { attrs }
+    let attrs = attrs.data_set("block-id", id)
+    let folded = foldable && folds.collapsed.contains(id)
+    let attrs = if foldable {
+      attrs.data_set(
+        "heading-section",
+        if folded {
+          "collapsed"
+        } else {
+          "expanded"
+        },
+      )
+    } else {
+      attrs
+    }
     let empty = @core.Block::Text(id, kind, runs).is_empty_paragraph()
     let attrs = if empty {
       attrs.data_set("empty-paragraph", "")
@@ -749,10 +810,15 @@ fn render_blocks(
       ) {
       children.push(@html.br())
     }
+    if foldable {
+      children.push(
+        heading_fold_button(id, folded, folds.labels, composing, emit),
+      )
+    }
     let content = @html.node(tag, attrs, children)
     if kind is CodeBlock(language) {
       let status = copies.states.get(id).map(value => value.status)
-      @html.div(class="blocks-code-container", [
+      @html.div(class="blocks-code-container", attrs=outer, [
         @html.div(
           class="blocks-code-controls",
           attrs=@html.Attrs::build().contenteditable("false"),
@@ -841,7 +907,11 @@ fn render_blocks(
       content
     }
   }
-  fn list(depth : Int32, kind : @core.TextKind) -> @html.Html {
+  fn list(
+    depth : Int32,
+    kind : @core.TextKind,
+    attrs : @html.Attrs,
+  ) -> @html.Html {
     let items : Map[String, @html.Html] = Map([])
     while cursor < blocks.length() {
       guard blocks[cursor] is Text(id, item_kind, runs) &&
@@ -864,7 +934,7 @@ fn render_blocks(
               .aria_labelledby("\{owner}-task-\{id}"),
             @html.nothing,
           ),
-          content(id, item_kind, runs),
+          content(id, item_kind, runs, @html.Attrs::build(), false),
         ]
       } else if item_kind is Todo(checked, _) {
         [
@@ -891,10 +961,10 @@ fn render_blocks(
               },
             ),
           ),
-          content(id, item_kind, runs),
+          content(id, item_kind, runs, @html.Attrs::build(), false),
         ]
       } else {
-        [content(id, item_kind, runs)]
+        [content(id, item_kind, runs, @html.Attrs::build(), false)]
       }
       while cursor < blocks.length() {
         guard blocks[cursor] is Text(_, child_kind, _) &&
@@ -902,7 +972,13 @@ fn render_blocks(
           child_kind.list_depth() > depth else {
           break
         }
-        children.push(list(child_kind.list_depth(), child_kind.list_family()))
+        children.push(
+          list(
+            child_kind.list_depth(),
+            child_kind.list_family(),
+            @html.Attrs::build(),
+          ),
+        )
       }
       items["item:" + id] = @html.node(
         "li",
@@ -914,7 +990,7 @@ fn render_blocks(
         children,
       )
     }
-    let attrs = @html.Attrs::build()
+    let attrs = attrs
       .data_set("list-style", (depth % 3).to_string())
       .data_set("list-family", if kind is Todo(_, _) { "todo" } else { "text" })
     @html.node(
@@ -931,12 +1007,36 @@ fn render_blocks(
       items,
     )
   }
+  let mut hidden_by : (String, Int32)? = None
   while cursor < blocks.length() {
-    match blocks[cursor] {
+    let block = blocks[cursor]
+    if hidden_by is Some((_, level)) && block.ends_heading_section(level) {
+      hidden_by = None
+    }
+    let attrs = @html.Attrs::build()
+    let attrs = if hidden_by is Some((heading, _)) {
+      attrs.hidden(true).data_set("folded-content", heading)
+    } else {
+      attrs
+    }
+    match block {
       Text(id, kind, _) if kind.is_list() =>
-        output["list:" + id] = list(kind.list_depth(), kind.list_family())
+        output["list:" + id] = list(
+          kind.list_depth(),
+          kind.list_family(),
+          attrs,
+        )
       Text(id, kind, runs) => {
-        output["block:" + id] = content(id, kind, runs)
+        let foldable = kind is Heading(level) &&
+          cursor + 1 < blocks.length() &&
+          !blocks[cursor + 1].ends_heading_section(level)
+        output["block:" + id] = content(id, kind, runs, attrs, foldable)
+        if hidden_by is None &&
+          foldable &&
+          folds.collapsed.contains(id) &&
+          kind is Heading(level) {
+          hidden_by = Some((id, level))
+        }
         cursor += 1
       }
       Table(id, data) => {
@@ -1032,6 +1132,7 @@ fn render_blocks(
               composing,
               table_labels,
               todo_label,
+              folds,
               "",
               placeholder_block,
             )
@@ -1077,7 +1178,7 @@ fn render_blocks(
         }
         output["table:" + id] = @html.div(
           class="blocks-table",
-          attrs=@html.Attrs::build()
+          attrs=attrs
             .data_set("table-id", id)
             .data_set("block-container", "")
             .aria_label(table_labels.table),
@@ -1160,7 +1261,7 @@ fn render_blocks(
         let content = render_blocks(
           owner, children, emit, labels, code_language_picker, disabled, images,
           image_labels, image_action, copies, copy_emit, copy_feedback, wrap_label,
-          composing, table_labels, todo_label, paragraph_placeholder, placeholder_block,
+          composing, table_labels, todo_label, folds, paragraph_placeholder, placeholder_block,
         )
         // Decoration owns a real hit region without adding a document block.
         content["chrome:hover"] = @html.span(
@@ -1173,9 +1274,7 @@ fn render_blocks(
         )
         output["quote:" + id] = @html.blockquote(
           class="blocks-flow",
-          attrs=@html.Attrs::build()
-            .data_set("quote-id", id)
-            .data_set("block-container", ""),
+          attrs=attrs.data_set("quote-id", id).data_set("block-container", ""),
           content,
         )
         cursor += 1

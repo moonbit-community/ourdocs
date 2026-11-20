@@ -22,7 +22,16 @@ extern "js" fn register(
   #|    const leaves = entry => [...entry.element.querySelectorAll('[data-block-id]')];
   #|    const chromeOwnsFocus = entry => !!document.querySelector(`[data-editor-chrome="${entry.id}"]`)?.contains(document.activeElement);
   #|    const clearBlockSelection = entry => entry.element?.querySelectorAll('[data-block-selected]').forEach(el=>el.removeAttribute('data-block-selected'));
-  #|    const leafElement = (entry, id) => leaves(entry).find(element => element.dataset.blockId === id);
+  #|    const leafElement = (entry, id) => id && entry.element.querySelector(`[data-block-id="${CSS.escape(id)}"]`);
+  #|    const foldedContent = element => element?.closest('[data-folded-content]');
+  #|    const visibleLeaf = (entry, index, direction) => {
+  #|      const list = entry.state.leaves, leaf = list[index];
+  #|      if (!leaf || !foldedContent(leafElement(entry, leaf.id))) return leaf;
+  #|      const visible = new Set(leaves(entry).filter(element => !foldedContent(element)).map(element => element.dataset.blockId));
+  #|      for (let i = index; i >= 0 && i < list.length; i += direction) {
+  #|        if (visible.has(list[i].id)) return list[i];
+  #|      }
+  #|    };
   #|    const location = (entry, offset) => {
   #|      offset = Math.max(0, Math.min(offset, entry.state.text.length));
   #|      let leaf = entry.state.leaves.at(-1);
@@ -144,6 +153,8 @@ extern "js" fn register(
   #|      if (manager.active !== entry || !manager.context || entry.state.readOnly) return;
   #|      if (!matchesRender(entry)) return;
   #|      const { anchor, focus } = entry.state;
+  #|      const focused = entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length);
+  #|      if (foldedContent(leafElement(entry, focused?.id))) return;
   #|      // Keep a collapsed DOM selection inside the native editing host.
   #|      // Chromium derives the platform input type from this root even when
   #|      // EditContext owns text; clearing it can disable non-ASCII IMEs.
@@ -180,6 +191,8 @@ extern "js" fn register(
   #|        if (peer.anchor !== peer.focus) {
   #|          ranges[color].push(...highlightRanges(entry, Math.min(peer.anchor, peer.focus), Math.max(peer.anchor, peer.focus)));
   #|        }
+  #|        const focused = entry.state.leaves.find(leaf => peer.focus <= leaf.start + leaf.text.length);
+  #|        if (foldedContent(leafElement(entry, focused?.id))) continue;
   #|        const rect = caretRect(entry, peer.focus, null);
   #|        const caret = document.createElement('span');
   #|        caret.className = 'blocks-peer-caret';
@@ -242,7 +255,8 @@ extern "js" fn register(
   #|      }
   #|      if (caret) {
   #|        const atom=entry.state.leaves.some(leaf=>leaf.is_atom&&focus>=leaf.start&&focus<=leaf.start+1);
-  #|        const visible = !atom && anchor === focus && document.activeElement === entry.element && document.hasFocus() && !entry.state.readOnly;
+  #|        const visible = !atom && anchor === focus && document.activeElement === entry.element && document.hasFocus() && !entry.state.readOnly &&
+  #|          !foldedContent(leafElement(entry, entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length)?.id));
   #|        caret.hidden = !visible;
   #|        if (visible) {
   #|          const rect = caretRect(entry, focus);
@@ -344,7 +358,7 @@ extern "js" fn register(
   #|        prefix.setEnd(position.node, position.offset);
   #|        return Math.min(leaf.start + prefix.toString().length, leaf.start + leaf.text.length);
   #|      }
-  #|      const blocks = leaves(entry);
+  #|      const blocks = leaves(entry).filter(element => !foldedContent(element));
   #|      let closest = blocks[0];
   #|      let distance = Infinity;
   #|      for (const candidate of blocks) {
@@ -360,6 +374,8 @@ extern "js" fn register(
   #|    const visualRows = (entry, leaf) => {
   #|      const block = leafElement(entry, leaf.id), content = document.createRange();
   #|      content.selectNodeContents(block);
+  #|      const toggle = block.querySelector(':scope > [data-heading-toggle]');
+  #|      if (toggle) content.setEndBefore(toggle);
   #|      const rows = [];
   #|      for (const rect of [...content.getClientRects()].filter(rect => rect.height > 0).sort((a, b) => a.top - b.top)) {
   #|        const row = rows.find(row => Math.min(row.bottom, rect.bottom) - Math.max(row.top, rect.top) > Math.min(row.bottom - row.top, rect.height) / 2);
@@ -384,7 +400,9 @@ extern "js" fn register(
   #|        index += direction;
   #|        if (index < 0) return {offset:0, affinity:null};
   #|        if (index >= entry.state.leaves.length) return {offset:entry.state.text.length, affinity:null};
-  #|        leaf = entry.state.leaves[index]; rows = visualRows(entry, leaf);
+  #|        leaf = visibleLeaf(entry, index, direction);
+  #|        if (!leaf) return {offset:focus, affinity:null};
+  #|        rows = visualRows(entry, leaf);
   #|        next = direction < 0 ? rows.length - 1 : 0;
   #|      }
   #|      if (leaf.is_atom || !leaf.text.length) return {offset:leaf.start, affinity:null};
@@ -451,7 +469,7 @@ extern "js" fn register(
   #|    const keydown = (entry, event) => {
   #|      if(entry.inputLocks.size){event.preventDefault();return;}
   #|      if(event.target.closest?.('a[data-block-link],[data-mention-id]'))return;
-  #|      if(event.target.closest?.(".blocks-todo-control,.blocks-code-controls,.blocks-image button,[data-table-axis],[data-table-cell-select],[data-table-insert],[data-resize-column],[data-resize-row]"))return;
+  #|      if(event.target.closest?.(".blocks-todo-control,.blocks-code-controls,.blocks-image button,[data-table-axis],[data-table-cell-select],[data-table-insert],[data-resize-column],[data-resize-row],[data-heading-toggle]"))return;
   #|      if (manager.active === entry && !entry.state.readOnly) manager.context.focus?.();
   #|      if (event.isComposing || manager.composing) return;
   #|      const modifier = event.metaKey || event.ctrlKey;
@@ -492,6 +510,17 @@ extern "js" fn register(
   #|          const leaf = entry.state.leaves.find(leaf => focus === leaf.start);
   #|          if(start===end){
   #|            const index=entry.state.leaves.findIndex(leaf=>focus<=leaf.start+leaf.text.length),current=entry.state.leaves[index];
+  #|            // Reveal a folded neighbor before a boundary edit can touch it.
+  #|            const boundary=backwards?current.start:current.start+current.text.length;
+  #|            if(focus===boundary){
+  #|              const neighbor=entry.state.leaves[index+(backwards?-1:1)];
+  #|              let hidden=foldedContent(leafElement(entry,neighbor?.id));
+  #|              if(hidden){
+  #|                for(let parent=foldedContent(hidden.parentElement);parent;parent=foldedContent(parent.parentElement))hidden=parent;
+  #|                send(entry,'reveal-heading',{text:hidden.dataset.foldedContent});
+  #|                return;
+  #|              }
+  #|            }
   #|            if(backwards&&current.is_atom&&focus===current.start+current.text.length){send(entry,'backspace');return;}
   #|            if(backwards&&focus===current.start&&entry.state.leaves[index-1]?.is_atom){send(entry,'backspace');return;}
   #|            if(!backwards&&focus===current.start+current.text.length&&entry.state.leaves[index+1]?.is_atom){send(entry,'delete-forward');return;}
@@ -509,7 +538,7 @@ extern "js" fn register(
   #|        event.preventDefault();
   #|        const selectedAtom=entry.state.leaves.findIndex(leaf=>leaf.is_atom&&start===leaf.start&&end===leaf.start+1);
   #|        if(selectedAtom>=0&&!event.shiftKey&&event.key.startsWith('Arrow')){
-  #|          const direction=['ArrowLeft','ArrowUp'].includes(event.key)?-1:1,next=entry.state.leaves[selectedAtom+direction];
+  #|          const direction=['ArrowLeft','ArrowUp'].includes(event.key)?-1:1,next=visibleLeaf(entry,selectedAtom+direction,direction);
   #|          if(next){if(next.is_atom)select(entry,next.start,next.start+1);else{const at=direction<0?next.start+next.text.length:next.start;select(entry,at,at);}}
   #|          return;
   #|        }
@@ -526,7 +555,7 @@ extern "js" fn register(
   #|          // logical block boundaries rather than measuring a stale/missing node.
   #|          const index=entry.state.leaves.findIndex(leaf=>focus<=leaf.start+leaf.text.length),line=entry.state.leaves[index];
   #|          if(event.key==='Home'||event.key==='End')next=line.start+(event.key==='End'?line.text.length:0);
-  #|          else{const adjacent=entry.state.leaves[index+(event.key==='ArrowUp'?-1:1)];if(adjacent)next=adjacent.start+Math.min(focus-line.start,adjacent.text.length);}
+  #|          else{const direction=event.key==='ArrowUp'?-1:1,adjacent=visibleLeaf(entry,index+direction,direction);if(adjacent)next=adjacent.start+Math.min(focus-line.start,adjacent.text.length);}
   #|        } else {
   #|          const rect = caretRect(entry, focus);
   #|          const line = entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length) || entry.state.leaves.at(-1);
@@ -539,6 +568,17 @@ extern "js" fn register(
   #|            const target = verticalTarget(entry, focus, verticalX, event.key === 'ArrowUp' ? -1 : 1);
   #|            next = target.offset; affinity = target.affinity;
   #|          }
+  #|        }
+  #|        const nextIndex=entry.state.leaves.findIndex(leaf=>next<=leaf.start+leaf.text.length);
+  #|        if(foldedContent(leafElement(entry,entry.state.leaves[nextIndex]?.id))){
+  #|          const direction=next<focus?-1:1;
+  #|          const leaf=visibleLeaf(entry,nextIndex,direction);
+  #|          const edge=leaf||visibleLeaf(entry,nextIndex,-direction);
+  #|          if(edge){
+  #|            const useEnd=leaf?direction<0:direction>0;
+  #|            next=edge.start+(useEnd?edge.text.length:0);
+  #|          }
+  #|          affinity=null;
   #|        }
   #|        const atom=entry.state.leaves.find(leaf=>leaf.is_atom&&(next===leaf.start||next===leaf.start+1));
   #|        if(atom&&!event.shiftKey&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)&&!(start===atom.start&&end===atom.start+1)){
@@ -738,7 +778,7 @@ extern "js" fn register(
   #|        };
   #|        element.addEventListener('pointerdown', event => {
   #|          consumedLinkPress=false;
-  #|          if(event.target.closest?.('.blocks-image button,.blocks-todo-control'))return;
+  #|          if(event.target.closest?.('.blocks-image button,.blocks-todo-control,[data-heading-toggle]'))return;
   #|          if(event.target.closest?.(".blocks-code-controls"))return;
   #|          if (event.button !== 0) return;
   #|          // pointerdown.detail is zero. Keep mouse compatibility events so
@@ -748,7 +788,7 @@ extern "js" fn register(
   #|          beginSelection(event, event.pointerId, 1);
   #|        }, options);
   #|        element.addEventListener('mousedown', event => {
-  #|          if(event.target.closest?.('.blocks-image button,.blocks-todo-control'))return;
+  #|          if(event.target.closest?.('.blocks-image button,.blocks-todo-control,[data-heading-toggle]'))return;
   #|          if(event.target.closest?.(".blocks-code-controls"))return;
   #|          if (event.button !== 0 || mousePointer === null) return;
   #|          event.preventDefault();
@@ -803,7 +843,7 @@ extern "js" fn register(
   #|          if (manager.active === entry) paint(entry);
   #|          else schedule(entry);
   #|        });
-  #|        mutation.observe(element, { childList: true, subtree: true, characterData: true });
+  #|        mutation.observe(element, { childList: true, subtree: true, characterData: true, attributeFilter: ['data-folded-content'] });
   #|        window.addEventListener('scroll', () => { entry.syntax.schedule(); schedule(entry); }, { ...options, capture: true });
   #|        window.addEventListener('resize', () => { entry.syntax.schedule(); schedule(entry); }, options);
   #|        window.addEventListener('blur', () => { endSelection(); send(entry, 'blur'); schedule(entry); }, options);
