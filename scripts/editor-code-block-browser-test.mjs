@@ -108,7 +108,7 @@ try {
   await page.keyboard.press('Backspace'); await settle();
   await surface.locator('[data-block-id]').last().hover();
   const lastId=await surface.locator('[data-block-id]').last().getAttribute('data-block-id');
-  await panel.locator(`[data-block-rail=${JSON.stringify(lastId)}] [data-drag-handle]`).click();
+  await panel.locator(`[data-block-rail=${JSON.stringify(lastId)}]`).getByRole('button', { name: 'Block actions', exact: true }).click();
   await panel.locator('[data-command-menu]').waitFor();
   await insertBelowCode();
   await language.press('Enter');
