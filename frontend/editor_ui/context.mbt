@@ -16,7 +16,7 @@ fn selection_context(snapshot : @core.Snapshot) -> SelectionContext {
   let leaves = snapshot.selected_leaves()
   if snapshot.supports_inline_formatting() {
     RichText
-  } else if leaves.all(leaf => leaf.kind is CodeBlock(_)) {
+  } else if leaves.all(leaf => leaf.kind.is_code()) {
     SourceText
   } else if leaves.all(leaf => leaf.kind.is_atomic()) {
     Objects
@@ -41,7 +41,7 @@ fn block_type(_snapshot : @core.Snapshot, leaf : @core.Leaf) -> String {
   match leaf.kind.list_base() {
     Image(_) => "image"
     Divider => "divider"
-    CodeBlock(_) => "code-block"
+    kind if kind.is_code() => "code-block"
     Heading(1) => "heading1"
     Heading(2) => "heading2"
     Heading(3) => "heading3"
@@ -269,7 +269,7 @@ fn selection_delete_command(snapshot : @core.Snapshot) -> @core.Command? {
   if selection_context(snapshot) == Objects {
     return Some(Backspace)
   }
-  guard snapshot.document.blocks is [Text(block, CodeBlock(_), runs)] else {
+  guard snapshot.document.blocks is [Text(block, kind, runs)] && kind.is_code() else {
     return None
   }
   let { anchor, focus, } = snapshot.selection

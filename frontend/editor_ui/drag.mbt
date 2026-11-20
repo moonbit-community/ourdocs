@@ -50,6 +50,7 @@ extern "js" fn attach_drag(
   #| const find=block=>[...(surface()?.querySelectorAll('[data-block-id],[data-quote-id],[data-table-id]')||[])].find(el=>nodeId(el)===block);
   #| const item=block=>block?.parentElement?.matches('li')?block.parentElement:block;
   #| const blockBox=block=>{const row=item(block);return row.closest('.blocks-code-container')||row;};
+  #| const targetRect=block=>(block.closest('[data-code-height-limited="true"]')||block).getBoundingClientRect();
   #| const listBounds=row=>{
   #|   let list=row.parentElement;
   #|   while(list.parentElement.matches('li'))list=list.parentElement.parentElement;
@@ -138,7 +139,7 @@ extern "js" fn attach_drag(
   #|   let target=null,best=Infinity;
   #|   for(const element of root.querySelectorAll('[data-block-id]')){
   #|     if(sourceRow.contains(element)||hidden(element))continue;
-  #|     const r=element.getBoundingClientRect(),clip=element.closest('.blocks-table-scroller')?.getBoundingClientRect();
+  #|     const r=targetRect(element),clip=element.closest('.blocks-table-scroller')?.getBoundingClientRect();
   #|     if(clip&&(x<clip.left||x>clip.right||r.right<clip.left||r.left>clip.right))continue;
   #|     const horizontal=Math.max(r.left-x,0,x-r.right),distance=Math.hypot(horizontal,y-(r.top+r.bottom)/2);
   #|     if(distance<best){best=distance;target=element;}
@@ -153,7 +154,7 @@ extern "js" fn attach_drag(
   #|     if((!target||outside||x<=r.left+12)&&distance<best&&(!target||outside||distance<=24)){target=container;boundary=bottom<top;best=distance;}
   #|   }
   #|   if(!target)return null;
-  #|   const r=target.getBoundingClientRect(),row=item(target),after=boundary??(y>(r.top+r.bottom)/2);
+  #|   const r=targetRect(target),row=item(target),after=boundary??(y>(r.top+r.bottom)/2);
   #|   const anchor=blockBox(target),inset=row!==target?listInset(row):0;
   #|   const placement=after&&folded(target)?'after-heading-section':'';
   #|   return {target:nodeId(target),element:target,parent:target.parentElement,anchor,anchorParent:anchor.parentElement,after,inset,list:sourceRow!==source,placement,scope:target.hasAttribute('data-block-container')?'container':'block'};
@@ -179,11 +180,11 @@ extern "js" fn attach_drag(
   #| const paint=()=>{
   #|   frame=0;if(!drag?.active)return;
   #|   const source=draggableSource(drag.source);if(!source||folded(source)!==drag.section){clean();emit('dragcancel');return;}
-  #|   const {x,y}=drag,scroll=window.scrollY;
-  #|   if(y<48)window.scrollBy(0,-12);else if(y>innerHeight-48)window.scrollBy(0,12);
+  #|   const {x,y}=drag;
+  #|   const scrolled = document[Symbol.for('ourdocs.blocks.input.v1')]?.scrollAtEdge(id, y, 48, 12);
   #|   drag.feedback.move(x,y);
   #|   const shown=displayed();
-  #|   if(drag.dirty||scroll!==window.scrollY||drag.plan&&!shown){
+  #|   if(drag.dirty||scrolled||drag.plan&&!shown){
   #|     // Resolve new targets in the document layout before inserting temporary space.
   #|     clearDestination();
   #|     const box=blockBox(source),destination=resolveTarget(surface(),source,box),previous=drag.destination;

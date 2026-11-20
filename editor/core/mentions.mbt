@@ -95,8 +95,7 @@ pub fn mention_spans(runs : Array[Run]) -> Array[(Int32, Int32, Mention)] {
 ///|
 // A caret snaps to its nearest side; range endpoints expand outwards.
 fn snap_mention_point(doc : Document, point : Point, side : Int32) -> Point {
-  guard doc.block(point.block) is Some(Text(_, kind, runs)) &&
-    !(kind is CodeBlock(_)) else {
+  guard doc.block(point.block) is Some(Text(_, kind, runs)) && !kind.is_code() else {
     return point
   }
   for span in mention_spans(runs) {
@@ -138,7 +137,7 @@ fn mention_selection(doc : Document, selection : Selection) -> Selection {
 pub fn Document::mentions(self : Document) -> Array[Mention] {
   let result = []
   for leaf in self.leaves() {
-    if leaf.kind is CodeBlock(_) {
+    if leaf.kind.is_code() {
       continue
     }
     for span in mention_spans(leaf.runs) {
@@ -164,7 +163,7 @@ fn insert_mention(
   guard left.block == right.block &&
     doc.block(left.block) is Some(Text(_, kind, runs)) &&
     !kind.is_atomic() &&
-    !(kind is CodeBlock(_)) &&
+    !kind.is_code() &&
     slice_runs(runs, left.offset, right.offset)
     .map(run => run.text)
     .join("")

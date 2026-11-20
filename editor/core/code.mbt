@@ -4,6 +4,179 @@ pub let code_languages : Array[String] = [
 ]
 
 ///|
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct CodeHeight {
+  limited : Bool
+  pixels : Int32?
+}
+
+///|
+#derive(Eq, Debug, ToJson, FromJson)
+pub(all) struct CodeDisplay {
+  word_wrap : Bool
+  line_numbers : Bool
+}
+
+///|
+pub fn CodeDisplay::default() -> CodeDisplay {
+  { word_wrap: false, line_numbers: true, }
+}
+
+///|
+let default_code_height : CodeHeight = { limited: false, pixels: None, }
+
+///|
+pub fn TextKind::is_code(self : TextKind) -> Bool {
+  self.code_language() is Some(_)
+}
+
+///|
+pub fn TextKind::code_language(self : TextKind) -> String? {
+  match self {
+    CodeBlock(language)
+    | NamedCodeBlock(language, _)
+    | CodeBlockWithHeight(language, _, _)
+    | CodeBlockWithDisplay(language, _, _, _) => Some(language)
+    _ => None
+  }
+}
+
+///|
+pub fn TextKind::code_filename(self : TextKind) -> String {
+  match self {
+    NamedCodeBlock(_, filename)
+    | CodeBlockWithHeight(_, filename, _)
+    | CodeBlockWithDisplay(_, filename, _, _) => filename
+    _ => ""
+  }
+}
+
+///|
+pub fn TextKind::code_height(self : TextKind) -> CodeHeight {
+  match self {
+    CodeBlockWithHeight(_, _, height) | CodeBlockWithDisplay(_, _, height, _) =>
+      height
+    _ => default_code_height
+  }
+}
+
+///|
+pub fn TextKind::code_display(self : TextKind) -> CodeDisplay {
+  if self is CodeBlockWithDisplay(_, _, _, display) {
+    display
+  } else {
+    CodeDisplay::default()
+  }
+}
+
+///|
+fn CodeHeight::valid(self : CodeHeight) -> Bool {
+  self.pixels.unwrap_or(1) > 0
+}
+
+///|
+pub fn code_kind(
+  language : String,
+  filename : String,
+  height~ : CodeHeight = default_code_height,
+  display~ : CodeDisplay = CodeDisplay::default(),
+) -> TextKind {
+  if display != CodeDisplay::default() {
+    CodeBlockWithDisplay(language, filename, height, display)
+  } else if height != default_code_height {
+    CodeBlockWithHeight(language, filename, height)
+  } else if filename.is_empty() {
+    CodeBlock(language)
+  } else {
+    NamedCodeBlock(language, filename)
+  }
+}
+
+///|
+fn valid_code_filename(filename : String) -> Bool {
+  filename.length() <= 255 &&
+  filename
+  .iter()
+  .all(char => {
+    char >= ' ' &&
+    !(char >= '\u007f' && char <= '\u009f') &&
+    char != '\u2028' &&
+    char != '\u2029'
+  })
+}
+
+///|
+fn rename_code_block(state : State, id : String, filename : String) -> State {
+  guard !state.composing &&
+    valid_code_filename(filename) &&
+    state.current.document.block(id) is Some(Text(_, kind, _)) &&
+    kind.code_language() is Some(language) &&
+    filename != kind.code_filename() else {
+    return state
+  }
+  let document : Document = {
+    blocks: set_kind(
+      state.current.document.blocks,
+      Set::from_array([id]),
+      code_kind(
+        language,
+        filename,
+        height=kind.code_height(),
+        display=kind.code_display(),
+      ),
+      preserve_code_metadata=false,
+    ),
+  }
+  record(state, { ..state.current, document, }, state.next_id, [
+    SetCodeFilename(id, filename),
+  ])
+}
+
+///|
+fn update_code_settings(state : State, id : String, command : Command) -> State {
+  guard !state.composing &&
+    state.current.document.block(id) is Some(Text(_, kind, _)) &&
+    kind.code_language() is Some(language) else {
+    return state
+  }
+  let height = kind.code_height()
+  let display = kind.code_display()
+  let (height, display, operation) = match command {
+    ToggleCodeHeightLimit(_) => {
+      let limited = !height.limited
+      ({ ..height, limited, }, display, SetCodeHeightLimit(id, limited))
+    }
+    ResizeCodeBlock(_, pixels) if height.limited && pixels != height.pixels => {
+      let height = { ..height, pixels, }
+      guard height.valid() else { return state }
+      (height, display, SetCodeHeight(id, pixels))
+    }
+    ToggleCodeWordWrap(_) => {
+      let word_wrap = !display.word_wrap
+      (height, { ..display, word_wrap, }, SetCodeWordWrap(id, word_wrap))
+    }
+    ToggleCodeLineNumbers(_) => {
+      let line_numbers = !display.line_numbers
+      (
+        height,
+        { ..display, line_numbers, },
+        SetCodeLineNumbers(id, line_numbers),
+      )
+    }
+    _ => return state
+  }
+  let document : Document = {
+    blocks: set_kind(
+      state.current.document.blocks,
+      Set::from_array([id]),
+      code_kind(language, kind.code_filename(), height~, display~),
+      preserve_code_metadata=false,
+    ),
+  }
+  record(state, { ..state.current, document, }, state.next_id, [operation])
+}
+
+///|
 fn indent_code(state : State, outdent : Bool) -> State {
   if state.composing {
     return state
@@ -16,7 +189,7 @@ fn indent_code(state : State, outdent : Bool) -> State {
     .iter()
     .find_first(leaf => leaf.id == point.block)
     .unwrap()
-  guard leaf.kind is CodeBlock(_) else { return state }
+  guard leaf.kind.is_code() else { return state }
   let a = snapshot.selection.anchor.offset
   let b = point.offset
   let left = a.min(b)
@@ -82,7 +255,7 @@ fn exit_code(state : State) -> State {
     .iter()
     .find_first(leaf => leaf.id == point.block)
     .unwrap()
-  guard leaf.kind is CodeBlock(_) else { return state }
+  guard leaf.kind.is_code() else { return state }
   let at = leaf.start + leaf.text.length()
   replace_text(state, at, at, "\n", parts=["", ""])
 }

@@ -119,7 +119,7 @@ try {
   const initial = (await (await api.get('/api/documents/welcome')).json()).content;
   check(initial.schema_version === 1 && initial.revision === 1 && initial.state.length > 0, 'GET bootstraps canonical state');
   check((await (await api.get('/api/documents/welcome')).json()).content.state === initial.state, 'repeated GET preserves identical CRDT identity');
-  for (const invalid of [{ ...initial, schema_version: 11 }, { ...initial, state: '!bad' }, { ...initial, state: 'AAAA' }, { ...initial, revision: 0 }]) {
+  for (const invalid of [{ ...initial, schema_version: 999 }, { ...initial, state: '!bad' }, { ...initial, state: 'AAAA' }, { ...initial, revision: 0 }]) {
     check((await api.put('/api/documents/welcome/state', { data: invalid })).status() === 400, 'malformed/unsupported state rejected');
   }
   const noHeader = await request.newContext({ baseURL, storageState: await api.storageState() });
@@ -398,11 +398,67 @@ try {
   await saved(a);
   check(await surface(a).locator('[data-code-language="moonbit"]').textContent() === code,
     'code language, embedded LF, tabs, trailing spaces and Unicode survive reload');
+
+  const codeHeightGrip = page => surface(page).getByRole('separator', { name: 'Resize code block' });
+  const waitForCodeHeight = (page, expected) => page.waitForFunction(height =>
+    document.querySelector('.blocks-code-container[data-code-height-limited="true"] .blocks-code-frame')
+      ?.style.getPropertyValue('--blocks-code-height') === height, expected);
+  const waitForCodeDisplay = page => page.waitForFunction(() =>
+    document.querySelector('.blocks-code-block')?.dataset.wordWrap === 'true' &&
+    document.querySelector('.blocks-code-body')?.dataset.lineNumbers === 'false' &&
+    document.querySelector('.blocks-code-filename')?.value === 'example.mbt');
+  const filename = surface(a).getByRole('textbox', { name: 'File name', exact: true });
+  await filename.fill('example.mbt');
+  await filename.press('Enter');
+  await surface(a).locator('[data-code-settings]').click();
+  const codeHeightLimit = a.getByRole('menuitemcheckbox', { name: 'Limit maximum height' });
+  await a.getByRole('menuitemcheckbox', { name: 'Word wrap' }).click();
+  await a.getByRole('menuitemcheckbox', { name: 'Show line numbers' }).click();
+  await waitForCodeDisplay(a);
+  await waitForCodeDisplay(b);
+  check(true, 'filename, wrapping and line numbers are shared with the other session');
+  check(await codeHeightLimit.getAttribute('aria-checked') === 'false', 'code saved without height metadata starts unlimited');
+  await codeHeightLimit.click();
+  await codeHeightGrip(a).waitFor();
+  await waitForCodeHeight(b, '');
+  await a.getByRole('menu', { name: 'Code settings' }).press('Escape');
+  await saved(a);
+  const beforeResize = await a.locator('.blocks-code-frame').boundingBox();
+  await codeHeightGrip(a).scrollIntoViewIfNeeded();
+  const edge = await codeHeightGrip(a).boundingBox();
+  const x = edge.x + edge.width / 2;
+  const y = edge.y + edge.height / 2;
+  await a.mouse.move(x, y);
+  await a.mouse.down();
+  await a.mouse.move(x, y + 64, { steps: 4 });
+  check((await a.locator('.blocks-code-frame').boundingBox()).height > beforeResize.height,
+    'dragging previews the resize before release');
+  await waitForCodeHeight(b, '');
+  await a.mouse.up();
+  const customCodeHeight = Math.round(beforeResize.height) + 64 + 'px';
+  await waitForCodeHeight(a, customCodeHeight);
+  await waitForCodeHeight(b, customCodeHeight);
+  await saved(a);
+  check(true, 'finishing the drag saves the same height for both collaborators');
+
+  await a.reload();
+  await waitForCodeHeight(a, customCodeHeight);
+  await waitForCodeDisplay(a);
+  await saved(a);
   await stop(); await start(); await a.reload();
   await surface(a).locator('[data-code-language="moonbit"]').waitFor();
+  await waitForCodeHeight(a, customCodeHeight);
+  await waitForCodeDisplay(a);
   await saved(a);
   check(await surface(a).locator('[data-code-language="moonbit"]').textContent() === code,
-    'native server restart preserves code source exactly');
+    'native server restart preserves all code block settings and exact source');
+  await codeHeightGrip(a).dblclick();
+  await waitForCodeHeight(a, '');
+  await saved(a);
+  await a.reload();
+  await waitForCodeHeight(a, '');
+  await saved(a);
+  check(true, 'resetting to automatic height survives reload with the limit still enabled');
   await a.waitForFunction(() => {
     const surface = document.querySelector('.blocks-surface');
     const stats = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(surface.id).syntax.stats();

@@ -26,14 +26,12 @@ priv struct CopyState {
 ///|
 #derive(Eq)
 priv struct CodeControls {
-  wrapped : Set[String]
   states : Map[String, CopyState]
   next : Int32
 }
 
 ///|
 priv enum CodeControlMsg {
-  ToggleWordWrap(String)
   CopyCode(String)
   CopiedCode(String, Int32, Bool)
   ClearCopy(String, Int32)
@@ -41,48 +39,19 @@ priv enum CodeControlMsg {
 
 ///|
 fn code_controls(
-  editor_id : String,
   session : @collab.Session,
 ) -> (@rabbita.Val[CodeControls], @rabbita.Emit[CodeControlMsg]) {
   @rabbita.create_state_with_init(
-    init=_ => ({ states: Map([]), wrapped: Set([]), next: 0, }, @rabbita.none),
+    init=_ => ({ states: Map([]), next: 0, }, @rabbita.none),
     update=(state, msg, emit) => {
-      let states = state.states.filter((id, _) => {
-        session.view().snapshot.document
+      let view = session.view()
+      let code = view.snapshot.document
         .leaves()
-        .any(leaf => leaf.id == id && leaf.kind is CodeBlock(_))
-      })
-      let wrapped = Set::from_array(
-        state.wrapped
-        .iter()
-        .filter(id => {
-          session.view().snapshot.document
-          .leaves()
-          .any(leaf => leaf.id == id && leaf.kind is CodeBlock(_))
-        })
-        .to_array(),
-      )
+        .filter(leaf => leaf.kind.is_code())
+      let ids = Set::from_array(code.map(leaf => leaf.id))
+      let states = state.states.filter((id, _) => ids.contains(id))
+      let state = { ..state, states, }
       match msg {
-        ToggleWordWrap(id) => {
-          if session.view().composing ||
-            !session.view().snapshot.document
-            .leaves()
-            .any(leaf => leaf.id == id && leaf.kind is CodeBlock(_)) {
-            return (state, @rabbita.none)
-          }
-          if wrapped.contains(id) {
-            wrapped.remove(id) |> ignore
-          } else {
-            wrapped.add(id)
-          }
-          (
-            { ..state, states, wrapped, },
-            @cmd.custom_cmd(
-              _ => refresh_code_layout(editor_id),
-              kind=@cmd.after_render,
-            ),
-          )
-        }
         CopyCode(id) => {
           if states
             .get(id)
@@ -90,17 +59,13 @@ fn code_controls(
             .unwrap_or(false) {
             return (state, @rabbita.none)
           }
-          guard session.view().snapshot.document
-            .leaves()
-            .iter()
-            .find_first(leaf => leaf.id == id && leaf.kind is CodeBlock(_))
-            is Some(leaf) else {
-            return ({ ..state, states, wrapped, }, @rabbita.none)
+          guard code.iter().find_first(leaf => leaf.id == id) is Some(leaf) else {
+            return (state, @rabbita.none)
           }
           let request = state.next + 1
           states[id] = { status: Pending, request, }
           (
-            { states, wrapped, next: request, },
+            { ..state, next: request, },
             @cmd.custom_cmd(scheduler => {
               copy_source(leaf.text, ok => {
                 scheduler.add(emit(CopiedCode(id, request, ok)))
@@ -110,13 +75,10 @@ fn code_controls(
         }
         CopiedCode(id, request, ok) => {
           guard states.get(id) is Some(value) && value.request == request else {
-            return ({ ..state, states, wrapped, }, @rabbita.none)
+            return (state, @rabbita.none)
           }
           states[id] = { status: if ok { Copied } else { Failed }, request, }
-          (
-            { ..state, states, wrapped, },
-            @cmd.delay(emit(ClearCopy(id, request)), 2400),
-          )
+          (state, @cmd.delay(emit(ClearCopy(id, request)), 2400))
         }
         ClearCopy(id, request) => {
           if states
@@ -125,7 +87,7 @@ fn code_controls(
             .unwrap_or(false) {
             states.remove(id) |> ignore
           }
-          ({ ..state, states, wrapped, }, @rabbita.none)
+          (state, @rabbita.none)
         }
       }
     },
@@ -170,7 +132,39 @@ extern "js" fn copy_source(source : String, done : (Bool) -> Unit) -> Unit =
   #|}
 
 ///|
-fn word_wrap_icon() -> @html.Html {
+fn code_file_icon(language : String) -> @html.Html {
+  let detail = match language {
+    "moonbit" => "M13.9 17.5a3.1 3.1 0 0 1-3.2-4.3 3.1 3.1 0 1 0 3.2 4.3Z"
+    "javascript" => "M10.5 12.5v4a1.5 1.5 0 0 1-3 0"
+    "typescript" => "M8 13h7m-3.5 0v5"
+    "json" => "M10 12H9v2l-1.5 1L9 16v2h1m4-6h1v2l1.5 1L15 16v2h-1"
+    "python" =>
+      "M8 14v-1a1 1 0 0 1 1-1h4v3H9a1 1 0 0 0-1 1v1m8-2v1a1 1 0 0 1-1 1h-4v-2"
+    "bash" => "m8 13 2 2-2 2m4 0h4"
+    _ => "M8 13h8m-8 4h5"
+  }
+  @html.span(
+    class="blocks-code-file-icon",
+    attrs=@html.Attrs::build()
+      .aria_hidden("true")
+      .data_set("code-file-icon", language),
+    @svg.svg(
+      view_box="0 0 24 24",
+      width=18,
+      height=18,
+      attrs=@svg.Attrs::build()
+        .fill("none")
+        .stroke("currentColor")
+        .stroke_width("1.6")
+        .stroke_linecap("round")
+        .stroke_linejoin("round"),
+      [@svg.path(d="M5 3h9l5 5v13H5z M14 3v5h5"), @svg.path(d=detail)],
+    ),
+  )
+}
+
+///|
+pub fn code_settings_icon() -> @html.Html {
   @html.span(
     attrs=@html.Attrs::build().aria_hidden("true"),
     @svg.svg(
@@ -183,11 +177,47 @@ fn word_wrap_icon() -> @html.Html {
         .stroke_width("1.6")
         .stroke_linecap("round")
         .stroke_linejoin("round"),
-      [@svg.path(d="M3 6h18 M3 11h14a4 4 0 0 1 0 8h-5 M15 16l-3 3 3 3 M3 16h5")],
+      [
+        @svg.path(d="M4 7h16m-16 5h16m-16 5h16"),
+        @svg.path(
+          d="M9 7a2 2 0 1 0 0 .01Zm7 5a2 2 0 1 0 0 .01ZM10 17a2 2 0 1 0 0 .01Z",
+          attrs=@svg.Attrs::build().fill("var(--blocks-code-background)"),
+        ),
+      ],
     ),
   )
 }
 
 ///|
-extern "js" fn refresh_code_layout(id : String) -> Unit =
-  #|id=>{const manager=document[Symbol.for('ourdocs.blocks.input.v1')],entry=manager?.entries.get(id);if(entry){entry.syntax.schedule();manager.sync(id,JSON.stringify(entry.state));}}
+fn code_filename_field(
+  id : String,
+  filename : String,
+  label : String,
+  read_only : Bool,
+  rename : @rabbita.Emit[String],
+) -> @html.Html {
+  if read_only {
+    return @html.span(class="blocks-code-filename", filename)
+  }
+  @html.input(
+    input_type=Text,
+    class="blocks-code-filename",
+    value=filename,
+    auto_complete="off",
+    maxlength=255,
+    on_change=rename,
+    attrs=@html.Attrs::build()
+      .aria_label(label)
+      .data_set("code-filename", id)
+      .attribute("spellcheck", "false")
+      .on_keydown(event => {
+        if !event.is_composing() && event.key() == "Enter" {
+          event.prevent_default()
+          if event.target().to_html_input_element() is Some(input) {
+            input.blur()
+          }
+        }
+        @rabbita.none
+      }),
+  )
+}

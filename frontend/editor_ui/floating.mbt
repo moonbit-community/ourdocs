@@ -21,7 +21,7 @@ extern "js" fn attach_floating(
   #|   for(const rail of controls){
   #|     const block=[...owner.querySelectorAll('[data-block-id],[data-quote-id],[data-table-id]')].find(element=>(element.dataset.blockId||element.dataset.quoteId||element.dataset.tableId)===rail.dataset.blockRail);
   #|     if(!block||block.closest('[data-folded-content]')){rail.style.visibility='hidden';continue;}
-  #|     const header=block.classList.contains('blocks-code-block')?block.parentElement.querySelector(':scope > .blocks-code-controls'):null;
+  #|     const header=block.closest('.blocks-code-frame')?.querySelector(':scope > .blocks-code-controls');
   #|     const target=header||block;
   #|     visible.add(target);
   #|     const shared=document[Symbol.for('ourdocs.rail-owner.v1')];

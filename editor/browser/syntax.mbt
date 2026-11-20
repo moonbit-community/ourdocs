@@ -84,6 +84,18 @@ extern "js" fn syntax_bridge(id : String) -> SyntaxBridge =
   #|    for(const [key,b]of blocks)if(!keep.has(key)){retire(b);blocks.delete(key);}
   #|    schedule();
   #|  }
+  #|  function wrappedOffset(node, y) {
+  #|    const probe = document.createRange();
+  #|    let low = 0, high = node.length;
+  #|    while (low < high) {
+  #|      const mid = Math.floor((low + high) / 2);
+  #|      probe.setStart(node, mid);
+  #|      probe.setEnd(node, mid + 1);
+  #|      if (probe.getBoundingClientRect().bottom < y) low = mid + 1;
+  #|      else high = mid;
+  #|    }
+  #|    return low;
+  #|  }
   #|  function schedule(){if(!frame&&!disposed)frame=requestAnimationFrame(paint);}
   #|  function paint() {
   #|    frame=0;if(disposed||typeof Highlight!=='function'||!CSS.highlights)return;const surface=document.getElementById(id);if(!surface)return;
@@ -91,13 +103,30 @@ extern "js" fn syntax_bridge(id : String) -> SyntaxBridge =
   #|    const elements=new Map([...surface.querySelectorAll('[data-block-id]')].map(el=>[el.dataset.blockId,el]));
   #|    for(const b of blocks.values()) {
   #|      const el=elements.get(b.id);if(!el||el.textContent!==b.text)continue;
-  #|      const rect=el.getBoundingClientRect();b.visible=rect.bottom>=0&&rect.top<=innerHeight;
+  #|      const rect = el.getBoundingClientRect();
+  #|      const viewport = el.parentElement.dataset.codeScroll === 'true' ? el.parentElement.getBoundingClientRect() : null;
+  #|      const top = Math.max(0, viewport?.top ?? 0), bottom = Math.min(innerHeight, viewport?.bottom ?? innerHeight);
+  #|      b.visible = top < bottom && rect.bottom >= top && rect.top <= bottom;
   #|      if(!b.visible){if(b.open&&!b.flight){retire(b);byKey.set(b.key,b);}continue;}
-  #|      const h=parseFloat(getComputedStyle(el).lineHeight)||22,lines=b.text.split(String.fromCharCode(10));
-  #|      const first=Math.max(0,Math.floor(Math.max(0,-rect.top)/h)-8),last=Math.min(lines.length,first+Math.ceil(innerHeight/h)+16);
-  #|      let from=0,to=0;for(let i=0;i<last;i++){if(i<first)from+=lines[i].length+1;to+=lines[i].length+1;}
-  #|      b.from=Math.min(from,b.text.length);b.to=Math.min(to,b.text.length);flush(b);
-  #|      const node=el.firstChild;if(node?.nodeType!==Node.TEXT_NODE)continue;
+  #|      const h = parseFloat(getComputedStyle(el).lineHeight) || 22;
+  #|      const node = el.firstChild;
+  #|      let from = 0, to = 0;
+  #|      if (viewport && el.dataset.wordWrap === 'true' && node?.nodeType === Node.TEXT_NODE) {
+  #|        from = wrappedOffset(node, top - 8 * h);
+  #|        to = wrappedOffset(node, bottom + 8 * h);
+  #|      } else {
+  #|        const lines = b.text.split('\n');
+  #|        const first = Math.max(0, Math.floor((top - rect.top) / h) - 8);
+  #|        const last = Math.min(lines.length, Math.ceil((bottom - rect.top) / h) + 8);
+  #|        for (let i = 0; i < last; i++) {
+  #|          to += lines[i].length + 1;
+  #|          if (i < first) from += lines[i].length + 1;
+  #|        }
+  #|      }
+  #|      b.from = Math.min(from, b.text.length);
+  #|      b.to = Math.min(to, b.text.length);
+  #|      flush(b);
+  #|      if (node?.nodeType !== Node.TEXT_NODE) continue;
   #|      for(const range of b.ranges)if(range.start>=0&&range.end<=node.length&&range.start<range.end&&range.kind>=1&&range.kind<=7)groups[range.kind-1].add(new StaticRange({startContainer:node,startOffset:range.start,endContainer:node,endOffset:range.end}));
   #|    }
   #|    for(let i=0;i<names.length;i++){CSS.highlights.get(names[i])?.clear();if(groups[i].size){groups[i].priority=-2;CSS.highlights.set(names[i],groups[i]);}else CSS.highlights.delete(names[i]);}

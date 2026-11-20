@@ -47,7 +47,7 @@ pub fn State::input_steps(self : State, command : Command) -> Array[State] {
     .iter()
     .find_first(leaf => leaf.id == point.block)
     .unwrap()
-  guard !leaf.kind.is_atomic() && !(leaf.kind is CodeBlock(_)) else {
+  guard !leaf.kind.is_atomic() && !leaf.kind.is_code() else {
     return [self.apply_literal(command)]
   }
   let rule = markdown_block_rule(self, leaf, point.offset, text)

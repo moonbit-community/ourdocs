@@ -8,6 +8,8 @@ The desktop composition places quiet save and online-member rows after metadata,
 
 At narrow widths the incumbent sidebar collapses into a header. Floating menus and the link form clamp to the viewport; the document stays unobstructed until an action needs controls. The document body retains its measure and avoids horizontal scrolling. Browser focus and composition remain owned by the existing editor adapter.
 
+The document pane scrolls independently of the sidebar and top navigation. It uses the browser's native vertical overscroll where available. Block dragging and text selection use the pane's edges for auto-scroll.
+
 ## Feedback and behavior
 
 One focusable status combines an icon and label for errors, offline state, connecting/catching up, saving, pending edits and confirmed saves. It includes both body acknowledgments and title drafts. The status tooltip holds automatic-save information or the relevant error details. A retry button appears only for body-save errors. Ctrl+S / Cmd+S use the existing body and title save flows and show deduplicated toast feedback; ordinary automatic saves stay quiet. See [Toasts and document save feedback](toasts.md). Transport failures retain the editor and reconnect automatically; policy or invalid-state errors expose explicit retry. Navigation and sign-out request confirmation before discarding unsaved work. Locale changes preserve content, selection, undo history and outstanding work.
@@ -92,7 +94,7 @@ Slash insertion is an explicit local input session. Typing a leading slash opens
 
 Code-copy controls use an accessible icon button and report pending/success/failure per block. The browser clipboard path copies exact source, with a temporary native textarea fallback when clipboard access is unavailable or rejected. The fallback restores focus and native selection without scrolling, and copying remains available in read-only mode. Language selectors display language names independently of persisted parser identifiers.
 
-Each code block offers a local Word wrap toggle, including in read-only mode. It defaults to horizontal scrolling and changes only the current editor view, preserving raw source, selection, parser identity, syntax trees and document undo. Enabling wrapping exposes long physical lines as visual rows; pointer hit testing and vertical navigation use their rendered geometry.
+Each code block saves its Word wrap, Show line numbers and Limit maximum height settings with the document. Read-only viewers see those saved settings. By default the block shows line numbers and scrolls horizontally. Enabling wrapping exposes long physical lines as visual rows with one number per physical line. Pointer hit testing and vertical navigation use the rendered geometry.
 
 Composition keeps the code block trailing whitespace node mounted. Entering, updating and confirming an IME preedit does not remove the writing space or move the writing hint; insertion hit testing remains disabled while composition owns input.
 

@@ -166,7 +166,7 @@ fn slash_state(snapshot : @core.Snapshot) -> Surface {
     return Closed
   }
   let leaf = active_leaf(snapshot)
-  if leaf.kind is CodeBlock(_) || leaf.kind.is_atomic() {
+  if leaf.kind.is_code() || leaf.kind.is_atomic() {
     return Closed
   }
   let prefix = leaf.text[:snapshot.selection.focus.offset].to_owned()

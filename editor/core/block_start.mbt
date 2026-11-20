@@ -16,7 +16,7 @@ fn backspace_boundary(state : State) -> State? {
   }
   let offset = snapshot.selection.focus.offset
   if offset == 0 {
-    if leaf.kind is CodeBlock(_) {
+    if leaf.kind.is_code() {
       return Some(
         if leaf.text.is_empty() {
           { ..state, selected_empty_code: Some(leaf.id), }

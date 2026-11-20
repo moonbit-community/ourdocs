@@ -264,7 +264,7 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
     .map(leaf => if leaf.kind.is_atomic() { "" } else { leaf.text })
     .join("\n") +
     (if after { "\n" } else { "" })
-  if first.kind is CodeBlock(_) {
+  if first.kind.is_code() {
     return replace_text(
       state,
       start,
@@ -385,7 +385,7 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
     }
     let runs = slice_runs(target.runs, 0, run_start)
     runs.append(
-      if kind is CodeBlock(_) {
+      if kind.is_code() {
         item.runs.map(run => { text: run.text, marks: [], })
       } else {
         item.runs.map(run => {
@@ -625,7 +625,7 @@ pub fn Fragment::html(self : Fragment) -> String {
           cursor = next
         }
         Text(_, kind, runs) => {
-          if kind is CodeBlock(language) {
+          if kind.code_language() is Some(language) {
             let code = clipboard_escape(runs.map(run => run.text).join(""))
             out.push(
               "<pre><code class=\"language-\{clipboard_escape(language)}\">\{code}</code></pre>",

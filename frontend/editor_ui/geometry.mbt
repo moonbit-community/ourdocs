@@ -79,7 +79,7 @@ extern "js" fn attach_chrome(
   #|  };
   #|  const inside = target => surface()?.contains(target) || root()?.contains(target);
   #|  const keys = event => {
-  #|    if(event.target.closest?.(".blocks-code-controls,.blocks-todo-control,[data-heading-toggle]"))return;
+  #|    if(event.target.closest?.(".blocks-code-controls,[data-code-resize],.blocks-todo-control,[data-heading-toggle]"))return;
   #|    const menu = root()?.querySelector('[data-command-menu]');
   #|    const input=document[Symbol.for('ourdocs.blocks.input.v1')];
   #|    if (event.isComposing || input?.entries.get(id)?.state.composing || input?.composing && input?.owner?.id===id) return;
@@ -155,7 +155,7 @@ extern "js" fn attach_chrome(
   #|    const cell=event.target.closest?.('[data-table-cell]');
   #|    if(!element&&cell){const leaves=[...cell.querySelectorAll('[data-block-id]')].filter(leaf=>{const rect=leaf.getBoundingClientRect();return leaf.closest('[data-table-cell]')===cell&&event.clientX>=rect.left&&event.clientX<=rect.right;});element=leaves.reduce((nearest,leaf)=>{const distance=el=>{const rect=el.getBoundingClientRect();return Math.max(rect.top-event.clientY,0,event.clientY-rect.bottom);};return !nearest||distance(leaf)<distance(nearest)?leaf:nearest;},null);}
   #|    if (element && surface()?.contains(element)) {
-  #|      const rect = (element.classList.contains('blocks-code-block')?element.parentElement:element).getBoundingClientRect();
+  #|      const rect = (element.closest('.blocks-code-container') || element).getBoundingClientRect();
   #|      hovered={left:rect.left,top:rect.top,bottom:rect.bottom};
   #|      hoverBlock(element.dataset.blockId||element.dataset.quoteId||element.dataset.tableId);
   #|    } else if(event.target.closest?.('[data-table-id]')){cancelHover();hovered=null;emit('unhover');

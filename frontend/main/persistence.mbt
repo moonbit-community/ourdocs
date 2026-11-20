@@ -194,6 +194,14 @@ fn mounted_document_editor(
       @i18n.text(language, "editor.codeLanguage")
     }),
     code_language_picker=@editor_ui.code_language_picker,
+    code_display_options=@editor_ui.code_display_options(),
+    code_view_labels=language.map(language => {
+      filename: @i18n.text(language, "editor.codeFilename"),
+      settings: @i18n.text(language, "editor.codeSettings"),
+      line_numbers: @i18n.text(language, "editor.codeLineNumbers"),
+      limit_height: @i18n.text(language, "editor.codeLimitHeight"),
+      resize_height: @i18n.text(language, "editor.codeResizeHeight"),
+    }),
     copy_code=language.map(language => @i18n.text(language, "editor.copyCode")),
     copy_feedback=language.map(language => {
       copied: @i18n.text(language, "editor.codeCopied"),

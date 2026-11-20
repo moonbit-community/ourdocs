@@ -65,6 +65,13 @@ try {
   await reset('/code'); await page.waitForFunction(id=>{const e=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(id);return e.state.text==='/code'&&e.state.anchor===5&&e.state.focus===5;},await surface.getAttribute('id'));
   await panel.locator('[data-command-id="code-block"]').click();
   await page.waitForFunction(id=>{const e=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(id);return e.state.leaves.length===1&&e.state.leaves[0].language==='moonbit'&&e.state.text==='';},await surface.getAttribute('id'));await frames();
+  await page.keyboard.press('ControlOrMeta+a');
+  await frames();
+  check(await panel.locator('.blocks-code-container[data-block-selected]').count() === 1,
+    'select all in empty code selects the code block');
+  await page.keyboard.press('ControlOrMeta+a');
+  await frames();
+  check(!(await state()).selectedCode, 'repeating select all leaves the empty code block selection');
   await insertBelowCode();
   await page.keyboard.insertText('fn main {\n  println("中文😀")\n}\n'); await settle();
   await waitSyntax();await converge();
@@ -76,10 +83,25 @@ try {
   check(await panel.locator('[data-code-language-select]').count() === 1, 'code block exposes a language selector');
   const language = panel.locator('[data-code-language-select]');
   const languages = panel.getByRole('listbox', {name:'Code language'});
+  const header = panel.locator('.blocks-code-controls');
+  const actions = header.locator('[data-code-language-select], [data-copy-code], [data-code-settings]');
+  const visible = () => actions.evaluateAll(buttons => buttons.every(button => getComputedStyle(button).opacity === '1'));
+  await page.mouse.move(2, 2);
+  check(await actions.evaluateAll(buttons => buttons.every(button => getComputedStyle(button).opacity === '0')),
+    'code actions are hidden when the pointer is outside the block');
+  const idleHeader = await header.boundingBox();
+  await panel.locator('.blocks-code-block').hover();
+  check(await visible(), 'hovering the code body reveals every header action');
+  assert.deepEqual(await header.boundingBox(), idleHeader, 'revealing the code actions preserves the header layout');
+  assertions++;
   await language.click();
   await languages.waitFor();
+  await page.mouse.move(2, 2);
+  check(await visible(), 'the language menu keeps its trigger and neighboring actions visible');
   assert.deepEqual(await languages.getByRole('option').evaluateAll(options=>options.map(option=>[option.dataset.value,option.textContent])),[['text','Plain text'],['moonbit','MoonBit'],['javascript','JavaScript'],['typescript','TypeScript'],['json','JSON'],['python','Python'],['bash','Bash']],'language selector shows names while preserving parser identifiers');assertions++;
   await language.press('Escape');
+  check(await language.evaluate(button => button.matches(':focus-visible')) && await visible(),
+    'keyboard focus reveals the header actions without pointer hover');
 
   check(await panel.locator('[data-copy-code]').count() === 1, 'code block exposes a copy action');
   await panel.locator('[data-copy-code]').click();await page.waitForFunction(()=>window.__copiedCode.length>0);
@@ -97,6 +119,24 @@ try {
   check((await state()).leaves.length===1&&(await state()).leaves[0].language==='moonbit', 'Shift+Tab keeps the code in one typed block');
   await page.keyboard.press('ControlOrMeta+Enter'); await settle();
   check((await state()).leaves.length >= 2, 'Cmd/Ctrl+Enter exits to a following block');
+  const documentWithCode = await state();
+  const codeLeaf = documentWithCode.leaves[0];
+  await select(codeLeaf.start + 1);
+  const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
+  await page.keyboard.down(modifier);
+  await page.keyboard.down('a');
+  const selectedCode = await state();
+  check(selectedCode.anchor === codeLeaf.start && selectedCode.focus === codeLeaf.start + codeLeaf.text.length,
+    'select all inside code selects only the source, including its trailing newline');
+  await page.keyboard.down('a');
+  check((await state()).focus === selectedCode.focus, 'holding the shortcut keeps the code selection');
+  await page.keyboard.up('a');
+  await page.keyboard.up(modifier);
+  await page.keyboard.press('ControlOrMeta+a');
+  const selectedDocument = await state();
+  check(selectedDocument.anchor === 0 && selectedDocument.focus === documentWithCode.text.length,
+    'pressing select all again expands to the whole document');
+  await select(documentWithCode.leaves.at(-1).start);
   await insertBelowCode(true);
   await select((await state()).leaves.at(-1).start);
   // Real keys activate the compatibility textarea before entering the slash query.
@@ -111,10 +151,23 @@ try {
   await panel.locator(`[data-block-rail=${JSON.stringify(lastId)}]`).getByRole('button', { name: 'Block actions', exact: true }).click();
   await panel.locator('[data-command-menu]').waitFor();
   await insertBelowCode();
+  const filename = panel.getByRole('textbox', { name: 'File name', exact: true });
+  check(await filename.inputValue() === '' && await filename.getAttribute('placeholder') === null,
+    'new code blocks show a blank filename field');
+  await filename.fill('example.mbt');
+  const beforeFilenameSelection = await state();
+  await filename.press('ControlOrMeta+a');
+  const filenameSelection = await filename.evaluate(input => [input.selectionStart, input.selectionEnd]);
+  check(filenameSelection[0] === 0 && filenameSelection[1] === 'example.mbt'.length &&
+    (await state()).anchor === beforeFilenameSelection.anchor && (await state()).focus === beforeFilenameSelection.focus,
+  'select all in the filename field selects the filename text');
+  await filename.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('[data-editor-panel="editor.right"] [data-code-filename]')?.value==='example.mbt');
+  check(await filename.inputValue()==='example.mbt', 'a filename is committed separately from source');
   await language.press('Enter');
   await language.press('j');
   await language.press('Enter'); await settle();
-  check((await state()).leaves[0].language === 'javascript', 'language changes are shared through the block model');
+  check((await state()).leaves[0].language === 'javascript'&&await filename.inputValue()==='example.mbt'&&await panel.locator('[data-code-file-icon=javascript]').count()===1, 'language changes update the file icon and preserve the shared filename');
   await surface.focus(); await page.keyboard.press('ControlOrMeta+z'); await settle();
   check((await state()).leaves[0].language === 'moonbit', 'language change is undoable');
   await select(0);const beforeNavigation=(await stats())[0].incremental;await page.keyboard.press('ArrowRight');await frames();

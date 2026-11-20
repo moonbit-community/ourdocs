@@ -1228,17 +1228,30 @@ extern "js" fn attach_tables(
   #| document.addEventListener('pointerup',event=>{stopGestureScroll();if(fillDrag){event.preventDefault();event.stopImmediatePropagation();paintFill(event);finishFill();return;}if(selecting){selecting=null;return;}if(axisDrag){paintAxis(event.clientX,event.clientY);const value=axisDrag;cancelAxis();if(value?.active&&value.target&&value.target!==value.source){event.preventDefault();event.stopImmediatePropagation();emit('move',{table:value.table,source:value.source,target:value.target,axis:value.axis,after:value.after});}return;}finish();},options);document.addEventListener('pointercancel',()=>{stopGestureScroll();selecting=null;finish(true);finishFill(true);cancelAxis();},options);window.addEventListener('blur',()=>{stopGestureScroll();selecting=null;finish(true);finishFill(true);cancelAxis();},options);
   #| document.addEventListener('keydown',event=>{
   #|   if((event.metaKey||event.ctrlKey)&&!event.altKey&&!event.shiftKey&&event.key.toLowerCase()==='a'&&!event.isComposing){
+  #|     if (event.target.closest?.('.blocks-code-controls, [data-code-resize]')) return;
   #|     const root=owner(),tools=chrome(),input=document[Symbol.for('ourdocs.blocks.input.v1')],entry=input?.entries.get(id);
   #|     if(root&&entry&&!entry.state.readOnly&&!input.composing&&!entry.inputLocks.size&&
   #|        (root===event.target||root.contains(event.target)||tools?.contains(event.target))){
   #|       const table=root.dataset.onlyTable&&[...root.children].find(el=>el.dataset.tableId===root.dataset.onlyTable),layout=table?axisLayout(table):null;
-  #|       if(layout?.rows.length&&layout.columns.length){
-  #|         event.preventDefault();event.stopImmediatePropagation();root.dataset.gridInput='false';
-  #|         const tableId=table.dataset.tableId;
-  #|         emit('select',{table:tableId,target:tableId,axis:'table',anchor_row:layout.rows[0].id,anchor_column:layout.columns[0].id,focus_row:layout.rows.at(-1).id,focus_column:layout.columns.at(-1).id});
+  #|       const hasGrid = layout?.rows.length && layout.columns.length;
+  #|       if (hasGrid || tools || event.target !== root) {
+  #|         event.preventDefault();
+  #|         event.stopImmediatePropagation();
+  #|         if (event.repeat || (!tools && input.selectCodeContents(id))) return;
+  #|         if (hasGrid) {
+  #|           root.dataset.gridInput = 'false';
+  #|           const tableId = table.dataset.tableId;
+  #|           emit('select', {
+  #|             table:tableId, target:tableId, axis:'table',
+  #|             anchor_row:layout.rows[0].id, anchor_column:layout.columns[0].id,
+  #|             focus_row:layout.rows.at(-1).id, focus_column:layout.columns.at(-1).id,
+  #|           });
+  #|         } else {
+  #|           if (tools) emit('escape');
+  #|           input.selectAll(id);
+  #|         }
   #|         return;
   #|       }
-  #|       if(tools||event.target!==root){event.preventDefault();event.stopImmediatePropagation();if(tools)emit('escape');input.selectAll(id);return;}
   #|     }
   #|   }
   #|   if(event.key==='Escape'&&selecting){stopGestureScroll();selecting=null;event.preventDefault();event.stopImmediatePropagation();emit('escape');return;}

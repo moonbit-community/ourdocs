@@ -19,7 +19,7 @@ fn mention_query(view : @collab.View) -> MentionQuery? {
   guard document.leaves().iter().find_first(leaf => leaf.id == point.block)
     is Some(leaf) &&
     !leaf.kind.is_atomic() &&
-    !(leaf.kind is CodeBlock(_)) else {
+    !leaf.kind.is_code() else {
     return None
   }
   let prefix = leaf.text[:point.offset]
