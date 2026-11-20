@@ -30,9 +30,12 @@ extern "js" fn attach_drag(
 ) -> DragBridge =
   #|(id,feedback,wouldMove,callback)=>{
   #| const abort=new AbortController(),options={signal:abort.signal};
-  #| let drag=null,frame=0;
+  #| let drag=null,frame=0,previewSource=null;
   #| const surface=()=>document.getElementById(id);
   #| const state=()=>document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id)?.state;
+  #| const handleSelector='[data-drag-handle],[data-block-drag]';
+  #| const handleOwner=handle=>handle?.dataset.editorOwner||handle?.closest('[data-editor-chrome]')?.dataset.editorChrome;
+  #| const handleSource=handle=>handle.dataset.blockDrag||handle.closest('[data-block-rail]')?.dataset.blockRail;
   #| const emit=(kind,block='',target='',after=false,placement='',section=false)=>callback(JSON.stringify({kind,block,target,after,placement,section}));
   #| const clearDestination=()=>{
   #|   drag?.placeholder?.remove();
@@ -56,11 +59,20 @@ extern "js" fn attach_drag(
   #|   const flow=listBounds(row),bounds=row.getBoundingClientRect();
   #|   return getComputedStyle(row).direction==='rtl'?bounds.right-flow.right:flow.left-bounds.left;
   #| };
+  #| const setOutlineInset=box=>{
+  #|   if(box.matches('li'))box.style.setProperty('--editor-drop-outline-start',`${listInset(box)}px`);
+  #| };
+  #| const clearPreview=()=>{
+  #|   if(!previewSource)return;
+  #|   previewSource.removeAttribute('data-drag-source-preview');
+  #|   previewSource.style.removeProperty('--editor-drop-outline-start');
+  #|   previewSource=null;
+  #| };
   #| const markSource=(box,mode)=>{
   #|   if(drag.markedSource!==box||!mode)clearSource();
   #|   drag.markedSource=box;
   #|   if(!mode)return;
-  #|   if(mode==='origin'&&box.matches('li'))box.style.setProperty('--editor-drop-outline-start',`${listInset(box)}px`);
+  #|   if(mode==='origin')setOutlineInset(box);
   #|   else box.style.removeProperty('--editor-drop-outline-start');
   #|   if(box.dataset.dragSource!==mode)box.dataset.dragSource=mode;
   #| };
@@ -73,6 +85,25 @@ extern "js" fn attach_drag(
   #|   const source=find(block);
   #|   return source&&!hidden(source)&&!source.hasAttribute('data-empty-paragraph')?source:null;
   #| };
+  #| const refreshPreview=()=>{
+  #|   if(document.documentElement.classList.contains('editor-is-dragging')){clearPreview();return;}
+  #|   const root=surface()?.closest('[data-editor-ui]');
+  #|   const selector=':is([data-presence="shown"] [data-drag-handle]:not([aria-expanded="true"]), [data-block-drag])';
+  #|   const handle=root?.querySelector(selector+':hover')||root?.querySelector(selector+':focus-visible');
+  #|   const source=handle&&!handle.disabled&&getComputedStyle(handle).visibility==='visible'&&draggableSource(handleSource(handle));
+  #|   const box=source?blockBox(source):null;
+  #|   if(box!==previewSource){
+  #|     clearPreview();
+  #|     previewSource=box;
+  #|     box?.setAttribute('data-drag-source-preview','');
+  #|   }
+  #|   if(box)setOutlineInset(box);
+  #| };
+  #| for(const event of ['pointerover','pointerout','focusin','focusout']){
+  #|   document.addEventListener(event,({target})=>{
+  #|     if(handleOwner(target.closest?.(handleSelector))===id)refreshPreview();
+  #|   },options);
+  #| }
   #| const anchored=plan=>plan?.anchor.isConnected&&plan.element.parentElement===plan.parent&&plan.anchor.parentElement===plan.anchorParent;
   #| const displayed=()=>{
   #|   const {plan,placeholder}=drag;
@@ -169,9 +200,9 @@ extern "js" fn attach_drag(
   #|   frame=requestAnimationFrame(paint);
   #| };
   #| document.addEventListener('pointerdown',event=>{
-  #|   const handle=event.target.closest?.('[data-drag-handle],[data-block-drag]'),owner=handle?.dataset.editorOwner||handle?.closest('[data-editor-chrome]')?.dataset.editorChrome;
-  #|   if(event.button!==0||owner!==id)return;
-  #|   const source=handle.dataset.blockDrag||handle.closest('[data-block-rail]')?.dataset.blockRail;if(!source||!draggableSource(source))return;
+  #|   const handle=event.target.closest?.(handleSelector);
+  #|   if(event.button!==0||handleOwner(handle)!==id)return;
+  #|   const source=handleSource(handle);if(!source||!draggableSource(source))return;
   #|   clean();
   #|   drag={source,pointer:event.pointerId,startX:event.clientX,startY:event.clientY,x:event.clientX,y:event.clientY,active:false,plan:null,dirty:true};
   #| },{...options,capture:true});
@@ -182,6 +213,7 @@ extern "js" fn attach_drag(
   #|   if(!drag.active&&Math.hypot(drag.x-drag.startX,drag.y-drag.startY)>6){
   #|     const source=draggableSource(drag.source);
   #|     if(!source){clean();return;}
+  #|     clearPreview();
   #|     drag.active=true;drag.section=folded(source);
   #|     drag.feedback=feedback(id,drag.source,'block');
   #|     // A keyed editor render may move its children past the transient slot.
@@ -213,14 +245,18 @@ extern "js" fn attach_drag(
   #| const updateDestination=()=>{if(drag)drag.dirty=true;};
   #| window.addEventListener('resize',updateDestination,options);
   #| window.addEventListener('scroll',updateDestination,{...options,capture:true,passive:true});
-  #| window.addEventListener('blur',()=>{if(drag?.active){clean();emit('dragcancel');}else clean();},options);
+  #| window.addEventListener('blur',()=>{clearPreview();if(drag?.active){clean();emit('dragcancel');}else clean();},options);
   #| document.addEventListener('keydown',event=>{if(drag?.active&&event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();clean();emit('dragcancel');}},{...options,capture:true});
-  #| return {dispose:()=>{abort.abort();clean();}};
+  #| return {refreshPreview,dispose:()=>{abort.abort();clearPreview();clean();}};
   #|}
 
 ///|
 #external
 priv type DragBridge
+
+///|
+extern "js" fn refresh_drag_source_preview(bridge : DragBridge) -> Unit =
+  #|(bridge)=>bridge.refreshPreview()
 
 ///|
 extern "js" fn detach_drag(bridge : DragBridge) -> Unit =

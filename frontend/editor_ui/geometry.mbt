@@ -19,7 +19,6 @@ fn load_chrome(
   let bridge = attach_chrome(id, @menu.trigger_hover_allowed, raw => {
     scheduler.add(tagger(Event(raw)))
   })
-  let floating = attach_floating(id)
   let drag = attach_drag(
     id,
     create_drag_feedback,
@@ -28,6 +27,7 @@ fn load_chrome(
     },
     raw => scheduler.add(tagger(Event(raw))),
   )
+  let floating = attach_floating(id, () => refresh_drag_source_preview(drag))
   Some({
     unload: _ => {
       detach_drag(drag)

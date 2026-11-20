@@ -369,10 +369,12 @@
 [data-editor-ui][data-dragging] :is(.editor-floating, .editor-block-rail) { visibility: hidden !important; pointer-events: none !important; }
 .editor-drag-preview .editor-drag-grid { margin: 0; }
 .editor-drop-indicator,
+:root:not(.editor-is-dragging) .blocks-surface [data-drag-source-preview],
 .editor-is-dragging .blocks-surface :is([data-drag-source="origin"], [data-drop-placement="replace-empty"]) {
   position: relative;
 }
 .editor-drop-indicator::after,
+:root:not(.editor-is-dragging) .blocks-surface [data-drag-source-preview]::after,
 .editor-is-dragging .blocks-surface :is([data-drag-source="origin"], [data-drop-placement="replace-empty"])::after {
   content: '';
   position: absolute;
@@ -395,6 +397,7 @@
 .blocks-surface li > .editor-drop-indicator { margin-block-start: var(--blocks-text-block-gap, 12px); }
 @media (forced-colors: active) {
   .editor-drop-indicator::after,
+  :root:not(.editor-is-dragging) .blocks-surface [data-drag-source-preview]::after,
   .editor-is-dragging .blocks-surface :is([data-drag-source="origin"], [data-drop-placement="replace-empty"])::after { border-color: Highlight; }
 }
 
