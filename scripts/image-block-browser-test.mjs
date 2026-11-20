@@ -31,8 +31,38 @@ const browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CH
 const contexts=[],errors=[],network=[];let assertions=0;
 const check=(condition,message)=>{assert.ok(condition,message);assertions++;};
 const surface=page=>page.locator('.blocks-surface');
+const documentScroll = page => page.locator('[data-editor-scrollport]').evaluate(pane => ({
+  x: pane.scrollLeft, y: pane.scrollTop,
+}));
 async function saved(page){await page.locator('[data-connection-status="connected"]').waitFor();await page.locator('[data-save-status="saved"]').waitFor();}
-async function open(username){const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});contexts.push(context);if(process.env.OURDOCS_FORCE_FALLBACK==='1')await context.addInitScript(()=>Object.defineProperty(window,'EditContext',{value:undefined,configurable:true}));const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));page.on('response',async response=>{if(response.url().includes('/attachment'))network.push({path:new URL(response.url()).pathname,status:response.status(),body:response.request().resourceType()==='image'?'<image bytes>':await response.text().catch(()=>'<unavailable>')});});page.on('requestfailed',req=>network.push({path:new URL(req.url()).pathname,error:req.failure()}));await page.goto(baseURL+'/documents/welcome');await page.getByLabel('Username',{exact:true}).fill(username);await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await surface(page).waitFor();await saved(page);return page;}
+async function open(username) {
+  // Keep attachment requests visible to the test's page.route handlers.
+  const context = await browser.newContext({
+    serviceWorkers: 'block', viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce',
+  });
+  contexts.push(context);
+  if (process.env.OURDOCS_FORCE_FALLBACK === '1') {
+    await context.addInitScript(() => Object.defineProperty(window, 'EditContext', { value: undefined, configurable: true }));
+  }
+  const page = await context.newPage();
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('response', async response => {
+    if (!response.url().includes('/attachment')) return;
+    network.push({
+      path: new URL(response.url()).pathname,
+      status: response.status(),
+      body: response.request().resourceType() === 'image' ? '<image bytes>' : await response.text().catch(() => '<unavailable>'),
+    });
+  });
+  page.on('requestfailed', request => network.push({ path: new URL(request.url()).pathname, error: request.failure() }));
+  await page.goto(baseURL + '/documents/welcome');
+  await page.getByLabel('Username', { exact: true }).fill(username);
+  await page.getByLabel('Password', { exact: true }).fill('Ourdocs123!');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await surface(page).waitFor();
+  await saved(page);
+  return page;
+}
 async function insertImage(page){const chooser=page.waitForEvent('filechooser');await chooseBlockType(page,'image');await(await chooser).setFiles(file);await page.locator('[data-image-attachment]').last().waitFor();}
 async function ready(page,id){await page.locator(`[data-image-attachment="${id}"]`).scrollIntoViewIfNeeded();await page.locator(`[data-image-attachment="${id}"][data-image-status="ready"]`).waitFor();await page.waitForFunction(id=>{const img=document.querySelector(`[data-image-attachment="${id}"] img`);return img?.complete&&img.naturalWidth>0;},id);}
 async function imageAction(page,id,action){const blockId=await page.locator(`[data-image-attachment="${id}"]`).getAttribute('data-block-id');await openBlockActions(page,blockId);await page.locator(`[data-command-id="${action}"]`).click();await page.locator('[data-command-menu]').waitFor({state:'hidden'});}
@@ -54,18 +84,21 @@ try{
  await alice.keyboard.type('/image');
  const firstChooser=alice.waitForEvent('filechooser');
  await alice.locator('[data-command-id="image"]').scrollIntoViewIfNeeded();
- const beforePickerScroll=await alice.evaluate(()=>({x:scrollX,y:scrollY}));
+ const beforePickerScroll = await documentScroll(alice);
  await alice.locator('[data-command-id="image"]').click();
  const firstPicker=await firstChooser;
  check(await alice.locator('[data-command-menu]').count()===0,'slash menu is already removed when the native picker opens');
  await alice.waitForTimeout(250);
  check(await alice.locator('[data-command-menu]').count()===0,'choosing an image keeps the slash menu closed while the system picker is pending');
- check(JSON.stringify(await alice.evaluate(()=>({x:scrollX,y:scrollY})))===JSON.stringify(beforePickerScroll),'opening the image picker preserves the document scroll position');
+ const pickerScroll = await documentScroll(alice);
+ check(pickerScroll.x === beforePickerScroll.x && pickerScroll.y === beforePickerScroll.y,
+   'opening the image picker preserves the document scroll position');
  await firstPicker.setFiles(file);
  await alice.locator('[data-image-attachment]').first().waitFor();
  const image=alice.locator('[data-image-attachment]').first();
  const id=await image.getAttribute('data-image-attachment');
  await alice.locator('[data-image-status="uploading"]').waitFor();
+ await image.locator('img[src^="blob:"]').evaluate(img => img.decode());
  const pending=await imageGeometry(alice,id);
  check(await image.locator('img').evaluate(img=>img.src.startsWith('blob:')&&img.complete&&img.naturalWidth>0),'selected image shows local pixels before upload completes');
  check(await image.locator('[role=progressbar]').count()===1,'upload progress overlays the local preview');
@@ -273,16 +306,21 @@ try{
  check(await alice.locator(`[data-image-attachment="${deletedId}"]`).count()===1,'undo after upload completion restores the finished image');
  await alice.unroute('**/attachments/*/content');await saved(alice);
  // Cancelling a native picker keeps the slash source literal and its menu dismissed.
- await surface(alice).focus();await alice.keyboard.press('ControlOrMeta+End');await alice.keyboard.press('Enter');await alice.keyboard.type('/image');
+ await surface(alice).focus();await alice.keyboard.press('ControlOrMeta+End');
+ await surface(alice).locator('[data-block-id]').last().scrollIntoViewIfNeeded();
+ await alice.keyboard.press('Enter');await alice.keyboard.type('/image');
  await alice.locator('[data-command-id="image"]').waitFor();await alice.locator('[data-command-id="image"]').scrollIntoViewIfNeeded();
- const beforeCancel=await surface(alice).evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.text),cancelScroll=await alice.evaluate(()=>scrollY);
- check(cancelScroll>0,'picker cancellation regression starts from a scrolled document');
+ const beforeCancel = await surface(alice).evaluate(el => document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.text);
+ const beforeCancelScroll = await documentScroll(alice);
+ check(beforeCancelScroll.y > 0, 'picker cancellation regression starts from a scrolled document');
  const cancelledChooser=alice.waitForEvent('filechooser');await alice.locator('[data-command-id="image"]').click();const cancelledPicker=await cancelledChooser;
  await alice.waitForTimeout(200);check(await alice.locator('[data-command-menu]').count()===0,'slash menu remains closed during a pending picker');
  await cancelledPicker.setFiles([]);await alice.waitForTimeout(200);
  check(await alice.locator('[data-command-menu]').count()===0,'cancelling the picker does not reactivate the slash menu');
  check(await surface(alice).evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.text)===beforeCancel,'cancelling preserves the literal trigger and document');
- check(await alice.evaluate(()=>scrollY)===cancelScroll,'cancelling the picker preserves page scroll');
+ const afterCancelScroll = await documentScroll(alice);
+ check(afterCancelScroll.x === beforeCancelScroll.x && afterCancelScroll.y === beforeCancelScroll.y,
+   'cancelling the picker preserves document scroll');
  await surface(alice).focus();await alice.keyboard.press('ArrowLeft');await alice.keyboard.press('ArrowRight');await alice.waitForTimeout(150);
  check(await alice.locator('[data-command-menu]').count()===0,'moving back into the cancelled image trigger does not reopen insertion');
  // Typed image insertion captures a stable before/after reference through file selection.
@@ -316,10 +354,20 @@ try{
   {name:'renamed-png.jpg',mimeType:'image/jpeg',buffer:sample,expected:'image/png'},
   {name:'untyped-image.png',mimeType:'',buffer:sample,expected:'image/png'},
  ]){
-  await surface(alice).focus();await alice.keyboard.press('ControlOrMeta+End');
-  const reservation=alice.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/documents/welcome/attachments');
-  const picker=alice.waitForEvent('filechooser');await chooseBlockType(alice,'image');await(await picker).setFiles(fixture);
-  const response=await reservation,attachment=await response.json();
+  // Start at the visible beginning so the new paragraph and picker action fit in the pane.
+  await surface(alice).focus();await alice.keyboard.press('ControlOrMeta+Home');
+  const [response] = await Promise.all([
+    alice.waitForResponse(response => response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === '/api/documents/welcome/attachments'),
+    (async () => {
+      const [picker] = await Promise.all([
+        alice.waitForEvent('filechooser'),
+        chooseBlockType(alice, 'image'),
+      ]);
+      await picker.setFiles(fixture);
+    })(),
+  ]);
+  const attachment = await response.json();
   check(response.request().postDataJSON().content_type===fixture.expected,'reservation identifies actual bytes for '+fixture.name);
   check(response.status()===201&&attachment.filename===fixture.name,'renamed image preserves its original filename');
   await ready(alice,attachment.id);await ready(charlie,attachment.id);await saved(alice);

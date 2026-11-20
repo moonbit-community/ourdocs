@@ -71,6 +71,30 @@ async function beginDrag(sourceId, targetId, after) {
   await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2); await page.mouse.down();
   await page.mouse.move(to.x + Math.min(50, to.width / 2), after ? to.y + to.height - 2 : to.y + 2, { steps: 12 });
   await page.locator('.editor-drop-indicator').waitFor(); await frames();
+  assert.equal(await surface.locator('[data-drag-source-preview]').count(), 0);
+}
+
+async function checkHandleOutline(index) {
+  const source = blocks.nth(index);
+  const sourceId = await source.getAttribute('data-block-id');
+  const handle = left.locator(`[data-block-rail=${JSON.stringify(sourceId)}] [data-drag-handle]`);
+  const outline = surface.locator('[data-drag-source-preview]');
+  await source.hover();
+  await handle.waitFor();
+  check(await outline.count() === 0, 'hovering text alone leaves the source unoutlined');
+  const before = await source.boundingBox();
+  await handle.hover();
+  await outline.waitFor();
+  const visual = await outline.evaluate(element => {
+    const border = getComputedStyle(element, '::after');
+    const block = element.matches('li') ? element.querySelector(':scope > [data-block-id]') : element;
+    return { id: block.dataset.blockId, opacity: getComputedStyle(element).opacity, border: border.borderStyle, radius: border.borderRadius, inset: parseFloat(border.insetInlineStart) };
+  });
+  check(visual.id === sourceId && visual.opacity === '1' && visual.border === 'dashed' && visual.radius === '4px', 'the handle outlines the draggable source at full opacity');
+  if (index === 2) check(visual.inset < 0, 'the outline includes the nested list marker gutter');
+  assert.deepEqual(await source.boundingBox(), before);
+  await source.hover();
+  await outline.waitFor({ state: 'detached' });
 }
 async function inspect(name, sourceIndex, targetIndex, after, capture = false) {
   const before = await snapshot(), source = before[sourceIndex], target = before[targetIndex];
@@ -112,6 +136,8 @@ async function inspect(name, sourceIndex, targetIndex, after, capture = false) {
 }
 try {
   await fixture();
+  await checkHandleOutline(0);
+  await checkHandleOutline(2);
   await inspect('desktop-paragraph-list', 0, 1, true, true);
   await inspect('desktop-paragraph-nested', 0, 2, false);
   await inspect('desktop-heading-nested', 6, 2, true);

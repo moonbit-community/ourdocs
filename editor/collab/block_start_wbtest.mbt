@@ -1,6 +1,6 @@
 ///|
 test "block-start conversion preserves identity content collaboration and undo" {
-  for kind in [@core.Heading(1), @core.CodeBlock("moonbit")] {
+  for kind in [@core.Heading(1), @core.Heading(2)] {
     let alice = Session::new(client_id=610UL, initial={
       blocks: [
         @core.Block::paragraph("before", "Before"),
@@ -20,6 +20,33 @@ test "block-start conversion preserves identity content collaboration and undo" 
     alice.dispatch(Undo)
     assert_eq(alice.view().snapshot.document, original)
   }
+}
+
+///|
+test "only the second Backspace on empty code reaches another replica and undo" {
+  let doc : @core.Document = {
+    blocks: [
+      Text("code", CodeBlock("moonbit"), []),
+      @core.Block::paragraph("next", "Keep"),
+    ],
+  }
+  let a = Session::new(client_id=615UL, initial=doc).unwrap()
+  defer a.destroy()
+  let b = Session::join(client_id=616UL, a.export_update()).unwrap()
+  defer b.destroy()
+  let before = a.export_update()
+  a.dispatch(Backspace)
+  assert_eq(a.view().selected_empty_code, Some("code"))
+  assert_eq(a.export_update(), before)
+  assert_eq(b.view().selected_empty_code, None)
+  a.dispatch(Backspace)
+  b.receive(a.export_update()).unwrap()
+  assert_eq(b.view().snapshot.document.blocks, [
+    @core.Block::paragraph("next", "Keep"),
+  ])
+  a.dispatch(Undo)
+  assert_eq(a.view().snapshot.document, doc)
+  assert_eq(a.view().selected_empty_code, None)
 }
 
 ///|

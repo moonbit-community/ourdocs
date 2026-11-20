@@ -3,6 +3,7 @@ enum LiveMsg {
   RefreshLive
   LiveTick
   RetryLive
+  ContributorsLoaded(Response)
 }
 
 ///|
@@ -82,6 +83,9 @@ fn mounted_document_editor(
   provider.read_only = read_only
   provider.owner = owner
   provider.document = Some(data.document)
+  if data.contributors is Some(contributors) {
+    provider.view = { ..provider.view, contributors, }
+  }
   provider.draft_key = local_prefix("body", owner, data.document.id) +
     document_request_id()
   provider.recovered = restored
@@ -91,7 +95,7 @@ fn mounted_document_editor(
   }
   let (saved, emit) = @rabbita.create_state_with_init(
     init=_ => (provider.view, @rabbita.none),
-    update=(previous, message, _) => {
+    update=(previous, message, emit) => {
       match message {
         LiveTick => provider.tick()
         RetryLive =>
@@ -101,20 +105,49 @@ fn mounted_document_editor(
             provider.retry()
           }
         RefreshLive => ()
+        ContributorsLoaded(response) => {
+          provider.contributors_loading = false
+          if response.status == 200 {
+            try {
+              let contributors : DocumentContributors = @json.from_json(
+                response.data,
+              )
+              if contributors.version >= provider.view.contributors.version {
+                provider.view = { ..provider.view, contributors, }
+              }
+            } catch {
+              _ => ()
+            }
+          }
+        }
       }
       let current = provider.view
-      (
-        current,
-        if data.shared_only() &&
-          current.error == "save.access" &&
-          previous.error != current.error {
-          access_lost
-        } else if current.updated_at != previous.updated_at {
-          on_saved((data.document.id, current.updated_at))
-        } else {
-          @rabbita.none
-        },
-      )
+      let save_status = if data.shared_only() &&
+        current.error == "save.access" &&
+        previous.error != current.error {
+        access_lost
+      } else if current.updated_at != previous.updated_at {
+        on_saved((data.document.id, current.updated_at))
+      } else {
+        @rabbita.none
+      }
+      let contributors = if provider.ready &&
+        current.contributors.version < provider.contributors_version &&
+        !provider.contributors_loading &&
+        clock_ms() >= provider.contributors_retry_at {
+        provider.contributors_loading = true
+        provider.contributors_retry_at = clock_ms() + 5000.0
+        request(
+          "/api/documents/\{encoded(data.document.id)}/contributors",
+          "GET",
+          Json::null(),
+          emit.map(response => ContributorsLoaded(response)),
+          owner~,
+        )
+      } else {
+        @rabbita.none
+      }
+      (current, @rabbita.batch([save_status, contributors]))
     },
     subscriptions=(_, emit) => {
       @sub.batch([
@@ -161,6 +194,14 @@ fn mounted_document_editor(
       @i18n.text(language, "editor.codeLanguage")
     }),
     code_language_picker=@editor_ui.code_language_picker,
+    code_display_options=@editor_ui.code_display_options(),
+    code_view_labels=language.map(language => {
+      filename: @i18n.text(language, "editor.codeFilename"),
+      settings: @i18n.text(language, "editor.codeSettings"),
+      line_numbers: @i18n.text(language, "editor.codeLineNumbers"),
+      limit_height: @i18n.text(language, "editor.codeLimitHeight"),
+      resize_height: @i18n.text(language, "editor.codeResizeHeight"),
+    }),
     copy_code=language.map(language => @i18n.text(language, "editor.copyCode")),
     copy_feedback=language.map(language => {
       copied: @i18n.text(language, "editor.codeCopied"),
@@ -342,7 +383,7 @@ fn mounted_document_editor(
           title,
           div(class="document-heading-details", [
             div(class="document-meta", [
-              presence_view(doc, saved, language, provider.self_id),
+              presence_view(doc, saved, language, owner),
               div(class="document-meta-text", [
                 span(
                   class="document-byline",

@@ -93,7 +93,7 @@ extern "js" fn attach(
   #| const cancelHover=()=>{clearTimeout(hoverTimer);hoverTimer=0;pendingTrigger=null;};
   #| const clearTrigger=()=>{if(rootTrigger){rootTrigger.style.anchorName=triggerName;rootTrigger=null;}};
   #| document.addEventListener('pointerover',event=>{
-  #|   const trigger=event.target.closest?.('[data-menu-trigger]');if(locked()||root()||trigger?.dataset.menuOpenOn==='click'||trigger?.dataset.menuTrigger!==id||trigger.contains(event.relatedTarget)||event.buttons||trigger.disabled||suspended())return;
+  #|   const trigger=event.target.closest?.('[data-menu-trigger]');if(locked()||root()||trigger?.dataset.menuOpenOn||trigger?.dataset.menuTrigger!==id||trigger.contains(event.relatedTarget)||event.buttons||trigger.disabled||suspended())return;
   #|   cancelHover();const target=trigger.dataset.menuTarget||'';pendingTrigger=trigger;
   #|   hoverTimer=setTimeout(()=>{hoverTimer=0;pendingTrigger=null;if(!locked()&&!root()&&trigger.isConnected&&trigger.dataset.menuTarget===target&&!suspended()&&!document.documentElement.classList.contains('editor-is-dragging')&&(!root()||root().dataset.menuTarget!==target))emit('preview',{item:target});},400);
   #| },options);
@@ -102,7 +102,7 @@ extern "js" fn attach(
   #| window.addEventListener('blur',cancelHover,options);
   #| document.addEventListener('keydown',event=>{
   #|   cancelHover();const trigger=event.target.closest?.('[data-menu-trigger]');
-  #|   if(trigger?.dataset.menuTrigger===id&&['ArrowDown','ArrowUp'].includes(event.key)&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.isComposing&&!suspended()){event.preventDefault();event.stopImmediatePropagation();emit('open',{item:trigger.dataset.menuTarget||'',key:event.key});return;}
+  #|   if(trigger?.dataset.menuTrigger===id&&trigger.dataset.menuOpenOn!=='host'&&['ArrowDown','ArrowUp'].includes(event.key)&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.isComposing&&!suspended()){event.preventDefault();event.stopImmediatePropagation();emit('open',{item:trigger.dataset.menuTarget||'',key:event.key});return;}
   #|   const menu=root();if(!menu||suspended()||event.isComposing||event.keyCode===229)return;
   #|   if(event.target.closest?.('[data-ui-selectable]')&&!['Escape','Tab'].includes(event.key))return;
   #|   if(!menu.contains(event.target)&&!host()?.contains(event.target))return;
@@ -138,7 +138,7 @@ extern "js" fn attach(
   #|     if(!trigger){menu.style.visibility='hidden';return;}
   #|     menu.dataset.positioning=native?'anchor':'fallback';const box=menu.getBoundingClientRect();set(menu,'--ui-menu-width',`${box.width}px`);set(menu,'--ui-menu-height',`${box.height}px`);
   #|     if(native){if(rootTrigger!==trigger){clearTrigger();rootTrigger=trigger;triggerName=trigger.style.anchorName;trigger.style.anchorName=`--${id}-trigger`;}set(menu,'--ui-menu-anchor',`--${id}-trigger`);}
-  #|     else{const target=trigger.getBoundingClientRect(),host=menu.offsetParent,base=host.getBoundingClientRect();let top=target.bottom+6;if(top+box.height>innerHeight-8)top=Math.max(8,target.top-box.height-6);set(menu,'left',`${Math.max(8,Math.min(target.left,innerWidth-box.width-8))-base.left+host.scrollLeft}px`);set(menu,'top',`${top-base.top+host.scrollTop}px`);}
+  #|     else{const target=trigger.getBoundingClientRect(),host=menu.offsetParent,base=host.getBoundingClientRect();const left=menu.dataset.menuAlign==='end'?target.right-box.width:target.left;let top=target.bottom+6;if(top+box.height>innerHeight-8)top=Math.max(8,target.top-box.height-6);set(menu,'left',`${Math.max(8,Math.min(left,innerWidth-box.width-8))-base.left+host.scrollLeft}px`);set(menu,'top',`${top-base.top+host.scrollTop}px`);}
   #|     menu.style.visibility='visible';
   #|   }
   #|   for(const panel of panels){

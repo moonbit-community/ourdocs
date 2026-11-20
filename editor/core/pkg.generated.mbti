@@ -9,6 +9,8 @@ import {
 // Values
 pub let clipboard_limit : Int32
 
+pub fn code_kind(String, String, height? : CodeHeight, display? : CodeDisplay) -> TextKind
+
 pub let code_languages : Array[String]
 
 pub let max_list_depth : Int32
@@ -131,9 +133,23 @@ pub fn CellVerticalAlignment::not_equal(Self, Self) -> Bool
 pub fn CellVerticalAlignment::to_json(Self) -> @json.Json
 pub fn CellVerticalAlignment::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct CodeDisplay {
+  word_wrap : Bool
+  line_numbers : Bool
+}
+pub fn CodeDisplay::default() -> Self
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct CodeHeight {
+  limited : Bool
+  pixels : Int32?
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum Command {
   Select(Int32, Int32)
+  SelectEmptyCode
   Replace(Int32, Int32, String)
   InputText(Int32, Int32, String)
   InsertMention(Int32, Int32, Mention)
@@ -143,6 +159,11 @@ pub(all) enum Command {
   Backspace
   DeleteForward
   SetKind(TextKind)
+  RenameCodeBlock(String, String)
+  ToggleCodeHeightLimit(String)
+  ResizeCodeBlock(String, Int32?)
+  ToggleCodeWordWrap(String)
+  ToggleCodeLineNumbers(String)
   SetTodoChecked(String, Bool)
   InsertDivider
   InsertBlock(BlockInsertion)
@@ -325,6 +346,11 @@ pub(all) enum Operation {
   ReplaceRange(Point, Point, String, Array[Mark], Array[String])
   ReplaceParts(Point, Point, Array[String], Array[Mark], Array[String])
   SetBlockKind(String, TextKind)
+  SetCodeFilename(String, String)
+  SetCodeHeightLimit(String, Bool)
+  SetCodeHeight(String, Int32?)
+  SetCodeWordWrap(String, Bool)
+  SetCodeLineNumbers(String, Bool)
   SetListDepth(String, Int32)
   SetTodoChecked(String, Bool)
   FormatRange(Point, Point, Mark, Bool)
@@ -402,6 +428,7 @@ pub struct State {
   prefix : String
   read_only : Bool
   markdown_task : String?
+  selected_empty_code : String?
 }
 pub fn State::apply(Self, Command) -> Self
 pub fn State::end_input_sequence(Self) -> Self
@@ -413,6 +440,7 @@ pub fn State::new(Document, read_only? : Bool, prefix? : String) -> Result[Self,
 pub fn State::not_equal(Self, Self) -> Bool
 pub fn State::operations(Self) -> Array[Operation]
 pub fn State::refresh(Self, Document, Selection) -> Self
+pub fn State::selected_empty_code(Self) -> String?
 pub fn State::snapshot(Self) -> Snapshot
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
@@ -556,13 +584,21 @@ pub(all) enum TextKind {
   NestedList(Bool, Int32)
   Todo(Bool, Int32)
   CodeBlock(String)
+  NamedCodeBlock(String, String)
+  CodeBlockWithHeight(String, String, CodeHeight)
+  CodeBlockWithDisplay(String, String, CodeHeight, CodeDisplay)
   Divider
   Image(ImageAttributes)
 }
+pub fn TextKind::code_display(Self) -> CodeDisplay
+pub fn TextKind::code_filename(Self) -> String
+pub fn TextKind::code_height(Self) -> CodeHeight
+pub fn TextKind::code_language(Self) -> String?
 pub fn TextKind::continuation_kind(Self) -> Self
 pub fn TextKind::equal(Self, Self) -> Bool
 pub fn TextKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn TextKind::is_atomic(Self) -> Bool
+pub fn TextKind::is_code(Self) -> Bool
 pub fn TextKind::is_list(Self) -> Bool
 pub fn TextKind::list_base(Self) -> Self
 pub fn TextKind::list_depth(Self) -> Int32

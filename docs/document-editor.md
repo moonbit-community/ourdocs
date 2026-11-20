@@ -8,6 +8,8 @@ The desktop composition places quiet save and online-member rows after metadata,
 
 At narrow widths the incumbent sidebar collapses into a header. Floating menus and the link form clamp to the viewport; the document stays unobstructed until an action needs controls. The document body retains its measure and avoids horizontal scrolling. Browser focus and composition remain owned by the existing editor adapter.
 
+The document pane scrolls independently of the sidebar and top navigation. It uses the browser's native vertical overscroll where available. Block dragging and text selection use the pane's edges for auto-scroll.
+
 ## Feedback and behavior
 
 One focusable status combines an icon and label for errors, offline state, connecting/catching up, saving, pending edits and confirmed saves. It includes both body acknowledgments and title drafts. The status tooltip holds automatic-save information or the relevant error details. A retry button appears only for body-save errors. Ctrl+S / Cmd+S use the existing body and title save flows and show deduplicated toast feedback; ordinary automatic saves stay quiet. See [Toasts and document save feedback](toasts.md). Transport failures retain the editor and reconnect automatically; policy or invalid-state errors expose explicit retry. Navigation and sign-out request confirmation before discarding unsaved work. Locale changes preserve content, selection, undo history and outstanding work.
@@ -22,7 +24,7 @@ The UI finish review was performed in-thread after delegated review attempts ret
 
 ## Online members and remote selections
 
-The presence row sits between save status and the formatting toolbar. It reports distinct authenticated people, shows up to five named identity avatars and an overflow count, and annotates multiple windows belonging to one person. Offline status clears the roster and explains that member information is unavailable. English/Chinese copy comes from the locale catalogs.
+The document byline shows the author followed by contributors in order of their first saved change. Up to three avatars appear in the stack, followed by a +N count for the remaining contributors. Hover or activate the stack to see the complete list and the current viewers. The panel groups multiple windows by account. Offline status clears the live viewers while the saved credits remain visible. English/Chinese copy comes from the locale catalogs.
 
 Six muted identity colors pair an avatar with that person's remote caret and selection; color supplements the visible name. Peer selections use CSS Custom Highlights with lower priority than the local selection. Caret lines and short name tags use a pointer-transparent layer outside the text surface. Rendering waits for the matching document projection, clips to the editor boundary and clears during local composition; it never moves local focus or selection. Each mounted editor owns and disposes its peer highlight names and style registration.
 
@@ -32,6 +34,8 @@ This extends the existing paper and platform typography. The mechanical design d
 ## Contextual block editing
 
 The authenticated page and independent two-replica playground both compose `editor_ui.view(editor, language)`. The component owns a block rail, slash/type menu, selection toolbar and isolated link popover. Each mounted editor has its own state/subscription; no login, transport, persistence or route logic enters these controls. A localized lightbulb hint appears only in the empty paragraph containing the focused, collapsed caret. Its centered 14px text contributes no independent input or layout box. Paragraphs and list items share a 1.6 line height and 12px block spacing. Browser interop supplies viewport geometry, input routing and focus, while command selection/search/lifecycle stays in MoonBit.
+
+The editor labels paragraph blocks **Text**. Every text block's menu includes a tip explaining that dropping a block onto an empty text block replaces it.
 
 Body headings with content below them show a disclosure button on hover or keyboard focus. The button stays visible while its section is collapsed and on touch devices. The heading's block menu offers Collapse section or Expand section according to the current state. The section extends to the next heading of the same or a higher rank in the same flow. Each editor instance keeps its own fold state and opens all sections when reopened. Dragging a collapsed heading moves its hidden content in one undoable edit, and drops after other collapsed headings stay outside their sections.
 
@@ -60,7 +64,7 @@ The contextual-editing increment passed 26 assertions each in native Chromium, f
 
 ## Backspace at a block boundary
 
-At content offset zero, Backspace first converts a heading or code block into a paragraph, preserving all source text and the stable block identity. List items retain hierarchical outdent behavior. The first paragraph of a quote exits one container level at its start, even when it contains text; its siblings remain quoted. Later paragraphs merge or delete within the same immediate container. Collapsed Backspace/Delete navigate across unrelated containers without merging them: text receives a caret at the approached edge, while an atomic block becomes selected. Empty-paragraph Backspace deletion resolves its backward landing point by the previous leaf identity, so removing whitespace before a quote cannot jump into the following quote. These transitions are core commands, shared across browser input modes and collaboration, and each structural step is independently undoable.
+At content offset zero, Backspace first converts a heading into a paragraph, preserving its text and stable block identity. Backspace selects an empty code block before removing it on the next press. A populated code block stays unchanged at its start. List items retain hierarchical outdent behavior. The first paragraph of a quote exits one container level at its start, even when it contains text; its siblings remain quoted. Later paragraphs merge or delete within the same immediate container. Collapsed Backspace/Delete navigate across unrelated containers without merging them: text receives a caret at the approached edge, while an atomic block becomes selected. Empty-paragraph Backspace deletion resolves its backward landing point by the previous leaf identity, so removing whitespace before a quote cannot jump into the following quote. These transitions are core commands, shared across browser input modes and collaboration, and each structural step is independently undoable.
 
 Selection toolbar placement follows selection direction: forward ranges prefer above the selected text, while backward ranges prefer below its right edge and extend left, away from the moving selection endpoint. CSS Anchor Positioning owns the preferred side and viewport flipping; the existing compatibility path follows the same direction rule.
 
@@ -90,7 +94,7 @@ Slash insertion is an explicit local input session. Typing a leading slash opens
 
 Code-copy controls use an accessible icon button and report pending/success/failure per block. The browser clipboard path copies exact source, with a temporary native textarea fallback when clipboard access is unavailable or rejected. The fallback restores focus and native selection without scrolling, and copying remains available in read-only mode. Language selectors display language names independently of persisted parser identifiers.
 
-Each code block offers a local Word wrap toggle, including in read-only mode. It defaults to horizontal scrolling and changes only the current editor view, preserving raw source, selection, parser identity, syntax trees and document undo. Enabling wrapping exposes long physical lines as visual rows; pointer hit testing and vertical navigation use their rendered geometry.
+Each code block saves its Word wrap, Show line numbers and Limit maximum height settings with the document. Read-only viewers see those saved settings. By default the block shows line numbers and scrolls horizontally. Enabling wrapping exposes long physical lines as visual rows with one number per physical line. Pointer hit testing and vertical navigation use the rendered geometry.
 
 Composition keeps the code block trailing whitespace node mounted. Entering, updating and confirming an IME preedit does not remove the writing space or move the writing hint; insertion hit testing remains disabled while composition owns input.
 

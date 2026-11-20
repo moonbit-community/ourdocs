@@ -203,6 +203,168 @@ test "multiline code clipboard matches pure projection in shared ranges" {
 }
 
 ///|
+test "code filenames converge independently from concurrent language and source edits" {
+  let initial : @core.Document = {
+    blocks: [
+      Text("code", CodeBlock("moonbit"), [
+        { text: "let test = \"中文😀\"\n", marks: [], },
+      ]),
+      @core.Block::paragraph("next", "After"),
+    ],
+  }
+  let a = Session::new(client_id=947UL, initial~).unwrap()
+  defer a.destroy()
+  let b = Session::join(client_id=948UL, a.export_update()).unwrap()
+  defer b.destroy()
+  a.dispatch(RenameCodeBlock("code", "例子.mbt"))
+  b.dispatch(SetKind(CodeBlock("typescript")))
+  b.dispatch(Insert("// Peer\n"))
+  exchange(a, b)
+  let named = a.view().snapshot.document
+  assert_eq(named, b.view().snapshot.document)
+  assert_eq(named.leaves()[0].kind, NamedCodeBlock("typescript", "例子.mbt"))
+  assert_true(named.leaves()[0].text.has_prefix("// Peer\n"))
+  assert_eq(a.required_schema(), 5)
+  let restored = Session::join(client_id=949UL, a.export_update()).unwrap()
+  defer restored.destroy()
+  assert_eq(restored.view().snapshot.document, named)
+  a.dispatch(DuplicateBlock("code"))
+  assert_eq(a.view().snapshot.document.leaves()[1].kind, named.leaves()[0].kind)
+  a.dispatch(Undo)
+  a.dispatch(Undo)
+  assert_eq(
+    a.view().snapshot.document.leaves()[0].kind,
+    CodeBlock("typescript"),
+  )
+  a.dispatch(Redo)
+  assert_eq(a.view().snapshot.document, named)
+  a.dispatch(RenameCodeBlock("code", "invalid\nfilename"))
+  assert_eq(a.view().snapshot.document, named)
+  a.dispatch(RenameCodeBlock("code", ""))
+  assert_eq(
+    a.view().snapshot.document.leaves()[0].kind,
+    CodeBlock("typescript"),
+  )
+}
+
+///|
+test "code height persists and merges independently of language, source, and the limit" {
+  let initial : @core.Document = {
+    blocks: [
+      Text("code", CodeBlock("moonbit"), [{ text: "let x = 1", marks: [], }]),
+    ],
+  }
+  let a = Session::new(client_id=950UL, initial~).unwrap()
+  defer a.destroy()
+  let b = Session::join(client_id=951UL, a.export_update()).unwrap()
+  defer b.destroy()
+  a.dispatch(ResizeCodeBlock("code", Some(440)))
+  assert_eq(a.view().snapshot.document, initial)
+  a.dispatch(ToggleCodeHeightLimit("code"))
+  exchange(a, b)
+  a.dispatch(ResizeCodeBlock("code", Some(440)))
+  b.dispatch(SetKind(CodeBlock("javascript")))
+  b.dispatch(RenameCodeBlock("code", "example.js"))
+  b.dispatch(Insert("// Peer\n"))
+  exchange(a, b)
+  assert_eq(a.view().snapshot.document, b.view().snapshot.document)
+  assert_eq(
+    a.view().snapshot.document.leaves()[0].kind,
+    CodeBlockWithHeight("javascript", "example.js", {
+      limited: true,
+      pixels: Some(440),
+    }),
+  )
+
+  a.dispatch(ToggleCodeHeightLimit("code"))
+  b.dispatch(ResizeCodeBlock("code", Some(380)))
+  exchange(a, b)
+  let disabled = a.view().snapshot.document
+  assert_eq(disabled, b.view().snapshot.document)
+  assert_eq(disabled.leaves()[0].kind.code_height(), {
+    limited: false,
+    pixels: Some(380),
+  })
+  assert_eq(disabled.leaves()[0].text, "// Peer\nlet x = 1")
+  assert_eq(a.required_schema(), 5)
+
+  let reopened = Session::join(client_id=952UL, a.export_update()).unwrap()
+  defer reopened.destroy()
+  assert_eq(reopened.view().snapshot.document, disabled)
+  reopened.dispatch(ToggleCodeHeightLimit("code"))
+  let manual = reopened.view().snapshot.document
+  assert_eq(manual.leaves()[0].kind.code_height(), {
+    limited: true,
+    pixels: Some(380),
+  })
+  reopened.dispatch(SetReadOnly(true))
+  reopened.dispatch(ResizeCodeBlock("code", None))
+  reopened.dispatch(ToggleCodeHeightLimit("code"))
+  assert_eq(reopened.view().snapshot.document, manual)
+  reopened.dispatch(SetReadOnly(false))
+  reopened.dispatch(ResizeCodeBlock("code", Some(0)))
+  assert_eq(reopened.view().snapshot.document, manual)
+  reopened.dispatch(ResizeCodeBlock("code", None))
+  assert_eq(reopened.view().snapshot.document.leaves()[0].kind.code_height(), {
+    limited: true,
+    pixels: None,
+  })
+  reopened.dispatch(Undo)
+  assert_eq(reopened.view().snapshot.document, manual)
+}
+
+///|
+test "code display settings persist independently and only affect their own block" {
+  let initial : @core.Document = {
+    blocks: [
+      Text("code", CodeBlock("moonbit"), [{ text: "let x = 1", marks: [], }]),
+      Text("other", CodeBlock("text"), []),
+    ],
+  }
+  let a = Session::new(client_id=953UL, initial~).unwrap()
+  defer a.destroy()
+  let b = Session::join(client_id=954UL, a.export_update()).unwrap()
+  defer b.destroy()
+  assert_eq(b.view().snapshot.document.leaves()[0].kind.code_display(), {
+    word_wrap: false,
+    line_numbers: true,
+  })
+
+  a.dispatch(ToggleCodeWordWrap("code"))
+  b.dispatch(ToggleCodeLineNumbers("code"))
+  b.dispatch(RenameCodeBlock("code", "example.js"))
+  exchange(a, b)
+  a.dispatch(SetKind(CodeBlock("javascript")))
+  a.dispatch(ToggleCodeHeightLimit("code"))
+  exchange(a, b)
+  let saved = a.view().snapshot.document
+  let kind = saved.leaves()[0].kind
+  assert_eq(saved, b.view().snapshot.document)
+  assert_eq(kind.code_language(), Some("javascript"))
+  assert_eq(kind.code_filename(), "example.js")
+  assert_eq(kind.code_display(), { word_wrap: true, line_numbers: false, })
+  assert_true(kind.code_height().limited)
+  assert_eq(saved.leaves()[0].text, "let x = 1")
+  assert_eq(saved.leaves()[1].kind, CodeBlock("text"))
+  assert_eq(a.required_schema(), 5)
+
+  let reopened = Session::join(client_id=955UL, a.export_update()).unwrap()
+  defer reopened.destroy()
+  assert_eq(reopened.view().snapshot.document, saved)
+  reopened.dispatch(SetReadOnly(true))
+  reopened.dispatch(ToggleCodeWordWrap("code"))
+  reopened.dispatch(ToggleCodeLineNumbers("code"))
+  assert_eq(reopened.view().snapshot.document, saved)
+  reopened.dispatch(SetReadOnly(false))
+  reopened.dispatch(ToggleCodeLineNumbers("code"))
+  assert_true(
+    reopened.view().snapshot.document.leaves()[0].kind.code_display().line_numbers,
+  )
+  reopened.dispatch(Undo)
+  assert_eq(reopened.view().snapshot.document, saved)
+}
+
+///|
 test "concurrent code edits language and move converge without losing Unicode" {
   let a = Session::new(client_id=945UL, initial={
     blocks: [

@@ -208,7 +208,7 @@ fn mention_occurrences(
 ) -> Map[String, MentionOccurrence] {
   let occurrences : Map[String, MentionOccurrence] = Map([])
   for leaf in document.leaves() {
-    if leaf.kind is CodeBlock(_) {
+    if leaf.kind.is_code() {
       continue
     }
     let spans = @core.mention_spans(leaf.runs)

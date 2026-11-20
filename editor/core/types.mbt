@@ -8,6 +8,9 @@ pub(all) enum TextKind {
   NestedList(Bool, Int32)
   Todo(Bool, Int32)
   CodeBlock(String)
+  NamedCodeBlock(String, String)
+  CodeBlockWithHeight(String, String, CodeHeight)
+  CodeBlockWithDisplay(String, String, CodeHeight, CodeDisplay)
   Divider
   Image(ImageAttributes)
 }
@@ -105,6 +108,11 @@ pub(all) enum Operation {
   ReplaceRange(Point, Point, String, Array[Mark], Array[String])
   ReplaceParts(Point, Point, Array[String], Array[Mark], Array[String])
   SetBlockKind(String, TextKind)
+  SetCodeFilename(String, String)
+  SetCodeHeightLimit(String, Bool)
+  SetCodeHeight(String, Int32?)
+  SetCodeWordWrap(String, Bool)
+  SetCodeLineNumbers(String, Bool)
   SetListDepth(String, Int32)
   SetTodoChecked(String, Bool)
   FormatRange(Point, Point, Mark, Bool)
@@ -132,12 +140,14 @@ pub struct State {
   prefix : String
   read_only : Bool
   markdown_task : String?
+  selected_empty_code : String?
 }
 
 ///|
 #derive(Eq, Debug)
 pub(all) enum Command {
   Select(Int32, Int32)
+  SelectEmptyCode
   Replace(Int32, Int32, String)
   InputText(Int32, Int32, String)
   InsertMention(Int32, Int32, Mention)
@@ -147,6 +157,11 @@ pub(all) enum Command {
   Backspace
   DeleteForward
   SetKind(TextKind)
+  RenameCodeBlock(String, String)
+  ToggleCodeHeightLimit(String)
+  ResizeCodeBlock(String, Int32?)
+  ToggleCodeWordWrap(String)
+  ToggleCodeLineNumbers(String)
   SetTodoChecked(String, Bool)
   InsertDivider
   InsertBlock(BlockInsertion)
@@ -217,9 +232,14 @@ pub fn State::is_composing(self : State) -> Bool {
 }
 
 ///|
+pub fn State::selected_empty_code(self : State) -> String? {
+  self.selected_empty_code
+}
+
+///|
 /// Focus loss and history navigation end transient typed-prefix recognition.
 pub fn State::end_input_sequence(self : State) -> State {
-  { ..self, markdown_task: None, }
+  { ..self, markdown_task: None, selected_empty_code: None, }
 }
 
 ///|
@@ -243,6 +263,13 @@ pub fn State::refresh(
     current: { ..self.current, document, selection, },
     operations: [],
     markdown_task,
+    selected_empty_code: self.selected_empty_code.filter(id => {
+      selection.anchor == selection.focus &&
+      selection.focus == { block: id, offset: 0, } &&
+      document.block(id) is Some(Text(_, kind, runs)) &&
+      kind.is_code() &&
+      runs.all(run => run.text.is_empty())
+    }),
   }
 }
 

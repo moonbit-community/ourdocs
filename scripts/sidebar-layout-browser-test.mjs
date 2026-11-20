@@ -124,7 +124,47 @@ try{
  const breadcrumb=page.locator('[data-breadcrumb-title]');check(await breadcrumb.innerText()==='Welcome to our shared space','breadcrumb shows the real document title');
  await page.getByRole('button',{name:'Edit title: Welcome to our shared space',exact:true}).click();await page.getByLabel('Document title',{exact:true}).fill('Navigation title');await page.getByLabel('Document title',{exact:true}).blur();
  await page.waitForFunction(()=>document.querySelector('[data-breadcrumb-title]')?.textContent==='Navigation title');check(true,'saving the document title updates the breadcrumb');
- await page.evaluate(()=>window.scrollBy(0,250));await frames();check(Math.abs((await page.locator('.workspace-topbar').boundingBox()).y)<1,'top navigation sticks to the viewport while scrolling');await page.evaluate(()=>window.scrollTo(0,0));await frames();
+ const pane = page.locator('.main-panel');
+ const topbar = page.locator('.workspace-topbar');
+ const paneBox = await pane.boundingBox();
+ const sidebarTop = (await sidebar.boundingBox()).y;
+ const topbarTop = (await topbar.boundingBox()).y;
+ await pane.evaluate(el => { el.style.paddingBottom = '110vh'; });
+ await page.mouse.move(paneBox.x + paneBox.width / 2, paneBox.y + paneBox.height / 2);
+ await page.mouse.wheel(0, 250);
+ await page.waitForFunction(() => document.querySelector('.main-panel').scrollTop > 0);
+ check(await page.evaluate(() => window.scrollY === 0) &&
+   (await sidebar.boundingBox()).y === sidebarTop && (await topbar.boundingBox()).y === topbarTop,
+ 'the document scrolls independently of the page, sidebar and top navigation');
+ check(await pane.evaluate(el => {
+   const style = getComputedStyle(el);
+   const viewport = getComputedStyle(document.documentElement);
+   return style.overflowY === 'auto' && style.overscrollBehaviorY === 'contain' &&
+     viewport.overflowY === 'clip' && viewport.overscrollBehaviorY === 'auto' &&
+     getComputedStyle(document.querySelector('.sidebar nav')).overscrollBehaviorY === 'none';
+ }), 'the document allows native vertical overscroll within the locked shell');
+ const documentScroll = await pane.evaluate(el => el.scrollTop);
+ await page.mouse.move(paneBox.x + paneBox.width / 2, topbarTop + 20);
+ await page.mouse.wheel(0, 250);
+ await frames();
+ check(await pane.evaluate(el => el.scrollTop) === documentScroll, 'wheel input over the topbar leaves the document in place');
+
+ await page.mouse.move(paneBox.x + paneBox.width / 2, paneBox.y + paneBox.height / 2);
+ for (const direction of [-1, 1]) {
+  const boundary = await pane.evaluate((el, direction) => {
+   el.scrollTop = direction < 0 ? 0 : el.scrollHeight;
+   return el.scrollTop;
+  }, direction);
+  await frames();
+  await page.mouse.wheel(0, 190 * direction);
+  await frames();
+  check(await pane.evaluate(el => el.scrollTop) === boundary &&
+    (await sidebar.boundingBox()).y === sidebarTop && (await topbar.boundingBox()).y === topbarTop &&
+    await page.evaluate(() => window.scrollY === 0),
+  `wheel input at the ${direction < 0 ? 'top' : 'bottom'} document boundary leaves the shell pinned`);
+ }
+ await pane.evaluate(el => { el.scrollTop = 0; el.style.removeProperty('padding-bottom'); });
+ await frames();
  await page.locator('#space-switcher').click();await page.locator('#space-switcher-panel').waitFor();
  const popup=await page.locator('#space-switcher-panel').boundingBox(),switcher=await page.locator('#space-switcher').boundingBox();
  check(popup.y+popup.height<=switcher.y+1,'bottom space switcher opens upward without clipping');

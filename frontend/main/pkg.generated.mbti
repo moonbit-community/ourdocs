@@ -63,6 +63,12 @@ type Document
 #derive(Eq, @json.FromJson, @json.ToJson)
 type DocumentAccess
 
+#derive(Eq, @json.FromJson, @json.ToJson)
+type DocumentContributor
+
+#derive(Eq, @json.FromJson, @json.ToJson)
+type DocumentContributors
+
 #derive(Eq, @json.FromJson)
 type DocumentData
 

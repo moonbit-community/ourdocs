@@ -49,11 +49,17 @@ try{
   const box=await surface.locator('[data-table-handle-zone='+zone+']').boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.waitForTimeout(160);
   check(await panel.locator('[data-drag-handle][data-block-type=table]').count()===0,zone+' selector region never creates a separate table block handle');
  }
- await page.mouse.move(5,5);await panel.locator('[data-block-rail]').waitFor({state:'detached'});await cells.nth(3).hover({position:{x:2,y:15}});await page.waitForTimeout(160);
- check(await panel.locator('[data-drag-handle]').count()===0,'an empty cell gutter does not reveal a hidden child handle');
+ const emptyCell = cells.nth(3);
+ const emptyBlock = await emptyCell.locator('[data-empty-paragraph]').getAttribute('data-block-id');
+ const cellActions = panel.locator(`[data-block-rail=${JSON.stringify(emptyBlock)}]`)
+   .getByRole('button', { name: 'Block actions', exact: true });
+ await page.mouse.move(5,5);await panel.locator('[data-block-rail]').waitFor({state:'detached'});await emptyCell.hover({position:{x:2,y:15}});await page.waitForTimeout(160);
+ check(await cellActions.count()===0,'an empty cell gutter does not reveal child actions');
  for(const position of [{x:14,y:15},{x:35,y:15}]){
-  await cells.nth(3).hover({position});await page.waitForTimeout(160);
-  check(await panel.locator('[data-drag-handle]').getAttribute('data-block-type')==='paragraph','cell interior retains its child handle even near the table left edge');
+  await emptyCell.hover({position});await cellActions.waitFor();
+  check(await cellActions.getAttribute('data-block-type') === 'paragraph' &&
+    await cellActions.getAttribute('data-drag-handle') === null,
+  'the cell interior exposes its empty paragraph actions without a drag grip');
  }
  await cells.nth(3).hover();await page.waitForTimeout(240);await corner.hover();await page.waitForTimeout(650);check(await panel.locator('[data-menu-component]').count()===0,'corner hover never opens a menu');
  check(await panel.locator('[data-drag-handle][data-block-type=table]').count()===0,'corner selector replaces the old table handle');

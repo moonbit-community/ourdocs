@@ -45,12 +45,61 @@ fn kind_value(kind : @core.TextKind) -> @yrs.Any {
       BulletedList => 4L
       NumberedList => 5L
       NestedList(_, _) => 0L
-      CodeBlock(_) => 6L
+      CodeBlock(_)
+      | NamedCodeBlock(_, _)
+      | CodeBlockWithHeight(_, _, _)
+      | CodeBlockWithDisplay(_, _, _, _) => 6L
       Divider => 7L
       Image(_) => 8L
       Todo(_, _) => 9L
     },
   )
+}
+
+///|
+fn code_filename_attribute(filename : String) -> @yrs.Any {
+  if filename.is_empty() {
+    Null
+  } else {
+    String(filename)
+  }
+}
+
+///|
+fn code_flag_attribute(value : Bool, default_value : Bool) -> @yrs.Any {
+  if value != default_value {
+    Bool(value)
+  } else {
+    Null
+  }
+}
+
+///|
+fn code_height_attribute(pixels : Int32?) -> @yrs.Any {
+  match pixels {
+    Some(value) => Integer(value.to_int64())
+    None => Null
+  }
+}
+
+///|
+fn code_metadata_attributes(kind : @core.TextKind) -> Array[(String, @yrs.Any)] {
+  let height = kind.code_height()
+  let display = kind.code_display()
+  let defaults = @core.CodeDisplay::default()
+  [
+    ("code-filename", code_filename_attribute(kind.code_filename())),
+    ("code-height-limited", code_flag_attribute(height.limited, false)),
+    ("code-height", code_height_attribute(height.pixels)),
+    (
+      "code-word-wrap",
+      code_flag_attribute(display.word_wrap, defaults.word_wrap),
+    ),
+    (
+      "code-line-numbers",
+      code_flag_attribute(display.line_numbers, defaults.line_numbers),
+    ),
+  ]
 }
 
 ///|
@@ -71,7 +120,7 @@ pub fn Session::required_schema(self : Session) -> Int32 {
     7
   } else if items.any(item => item.kind == Divider) {
     6
-  } else if items.any(item => item.kind is CodeBlock(_)) {
+  } else if items.any(item => item.kind.is_code()) {
     5
   } else if items.any(item => item.kind.list_depth() > 0) {
     4
@@ -100,11 +149,12 @@ fn marker_attributes(
     ),
     (
       "code-language",
-      match kind {
-        CodeBlock(language) => @yrs.String(language)
-        _ => Null
+      match kind.code_language() {
+        Some(language) => @yrs.String(language)
+        None => Null
       },
     ),
+    ..code_metadata_attributes(kind),
     ("list-depth", @yrs.Integer(kind.list_depth().to_int64())),
     (
       "todo-checked",
@@ -145,6 +195,11 @@ fn inline_attributes(marks : Array[@core.Mark]) -> Array[(String, @yrs.Any)] {
     ("block-kind", Null),
     ("image", Null),
     ("code-language", Null),
+    ("code-filename", Null),
+    ("code-height-limited", Null),
+    ("code-height", Null),
+    ("code-word-wrap", Null),
+    ("code-line-numbers", Null),
     ("list-depth", Null),
     ("todo-checked", Null),
     ("quote-path", Null),
@@ -219,6 +274,9 @@ fn entries(store : Store) -> Array[Entry] {
           let mut kind : @core.TextKind = Paragraph
           let mut depth = 0
           let mut language = "text"
+          let mut filename = ""
+          let mut height : @core.CodeHeight = { limited: false, pixels: None, }
+          let mut display = @core.CodeDisplay::default()
           let mut image : @core.ImageAttributes? = None
           let mut is_image = false
           let mut checked = false
@@ -244,6 +302,16 @@ fn entries(store : Store) -> Array[Entry] {
                   _ => None
                 }
               ("code-language", String(value)) => language = value
+              ("code-filename", String(value)) => filename = value
+              ("code-height-limited", Bool(value)) =>
+                height = { ..height, limited: value, }
+              ("code-height", Integer(value)) if value > 0L &&
+                value <= 2147483647L =>
+                height = { ..height, pixels: Some(value.to_int()), }
+              ("code-word-wrap", Bool(value)) =>
+                display = { ..display, word_wrap: value, }
+              ("code-line-numbers", Bool(value)) =>
+                display = { ..display, line_numbers: value, }
               ("quote-path", Array(values)) =>
                 path = values
                   .iter()
@@ -270,8 +338,8 @@ fn entries(store : Store) -> Array[Entry] {
                     dimensions: None,
                   })
               }
-            } else if kind is CodeBlock(_) {
-              CodeBlock(language)
+            } else if kind.is_code() {
+              @core.code_kind(language, filename, height~, display~)
             } else if kind is Todo(_, _) {
               Todo(checked, depth)
             } else {
@@ -403,7 +471,7 @@ fn Store::document(self : Store) -> @core.Document {
             } else {
               kind
             },
-            if kind is CodeBlock(_) {
+            if kind.is_code() {
               runs.map(run => { text: run.text, marks: [], })
             } else {
               runs.map(run => {
@@ -737,16 +805,12 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
           for run in piece.runs {
             for i in 0..<run.text.length() {
               let ch = run.text.unsafe_get(i)
-              if (
-                  kind is CodeBlock(_) &&
-                  !(logical.kind is CodeBlock(_)) &&
-                  ch == 0x2028
-                ) ||
-                (!(kind is CodeBlock(_)) && ch == 10) {
+              if (kind.is_code() && !logical.kind.is_code() && ch == 0x2028) ||
+                (!kind.is_code() && ch == 10) {
                 store.text.remove_range(at + i, 1)
                 store.text.insert_with_attributes(
                   at + i,
-                  if kind is CodeBlock(_) {
+                  if kind.is_code() {
                     "\n"
                   } else {
                     "\u2028"
@@ -755,7 +819,7 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
                 )
               }
             }
-            if (kind is CodeBlock(_) || logical.kind is CodeBlock(_)) &&
+            if (kind.is_code() || logical.kind.is_code()) &&
               !run.text.is_empty() {
               store.text.format(at, run.text.length(), inline_attributes([]))
             }
@@ -781,18 +845,49 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
           store.text.format(piece.marker, 1, [
             (
               "code-language",
-              match kind {
-                CodeBlock(language) => @yrs.String(language)
-                _ => Null
+              match kind.code_language() {
+                Some(language) => @yrs.String(language)
+                None => Null
               },
             ),
           ])
+          if !kind.is_code() || !logical.kind.is_code() {
+            store.text.format(piece.marker, 1, code_metadata_attributes(kind))
+          }
           if !kind.is_list() {
             store.text.format(piece.marker, 1, [
               ("list-depth", @yrs.Integer(0L)),
             ])
           }
         }
+      }
+    SetCodeFilename(id, _)
+    | SetCodeHeightLimit(id, _)
+    | SetCodeHeight(id, _)
+    | SetCodeWordWrap(id, _)
+    | SetCodeLineNumbers(id, _) =>
+      if ordered_entries(store)
+        .iter()
+        .find_first(item => item.id == id && item.kind.is_code())
+        is Some(item) {
+        let defaults = @core.CodeDisplay::default()
+        let attribute = match operation {
+          SetCodeFilename(_, filename) =>
+            ("code-filename", code_filename_attribute(filename))
+          SetCodeHeightLimit(_, limited) =>
+            ("code-height-limited", code_flag_attribute(limited, false))
+          SetCodeHeight(_, pixels) =>
+            ("code-height", code_height_attribute(pixels))
+          SetCodeWordWrap(_, value) =>
+            ("code-word-wrap", code_flag_attribute(value, defaults.word_wrap))
+          SetCodeLineNumbers(_, value) =>
+            (
+              "code-line-numbers",
+              code_flag_attribute(value, defaults.line_numbers),
+            )
+          _ => abort("Expected a code block attribute operation")
+        }
+        store.text.format(item.marker, 1, [attribute])
       }
     SetQuotePath(id, path) =>
       for item in entries(store) {
@@ -1024,7 +1119,13 @@ fn Store::commit(
       MoveListSubtree(_, target, _) => [target]
       MoveContainerBlock(_, leaves, target, _, _)
       | MoveSectionBlocks(_, leaves, target, _, _) => [..leaves, target]
-      SetBlockKind(id, _) | SetQuotePath(id, _) => [id]
+      SetBlockKind(id, _)
+      | SetQuotePath(id, _)
+      | SetCodeFilename(id, _)
+      | SetCodeHeightLimit(id, _)
+      | SetCodeHeight(id, _)
+      | SetCodeWordWrap(id, _)
+      | SetCodeLineNumbers(id, _) => [id]
       FormatRange(left, right, _, _)
       | ReplaceRange(left, right, _, _, _)
       | ReplaceParts(left, right, _, _, _) => [left.block, right.block]

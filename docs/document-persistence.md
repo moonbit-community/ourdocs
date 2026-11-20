@@ -26,8 +26,10 @@ HTTP snapshots and WebSocket deltas enter one store method. It imports existing 
 
 All private endpoints require the existing authenticated session. Reads and writes verify space membership through backend queries; unauthorized and absent document IDs both return 404. Every space member currently has write access because this product has no viewer/editor role distinction. HTTP mutations require `X-Ourdocs-Request: 1`. Responses use `Cache-Control: no-store`.
 
-- `GET /api/documents/:id` returns `{ document, content }`. Content contains base64 `state`, `schema_version`, `revision`, and `updated_at`.
+- `GET /api/documents/:id` includes `document`, `content`, and `contributors`. Content contains base64 `state`, `schema_version`, `revision`, and `updated_at`. The `contributors` field and `GET /api/documents/:id/contributors` return `{ version, people }` to authorized readers.
 - `PUT /api/documents/:id/state` accepts `{ state, schema_version, revision }` for snapshot clients. The server decodes base64 before storage and preserves existing CRDT identities when merging.
+
+The creator remains the document author. Each other account enters the contributor list on its first accepted change to the title or body. Attribution commits with the edit, survives later edits and undo, and grants no permissions. Opening a document, moving the caret, and retrying a save of unchanged content leave the list untouched. Attribution starts with new edits after this feature is deployed.
 - A changed save returns committed content with an incremented revision. A duplicate save retains the revision.
 - An outdated revision returns HTTP 409 with current content. The client can import it and retry its merged state. Accepted HTTP changes also notify active WebSocket peers.
 - Malformed binary, missing dependencies, invalid projections, and unsupported schemas return 400. The bounded request stream is limited to 2,800,000 bytes and decoded/merged state to 2 MiB; oversized states return 413. Authentication failure returns 401.

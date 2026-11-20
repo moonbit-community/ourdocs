@@ -34,6 +34,7 @@ fn status_live() -> LiveView {
     revision: 1,
     updated_at: "",
     members: [],
+    contributors: { version: 0, people: [], },
     local_status: "ready",
   }
 }

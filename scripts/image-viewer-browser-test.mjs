@@ -25,6 +25,7 @@ const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.p
 const api=await request.newContext({baseURL,extraHTTPHeaders:{'X-Ourdocs-Request':'1'}});
 let server,log='',assertions=0;const check=(value,message)=>{assert.ok(value,message);assertions++;};
 const surface=page.locator('.blocks-surface'),images=surface.locator('[data-image-attachment]'),viewer=page.locator('[data-image-viewer]'),stage=viewer.locator('[data-viewer-stage]'),picture=viewer.locator('[data-viewer-image]');
+const documentPane = page.locator('[data-editor-scrollport]');
 const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 async function ready(){await page.waitForFunction(()=>document.querySelector('[data-image-viewer]')?.dataset.viewerReady==='true');await frames();}
 async function close(){await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('[data-image-viewer]')?.open);await frames();}
@@ -58,9 +59,11 @@ try{
  await page.keyboard.press('ArrowLeft');await ready();check(await viewer.getAttribute('data-image-viewer')===first,'Left arrow restores the previous image');
  await viewer.locator('[data-viewer-image]').evaluate(el=>el.dispatchEvent(new Event('error')));await viewer.getByRole('button',{name:'Try again',exact:true}).waitFor();await viewer.getByRole('button',{name:'Try again',exact:true}).click();await ready();check(true,'viewer image errors expose a retry path that restores the image');
  await page.screenshot({path:join(directory,'desktop.png')});
- const scroll=await page.evaluate(()=>scrollY),text=await surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.text);await page.keyboard.type('should not edit');await page.keyboard.press('Backspace');await frames();
+ const scroll = await documentPane.evaluate(pane => pane.scrollTop);
+ const text = await surface.evaluate(el => document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.text);
+ await page.keyboard.type('should not edit');await page.keyboard.press('Backspace');await frames();
  check(await surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.text)===text,'modal keyboard input cannot edit the document behind it');
- check(await page.evaluate(()=>scrollY)===scroll,'viewer interactions preserve page scroll');
+ check(await documentPane.evaluate(pane => pane.scrollTop) === scroll, 'viewer interactions preserve document scroll');
  await close();check(await page.evaluate(()=>document.activeElement?.matches('.blocks-surface')||!!document.activeElement?.closest('.blocks-surface')),'closing restores focus to the invoking editor');
  await images.first().hover();const downloadButton=images.first().getByRole('button',{name:'Download',exact:true});
  check(await downloadButton.evaluate(el=>getComputedStyle(el.parentElement).opacity==='1'),'hover reveals the image download action');

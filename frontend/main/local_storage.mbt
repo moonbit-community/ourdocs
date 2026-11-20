@@ -193,6 +193,9 @@ async fn cached_response(path : String, owner : String) -> Response noraise {
               if data.access is Some(access) {
                 payload["access"] = @json.to_json(access)
               }
+              if data.contributors is Some(contributors) {
+                payload["contributors"] = @json.to_json(contributors)
+              }
               return { status: 299, data: Json::object(payload), }
             }
           }
@@ -251,6 +254,15 @@ fn merged_baseline(previous : String, incoming : String) -> String {
     let access = if next.access is Some(_) { next.access } else { old.access }
     if access is Some(access) {
       payload["access"] = @json.to_json(access)
+    }
+    let contributors = match (old.contributors, next.contributors) {
+      (Some(old), Some(next)) =>
+        Some(if old.version > next.version { old } else { next })
+      (None, next) => next
+      (old, None) => old
+    }
+    if contributors is Some(contributors) {
+      payload["contributors"] = @json.to_json(contributors)
     }
     Json::object(payload).stringify()
   } catch {

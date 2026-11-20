@@ -41,6 +41,7 @@ priv struct Wire {
   focus : Int32
   readOnly : Bool
   composing : Bool
+  selectedCode : String?
   leaves : Array[WireLeaf]
   peers : Array[@collab.RemoteCursor]
 }
@@ -62,6 +63,7 @@ priv enum Msg {
   Group(Array[@core.Command])
   Refresh
   CodeLanguage(String, String)
+  CodeFilename(String, String)
   SetHeadingFold(String, Bool)
   RevealHeading(String)
 }
@@ -77,6 +79,7 @@ fn wire(state : @collab.View) -> String {
     peers: state.peers,
     readOnly: state.read_only,
     composing: state.composing,
+    selectedCode: state.selected_empty_code,
     leaves: snapshot.document
     .leaves()
     .map(leaf => WireLeaf::{
@@ -85,17 +88,14 @@ fn wire(state : @collab.View) -> String {
       text: leaf.text,
       list: leaf.kind.is_list(),
       is_atom: leaf.kind.is_atomic(),
-      mention_spans: if leaf.kind is CodeBlock(_) {
+      mention_spans: if leaf.kind.is_code() {
         []
       } else {
         @core.mention_spans(leaf.runs).map(span => {
           (leaf.start + span.0, leaf.start + span.1)
         })
       },
-      language: match leaf.kind {
-        CodeBlock(language) => language
-        _ => ""
-      },
+      language: leaf.kind.code_language().unwrap_or(""),
     }),
   }
   .to_json()
@@ -219,6 +219,7 @@ fn apply_input(session : @collab.Session, event : InputEvent) -> Unit {
     "focus" => session.set_focused(true)
     "blur" => session.set_focused(false)
     "select" => session.dispatch(Select(event.anchor, event.focus))
+    "select-empty-code" => session.dispatch(SelectEmptyCode)
     "text" => {
       let length = session.view().snapshot.document.plain_text().length()
       session.dispatch(
@@ -239,7 +240,7 @@ fn apply_input(session : @collab.Session, event : InputEvent) -> Unit {
       let code = snapshot.document
         .leaves()
         .any(leaf => {
-          leaf.id == snapshot.selection.focus.block && leaf.kind is CodeBlock(_)
+          leaf.id == snapshot.selection.focus.block && leaf.kind.is_code()
         })
       session.dispatch(Insert(if code { "\n" } else { "\u2028" }))
     }
@@ -276,10 +277,12 @@ pub fn create(
   on_change? : @rabbita.Emit[@core.Document],
   code_language? : @rabbita.Val[String],
   code_language_picker~ : (CodeLanguagePicker) -> @html.Html = native_code_language_picker,
+  code_display_options? : @rabbita.Val[CodeSettingsRenderer],
   copy_code? : @rabbita.Val[String],
   copy_feedback? : @rabbita.Val[CodeCopyLabels],
   plain_text? : @rabbita.Val[String],
   word_wrap? : @rabbita.Val[String],
+  code_view_labels? : @rabbita.Val[CodeViewLabels],
   continue_writing? : @rabbita.Val[String],
   paragraph_placeholder? : @rabbita.Val[String],
   heading_fold_labels? : @rabbita.Val[HeadingFoldLabels],
@@ -301,7 +304,7 @@ pub fn create(
     if images is None ||
       view.read_only ||
       view.composing ||
-      view.snapshot.selected_leaves().any(leaf => leaf.kind is CodeBlock(_)) {
+      view.snapshot.selected_leaves().any(leaf => leaf.kind.is_code()) {
       return None
     }
     let doc = view.snapshot.document
@@ -332,6 +335,8 @@ pub fn create(
           folded = folded.copy()
           folded.remove(id) |> ignore
         }
+        CodeFilename(block, filename) =>
+          session.dispatch(RenameCodeBlock(block, filename.trim().to_owned()))
         CodeLanguage(block, language) =>
           if @core.code_languages.contains(language) &&
             !previous.composing &&
@@ -339,7 +344,7 @@ pub fn create(
             let doc = session.view().snapshot.document
             if doc.leaves().iter().find_first(leaf => leaf.id == block)
               is Some(leaf) &&
-              leaf.kind is CodeBlock(_) {
+              leaf.kind.is_code() {
               let selection = session.view().snapshot.selection
               session.dispatch_group([
                 Select(leaf.start, leaf.start),
@@ -374,23 +379,26 @@ pub fn create(
     },
     subscriptions=(model, emit) => {
       let (state, _) = model
-      @sub.custom_sub(
-        "blocks:\{id}",
-        Local,
-        InputBinding(
-          id,
-          session,
-          wire(state),
-          emit,
-          receive_images,
-          backspace_at_start,
+      @sub.batch([
+        @sub.custom_sub(
+          "blocks:\{id}",
+          Local,
+          InputBinding(
+            id,
+            session,
+            wire(state),
+            emit,
+            receive_images,
+            backspace_at_start,
+          ),
+          @sub.SubLoader(load_binding),
         ),
-        @sub.SubLoader(load_binding),
-      )
+        code_resize_subscription(id, emit.map(command => Dispatch(command))),
+      ])
     },
   )
   let state = editor_state.map(model => model.0)
-  let (copies, copy_emit) = code_controls(id, session)
+  let (copies, copy_emit) = code_controls(session)
   let code_labels = code_language
     .unwrap_or(label.map(_ => "Code language"))
     .map3(
@@ -404,10 +412,27 @@ pub fn create(
     ),
     (labels, feedback) => (labels, feedback),
   )
-  let labels = code_labels.map3(
+  let labels = code_labels.map5(
     continue_writing.unwrap_or(label.map(_ => "Click to continue writing")),
     word_wrap.unwrap_or(label.map(_ => "Word wrap")),
-    (code, writing, wrap) => (code, writing, wrap),
+    code_view_labels.unwrap_or(
+      label.map(_ => {
+        filename: "File name",
+        settings: "Code settings",
+        line_numbers: "Show line numbers",
+        limit_height: "Limit maximum height",
+        resize_height: "Resize code block",
+      }),
+    ),
+    code_display_options.unwrap_or(
+      @rabbita.Val::constant({
+        identity: "",
+        render: native_code_display_options,
+      }),
+    ),
+    (code, writing, wrap, extra, settings) => {
+      (code, writing, wrap, extra, settings)
+    },
   )
   let labels = labels.map2(
     paragraph_placeholder.unwrap_or(label.map(_ => "")),
@@ -470,7 +495,16 @@ pub fn create(
       let (state, copies, folds) = state
       let (labels, todo_label) = labels
       let (
-        (((code_labels, copy_feedback), writing, wrap_label), placeholder),
+        (
+          (
+            (code_labels, copy_feedback),
+            writing,
+            wrap_label,
+            code_view_labels,
+            code_display_options,
+          ),
+          placeholder,
+        ),
         table_labels,
       ) = labels
       if !supported() {
@@ -524,7 +558,7 @@ pub fn create(
                 copies,
                 copy_emit,
                 copy_feedback,
-                wrap_label,
+                (wrap_label, code_view_labels, code_display_options.render),
                 state.composing,
                 table_labels,
                 todo_label,
@@ -704,7 +738,7 @@ fn render_blocks(
   copies : CodeControls,
   copy_emit : @rabbita.Emit[CodeControlMsg],
   copy_feedback : CodeCopyLabels,
-  wrap_label : String,
+  code_options : (String, CodeViewLabels, (CodeDisplayOptions) -> @html.Html),
   composing : Bool,
   table_labels : TableLabels,
   todo_label : String,
@@ -743,11 +777,11 @@ fn render_blocks(
     let tag = match kind {
       Paragraph => "p"
       Heading(level) => "h\{level}"
-      CodeBlock(_) => "pre"
+      _ if kind.is_code() => "pre"
       _ => "div"
     }
     let outer = attrs
-    let attrs = if kind is CodeBlock(_) { @html.Attrs::build() } else { attrs }
+    let attrs = if kind.is_code() { @html.Attrs::build() } else { attrs }
     let attrs = attrs.data_set("block-id", id)
     let folded = foldable && folds.collapsed.contains(id)
     let attrs = if foldable {
@@ -775,11 +809,12 @@ fn render_blocks(
     } else {
       attrs
     }
-    let attrs = if kind is CodeBlock(language) {
+    let code_display = kind.code_display()
+    let attrs = if kind.code_language() is Some(language) {
       attrs
       .class("blocks-code-block")
       .data_set("code-language", language)
-      .data_set("word-wrap", copies.wrapped.contains(id).to_string())
+      .data_set("word-wrap", code_display.word_wrap.to_string())
     } else {
       attrs
     }
@@ -798,7 +833,7 @@ fn render_blocks(
     }
     let children = if runs.is_empty() {
       [@html.br()]
-    } else if kind is CodeBlock(_) {
+    } else if kind.is_code() {
       [@html.text(runs.map(run => run.text).join(""))]
     } else {
       render_runs(runs)
@@ -806,7 +841,7 @@ fn render_blocks(
     if runs.last() is Some(last) &&
       (
         last.text.has_suffix("\u2028") ||
-        (kind is CodeBlock(_) && last.text.has_suffix("\n"))
+        (kind.is_code() && last.text.has_suffix("\n"))
       ) {
       children.push(@html.br())
     }
@@ -816,43 +851,53 @@ fn render_blocks(
       )
     }
     let content = @html.node(tag, attrs, children)
-    if kind is CodeBlock(language) {
+    if kind.code_language() is Some(language) {
       let status = copies.states.get(id).map(value => value.status)
-      @html.div(class="blocks-code-container", attrs=outer, [
+      let (wrap_label, code_view_labels, display_options) = code_options
+      let filename = kind.code_filename()
+      let line_numbers = code_display.line_numbers
+      let height = kind.code_height()
+      let limited = height.limited
+      let body_id = "\{owner}-code-body-\{id}"
+      let frame = @html.Attrs::build()
+      let frame = match height.pixels {
+        Some(pixels) => frame.style("--blocks-code-height", "\{pixels}px")
+        _ => frame
+      }
+      let chrome = [
         @html.div(
           class="blocks-code-controls",
           attrs=@html.Attrs::build().contenteditable("false"),
           [
-            if read_only {
-              @html.span(
-                class="blocks-code-language",
-                code_language_name(language, labels.2),
-              )
-            } else {
-              code_language_picker({
-                id: "\{owner}-code-language-\{id}",
-                block: id,
-                label: labels.0,
-                value: language,
-                options: @core.code_languages.map(value => {
-                  (value, code_language_name(value, labels.2))
-                }),
-                change: emit.map(value => CodeLanguage(id, value)),
+            @html.div(class="blocks-code-file", [
+              code_file_icon(language),
+              code_filename_field(
+                id,
+                filename,
+                code_view_labels.filename,
                 disabled,
-              })
-            },
-            @html.div(class="blocks-code-actions", [
-              @html.button(
-                class="blocks-code-icon-button",
-                disabled=composing,
-                attrs=@html.Attrs::build()
-                  .data_set("code-word-wrap", id)
-                  .aria_label(wrap_label)
-                  .aria_pressed(copies.wrapped.contains(id).to_string())
-                  .data_set("tooltip", wrap_label),
-                on_click=copy_emit(ToggleWordWrap(id)),
-                word_wrap_icon(),
+                emit.map(value => CodeFilename(id, value)),
               ),
+            ]),
+            @html.div(class="blocks-code-actions", [
+              if read_only {
+                @html.span(
+                  class="blocks-code-language",
+                  code_language_name(language, labels.2),
+                )
+              } else {
+                code_language_picker({
+                  id: "\{owner}-code-language-\{id}",
+                  block: id,
+                  label: labels.0,
+                  value: language,
+                  options: @core.code_languages.map(value => {
+                    (value, code_language_name(value, labels.2))
+                  }),
+                  change: emit.map(value => CodeLanguage(id, value)),
+                  disabled,
+                })
+              },
               @html.button(
                 class="blocks-code-icon-button",
                 disabled=status is Some(Pending),
@@ -879,6 +924,27 @@ fn render_blocks(
                 on_click=copy_emit(CopyCode(id)),
                 code_copy_icon(status),
               ),
+              display_options({
+                id: "\{owner}-code-settings-\{id}",
+                block: id,
+                label: code_view_labels.settings,
+                wrap_label,
+                line_numbers_label: code_view_labels.line_numbers,
+                height_label: code_view_labels.limit_height,
+                wrapped: code_display.word_wrap,
+                line_numbers,
+                height_limited: limited,
+                disabled: composing,
+                read_only,
+                change: option => {
+                  match option {
+                    "word-wrap" => emit(Dispatch(ToggleCodeWordWrap(id)))
+                    "line-numbers" => emit(Dispatch(ToggleCodeLineNumbers(id)))
+                    "limit-height" => emit(Dispatch(ToggleCodeHeightLimit(id)))
+                    _ => @rabbita.none
+                  }
+                },
+              }),
             ]),
           ],
         ),
@@ -901,8 +967,43 @@ fn render_blocks(
         } else {
           @html.nothing
         },
-        content,
-      ])
+        @html.div(
+          id=body_id,
+          class="blocks-code-body",
+          attrs=@html.Attrs::build()
+            .data_set("line-numbers", line_numbers.to_string())
+            .data_set("code-scroll", limited.to_string()),
+          [
+            if line_numbers {
+              @html.div(
+                class="blocks-code-gutter",
+                attrs=@html.Attrs::build()
+                  .aria_hidden("true")
+                  .contenteditable("false"),
+                @html.nothing,
+              )
+            } else {
+              @html.nothing
+            },
+            content,
+          ],
+        ),
+        if limited {
+          code_resize_handle(
+            id,
+            body_id,
+            code_view_labels.resize_height,
+            disabled,
+          )
+        } else {
+          @html.nothing
+        },
+      ]
+      @html.div(
+        class="blocks-code-container",
+        attrs=outer.data_set("code-height-limited", limited.to_string()),
+        @html.div(class="blocks-code-frame", attrs=frame, chrome),
+      )
     } else {
       content
     }
@@ -1128,7 +1229,7 @@ fn render_blocks(
               copies,
               copy_emit,
               copy_feedback,
-              wrap_label,
+              code_options,
               composing,
               table_labels,
               todo_label,
@@ -1260,7 +1361,7 @@ fn render_blocks(
       Quote(id, children) => {
         let content = render_blocks(
           owner, children, emit, labels, code_language_picker, disabled, images,
-          image_labels, image_action, copies, copy_emit, copy_feedback, wrap_label,
+          image_labels, image_action, copies, copy_emit, copy_feedback, code_options,
           composing, table_labels, todo_label, folds, paragraph_placeholder, placeholder_block,
         )
         // Decoration owns a real hit region without adding a document block.

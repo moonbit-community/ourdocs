@@ -1,7 +1,7 @@
 ///|
 /// Block capabilities are shared by command planning and contextual controls.
 pub fn TextKind::supports_inline_formatting(self : TextKind) -> Bool {
-  !self.is_atomic() && !(self is CodeBlock(_))
+  !self.is_atomic() && !self.is_code()
 }
 
 ///|

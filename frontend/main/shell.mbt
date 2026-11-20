@@ -339,11 +339,15 @@ fn workspace_component(
           account,
           inbox,
         ),
-        main_(class="main-panel", [
-          error_banner(language, session.error),
-          document_management_feedback(management, language, document_emit),
-          content,
-        ]),
+        main_(
+          class="main-panel",
+          attrs=Attrs::build().data_set("editor-scrollport", ""),
+          [
+            error_banner(language, session.error),
+            document_management_feedback(management, language, document_emit),
+            content,
+          ],
+        ),
       ],
     )
   })

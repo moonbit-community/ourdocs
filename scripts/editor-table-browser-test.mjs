@@ -47,6 +47,16 @@ try{
  check(JSON.stringify(await table.locator('tr').first().locator('[data-block-id]').allTextContents())===JSON.stringify(['Name','Notes','Status']),'typing and Tab navigation stay in the intended cells');
  await page.keyboard.press('Shift+Tab');await page.keyboard.press('Enter');await page.keyboard.insertText('More detail');await converge();check(await cells.nth(1).locator('p').count()===2,'Enter creates an independent paragraph inside the same cell');
  const paragraph=cells.nth(0).locator('p').first();await paragraph.click({position:{x:1,y:8}});await page.keyboard.press('Home');const original=(await state()).text;await page.keyboard.press('Backspace');await converge();check((await state()).text===original&&await cells.count()===9,'Backspace at the first position neither exits nor destroys a cell');
+ const notes=cells.nth(1).locator('p').first();
+ await notes.click({position:{x:1,y:8}});await page.keyboard.press('Home');
+ const notesStart=(await state()).focus;
+ await page.keyboard.press('Backspace');await frames();
+ check((await state()).focus===notesStart&&(await state()).text===original,'Backspace at the start of a populated cell keeps its caret and text');
+ await page.keyboard.press('Shift+Tab');await frames();
+ check((await state()).focus===(await state()).leaves[0].start,'Shift+Tab goes to the previous cell even when the current cell has text');
+ await cells.nth(3).locator('p').click();await page.keyboard.press('Backspace');await frames();
+ const statusLeaf=(await state()).leaves.find(leaf=>leaf.text==='Status');
+ check((await state()).focus===statusLeaf.start+statusLeaf.text.length&&(await state()).text===original,'Backspace in a blank cell moves to the previous row’s last cell without modifying either cell');
  await axis('column',1);check(await surface.locator('[data-cell-selected]').count()===3,'a column selector highlights the complete column');check(await panel.locator('[data-drag-handle]').isVisible()===false,'grid selection hides the global block handle');await page.keyboard.press('Backspace');await converge();check(await table.locator('tr').first().locator('[data-block-id]').allTextContents().then(values=>values[0]==='Name'&&values.at(-1)==='Status'),'clearing a selected column preserves other columns');check(await cells.nth(1).locator('p').count()===1&&await cells.nth(1).locator('p').textContent()==='','clearing cell content retains one empty paragraph');
  await clearGrid();await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();check(await cells.nth(1).locator('p').count()===2,'one undo restores the cleared column and its paragraph structure');
  await axis('column',0,'after');await clearGrid();check(await table.locator('col').count()===4&&await cells.count()===12,'insert-column menu updates the complete rectangular grid');await axis('column',1,'delete');check(await table.locator('col').count()===3&&await cells.count()===9,'delete-column removes only the chosen column');

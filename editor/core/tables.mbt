@@ -696,10 +696,14 @@ fn insert_table(state : State, reference : String, after : Bool) -> State {
 }
 
 ///|
-fn navigate_table(state : State, backwards : Bool) -> State {
+fn navigate_table(
+  state : State,
+  backwards : Bool,
+  backspace~ : Bool = false,
+) -> State {
   let doc = state.current.document
-  guard doc.table_location(state.current.selection.focus.block)
-    is Some((table, row, column)) &&
+  let block = state.current.selection.focus.block
+  guard doc.table_location(block) is Some((table, row, column)) &&
     doc.table(table) is Some(data) else {
     return state
   }
@@ -715,7 +719,12 @@ fn navigate_table(state : State, backwards : Bool) -> State {
   let index = cells.search_by(value => value == (row, column)).unwrap()
   let next = index + (if backwards { -1 } else { 1 })
   if next < 0 {
-    return state
+    guard backspace else { return state }
+    let leaves = doc.leaves()
+    guard leaves.search_by(leaf => leaf.id == block) is Some(first) && first > 0 else {
+      return state
+    }
+    return navigate_block_boundary(state, leaves[first - 1].id, true)
   }
   if next >= cells.length() {
     let last = doc.block_leaves(table).last().unwrap().id
@@ -736,8 +745,13 @@ fn navigate_table(state : State, backwards : Bool) -> State {
   }
   let (r, c) = cells[next]
   let blocks = data.cell(table, r, c)
-  let leaf = Document::{ blocks, }.leaves()[0]
-  let point = { block: leaf.id, offset: 0, }
+  let leaves = Document::{ blocks, }.leaves()
+  let point = if backspace {
+    let leaf = leaves.last().unwrap()
+    { block: leaf.id, offset: leaf.text.length(), }
+  } else {
+    { block: leaves[0].id, offset: 0, }
+  }
   {
     ..state,
     current: {

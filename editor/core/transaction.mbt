@@ -209,11 +209,7 @@ fn replace_text(
     let next = replace_text(paragraph, a, b, value, parts?)
     return { ..next, operations: [..paragraph.operations, ..next.operations], }
   }
-  let marks = if first.kind is CodeBlock(_) {
-    []
-  } else {
-    state.current.marks.copy()
-  }
+  let marks = if first.kind.is_code() { [] } else { state.current.marks.copy() }
   let removed : Set[String] = Set([])
   for leaf in leaves {
     if leaf.start >= first.start && leaf.start <= last.start {
@@ -224,7 +220,7 @@ fn replace_text(
     .replace_all(old="\r\n", new="\n")
     .replace_all(old="\r", new="\n")
   let parts = parts.unwrap_or(
-    if first.kind is CodeBlock(_) {
+    if first.kind.is_code() {
       [normalized]
     } else {
       normalized
@@ -265,7 +261,7 @@ fn replace_text(
           first.kind.continuation_kind()
         },
         normalize_runs(
-          if first.kind is CodeBlock(_) {
+          if first.kind.is_code() {
             runs.map(run => { text: run.text, marks: [], })
           } else {
             runs.map(run => {
@@ -286,7 +282,7 @@ fn replace_text(
     { ..state.current, document, selection: { anchor: point, focus: point, }, },
     next_id,
     [
-      if first.kind is CodeBlock(_) || parts.any(part => part.contains("\n")) {
+      if first.kind.is_code() || parts.any(part => part.contains("\n")) {
         ReplaceParts(
           left,
           right,
@@ -338,6 +334,7 @@ fn set_kind(
   blocks : Array[Block],
   ids : Set[String],
   kind : TextKind,
+  preserve_code_metadata~ : Bool = true,
 ) -> Array[Block] {
   blocks.map(block => {
     match block {
@@ -350,22 +347,31 @@ fn set_kind(
               !(kind is NestedList(_, _)) &&
               !(kind is Todo(_, depth) && depth > 0) {
               kind.with_list_depth(previous.list_depth())
+            } else if preserve_code_metadata &&
+              kind is CodeBlock(language) &&
+              previous.is_code() {
+              code_kind(
+                language,
+                previous.code_filename(),
+                height=previous.code_height(),
+                display=previous.code_display(),
+              )
             } else {
               kind
             }
           } else {
             previous
           },
-          if ids.contains(id) && kind is CodeBlock(_) {
+          if ids.contains(id) && kind.is_code() {
             runs.map(run => {
-              text: if previous is CodeBlock(_) {
+              text: if previous.is_code() {
                 run.text
               } else {
                 run.text.replace_all(old="\u2028", new="\n")
               },
               marks: [],
             })
-          } else if ids.contains(id) && previous is CodeBlock(_) {
+          } else if ids.contains(id) && previous.is_code() {
             runs.map(run => {
               ..run,
               text: run.text.replace_all(old="\n", new="\u2028"),
@@ -374,9 +380,15 @@ fn set_kind(
             runs
           },
         )
-      Quote(id, children) => Quote(id, set_kind(children, ids, kind))
+      Quote(id, children) =>
+        Quote(id, set_kind(children, ids, kind, preserve_code_metadata~))
       Table(id, data) =>
-        Table(id, data.map_cells(id, children => set_kind(children, ids, kind)))
+        Table(
+          id,
+          data.map_cells(id, children => {
+            set_kind(children, ids, kind, preserve_code_metadata~)
+          }),
+        )
     }
   })
 }
@@ -609,9 +621,11 @@ fn exit_empty_quote(state : State) -> State? {
 
 ///|
 fn State::apply_literal(self : State, command : Command) -> State {
+  let selected_empty_code = self.selected_empty_code
   let self = {
     ..self,
     operations: [],
+    selected_empty_code: None,
     markdown_task: match command {
       Insert(_) | InputText(_, _, _) => self.markdown_task
       Select(anchor, focus) if anchor == focus &&
@@ -624,6 +638,17 @@ fn State::apply_literal(self : State, command : Command) -> State {
   match command {
     Select(anchor, focus) =>
       { ..self, current: select(self.current, anchor, focus), }
+    SelectEmptyCode => {
+      let { anchor, focus, } = self.current.selection
+      if anchor == focus &&
+        self.current.document.block(focus.block) is Some(Text(_, kind, runs)) &&
+        kind.is_code() &&
+        runs.all(run => run.text.is_empty()) {
+        { ..self, selected_empty_code: Some(focus.block), }
+      } else {
+        self
+      }
+    }
     InsertTable(_, _)
     | TableAction(_, _)
     | ClearTableCells(_, _, _)
@@ -646,6 +671,11 @@ fn State::apply_literal(self : State, command : Command) -> State {
     SubmitTableCell => submit_table_cell(self)
     SetReadOnly(value) => { ..self, read_only: value, composing: false, }
     _ if self.read_only => self
+    RenameCodeBlock(id, filename) => rename_code_block(self, id, filename)
+    ToggleCodeHeightLimit(id)
+    | ResizeCodeBlock(id, _)
+    | ToggleCodeWordWrap(id)
+    | ToggleCodeLineNumbers(id) => update_code_settings(self, id, command)
     SetTodoChecked(id, checked) => {
       if self.composing {
         return self
@@ -701,7 +731,7 @@ fn State::apply_literal(self : State, command : Command) -> State {
         let leaf = self.current.document
           .leaves()
           .filter(leaf => leaf.id == self.current.selection.focus.block)[0]
-        if leaf.kind is CodeBlock(_) {
+        if leaf.kind.is_code() {
           let offset = self.current.selection.focus.offset
           let prefix = leaf.text[:offset]
             .to_owned()
@@ -744,6 +774,9 @@ fn State::apply_literal(self : State, command : Command) -> State {
       replace_text(self, start, end, text)
     }
     Backspace | DeleteForward => {
+      if selected_empty_code is Some(block) && !self.composing {
+        return delete_block(self, block)
+      }
       let (start, end) = selected_bounds(self.current)
       if start != end {
         return replace_text(self, start, end, "")
@@ -793,7 +826,12 @@ fn State::apply_literal(self : State, command : Command) -> State {
       if kind is Image(attrs) {
         return insert_image(self, attrs)
       }
-      if kind is CodeBlock(language) && !code_languages.contains(language) {
+      if (
+          kind.code_language() is Some(language) &&
+          !code_languages.contains(language)
+        ) ||
+        !valid_code_filename(kind.code_filename()) ||
+        !kind.code_height().valid() {
         return self
       }
       if kind is Heading(level) && (level < 1 || level > 4) {
@@ -835,6 +873,30 @@ fn State::apply_literal(self : State, command : Command) -> State {
             .unwrap()
           if old.kind.list_base() != leaf.kind.list_base() {
             operations.push(SetBlockKind(leaf.id, leaf.kind.list_base()))
+            if old.kind.is_code() && leaf.kind.is_code() {
+              let filename = leaf.kind.code_filename()
+              let height = leaf.kind.code_height()
+              let previous = old.kind.code_height()
+              if filename != old.kind.code_filename() {
+                operations.push(SetCodeFilename(leaf.id, filename))
+              }
+              if height.limited != previous.limited {
+                operations.push(SetCodeHeightLimit(leaf.id, height.limited))
+              }
+              if height.pixels != previous.pixels {
+                operations.push(SetCodeHeight(leaf.id, height.pixels))
+              }
+              let display = leaf.kind.code_display()
+              let previous = old.kind.code_display()
+              if display.word_wrap != previous.word_wrap {
+                operations.push(SetCodeWordWrap(leaf.id, display.word_wrap))
+              }
+              if display.line_numbers != previous.line_numbers {
+                operations.push(
+                  SetCodeLineNumbers(leaf.id, display.line_numbers),
+                )
+              }
+            }
           }
           if leaf.kind.is_list() &&
             (

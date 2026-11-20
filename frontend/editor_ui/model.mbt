@@ -95,7 +95,7 @@ fn block_choices(
 ) -> Array[Choice] {
   let items = [
     (
-      "paragraph", "editor.paragraph", "editor.paragraphHint", "paragraph", "text paragraph 正文 文本",
+      "paragraph", "editor.paragraph", "editor.paragraphHint", "paragraph", "text paragraph 正文 段落 文本",
     ),
     (
       "heading1", "editor.heading1", "editor.heading1Hint", "heading1", "h1 heading title 一级 标题",
@@ -166,7 +166,7 @@ fn slash_state(snapshot : @core.Snapshot) -> Surface {
     return Closed
   }
   let leaf = active_leaf(snapshot)
-  if leaf.kind is CodeBlock(_) || leaf.kind.is_atomic() {
+  if leaf.kind.is_code() || leaf.kind.is_atomic() {
     return Closed
   }
   let prefix = leaf.text[:snapshot.selection.focus.offset].to_owned()

@@ -140,11 +140,18 @@ pub fn Document::validate(self : Document) -> String? {
           if kind is Heading(level) && (level < 1 || level > 4) {
             return Some("Heading levels must be between 1 and 4.")
           }
-          if kind is CodeBlock(language) && !code_languages.contains(language) {
+          if kind.code_language() is Some(language) &&
+            !code_languages.contains(language) {
             return Some("Unsupported code language.")
           }
+          if !valid_code_filename(kind.code_filename()) {
+            return Some("Invalid code filename.")
+          }
+          if !kind.code_height().valid() {
+            return Some("Invalid code height.")
+          }
           for run in runs {
-            if (!(kind is CodeBlock(_)) && run.text.contains("\n")) ||
+            if (!kind.is_code() && run.text.contains("\n")) ||
               run.text.contains("\r") {
               return Some("Text runs cannot contain block separators.")
             }
@@ -227,7 +234,7 @@ fn copy_blocks(blocks : Array[Block]) -> Array[Block] {
         Text(
           id,
           kind,
-          if kind is CodeBlock(_) {
+          if kind.is_code() {
             normalize_runs(runs.map(run => { text: run.text, marks: [], }))
           } else {
             normalize_runs(runs)
@@ -372,6 +379,7 @@ pub fn State::new(
     prefix,
     read_only,
     markdown_task: None,
+    selected_empty_code: None,
   })
 }
 

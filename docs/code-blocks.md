@@ -1,14 +1,18 @@
 # Code blocks and incremental syntax highlighting
 
-Code blocks use `Text(id, CodeBlock(language), runs)` in the existing domain tree. One stable block ID owns the source, including embedded LF, indentation, trailing spaces and UTF-16 text. Code has no inline marks. Supported language IDs are `text`, `moonbit`, `javascript`, `typescript`, `json`, `python` and `bash`.
+Code blocks retain a stable ID, language, optional filename and literal source, including embedded LF, indentation, trailing spaces and UTF-16 text. Code has no inline marks. Supported language IDs are `text`, `moonbit`, `javascript`, `typescript`, `json`, `python` and `bash`.
 
 ## Editing
 
-Use `/code` or the block menu to create a MoonBit code block. Its language selector changes the shared block kind and is undoable. The Copy code icon exports exact source, excluding controls, and reports success or failure. It falls back to a temporary native clipboard selection when direct clipboard access fails. The language selector displays language names while retaining parser IDs. A local Word wrap icon changes visual rows without changing source, history or the peer editor. Read-only code remains selectable and copyable; language changes are disabled while read-only or composing. Controls use the English and Chinese catalogs.
+Use `/code` or the block menu to create a MoonBit code block. The left side of the header shows the language's file icon and an optional filename field. Enter or blur saves the filename as collaborative metadata, independently of the source and language. On the right, the language selector, Copy code and Code settings appear when the pointer is over the block or a control receives keyboard focus. These actions are visible by default on touch screens. Word wrap and Show line numbers are saved with each code block and shared with collaborators. Line numbers start enabled and follow physical lines, including blank lines. Wrapping starts disabled. Read-only readers see the saved settings and can copy exact source. Controls use the English and Chinese catalogs.
 
-Enter inserts LF and retains the current line's leading whitespace. Shift+Enter inserts a literal LF. Tab inserts two spaces or indents selected lines; Shift+Tab removes one indentation unit. Cmd/Ctrl+Enter creates a following paragraph without splitting the code. Backspace at content offset zero first changes the code block to a paragraph while preserving source. Formatting commands do not add inline marks. Converting between prose and code maps soft lines to/from LF, retaining the one-unit UTF-16 offset contract.
+Enter inserts LF and retains the current line's leading whitespace. Shift+Enter inserts a literal LF. Tab inserts two spaces or indents selected lines; Shift+Tab removes one indentation unit. Cmd/Ctrl+Enter creates a following paragraph without splitting the code. At the start of an empty code block, Backspace selects the block and a second press removes it. At the start of populated code, Backspace leaves the block in place. Formatting commands do not add inline marks. Converting between prose and code maps soft lines to/from LF, retaining the one-unit UTF-16 offset contract.
 
-Internal clipboard fragments preserve code kinds, languages and embedded LF independently of block separators. HTML exports `<pre><code class="language-…">`; importing `<pre>` preserves literal source and recognizes supported language classes on its `<code>` child. Unknown languages become plain text. Rich content pasted into existing code is inserted as source text.
+Cmd/Ctrl+A selects the current code block's source, or the block itself when empty. Press it again to select the document.
+
+Limit maximum height lets code scroll once the block reaches an 800:480 width-to-height ratio. Drag the bottom edge or use Up and Down on the focused resize handle to set the block height, including when the source is short. Double-click the edge or press Enter on the handle to restore automatic sizing. The limit and custom height are shared with collaborators and saved with the document. Read-only viewers see the saved height.
+
+Internal clipboard fragments preserve code kinds, languages, filenames and embedded LF independently of block separators. HTML exports `<pre><code class="language-…">`; importing `<pre>` preserves literal source and recognizes supported language classes on its `<code>` child. Unknown languages become plain text. Rich content pasted into existing code is inserted as source text.
 
 ## Incremental worker
 

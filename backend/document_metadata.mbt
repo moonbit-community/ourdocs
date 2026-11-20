@@ -132,6 +132,7 @@ pub fn Store::rename_document(
     [Text(id), Int(expected_revision + 1)],
   )
   |> ignore
+  self.record_document_contribution(id, user)
   let renamed = self.document_metadata(user, id).unwrap()
   self.db.commit()
   committed = true

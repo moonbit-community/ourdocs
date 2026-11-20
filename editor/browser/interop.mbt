@@ -20,6 +20,24 @@ extern "js" fn register(
   #|      if (entry && !entry.disposed && (!entry.inputLocks.size || kind === 'blur')) entry.callback(JSON.stringify({ kind, start: 0, end: 0, text: '', anchor: 0, focus: 0, ...values }));
   #|    };
   #|    const leaves = entry => [...entry.element.querySelectorAll('[data-block-id]')];
+  #|    const scrollAtEdge = (entry, y, inset, step) => {
+  #|      const pane = entry?.element?.closest('[data-editor-scrollport]');
+  #|      const { top, bottom } = pane?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight };
+  #|      const delta = y < top + inset ? -step : y > bottom - inset ? step : 0;
+  #|      if (!delta) return false;
+  #|      const scroller = pane || document.scrollingElement;
+  #|      const before = scroller.scrollTop;
+  #|      scroller.scrollTop += delta;
+  #|      return scroller.scrollTop !== before;
+  #|    };
+  #|    const codeChrome = '.blocks-code-controls, [data-code-resize]';
+  #|    const codeScroll = source => source?.parentElement?.dataset.codeScroll === 'true' ? source.parentElement : null;
+  #|    const codeViewport = body => {
+  #|      const bounds = body.getBoundingClientRect();
+  #|      const top = bounds.top + body.clientTop, left = bounds.left + body.clientLeft;
+  #|      const gutter = body.querySelector(':scope > .blocks-code-gutter');
+  #|      return { top, bottom: top + body.clientHeight, left: left + (gutter?.offsetWidth || 0), right: left + body.clientWidth };
+  #|    };
   #|    const chromeOwnsFocus = entry => !!document.querySelector(`[data-editor-chrome="${entry.id}"]`)?.contains(document.activeElement);
   #|    const clearBlockSelection = entry => entry.element?.querySelectorAll('[data-block-selected]').forEach(el=>el.removeAttribute('data-block-selected'));
   #|    const leafElement = (entry, id) => id && entry.element.querySelector(`[data-block-id="${CSS.escape(id)}"]`);
@@ -149,6 +167,71 @@ extern "js" fn register(
   #|      const rendered = leaves(entry);
   #|      return rendered.length === entry.state.leaves.length && rendered.every((element, index) => { const leaf=entry.state.leaves[index]; return element.dataset.blockId===leaf.id && (leaf.is_atom ? element.hasAttribute('data-block-atomic') : element.textContent===(leaf.language ? leaf.text : leaf.text.replace(/\u2028/g, '\n'))); });
   #|    };
+  #|    const codeCaretVisible = (source, rect) => {
+  #|      const body = codeScroll(source);
+  #|      if (!body) return true;
+  #|      const viewport = codeViewport(body);
+  #|      return rect.top >= viewport.top && rect.bottom <= viewport.bottom &&
+  #|        rect.left >= viewport.left && rect.left < viewport.right;
+  #|    };
+  #|    const revealCodeCaret = entry => {
+  #|      const { focus, leaves } = entry.state;
+  #|      const leaf = leaves.find(leaf => focus <= leaf.start + leaf.text.length);
+  #|      const body = codeScroll(leafElement(entry, leaf?.id));
+  #|      if (!body) return;
+  #|      const rect = caretRect(entry, focus);
+  #|      const viewport = codeViewport(body);
+  #|      if (rect.top < viewport.top) body.scrollTop += rect.top - viewport.top - 4;
+  #|      else if (rect.bottom > viewport.bottom) body.scrollTop += rect.bottom - viewport.bottom + 4;
+  #|      if (rect.left < viewport.left) body.scrollLeft += rect.left - viewport.left - 4;
+  #|      else if (rect.right > viewport.right) body.scrollLeft += rect.right - viewport.right + 4;
+  #|    };
+  #|    const fitCodeChrome = source => {
+  #|      const body = codeScroll(source);
+  #|      if (!body?.offsetHeight) return;
+  #|      const frame = body.parentElement;
+  #|      const minimum = frame.offsetHeight - body.offsetHeight + parseFloat(getComputedStyle(body).minBlockSize);
+  #|      const size = minimum + 'px';
+  #|      if (frame.style.getPropertyValue('--blocks-code-min-height') !== size) {
+  #|        frame.style.setProperty('--blocks-code-min-height', size);
+  #|      }
+  #|    };
+  #|    const paintCodeNumbers = (leaf, source) => {
+  #|      const gutter=source.parentElement.querySelector(':scope > .blocks-code-gutter');
+  #|      if(!gutter||!source.getClientRects().length||source.textContent!==leaf.text)return;
+  #|      const style=getComputedStyle(source),rect=source.getBoundingClientRect();
+  #|      const lineHeight=parseFloat(style.lineHeight),padding=parseFloat(style.paddingBlockStart);
+  #|      const wrapped=source.dataset.wordWrap==='true';
+  #|      const viewport = codeScroll(source)?.getBoundingClientRect();
+  #|      const top = Math.max(0, viewport?.top ?? 0), bottom = Math.min(innerHeight, viewport?.bottom ?? innerHeight);
+  #|      const from=wrapped?0:Math.max(0,Math.floor((top-rect.top-padding)/lineHeight)-3);
+  #|      const to=wrapped?Infinity:Math.ceil((bottom-rect.top)/lineHeight)+3;
+  #|      const layout=[source.clientWidth,lineHeight,padding,wrapped,from,to].join(':');
+  #|      if(gutter.codeLayout===layout&&gutter.codeSource===leaf.text)return;
+  #|      const lines=gutter.codeSource===leaf.text?gutter.codeLines:leaf.text.split('\n');
+  #|      gutter.codeLayout=layout;gutter.codeSource=leaf.text;gutter.codeLines=lines;
+  #|      gutter.style.setProperty('--code-number-digits',String(lines.length).length);
+  #|      const range=document.createRange(),node=source.firstChild;
+  #|      const first=wrapped&&node?.nodeType===Node.TEXT_NODE&&node.length>0?(range.setStart(node,0),range.setEnd(node,1),range.getBoundingClientRect().top):null;
+  #|      const fragment=document.createDocumentFragment();
+  #|      let offset=0,previous=padding-lineHeight;
+  #|      for(let index=from;index<Math.min(to,lines.length);index++){
+  #|        let top=padding+index*lineHeight;
+  #|        if(first !== null){
+  #|          let row;
+  #|          if(offset<node.length){
+  #|            range.setStart(node,offset);range.setEnd(node,offset+1);
+  #|            row=range.getClientRects()[0];
+  #|          }else row=source.querySelector('br')?.getBoundingClientRect();
+  #|          top=Math.max(previous+lineHeight,row?.height?padding+row.top-first:0);
+  #|          previous=top;offset+=lines[index].length+1;
+  #|        }
+  #|        const number=document.createElement('span');
+  #|        number.textContent=String(index+1);number.style.insetBlockStart=top+'px';
+  #|        fragment.append(number);
+  #|      }
+  #|      gutter.replaceChildren(fragment);
+  #|    };
   #|    const bounds = entry => {
   #|      if (manager.active !== entry || !manager.context || entry.state.readOnly) return;
   #|      if (!matchesRender(entry)) return;
@@ -192,8 +275,10 @@ extern "js" fn register(
   #|          ranges[color].push(...highlightRanges(entry, Math.min(peer.anchor, peer.focus), Math.max(peer.anchor, peer.focus)));
   #|        }
   #|        const focused = entry.state.leaves.find(leaf => peer.focus <= leaf.start + leaf.text.length);
-  #|        if (foldedContent(leafElement(entry, focused?.id))) continue;
+  #|        const block = leafElement(entry, focused?.id);
+  #|        if (foldedContent(block)) continue;
   #|        const rect = caretRect(entry, peer.focus, null);
+  #|        if (!codeCaretVisible(block, rect)) continue;
   #|        const caret = document.createElement('span');
   #|        caret.className = 'blocks-peer-caret';
   #|        caret.dataset.peerId = String(peer.id);
@@ -220,6 +305,18 @@ extern "js" fn register(
   #|    };
   #|    const paint = entry => {
   #|      if (!entry.element || entry.disposed) return;
+  #|      if (entry.revealCodeFocus && matchesRender(entry)) {
+  #|        entry.revealCodeFocus = false;
+  #|        if (document.activeElement === entry.element) revealCodeCaret(entry);
+  #|      }
+  #|      const rendered=leaves(entry);
+  #|      if(rendered.length===entry.state.leaves.length)for(const [index,leaf] of entry.state.leaves.entries()){
+  #|        const node = rendered[index];
+  #|        if (leaf.language && node.dataset.blockId === leaf.id) {
+  #|          fitCodeChrome(node);
+  #|          paintCodeNumbers(leaf, node);
+  #|        }
+  #|      }
   #|      paintPeers(entry);
   #|      const caret = entry.element.parentElement.querySelector('[data-blocks-caret]');
   #|      if (manager.active !== entry || entry.inputLocks.size) { clearBlockSelection(entry); if (caret) caret.hidden = true; return; }
@@ -234,6 +331,10 @@ extern "js" fn register(
   #|      }
   #|      const start=Math.min(anchor,focus),end=Math.max(anchor,focus),showBlocks=(document.activeElement===entry.element||chromeOwnsFocus(entry))&&document.hasFocus();
   #|      const selectedBlocks=new Set();
+  #|      if(showBlocks&&entry.state.selectedCode){
+  #|        const selected=leafElement(entry,entry.state.selectedCode)?.closest('.blocks-code-container');
+  #|        if(selected)selectedBlocks.add(selected);
+  #|      }
   #|      if(showBlocks&&start!==end){
   #|        const tableBounds=new Map(),rendered=leaves(entry);
   #|        for(const [index,leaf] of entry.state.leaves.entries()){
@@ -255,13 +356,15 @@ extern "js" fn register(
   #|      }
   #|      if (caret) {
   #|        const atom=entry.state.leaves.some(leaf=>leaf.is_atom&&focus>=leaf.start&&focus<=leaf.start+1);
-  #|        const visible = !atom && anchor === focus && document.activeElement === entry.element && document.hasFocus() && !entry.state.readOnly &&
+  #|        const visible = !atom && !entry.state.selectedCode && anchor === focus && document.activeElement === entry.element && document.hasFocus() && !entry.state.readOnly &&
   #|          !foldedContent(leafElement(entry, entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length)?.id));
   #|        caret.hidden = !visible;
   #|        if (visible) {
   #|          const rect = caretRect(entry, focus);
-  #|          const cell=leafElement(entry,entry.state.leaves.find(leaf=>focus<=leaf.start+leaf.text.length)?.id)?.closest('[data-table-cell]'),scroller=cell?.closest('.blocks-table-scroller');
-  #|          if(scroller){const box=scroller.getBoundingClientRect();caret.hidden=rect.left<box.left||rect.right>box.right;}
+  #|          const block = leafElement(entry, entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length)?.id);
+  #|          const scroller = block?.closest('.blocks-table-scroller');
+  #|          const table = scroller?.getBoundingClientRect();
+  #|          caret.hidden = !codeCaretVisible(block, rect) || !!table && (rect.left < table.left || rect.right > table.right);
   #|          const parent = entry.element.parentElement.getBoundingClientRect();
   #|          caret.style.left = `${rect.left - parent.left}px`;
   #|          caret.style.top = `${rect.top - parent.top}px`;
@@ -466,10 +569,25 @@ extern "js" fn register(
   #|      }
   #|      send(entry, 'select', { anchor, focus });
   #|    };
+  #|    const selectCodeContents = entry => {
+  #|      const { anchor, focus, leaves, selectedCode } = entry.state;
+  #|      const start = Math.min(anchor, focus), end = Math.max(anchor, focus);
+  #|      const code = leaves.find(leaf => leaf.language && start >= leaf.start && end <= leaf.start + leaf.text.length);
+  #|      if (!code) return false;
+  #|      const codeEnd = code.start + code.text.length;
+  #|      if (start === code.start && end === codeEnd) {
+  #|        if (code.text.length || selectedCode === code.id) return false;
+  #|        send(entry, 'select-empty-code');
+  #|      } else {
+  #|        select(entry, code.start, codeEnd);
+  #|      }
+  #|      return true;
+  #|    };
   #|    const keydown = (entry, event) => {
   #|      if(entry.inputLocks.size){event.preventDefault();return;}
   #|      if(event.target.closest?.('a[data-block-link],[data-mention-id]'))return;
-  #|      if(event.target.closest?.(".blocks-todo-control,.blocks-code-controls,.blocks-image button,[data-table-axis],[data-table-cell-select],[data-table-insert],[data-resize-column],[data-resize-row],[data-heading-toggle]"))return;
+  #|      if(event.target.closest?.(codeChrome))return;
+  #|      if(event.target.closest?.(".blocks-todo-control,.blocks-image button,[data-table-axis],[data-table-cell-select],[data-table-insert],[data-resize-column],[data-resize-row],[data-heading-toggle]"))return;
   #|      if (manager.active === entry && !entry.state.readOnly) manager.context.focus?.();
   #|      if (event.isComposing || manager.composing) return;
   #|      const modifier = event.metaKey || event.ctrlKey;
@@ -480,7 +598,13 @@ extern "js" fn register(
   #|        const key = event.key.toLowerCase();
   #|        if (event.shiftKey && event.code === 'Digit8') command = 'bulleted-list';
   #|        if (event.shiftKey && event.code === 'Digit7') command = 'numbered-list';
-  #|        if (key === 'a') { event.preventDefault(); select(entry, 0, text.length, null, false); return; }
+  #|        if (key === 'a') {
+  #|          event.preventDefault();
+  #|          if (!event.repeat && (event.shiftKey || !selectCodeContents(entry))) {
+  #|            select(entry, 0, text.length, null, false);
+  #|          }
+  #|          return;
+  #|        }
   #|        if (key === 'b') command = 'bold';
   #|        if (key === 'i') command = 'italic';
   #|        if (key === 'u') command = 'underline';
@@ -506,7 +630,8 @@ extern "js" fn register(
   #|        event.preventDefault();
   #|        if (!readOnly) {
   #|          const backwards = event.key === 'Backspace';
-  #|          if(backwards&&anchor===0&&focus===0&&!modifier&&!event.altKey&&!event.shiftKey&&!event.repeat){send(entry,'backspace-start');return;}
+  #|          if(backwards&&entry.state.selectedCode&&event.repeat)return;
+  #|          if(backwards&&anchor===0&&focus===0&&!codeLeaf&&!cell&&!modifier&&!event.altKey&&!event.shiftKey&&!event.repeat){send(entry,'backspace-start');return;}
   #|          const leaf = entry.state.leaves.find(leaf => focus === leaf.start);
   #|          if(start===end){
   #|            const index=entry.state.leaves.findIndex(leaf=>focus<=leaf.start+leaf.text.length),current=entry.state.leaves[index];
@@ -779,7 +904,7 @@ extern "js" fn register(
   #|        element.addEventListener('pointerdown', event => {
   #|          consumedLinkPress=false;
   #|          if(event.target.closest?.('.blocks-image button,.blocks-todo-control,[data-heading-toggle]'))return;
-  #|          if(event.target.closest?.(".blocks-code-controls"))return;
+  #|          if(event.target.closest?.(codeChrome))return;
   #|          if (event.button !== 0) return;
   #|          // pointerdown.detail is zero. Keep mouse compatibility events so
   #|          // mousedown supplies the platform's native multi-click count.
@@ -789,7 +914,7 @@ extern "js" fn register(
   #|        }, options);
   #|        element.addEventListener('mousedown', event => {
   #|          if(event.target.closest?.('.blocks-image button,.blocks-todo-control,[data-heading-toggle]'))return;
-  #|          if(event.target.closest?.(".blocks-code-controls"))return;
+  #|          if(event.target.closest?.(codeChrome))return;
   #|          if (event.button !== 0 || mousePointer === null) return;
   #|          event.preventDefault();
   #|          beginSelection(event, mousePointer, event.detail);
@@ -817,7 +942,7 @@ extern "js" fn register(
   #|            if (unit.start < drag.anchor) select(entry, drag.end, unit.start);
   #|            else select(entry, drag.anchor, Math.max(drag.end, unit.end));
   #|          }
-  #|          if (event.clientY < 30 || event.clientY > innerHeight - 30) window.scrollBy(0, event.clientY < 30 ? -18 : 18);
+  #|          scrollAtEdge(entry, event.clientY, 30, 18);
   #|        }, options);
   #|        element.addEventListener('pointerleave', () => element.removeAttribute('data-trailing-hover'), options);
   #|        element.addEventListener('pointerup', event => {
@@ -835,7 +960,8 @@ extern "js" fn register(
   #|        for (const name of ['pointercancel', 'lostpointercapture']) element.addEventListener(name, event => { if (event.pointerId === drag?.id || event.pointerId === mousePointer) endSelection(); }, options);
   #|        const resize = new ResizeObserver(() => schedule(entry));
   #|        resize.observe(element);
-  #|        const mutation = new MutationObserver(() => {
+  #|        const mutation = new MutationObserver(records => {
+  #|          if(records.every(record=>record.target.parentElement?.closest('.blocks-code-gutter')||record.target.closest?.('.blocks-code-gutter')))return;
   #|          entry.syntax.schedule();
   #|          // Selection-dependent views may replace equivalent DOM nodes. Rebind
   #|          // their StaticRanges before the next paint without emptying a live
@@ -864,6 +990,7 @@ extern "js" fn register(
   #|      const next = JSON.parse(raw);
   #|      if (entry.state.text !== next.text) { entry.caretAffinity = null; entry.preferredX = null; }
   #|      const selectionChanged = entry.state.anchor !== next.anchor || entry.state.focus !== next.focus;
+  #|      if (manager.active === entry && entry.state.focus !== next.focus) entry.revealCodeFocus = true;
   #|      if (manager.active === entry && (entry.state.text !== next.text || selectionChanged && (next.anchor === next.focus || manager.composing))) clearHighlights();
   #|      entry.state = next;
   #|      if(entry.inputLocks.size&&entry.element)entry.element.contentEditable='false';
@@ -891,7 +1018,12 @@ extern "js" fn register(
   #|    };
   #|    manager.suspendPeers = id => { const entry = manager.entries.get(id); if (entry) { entry.suspendPeers = true; clearPeers(entry); } };
   #|    manager.finish = id => { const entry = manager.entries.get(id); if (entry) finishComposition(entry); };
+  #|    manager.scrollAtEdge = (id, y, inset, step) => scrollAtEdge(manager.entries.get(id), y, inset, step);
   #|    manager.focus = id => { const entry = manager.entries.get(id); if (!entry?.element || entry.inputLocks.size) return; entry.element.focus({ preventScroll: true }); activate(entry); };
+  #|    manager.selectCodeContents = id => {
+  #|      const entry = manager.entries.get(id);
+  #|      return !!entry && selectCodeContents(entry);
+  #|    };
   #|    manager.selectAll = id => {const entry=manager.entries.get(id);if(!entry?.element||entry.inputLocks.size||manager.composing)return;manager.focus(id);select(entry,0,entry.state.text.length,null,false);};
   #|    // Pointer editing owns an input lease, not a hidden caret. Releasing the
   #|    // last lease restores platform input without changing logical selection.

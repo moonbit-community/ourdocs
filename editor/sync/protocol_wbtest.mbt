@@ -55,14 +55,23 @@ test "presence payloads bound ephemeral state without accepting duplicate peers"
     color: 2,
     cursor,
   }
-  let roster : Roster = { self_id: 1, members: [entry], }
+  let roster : Roster = {
+    self_id: 1,
+    members: [entry],
+    contributors_version: Some(4),
+  }
   assert_true(decode_roster(encode_roster(roster)).unwrap() == roster)
   assert_true(
-    decode_roster(encode_roster({ self_id: 1, members: [entry, entry], }))
+    decode_roster(b"{\"self_id\":1,\"members\":[]}").unwrap().contributors_version
+    is None,
+  )
+  assert_true(
+    decode_roster(encode_roster({ ..roster, members: [entry, entry], }))
     is Err(_),
   )
   assert_true(
-    decode_roster(encode_roster({ self_id: 0, members: [], })) is Err(_),
+    decode_roster(encode_roster({ ..roster, self_id: 0, members: [], }))
+    is Err(_),
   )
   assert_true(decode_roster(Bytes::make(131073, b'\x00')) is Err(_))
 }

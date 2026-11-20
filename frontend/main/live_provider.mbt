@@ -10,6 +10,7 @@ struct LiveView {
   revision : Int32
   updated_at : String
   members : Array[@sync.Member]
+  contributors : DocumentContributors
   local_status : String
 }
 
@@ -50,6 +51,9 @@ struct LiveProvider {
   mut incoming_presence : @sync.Packet?
   mut incoming_presence_size : Int32
   mut self_id : Int32
+  mut contributors_version : Int32
+  mut contributors_loading : Bool
+  mut contributors_retry_at : Double
   mut last_presence : @sync.Cursor?
   mut presence_at : Double
   mut notify : () -> Unit
@@ -87,6 +91,7 @@ fn LiveProvider::new(
       revision: initial.revision,
       updated_at: initial.updated_at,
       members: [],
+      contributors: { version: 0, people: [], },
       local_status: "ready",
     },
     socket: None,
@@ -113,6 +118,9 @@ fn LiveProvider::new(
     incoming_presence: None,
     incoming_presence_size: 0,
     self_id: 0,
+    contributors_version: 0,
+    contributors_loading: false,
+    contributors_retry_at: 0.0,
     last_presence: None,
     presence_at: 0.0,
     notify: () => (),
@@ -348,6 +356,9 @@ fn LiveProvider::drain(self : LiveProvider) -> Unit {
           }
           Ok(roster) => {
             self.self_id = roster.self_id
+            if roster.contributors_version is Some(version) {
+              self.contributors_version = self.contributors_version.max(version)
+            }
             self.view = { ..self.view, members: roster.members, }
             let peers : Array[@collab.RemoteSelection] = []
             for entry in roster.members {
@@ -576,6 +587,7 @@ fn LiveProvider::clear_drafts(self : LiveProvider) -> Unit {
     let baseline = Json::object({
       "document": @json.ToJson::to_json(document),
       "content": @json.ToJson::to_json(content),
+      "contributors": @json.ToJson::to_json(self.view.contributors),
     }).stringify()
     self.baseline_at = clock_ms()
     write_baseline(

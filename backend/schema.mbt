@@ -27,6 +27,13 @@ let schema : String =
   #|  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
   #|);
   #|CREATE INDEX IF NOT EXISTS documents_space ON documents(space_id, updated_at DESC, id);
+  #|CREATE TABLE IF NOT EXISTS document_contributors (
+  #|  document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  #|  user_id TEXT NOT NULL REFERENCES users(id),
+  #|  position INTEGER NOT NULL CHECK (position > 0),
+  #|  PRIMARY KEY (document_id, position),
+  #|  UNIQUE (document_id, user_id)
+  #|);
   #|CREATE TABLE IF NOT EXISTS blocks (
   #|  id TEXT PRIMARY KEY,
   #|  document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,

@@ -66,7 +66,12 @@ fn router_component() -> (
           if next == route {
             (route, @rabbita.none)
           } else if next.path == route.path || navigation_allowed() {
-            (next, @nav.push_url(url.to_string()))
+            let navigate = @nav.push_url(url.to_string())
+            if next.path != route.path && next.mention.is_empty() {
+              (next, @rabbita.batch([navigate, reset_route_scroll()]))
+            } else {
+              (next, navigate)
+            }
           } else {
             (route, @rabbita.none)
           }
@@ -87,7 +92,7 @@ fn router_component() -> (
             (
               next,
               if next.mention.is_empty() {
-                @nav.scroll_to_top(behavior=Instant)
+                reset_route_scroll()
               } else {
                 @rabbita.none
               },
@@ -117,6 +122,15 @@ fn router_component() -> (
   )
   (route, emit.map(event => VisitMention(event.0, event.1, event.2)))
 }
+
+///|
+fn reset_route_scroll() -> @rabbita.Cmd {
+  @cmd.custom_cmd(_ => scroll_route_to_top(), kind=@cmd.after_render)
+}
+
+///|
+extern "js" fn scroll_route_to_top() -> Unit =
+  #|() => (document.querySelector('.main-panel') || window).scrollTo({ top: 0, left: 0, behavior: 'instant' })
 
 ///|
 fn document_id(path : String) -> String? {

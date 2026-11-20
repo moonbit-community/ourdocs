@@ -1,8 +1,11 @@
 ///|
 /// Geometry interop bridges a logical selection to an out-of-flow DOM anchor.
 /// The anchor shares the document's scroll chain; scrolling never rewrites it.
-extern "js" fn attach_floating(id : String) -> FloatingBridge =
-  #|(id) => {
+extern "js" fn attach_floating(
+  id : String,
+  refresh_drag_source_preview : () -> Unit,
+) -> FloatingBridge =
+  #|(id, refreshDragSourcePreview) => {
   #| const key=Symbol.for('ourdocs.chrome.position.v1');
   #| const placements=document[key] ||= new Map();
   #| const abort=new AbortController(),options={signal:abort.signal};
@@ -18,7 +21,7 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|   for(const rail of controls){
   #|     const block=[...owner.querySelectorAll('[data-block-id],[data-quote-id],[data-table-id]')].find(element=>(element.dataset.blockId||element.dataset.quoteId||element.dataset.tableId)===rail.dataset.blockRail);
   #|     if(!block||block.closest('[data-folded-content]')){rail.style.visibility='hidden';continue;}
-  #|     const header=block.classList.contains('blocks-code-block')?block.parentElement.querySelector(':scope > .blocks-code-controls'):null;
+  #|     const header=block.closest('.blocks-code-frame')?.querySelector(':scope > .blocks-code-controls');
   #|     const target=header||block;
   #|     visible.add(target);
   #|     const shared=document[Symbol.for('ourdocs.rail-owner.v1')];
@@ -72,6 +75,7 @@ extern "js" fn attach_floating(id : String) -> FloatingBridge =
   #|   const owner=document.getElementById(id),root=document.querySelector(`[data-editor-chrome="${id}"]`);
   #|   const state=document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id)?.state;
   #|   placeRail(owner,root,state);
+  #|   refreshDragSourcePreview();
   #|   const panel=root?.querySelector('[data-floating-panel]');
   #|   if(!owner||!state||state.readOnly||state.composing||!panel){anchor?.remove();anchor=null;return;}
   #|   if(panel.dataset.menuAnchor==='trigger'){anchor?.remove();anchor=null;return;}
