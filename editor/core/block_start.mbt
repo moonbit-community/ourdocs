@@ -1,6 +1,6 @@
 ///|
 /// A single block-boundary policy serves all input paths and atomic block kinds.
-/// Structural text kinds step down first. Plain empty paragraphs are removed
+/// Headings step down first. Plain empty paragraphs are removed
 /// before selecting the preceding atom; nonempty paragraphs stay untouched.
 fn backspace_boundary(state : State) -> State? {
   let snapshot = state.current
@@ -16,17 +16,33 @@ fn backspace_boundary(state : State) -> State? {
   }
   let offset = snapshot.selection.focus.offset
   if offset == 0 {
-    if leaf.kind is Heading(_) || leaf.kind is CodeBlock(_) {
+    if leaf.kind is CodeBlock(_) {
+      return Some(
+        if leaf.text.is_empty() {
+          { ..state, selected_empty_code: Some(leaf.id), }
+        } else {
+          state
+        },
+      )
+    }
+    let document = snapshot.document
+    if document.table_location(leaf.id) is Some((table, row, column)) &&
+      document.table(table) is Some(data) {
+      let cell = Document::{ blocks: data.cell(table, row, column), }.leaves()
+      if cell[0].id == leaf.id {
+        if cell.length() == 1 && leaf.kind == Paragraph && leaf.text.is_empty() {
+          return Some(navigate_table(state, true, at_end=true))
+        }
+        return Some(state)
+      }
+    }
+    if leaf.kind is Heading(_) {
       return Some(state.apply(SetKind(Paragraph)))
     }
     if leaf.kind.is_list() {
       return Some(indent_list(state, true))
     }
     let scope = snapshot.document.editing_scope(leaf.id)
-    if snapshot.document.table_location(leaf.id) is Some(_) &&
-      scope.get(0).map(block => block.id()) == Some(leaf.id) {
-      return Some(state)
-    }
     if leaf.kind == Paragraph &&
       scope.get(0) is Some(Text(first, _, _)) &&
       first == leaf.id &&

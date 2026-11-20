@@ -402,6 +402,7 @@ pub struct State {
   prefix : String
   read_only : Bool
   markdown_task : String?
+  selected_empty_code : String?
 }
 pub fn State::apply(Self, Command) -> Self
 pub fn State::end_input_sequence(Self) -> Self
@@ -413,6 +414,7 @@ pub fn State::new(Document, read_only? : Bool, prefix? : String) -> Result[Self,
 pub fn State::not_equal(Self, Self) -> Bool
 pub fn State::operations(Self) -> Array[Operation]
 pub fn State::refresh(Self, Document, Selection) -> Self
+pub fn State::selected_empty_code(Self) -> String?
 pub fn State::snapshot(Self) -> Snapshot
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)

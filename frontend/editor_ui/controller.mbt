@@ -521,7 +521,10 @@ fn update_chrome(
         "outside" | "escape" =>
           (
             { ..state, surface: Closed, dismissed: selection_key(snapshot), },
-            if event.kind == "escape" {
+            if event.kind == "escape" && is_empty_code_selected(editor.id) {
+              let at = snapshot.document.offset_of(snapshot.selection.focus)
+              editor.command(Select(at, at))
+            } else if event.kind == "escape" {
               editor.focus
             } else {
               @rabbita.none

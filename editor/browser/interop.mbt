@@ -234,6 +234,10 @@ extern "js" fn register(
   #|      }
   #|      const start=Math.min(anchor,focus),end=Math.max(anchor,focus),showBlocks=(document.activeElement===entry.element||chromeOwnsFocus(entry))&&document.hasFocus();
   #|      const selectedBlocks=new Set();
+  #|      if(showBlocks&&entry.state.selectedCode){
+  #|        const selected=leafElement(entry,entry.state.selectedCode)?.closest('.blocks-code-container');
+  #|        if(selected)selectedBlocks.add(selected);
+  #|      }
   #|      if(showBlocks&&start!==end){
   #|        const tableBounds=new Map(),rendered=leaves(entry);
   #|        for(const [index,leaf] of entry.state.leaves.entries()){
@@ -255,7 +259,7 @@ extern "js" fn register(
   #|      }
   #|      if (caret) {
   #|        const atom=entry.state.leaves.some(leaf=>leaf.is_atom&&focus>=leaf.start&&focus<=leaf.start+1);
-  #|        const visible = !atom && anchor === focus && document.activeElement === entry.element && document.hasFocus() && !entry.state.readOnly &&
+  #|        const visible = !atom && !entry.state.selectedCode && anchor === focus && document.activeElement === entry.element && document.hasFocus() && !entry.state.readOnly &&
   #|          !foldedContent(leafElement(entry, entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length)?.id));
   #|        caret.hidden = !visible;
   #|        if (visible) {
@@ -506,7 +510,8 @@ extern "js" fn register(
   #|        event.preventDefault();
   #|        if (!readOnly) {
   #|          const backwards = event.key === 'Backspace';
-  #|          if(backwards&&anchor===0&&focus===0&&!modifier&&!event.altKey&&!event.shiftKey&&!event.repeat){send(entry,'backspace-start');return;}
+  #|          if(backwards&&entry.state.selectedCode&&event.repeat)return;
+  #|          if(backwards&&anchor===0&&focus===0&&!codeLeaf&&!cell&&!modifier&&!event.altKey&&!event.shiftKey&&!event.repeat){send(entry,'backspace-start');return;}
   #|          const leaf = entry.state.leaves.find(leaf => focus === leaf.start);
   #|          if(start===end){
   #|            const index=entry.state.leaves.findIndex(leaf=>focus<=leaf.start+leaf.text.length),current=entry.state.leaves[index];

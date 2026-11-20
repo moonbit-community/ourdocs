@@ -1,6 +1,6 @@
 ///|
 test "Backspace at text-block start resets type before removing any content" {
-  for kind in [Heading(1), Heading(2), Heading(3), CodeBlock("moonbit")] {
+  for kind in [Heading(1), Heading(2), Heading(3), Heading(4)] {
     for text in ["", "Keep 中文😀"] {
       for prefix in [false, true] {
         let blocks = if prefix {
@@ -34,6 +34,52 @@ test "Backspace at text-block start resets type before removing any content" {
           )
         }
       }
+    }
+  }
+}
+
+///|
+test "Backspace selects empty code before removal and preserves nonempty code" {
+  for text in ["", "  ", "Source"] {
+    let original : Document = {
+      blocks: [
+        Text(
+          "code",
+          CodeBlock("moonbit"),
+          if text.is_empty() {
+            []
+          } else {
+            [{ text, marks: [], }]
+          },
+        ),
+        Block::paragraph("next", "Keep"),
+      ],
+    }
+    let first = State::new(original).unwrap().apply(Backspace)
+    assert_eq(first.snapshot().document, original)
+    assert_true(first.operations().is_empty())
+    assert_eq(
+      first.selected_empty_code(),
+      if text.is_empty() {
+        Some("code")
+      } else {
+        None
+      },
+    )
+    let next = first.apply(Backspace)
+    if text.is_empty() {
+      assert_eq(next.snapshot().document.blocks, [
+        Block::paragraph("next", "Keep"),
+      ])
+      let typing = first.apply(Insert("Typed"))
+      assert_eq(
+        typing.snapshot().document.leaves()[0].kind,
+        CodeBlock("moonbit"),
+      )
+      assert_eq(typing.selected_empty_code(), None)
+      assert_eq(first.apply(Select(0, 0)).selected_empty_code(), None)
+    } else {
+      assert_eq(next.snapshot().document, original)
     }
   }
 }
@@ -161,7 +207,7 @@ test "removing the empty paragraph preserves a sole atom until the second Backsp
 
 ///|
 test "text kind and quote exit rules precede empty atomic-boundary deletion" {
-  for kind in [Heading(1), CodeBlock("moonbit"), BulletedList] {
+  for kind in [Heading(1), BulletedList] {
     let state = State::new({
         blocks: [Text("atom", Divider, []), Text("empty", kind, [])],
       })

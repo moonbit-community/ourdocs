@@ -8,6 +8,7 @@ pub(all) struct View {
   can_undo : Bool
   can_redo : Bool
   peers : Array[RemoteCursor]
+  selected_empty_code : String?
 }
 
 ///|
@@ -92,6 +93,7 @@ pub fn Session::view(self : Session) -> View {
     peers: self.remote_cursors(),
     read_only: self.state.is_read_only(),
     composing: self.state.is_composing(),
+    selected_empty_code: self.state.selected_empty_code(),
     can_undo: !self.state.is_read_only() &&
     !self.state.is_composing() &&
     self.store.can_undo(),

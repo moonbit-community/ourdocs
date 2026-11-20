@@ -132,6 +132,7 @@ pub struct State {
   prefix : String
   read_only : Bool
   markdown_task : String?
+  selected_empty_code : String?
 }
 
 ///|
@@ -217,9 +218,14 @@ pub fn State::is_composing(self : State) -> Bool {
 }
 
 ///|
+pub fn State::selected_empty_code(self : State) -> String? {
+  self.selected_empty_code
+}
+
+///|
 /// Focus loss and history navigation end transient typed-prefix recognition.
 pub fn State::end_input_sequence(self : State) -> State {
-  { ..self, markdown_task: None, }
+  { ..self, markdown_task: None, selected_empty_code: None, }
 }
 
 ///|
@@ -243,6 +249,12 @@ pub fn State::refresh(
     current: { ..self.current, document, selection, },
     operations: [],
     markdown_task,
+    selected_empty_code: self.selected_empty_code.filter(id => {
+      selection.anchor == selection.focus &&
+      selection.focus == { block: id, offset: 0, } &&
+      document.block(id) is Some(Text(_, CodeBlock(_), runs)) &&
+      runs.all(run => run.text.is_empty())
+    }),
   }
 }
 

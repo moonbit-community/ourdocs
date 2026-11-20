@@ -8,6 +8,10 @@ priv suberror ChromeBinding {
 priv type ChromeBridge
 
 ///|
+extern "js" fn is_empty_code_selected(id : String) -> Bool =
+  #|id=>!!document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id)?.state.selectedCode
+
+///|
 fn load_chrome(
   payload : Error,
   scheduler : &@cmd.Scheduler,

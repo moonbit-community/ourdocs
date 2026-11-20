@@ -372,6 +372,7 @@ pub fn State::new(
     prefix,
     read_only,
     markdown_task: None,
+    selected_empty_code: None,
   })
 }
 

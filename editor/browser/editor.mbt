@@ -41,6 +41,7 @@ priv struct Wire {
   focus : Int32
   readOnly : Bool
   composing : Bool
+  selectedCode : String?
   leaves : Array[WireLeaf]
   peers : Array[@collab.RemoteCursor]
 }
@@ -77,6 +78,7 @@ fn wire(state : @collab.View) -> String {
     peers: state.peers,
     readOnly: state.read_only,
     composing: state.composing,
+    selectedCode: state.selected_empty_code,
     leaves: snapshot.document
     .leaves()
     .map(leaf => WireLeaf::{

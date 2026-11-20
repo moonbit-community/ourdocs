@@ -696,7 +696,11 @@ fn insert_table(state : State, reference : String, after : Bool) -> State {
 }
 
 ///|
-fn navigate_table(state : State, backwards : Bool) -> State {
+fn navigate_table(
+  state : State,
+  backwards : Bool,
+  at_end~ : Bool = false,
+) -> State {
   let doc = state.current.document
   guard doc.table_location(state.current.selection.focus.block)
     is Some((table, row, column)) &&
@@ -736,8 +740,13 @@ fn navigate_table(state : State, backwards : Bool) -> State {
   }
   let (r, c) = cells[next]
   let blocks = data.cell(table, r, c)
-  let leaf = Document::{ blocks, }.leaves()[0]
-  let point = { block: leaf.id, offset: 0, }
+  let leaves = Document::{ blocks, }.leaves()
+  let point = if at_end {
+    let leaf = leaves.last().unwrap()
+    { block: leaf.id, offset: leaf.text.length(), }
+  } else {
+    { block: leaves[0].id, offset: 0, }
+  }
   {
     ..state,
     current: {
