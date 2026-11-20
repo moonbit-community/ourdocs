@@ -76,11 +76,19 @@ try {
   for(const theme of ['light','dark']) {
     await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
     const paint=await panel.evaluate(el=>{
-      const a=getComputedStyle(el.querySelector('.blocks-code-controls')),b=getComputedStyle(el.querySelector('.blocks-code-block'));
-      const rgb=a.backgroundColor.match(/\d+/g).map(Number);
-      return {background:a.backgroundColor,source:b.backgroundColor,border:a.borderTopColor,sourceBorder:b.borderTopColor,brightness:Math.max(...rgb)};
+      const header = getComputedStyle(el.querySelector('.blocks-code-controls'));
+      const body = getComputedStyle(el.querySelector('.blocks-code-body'));
+      const channels = header.backgroundColor.match(/\d+/g).map(Number);
+      return {
+        background: header.backgroundColor,
+        sourceBackground: body.backgroundColor,
+        border: header.borderTopColor,
+        sourceBorder: body.borderTopColor,
+        brightness: Math.max(...channels),
+      };
     });
-    check(paint.background===paint.source&&paint.border===paint.sourceBorder,'code header and source share their '+theme+' palette');
+    check(paint.background === paint.sourceBackground && paint.border === paint.sourceBorder,
+      'code header and source share their ' + theme + ' palette');
     if(theme==='dark')check(paint.brightness<80,'dark code header has no bright surface');
     await page.screenshot({path:output+'/code-'+theme+'.png'});
   }
