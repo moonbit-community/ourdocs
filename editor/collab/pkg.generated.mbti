@@ -96,6 +96,8 @@ pub(all) struct View {
   can_redo : Bool
   peers : Array[RemoteCursor]
   selected_empty_code : String?
+  empty_inline_code_points : Array[@core.Point]
+  empty_inline_code_side : @core.EmptyInlineCodeSide?
 }
 pub fn View::equal(Self, Self) -> Bool
 pub fn View::not_equal(Self, Self) -> Bool

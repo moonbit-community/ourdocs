@@ -43,6 +43,8 @@ priv struct Wire {
   readOnly : Bool
   composing : Bool
   caretInCode : Bool
+  emptyInlineCodes : Array[Int32]
+  emptyInlineCodeSide : String
   selectedCode : String?
   leaves : Array[WireLeaf]
   peers : Array[@collab.RemoteCursor]
@@ -58,6 +60,7 @@ pub(all) struct InputEvent {
   anchor : Int32
   focus : Int32
   inside_code : Bool?
+  empty_code_side : String?
 }
 
 ///|
@@ -83,6 +86,16 @@ fn wire(state : @collab.View) -> String {
     readOnly: state.read_only,
     composing: state.composing,
     caretInCode: snapshot.marks.contains(@core.Code),
+    emptyInlineCodes: state.empty_inline_code_points.map(point => {
+      snapshot.document.offset_of(point)
+    }),
+    emptyInlineCodeSide: match state.empty_inline_code_side {
+      Some(Before) => "before"
+      Some(Inside) => "inside"
+      Some(After) => "after"
+      Some(Selected) => "selected"
+      None => ""
+    },
     selectedCode: state.selected_empty_code,
     leaves: snapshot.document
     .leaves()
@@ -223,12 +236,21 @@ fn apply_input(session : @collab.Session, event : InputEvent) -> Unit {
   match event.kind {
     "focus" => session.set_focused(true)
     "blur" => session.set_focused(false)
-    "select" =>
-      if event.anchor == event.focus && event.inside_code is Some(inside) {
+    "select" => {
+      let side : @core.EmptyInlineCodeSide? = match event.empty_code_side {
+        Some("before") => Some(Before)
+        Some("inside") => Some(Inside)
+        Some("after") => Some(After)
+        _ => None
+      }
+      if event.anchor == event.focus && side is Some(side) {
+        session.dispatch(SelectEmptyInlineCode(event.focus, side))
+      } else if event.anchor == event.focus && event.inside_code is Some(inside) {
         session.dispatch(SelectInlineCodeBoundary(event.focus, inside))
       } else {
         session.dispatch(Select(event.anchor, event.focus))
       }
+    }
     "select-empty-code" => session.dispatch(SelectEmptyCode)
     "text" => {
       let length = session.view().snapshot.document.plain_text().length()
@@ -236,8 +258,16 @@ fn apply_input(session : @collab.Session, event : InputEvent) -> Unit {
         InputText(event.start, event.end, event.text),
         typed_at=input_time(),
       )
-      if session.view().snapshot.document.plain_text().length() ==
-        length + event.text.length() - (event.end - event.start) {
+      let view = session.view()
+      let document = view.snapshot.document
+      let selection = view.snapshot.selection
+      if document.plain_text().length() ==
+        length + event.text.length() - (event.end - event.start) &&
+        (
+          view.empty_inline_code_side is None ||
+          event.anchor != document.offset_of(selection.anchor) ||
+          event.focus != document.offset_of(selection.focus)
+        ) {
         session.dispatch(Select(event.anchor, event.focus))
       }
     }
@@ -584,6 +614,13 @@ pub fn create(
                 } else {
                   ""
                 },
+                state.empty_inline_code_points.map(point => {
+                  (
+                    point,
+                    state.empty_inline_code_side is Some(Selected) &&
+                    snapshot.selection.focus == point,
+                  )
+                }),
               )
               if !state.read_only {
                 children["trailing:"] = @html.div(
@@ -708,7 +745,22 @@ fn render_run(
 }
 
 ///|
-fn render_runs(runs : Array[@core.Run]) -> Array[@html.Html] {
+fn render_empty_inline_code(offset : Int32, selected : Bool) -> @html.Html {
+  let attrs = @html.Attrs::build()
+    .data_set("empty-inline-code", offset.to_string())
+    .data_set("inline-code-start", "")
+    .data_set("inline-code-end", "")
+  if selected {
+    attrs.data_set("inline-code-selected", "") |> ignore
+  }
+  @html.code(attrs~, @html.nothing)
+}
+
+///|
+fn render_runs(
+  runs : Array[@core.Run],
+  empty_inline_codes : Array[(Int32, Bool)],
+) -> Array[@html.Html] {
   let spans = @core.mention_spans(runs)
   let code_spans = @core.inline_code_spans(runs)
   let code_starts = Set::from_array(code_spans.map(span => span.0))
@@ -725,7 +777,16 @@ fn render_runs(runs : Array[@core.Run]) -> Array[@html.Html] {
   let mut offset = 0
   let mut run_index = 0
   let mut span_index = 0
+  let mut empty_index = 0
+  fn render_empty_at(offset : Int32) {
+    if empty_inline_codes.get(empty_index) is Some((at, selected)) &&
+      at == offset {
+      output.push(render_empty_inline_code(at, selected))
+      empty_index += 1
+    }
+  }
   while run_index < runs.length() {
+    render_empty_at(offset)
     if spans.get(span_index) is Some((left, right, mention)) && offset == left {
       let label = []
       while run_index < runs.length() && offset < right {
@@ -746,11 +807,36 @@ fn render_runs(runs : Array[@core.Run]) -> Array[@html.Html] {
       span_index += 1
     } else {
       let run = runs[run_index]
-      output.push(render_at(run, offset))
-      offset += run.text.length()
+      let mut start = offset
+      let end = offset + run.text.length()
+      // Normalization can join the prose runs surrounding the removed code.
+      while empty_inline_codes.get(empty_index) is Some((at, selected)) &&
+            at < end {
+        output.push(
+          render_at(
+            { ..run, text: run.text[start - offset:at - offset].to_owned(), },
+            start,
+          ),
+        )
+        output.push(render_empty_inline_code(at, selected))
+        empty_index += 1
+        start = at
+      }
+      output.push(
+        if start == offset {
+          render_at(run, offset)
+        } else {
+          render_at(
+            { ..run, text: run.text[start - offset:].to_owned(), },
+            start,
+          )
+        },
+      )
+      offset = end
       run_index += 1
     }
   }
+  render_empty_at(offset)
   output
 }
 
@@ -780,6 +866,7 @@ fn render_blocks(
   folds : HeadingFolds,
   paragraph_placeholder : String,
   placeholder_block : String,
+  empty_inline_codes : Array[(@core.Point, Bool)],
 ) -> Map[String, @html.Html] {
   let disabled = read_only || composing
   let output : Map[String, @html.Html] = Map([])
@@ -831,7 +918,16 @@ fn render_blocks(
     } else {
       attrs
     }
-    let empty = @core.Block::Text(id, kind, runs).is_empty_paragraph()
+    let codes = empty_inline_codes.filter_map(item => {
+      if item.0.block == id {
+        Some((item.0.offset, item.1))
+      } else {
+        None
+      }
+    })
+    codes.sort_by((a, b) => a.0.compare(b.0))
+    let empty = codes.is_empty() &&
+      @core.Block::Text(id, kind, runs).is_empty_paragraph()
     let attrs = if empty {
       attrs.data_set("empty-paragraph", "")
     } else {
@@ -866,12 +962,12 @@ fn render_blocks(
     } else {
       attrs
     }
-    let children = if runs.is_empty() {
+    let children = if runs.is_empty() && codes.is_empty() {
       [@html.br()]
     } else if kind.is_code() {
       [@html.text(runs.map(run => run.text).join(""))]
     } else {
-      render_runs(runs)
+      render_runs(runs, codes)
     }
     if runs.last() is Some(last) &&
       (
@@ -1271,6 +1367,7 @@ fn render_blocks(
               folds,
               "",
               placeholder_block,
+              empty_inline_codes,
             )
             cells[column.id] = @html.node(
               if head {
@@ -1398,6 +1495,7 @@ fn render_blocks(
           owner, children, emit, labels, code_language_picker, disabled, images,
           image_labels, image_action, copies, copy_emit, copy_feedback, code_options,
           composing, table_labels, todo_label, folds, paragraph_placeholder, placeholder_block,
+          empty_inline_codes,
         )
         // Decoration owns a real hit region without adding a document block.
         content["chrome:hover"] = @html.span(

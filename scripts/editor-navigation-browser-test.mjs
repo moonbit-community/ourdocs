@@ -25,6 +25,19 @@ const state = () => surface.evaluate(element => {
 let assertions = 0;
 const check = (value, message) => { assert.ok(value, message); assertions++; };
 async function press(key) { await page.keyboard.press(key); await frames(); }
+async function softBackspace() {
+  const handled = await surface.evaluate(element => {
+    const target = element.shadowRoot?.querySelector('textarea') ?? element;
+    return !target.dispatchEvent(new InputEvent('beforeinput', {
+      inputType: 'deleteContentBackward',
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+    }));
+  });
+  await frames();
+  check(handled, 'beforeinput handles Backspace without a hardware key event');
+}
 async function select(offset) {
   await surface.evaluate(element => element.focus({ preventScroll: true }));
   await press('ControlOrMeta+Home');
@@ -245,6 +258,74 @@ try {
   const insideAfterBreak = await caret();
   check(Math.min(afterBreak.bottom, insideAfterBreak.bottom) > Math.max(afterBreak.top, insideAfterBreak.top) && insideAfterBreak.left > afterBreak.left + 3,
     'both start carets after a soft break are on the new row');
+
+  await pasteInline('<p>L<code>x</code>R</p>', 'LxR');
+  await select(1);
+  await press('ArrowRight'); await press('ArrowRight');
+  await press('Backspace'); await at(1, 'deleting the last code character leaves the caret between its neighbors');
+  check((await state()).leaves[0].text === 'LR' && await code.count() === 1 && await code.textContent() === '',
+    'deleting the final character displays an empty code element without inserting a text character');
+  const emptyCodeBox = await code.boundingBox();
+  const emptyCodeCaret = await caret();
+  check(emptyCodeBox.width >= 8 && emptyCodeBox.width < 20 && emptyCodeCaret.left > emptyCodeBox.x && emptyCodeCaret.left < emptyCodeBox.x + emptyCodeBox.width,
+    'the empty code is compact and its caret is inside');
+  await press('ArrowLeft'); await at(1, 'Left moves outside the empty code at the same text offset');
+  check(await code.count() === 1 && (await caret()).left < emptyCodeBox.x,
+    'the empty code remains visible when the caret moves to its left');
+  await page.keyboard.insertText('A'); await frames();
+  check((await state()).leaves[0].text === 'LAR' && await code.textContent() === '',
+    'typing on the left inserts ordinary text before the empty code');
+  await press('ArrowRight'); await at(2, 'Right returns to the shifted empty code');
+  check((await caret()).left > (await code.boundingBox()).x, 'Right places the caret back inside the code');
+  await press('ArrowRight'); await at(2, 'Right leaves on the other side');
+  const shiftedCodeBox = await code.boundingBox();
+  check((await caret()).left > shiftedCodeBox.x + shiftedCodeBox.width, 'the right outside caret is past the empty code');
+  await press('ArrowRight'); await at(3, 'Right can move farther into the paragraph');
+  check(await code.count() === 1, 'the empty code remains visible away from the caret');
+  await press('ArrowLeft'); await press('ArrowLeft'); await at(2, 'Left reenters empty code from the right');
+  await press('Backspace'); await at(2, 'the first Backspace selects empty inline code in place');
+  check(await code.evaluate(element => getComputedStyle(element).outlineStyle === 'solid') && (await caret()).height === 0,
+    'selection outlines the empty code and hides the insertion caret');
+  await press('Backspace'); await at(2, 'the second Backspace removes empty inline code in place');
+  check(await code.count() === 0 && (await state()).leaves[0].text === 'LAR', 'removing empty inline code leaves adjacent text intact');
+  await page.keyboard.insertText('X'); await frames();
+  check(await code.count() === 0 && (await state()).leaves[0].text === 'LAXR', 'typing after removing the empty element inserts ordinary text');
+
+  await pasteInline('<p><code>x</code></p>', 'x');
+  await press('End'); await press('ArrowLeft');
+  await press('Backspace'); await at(0, 'empty inline code can occupy the whole paragraph');
+  check(await code.count() === 1 && await code.textContent() === '', 'the only glyph can be deleted while keeping its element');
+  await page.keyboard.insertText('y'); await frames();
+  check(await codeText() === 'y', 'typing directly into the empty element refills it');
+
+  await pasteInline('<p>A<code>x</code>B<code>y</code>C</p>', 'AxByC');
+  await select(1);
+  await press('ArrowRight'); await press('ArrowRight'); await press('Backspace');
+  for (let i = 0; i < 4; i++) await press('ArrowRight');
+  await press('Backspace');
+  await press('Home');
+  check(await code.count() === 2 && (await state()).leaves[0].text === 'ABC', 'multiple empty code elements remain after the caret moves away');
+  const firstEmpty = await code.first().boundingBox();
+  await page.mouse.click(firstEmpty.x + firstEmpty.width / 2, firstEmpty.y + firstEmpty.height / 2);
+  await frames();
+  await at(1, 'clicking a retained empty code moves the caret to its own offset');
+  await page.keyboard.insertText('z'); await frames();
+  check((await state()).leaves[0].text === 'AzBC' && await code.first().textContent() === 'z' &&
+    await code.last().getAttribute('data-empty-inline-code') === '3', 'filling one code element preserves the other at its shifted offset');
+
+  await pasteInline('<p>L<code>👩‍💻</code>R</p>', 'L👩‍💻R');
+  await select(1);
+  await press('ArrowRight');
+  await softBackspace();
+  check(await codeText() === '👩‍💻', 'a nonempty start stays intact on Backspace without keydown');
+  await press('ArrowRight'); await press('ArrowRight');
+  await press('Backspace');
+  check(await code.count() === 1 && await code.textContent() === '', 'deleting one grapheme leaves an empty code element');
+  await softBackspace();
+  check(await code.getAttribute('data-inline-code-selected') !== null, 'Backspace without keydown selects empty inline code');
+  await softBackspace();
+  check(await code.count() === 0 && (await state()).leaves[0].text === 'LR',
+    'Backspace without keydown removes only the selected empty code');
 
   check(errors.length === 0, `no browser exceptions: ${errors.join(', ')}`);
   console.log(`Editor navigation passed (${assertions} assertions; ${engine}${process.env.OURDOCS_EDITOR_POLYFILL === '1' ? ', compatibility' : ''}).`);

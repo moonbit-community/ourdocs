@@ -9,6 +9,8 @@ pub(all) struct View {
   can_redo : Bool
   peers : Array[RemoteCursor]
   selected_empty_code : String?
+  empty_inline_code_points : Array[@core.Point]
+  empty_inline_code_side : @core.EmptyInlineCodeSide?
 }
 
 ///|
@@ -94,6 +96,8 @@ pub fn Session::view(self : Session) -> View {
     read_only: self.state.is_read_only(),
     composing: self.state.is_composing(),
     selected_empty_code: self.state.selected_empty_code(),
+    empty_inline_code_points: self.state.empty_inline_code_points(),
+    empty_inline_code_side: self.state.empty_inline_code_side(),
     can_undo: !self.state.is_read_only() &&
     !self.state.is_composing() &&
     self.store.can_undo(),
@@ -143,6 +147,33 @@ fn is_typing_replacement(
 }
 
 ///|
+fn Session::empty_inline_code_anchors(
+  self : Session,
+) -> Array[@yrs.StickyIndex] {
+  self.state
+  .empty_inline_code_points()
+  .map(point => point_anchor(self.store, point, Before))
+}
+
+///|
+fn Session::refresh_at_anchors(
+  self : Session,
+  selection : @core.Selection,
+  empty_codes : Array[@yrs.StickyIndex],
+) -> @core.State {
+  let store = self.store
+  self.state.refresh(
+    store.document(),
+    selection,
+    empty_inline_code_points=empty_codes.map(anchor => {
+      anchor
+      .get_offset(store.doc)
+      .map(offset => domain_point(store, offset.index, anchor))
+    }),
+  )
+}
+
+///|
 /// `typed_at` is a monotonic millisecond timestamp for direct text input.
 pub fn Session::dispatch(
   self : Session,
@@ -161,12 +192,14 @@ pub fn Session::dispatch(
   let mut typing = None
   let next = match command {
     Undo if allowed => {
+      let empty_codes = self.empty_inline_code_anchors()
       let selection = self.store.undo(previous.selection)
-      self.state.refresh(self.store.document(), selection).end_input_sequence()
+      self.refresh_at_anchors(selection, empty_codes).end_input_sequence()
     }
     Redo if allowed => {
+      let empty_codes = self.empty_inline_code_anchors()
       let selection = self.store.redo(previous.selection)
-      self.state.refresh(self.store.document(), selection).end_input_sequence()
+      self.refresh_at_anchors(selection, empty_codes).end_input_sequence()
     }
     _ => {
       let mut next = self.state
@@ -229,12 +262,13 @@ pub fn Session::receive(self : Session, update : Bytes) -> Result[Unit, String] 
     return Ok(())
   }
   let anchors = self.store.anchors(self.state.snapshot().selection)
+  let empty_codes = self.empty_inline_code_anchors()
   match self.store.receive(update) {
     Err(error) => Err(error)
     Ok(_) => {
-      self.state = self.state.refresh(
-        self.store.document(),
+      self.state = self.refresh_at_anchors(
         self.store.resolve(anchors),
+        empty_codes,
       )
       self.publish()
       Ok(())

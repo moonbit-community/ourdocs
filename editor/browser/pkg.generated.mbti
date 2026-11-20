@@ -169,6 +169,7 @@ pub(all) struct InputEvent {
   anchor : Int32
   focus : Int32
   inside_code : Bool?
+  empty_code_side : String?
 }
 pub fn InputEvent::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 

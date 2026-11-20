@@ -33,6 +33,7 @@ pub fn State::input_steps(self : State, command : Command) -> Array[State] {
   guard input is Some((start, end, text)) &&
     !self.read_only &&
     !self.composing &&
+    !(self.empty_inline_code_side is Some(Inside | Selected)) &&
     start == end &&
     [" ", "\n", "*", "_", "`", ")"].contains(text) else {
     return [self.apply_literal(command)]

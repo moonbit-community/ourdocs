@@ -220,6 +220,8 @@
 .blocks-surface code { font: .9em/1.6 ui-monospace, 'SFMono-Regular', Consolas, monospace; background: var(--blocks-inline-code-background, #f1f3f7); padding-block: 1px; }
 .blocks-surface code[data-inline-code-start] { margin-inline-start: 2px; padding-inline-start: 4px; border-start-start-radius: 3px; border-end-start-radius: 3px; }
 .blocks-surface code[data-inline-code-end] { margin-inline-end: 2px; padding-inline-end: 4px; border-start-end-radius: 3px; border-end-end-radius: 3px; }
+.blocks-surface code[data-empty-inline-code]::before { content: ""; display: inline-block; inline-size: .35em; }
+.blocks-surface code[data-inline-code-selected] { outline: 2px solid var(--blocks-accent); outline-offset: 1px; }
 .blocks-surface [data-background-color] code { background: transparent; }
 .blocks-surface a { color: var(--blocks-accent, #245bdb); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .blocks-surface a:focus-visible, .editor-link-destination:focus-visible { outline: 2px solid var(--blocks-accent, #245bdb); outline-offset: 2px; }
