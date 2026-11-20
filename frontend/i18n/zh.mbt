@@ -340,6 +340,7 @@ let zh_messages : Map[String, String] = {
   "editor.heading4": "四级标题",
   "editor.collapseSection": "折叠章节",
   "editor.expandSection": "展开章节",
+  "editor.headingTipMoveSection": "折叠标题后，拖动标题即可移动整个章节。",
   "editor.bold": "粗体",
   "editor.italic": "斜体",
   "editor.underline": "下划线",

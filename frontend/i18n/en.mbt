@@ -341,6 +341,7 @@ let en_messages : Map[String, String] = {
   "editor.heading4": "Heading 4",
   "editor.collapseSection": "Collapse section",
   "editor.expandSection": "Expand section",
+  "editor.headingTipMoveSection": "Collapse the heading, then drag it to move the entire section.",
   "editor.bold": "Bold",
   "editor.italic": "Italic",
   "editor.underline": "Underline",

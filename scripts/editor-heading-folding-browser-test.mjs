@@ -78,6 +78,14 @@ try {
   const railBounds = await handle.boundingBox();
   assert.ok(railBounds.x + railBounds.width <= iconBounds.x + .1 && iconBounds.x + iconBounds.width <= headingBounds.x + .1);
 
+  const headingMenu = leftPanel.locator('[data-command-menu]');
+  const moveTip = headingMenu.locator('[data-tips] [data-tip-active="true"]');
+  await handle.click();
+  await moveTip.waitFor();
+  assert.match(await moveTip.textContent(), /Collapse the heading, then drag it to move the entire section\./);
+  await page.keyboard.press('Escape');
+  await headingMenu.waitFor({ state: 'hidden' });
+
   await fold(nested, false);
   await table.waitFor({ state: 'hidden' });
   await fold(first, false);
@@ -87,7 +95,15 @@ try {
   assert.equal(await textBlock(right, 'p', 'First detail').isVisible(), true);
   assert.equal(await tree(leftPanel), initialTree);
   assert.equal(await tree(rightPanel), initialTree);
-  await fold(first, true);
+  await page.mouse.move(5, 5);
+  assert.deepEqual(await button(first).evaluate(el => {
+    const { opacity, pointerEvents, visibility } = getComputedStyle(el);
+    return [opacity, pointerEvents, visibility];
+  }), ['1', 'auto', 'visible']);
+  await button(first).click();
+  await firstDetail.waitFor();
+  await page.mouse.move(5, 5);
+  assert.equal(await button(first).evaluate(el => getComputedStyle(el).opacity), '0');
   assert.equal(await button(nested).getAttribute('aria-expanded'), 'false');
   assert.equal(await table.isVisible(), false);
   await fold(nested, true);
@@ -130,6 +146,10 @@ try {
   await slot.waitFor();
   assert.equal(await slot.getAttribute('data-drop-target'), targetId);
   assert.equal(await slot.getAttribute('data-drop-placement'), 'after-heading-section');
+  assert.deepEqual(await button(first).evaluate(el => {
+    const { pointerEvents, visibility } = getComputedStyle(el);
+    return [pointerEvents, visibility];
+  }), ['none', 'visible']);
   assert.equal(await tree(leftPanel), initialTree);
   await page.mouse.up();
   await waitForOrder(targetId);

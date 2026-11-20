@@ -65,7 +65,28 @@ pub fn chrome(
       view.snapshot.document.table(block) is Some(_)
     }),
   )
-  state.view4(language, editor.state, table_tips, (state, language, view, tips) => {
+  let heading_tips = @tips.view(
+    editor.id + "-heading-tips",
+    language.map(language => {
+      [@html.text(@i18n.text(language, "editor.headingTipMoveSection"))]
+    }),
+    state.map2(editor.state, (state, view) => {
+      state.surface is BlockMenu(block) &&
+      view.snapshot.document.heading_section(block).length() > 1
+    }),
+    language.map(language => @i18n.text(language, "editor.previousTip")),
+    language.map(language => {
+      (
+        @i18n.text(language, "editor.copyTip"),
+        @i18n.text(language, "editor.tipCopied"),
+        @i18n.text(language, "editor.clipboardFailed"),
+      )
+    }),
+  )
+  let menu_tips = table_tips.map2(heading_tips, (table, heading) => {
+    @html.fragment([table, heading])
+  })
+  state.view4(language, editor.state, menu_tips, (state, language, view, tips) => {
     @html.div(attrs=@html.Attrs::build().data_set("editor-chrome", editor.id), [
       block_rail(
         editor.id,
