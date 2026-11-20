@@ -13,6 +13,8 @@ pub fn code_kind(String, String, height? : CodeHeight, display? : CodeDisplay) -
 
 pub let code_languages : Array[String]
 
+pub fn inline_code_spans(Array[Run]) -> Array[(Int32, Int32)]
+
 pub let max_list_depth : Int32
 
 pub fn mention_spans(Array[Run]) -> Array[(Int32, Int32, Mention)]
@@ -149,6 +151,7 @@ pub(all) struct CodeHeight {
 #derive(Eq, @debug.Debug)
 pub(all) enum Command {
   Select(Int32, Int32)
+  SelectInlineCodeBoundary(Int32, Bool)
   SelectEmptyCode
   Replace(Int32, Int32, String)
   InputText(Int32, Int32, String)

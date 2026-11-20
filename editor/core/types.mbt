@@ -147,6 +147,8 @@ pub struct State {
 #derive(Eq, Debug)
 pub(all) enum Command {
   Select(Int32, Int32)
+  // The second argument selects the inside or outside of an inline-code edge.
+  SelectInlineCodeBoundary(Int32, Bool)
   SelectEmptyCode
   Replace(Int32, Int32, String)
   InputText(Int32, Int32, String)

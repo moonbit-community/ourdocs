@@ -6,7 +6,7 @@ fn slash_event(
   end~ : Int32 = start,
   focus~ : Int32 = start,
 ) -> @browser.InputEvent {
-  { kind, text, start, end, anchor: focus, focus, }
+  { kind, text, start, end, anchor: focus, focus, inside_code: None, }
 }
 
 ///|

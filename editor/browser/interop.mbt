@@ -50,7 +50,13 @@ extern "js" fn register(
   #|        if (visible.has(list[i].id)) return list[i];
   #|      }
   #|    };
-  #|    const location = (entry, offset) => {
+  #|    const inlineCodeBoundary = (entry, offset) => {
+  #|      const leaf = entry.state.leaves.find(leaf => offset <= leaf.start + leaf.text.length);
+  #|      const local = offset - leaf?.start;
+  #|      const span = leaf?.inline_code_spans.find(([start, end]) => start === local || end === local);
+  #|      return span ? { leaf, atStart: span[0] === local } : null;
+  #|    };
+  #|    const location = (entry, offset, after = false) => {
   #|      offset = Math.max(0, Math.min(offset, entry.state.text.length));
   #|      let leaf = entry.state.leaves.at(-1);
   #|      for (const next of entry.state.leaves) { if (offset <= next.start + next.text.length) { leaf = next; break; } }
@@ -66,14 +72,14 @@ extern "js" fn register(
   #|      let last;
   #|      while ((node = walker.nextNode())) {
   #|        last = node;
-  #|        if (remaining <= node.length) return { node, offset: remaining };
+  #|        if (remaining < node.length || (remaining === node.length && !after)) return { node, offset: remaining };
   #|        remaining -= node.length;
   #|      }
   #|      return last ? { node: last, offset: last.length } : { node: element, offset: 0 };
   #|    };
-  #|    const range = (entry, start, end = start) => {
-  #|      const a = location(entry, start);
-  #|      const b = location(entry, end);
+  #|    const range = (entry, start, end = start, after = false) => {
+  #|      const a = location(entry, start, after);
+  #|      const b = start === end ? a : location(entry, end);
   #|      if (!a || !b) return null;
   #|      const result = document.createRange();
   #|      result.setStart(a.node, a.offset);
@@ -127,7 +133,39 @@ extern "js" fn register(
   #|      if(cursor<end){const range=highlightRange(entry,cursor,end);if(range)ranges.push(range);}
   #|      return ranges;
   #|    };
-  #|    const caretRect = (entry, offset, affinity = entry.caretAffinity) => {
+  #|    const inlineCodeCaretRect = (entry, offset, { leaf, atStart }, inside) => {
+  #|      const blockEdge = offset === leaf.start + (atStart ? 0 : leaf.text.length);
+  #|      const softBreak = atStart && entry.state.text[offset - 1] === '\u2028';
+  #|      const outsideWithoutGlyph = !inside && (blockEdge || softBreak);
+  #|      const after = atStart === (inside || outsideWithoutGlyph);
+  #|      const current = range(entry, offset, offset, after);
+  #|      const rects = current?.getClientRects();
+  #|      const glyph = after ? rects?.[rects.length - 1] : rects?.[0];
+  #|      if (!glyph?.height) return null;
+  #|      let x = glyph.x;
+  #|      if (outsideWithoutGlyph) {
+  #|        // At a line break or block edge, measure the outside caret from the code glyph.
+  #|        const code = current.startContainer.parentElement?.closest('code');
+  #|        if (code) {
+  #|          const style = getComputedStyle(code);
+  #|          const inset = atStart
+  #|            ? parseFloat(style.marginInlineStart) + parseFloat(style.paddingInlineStart)
+  #|            : parseFloat(style.marginInlineEnd) + parseFloat(style.paddingInlineEnd);
+  #|          x += (atStart === (style.direction === 'rtl') ? 1 : -1) * inset;
+  #|        }
+  #|      }
+  #|      return new DOMRect(x, glyph.y, 1, glyph.height);
+  #|    };
+  #|    const localInlineCodeSide = (entry, offset) => {
+  #|      const { anchor, focus, caretInCode } = entry.state;
+  #|      return offset === anchor && offset === focus ? caretInCode : null;
+  #|    };
+  #|    const caretRect = (entry, offset, affinity = entry.caretAffinity, insideCode = localInlineCodeSide(entry, offset)) => {
+  #|      const boundary = insideCode === null ? null : inlineCodeBoundary(entry, offset);
+  #|      if (boundary) {
+  #|        const rect = inlineCodeCaretRect(entry, offset, boundary, insideCode);
+  #|        if (rect) return rect;
+  #|      }
   #|      const position = location(entry, offset);
   #|      const element = position?.node.nodeType === Node.TEXT_NODE ? position.node.parentElement : position?.node;
   #|      const block = element?.closest('[data-block-id]') || entry.element;
@@ -238,17 +276,19 @@ extern "js" fn register(
   #|      const { anchor, focus } = entry.state;
   #|      const focused = entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length);
   #|      if (foldedContent(leafElement(entry, focused?.id))) return;
+  #|      const edge = anchor === focus ? inlineCodeBoundary(entry, focus) : null;
+  #|      const after = edge && edge.atStart === entry.state.caretInCode;
   #|      // Keep a collapsed DOM selection inside the native editing host.
   #|      // Chromium derives the platform input type from this root even when
   #|      // EditContext owns text; clearing it can disable non-ASCII IMEs.
   #|      if(entry.element.editContext&&document.activeElement===entry.element){
-  #|        const native=document.getSelection(),point=location(entry,focus);
+  #|        const native=document.getSelection(),point=location(entry,focus,after);
   #|        if(native&&point&&(!native.isCollapsed||native.anchorNode!==point.node||native.anchorOffset!==point.offset))native.collapse(point.node,point.offset);
   #|      }
   #|      // A replacement starts at the ordered selection boundary. Once an IME
   #|      // owns a preedit, its active endpoint supplies the candidate caret.
   #|      const offset=manager.composing?Math.max(anchor,focus):Math.min(anchor,focus);
-  #|      const rect=caretRect(entry,offset,null),position=location(entry,offset);
+  #|      const rect=caretRect(entry,offset,null),position=location(entry,offset,after);
   #|      const element=position.node.nodeType===Node.TEXT_NODE?position.node.parentElement:position.node;
   #|      manager.context.updateControlBounds(entry.element.getBoundingClientRect());
   #|      if (manager.context.updateCaretBounds) {
@@ -277,7 +317,7 @@ extern "js" fn register(
   #|        const focused = entry.state.leaves.find(leaf => peer.focus <= leaf.start + leaf.text.length);
   #|        const block = leafElement(entry, focused?.id);
   #|        if (foldedContent(block)) continue;
-  #|        const rect = caretRect(entry, peer.focus, null);
+  #|        const rect = caretRect(entry, peer.focus, null, null);
   #|        if (!codeCaretVisible(block, rect)) continue;
   #|        const caret = document.createElement('span');
   #|        caret.className = 'blocks-peer-caret';
@@ -474,6 +514,15 @@ extern "js" fn register(
   #|      const rect = closest.getBoundingClientRect();
   #|      return leaf.start + (y > rect.bottom || x > rect.right ? leaf.text.length : 0);
   #|    };
+  #|    const inlineCodeSideAt = (entry, offset, x, y) => {
+  #|      const edge = inlineCodeBoundary(entry, offset);
+  #|      if (!edge) return null;
+  #|      const inside = inlineCodeCaretRect(entry, offset, edge, true);
+  #|      const outside = inlineCodeCaretRect(entry, offset, edge, false);
+  #|      if (!inside || !outside) return null;
+  #|      const distance = rect => Math.hypot(rect.x - x, Math.max(rect.top - y, y - rect.bottom, 0));
+  #|      return distance(inside) < distance(outside);
+  #|    };
   #|    const visualRows = (entry, leaf) => {
   #|      const block = leafElement(entry, leaf.id), content = document.createRange();
   #|      content.selectNodeContents(block);
@@ -511,13 +560,14 @@ extern "js" fn register(
   #|      if (leaf.is_atom || !leaf.text.length) return {offset:leaf.start, affinity:null};
   #|      // Hit an actual adjacent visual row, never the margin between blocks.
   #|      const row = rows[next];
-  #|      const offset = Math.max(leaf.start, Math.min(leaf.start + leaf.text.length, offsetAt(entry, Math.max(row.left, Math.min(x, row.right)), (row.top + row.bottom) / 2)));
+  #|      const hitX = Math.max(row.left, Math.min(x, row.right)), hitY = (row.top + row.bottom) / 2;
+  #|      const offset = Math.max(leaf.start, Math.min(leaf.start + leaf.text.length, offsetAt(entry, hitX, hitY)));
   #|      // A soft-wrap boundary has two caret rectangles for one offset. Retain
   #|      // the chosen visual side locally without changing the shared selection.
   #|      const rects = range(entry, offset)?.getClientRects();
   #|      const distance = rect => Math.abs((rect.top + rect.bottom) / 2 - (row.top + row.bottom) / 2);
   #|      const after = rects?.length > 1 && distance(rects[rects.length - 1]) < distance(rects[0]);
-  #|      return {offset, affinity:{offset, after}};
+  #|      return {offset, affinity:{offset, after}, insideCode:inlineCodeSideAt(entry, offset, hitX, hitY)};
   #|    };
   #|    const segments = (text, granularity) => [...new Intl.Segmenter(undefined, { granularity }).segment(text)];
   #|    const selectionUnit = (entry, x, y, granularity) => {
@@ -551,7 +601,7 @@ extern "js" fn register(
   #|      }
   #|      return edge;
   #|    };
-  #|    const select = (entry, anchor, focus, affinity = null, withinCell = true) => {
+  #|    const select = (entry, anchor, focus, { affinity = null, withinCell = true, insideCode = null } = {}) => {
   #|      if(withinCell){
   #|        const anchorLeaf=entry.state.leaves.find(leaf=>anchor<=leaf.start+leaf.text.length),cell=leafElement(entry,anchorLeaf?.id)?.closest('[data-table-cell]');
   #|        if(cell){const inCell=entry.state.leaves.filter(leaf=>cell.contains(leafElement(entry,leaf.id)));if(inCell.length)focus=Math.max(inCell[0].start,Math.min(focus,inCell.at(-1).start+inCell.at(-1).text.length));}
@@ -567,7 +617,14 @@ extern "js" fn register(
   #|        const point=entry.element.editContext?location(entry,focus):null;
   #|        if(point)native.collapse(point.node,point.offset);else native.removeAllRanges();
   #|      }
-  #|      send(entry, 'select', { anchor, focus });
+  #|      send(entry, 'select', { anchor, focus, inside_code: anchor === focus ? insideCode ?? undefined : undefined });
+  #|    };
+  #|    const crossInlineCodeBoundary = (entry, backwards) => {
+  #|      const { anchor, focus, caretInCode } = entry.state;
+  #|      const edge = anchor === focus ? inlineCodeBoundary(entry, focus) : null;
+  #|      if (!edge || caretInCode !== (edge.atStart === backwards)) return false;
+  #|      select(entry, focus, focus, { insideCode: !caretInCode });
+  #|      return true;
   #|    };
   #|    const selectCodeContents = entry => {
   #|      const { anchor, focus, leaves, selectedCode } = entry.state;
@@ -601,7 +658,7 @@ extern "js" fn register(
   #|        if (key === 'a') {
   #|          event.preventDefault();
   #|          if (!event.repeat && (event.shiftKey || !selectCodeContents(entry))) {
-  #|            select(entry, 0, text.length, null, false);
+  #|            select(entry, 0, text.length, {withinCell:false});
   #|          }
   #|          return;
   #|        }
@@ -631,6 +688,7 @@ extern "js" fn register(
   #|        if (!readOnly) {
   #|          const backwards = event.key === 'Backspace';
   #|          if(backwards&&entry.state.selectedCode&&event.repeat)return;
+  #|          if (backwards && !modifier && !event.altKey && !event.shiftKey && crossInlineCodeBoundary(entry, true)) return;
   #|          if(backwards&&anchor===0&&focus===0&&!codeLeaf&&!cell&&!modifier&&!event.altKey&&!event.shiftKey&&!event.repeat){send(entry,'backspace-start');return;}
   #|          const leaf = entry.state.leaves.find(leaf => focus === leaf.start);
   #|          if(start===end){
@@ -670,16 +728,24 @@ extern "js" fn register(
   #|        let next = focus;
   #|        let verticalX = null;
   #|        let affinity = null;
+  #|        let insideCode = null;
   #|        const backwards = event.key === 'ArrowLeft';
   #|        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+  #|          if (!modifier && !event.altKey && !event.shiftKey && crossInlineCodeBoundary(entry, backwards)) return;
   #|          next = !event.shiftKey && start !== end ? backwards ? start : end : step(entry, focus, backwards ? -1 : 1, modifier || event.altKey);
+  #|          const edge = inlineCodeBoundary(entry, next);
+  #|          if (edge) insideCode = next === focus && start === end ? entry.state.caretInCode : edge.atStart === backwards;
   #|        } else if ((event.key === 'Home' || event.key === 'End') && modifier) {
   #|          next = event.key === 'Home' ? 0 : text.length;
+  #|          if (inlineCodeBoundary(entry, next)) insideCode = false;
   #|        } else if (!matchesRender(entry)) {
   #|          // Input commits before rendering. Until geometry catches up, use
   #|          // logical block boundaries rather than measuring a stale/missing node.
   #|          const index=entry.state.leaves.findIndex(leaf=>focus<=leaf.start+leaf.text.length),line=entry.state.leaves[index];
-  #|          if(event.key==='Home'||event.key==='End')next=line.start+(event.key==='End'?line.text.length:0);
+  #|          if(event.key==='Home'||event.key==='End'){
+  #|            next=line.start+(event.key==='End'?line.text.length:0);
+  #|            if (inlineCodeBoundary(entry, next)) insideCode = false;
+  #|          }
   #|          else{const direction=event.key==='ArrowUp'?-1:1,adjacent=visibleLeaf(entry,index+direction,direction);if(adjacent)next=adjacent.start+Math.min(focus-line.start,adjacent.text.length);}
   #|        } else {
   #|          const rect = caretRect(entry, focus);
@@ -687,11 +753,20 @@ extern "js" fn register(
   #|          if (event.key === 'Home' || event.key === 'End') {
   #|            const rows = visualRows(entry, line), center = rect.top + rect.height / 2;
   #|            const row = rows.reduce((best, row) => Math.abs((row.top + row.bottom) / 2 - center) < Math.abs((best.top + best.bottom) / 2 - center) ? row : best);
-  #|            next = event.key === 'Home' && row === rows[0] ? line.start : event.key === 'End' && row === rows.at(-1) ? line.start + line.text.length : offsetAt(entry, event.key === 'Home' ? row.left : row.right, (row.top + row.bottom) / 2);
+  #|            const home = event.key === 'Home';
+  #|            if (home ? row === rows[0] : row === rows.at(-1)) {
+  #|              next = line.start + (home ? 0 : line.text.length);
+  #|              if (inlineCodeBoundary(entry, next)) insideCode = false;
+  #|            } else {
+  #|              const x = home ? row.left : row.right, y = (row.top + row.bottom) / 2;
+  #|              next = offsetAt(entry, x, y);
+  #|              insideCode = inlineCodeSideAt(entry, next, x, y);
+  #|            }
   #|          } else {
   #|            verticalX = entry.preferredX ?? rect.left;
   #|            const target = verticalTarget(entry, focus, verticalX, event.key === 'ArrowUp' ? -1 : 1);
   #|            next = target.offset; affinity = target.affinity;
+  #|            insideCode = target.insideCode ?? null;
   #|          }
   #|        }
   #|        const nextIndex=entry.state.leaves.findIndex(leaf=>next<=leaf.start+leaf.text.length);
@@ -704,11 +779,12 @@ extern "js" fn register(
   #|            next=edge.start+(useEnd?edge.text.length:0);
   #|          }
   #|          affinity=null;
+  #|          insideCode=null;
   #|        }
   #|        const atom=entry.state.leaves.find(leaf=>leaf.is_atom&&(next===leaf.start||next===leaf.start+1));
   #|        if(atom&&!event.shiftKey&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)&&!(start===atom.start&&end===atom.start+1)){
   #|          select(entry,atom.start,atom.start+1);
-  #|        }else select(entry, event.shiftKey ? anchor : next, next, affinity);
+  #|        }else select(entry, event.shiftKey ? anchor : next, next, {affinity, insideCode});
   #|        entry.preferredX = verticalX;
   #|      }
   #|    };
@@ -899,7 +975,10 @@ extern "js" fn register(
   #|          drag = { anchor, end:focus, granularity, id:pointerId, atom:atom&&!event.shiftKey?atom:null, origin:{x:event.clientX,y:event.clientY}, moved:false, trailing: trailing ? {x:event.clientX,y:event.clientY} : null,
   #|            link:link&&clicks===1&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!manager.composing&&!entry.state.composing?{href:link.getAttribute('href'),block:link.closest('[data-block-id]'),offset:link.dataset.blockLink}:null };
   #|          element.setPointerCapture(pointerId);
-  #|          if (!trailing) select(entry, anchor, focus);
+  #|          if (!trailing) {
+  #|            const insideCode = anchor === focus ? inlineCodeSideAt(entry, focus, event.clientX, event.clientY) : null;
+  #|            select(entry, anchor, focus, {insideCode});
+  #|          }
   #|        };
   #|        element.addEventListener('pointerdown', event => {
   #|          consumedLinkPress=false;
@@ -989,7 +1068,7 @@ extern "js" fn register(
   #|      const wasReadonly = entry.state.readOnly;
   #|      const next = JSON.parse(raw);
   #|      if (entry.state.text !== next.text) { entry.caretAffinity = null; entry.preferredX = null; }
-  #|      const selectionChanged = entry.state.anchor !== next.anchor || entry.state.focus !== next.focus;
+  #|      const selectionChanged = entry.state.anchor !== next.anchor || entry.state.focus !== next.focus || next.caretInCode !== entry.state.caretInCode;
   #|      if (manager.active === entry && entry.state.focus !== next.focus) entry.revealCodeFocus = true;
   #|      if (manager.active === entry && (entry.state.text !== next.text || selectionChanged && (next.anchor === next.focus || manager.composing))) clearHighlights();
   #|      entry.state = next;
@@ -1024,7 +1103,7 @@ extern "js" fn register(
   #|      const entry = manager.entries.get(id);
   #|      return !!entry && selectCodeContents(entry);
   #|    };
-  #|    manager.selectAll = id => {const entry=manager.entries.get(id);if(!entry?.element||entry.inputLocks.size||manager.composing)return;manager.focus(id);select(entry,0,entry.state.text.length,null,false);};
+  #|    manager.selectAll = id => {const entry=manager.entries.get(id);if(!entry?.element||entry.inputLocks.size||manager.composing)return;manager.focus(id);select(entry,0,entry.state.text.length,{withinCell:false});};
   #|    // Pointer editing owns an input lease, not a hidden caret. Releasing the
   #|    // last lease restores platform input without changing logical selection.
   #|    manager.suspendInput = id => {

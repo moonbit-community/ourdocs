@@ -30,6 +30,7 @@ priv struct WireLeaf {
   language : String
   is_atom : Bool
   mention_spans : Array[(Int32, Int32)]
+  inline_code_spans : Array[(Int32, Int32)]
 }
 
 ///|
@@ -41,6 +42,7 @@ priv struct Wire {
   focus : Int32
   readOnly : Bool
   composing : Bool
+  caretInCode : Bool
   selectedCode : String?
   leaves : Array[WireLeaf]
   peers : Array[@collab.RemoteCursor]
@@ -55,6 +57,7 @@ pub(all) struct InputEvent {
   text : String
   anchor : Int32
   focus : Int32
+  inside_code : Bool?
 }
 
 ///|
@@ -79,6 +82,7 @@ fn wire(state : @collab.View) -> String {
     peers: state.peers,
     readOnly: state.read_only,
     composing: state.composing,
+    caretInCode: snapshot.marks.contains(@core.Code),
     selectedCode: state.selected_empty_code,
     leaves: snapshot.document
     .leaves()
@@ -95,6 +99,7 @@ fn wire(state : @collab.View) -> String {
           (leaf.start + span.0, leaf.start + span.1)
         })
       },
+      inline_code_spans: @core.inline_code_spans(leaf.runs),
       language: leaf.kind.code_language().unwrap_or(""),
     }),
   }
@@ -218,7 +223,12 @@ fn apply_input(session : @collab.Session, event : InputEvent) -> Unit {
   match event.kind {
     "focus" => session.set_focused(true)
     "blur" => session.set_focused(false)
-    "select" => session.dispatch(Select(event.anchor, event.focus))
+    "select" =>
+      if event.anchor == event.focus && event.inside_code is Some(inside) {
+        session.dispatch(SelectInlineCodeBoundary(event.focus, inside))
+      } else {
+        session.dispatch(Select(event.anchor, event.focus))
+      }
     "select-empty-code" => session.dispatch(SelectEmptyCode)
     "text" => {
       let length = session.view().snapshot.document.plain_text().length()
@@ -642,7 +652,12 @@ pub fn Editor::command(self : Editor, command : @core.Command) -> @rabbita.Cmd {
 }
 
 ///|
-fn render_run(run : @core.Run, offset : Int32) -> @html.Html {
+fn render_run(
+  run : @core.Run,
+  offset : Int32,
+  starts_code~ : Bool,
+  ends_code~ : Bool,
+) -> @html.Html {
   // LF is a CSS segment break; U+2028 remains the one-unit domain separator.
   // Their identical UTF-16 length keeps DOM range offsets unchanged.
   let mut result = @html.text(run.text.replace_all(old="\u2028", new="\n"))
@@ -666,7 +681,16 @@ fn render_run(run : @core.Run, offset : Int32) -> @html.Html {
             .style("background-color", color.css_value()),
           result,
         )
-      Code => @html.code(result)
+      Code => {
+        let attrs = @html.Attrs::build()
+        if starts_code {
+          attrs.data_set("inline-code-start", "") |> ignore
+        }
+        if ends_code {
+          attrs.data_set("inline-code-end", "") |> ignore
+        }
+        @html.code(attrs~, result)
+      }
       Link(url) =>
         @html.a(
           href=url,
@@ -686,6 +710,17 @@ fn render_run(run : @core.Run, offset : Int32) -> @html.Html {
 ///|
 fn render_runs(runs : Array[@core.Run]) -> Array[@html.Html] {
   let spans = @core.mention_spans(runs)
+  let code_spans = @core.inline_code_spans(runs)
+  let code_starts = Set::from_array(code_spans.map(span => span.0))
+  let code_ends = Set::from_array(code_spans.map(span => span.1))
+  fn render_at(run : @core.Run, offset : Int32) -> @html.Html {
+    render_run(
+      run,
+      offset,
+      starts_code=code_starts.contains(offset),
+      ends_code=code_ends.contains(offset + run.text.length()),
+    )
+  }
   let output = []
   let mut offset = 0
   let mut run_index = 0
@@ -695,7 +730,7 @@ fn render_runs(runs : Array[@core.Run]) -> Array[@html.Html] {
       let label = []
       while run_index < runs.length() && offset < right {
         let run = runs[run_index]
-        label.push(render_run(run, offset))
+        label.push(render_at(run, offset))
         offset += run.text.length()
         run_index += 1
       }
@@ -711,7 +746,7 @@ fn render_runs(runs : Array[@core.Run]) -> Array[@html.Html] {
       span_index += 1
     } else {
       let run = runs[run_index]
-      output.push(render_run(run, offset))
+      output.push(render_at(run, offset))
       offset += run.text.length()
       run_index += 1
     }

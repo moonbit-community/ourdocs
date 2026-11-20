@@ -12,6 +12,49 @@ fn make() -> State {
 }
 
 ///|
+test "inline-code caret sides choose typing marks and backspace crosses without an edit" {
+  let original = State::new({
+    blocks: [
+      Text("a", Paragraph, [
+        { text: "L", marks: [Italic], },
+        { text: "c", marks: [Code], },
+        { text: "d", marks: [Bold, Code], },
+        { text: "R", marks: [Bold], },
+      ]),
+    ],
+  }).unwrap()
+  let edges : Array[(Int32, Array[Mark], Array[Mark], Bool)] = [
+    (1, [Italic], [Code], false),
+    (3, [Bold, Code], [Bold], true),
+  ]
+  for edge in edges {
+    let (offset, before, after, left_inside) = edge
+    let right = original.apply(SelectInlineCodeBoundary(offset, !left_inside))
+    assert_eq(right.current.marks, after)
+    let left = right.apply(Backspace)
+    assert_eq(left.current.selection, right.current.selection)
+    assert_eq(left.operations(), [])
+    assert_eq(left.current.document, original.current.document)
+    assert_eq(left.current.marks, before)
+    assert_eq(
+      left.current,
+      original.apply(SelectInlineCodeBoundary(offset, left_inside)).current,
+    )
+    for entry in [(left, before), (right, after)] {
+      let (state, expected) = entry
+      let typed = state.apply(InputText(offset, offset, "X"))
+      assert_true(
+        typed.operations is [ReplaceRange(_, _, "X", marks, [])] &&
+        marks == expected,
+      )
+    }
+    assert_eq(left.apply(Backspace).current.document.plain_text().length(), 3)
+  }
+  let seam = original.apply(Select(2, 2)).apply(Backspace)
+  assert_eq(seam.current.document.plain_text(), "LdR")
+}
+
+///|
 test "block movement preserves rich leaves and selection while adopting target ancestry" {
   let original = make().apply(Select(7, 9))
   let moved = original.apply(MoveBlock("b", "a", false))

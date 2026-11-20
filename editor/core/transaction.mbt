@@ -19,6 +19,20 @@ fn select(snapshot : Snapshot, anchor : Int32, focus : Int32) -> Snapshot {
 }
 
 ///|
+fn inline_code_boundary_marks(
+  document : Document,
+  point : Point,
+) -> (Array[Mark], Array[Mark])? {
+  let before = marks_at(document, point, after=false)
+  let after = marks_at(document, point, after=true)
+  if before.contains(Code) == after.contains(Code) {
+    None
+  } else {
+    Some((before, after))
+  }
+}
+
+///|
 fn record(
   state : State,
   snapshot : Snapshot,
@@ -674,6 +688,16 @@ fn State::apply_literal(self : State, command : Command) -> State {
   match command {
     Select(anchor, focus) =>
       { ..self, current: select(self.current, anchor, focus), }
+    SelectInlineCodeBoundary(offset, inside) => {
+      let current = select(self.current, offset, offset)
+      if inline_code_boundary_marks(current.document, current.selection.focus)
+        is Some((before, after)) {
+        let marks = if before.contains(Code) == inside { before } else { after }
+        { ..self, current: { ..current, marks, }, }
+      } else {
+        { ..self, current, }
+      }
+    }
     SelectEmptyCode => {
       let { anchor, focus, } = self.current.selection
       if anchor == focus &&
@@ -816,6 +840,15 @@ fn State::apply_literal(self : State, command : Command) -> State {
       let (start, end) = selected_bounds(self.current)
       if start != end {
         return replace_text(self, start, end, "")
+      }
+      if command == Backspace &&
+        inline_code_boundary_marks(
+          self.current.document,
+          self.current.selection.focus,
+        )
+        is Some((before, after)) &&
+        self.current.marks.contains(Code) == after.contains(Code) {
+        return { ..self, current: { ..self.current, marks: before, }, }
       }
       if command == Backspace && backspace_boundary(self) is Some(next) {
         return next
