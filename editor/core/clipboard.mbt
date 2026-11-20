@@ -3,14 +3,22 @@ pub let clipboard_limit : Int32 = 1048576
 
 ///|
 pub fn Fragment::validate(self : Fragment) -> Bool {
+  self.valid_fragment(allow_mentions=false)
+}
+
+///|
+fn Fragment::valid_fragment(self : Fragment, allow_mentions~ : Bool) -> Bool {
   if self.version != 1 || self.blocks.is_empty() {
     return false
   }
   let doc : Document = { blocks: self.blocks, }
   doc.validate() is None &&
-  !doc
-  .leaves()
-  .any(leaf => leaf.runs.any(run => run.marks.any(mark => mark is Mention(_)))) &&
+  (
+    allow_mentions ||
+    !doc
+    .leaves()
+    .any(leaf => leaf.runs.any(run => run.marks.any(mark => mark is Mention(_))))
+  ) &&
   doc.leaves().length() <= 10000 &&
   doc.plain_text().length() <= clipboard_limit
 }
@@ -184,15 +192,19 @@ fn clipboard_document(
 ///|
 /// Plan one replacement followed by scoped metadata/format operations. Only
 /// selected text is deleted; prefix and suffix shared characters survive.
-fn paste_fragment(state : State, fragment : Fragment) -> State {
-  if !fragment.validate() {
+fn paste_fragment(
+  state : State,
+  fragment : Fragment,
+  allow_mentions~ : Bool = false,
+) -> State {
+  if !fragment.valid_fragment(allow_mentions~) {
     return state
   }
   let source = Document::{ blocks: fragment.blocks, }.copy().normalize_lists()
   let incoming = source.leaves()
   let (start, end) = selected_bounds(state.current)
   if clear_selected_document(state, start, end) is Some(cleared) {
-    let next = paste_fragment(cleared, fragment)
+    let next = paste_fragment(cleared, fragment, allow_mentions~)
     if next.operations.is_empty() {
       return state
     }
@@ -217,6 +229,7 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
     return paste_fragment(
       { ..state, current: select(state.current, next.start, end), },
       fragment,
+      allow_mentions~,
     )
   }
   if last.kind.is_atomic() && right.offset == 0 && left.block != right.block {
@@ -235,6 +248,7 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
         ),
       },
       fragment,
+      allow_mentions~,
     )
   }
   if first.kind.is_atomic() {
@@ -243,7 +257,7 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
     } else {
       atomic_to_paragraph(state, first.id)
     }
-    let next = paste_fragment(paragraph, fragment)
+    let next = paste_fragment(paragraph, fragment, allow_mentions~)
     return { ..next, operations: [..paragraph.operations, ..next.operations], }
   }
   let inline = incoming.length() == 1 &&
@@ -456,7 +470,7 @@ fn paste_fragment(state : State, fragment : Fragment) -> State {
     incoming.last().unwrap().text.length(),
   }
   record(
-    state,
+    next,
     {
       document,
       selection: { anchor: caret, focus: caret, },

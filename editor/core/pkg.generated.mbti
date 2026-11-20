@@ -155,6 +155,7 @@ pub(all) enum Command {
   SelectEmptyInlineCode(Int32, EmptyInlineCodeSide)
   SelectEmptyCode
   Replace(Int32, Int32, String)
+  MoveText(Int32, Int32, Int32)
   InputText(Int32, Int32, String)
   InsertMention(Int32, Int32, Mention)
   Insert(String)
@@ -427,6 +428,7 @@ pub(all) struct Snapshot {
   selection : Selection
   marks : Array[Mark]
 }
+pub fn Snapshot::can_move_text(Self) -> Bool
 pub fn Snapshot::equal(Self, Self) -> Bool
 pub fn Snapshot::fragment(Self) -> Fragment?
 pub fn Snapshot::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -434,6 +436,7 @@ pub fn Snapshot::not_equal(Self, Self) -> Bool
 pub fn Snapshot::selected_leaves(Self) -> Array[Leaf]
 pub fn Snapshot::selection_marks(Self) -> Array[Mark]
 pub fn Snapshot::supports_inline_formatting(Self) -> Bool
+pub fn Snapshot::text_move_fragment(Self) -> Fragment?
 pub fn Snapshot::to_json(Self) -> @json.Json
 pub fn Snapshot::to_repr(Self) -> @debug.Repr
 

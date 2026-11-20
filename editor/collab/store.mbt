@@ -928,6 +928,8 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
         Background(color) => ("background", String(color.key()))
         Code => ("code", Bool(true))
         Link(url) => ("link", String(url))
+        Mention(mention) if mention.valid() =>
+          ("mention", String(@json.to_json(mention).stringify()))
         Mention(_) => return
       }
       for (item, from, to) in spans {

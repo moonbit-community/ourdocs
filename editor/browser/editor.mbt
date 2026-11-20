@@ -197,6 +197,7 @@ fn load_binding(
         None => false
       }
     },
+    (start, end) => begin_text_move(session, id, start, end),
     input_context(),
     syntax_bridge(id),
   )

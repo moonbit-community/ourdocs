@@ -254,6 +254,7 @@ let zh_messages : Map[String, String] = {
   "editor.copyCode": "复制代码",
   "editor.plainText": "纯文本",
   "editor.dragBlock": "点击打开块菜单，拖动调整顺序",
+  "editor.dragText": "拖动以移动选中的文字",
   "action.retry": "重试",
   "auth.description": "登录，进入你的共享空间。",
   "auth.intro.description": "让团队的想法、决策与日常知识，\n在同一个地方连接。",

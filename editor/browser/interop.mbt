@@ -6,10 +6,11 @@ extern "js" fn register(
   callback : (String) -> Unit,
   clipboard : (String) -> String,
   paste_images : (FixedArray[ImageFile]) -> Bool,
+  begin_text_move : (Int32, Int32) -> ((String, Int32, String) -> Unit)?,
   input_context : InputContext,
   syntax : SyntaxBridge,
 ) -> Bridge =
-  #|(id, initial, callback, clipboard, pasteImages, inputContext, syntax) => {
+  #|(id, initial, callback, clipboard, pasteImages, beginTextMove, inputContext, syntax) => {
   #|  const key = Symbol.for('ourdocs.blocks.input.v1');
   #|  if (!document[key]) {
   #|    const selectionName = 'ourdocs-blocks-selection';
@@ -222,12 +223,15 @@ extern "js" fn register(
   #|      if (rect?.height) return new DOMRect(next?.[0] ? rect.left : rect.right, rect.top, 1, rect.height);
   #|      return blockCaret();
   #|    };
+  #|    const matchesLeaf = (element, leaf) => element.dataset.blockId === leaf.id &&
+  #|      (leaf.is_atom ? element.hasAttribute('data-block-atomic') :
+  #|        element.textContent === (leaf.language ? leaf.text : leaf.text.replace(/\u2028/g, '\n')));
   #|    const matchesRender = entry => {
   #|      const rendered = leaves(entry);
   #|      const empty = [...entry.element.querySelectorAll('[data-empty-inline-code]')];
   #|      return empty.length === entry.state.emptyInlineCodes.length &&
   #|        empty.every(element => entry.state.emptyInlineCodes.includes(emptyInlineCodeOffset(entry, element))) &&
-  #|        rendered.length === entry.state.leaves.length && rendered.every((element, index) => { const leaf=entry.state.leaves[index]; return element.dataset.blockId===leaf.id && (leaf.is_atom ? element.hasAttribute('data-block-atomic') : element.textContent===(leaf.language ? leaf.text : leaf.text.replace(/\u2028/g, '\n'))); });
+  #|        rendered.length === entry.state.leaves.length && rendered.every((element, index) => matchesLeaf(element, entry.state.leaves[index]));
   #|    };
   #|    const codeCaretVisible = (source, rect) => {
   #|      const body = codeScroll(source);
@@ -519,7 +523,7 @@ extern "js" fn register(
   #|      }
   #|      schedule(entry);
   #|    };
-  #|    const offsetAt = (entry, x, y) => {
+  #|    const offsetAt = (entry, x, y, targetBlock = null) => {
   #|      const elementHit = document.elementFromPoint(x, y);
   #|      const empty = elementHit?.closest('[data-empty-inline-code]');
   #|      if (empty && entry.element.contains(empty)) {
@@ -533,7 +537,7 @@ extern "js" fn register(
   #|      else { const p = document.caretRangeFromPoint(x, y); if (p) position = { node: p.startContainer, offset: p.startOffset }; }
   #|      const element = position?.node.nodeType === Node.TEXT_NODE ? position.node.parentElement : position?.node;
   #|      const block = element?.closest('[data-block-id]');
-  #|      if (block && entry.element.contains(block)) {
+  #|      if (block && entry.element.contains(block) && (!targetBlock || block === targetBlock)) {
   #|        const leaf = entry.state.leaves.find(leaf => leaf.id === block.dataset.blockId);
   #|        if(leaf.is_atom)return leaf.start;
   #|        const prefix = document.createRange();
@@ -541,6 +545,7 @@ extern "js" fn register(
   #|        prefix.setEnd(position.node, position.offset);
   #|        return Math.min(leaf.start + prefix.toString().length, leaf.start + leaf.text.length);
   #|      }
+  #|      if (targetBlock) return null;
   #|      const blocks = leaves(entry).filter(element => !foldedContent(element));
   #|      let closest = blocks[0];
   #|      let distance = Infinity;
@@ -569,6 +574,142 @@ extern "js" fn register(
   #|      const rect = empty.getBoundingClientRect();
   #|      if (x >= rect.left && x <= rect.right) return 'inside';
   #|      return (x < rect.left) === (getComputedStyle(empty).direction !== 'rtl') ? 'before' : 'after';
+  #|    };
+  #|    const textDropAt = (entry, x, y, sourceIsCode) => {
+  #|      const hit = document.elementFromPoint(x, y);
+  #|      const block = hit?.closest('[data-block-id]');
+  #|      if (!block || block.closest('[data-blocks-editor]') !== entry.element ||
+  #|          foldedContent(block) || hit.closest('button, input, ' + codeChrome)) return null;
+  #|      const leaf = entry.state.leaves.find(leaf => leaf.id === block.dataset.blockId);
+  #|      if (!leaf || leaf.is_atom || Boolean(leaf.language) !== sourceIsCode || !matchesLeaf(block, leaf)) return null;
+  #|      let offset = leaf.text.length ? offsetAt(entry, x, y, block) : leaf.start;
+  #|      if (offset === null) return null;
+  #|      for (const [start, end] of leaf.mention_spans) {
+  #|        if (start < offset && offset < end) offset = offset - start < end - offset ? start : end;
+  #|      }
+  #|      const start = Math.min(entry.state.anchor, entry.state.focus);
+  #|      const end = Math.max(entry.state.anchor, entry.state.focus);
+  #|      if (start <= offset && offset <= end) return null;
+  #|      const rects = range(entry, offset)?.getClientRects();
+  #|      const distance = rect => Math.hypot(x - rect.x, Math.max(rect.top - y, y - rect.bottom, 0));
+  #|      const after = rects?.length > 1 && distance(rects[rects.length - 1]) < distance(rects[0]);
+  #|      const rect = caretRect(entry, offset, { offset, after }, inlineCodeSideAt(entry, offset, x, y));
+  #|      return { block: leaf.id, offset: offset - leaf.start, text: leaf.text, rect };
+  #|    };
+  #|    const bindTextDrag = (entry, begin, options) => {
+  #|      const { id, element } = entry;
+  #|      const root = document.documentElement;
+  #|      let drag = null;
+  #|      let frame = 0;
+  #|      const finish = (target = null) => {
+  #|        const current = drag;
+  #|        if (!current) return;
+  #|        drag = null;
+  #|        if (element.hasPointerCapture(current.pointer)) element.releasePointerCapture(current.pointer);
+  #|        cancelAnimationFrame(frame);
+  #|        if (!current.preview) return;
+  #|        current.preview.remove();
+  #|        current.caret.remove();
+  #|        current.chrome?.removeAttribute('data-dragging');
+  #|        root.classList.remove('editor-is-dragging');
+  #|        try {
+  #|          if (target) current.drop(target.block, target.offset, target.text);
+  #|        } finally {
+  #|          current.releaseInput();
+  #|        }
+  #|      };
+  #|      const targetAt = (x, y) => textDropAt(entry, x, y, drag.isCode);
+  #|      const paint = () => {
+  #|        if (!element.isConnected || entry.state.readOnly || entry.state.composing) { finish(); return; }
+  #|        const { x, y, caret, preview, scrollport } = drag;
+  #|        const box = scrollport?.getBoundingClientRect() ?? { left: 0, right: innerWidth, top: 0, bottom: innerHeight };
+  #|        const scrolled = x >= box.left && x <= box.right && y >= box.top && y <= box.bottom &&
+  #|          scrollAtEdge(entry, y, 48, 12);
+  #|        if (drag.dirty || scrolled || drag.state !== entry.state) {
+  #|          const target = targetAt(x, y);
+  #|          caret.hidden = !target;
+  #|          if (target) {
+  #|            const { left, top, height } = target.rect;
+  #|            Object.assign(caret.style, { left: left + 'px', top: top + 'px', height: height + 'px' });
+  #|          }
+  #|          preview.style.left = Math.max(8, Math.min(x + 14, innerWidth - preview.offsetWidth - 8)) + 'px';
+  #|          preview.style.top = Math.max(8, Math.min(y + 12, innerHeight - preview.offsetHeight - 8)) + 'px';
+  #|          drag.state = entry.state;
+  #|          drag.dirty = false;
+  #|        }
+  #|        frame = requestAnimationFrame(paint);
+  #|      };
+  #|      const capture = { ...options, capture: true };
+  #|      document.addEventListener('pointerdown', event => {
+  #|        const handle = event.target.closest?.('[data-text-drag]');
+  #|        if (handle?.dataset.textDrag !== id || handle.disabled || drag ||
+  #|            !event.isPrimary || event.button !== 0 || entry.inputLocks.size ||
+  #|            entry.state.readOnly || entry.state.composing || manager.composing ||
+  #|            root.classList.contains('editor-is-dragging')) return;
+  #|        const start = Math.min(entry.state.anchor, entry.state.focus);
+  #|        const end = Math.max(entry.state.anchor, entry.state.focus);
+  #|        const drop = begin(start, end);
+  #|        if (typeof drop !== 'function') return;
+  #|        const source = entry.state.leaves.find(leaf => start <= leaf.start + leaf.text.length);
+  #|        event.preventDefault();
+  #|        element.setPointerCapture(event.pointerId);
+  #|        const text = entry.state.text.slice(start, Math.min(end, start + 120))
+  #|          .replace(/[\uD800-\uDBFF]$/, '').replaceAll('\u2028', '\n');
+  #|        drag = { pointer: event.pointerId, drop, isCode: Boolean(source?.language),
+  #|          anchor: entry.state.anchor, focus: entry.state.focus,
+  #|          originX: event.clientX, originY: event.clientY,
+  #|          text: text + (end - start > 120 ? '…' : ''), scrollport: element.closest('[data-editor-scrollport]') };
+  #|      }, capture);
+  #|      document.addEventListener('pointermove', event => {
+  #|        if (event.pointerId !== drag?.pointer) return;
+  #|        if (!(event.buttons & 1)) { finish(); return; }
+  #|        const { clientX: x, clientY: y } = event;
+  #|        if (!drag.preview) {
+  #|          if (Math.hypot(x - drag.originX, y - drag.originY) <= 6) return;
+  #|          if (entry.state.readOnly || entry.state.composing || manager.composing || entry.inputLocks.size ||
+  #|              entry.state.anchor !== drag.anchor || entry.state.focus !== drag.focus) { finish(); return; }
+  #|          const preview = document.createElement('div');
+  #|          preview.className = 'editor-drag-preview';
+  #|          preview.dataset.dragPreview = 'text';
+  #|          preview.setAttribute('aria-hidden', 'true');
+  #|          preview.textContent = drag.text;
+  #|          const caret = document.createElement('div');
+  #|          caret.className = 'editor-text-drop-caret';
+  #|          caret.setAttribute('aria-hidden', 'true');
+  #|          caret.hidden = true;
+  #|          const chrome = element.closest('[data-editor-ui]');
+  #|          chrome?.setAttribute('data-dragging', '');
+  #|          root.classList.add('editor-is-dragging');
+  #|          document.body.append(preview, caret);
+  #|          Object.assign(drag, { preview, caret, chrome, releaseInput: manager.suspendInput(id) });
+  #|          frame = requestAnimationFrame(paint);
+  #|        }
+  #|        Object.assign(drag, { x, y, dirty: true });
+  #|        event.preventDefault();
+  #|      }, capture);
+  #|      document.addEventListener('pointerup', event => {
+  #|        if (event.pointerId !== drag?.pointer) return;
+  #|        if (!drag.preview || entry.state.readOnly || entry.state.composing) { finish(); return; }
+  #|        event.preventDefault();
+  #|        event.stopImmediatePropagation();
+  #|        finish(targetAt(event.clientX, event.clientY));
+  #|      }, capture);
+  #|      const cancelPointer = event => { if (event.pointerId === drag?.pointer) finish(); };
+  #|      document.addEventListener('pointercancel', cancelPointer, capture);
+  #|      element.addEventListener('lostpointercapture', cancelPointer, options);
+  #|      window.addEventListener('keydown', event => {
+  #|        if (drag && event.key === 'Escape') {
+  #|          event.preventDefault();
+  #|          event.stopImmediatePropagation();
+  #|          finish();
+  #|        }
+  #|      }, capture);
+  #|      const invalidate = () => { if (drag) drag.dirty = true; };
+  #|      window.addEventListener('scroll', invalidate, { ...capture, passive: true });
+  #|      window.addEventListener('resize', invalidate, options);
+  #|      window.addEventListener('blur', () => finish(), options);
+  #|      document.addEventListener('visibilitychange', () => { if (document.hidden) finish(); }, options);
+  #|      return finish;
   #|    };
   #|    const visualRows = (entry, leaf) => {
   #|      const block = leafElement(entry, leaf.id), content = document.createRange();
@@ -905,7 +1046,7 @@ extern "js" fn register(
   #|        schedule(entry);
   #|      });
   #|    }
-  #|    manager.register = (id, initial, callback, clipboard, pasteImages, syntax) => {
+  #|    manager.register = (id, initial, callback, clipboard, pasteImages, beginTextMove, syntax) => {
   #|      const entry = { id, syntax, pasteImages, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [], inputLocks:new Set(), inputRestore:null };
   #|      manager.entries.set(id, entry);
   #|      syntax.sync(entry.state.leaves);
@@ -924,6 +1065,7 @@ extern "js" fn register(
   #|        document.head.append(entry.peerStyle);
   #|        const abort = new AbortController();
   #|        const options = { signal: abort.signal };
+  #|        const cancelTextDrag = bindTextDrag(entry, beginTextMove, options);
   #|        element.addEventListener('focus', () => { activate(entry); send(entry, 'focus'); }, options);
   #|        const updateFocus = () => {
   #|            if(entry.disposed||entry.inputLocks.size)return;
@@ -1138,7 +1280,7 @@ extern "js" fn register(
   #|        document.addEventListener('visibilitychange', () => { if (document.hidden) endSelection(); send(entry, document.hidden || document.activeElement !== element ? 'blur' : 'focus'); }, options);
   #|        const toolbar = element.closest('[data-editor-panel]')?.querySelector('[data-editor-toolbar]');
   #|        toolbar?.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); }, options);
-  #|        entry.cleanup = () => { endSelection(); abort.abort(); resize.disconnect(); mutation.disconnect(); };
+  #|        entry.cleanup = () => { cancelTextDrag(); endSelection(); abort.abort(); resize.disconnect(); mutation.disconnect(); };
   #|        schedule(entry);
   #|      };
   #|      entry.attach = requestAnimationFrame(attach);
@@ -1243,7 +1385,7 @@ extern "js" fn register(
   #|    };
   #|    document[key] = manager;
   #|  }
-  #|  return document[key].register(id, initial, callback, clipboard, pasteImages, syntax);
+  #|  return document[key].register(id, initial, callback, clipboard, pasteImages, beginTextMove, syntax);
   #|}
 
 ///|

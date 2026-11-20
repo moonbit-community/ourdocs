@@ -644,7 +644,8 @@ fn format(
   if !state.current.supports_inline_formatting() {
     return state
   }
-  if mark is Link(url) && !safe_link(url) && !force_remove {
+  if mark is Mention(_) ||
+    (mark is Link(url) && !safe_link(url) && !force_remove) {
     return state
   }
   if start == end {
@@ -958,6 +959,7 @@ fn State::apply_literal(self : State, command : Command) -> State {
     Undo | Redo => self // History belongs to the collaboration adapter.
     Replace(start, end, text) | InputText(start, end, text) =>
       replace_text(self, start, end, text, preserve_empty_code=true)
+    MoveText(start, end, target) => move_text(self, start, end, target)
     InsertMention(start, end, mention) =>
       insert_mention(self, start, end, mention)
     PasteFragment(_) if self.composing => self
