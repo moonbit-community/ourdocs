@@ -136,6 +136,34 @@ test "mark transactions split runs, normalize adjacent text, and preserve select
 }
 
 ///|
+test "continuing after a link retains other marks without extending the link" {
+  let link = Link("https://example.com")
+  let linked : Array[Run] = [
+    { text: "Al", marks: [link], },
+    { text: "pha", marks: [Bold, link], },
+  ]
+  for suffix in ["", " before"] {
+    let state = State::new({
+      blocks: [Text("p", Paragraph, [..linked, { text: suffix, marks: [], }])],
+    }).unwrap()
+    let inside = state.apply(Select(2, 2)).apply(Insert("x"))
+    assert_eq(inside.snapshot().document.leaves()[0].runs[0], {
+      text: "Alx",
+      marks: [link],
+    })
+    let continued = state
+      .apply(Select(5, 5))
+      .apply(InputText(5, 5, " after"))
+      .apply(Insert("!"))
+    let expected : Array[Run] = [..linked, { text: " after!", marks: [Bold], }]
+    if !suffix.is_empty() {
+      expected.push({ text: suffix, marks: [], })
+    }
+    assert_eq(continued.snapshot().document.leaves()[0].runs, expected)
+  }
+}
+
+///|
 test "quote commands wrap siblings, unwrap containers, and exit empty quotes" {
   let original = State::new({
     blocks: [Block::paragraph("a", "one"), Block::paragraph("b", "two")],

@@ -128,6 +128,33 @@ fn clear_selected_document(state : State, start : Int32, end : Int32) -> State? 
 }
 
 ///|
+fn marks_at_link_boundary(
+  marks : Array[Mark],
+  runs : Array[Run],
+  offset : Int32,
+) -> Array[Mark] {
+  guard marks.iter().find_first(mark => mark is Link(_)) is Some(link) else {
+    return marks
+  }
+  let mut end = 0
+  for index, run in runs {
+    end += run.text.length()
+    if end < offset {
+      continue
+    }
+    if end == offset && run.marks.contains(link) {
+      let next = runs[index + 1:].iter().find_first(run => !run.text.is_empty())
+      // A change in formatting within the same URL does not end the link.
+      if !(next is Some(run) && run.marks.contains(link)) {
+        return marks.filter(mark => mark != link)
+      }
+    }
+    break
+  }
+  marks
+}
+
+///|
 fn replace_text(
   state : State,
   start : Int32,
@@ -209,7 +236,12 @@ fn replace_text(
     let next = replace_text(paragraph, a, b, value, parts?)
     return { ..next, operations: [..paragraph.operations, ..next.operations], }
   }
-  let marks = if first.kind.is_code() { [] } else { state.current.marks.copy() }
+  let typing_marks = if left == right {
+    marks_at_link_boundary(state.current.marks, first.runs, left.offset)
+  } else {
+    state.current.marks
+  }
+  let marks = if first.kind.is_code() { [] } else { typing_marks.copy() }
   let removed : Set[String] = Set([])
   for leaf in leaves {
     if leaf.start >= first.start && leaf.start <= last.start {
@@ -279,7 +311,11 @@ fn replace_text(
   let point = document.point_at(start + inserted.length())
   record(
     state,
-    { ..state.current, document, selection: { anchor: point, focus: point, }, },
+    {
+      document,
+      selection: { anchor: point, focus: point, },
+      marks: typing_marks,
+    },
     next_id,
     [
       if first.kind.is_code() || parts.any(part => part.contains("\n")) {
