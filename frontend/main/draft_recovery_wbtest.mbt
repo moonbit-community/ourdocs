@@ -55,7 +55,7 @@ test "invalid recovery records stay separate from valid recoverable content" {
 }
 
 ///|
-test "cached baselines retain independently newer body and title revisions" {
+test "cached baselines retain independently newer body, title, and contributor revisions" {
   let document : Document = {
     id: "doc",
     space_id: "space",
@@ -70,18 +70,24 @@ test "cached baselines retain independently newer body and title revisions" {
     document,
     image_dimensions: Some({ "image": { width: 600, height: 240, } }),
     access: None,
+    contributors: Some({
+      version: 1,
+      people: [{ id: "editor", name: "Editor", }],
+    }),
     content: { state: "older", schema_version: 1, revision: 3, updated_at: "", },
   }
   let newer : DocumentData = {
     document: { ..document, title: "Stale title", title_revision: 2, },
     image_dimensions: None,
     access: None,
+    contributors: Some({ version: 0, people: [], }),
     content: { state: "newer", schema_version: 1, revision: 7, updated_at: "", },
   }
   fn json(data : DocumentData) -> String {
     Json::object({
       "document": @json.ToJson::to_json(data.document),
       "content": @json.ToJson::to_json(data.content),
+      "contributors": @json.ToJson::to_json(data.contributors.unwrap()),
       "image_dimensions": @json.ToJson::to_json(
         data.image_dimensions.unwrap_or(Map([])),
       ),
@@ -96,6 +102,7 @@ test "cached baselines retain independently newer body and title revisions" {
   assert_eq(first.content.revision, 7)
   assert_eq(first.document.title_revision, 9)
   assert_eq(first.document.title, "Latest title")
+  assert_true(first.contributors == older.contributors)
   assert_eq(first.image_dimensions.unwrap()["image"], {
     width: 600,
     height: 240,

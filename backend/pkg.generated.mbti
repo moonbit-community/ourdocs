@@ -141,6 +141,20 @@ pub(all) struct DocumentAccess {
 pub fn DocumentAccess::to_json(Self) -> @json.Json
 
 #derive(@json.ToJson)
+pub(all) struct DocumentContributor {
+  id : String
+  name : String
+}
+pub fn DocumentContributor::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct DocumentContributors {
+  version : Int32
+  people : Array[DocumentContributor]
+}
+pub fn DocumentContributors::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
 pub(all) struct DocumentState {
   state : String
   schema_version : Int32
@@ -275,6 +289,8 @@ pub fn Store::current_user(Self, String) -> User? raise
 pub fn Store::disable_document_share(Self, User, String, String) -> Unit raise
 pub fn Store::document(Self, User, String) -> (Document, Array[Block])? raise
 pub fn Store::document_access(Self, User, String) -> DocumentAccess? raise
+pub fn Store::document_contributors(Self, User, String) -> DocumentContributors? raise
+pub fn Store::document_contributors_version(Self, String) -> Int32 raise
 pub fn Store::document_image_dimensions(Self, User, String) -> Map[String, @core.ImageDimensions] raise
 pub fn Store::document_metadata(Self, User, String) -> Document? raise
 pub fn Store::document_shares(Self, User, String) -> @json.Json raise

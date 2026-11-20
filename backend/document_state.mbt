@@ -160,8 +160,9 @@ fn Store::commit_document_update(
     Err(_) => return Invalid
   }
   defer incoming.destroy()
+  let previous_document = incoming.view().snapshot.document
   let previous_mentions = if current.schema_version == 11 {
-    mention_occurrences(incoming.view().snapshot.document)
+    mention_occurrences(previous_document)
   } else {
     Map([])
   }
@@ -219,6 +220,9 @@ fn Store::commit_document_update(
     [@moondb.Text(id), @moondb.Text(id)],
   )
   |> ignore
+  if document != previous_document {
+    self.record_document_contribution(id, user)
+  }
   if schema_version == 11 {
     self.reconcile_mentions(
       user,

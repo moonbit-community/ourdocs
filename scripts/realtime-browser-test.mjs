@@ -163,14 +163,55 @@ try {
   const presencePanel = page => page.locator('#document-presence-panel');
   await a.locator('[data-presence-count="2"]').waitFor();
   await b.locator('[data-presence-count="2"]').waitFor();
-  check(await roster(a).locator('.presence-avatar').count() === 2, 'the author and viewer each get one avatar');
+  check(await roster(a).locator('.presence-avatar').count() === 1, 'a viewer does not take a slot in the author stack');
   await roster(a).hover();await presencePanel(a).waitFor();
+  await presencePanel(a).hover();
   check(await presencePanel(a).locator('[data-presence-user="charlie"]').isVisible(), 'hover reveals authenticated viewers');
   check(await presencePanel(a).locator('[data-presence-user="alice"]').count() === 1, 'an online author does not appear twice');
   await a.mouse.move(2, 2);await presencePanel(a).waitFor({state:'hidden'});
   await roster(a).focus();await a.keyboard.press('Space');await presencePanel(a).waitFor();
   await a.keyboard.press('Escape');await presencePanel(a).waitFor({state:'hidden'});
   check(await roster(a).evaluate(el=>el===document.activeElement),'keyboard opens and dismisses the people panel without losing focus');
+
+  const crowdedContext = await browser.newContext({
+    storageState: await a.context().storageState(),
+    serviceWorkers: 'block',
+    viewport: { width: 1440, height: 1000 },
+  });
+  try {
+    const crowded = await crowdedContext.newPage();
+    const names = ['Blake', 'Casey', 'Devon', 'Emery', 'Frankie', 'Gray', 'Harper', 'Indigo', 'Jules', 'Kai', 'Lane'];
+    await crowded.route(baseURL + '/api/documents/design-principles', async route => {
+      const response = await route.fetch();
+      const json = await response.json();
+      json.contributors = { version: names.length, people: names.map(name => ({ id: name.toLowerCase(), name })) };
+      await route.fulfill({ response, json });
+    });
+    await crowded.goto(baseURL + '/documents/design-principles');
+    const stack = roster(crowded).locator('.presence-stack');
+    await stack.getByText('+9', { exact: true }).waitFor();
+    check((await stack.locator('.presence-avatar').allTextContents()).join('') === 'ABC', 'the stack shows the author and first two contributors, followed by a +9 badge');
+    check(await stack.evaluate(element => {
+      const badges = [...element.children];
+      return badges.slice(0, -1).every((front, index) => {
+        const a = front.getBoundingClientRect();
+        const b = badges[index + 1].getBoundingClientRect();
+        return a.left < b.left && a.right > b.left &&
+          document.elementFromPoint((a.right + b.left) / 2, a.top + a.height / 2) === front;
+      });
+    }), 'each earlier avatar paints on top of its neighbor and the badge');
+    await roster(crowded).hover();
+    await presencePanel(crowded).getByText('Lane', { exact: true }).waitFor({ state: 'attached' });
+    check(await presencePanel(crowded).locator('[data-presence-user]').count() === 12, 'the panel lists all contributors, including those represented by +9');
+    await crowded.screenshot({ path: join(directory, 'contributors-desktop.png'), animations: 'disabled' });
+    await crowded.setViewportSize({ width: 390, height: 844 });
+    await roster(crowded).hover();
+    check(await crowded.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the capped stack fits a narrow document header');
+    await crowded.screenshot({ path: join(directory, 'contributors-mobile.png'), animations: 'disabled' });
+  } finally {
+    await crowdedContext.close();
+  }
+
   const presenceRevision = (await (await a.request.get(`${baseURL}/api/documents/welcome`)).json()).content.revision;
   await surface(a).click(); await a.keyboard.press('ControlOrMeta+Home'); await a.keyboard.press('Shift+ArrowRight');
   await b.waitForFunction(() => [...CSS.highlights.keys()].some(name => name.startsWith('ourdocs-peer-') && CSS.highlights.get(name).size > 0));
@@ -342,6 +383,16 @@ try {
   }
   await hasText(a, 'During IME '); await hasText(b, '协同中文'); await converged(a, b);
   check(!(await surface(a).textContent()).includes('zhongwen'), 'only committed Chinese and queued remote changes survive composition');
+  await roster(a).getByText('C', { exact: true }).waitFor();
+  check(await roster(a).locator('.presence-avatar').allTextContents().then(names => names.join('') === 'AC'), 'the contributor appears after the author without a reload');
+  await roster(a).hover();
+  const contributors = presencePanel(a).getByText('Contributors', { exact: true });
+  await contributors.waitFor();
+  check(await contributors.evaluate(el => !!el.nextElementSibling?.querySelector('[data-presence-user="charlie"]')) &&
+    await presencePanel(a).locator('[data-presence-user="charlie"]').count() === 1, 'the contributor is credited once, even while viewing');
+  const contributionData = await (await a.request.get(`${baseURL}/api/documents/welcome`)).json();
+  check(contributionData.contributors.people.map(person => person.id).join() === 'charlie', 'document reads return durable contributor attribution in order');
+  await a.mouse.move(2, 2);await presencePanel(a).waitFor({state:'hidden'});
 
   // Old HTTP clients share durable authority and notify active live clients.
   const prior = (await (await a.request.get(`${baseURL}/api/documents/welcome`)).json()).content;

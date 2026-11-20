@@ -43,6 +43,21 @@ struct DocumentData {
   content : StoredState
   image_dimensions : Map[String, @core.ImageDimensions]?
   access : DocumentAccess?
+  contributors : DocumentContributors?
+}
+
+///|
+#derive(Eq, @json.FromJson, @json.ToJson)
+struct DocumentContributor {
+  id : String
+  name : String
+}
+
+///|
+#derive(Eq, @json.FromJson, @json.ToJson)
+struct DocumentContributors {
+  version : Int32
+  people : Array[DocumentContributor]
 }
 
 ///|

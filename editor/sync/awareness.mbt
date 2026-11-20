@@ -21,6 +21,16 @@ pub(all) struct Member {
 pub(all) struct Roster {
   self_id : Int32
   members : Array[Member]
+  contributors_version : Int32?
+}
+
+///|
+pub fn member_color(id : String) -> Int32 {
+  let mut color = 0
+  for ch in id {
+    color = (color * 31 + ch.to_int()) % 6
+  }
+  color
 }
 
 ///|
@@ -58,7 +68,9 @@ pub fn decode_roster(bytes : Bytes) -> Result[Roster, String] {
   }
   try {
     let roster : Roster = @json.from_json(@json.parse(@utf8.decode(bytes)))
-    if roster.self_id < 1 || roster.members.length() > 64 {
+    if roster.self_id < 1 ||
+      roster.members.length() > 64 ||
+      roster.contributors_version.unwrap_or(0) < 0 {
       return Err("Invalid roster")
     }
     let seen : Set[Int32] = Set([])

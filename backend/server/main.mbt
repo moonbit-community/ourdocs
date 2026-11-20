@@ -305,8 +305,10 @@ async fn main {
         return
       }
       match db.rename_document(user, id, title, raw.to_int()) {
-        Renamed(document) =>
+        Renamed(document) => {
+          rooms.refresh_contributors(db, id)
           res.send_json(document.to_json(), headers=private_headers())
+        }
         Conflict(document) =>
           res.send_json(
             document.to_json(),
@@ -333,6 +335,26 @@ async fn main {
         rooms.serve(db, req, res, origins)
       }),
     )
+    ctx.get("/api/documents/:id/contributors", (req, res) => {
+      guard current_user(db, req) is Some(user) else {
+        res.send_json(
+          { "message": "Sign in to continue." },
+          status=401,
+          headers=private_headers(),
+        )
+        return
+      }
+      guard db.document_contributors(user, req.params["id"].to_owned())
+        is Some(contributors) else {
+        res.send_json(
+          { "message": "Document not found or access denied." },
+          status=404,
+          headers=private_headers(),
+        )
+        return
+      }
+      res.send_json(contributors.to_json(), headers=private_headers())
+    })
     ctx.get("/api/documents/:id", (req, res) => {
       guard current_user(db, req) is Some(user) else {
         res.send_json(
@@ -345,7 +367,8 @@ async fn main {
       let id = req.params["id"].to_owned()
       guard db.document_access(user, id) is Some(access) &&
         db.document_metadata(user, id) is Some(document) &&
-        db.document_state(user, id) is Some(content) else {
+        db.document_state(user, id) is Some(content) &&
+        db.document_contributors(user, id) is Some(contributors) else {
         res.send_json(
           { "message": "Document not found or access denied." },
           status=404,
@@ -358,6 +381,7 @@ async fn main {
           "document": document.to_json(),
           "content": content.to_json(),
           "access": access.to_json(),
+          "contributors": contributors.to_json(),
           "image_dimensions": @json.to_json(
             db.document_image_dimensions(user, id),
           ),

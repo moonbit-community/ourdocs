@@ -11,6 +11,7 @@ struct Room {
   peers : Map[Int32, Peer]
   mut vector : Bytes
   mut revision : Int32
+  mut contributors_version : Int32
 }
 
 ///|
@@ -146,6 +147,7 @@ fn Rooms::publish(
       )
     }
   }
+  self.refresh_contributors(db, id)
 }
 
 ///|
@@ -216,6 +218,7 @@ async fn Rooms::serve(
         peers: Map([]),
         vector: initial_vector,
         revision: initial.revision,
+        contributors_version: db.document_contributors_version(id),
       }
     }
     let room = self.rooms[id]
@@ -506,6 +509,20 @@ fn valid_cursor(cursor : @sync.Cursor) -> Bool {
 }
 
 ///|
+fn Rooms::refresh_contributors(
+  self : Rooms,
+  db : @store.Store,
+  id : String,
+) -> Unit raise {
+  guard self.rooms.get(id) is Some(room) else { return }
+  let version = db.document_contributors_version(id)
+  if version != room.contributors_version {
+    room.contributors_version = version
+    self.refresh_presence(db, id)
+  }
+}
+
+///|
 fn Rooms::refresh_presence(
   self : Rooms,
   db : @store.Store,
@@ -533,19 +550,17 @@ fn Rooms::roster(
   recipient : Int32,
 ) -> @sync.Packet raise {
   let members : Array[@sync.Member] = []
+  let mut contributors_version = None
   if self.rooms.get(id) is Some(room) {
+    contributors_version = Some(room.contributors_version)
     for _, peer in room.peers.copy() {
       if !peer.closed && peer.ready && peer.awareness {
         if authorized(db, peer, id) is Some(user) {
-          let mut color = 0
-          for ch in user.id {
-            color = (color * 31 + ch.to_int()) % 6
-          }
           members.push({
             peer_id: peer.id,
             user_id: user.id,
             name: user.display_name[:user.display_name.length().min(120)].to_owned(),
-            color,
+            color: @sync.member_color(user.id),
             cursor: peer.cursor,
           })
         } else {
@@ -556,6 +571,10 @@ fn Rooms::roster(
   }
   @sync.packet(
     Presence,
-    update=@sync.encode_roster({ self_id: recipient, members, }),
+    update=@sync.encode_roster({
+      self_id: recipient,
+      members,
+      contributors_version,
+    }),
   )
 }

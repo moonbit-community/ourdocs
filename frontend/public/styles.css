@@ -521,11 +521,13 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .document-presence { flex: none; }
 .presence-trigger { display: flex; align-items: center; justify-content: center; min-inline-size: 36px; min-block-size: 34px; padding: 2px 3px; border: 0; border-radius: 6px; background: transparent; }
 .presence-trigger:is(:hover,[aria-expanded="true"]) { background: var(--hover-surface); }
-.presence-stack { display: inline-flex; align-items: center; }
+.presence-stack { display: inline-flex; align-items: center; isolation: isolate; }
 .presence-avatar, .presence-overflow { display: inline-grid; place-items: center; inline-size: 26px; block-size: 26px; flex: none; border-radius: 50%; background: var(--peer-fill, var(--selected)); color: var(--peer-ink, var(--accent)); font-size: 12px; font-weight: 650; }
 .presence-stack > :is(.presence-avatar,.presence-overflow) { inline-size: 30px; block-size: 30px; border: 2px solid var(--paper); }
-.presence-stack > :not(:first-child) { margin-inline-start: -7px; }
-.presence-overflow { color: var(--muted); background: var(--hover-surface); font-size: 10px; font-variant-numeric: tabular-nums; }
+.presence-stack > .presence-avatar:only-child { inline-size: 26px; block-size: 26px; border: 0; }
+.presence-stack > :not(:first-child) { margin-inline-start: -6px; }
+.presence-stack > .presence-overflow { inline-size: auto; min-inline-size: 30px; padding-inline: 5px; border-radius: 999px; }
+.presence-overflow { color: var(--muted); background: var(--sidebar); font-size: 11px; font-variant-numeric: tabular-nums; }
 .presence-panel { --presence-width: min(272px, calc(100vw - 16px)); display: none; position: fixed; z-index: 90; inset: auto; inline-size: var(--presence-width); max-block-size: min(360px, calc(100dvh - 16px)); overflow: auto; overscroll-behavior: contain; scrollbar-gutter: auto; margin: 0; padding: var(--ui-menu-inset); border: 0; border-radius: var(--ui-menu-panel-radius); color: var(--text); background: var(--ui-overlay-background); box-shadow: var(--ui-overlay-shadow); }
 .presence-panel:is(:popover-open,[data-open]) { display: block; }
 .presence-panel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

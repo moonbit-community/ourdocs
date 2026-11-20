@@ -427,6 +427,7 @@ let en_messages : Map[String, String] = {
   "presence.windows.one": "{count} window",
   "presence.windows.other": "{count} windows",
   "presence.author": "Author",
+  "presence.contributors": "Contributors",
   "presence.viewers": "Viewing now",
   "presence.noOtherViewers": "No other viewers",
   "editor.cut": "Cut",

@@ -22,6 +22,8 @@ pub fn encode_roster(Roster) -> Bytes
 
 pub let max_packet : Int32
 
+pub fn member_color(String) -> Int32
+
 pub fn packet(Kind, sequence? : Int32, revision? : Int32, updated_at? : String, vector? : Bytes, update? : Bytes) -> Packet
 
 pub fn schema_capability(String) -> Int32
@@ -83,6 +85,7 @@ pub fn Packet::not_equal(Self, Self) -> Bool
 pub(all) struct Roster {
   self_id : Int32
   members : Array[Member]
+  contributors_version : Int32?
 }
 pub fn Roster::equal(Self, Self) -> Bool
 pub fn Roster::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError

@@ -7,16 +7,41 @@ priv struct PresencePerson {
 }
 
 ///|
-fn presence_avatar(person : PresencePerson) -> @html.Html {
+fn presence_avatar(person : PresencePerson, layer? : Int32) -> @html.Html {
   let color = person.color.map(color => " presence-color-" + color.to_string())
+  let attrs = Attrs::build().aria_hidden("true")
   span(
     class="presence-avatar" + color.unwrap_or(""),
-    attrs=Attrs::build().aria_hidden("true"),
+    attrs=if layer is Some(layer) {
+      attrs.style("z-index", layer.to_string())
+    } else {
+      attrs
+    },
     person.name
     .iter()
     .next()
     .map(char => char.to_string().to_upper())
     .unwrap_or("?"),
+  )
+}
+
+///|
+fn presence_stack(people : Array[PresencePerson]) -> @html.Html {
+  let visible = people.length().min(3)
+  let overflow = people.length() - visible
+  span(
+    class="presence-stack",
+    attrs=Attrs::build().aria_hidden("true"),
+    [
+      ..people[:visible].mapi((index, person) => {
+        presence_avatar(person, layer=visible - index)
+      }),
+      if overflow > 0 {
+        span(class="presence-overflow", "+" + overflow.to_string())
+      } else {
+        nothing
+      },
+    ],
   )
 }
 
@@ -56,16 +81,12 @@ fn presence_view(
   doc : Document,
   saved : LiveView,
   language : String,
-  self_id : Int32,
+  self_user : String,
 ) -> @html.Html {
   let order = []
   let members : Map[String, PresencePerson] = Map([])
-  let mut self_user = ""
   if saved.connection != "offline" {
     for entry in saved.members {
-      if entry.peer_id == self_id {
-        self_user = entry.user_id
-      }
       match members.get(entry.user_id) {
         Some(person) =>
           members[entry.user_id] = { ..person, windows: person.windows + 1, }
@@ -84,15 +105,31 @@ fn presence_view(
   let author_id = doc.author_id.unwrap_or("")
   let author : PresencePerson = members
     .get(author_id)
-    .unwrap_or({ id: author_id, name: doc.author, color: None, windows: 0, })
+    .unwrap_or({
+      id: author_id,
+      name: doc.author,
+      color: doc.author_id.map(@sync.member_color),
+      windows: 0,
+    })
+  let contributors = saved.contributors.people.map(person => {
+    members
+    .get(person.id)
+    .unwrap_or({
+      id: person.id,
+      name: person.name,
+      color: Some(@sync.member_color(person.id)),
+      windows: 0,
+    })
+  })
+  let credits = [author, ..contributors]
+  let credited = Set::from_array(credits.map(person => person.id))
   let viewers = order.filter_map(id => {
-    if id == author_id {
+    if credited.contains(id) {
       None
     } else {
       members.get(id)
     }
   })
-  let visible = 2
   let label = @i18n.text(language, "presence.label")
   let summary = if saved.connection == "offline" {
     @i18n.text(language, "presence.offline")
@@ -110,34 +147,19 @@ fn presence_view(
         class="presence-trigger",
         type_="button",
         attrs=Attrs::build()
-          .aria_label(label + " · " + summary)
+          .aria_label(label)
           .attribute("popovertarget", panel)
           .aria_controls(panel)
           .aria_expanded("false")
           .data_set("presence-count", members.length().to_string()),
-        span(
-          class="presence-stack",
-          attrs=Attrs::build().aria_hidden("true"),
-          [
-            presence_avatar(author),
-            ..viewers.iter().take(visible).map(presence_avatar).to_array(),
-            if viewers.length() > visible {
-              span(
-                class="presence-overflow",
-                "+" + (viewers.length() - visible).to_string(),
-              )
-            } else {
-              nothing
-            },
-          ],
-        ),
+        presence_stack(credits),
       ),
       div(
         id=panel,
         class="presence-panel",
         attrs=Attrs::build()
           .popover("auto")
-          .aria_label(label)
+          .aria_label(label + " · " + summary)
           .role("group")
           .tabindex(0),
         [
@@ -146,6 +168,21 @@ fn presence_view(
             @i18n.text(language, "presence.author"),
           ),
           @html.ul([presence_person(author, language, self_user)]),
+          ..if contributors.is_empty() {
+            []
+          } else {
+            [
+              p(
+                class="presence-panel-heading",
+                @i18n.text(language, "presence.contributors"),
+              ),
+              @html.ul(
+                contributors.map(person => {
+                  presence_person(person, language, self_user)
+                }),
+              ),
+            ]
+          },
           p(
             class="presence-panel-heading",
             @i18n.text(language, "presence.viewers"),
