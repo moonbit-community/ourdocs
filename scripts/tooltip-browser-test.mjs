@@ -117,9 +117,12 @@ try{
   check(await visible().count()===0,'resize activity dismisses tooltips');
   await page.evaluate(()=>{document.documentElement.classList.remove('editor-resizing-table');document.getElementById('tooltip-scroll-fixture').remove();});
   await page.mouse.move(10,10);
-  const editor=page.locator('[data-editor-panel="editor.left"]'),firstBlock=editor.locator('[data-block-id]').first();
-  await firstBlock.scrollIntoViewIfNeeded();await firstBlock.hover();
-  const handle=editor.locator('[data-drag-handle]');await handle.waitFor();await handle.hover();await visible().waitFor();
+  const editor = page.locator('[data-editor-panel="editor.left"]');
+  // A body paragraph has enough room for both rail icons.
+  const paragraph = editor.locator('[data-block-id="intro"]');
+  await paragraph.scrollIntoViewIfNeeded();await paragraph.hover();
+  const handle = editor.locator('[data-block-rail="intro"] [data-drag-handle]');
+  await handle.hover();await visible().waitFor();
   const handleHint=await handle.getAttribute('data-tooltip');
   await handle.locator('.editor-rail-type').hover();await visible().waitFor();await frames();
   const handleHintId=await visible().getAttribute('id');
