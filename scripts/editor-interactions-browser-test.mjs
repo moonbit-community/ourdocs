@@ -91,7 +91,11 @@ try{
  await selectedLink.waitFor();
  check(context.pages().length===1&&await selectedLink.getAttribute('aria-pressed')==='true','dragging across linked and unlinked text selects without navigating and activates Link');
  await select(left,6,9);await selectedLink.waitFor();check(await selectedLink.getAttribute('aria-pressed')==='false','a selection outside the link leaves Link inactive');
- await page.keyboard.press('Escape');await link.hover();
+ await page.keyboard.press('Escape');await page.mouse.move(5,5);
+ const underline = await link.evaluate(el => getComputedStyle(el).textDecorationThickness);
+ await link.hover();
+ check(await link.evaluate(el => getComputedStyle(el).textDecorationThickness) === underline,
+   'hover keeps the link underline thickness unchanged');
  const preview=left.locator('[data-link-preview]');await preview.waitFor();
  await preview.getByRole('button',{name:'Edit link',exact:true}).click();
  const address=left.getByRole('textbox',{name:'Link address',exact:true});await address.waitFor();
