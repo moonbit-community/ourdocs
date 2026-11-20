@@ -60,7 +60,8 @@ fn State::select_empty_inline_code(
 }
 
 ///|
-fn State::open_empty_inline_code(
+/// Restore a local inline code element and enter it if it is at the caret.
+pub fn State::open_empty_inline_code(
   self : State,
   point : Point,
   marks : Array[Mark],

@@ -460,6 +460,7 @@ pub fn State::is_composing(Self) -> Bool
 pub fn State::is_read_only(Self) -> Bool
 pub fn State::new(Document, read_only? : Bool, prefix? : String) -> Result[Self, String]
 pub fn State::not_equal(Self, Self) -> Bool
+pub fn State::open_empty_inline_code(Self, Point, Array[Mark]) -> Self
 pub fn State::operations(Self) -> Array[Operation]
 pub fn State::refresh(Self, Document, Selection, empty_inline_code_points? : Array[Point?]) -> Self
 pub fn State::selected_empty_code(Self) -> String?

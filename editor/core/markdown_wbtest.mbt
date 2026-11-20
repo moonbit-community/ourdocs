@@ -98,6 +98,43 @@ test "Markdown inline completion preserves nested marks and unrelated suffixes" 
 }
 
 ///|
+test "two backticks open empty inline code away from line starts" {
+  let doc = { blocks: [Block::paragraph("p", "中文😀 suffix")], }
+  let at = "中文😀".length()
+  let before = State::new(doc).unwrap().apply(Select(at, at))
+  let opened = type_markdown("``", state=before)
+  assert_eq(opened.snapshot().document, doc)
+  assert_eq(opened.empty_inline_code_points(), [{ block: "p", offset: at, }])
+  assert_true(opened.empty_inline_code_side() is Some(Inside))
+  assert_eq(opened.apply(Insert("x")).snapshot().document.leaves()[0].runs, [
+    { text: "中文😀", marks: [], },
+    { text: "x", marks: [Code], },
+    { text: " suffix", marks: [], },
+  ])
+  for source in ["``", "text\u2028``", "text\\``"] {
+    let literal = type_markdown(source)
+    assert_eq(literal.snapshot().document.plain_text(), source)
+    assert_eq(literal.empty_inline_code_points(), [])
+  }
+  let pasted = before.apply(PasteText("``"))
+  assert_eq(pasted.snapshot().document.plain_text(), "中文😀`` suffix")
+  assert_eq(pasted.empty_inline_code_points(), [])
+  let linked = {
+    blocks: [
+      Text("p", Paragraph, [
+        { text: "a`b", marks: [Link("https://example.com")], },
+      ]),
+    ],
+  }
+  let literal = State::new(linked)
+    .unwrap()
+    .apply(Select(2, 2))
+    .apply(Insert("`"))
+  assert_eq(literal.snapshot().document.plain_text(), "a``b")
+  assert_eq(literal.empty_inline_code_points(), [])
+}
+
+///|
 test "Markdown block prefixes preserve identity suffix and ancestry" {
   for
     (prefix, kind) in [

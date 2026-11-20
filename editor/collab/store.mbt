@@ -4,6 +4,21 @@ pub struct Anchors {
   anchor : @yrs.StickyIndex
   focus : @yrs.StickyIndex
   created_root : String?
+  empty_code : EmptyCodeAnchor?
+}
+
+///|
+pub struct EmptyCodeAnchor {
+  block : String
+  index : @yrs.StickyIndex
+  marks : Array[@core.Mark]
+  created : Bool
+}
+
+///|
+priv enum EmptyCodeHistory {
+  Open(@core.Point, Array[@core.Mark])
+  Close(@core.Point)
 }
 
 ///|
@@ -559,6 +574,7 @@ fn Store::anchors(self : Store, selection : @core.Selection) -> Anchors {
     anchor: point_anchor(self, selection.anchor, Before),
     focus: point_anchor(self, selection.focus, Before),
     created_root: None,
+    empty_code: None,
   }
 }
 
@@ -1102,6 +1118,7 @@ fn Store::commit(
   operations : Array[@core.Operation],
   before : @core.Selection,
   merge~ : Bool = false,
+  empty_code? : (@core.Point, Array[@core.Mark], Bool),
 ) -> Unit {
   if operations.is_empty() {
     return
@@ -1139,6 +1156,15 @@ fn Store::commit(
   let quote_repairs = quote_path_repairs(self, operations)
   let anchors = {
     ..self.anchors(before),
+    empty_code: empty_code.map(edit => {
+      let (point, marks, created) = edit
+      {
+        block: point.block,
+        index: point_anchor(self, point, Before),
+        marks,
+        created,
+      }
+    }),
     created_root: operations
     .iter()
     .filter_map(operation => {
@@ -1191,15 +1217,27 @@ fn Store::can_redo(self : Store) -> Bool {
 }
 
 ///|
-fn Store::undo(self : Store, current : @core.Selection) -> @core.Selection {
+fn Store::resolve_empty_code(
+  self : Store,
+  code : EmptyCodeAnchor,
+) -> @core.Point? {
+  code.index
+  .get_offset(self.doc)
+  .map(offset => domain_point(self, offset.index, code.index))
+  .filter(point => point.block == code.block)
+}
+
+///|
+fn Store::travel_history(
+  self : Store,
+  current : @core.Selection,
+  redo~ : Bool,
+) -> (@core.Selection, EmptyCodeHistory?) {
   let before = self.anchors(current)
-  let stack = self.undo.undo_stack()
-  let target = if stack.length() > 0 {
-    stack[stack.length() - 1].meta
-  } else {
-    None
-  }
-  if target is Some({ created_root: Some(id), .. }) &&
+  let stack = if redo { self.undo.redo_stack() } else { self.undo.undo_stack() }
+  let target = stack.get(stack.length() - 1).bind(item => item.meta)
+  if !redo &&
+    target is Some({ created_root: Some(id), .. }) &&
     self.root_has_foreign_text(id, stack[stack.length() - 1]) {
     // The peer now owns content in this paragraph. Consume only its creation
     // undo item; deleting the physical marker would orphan that shared text.
@@ -1214,26 +1252,33 @@ fn Store::undo(self : Store, current : @core.Selection) -> @core.Selection {
       redo_items~,
     )
     previous.destroy()
-    return current
+    return (current, None)
   }
+  let empty_code = target.bind(value => value.empty_code)
+  let close = empty_code
+    .filter(code => code.created != redo)
+    .bind(code => self.resolve_empty_code(code))
+    .map(point => Close(point))
   self.undo.observe_item_added("selection", (event, _) => {
     event.set_meta(
       Some({
         ..before,
-        created_root: if target is Some(value) {
-          value.created_root
-        } else {
-          None
-        },
+        created_root: target.bind(value => value.created_root),
+        empty_code,
       }),
     )
   })
-  let changed = self.undo.undo()
+  let changed = if redo { self.undo.redo() } else { self.undo.undo() }
   self.undo.unobserve_item_added("selection") |> ignore
   if changed && target is Some(target) {
-    self.resolve(target)
+    let change = if empty_code is Some(code) && code.created == redo {
+      self.resolve_empty_code(code).map(point => Open(point, code.marks))
+    } else {
+      close
+    }
+    (self.resolve(target), change)
   } else {
-    self.resolve(before)
+    (self.resolve(before), None)
   }
 }
 
@@ -1260,36 +1305,6 @@ fn Store::root_has_foreign_text(
     }
   }
   false
-}
-
-///|
-fn Store::redo(self : Store, current : @core.Selection) -> @core.Selection {
-  let before = self.anchors(current)
-  let stack = self.undo.redo_stack()
-  let target = if stack.length() > 0 {
-    stack[stack.length() - 1].meta
-  } else {
-    None
-  }
-  self.undo.observe_item_added("selection", (event, _) => {
-    event.set_meta(
-      Some({
-        ..before,
-        created_root: if target is Some(value) {
-          value.created_root
-        } else {
-          None
-        },
-      }),
-    )
-  })
-  let changed = self.undo.redo()
-  self.undo.unobserve_item_added("selection") |> ignore
-  if changed && target is Some(target) {
-    self.resolve(target)
-  } else {
-    self.resolve(before)
-  }
 }
 
 ///|

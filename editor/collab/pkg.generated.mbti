@@ -17,6 +17,14 @@ pub struct Anchors {
   anchor : @yrs.StickyIndex
   focus : @yrs.StickyIndex
   created_root : String?
+  empty_code : EmptyCodeAnchor?
+}
+
+pub struct EmptyCodeAnchor {
+  block : String
+  index : @yrs.StickyIndex
+  marks : Array[@core.Mark]
+  created : Bool
 }
 
 #derive(Eq, @json.ToJson)
