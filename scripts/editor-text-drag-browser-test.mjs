@@ -68,6 +68,7 @@ async function expectCleanup() {
   await preview.waitFor({ state: 'detached' });
   assert.equal(await caret.count(), 0);
   assert.equal(await surface.getAttribute('data-input-suspended'), null);
+  assert.equal(await page.evaluate(() => CSS.highlights.has('ourdocs-blocks-drag-source')), false);
 }
 
 try {
@@ -98,6 +99,25 @@ try {
   await caret.waitFor({ timeout: 5000 });
   assert.equal(await preview.textContent(), 'beta ');
   assert.equal(await surface.locator('strong').textContent(), 'beta ', 'the source remains intact during the gesture');
+  const sourceHighlight = await page.evaluate(() => {
+    const highlight = CSS.highlights.get('ourdocs-blocks-drag-source');
+    const text = [...(highlight || [])].map(bounds => {
+      const range = document.createRange();
+      range.setStart(bounds.startContainer, bounds.startOffset);
+      range.setEnd(bounds.endContainer, bounds.endOffset);
+      return range.toString();
+    }).join('');
+    const rule = [...document.styleSheets].flatMap(sheet => {
+      try {
+        return [...sheet.cssRules];
+      } catch {
+        return [];
+      }
+    }).find(rule => rule.selectorText === '::highlight(ourdocs-blocks-drag-source)');
+    return { text, color: rule?.style.color };
+  });
+  assert.equal(sourceHighlight.text, 'beta ', 'the original range remains highlighted while dragging');
+  assert.match(sourceHighlight.color, /editor-chrome-muted/, 'the dragged source uses the muted text color');
   await page.mouse.up();
   await expectCleanup();
   await expectText('beta Alpha gamma\nDelta epsilon');

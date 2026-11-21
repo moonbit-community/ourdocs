@@ -478,6 +478,7 @@ input.blocks-code-filename:hover { background: var(--editor-chrome-hover); }
 .editor-drag-preview[data-drag-preview="text"] { max-inline-size: min(280px, calc(100vw - 16px)); white-space: pre-wrap; }
 .editor-text-drop-caret { position: fixed; z-index: 130; inline-size: 2px; background: var(--blocks-accent, #245bdb); pointer-events: none; }
 .editor-text-drop-caret[hidden] { display: none; }
+::highlight(ourdocs-blocks-drag-source) { color: var(--editor-chrome-muted, #646a73); }
 @media (forced-colors: active) {
   .editor-text-drop-caret { background: Highlight; forced-color-adjust: none; }
 }

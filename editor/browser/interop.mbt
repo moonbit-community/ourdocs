@@ -15,6 +15,7 @@ extern "js" fn register(
   #|  if (!document[key]) {
   #|    const selectionName = 'ourdocs-blocks-selection';
   #|    const imeName = 'ourdocs-blocks-ime';
+  #|    const dragSourceName = 'ourdocs-blocks-drag-source';
   #|    const manager = { entries: new Map(), active: null, attached: null, context: null, composing: false, owner: null };
   #|    const available = () => typeof Highlight === 'function' && !!globalThis.CSS?.highlights;
   #|    const send = (entry, kind, values = {}) => {
@@ -607,6 +608,7 @@ extern "js" fn register(
   #|        drag = null;
   #|        if (element.hasPointerCapture(current.pointer)) element.releasePointerCapture(current.pointer);
   #|        cancelAnimationFrame(frame);
+  #|        clearHighlight(dragSourceName);
   #|        if (!current.preview) return;
   #|        current.preview.remove();
   #|        current.caret.remove();
@@ -680,6 +682,11 @@ extern "js" fn register(
   #|          const chrome = element.closest('[data-editor-ui]');
   #|          chrome?.setAttribute('data-dragging', '');
   #|          root.classList.add('editor-is-dragging');
+  #|          replaceHighlight(dragSourceName, highlightRanges(
+  #|            entry,
+  #|            Math.min(drag.anchor, drag.focus),
+  #|            Math.max(drag.anchor, drag.focus),
+  #|          ));
   #|          document.body.append(preview, caret);
   #|          Object.assign(drag, { preview, caret, chrome, releaseInput: manager.suspendInput(id) });
   #|          frame = requestAnimationFrame(paint);
