@@ -341,19 +341,38 @@ fn slice_runs(runs : Array[Run], start : Int32, end : Int32) -> Array[Run] {
 }
 
 ///|
-fn marks_at(doc : Document, point : Point) -> Array[Mark] {
-  for leaf in doc.leaves() {
-    if leaf.id == point.block {
-      let mut offset = 0
-      for run in leaf.runs {
-        if point.offset <= offset + run.text.length() {
-          return run.without_mention().marks
-        }
-        offset = offset + run.text.length()
-      }
+fn marks_at(doc : Document, point : Point, after? : Bool) -> Array[Mark] {
+  guard doc.block(point.block) is Some(Text(_, _, runs)) else { return [] }
+  if point.offset == 0 && after == Some(false) {
+    return []
+  }
+  let mut end = 0
+  for run in runs {
+    end += run.text.length()
+    if point.offset < end || (point.offset == end && after != Some(true)) {
+      return run.without_mention().marks
     }
   }
   []
+}
+
+///|
+/// A code span continues across changes to its other marks.
+pub fn inline_code_spans(runs : Array[Run]) -> Array[(Int32, Int32)] {
+  let spans = []
+  let mut offset = 0
+  for run in runs {
+    let end = offset + run.text.length()
+    if end > offset && run.marks.contains(Code) {
+      match spans.last() {
+        Some((start, previous_end)) if previous_end == offset =>
+          spans[spans.length() - 1] = (start, end)
+        _ => spans.push((offset, end))
+      }
+    }
+    offset = end
+  }
+  spans
 }
 
 ///|
@@ -380,6 +399,8 @@ pub fn State::new(
     read_only,
     markdown_task: None,
     selected_empty_code: None,
+    empty_inline_codes: [],
+    empty_inline_code_side: None,
   })
 }
 

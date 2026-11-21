@@ -91,7 +91,11 @@ try{
  await selectedLink.waitFor();
  check(context.pages().length===1&&await selectedLink.getAttribute('aria-pressed')==='true','dragging across linked and unlinked text selects without navigating and activates Link');
  await select(left,6,9);await selectedLink.waitFor();check(await selectedLink.getAttribute('aria-pressed')==='false','a selection outside the link leaves Link inactive');
- await page.keyboard.press('Escape');await link.hover();
+ await page.keyboard.press('Escape');await page.mouse.move(5,5);
+ const underline = await link.evaluate(el => getComputedStyle(el).textDecorationThickness);
+ await link.hover();
+ check(await link.evaluate(el => getComputedStyle(el).textDecorationThickness) === underline,
+   'hover keeps the link underline thickness unchanged');
  const preview=left.locator('[data-link-preview]');await preview.waitFor();
  await preview.getByRole('button',{name:'Edit link',exact:true}).click();
  const address=left.getByRole('textbox',{name:'Link address',exact:true});await address.waitFor();
@@ -121,6 +125,10 @@ try{
  await left.getByRole('textbox',{name:'Link address',exact:true}).fill('https://example.com/relative');await left.getByRole('button',{name:'Apply link',exact:true}).click();await surface(left).locator('a[href="https://example.com/relative"]').waitFor();await frames();check(await surface(left).locator('a[href="https://example.com/relative"]').textContent()==='Alpha',`link form resolves the relative selection after delivered remote edits: ${await surface(left).innerHTML()}`);
  await page.getByRole('button',{name:'Resume sync',exact:true}).click();await synced('Remote Alpha beta');
  await select(left,9);await page.keyboard.press('ControlOrMeta+k');await left.getByRole('dialog').waitFor();await left.getByRole('textbox',{name:'Link address',exact:true}).fill('https://example.com/edited');await left.getByRole('button',{name:'Apply link',exact:true}).click();await surface(left).locator('a[href="https://example.com/edited"]').waitFor();await frames();check(await surface(left).locator('a[href="https://example.com/edited"]').textContent()==='Alpha',`a collapsed caret inside a link edits its complete text range: ${await surface(left).innerHTML()}`);
+ await select(left,12);await page.keyboard.insertText(' tail');
+ await synced('Remote Alpha tail beta');
+ check(await surface(left).locator('a[href="https://example.com/edited"]').textContent() === 'Alpha',
+   'typing at the end of a link adds plain text outside the link');
  await select(left,0);await left.getByRole('toolbar').waitFor({state:'hidden'});check(true,'collapsed selection hides floating toolbar');
  await page.keyboard.press('Alt+F10');await menu(left);await page.keyboard.press('Escape');await left.locator('[data-command-menu]').waitFor({state:'hidden'});check(true,'block operations are keyboard accessible and dismissible');
  await page.getByRole('button',{name:'中文',exact:true}).click();await replace(left,'/标题 2');

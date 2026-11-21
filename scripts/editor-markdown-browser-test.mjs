@@ -33,6 +33,18 @@ try{
  for(const [name,language]of [['','text'],['moonbit','moonbit'],['js','javascript'],['ts','typescript'],['py','python'],['json','json'],['sh','bash']]){
   const source=fence+name+'\n';await reset();await typed(source);check((await state()).leaves.length===1&&(await state()).leaves[0].language===language,'fence selects '+language);await undoSource(source);await page.keyboard.insertText('**literal**');await converge();check((await state()).text==='**literal**'&&await surface.locator('strong').count()===0,'code source stays literal after '+language+' fence');
  }
+ await reset();await typed(tick.repeat(2));
+ check((await state()).text===tick.repeat(2)&&await surface.locator('code[data-empty-inline-code]').count()===0,'a line-start pair stays available for a fence');
+ await typed(tick+'js\n');
+ check((await state()).leaves[0].language==='javascript','the reserved pair completes the usual code fence');
+
+ await reset('Before ');await typed(tick.repeat(2));
+ const emptyCode=surface.locator('code[data-empty-inline-code]');
+ check((await state()).text==='Before '&&(await state()).emptyInlineCodeSide==='inside'&&await emptyCode.count()===1,'two backticks in prose open empty inline code and put the caret inside');
+ await undoSource('Before '+tick.repeat(2));
+ check(await emptyCode.count()===1&&(await state()).emptyInlineCodeSide==='inside','Redo reopens the empty code at the caret');
+ await typed('中文😀');
+ check((await state()).text==='Before 中文😀'&&await surface.locator('code').textContent()==='中文😀','typing fills the empty inline code');
  for(const [source,selector,plain]of [['**bold**','strong','bold'],['__bold__','strong','bold'],['*italic*','em','italic'],['_italic_','em','italic'],[tick+'code'+tick,'code','code'],['[link](https://example.com)','a','link']]){
   await reset();await typed(source);check(await surface.locator(selector).textContent()===plain,'inline completion creates '+selector);check((await state()).focus===plain.length,'inline completion places caret after content');await undoSource(source);await page.keyboard.type('x');await converge();check((await state()).text===plain+'x'&&(await surface.locator(selector).textContent())===plain,'following input does not inherit shortcut format');
  }
@@ -40,6 +52,7 @@ try{
  await reset('##suffix');await select(2);await typed(' ');check(await surface.locator('h2').textContent()==='suffix'&&(await state()).focus===0,'heading conversion preserves suffix when typing at its prefix');
  await reset();await typed('---\n');check(await surface.locator('[data-block-atomic]').count()===1,'divider uses the unified typed rule');await undoSource('---\n');
  await reset();await paste('# title **literal**');check(await surface.locator('h1,strong').count()===0&&(await state()).text==='# title **literal**','plain clipboard paste bypasses all Markdown rules');
+ await reset('Before ');await paste(tick.repeat(2));check((await state()).text==='Before '+tick.repeat(2)&&await emptyCode.count()===0,'pasting the pair leaves the backticks literal');
  await reset('#');await paste(' ');check(await surface.locator('h1').count()===0&&(await state()).text==='# ','pasted trigger does not convert an existing prefix');
  await reset();await typed('![alt](https://example.com/image.png)');check((await state()).text==='![alt](https://example.com/image.png)'&&await surface.locator('a').count()===0,'unsupported image syntax retains its complete source');
  await reset();await typed(tick+'#'+tick);await page.keyboard.press('ControlOrMeta+ArrowLeft');await page.keyboard.press('End');await select(1);await typed(' ');check(await surface.locator('h1').count()===0&&await surface.locator('code').textContent()==='# ','inline-code prefix does not trigger a block rule');

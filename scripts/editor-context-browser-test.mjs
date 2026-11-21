@@ -70,8 +70,13 @@ try{
  check(await surface.locator('h2').innerText()==='Title','submenu conversion preserves source');
  await menu(first);await panel.locator('[data-command-id=turn]').click();await panel.locator('[data-menu-depth="1"] [data-command-id=code-block]').click();await panel.locator('[data-command-menu]').waitFor({state:'hidden'});
  await menu(first);check(await panel.locator('[data-command-id=indent-list]').count()===0,'code block menu excludes list commands');await page.keyboard.press('Escape');
- await select(0,5);await panel.getByRole('toolbar').waitFor();
- check(await panel.getByRole('toolbar').getByRole('button').count()===3&&await panel.getByRole('toolbar').locator('[data-clipboard-action]').count()===3,'code selection shows only applicable clipboard actions');
+ await select(0,5);
+ const sourceTools=panel.getByRole('toolbar');
+ await sourceTools.waitFor();
+ check(await sourceTools.getByRole('button').count()===4 &&
+   await sourceTools.locator('[data-clipboard-action]').count()===3 &&
+   await sourceTools.getByRole('button',{name:'Drag to move selected text',exact:true}).isEnabled(),
+   'code selection offers drag and clipboard actions');
  await page.keyboard.press('Escape');await select((await state()).leaves[1].start);await chooseBlockType(panel,'divider');
  const divider=surface.locator('[data-block-atomic=divider]');await divider.click();await frames();
  const atomicId=await divider.getAttribute('data-block-id');await page.mouse.move(5,5);await frames();

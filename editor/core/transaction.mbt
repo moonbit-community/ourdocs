@@ -19,18 +19,133 @@ fn select(snapshot : Snapshot, anchor : Int32, focus : Int32) -> Snapshot {
 }
 
 ///|
+fn inline_code_boundary_marks(
+  document : Document,
+  point : Point,
+) -> (Array[Mark], Array[Mark])? {
+  let before = marks_at(document, point, after=false)
+  let after = marks_at(document, point, after=true)
+  if before.contains(Code) == after.contains(Code) {
+    None
+  } else {
+    Some((before, after))
+  }
+}
+
+///|
+fn State::empty_inline_code_at(self : State, point : Point) -> EmptyInlineCode? {
+  self.empty_inline_codes.iter().find_first(code => code.point == point)
+}
+
+///|
+fn State::select_empty_inline_code(
+  self : State,
+  side : EmptyInlineCodeSide,
+) -> State {
+  let { document, selection, .. } = self.current
+  guard selection.anchor == selection.focus &&
+    self.empty_inline_code_at(selection.focus) is Some(code) else {
+    return { ..self, empty_inline_code_side: None, }
+  }
+  let marks = match side {
+    Before => marks_at(document, code.point, after=false)
+    After => marks_at(document, code.point, after=true)
+    Inside | Selected => code.marks
+  }
+  {
+    ..self,
+    empty_inline_code_side: Some(side),
+    current: { ..self.current, marks, },
+  }
+}
+
+///|
+/// Restore a local inline code element and enter it if it is at the caret.
+pub fn State::open_empty_inline_code(
+  self : State,
+  point : Point,
+  marks : Array[Mark],
+) -> State {
+  let state = {
+    ..self,
+    empty_inline_codes: [
+      { point, marks: update_marks(marks, Code, false), },
+      ..self.empty_inline_codes.filter(code => code.point != point),
+    ],
+  }.reconcile_empty_inline_codes()
+  if self.current.selection == { anchor: point, focus: point, } {
+    state.select_empty_inline_code(Inside)
+  } else {
+    state
+  }
+}
+
+///|
+fn State::remove_empty_inline_code(self : State) -> State {
+  let point = self.current.selection.focus
+  {
+    ..self,
+    empty_inline_code_side: None,
+    empty_inline_codes: self.empty_inline_codes.filter(code => {
+      code.point != point
+    }),
+    current: {
+      ..self.current,
+      marks: marks_at(self.current.document, point, after=false),
+    },
+  }
+}
+
+///|
+fn State::reconcile_empty_inline_codes(self : State) -> State {
+  if self.empty_inline_codes.is_empty() && self.empty_inline_code_side is None {
+    return self
+  }
+  let { document, selection, .. } = self.current
+  let codes : Array[EmptyInlineCode] = []
+  for code in self.empty_inline_codes {
+    if document.block(code.point.block) is Some(Text(_, kind, runs)) &&
+      kind.supports_inline_formatting() &&
+      code.point.offset <=
+      runs.fold(init=0, (length, run) => length + run.text.length()) &&
+      snap_mention_point(document, code.point, 0) == code.point &&
+      !codes.any(other => other.point == code.point) {
+      codes.push(code)
+    }
+  }
+  let state = { ..self, empty_inline_codes: codes, }
+  if selection.anchor == selection.focus &&
+    state.empty_inline_code_at(selection.focus) is Some(_) {
+    if self.empty_inline_code_side is None {
+      state.select_empty_inline_code(Before)
+    } else {
+      state
+    }
+  } else if self.empty_inline_code_side is Some(_) {
+    {
+      ..state,
+      empty_inline_code_side: None,
+      current: { ..self.current, marks: marks_at(document, selection.focus), },
+    }
+  } else {
+    state
+  }
+}
+
+///|
 fn record(
   state : State,
   snapshot : Snapshot,
   next_id : Int32,
   operations : Array[Operation],
 ) -> State {
-  {
+  let next : State = {
     ..state,
     current: { ..snapshot, document: snapshot.document.normalize_lists(), },
     next_id,
     operations,
   }
+  next.reconcile_empty_inline_codes()
 }
 
 ///|
@@ -128,12 +243,72 @@ fn clear_selected_document(state : State, start : Int32, end : Int32) -> State? 
 }
 
 ///|
+fn marks_at_link_boundary(
+  marks : Array[Mark],
+  runs : Array[Run],
+  offset : Int32,
+) -> Array[Mark] {
+  guard marks.iter().find_first(mark => mark is Link(_)) is Some(link) else {
+    return marks
+  }
+  let mut end = 0
+  for index, run in runs {
+    end += run.text.length()
+    if end < offset {
+      continue
+    }
+    if end == offset && run.marks.contains(link) {
+      let next = runs[index + 1:].iter().find_first(run => !run.text.is_empty())
+      // A change in formatting within the same URL does not end the link.
+      if !(next is Some(run) && run.marks.contains(link)) {
+        return marks.filter(mark => mark != link)
+      }
+    }
+    break
+  }
+  marks
+}
+
+///|
+fn rebase_empty_inline_codes(
+  state : State,
+  document : Document,
+  removed : Set[String],
+  start : Int32,
+  end : Int32,
+  inserted : Int32,
+) -> Array[EmptyInlineCode] {
+  let focus = state.current.selection.focus
+  state.empty_inline_codes.filter_map(code => {
+    if !removed.contains(code.point.block) {
+      return Some(code)
+    }
+    let at = state.current.document.offset_of(code.point)
+    let next = if at == start && start == end {
+      match state.empty_inline_code_side {
+        Some(Inside | Selected) if code.point == focus => return None
+        Some(Before) if code.point == focus => start + inserted
+        _ => start
+      }
+    } else if at <= start {
+      return Some(code)
+    } else if at < end {
+      return None
+    } else {
+      at + inserted - (end - start)
+    }
+    Some({ ..code, point: document.point_at(next), })
+  })
+}
+
+///|
 fn replace_text(
   state : State,
   start : Int32,
   end : Int32,
   value : String,
   parts? : Array[String],
+  preserve_empty_code~ : Bool = false,
 ) -> State {
   let doc = state.current.document
   let { anchor: left, focus: right, } = mention_selection(doc, {
@@ -209,7 +384,6 @@ fn replace_text(
     let next = replace_text(paragraph, a, b, value, parts?)
     return { ..next, operations: [..paragraph.operations, ..next.operations], }
   }
-  let marks = if first.kind.is_code() { [] } else { state.current.marks.copy() }
   let removed : Set[String] = Set([])
   for leaf in leaves {
     if leaf.start >= first.start && leaf.start <= last.start {
@@ -232,6 +406,24 @@ fn replace_text(
     },
   )
   let inserted = parts.join("\n")
+  let empties_inline_code = preserve_empty_code &&
+    inserted.is_empty() &&
+    left.block == right.block &&
+    inline_code_spans(first.runs).contains((left.offset, right.offset))
+  let typing_marks = if empties_inline_code {
+    marks_at(doc, right)
+  } else if inserted.is_empty() &&
+    left != right &&
+    state.current.marks.contains(Code) &&
+    !marks_at(doc, left, after=false).contains(Code) &&
+    !marks_at(doc, right, after=true).contains(Code) {
+    state.current.marks.filter(mark => mark != Code)
+  } else if left == right {
+    marks_at_link_boundary(state.current.marks, first.runs, left.offset)
+  } else {
+    state.current.marks
+  }
+  let marks = if first.kind.is_code() { [] } else { typing_marks.copy() }
   let replacements : Array[Block] = []
   let mut next_id = state.next_id
   for index, part in parts {
@@ -277,9 +469,33 @@ fn replace_text(
     blocks: replace_blocks(doc.blocks, first.id, removed, replacements),
   }
   let point = document.point_at(start + inserted.length())
-  record(
+  let rebased = rebase_empty_inline_codes(
     state,
-    { ..state.current, document, selection: { anchor: point, focus: point, }, },
+    document,
+    removed,
+    start,
+    end,
+    inserted.length(),
+  )
+  let side = if empties_inline_code {
+    Some(Inside)
+  } else if state.current.selection.focus == left ||
+    state.current.selection.focus == right {
+    match state.empty_inline_code_side {
+      Some(Before | After) as side if rebased.any(code => code.point == point) =>
+        side
+      _ => None
+    }
+  } else {
+    None
+  }
+  let next = record(
+    { ..state, empty_inline_codes: rebased, empty_inline_code_side: side, },
+    {
+      document,
+      selection: { anchor: point, focus: point, },
+      marks: typing_marks,
+    },
     next_id,
     [
       if first.kind.is_code() || parts.any(part => part.contains("\n")) {
@@ -311,6 +527,11 @@ fn replace_text(
       },
     ],
   )
+  if empties_inline_code {
+    next.open_empty_inline_code(point, typing_marks)
+  } else {
+    next
+  }
 }
 
 ///|
@@ -423,17 +644,28 @@ fn format(
   if !state.current.supports_inline_formatting() {
     return state
   }
-  if mark is Link(url) && !safe_link(url) && !force_remove {
+  if mark is Mention(_) ||
+    (mark is Link(url) && !safe_link(url) && !force_remove) {
     return state
   }
   if start == end {
     let remove = force_remove || (!enable && state.current.marks.contains(mark))
+    let marks = update_marks(state.current.marks, mark, remove)
+    let codes = if state.empty_inline_code_side is Some(Inside | Selected) {
+      state.empty_inline_codes.map(code => {
+        if code.point == state.current.selection.focus {
+          { ..code, marks, }
+        } else {
+          code
+        }
+      })
+    } else {
+      state.empty_inline_codes
+    }
     return {
       ..state,
-      current: {
-        ..state.current,
-        marks: update_marks(state.current.marks, mark, remove),
-      },
+      empty_inline_codes: codes,
+      current: { ..state.current, marks, },
     }
   }
   let mut all = true
@@ -636,8 +868,29 @@ fn State::apply_literal(self : State, command : Command) -> State {
     },
   }
   match command {
-    Select(anchor, focus) =>
-      { ..self, current: select(self.current, anchor, focus), }
+    Select(anchor, focus) => {
+      let next = {
+        ..self,
+        current: select(self.current, anchor, focus),
+        empty_inline_code_side: None,
+      }
+      next.reconcile_empty_inline_codes()
+    }
+    SelectEmptyInlineCode(offset, side) => {
+      let next = { ..self, current: select(self.current, offset, offset), }
+      next.select_empty_inline_code(side)
+    }
+    SelectInlineCodeBoundary(offset, inside) => {
+      let self = { ..self, empty_inline_code_side: None, }
+      let current = select(self.current, offset, offset)
+      if inline_code_boundary_marks(current.document, current.selection.focus)
+        is Some((before, after)) {
+        let marks = if before.contains(Code) == inside { before } else { after }
+        { ..self, current: { ..current, marks, }, }
+      } else {
+        { ..self, current, }
+      }
+    }
     SelectEmptyCode => {
       let { anchor, focus, } = self.current.selection
       if anchor == focus &&
@@ -701,11 +954,12 @@ fn State::apply_literal(self : State, command : Command) -> State {
         [SetTodoChecked(id, checked)],
       )
     }
-    BeginComposition => { ..self, composing: true, }
+    BeginComposition => { ..self.end_input_sequence(), composing: true, }
     EndComposition => { ..self, composing: false, }
     Undo | Redo => self // History belongs to the collaboration adapter.
-    Replace(start, end, text) => replace_text(self, start, end, text)
-    InputText(start, end, text) => replace_text(self, start, end, text)
+    Replace(start, end, text) | InputText(start, end, text) =>
+      replace_text(self, start, end, text, preserve_empty_code=true)
+    MoveText(start, end, target) => move_text(self, start, end, target)
     InsertMention(start, end, mention) =>
       insert_mention(self, start, end, mention)
     PasteFragment(_) if self.composing => self
@@ -774,12 +1028,28 @@ fn State::apply_literal(self : State, command : Command) -> State {
       replace_text(self, start, end, text)
     }
     Backspace | DeleteForward => {
+      match (self.empty_inline_code_side, command) {
+        (Some(Inside), _) => return self.select_empty_inline_code(Selected)
+        (Some(Selected), _) => return self.remove_empty_inline_code()
+        (Some(After), Backspace) | (Some(Before), DeleteForward) =>
+          return self.select_empty_inline_code(Inside)
+        _ => ()
+      }
       if selected_empty_code is Some(block) && !self.composing {
         return delete_block(self, block)
       }
       let (start, end) = selected_bounds(self.current)
       if start != end {
-        return replace_text(self, start, end, "")
+        return replace_text(self, start, end, "", preserve_empty_code=true)
+      }
+      if command == Backspace &&
+        inline_code_boundary_marks(
+          self.current.document,
+          self.current.selection.focus,
+        )
+        is Some((before, after)) &&
+        self.current.marks.contains(Code) == after.contains(Code) {
+        return { ..self, current: { ..self.current, marks: before, }, }
       }
       if command == Backspace && backspace_boundary(self) is Some(next) {
         return next
@@ -806,7 +1076,7 @@ fn State::apply_literal(self : State, command : Command) -> State {
           return self
         }
         let previous = boundary(text, start - 1)
-        replace_text(self, previous, start, "")
+        replace_text(self, previous, start, "", preserve_empty_code=true)
       } else {
         if end == text.length() {
           return self
@@ -816,7 +1086,7 @@ fn State::apply_literal(self : State, command : Command) -> State {
         } else {
           end + 1
         }
-        replace_text(self, end, next, "")
+        replace_text(self, end, next, "", preserve_empty_code=true)
       }
     }
     SetKind(kind) => {
@@ -909,6 +1179,8 @@ fn State::apply_literal(self : State, command : Command) -> State {
         }),
       )
     }
+    ToggleMark(Code) if self.empty_inline_code_side is Some(Inside | Selected) =>
+      self.remove_empty_inline_code()
     ToggleMark(mark) => format(self, mark, false)
     SetForeground(color) =>
       format(

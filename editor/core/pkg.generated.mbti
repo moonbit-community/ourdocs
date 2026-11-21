@@ -13,6 +13,8 @@ pub fn code_kind(String, String, height? : CodeHeight, display? : CodeDisplay) -
 
 pub let code_languages : Array[String]
 
+pub fn inline_code_spans(Array[Run]) -> Array[(Int32, Int32)]
+
 pub let max_list_depth : Int32
 
 pub fn mention_spans(Array[Run]) -> Array[(Int32, Int32, Mention)]
@@ -149,8 +151,11 @@ pub(all) struct CodeHeight {
 #derive(Eq, @debug.Debug)
 pub(all) enum Command {
   Select(Int32, Int32)
+  SelectInlineCodeBoundary(Int32, Bool)
+  SelectEmptyInlineCode(Int32, EmptyInlineCodeSide)
   SelectEmptyCode
   Replace(Int32, Int32, String)
+  MoveText(Int32, Int32, Int32)
   InputText(Int32, Int32, String)
   InsertMention(Int32, Int32, Mention)
   Insert(String)
@@ -234,6 +239,20 @@ pub fn Document::table_location(Self, String) -> (String, String, String)?
 pub fn Document::to_json(Self) -> @json.Json
 pub fn Document::to_repr(Self) -> @debug.Repr
 pub fn Document::validate(Self) -> String?
+
+#derive(Eq)
+pub struct EmptyInlineCode {
+  point : Point
+  marks : Array[Mark]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EmptyInlineCodeSide {
+  Before
+  Inside
+  After
+  Selected
+}
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct Fragment {
@@ -409,6 +428,7 @@ pub(all) struct Snapshot {
   selection : Selection
   marks : Array[Mark]
 }
+pub fn Snapshot::can_move_text(Self) -> Bool
 pub fn Snapshot::equal(Self, Self) -> Bool
 pub fn Snapshot::fragment(Self) -> Fragment?
 pub fn Snapshot::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
@@ -416,6 +436,7 @@ pub fn Snapshot::not_equal(Self, Self) -> Bool
 pub fn Snapshot::selected_leaves(Self) -> Array[Leaf]
 pub fn Snapshot::selection_marks(Self) -> Array[Mark]
 pub fn Snapshot::supports_inline_formatting(Self) -> Bool
+pub fn Snapshot::text_move_fragment(Self) -> Fragment?
 pub fn Snapshot::to_json(Self) -> @json.Json
 pub fn Snapshot::to_repr(Self) -> @debug.Repr
 
@@ -429,8 +450,12 @@ pub struct State {
   read_only : Bool
   markdown_task : String?
   selected_empty_code : String?
+  empty_inline_codes : Array[EmptyInlineCode]
+  empty_inline_code_side : EmptyInlineCodeSide?
 }
 pub fn State::apply(Self, Command) -> Self
+pub fn State::empty_inline_code_points(Self) -> Array[Point]
+pub fn State::empty_inline_code_side(Self) -> EmptyInlineCodeSide?
 pub fn State::end_input_sequence(Self) -> Self
 pub fn State::equal(Self, Self) -> Bool
 pub fn State::input_steps(Self, Command) -> Array[Self]
@@ -438,8 +463,9 @@ pub fn State::is_composing(Self) -> Bool
 pub fn State::is_read_only(Self) -> Bool
 pub fn State::new(Document, read_only? : Bool, prefix? : String) -> Result[Self, String]
 pub fn State::not_equal(Self, Self) -> Bool
+pub fn State::open_empty_inline_code(Self, Point, Array[Mark]) -> Self
 pub fn State::operations(Self) -> Array[Operation]
-pub fn State::refresh(Self, Document, Selection) -> Self
+pub fn State::refresh(Self, Document, Selection, empty_inline_code_points? : Array[Point?]) -> Self
 pub fn State::selected_empty_code(Self) -> String?
 pub fn State::snapshot(Self) -> Snapshot
 

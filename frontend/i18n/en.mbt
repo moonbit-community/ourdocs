@@ -254,6 +254,7 @@ let en_messages : Map[String, String] = {
   "editor.copyCode": "Copy code",
   "editor.plainText": "Plain text",
   "editor.dragBlock": "Click to open the block menu; drag to move",
+  "editor.dragText": "Drag to move selected text",
   "action.retry": "Try again",
   "auth.description": "Sign in to your shared workspace.",
   "auth.intro.description": "Keep your team's ideas, decisions, and everyday knowledge together.",

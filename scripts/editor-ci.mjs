@@ -27,6 +27,7 @@ const inputSuites = [
   'editor-nested-lists-browser-test.mjs',
   'editor-clipboard-browser-test.mjs',
   'editor-toolbar-clipboard-browser-test.mjs',
+  'editor-text-drag-browser-test.mjs',
   'editor-formatting-browser-test.mjs',
   'editor-code-block-browser-test.mjs',
   'editor-code-wrap-browser-test.mjs',

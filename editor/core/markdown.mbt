@@ -33,6 +33,7 @@ pub fn State::input_steps(self : State, command : Command) -> Array[State] {
   guard input is Some((start, end, text)) &&
     !self.read_only &&
     !self.composing &&
+    !(self.empty_inline_code_side is Some(Inside | Selected)) &&
     start == end &&
     [" ", "\n", "*", "_", "`", ")"].contains(text) else {
     return [self.apply_literal(command)]
@@ -352,6 +353,24 @@ fn markdown_inline_rule(
     }
     return None
   }
+  if last == 96 && end >= line + 2 && text.unsafe_get(end - 2) == last {
+    let start = end - 2
+    // At the start of a line the pair is still a possible fence prefix.
+    if start > line &&
+      text.unsafe_get(start - 1) != last &&
+      (end == text.length() || text.unsafe_get(end) != last) &&
+      !markdown_escaped(text, start) &&
+      !markdown_marked(leaf, start, end) {
+      return Some({
+        start,
+        content_start: start + 1,
+        content_end: start + 1,
+        end,
+        mark: Code,
+      })
+    }
+    return None
+  }
   let mut width = 1
   if last != 96 && end >= 2 && text.unsafe_get(end - 2) == last {
     width = 2
@@ -419,6 +438,18 @@ fn markdown_inline(state : State, inserted : String) -> State {
     return { ..state, operations: [], }
   }
   let original_marks = state.current.marks
+  if rule.content_start == rule.content_end {
+    let emptied = replace_text(
+      state,
+      leaf.start + rule.start,
+      leaf.start + rule.end,
+      "",
+    )
+    return emptied.open_empty_inline_code(
+      emptied.current.selection.focus,
+      original_marks,
+    )
+  }
   let suffix = replace_text(
     state,
     leaf.start + rule.content_end,

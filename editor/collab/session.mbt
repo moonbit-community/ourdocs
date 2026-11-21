@@ -9,6 +9,8 @@ pub(all) struct View {
   can_redo : Bool
   peers : Array[RemoteCursor]
   selected_empty_code : String?
+  empty_inline_code_points : Array[@core.Point]
+  empty_inline_code_side : @core.EmptyInlineCodeSide?
 }
 
 ///|
@@ -94,6 +96,8 @@ pub fn Session::view(self : Session) -> View {
     read_only: self.state.is_read_only(),
     composing: self.state.is_composing(),
     selected_empty_code: self.state.selected_empty_code(),
+    empty_inline_code_points: self.state.empty_inline_code_points(),
+    empty_inline_code_side: self.state.empty_inline_code_side(),
     can_undo: !self.state.is_read_only() &&
     !self.state.is_composing() &&
     self.store.can_undo(),
@@ -143,6 +147,39 @@ fn is_typing_replacement(
 }
 
 ///|
+fn Session::empty_inline_code_anchors(
+  self : Session,
+) -> Array[(@core.Point, @yrs.StickyIndex)] {
+  self.state
+  .empty_inline_code_points()
+  .map(point => (point, point_anchor(self.store, point, Before)))
+}
+
+///|
+fn Session::refresh_at_anchors(
+  self : Session,
+  selection : @core.Selection,
+  empty_codes : Array[(@core.Point, @yrs.StickyIndex)],
+  closed_code? : @core.Point,
+) -> @core.State {
+  let store = self.store
+  self.state.refresh(
+    store.document(),
+    selection,
+    empty_inline_code_points=empty_codes.map(item => {
+      let (point, anchor) = item
+      if Some(point) == closed_code {
+        None
+      } else {
+        anchor
+        .get_offset(store.doc)
+        .map(offset => domain_point(store, offset.index, anchor))
+      }
+    }),
+  )
+}
+
+///|
 /// `typed_at` is a monotonic millisecond timestamp for direct text input.
 pub fn Session::dispatch(
   self : Session,
@@ -160,18 +197,43 @@ pub fn Session::dispatch(
   let mut selection = previous.selection
   let mut typing = None
   let next = match command {
-    Undo if allowed => {
-      let selection = self.store.undo(previous.selection)
-      self.state.refresh(self.store.document(), selection).end_input_sequence()
-    }
-    Redo if allowed => {
-      let selection = self.store.redo(previous.selection)
-      self.state.refresh(self.store.document(), selection).end_input_sequence()
+    Undo | Redo if allowed => {
+      let empty_codes = self.empty_inline_code_anchors()
+      let (selection, change) = self.store.travel_history(
+        previous.selection,
+        redo=command == Redo,
+      )
+      let closed_code = if change is Some(Close(point)) {
+        Some(point)
+      } else {
+        None
+      }
+      let refreshed = self
+        .refresh_at_anchors(selection, empty_codes, closed_code?)
+        .end_input_sequence()
+      if change is Some(Open(point, marks)) {
+        refreshed.open_empty_inline_code(point, marks)
+      } else {
+        refreshed
+      }
     }
     _ => {
       let mut next = self.state
       for index, step in self.state.input_steps(command) {
         let operations = step.operations()
+        let planned = step.snapshot()
+        let empty_code = match operations {
+          [ReplaceRange(left, right, "", _, [])] if left.block == right.block &&
+            left == planned.selection.focus &&
+            step.empty_inline_code_side() is Some(Inside) =>
+            Some((left, planned.marks, true))
+          [ReplaceRange(left, right, text, marks, [])] if left == right &&
+            left == selection.focus &&
+            !text.is_empty() &&
+            next.empty_inline_code_side() is Some(Inside | Selected) &&
+            step.empty_inline_code_side() is None => Some((left, marks, false))
+          _ => None
+        }
         // Only the literal input can join a typing run. Markdown conversions
         // must remain separate so undo can recover the complete source.
         let time = match typed_at {
@@ -193,8 +255,9 @@ pub fn Session::dispatch(
           operations,
           selection,
           merge=self.state.is_composing() || self.grouping || adjacent,
+          empty_code?,
         )
-        selection = step.snapshot().selection
+        selection = planned.selection
         typing = time.map(now => (now, selection.focus))
         next = step.refresh(self.store.document(), selection)
       }
@@ -229,12 +292,13 @@ pub fn Session::receive(self : Session, update : Bytes) -> Result[Unit, String] 
     return Ok(())
   }
   let anchors = self.store.anchors(self.state.snapshot().selection)
+  let empty_codes = self.empty_inline_code_anchors()
   match self.store.receive(update) {
     Err(error) => Err(error)
     Ok(_) => {
-      self.state = self.state.refresh(
-        self.store.document(),
+      self.state = self.refresh_at_anchors(
         self.store.resolve(anchors),
+        empty_codes,
       )
       self.publish()
       Ok(())

@@ -129,6 +129,23 @@ pub(all) enum Operation {
 }
 
 ///|
+/// Caret positions at an empty inline code element share one text offset.
+#derive(Eq, Debug)
+pub(all) enum EmptyInlineCodeSide {
+  Before
+  Inside
+  After
+  Selected
+}
+
+///|
+#derive(Eq)
+pub struct EmptyInlineCode {
+  point : Point
+  marks : Array[Mark]
+}
+
+///|
 /// A short-lived editing projection, not an independent persistence authority.
 /// The storage adapter commits `operations` and supplies the next projection.
 #derive(Eq)
@@ -141,14 +158,20 @@ pub struct State {
   read_only : Bool
   markdown_task : String?
   selected_empty_code : String?
+  empty_inline_codes : Array[EmptyInlineCode]
+  empty_inline_code_side : EmptyInlineCodeSide?
 }
 
 ///|
 #derive(Eq, Debug)
 pub(all) enum Command {
   Select(Int32, Int32)
+  // The second argument selects the inside or outside of an inline-code edge.
+  SelectInlineCodeBoundary(Int32, Bool)
+  SelectEmptyInlineCode(Int32, EmptyInlineCodeSide)
   SelectEmptyCode
   Replace(Int32, Int32, String)
+  MoveText(Int32, Int32, Int32)
   InputText(Int32, Int32, String)
   InsertMention(Int32, Int32, Mention)
   Insert(String)
@@ -237,20 +260,60 @@ pub fn State::selected_empty_code(self : State) -> String? {
 }
 
 ///|
+pub fn State::empty_inline_code_points(self : State) -> Array[Point] {
+  self.empty_inline_codes.map(code => code.point)
+}
+
+///|
+pub fn State::empty_inline_code_side(self : State) -> EmptyInlineCodeSide? {
+  self.empty_inline_code_side
+}
+
+///|
 /// Focus loss and history navigation end transient typed-prefix recognition.
 pub fn State::end_input_sequence(self : State) -> State {
-  { ..self, markdown_task: None, selected_empty_code: None, }
+  {
+    ..self,
+    markdown_task: None,
+    selected_empty_code: None,
+    empty_inline_code_side: if self.empty_inline_code_side is Some(Selected) {
+      Some(Inside)
+    } else {
+      self.empty_inline_code_side
+    },
+  }
 }
 
 ///|
 /// Refresh from the committed store. A typed prefix survives only when its
 /// block and selection are unchanged; anchors recover selection after imports.
+/// Empty code points, when supplied, are resolved in the order returned by
+/// `empty_inline_code_points()`.
 pub fn State::refresh(
   self : State,
   document : Document,
   selection : Selection,
+  empty_inline_code_points? : Array[Point?],
 ) -> State {
   let selection = mention_selection(document, selection)
+  let empty_inline_codes = match empty_inline_code_points {
+    None => self.empty_inline_codes
+    Some(points) =>
+      self.empty_inline_codes
+      .mapi((index, code) => {
+        points
+        .get(index)
+        .bind(point => point)
+        .filter(point => {
+          point.block == code.point.block &&
+          // An undo or incoming edit can restore actual code at this position.
+          !(touches_inline_code(document, point) &&
+          !touches_inline_code(self.current.document, code.point))
+        })
+        .map(point => { ..code, point, })
+      })
+      .filter_map(code => code)
+  }
   let markdown_task = if self.markdown_task is Some(id) &&
     self.current.selection == selection &&
     self.current.document.block(id) == document.block(id) {
@@ -258,11 +321,12 @@ pub fn State::refresh(
   } else {
     None
   }
-  {
+  let refreshed = {
     ..self,
     current: { ..self.current, document, selection, },
     operations: [],
     markdown_task,
+    empty_inline_codes,
     selected_empty_code: self.selected_empty_code.filter(id => {
       selection.anchor == selection.focus &&
       selection.focus == { block: id, offset: 0, } &&
@@ -271,6 +335,19 @@ pub fn State::refresh(
       runs.all(run => run.text.is_empty())
     }),
   }
+  let refreshed = refreshed.reconcile_empty_inline_codes()
+  if empty_inline_code_points is Some(_) &&
+    refreshed.empty_inline_code_side is Some(side) {
+    refreshed.select_empty_inline_code(side)
+  } else {
+    refreshed
+  }
+}
+
+///|
+fn touches_inline_code(document : Document, point : Point) -> Bool {
+  marks_at(document, point, after=false).contains(Code) ||
+  marks_at(document, point, after=true).contains(Code)
 }
 
 ///|

@@ -7,9 +7,10 @@ fn delete_block(state : State, id : String) -> State {
     return delete_container(state, id)
   }
   let leaves = doc.leaves()
-  guard leaves.iter().find_first(leaf => leaf.id == id) is Some(target) else {
+  guard leaves.search_by(leaf => leaf.id == id) is Some(target_index) else {
     return state
   }
+  let target = leaves[target_index]
   let group = doc.list_subtree(id)
   let mut retained = false
   fn walk(blocks : Array[Block]) -> Array[Block] {
@@ -33,7 +34,7 @@ fn delete_block(state : State, id : String) -> State {
     Point::{ block: id, offset: 0, }
   } else {
     let path = doc.quote_paths()[id]
-    if path.is_empty() {
+    let point = if path.is_empty() {
       document.point_at(target.start)
     } else {
       let paths = document.quote_paths()
@@ -51,6 +52,17 @@ fn delete_block(state : State, id : String) -> State {
           Point::{ block: previous.id, offset: previous.text.length(), }
         }
       }
+    }
+    // Removing the divider can leave a table cell at its old text offset.
+    if target.kind == Divider &&
+      document.table_location(point.block) is Some(cell) &&
+      doc.table_location(id) != Some(cell) &&
+      leaves.get(target_index - 1) is Some(previous) &&
+      !previous.kind.is_atomic() &&
+      doc.same_editing_scope(previous.id, id) {
+      Point::{ block: previous.id, offset: previous.text.length(), }
+    } else {
+      point
     }
   }
   let selection = { anchor: point, focus: point, }

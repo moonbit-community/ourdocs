@@ -123,6 +123,34 @@ test "divider deletion typing and Enter never create hidden content" {
 }
 
 ///|
+test "deleting a divider before a table places the caret at the preceding text end" {
+  let text = "Before 中文😀"
+  let initial = State::new({
+      blocks: [Block::paragraph("before", text), Text("rule", Divider, [])],
+    })
+    .unwrap()
+    .apply(InsertTable("rule", true))
+  let document = initial.snapshot().document
+  let start = document.offset_of({ block: "rule", offset: 0, })
+  let target = { block: "before", offset: text.length(), }
+  for
+    (selection, command) in [
+      (Select(start, start + 1), Backspace),
+      (Select(start + 1, start), DeleteForward),
+      (Select(text.length(), text.length()), DeleteForward),
+      (Select(0, 0), DeleteBlock("rule")),
+    ] {
+    let next = initial.apply(selection).apply(command)
+    assert_eq(next.snapshot().selection, { anchor: target, focus: target, })
+    assert_eq(next.snapshot().document.blocks, [
+      document.blocks[0],
+      document.blocks[2],
+    ])
+    assert_eq(next.operations(), [RemoveTextBlock("rule")])
+  }
+}
+
+///|
 test "cut at divider boundaries preserves the unselected atomic block" {
   let doc : Document = {
     blocks: [

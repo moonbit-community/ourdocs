@@ -79,5 +79,23 @@ try{
  await panel.getByRole('button',{name:'Make read-only',exact:true}).click();await page.waitForFunction(id=>document.getElementById(id).getAttribute('aria-readonly')==='true',await surface.getAttribute('id'));await divider.first().click();await frames();const readonly=(await state()).text;await page.keyboard.press('Backspace');await frames();check((await state()).text===readonly,'read-only permits divider selection without deletion');
  await panel.getByRole('button',{name:'Enable editing',exact:true}).click();await page.getByRole('button',{name:'中文',exact:true}).click();await frames();await divider.first().hover();await panel.getByRole('button',{name:'块操作',exact:true}).click();check(await panel.locator('[data-command-menu] > .ui-menu-heading').textContent().then(x=>x.includes('分割线')),'divider menu follows the locale catalog');await page.keyboard.press('Escape');await page.getByRole('button',{name:'English',exact:true}).click();await frames();
  await page.screenshot({path:resolve(output,'desktop.png'),fullPage:true});await page.setViewportSize({width:390,height:844});await frames();check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'divider fits a narrow viewport');await page.screenshot({path:resolve(output,'narrow.png'),fullPage:true});
+
+ await page.setViewportSize({width:1440,height:1000});
+ await reset('');
+ await paste('<p>Before 中文😀</p><hr><table><tr><td>First cell</td><td>Second cell</td></tr></table>');
+ await expectDividers(1);
+ const paragraphEnd = 'Before 中文😀'.length;
+ await divider.click();
+ await page.keyboard.press('Backspace');
+ await expectDividers(0);
+ current = await state();
+ check(current.anchor === paragraphEnd && current.focus === paragraphEnd,
+   'deleting the divider before a table lands at the end of the preceding paragraph');
+ await page.keyboard.insertText(' ✓');
+ await converge();
+ current = await state();
+ check(current.leaves[0].text === 'Before 中文😀 ✓' && current.leaves[1].text === 'First cell' &&
+   current.leaves[2].text === 'Second cell', 'typing after divider removal continues prose and preserves the table');
+
  check(errors.length===0,'no uncaught browser errors: '+errors.join(', '));await writeFile(resolve(output,'result.json'),JSON.stringify({engine,fallback,assertions,errors},null,2));console.log('Divider acceptance passed ('+assertions+' assertions; '+engine+(fallback?', compatibility':'')+').');
 }catch(error){console.error('Divider diagnostic',await state().catch(()=>null),errors);await page.screenshot({path:resolve(output,'failure.png'),fullPage:true});throw error;}finally{await browser.close();}

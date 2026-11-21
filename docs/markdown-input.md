@@ -15,13 +15,14 @@ The editor converts completed Markdown input into existing domain block kinds an
 | `**text**` or `__text__` | Last marker character | Bold |
 | `*text*` or `_text_` | Last marker character | Italic |
 | A single backtick on either side of text | Closing backtick | Inline code |
+| Two adjacent backticks after text on the same line | Second backtick | Empty inline code with the caret inside |
 | `[text](URL)` | Closing parenthesis | Link with the existing safe-URL policy |
 
 Block rules match a plain paragraph's complete prefix before the input point. Heading/list/quote conversion can retain an existing suffix. Fences and dividers require the entire paragraph to contain the marker. Quotes add one level and retain surrounding ancestry, bounded by the existing 32-level limit. Enter after conversion follows each existing block's editing rules.
 
 Supported fence names are `text`, `moonbit`, `javascript`, `typescript`, `python`, `json` and `bash`; aliases include `txt`, `plain`, `mbt`, `js`, `ts`, `py`, `sh` and `shell`. An empty fence selects plain text. Unknown languages remain literal prose rather than silently selecting an unrelated grammar. Fence-created code uses the existing incremental syntax worker.
 
-Inline recognition is conservative. It examines at most the current line's preceding 4,096 UTF-16 units, requires a completed one-character input at a collapsed range, and preserves surrounding text and existing marks. Empty, edge-whitespace, escaped or ambiguous marker runs remain literal. Emphasis/code opening markers must follow a text boundary such as whitespace or punctuation; snake_case and markers inside words do not autoformat. Existing inline-code and link ranges are excluded. Link URLs must use the existing HTTP, HTTPS or mailto schemes; whitespace and parenthesized URLs are left literal in this first shortcut implementation. Nested formatting may complete from the inside out, preserving marks already present in the inner text.
+Inline recognition is conservative. It examines at most the current line's preceding 4,096 UTF-16 units, requires a completed one-character input at a collapsed range, and preserves surrounding text and existing marks. A pair of backticks at the start of a line stays literal so it can continue as a fence at the start of a paragraph. Other empty, edge-whitespace, escaped or ambiguous marker runs remain literal. Emphasis and nonempty code opening markers must follow a text boundary such as whitespace or punctuation; snake_case and markers inside words do not autoformat. Existing inline-code and link ranges are excluded. Link URLs must use the existing HTTP, HTTPS or mailto schemes; whitespace and parenthesized URLs are left literal in this first shortcut implementation. Nested formatting may complete from the inside out, preserving marks already present in the inner text.
 
 ## Input boundaries
 
@@ -35,7 +36,7 @@ The browser forwards input to MoonBit; it does not parse Markdown or manipulate 
 
 One Undo after conversion restores the complete Markdown source, including the trigger character. For example, undoing bold restores `**text**`; undoing a heading restores `## `; undoing a fence restores its language text and the entered newline. A second Undo removes the triggering input. Redo restores the same converted content and stable block identities. Explicitly grouped programmatic commands retain their caller-requested grouping. Undo does not immediately rerun the shortcut. Local undo preserves concurrent remote text and each peer's separate history.
 
-Conversions remove only syntax markers, retain unmatched prefix/suffix characters and restore a collapsed caret at the resulting content. Automatic inline formatting does not carry its new mark into following input; unrelated typing marks remain intact. Native atom widths count in formatting offsets so a rule after a divider colors exactly the intended text.
+Conversions remove only syntax markers, retain unmatched prefix/suffix characters and restore a collapsed caret at the resulting content. Automatic inline formatting does not carry its new mark into following input; unrelated typing marks remain intact. The empty inline code shortcut places the caret inside the new element so the next input fills it. Undo restores the two backticks and Redo reopens the empty element. The empty element belongs to the local editing session until it contains text. Native atom widths count in formatting offsets so a rule after a divider colors exactly the intended text.
 
 ## Verification
 

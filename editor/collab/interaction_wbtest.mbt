@@ -15,6 +15,58 @@ test "component command groups undo as one action without replacing CRDT state" 
 }
 
 ///|
+test "empty inline code is local and leaves neighboring text intact" {
+  let initial : @core.Document = {
+    blocks: [
+      Text("line", Paragraph, [
+        { text: "L", marks: [], },
+        { text: "x", marks: [Code], },
+        { text: "R", marks: [], },
+      ]),
+    ],
+  }
+  let a = Session::new(client_id=522UL, initial~).unwrap()
+  defer a.destroy()
+  let b = Session::join(client_id=523UL, a.export_update()).unwrap()
+  defer b.destroy()
+  a.dispatch(SelectInlineCodeBoundary(2, true))
+  a.dispatch(Backspace)
+  assert_true(a.view().empty_inline_code_side is Some(Inside))
+  assert_eq(a.view().empty_inline_code_points, [{ block: "line", offset: 1, }])
+  b.receive(a.export_update()).unwrap()
+  assert_eq(b.view().empty_inline_code_points, [])
+  assert_eq(b.view().snapshot.document.plain_text(), "LR")
+  a.dispatch(SelectEmptyInlineCode(1, Before))
+  assert_false(a.view().snapshot.marks.contains(Code))
+  a.dispatch(Select(0, 0))
+  assert_true(a.view().empty_inline_code_side is None)
+  assert_eq(a.view().empty_inline_code_points, [{ block: "line", offset: 1, }])
+  b.dispatch(Select(0, 0))
+  b.dispatch(Insert("P"))
+  a.receive(b.export_update()).unwrap()
+  assert_eq(a.view().empty_inline_code_points, [{ block: "line", offset: 2, }])
+  let before_removal = a.export_update()
+  a.dispatch(SelectEmptyInlineCode(2, After))
+  a.dispatch(Backspace)
+  assert_true(a.view().empty_inline_code_side is Some(Inside))
+  a.dispatch(Backspace)
+  assert_true(a.view().empty_inline_code_side is Some(Selected))
+  a.dispatch(Backspace)
+  assert_eq(a.view().empty_inline_code_points, [])
+  assert_false(a.view().snapshot.marks.contains(Code))
+  assert_eq(a.export_update(), before_removal)
+  a.dispatch(Undo)
+  assert_eq(a.view().snapshot.document.plain_text(), "PLxR")
+  assert_eq(a.view().snapshot.document.leaves()[0].runs[1].marks, [Code])
+
+  a.dispatch(Select(0, 3))
+  a.dispatch(Backspace)
+  assert_eq(a.view().empty_inline_code_points, [])
+  assert_false(a.view().snapshot.marks.contains(Code))
+  assert_eq(a.view().snapshot.document.plain_text(), "R")
+}
+
+///|
 test "block menu duplication preserves rich runs and deleting a block preserves neighboring identities" {
   let (a, b) = pair()
   defer a.destroy()

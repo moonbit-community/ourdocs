@@ -6,14 +6,16 @@ extern "js" fn register(
   callback : (String) -> Unit,
   clipboard : (String) -> String,
   paste_images : (FixedArray[ImageFile]) -> Bool,
+  begin_text_move : (Int32, Int32) -> ((String, Int32, String) -> Unit)?,
   input_context : InputContext,
   syntax : SyntaxBridge,
 ) -> Bridge =
-  #|(id, initial, callback, clipboard, pasteImages, inputContext, syntax) => {
+  #|(id, initial, callback, clipboard, pasteImages, beginTextMove, inputContext, syntax) => {
   #|  const key = Symbol.for('ourdocs.blocks.input.v1');
   #|  if (!document[key]) {
   #|    const selectionName = 'ourdocs-blocks-selection';
   #|    const imeName = 'ourdocs-blocks-ime';
+  #|    const dragSourceName = 'ourdocs-blocks-drag-source';
   #|    const manager = { entries: new Map(), active: null, attached: null, context: null, composing: false, owner: null };
   #|    const available = () => typeof Highlight === 'function' && !!globalThis.CSS?.highlights;
   #|    const send = (entry, kind, values = {}) => {
@@ -41,6 +43,16 @@ extern "js" fn register(
   #|    const chromeOwnsFocus = entry => !!document.querySelector(`[data-editor-chrome="${entry.id}"]`)?.contains(document.activeElement);
   #|    const clearBlockSelection = entry => entry.element?.querySelectorAll('[data-block-selected]').forEach(el=>el.removeAttribute('data-block-selected'));
   #|    const leafElement = (entry, id) => id && entry.element.querySelector(`[data-block-id="${CSS.escape(id)}"]`);
+  #|    const emptyInlineCodeOffset = (entry, element) => {
+  #|      const id = element.closest('[data-block-id]')?.dataset.blockId;
+  #|      const leaf = entry.state.leaves.find(leaf => leaf.id === id);
+  #|      return leaf ? leaf.start + Number(element.dataset.emptyInlineCode) : null;
+  #|    };
+  #|    const emptyInlineCodeElement = (entry, offset) => {
+  #|      if (!entry.state.emptyInlineCodes.includes(offset)) return null;
+  #|      const leaf = entry.state.leaves.find(leaf => offset <= leaf.start + leaf.text.length);
+  #|      return leafElement(entry, leaf?.id)?.querySelector(`[data-empty-inline-code="${offset - leaf.start}"]`);
+  #|    };
   #|    const foldedContent = element => element?.closest('[data-folded-content]');
   #|    const visibleLeaf = (entry, index, direction) => {
   #|      const list = entry.state.leaves, leaf = list[index];
@@ -50,7 +62,13 @@ extern "js" fn register(
   #|        if (visible.has(list[i].id)) return list[i];
   #|      }
   #|    };
-  #|    const location = (entry, offset) => {
+  #|    const inlineCodeBoundary = (entry, offset) => {
+  #|      const leaf = entry.state.leaves.find(leaf => offset <= leaf.start + leaf.text.length);
+  #|      const local = offset - leaf?.start;
+  #|      const span = leaf?.inline_code_spans.find(([start, end]) => start === local || end === local);
+  #|      return span ? { leaf, atStart: span[0] === local } : null;
+  #|    };
+  #|    const location = (entry, offset, after = false) => {
   #|      offset = Math.max(0, Math.min(offset, entry.state.text.length));
   #|      let leaf = entry.state.leaves.at(-1);
   #|      for (const next of entry.state.leaves) { if (offset <= next.start + next.text.length) { leaf = next; break; } }
@@ -66,14 +84,14 @@ extern "js" fn register(
   #|      let last;
   #|      while ((node = walker.nextNode())) {
   #|        last = node;
-  #|        if (remaining <= node.length) return { node, offset: remaining };
+  #|        if (remaining < node.length || (remaining === node.length && !after)) return { node, offset: remaining };
   #|        remaining -= node.length;
   #|      }
   #|      return last ? { node: last, offset: last.length } : { node: element, offset: 0 };
   #|    };
-  #|    const range = (entry, start, end = start) => {
-  #|      const a = location(entry, start);
-  #|      const b = location(entry, end);
+  #|    const range = (entry, start, end = start, after = false) => {
+  #|      const a = location(entry, start, after);
+  #|      const b = start === end ? a : location(entry, end);
   #|      if (!a || !b) return null;
   #|      const result = document.createRange();
   #|      result.setStart(a.node, a.offset);
@@ -127,7 +145,50 @@ extern "js" fn register(
   #|      if(cursor<end){const range=highlightRange(entry,cursor,end);if(range)ranges.push(range);}
   #|      return ranges;
   #|    };
-  #|    const caretRect = (entry, offset, affinity = entry.caretAffinity) => {
+  #|    const inlineCodeCaretRect = (entry, offset, { leaf, atStart }, inside) => {
+  #|      const blockEdge = offset === leaf.start + (atStart ? 0 : leaf.text.length);
+  #|      const softBreak = atStart && entry.state.text[offset - 1] === '\u2028';
+  #|      const outsideWithoutGlyph = !inside && (blockEdge || softBreak);
+  #|      const after = atStart === (inside || outsideWithoutGlyph);
+  #|      const current = range(entry, offset, offset, after);
+  #|      const rects = current?.getClientRects();
+  #|      const glyph = after ? rects?.[rects.length - 1] : rects?.[0];
+  #|      if (!glyph?.height) return null;
+  #|      let x = glyph.x;
+  #|      if (outsideWithoutGlyph) {
+  #|        // At a line break or block edge, measure the outside caret from the code glyph.
+  #|        const code = current.startContainer.parentElement?.closest('code');
+  #|        if (code) {
+  #|          const style = getComputedStyle(code);
+  #|          const inset = atStart
+  #|            ? parseFloat(style.marginInlineStart) + parseFloat(style.paddingInlineStart)
+  #|            : parseFloat(style.marginInlineEnd) + parseFloat(style.paddingInlineEnd);
+  #|          x += (atStart === (style.direction === 'rtl') ? 1 : -1) * inset;
+  #|        }
+  #|      }
+  #|      return new DOMRect(x, glyph.y, 1, glyph.height);
+  #|    };
+  #|    const localInlineCodeSide = (entry, offset) => {
+  #|      const { anchor, focus, caretInCode } = entry.state;
+  #|      return offset === anchor && offset === focus ? caretInCode : null;
+  #|    };
+  #|    const emptyInlineCodeCaretRect = (element, side) => {
+  #|      const rect = element.getBoundingClientRect();
+  #|      const style = getComputedStyle(element), rtl = style.direction === 'rtl';
+  #|      let x = rect.x + rect.width / 2;
+  #|      if (side === 'before') x = rtl ? rect.right + parseFloat(style.marginInlineStart) : rect.left - parseFloat(style.marginInlineStart);
+  #|      if (side === 'after') x = rtl ? rect.left - parseFloat(style.marginInlineEnd) : rect.right + parseFloat(style.marginInlineEnd);
+  #|      return new DOMRect(x, rect.y + 1, 1, rect.height - 2);
+  #|    };
+  #|    const caretRect = (entry, offset, affinity = entry.caretAffinity, insideCode = localInlineCodeSide(entry, offset)) => {
+  #|      const side = insideCode === null ? '' : entry.state.emptyInlineCodeSide;
+  #|      const empty = side && emptyInlineCodeElement(entry, offset);
+  #|      if (empty) return emptyInlineCodeCaretRect(empty, side);
+  #|      const boundary = insideCode === null ? null : inlineCodeBoundary(entry, offset);
+  #|      if (boundary) {
+  #|        const rect = inlineCodeCaretRect(entry, offset, boundary, insideCode);
+  #|        if (rect) return rect;
+  #|      }
   #|      const position = location(entry, offset);
   #|      const element = position?.node.nodeType === Node.TEXT_NODE ? position.node.parentElement : position?.node;
   #|      const block = element?.closest('[data-block-id]') || entry.element;
@@ -163,9 +224,15 @@ extern "js" fn register(
   #|      if (rect?.height) return new DOMRect(next?.[0] ? rect.left : rect.right, rect.top, 1, rect.height);
   #|      return blockCaret();
   #|    };
+  #|    const matchesLeaf = (element, leaf) => element.dataset.blockId === leaf.id &&
+  #|      (leaf.is_atom ? element.hasAttribute('data-block-atomic') :
+  #|        element.textContent === (leaf.language ? leaf.text : leaf.text.replace(/\u2028/g, '\n')));
   #|    const matchesRender = entry => {
   #|      const rendered = leaves(entry);
-  #|      return rendered.length === entry.state.leaves.length && rendered.every((element, index) => { const leaf=entry.state.leaves[index]; return element.dataset.blockId===leaf.id && (leaf.is_atom ? element.hasAttribute('data-block-atomic') : element.textContent===(leaf.language ? leaf.text : leaf.text.replace(/\u2028/g, '\n'))); });
+  #|      const empty = [...entry.element.querySelectorAll('[data-empty-inline-code]')];
+  #|      return empty.length === entry.state.emptyInlineCodes.length &&
+  #|        empty.every(element => entry.state.emptyInlineCodes.includes(emptyInlineCodeOffset(entry, element))) &&
+  #|        rendered.length === entry.state.leaves.length && rendered.every((element, index) => matchesLeaf(element, entry.state.leaves[index]));
   #|    };
   #|    const codeCaretVisible = (source, rect) => {
   #|      const body = codeScroll(source);
@@ -238,18 +305,30 @@ extern "js" fn register(
   #|      const { anchor, focus } = entry.state;
   #|      const focused = entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length);
   #|      if (foldedContent(leafElement(entry, focused?.id))) return;
+  #|      const emptySide = entry.state.emptyInlineCodeSide;
+  #|      const empty = emptySide && emptyInlineCodeElement(entry, focus);
+  #|      const edge = anchor === focus ? inlineCodeBoundary(entry, focus) : null;
+  #|      const after = empty ? emptySide === 'after' : edge && edge.atStart === entry.state.caretInCode;
   #|      // Keep a collapsed DOM selection inside the native editing host.
   #|      // Chromium derives the platform input type from this root even when
   #|      // EditContext owns text; clearing it can disable non-ASCII IMEs.
   #|      if(entry.element.editContext&&document.activeElement===entry.element){
-  #|        const native=document.getSelection(),point=location(entry,focus);
+  #|        const native = document.getSelection();
+  #|        let point = location(entry, focus, after);
+  #|        if (empty) {
+  #|          const parent = empty.parentNode, index = [...parent.childNodes].indexOf(empty);
+  #|          point = emptySide === 'before' || emptySide === 'after'
+  #|            ? { node: parent, offset: index + (after ? 1 : 0) }
+  #|            : { node: empty, offset: 0 };
+  #|        }
   #|        if(native&&point&&(!native.isCollapsed||native.anchorNode!==point.node||native.anchorOffset!==point.offset))native.collapse(point.node,point.offset);
   #|      }
   #|      // A replacement starts at the ordered selection boundary. Once an IME
   #|      // owns a preedit, its active endpoint supplies the candidate caret.
   #|      const offset=manager.composing?Math.max(anchor,focus):Math.min(anchor,focus);
-  #|      const rect=caretRect(entry,offset,null),position=location(entry,offset);
-  #|      const element=position.node.nodeType===Node.TEXT_NODE?position.node.parentElement:position.node;
+  #|      const rect=caretRect(entry,offset,null),position=location(entry,offset,after);
+  #|      const element = empty && (emptySide === 'inside' || emptySide === 'selected')
+  #|        ? empty : (position.node.nodeType === Node.TEXT_NODE ? position.node.parentElement : position.node);
   #|      manager.context.updateControlBounds(entry.element.getBoundingClientRect());
   #|      if (manager.context.updateCaretBounds) {
   #|        // The textarea normalizes selection direction, so its native caret
@@ -277,7 +356,7 @@ extern "js" fn register(
   #|        const focused = entry.state.leaves.find(leaf => peer.focus <= leaf.start + leaf.text.length);
   #|        const block = leafElement(entry, focused?.id);
   #|        if (foldedContent(block)) continue;
-  #|        const rect = caretRect(entry, peer.focus, null);
+  #|        const rect = caretRect(entry, peer.focus, null, null);
   #|        if (!codeCaretVisible(block, rect)) continue;
   #|        const caret = document.createElement('span');
   #|        caret.className = 'blocks-peer-caret';
@@ -356,7 +435,7 @@ extern "js" fn register(
   #|      }
   #|      if (caret) {
   #|        const atom=entry.state.leaves.some(leaf=>leaf.is_atom&&focus>=leaf.start&&focus<=leaf.start+1);
-  #|        const visible = !atom && !entry.state.selectedCode && anchor === focus && document.activeElement === entry.element && document.hasFocus() && !entry.state.readOnly &&
+  #|        const visible = !atom && !entry.state.selectedCode && entry.state.emptyInlineCodeSide !== 'selected' && anchor === focus && document.activeElement === entry.element && document.hasFocus() && !entry.state.readOnly &&
   #|          !foldedContent(leafElement(entry, entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length)?.id));
   #|        caret.hidden = !visible;
   #|        if (visible) {
@@ -445,15 +524,21 @@ extern "js" fn register(
   #|      }
   #|      schedule(entry);
   #|    };
-  #|    const offsetAt = (entry, x, y) => {
-  #|      const hit=document.elementFromPoint(x,y)?.closest('[data-block-atomic]');
+  #|    const offsetAt = (entry, x, y, targetBlock = null) => {
+  #|      const elementHit = document.elementFromPoint(x, y);
+  #|      const empty = elementHit?.closest('[data-empty-inline-code]');
+  #|      if (empty && entry.element.contains(empty)) {
+  #|        const offset = emptyInlineCodeOffset(entry, empty);
+  #|        if (entry.state.emptyInlineCodes.includes(offset)) return offset;
+  #|      }
+  #|      const hit=elementHit?.closest('[data-block-atomic]');
   #|      if(hit&&entry.element.contains(hit))return entry.state.leaves.find(leaf=>leaf.id===hit.dataset.blockId).start;
   #|      let position;
   #|      if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); if (p) position = { node: p.offsetNode, offset: p.offset }; }
   #|      else { const p = document.caretRangeFromPoint(x, y); if (p) position = { node: p.startContainer, offset: p.startOffset }; }
   #|      const element = position?.node.nodeType === Node.TEXT_NODE ? position.node.parentElement : position?.node;
   #|      const block = element?.closest('[data-block-id]');
-  #|      if (block && entry.element.contains(block)) {
+  #|      if (block && entry.element.contains(block) && (!targetBlock || block === targetBlock)) {
   #|        const leaf = entry.state.leaves.find(leaf => leaf.id === block.dataset.blockId);
   #|        if(leaf.is_atom)return leaf.start;
   #|        const prefix = document.createRange();
@@ -461,6 +546,7 @@ extern "js" fn register(
   #|        prefix.setEnd(position.node, position.offset);
   #|        return Math.min(leaf.start + prefix.toString().length, leaf.start + leaf.text.length);
   #|      }
+  #|      if (targetBlock) return null;
   #|      const blocks = leaves(entry).filter(element => !foldedContent(element));
   #|      let closest = blocks[0];
   #|      let distance = Infinity;
@@ -473,6 +559,164 @@ extern "js" fn register(
   #|      if (!leaf) return 0;
   #|      const rect = closest.getBoundingClientRect();
   #|      return leaf.start + (y > rect.bottom || x > rect.right ? leaf.text.length : 0);
+  #|    };
+  #|    const inlineCodeSideAt = (entry, offset, x, y) => {
+  #|      const edge = inlineCodeBoundary(entry, offset);
+  #|      if (!edge) return null;
+  #|      const inside = inlineCodeCaretRect(entry, offset, edge, true);
+  #|      const outside = inlineCodeCaretRect(entry, offset, edge, false);
+  #|      if (!inside || !outside) return null;
+  #|      const distance = rect => Math.hypot(rect.x - x, Math.max(rect.top - y, y - rect.bottom, 0));
+  #|      return distance(inside) < distance(outside);
+  #|    };
+  #|    const emptyInlineCodeSideAt = (entry, offset, x) => {
+  #|      const empty = emptyInlineCodeElement(entry, offset);
+  #|      if (!empty) return null;
+  #|      const rect = empty.getBoundingClientRect();
+  #|      if (x >= rect.left && x <= rect.right) return 'inside';
+  #|      return (x < rect.left) === (getComputedStyle(empty).direction !== 'rtl') ? 'before' : 'after';
+  #|    };
+  #|    const textDropAt = (entry, x, y, sourceIsCode) => {
+  #|      const hit = document.elementFromPoint(x, y);
+  #|      const block = hit?.closest('[data-block-id]');
+  #|      if (!block || block.closest('[data-blocks-editor]') !== entry.element ||
+  #|          foldedContent(block) || hit.closest('button, input, ' + codeChrome)) return null;
+  #|      const leaf = entry.state.leaves.find(leaf => leaf.id === block.dataset.blockId);
+  #|      if (!leaf || leaf.is_atom || Boolean(leaf.language) !== sourceIsCode || !matchesLeaf(block, leaf)) return null;
+  #|      let offset = leaf.text.length ? offsetAt(entry, x, y, block) : leaf.start;
+  #|      if (offset === null) return null;
+  #|      for (const [start, end] of leaf.mention_spans) {
+  #|        if (start < offset && offset < end) offset = offset - start < end - offset ? start : end;
+  #|      }
+  #|      const start = Math.min(entry.state.anchor, entry.state.focus);
+  #|      const end = Math.max(entry.state.anchor, entry.state.focus);
+  #|      if (start <= offset && offset <= end) return null;
+  #|      const rects = range(entry, offset)?.getClientRects();
+  #|      const distance = rect => Math.hypot(x - rect.x, Math.max(rect.top - y, y - rect.bottom, 0));
+  #|      const after = rects?.length > 1 && distance(rects[rects.length - 1]) < distance(rects[0]);
+  #|      const rect = caretRect(entry, offset, { offset, after }, inlineCodeSideAt(entry, offset, x, y));
+  #|      return { block: leaf.id, offset: offset - leaf.start, text: leaf.text, rect };
+  #|    };
+  #|    const bindTextDrag = (entry, begin, options) => {
+  #|      const { id, element } = entry;
+  #|      const root = document.documentElement;
+  #|      let drag = null;
+  #|      let frame = 0;
+  #|      const finish = (target = null) => {
+  #|        const current = drag;
+  #|        if (!current) return;
+  #|        drag = null;
+  #|        if (element.hasPointerCapture(current.pointer)) element.releasePointerCapture(current.pointer);
+  #|        cancelAnimationFrame(frame);
+  #|        clearHighlight(dragSourceName);
+  #|        if (!current.preview) return;
+  #|        current.preview.remove();
+  #|        current.caret.remove();
+  #|        current.chrome?.removeAttribute('data-dragging');
+  #|        root.classList.remove('editor-is-dragging');
+  #|        try {
+  #|          if (target) current.drop(target.block, target.offset, target.text);
+  #|        } finally {
+  #|          current.releaseInput();
+  #|        }
+  #|      };
+  #|      const targetAt = (x, y) => textDropAt(entry, x, y, drag.isCode);
+  #|      const paint = () => {
+  #|        if (!element.isConnected || entry.state.readOnly || entry.state.composing) { finish(); return; }
+  #|        const { x, y, caret, preview, scrollport } = drag;
+  #|        const box = scrollport?.getBoundingClientRect() ?? { left: 0, right: innerWidth, top: 0, bottom: innerHeight };
+  #|        const scrolled = x >= box.left && x <= box.right && y >= box.top && y <= box.bottom &&
+  #|          scrollAtEdge(entry, y, 48, 12);
+  #|        if (drag.dirty || scrolled || drag.state !== entry.state) {
+  #|          const target = targetAt(x, y);
+  #|          caret.hidden = !target;
+  #|          if (target) {
+  #|            const { left, top, height } = target.rect;
+  #|            Object.assign(caret.style, { left: left + 'px', top: top + 'px', height: height + 'px' });
+  #|          }
+  #|          preview.style.left = Math.max(8, Math.min(x + 14, innerWidth - preview.offsetWidth - 8)) + 'px';
+  #|          preview.style.top = Math.max(8, Math.min(y + 12, innerHeight - preview.offsetHeight - 8)) + 'px';
+  #|          drag.state = entry.state;
+  #|          drag.dirty = false;
+  #|        }
+  #|        frame = requestAnimationFrame(paint);
+  #|      };
+  #|      const capture = { ...options, capture: true };
+  #|      document.addEventListener('pointerdown', event => {
+  #|        const handle = event.target.closest?.('[data-text-drag]');
+  #|        if (handle?.dataset.textDrag !== id || handle.disabled || drag ||
+  #|            !event.isPrimary || event.button !== 0 || entry.inputLocks.size ||
+  #|            entry.state.readOnly || entry.state.composing || manager.composing ||
+  #|            root.classList.contains('editor-is-dragging')) return;
+  #|        const start = Math.min(entry.state.anchor, entry.state.focus);
+  #|        const end = Math.max(entry.state.anchor, entry.state.focus);
+  #|        const drop = begin(start, end);
+  #|        if (typeof drop !== 'function') return;
+  #|        const source = entry.state.leaves.find(leaf => start <= leaf.start + leaf.text.length);
+  #|        event.preventDefault();
+  #|        element.setPointerCapture(event.pointerId);
+  #|        const text = entry.state.text.slice(start, Math.min(end, start + 120))
+  #|          .replace(/[\uD800-\uDBFF]$/, '').replaceAll('\u2028', '\n');
+  #|        drag = { pointer: event.pointerId, drop, isCode: Boolean(source?.language),
+  #|          anchor: entry.state.anchor, focus: entry.state.focus,
+  #|          originX: event.clientX, originY: event.clientY,
+  #|          text: text + (end - start > 120 ? '…' : ''), scrollport: element.closest('[data-editor-scrollport]') };
+  #|      }, capture);
+  #|      document.addEventListener('pointermove', event => {
+  #|        if (event.pointerId !== drag?.pointer) return;
+  #|        if (!(event.buttons & 1)) { finish(); return; }
+  #|        const { clientX: x, clientY: y } = event;
+  #|        if (!drag.preview) {
+  #|          if (Math.hypot(x - drag.originX, y - drag.originY) <= 6) return;
+  #|          if (entry.state.readOnly || entry.state.composing || manager.composing || entry.inputLocks.size ||
+  #|              entry.state.anchor !== drag.anchor || entry.state.focus !== drag.focus) { finish(); return; }
+  #|          const preview = document.createElement('div');
+  #|          preview.className = 'editor-drag-preview';
+  #|          preview.dataset.dragPreview = 'text';
+  #|          preview.setAttribute('aria-hidden', 'true');
+  #|          preview.textContent = drag.text;
+  #|          const caret = document.createElement('div');
+  #|          caret.className = 'editor-text-drop-caret';
+  #|          caret.setAttribute('aria-hidden', 'true');
+  #|          caret.hidden = true;
+  #|          const chrome = element.closest('[data-editor-ui]');
+  #|          chrome?.setAttribute('data-dragging', '');
+  #|          root.classList.add('editor-is-dragging');
+  #|          replaceHighlight(dragSourceName, highlightRanges(
+  #|            entry,
+  #|            Math.min(drag.anchor, drag.focus),
+  #|            Math.max(drag.anchor, drag.focus),
+  #|          ));
+  #|          document.body.append(preview, caret);
+  #|          Object.assign(drag, { preview, caret, chrome, releaseInput: manager.suspendInput(id) });
+  #|          frame = requestAnimationFrame(paint);
+  #|        }
+  #|        Object.assign(drag, { x, y, dirty: true });
+  #|        event.preventDefault();
+  #|      }, capture);
+  #|      document.addEventListener('pointerup', event => {
+  #|        if (event.pointerId !== drag?.pointer) return;
+  #|        if (!drag.preview || entry.state.readOnly || entry.state.composing) { finish(); return; }
+  #|        event.preventDefault();
+  #|        event.stopImmediatePropagation();
+  #|        finish(targetAt(event.clientX, event.clientY));
+  #|      }, capture);
+  #|      const cancelPointer = event => { if (event.pointerId === drag?.pointer) finish(); };
+  #|      document.addEventListener('pointercancel', cancelPointer, capture);
+  #|      element.addEventListener('lostpointercapture', cancelPointer, options);
+  #|      window.addEventListener('keydown', event => {
+  #|        if (drag && event.key === 'Escape') {
+  #|          event.preventDefault();
+  #|          event.stopImmediatePropagation();
+  #|          finish();
+  #|        }
+  #|      }, capture);
+  #|      const invalidate = () => { if (drag) drag.dirty = true; };
+  #|      window.addEventListener('scroll', invalidate, { ...capture, passive: true });
+  #|      window.addEventListener('resize', invalidate, options);
+  #|      window.addEventListener('blur', () => finish(), options);
+  #|      document.addEventListener('visibilitychange', () => { if (document.hidden) finish(); }, options);
+  #|      return finish;
   #|    };
   #|    const visualRows = (entry, leaf) => {
   #|      const block = leafElement(entry, leaf.id), content = document.createRange();
@@ -511,13 +755,15 @@ extern "js" fn register(
   #|      if (leaf.is_atom || !leaf.text.length) return {offset:leaf.start, affinity:null};
   #|      // Hit an actual adjacent visual row, never the margin between blocks.
   #|      const row = rows[next];
-  #|      const offset = Math.max(leaf.start, Math.min(leaf.start + leaf.text.length, offsetAt(entry, Math.max(row.left, Math.min(x, row.right)), (row.top + row.bottom) / 2)));
+  #|      const hitX = Math.max(row.left, Math.min(x, row.right)), hitY = (row.top + row.bottom) / 2;
+  #|      const offset = Math.max(leaf.start, Math.min(leaf.start + leaf.text.length, offsetAt(entry, hitX, hitY)));
   #|      // A soft-wrap boundary has two caret rectangles for one offset. Retain
   #|      // the chosen visual side locally without changing the shared selection.
   #|      const rects = range(entry, offset)?.getClientRects();
   #|      const distance = rect => Math.abs((rect.top + rect.bottom) / 2 - (row.top + row.bottom) / 2);
   #|      const after = rects?.length > 1 && distance(rects[rects.length - 1]) < distance(rects[0]);
-  #|      return {offset, affinity:{offset, after}};
+  #|      return {offset, affinity:{offset, after}, insideCode:inlineCodeSideAt(entry, offset, hitX, hitY),
+  #|        emptyCodeSide:emptyInlineCodeSideAt(entry, offset, hitX)};
   #|    };
   #|    const segments = (text, granularity) => [...new Intl.Segmenter(undefined, { granularity }).segment(text)];
   #|    const selectionUnit = (entry, x, y, granularity) => {
@@ -551,7 +797,7 @@ extern "js" fn register(
   #|      }
   #|      return edge;
   #|    };
-  #|    const select = (entry, anchor, focus, affinity = null, withinCell = true) => {
+  #|    const select = (entry, anchor, focus, { affinity = null, withinCell = true, insideCode = null, emptyCodeSide = null } = {}) => {
   #|      if(withinCell){
   #|        const anchorLeaf=entry.state.leaves.find(leaf=>anchor<=leaf.start+leaf.text.length),cell=leafElement(entry,anchorLeaf?.id)?.closest('[data-table-cell]');
   #|        if(cell){const inCell=entry.state.leaves.filter(leaf=>cell.contains(leafElement(entry,leaf.id)));if(inCell.length)focus=Math.max(inCell[0].start,Math.min(focus,inCell.at(-1).start+inCell.at(-1).text.length));}
@@ -567,7 +813,21 @@ extern "js" fn register(
   #|        const point=entry.element.editContext?location(entry,focus):null;
   #|        if(point)native.collapse(point.node,point.offset);else native.removeAllRanges();
   #|      }
-  #|      send(entry, 'select', { anchor, focus });
+  #|      send(entry, 'select', { anchor, focus, inside_code: anchor === focus ? insideCode ?? undefined : undefined,
+  #|        empty_code_side: anchor === focus ? emptyCodeSide ?? undefined : undefined });
+  #|    };
+  #|    const crossInlineCodeBoundary = (entry, backwards) => {
+  #|      const { anchor, focus, caretInCode } = entry.state;
+  #|      const edge = anchor === focus && !entry.state.emptyInlineCodeSide ? inlineCodeBoundary(entry, focus) : null;
+  #|      if (!edge || caretInCode !== (edge.atStart === backwards)) return false;
+  #|      select(entry, focus, focus, { insideCode: !caretInCode });
+  #|      return true;
+  #|    };
+  #|    const deleteEmptyInlineCode = (entry, backwards, repeat = false) => {
+  #|      const side = entry.state.emptyInlineCodeSide;
+  #|      if (side !== 'inside' && side !== 'selected' && side !== (backwards ? 'after' : 'before')) return false;
+  #|      if (!repeat) send(entry, backwards ? 'backspace' : 'delete-forward');
+  #|      return true;
   #|    };
   #|    const selectCodeContents = entry => {
   #|      const { anchor, focus, leaves, selectedCode } = entry.state;
@@ -601,7 +861,7 @@ extern "js" fn register(
   #|        if (key === 'a') {
   #|          event.preventDefault();
   #|          if (!event.repeat && (event.shiftKey || !selectCodeContents(entry))) {
-  #|            select(entry, 0, text.length, null, false);
+  #|            select(entry, 0, text.length, {withinCell:false});
   #|          }
   #|          return;
   #|        }
@@ -630,7 +890,9 @@ extern "js" fn register(
   #|        event.preventDefault();
   #|        if (!readOnly) {
   #|          const backwards = event.key === 'Backspace';
+  #|          if (deleteEmptyInlineCode(entry, backwards, event.repeat)) return;
   #|          if(backwards&&entry.state.selectedCode&&event.repeat)return;
+  #|          if (backwards && !modifier && !event.altKey && !event.shiftKey && crossInlineCodeBoundary(entry, true)) return;
   #|          if(backwards&&anchor===0&&focus===0&&!codeLeaf&&!cell&&!modifier&&!event.altKey&&!event.shiftKey&&!event.repeat){send(entry,'backspace-start');return;}
   #|          const leaf = entry.state.leaves.find(leaf => focus === leaf.start);
   #|          if(start===end){
@@ -670,16 +932,35 @@ extern "js" fn register(
   #|        let next = focus;
   #|        let verticalX = null;
   #|        let affinity = null;
+  #|        let insideCode = null;
+  #|        let emptyCodeSide = null;
   #|        const backwards = event.key === 'ArrowLeft';
   #|        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+  #|          const side = entry.state.emptyInlineCodeSide;
+  #|          if (side && !modifier && !event.altKey && !event.shiftKey) {
+  #|            const leaving = backwards ? 'before' : 'after';
+  #|            if (side !== leaving) {
+  #|              const nextSide = side === 'inside' || side === 'selected' ? leaving : 'inside';
+  #|              select(entry, focus, focus, {emptyCodeSide:nextSide});
+  #|              return;
+  #|            }
+  #|          }
+  #|          if (!modifier && !event.altKey && !event.shiftKey && crossInlineCodeBoundary(entry, backwards)) return;
   #|          next = !event.shiftKey && start !== end ? backwards ? start : end : step(entry, focus, backwards ? -1 : 1, modifier || event.altKey);
+  #|          const edge = inlineCodeBoundary(entry, next);
+  #|          if (edge) insideCode = next === focus && start === end ? entry.state.caretInCode : edge.atStart === backwards;
+  #|          if (entry.state.emptyInlineCodes.includes(next)) emptyCodeSide = next === focus && side ? side : backwards ? 'after' : 'before';
   #|        } else if ((event.key === 'Home' || event.key === 'End') && modifier) {
   #|          next = event.key === 'Home' ? 0 : text.length;
+  #|          if (inlineCodeBoundary(entry, next)) insideCode = false;
   #|        } else if (!matchesRender(entry)) {
   #|          // Input commits before rendering. Until geometry catches up, use
   #|          // logical block boundaries rather than measuring a stale/missing node.
   #|          const index=entry.state.leaves.findIndex(leaf=>focus<=leaf.start+leaf.text.length),line=entry.state.leaves[index];
-  #|          if(event.key==='Home'||event.key==='End')next=line.start+(event.key==='End'?line.text.length:0);
+  #|          if(event.key==='Home'||event.key==='End'){
+  #|            next=line.start+(event.key==='End'?line.text.length:0);
+  #|            if (inlineCodeBoundary(entry, next)) insideCode = false;
+  #|          }
   #|          else{const direction=event.key==='ArrowUp'?-1:1,adjacent=visibleLeaf(entry,index+direction,direction);if(adjacent)next=adjacent.start+Math.min(focus-line.start,adjacent.text.length);}
   #|        } else {
   #|          const rect = caretRect(entry, focus);
@@ -687,11 +968,22 @@ extern "js" fn register(
   #|          if (event.key === 'Home' || event.key === 'End') {
   #|            const rows = visualRows(entry, line), center = rect.top + rect.height / 2;
   #|            const row = rows.reduce((best, row) => Math.abs((row.top + row.bottom) / 2 - center) < Math.abs((best.top + best.bottom) / 2 - center) ? row : best);
-  #|            next = event.key === 'Home' && row === rows[0] ? line.start : event.key === 'End' && row === rows.at(-1) ? line.start + line.text.length : offsetAt(entry, event.key === 'Home' ? row.left : row.right, (row.top + row.bottom) / 2);
+  #|            const home = event.key === 'Home';
+  #|            if (home ? row === rows[0] : row === rows.at(-1)) {
+  #|              next = line.start + (home ? 0 : line.text.length);
+  #|              if (inlineCodeBoundary(entry, next)) insideCode = false;
+  #|            } else {
+  #|              const x = home ? row.left : row.right, y = (row.top + row.bottom) / 2;
+  #|              next = offsetAt(entry, x, y);
+  #|              insideCode = inlineCodeSideAt(entry, next, x, y);
+  #|              emptyCodeSide = emptyInlineCodeSideAt(entry, next, x);
+  #|            }
   #|          } else {
   #|            verticalX = entry.preferredX ?? rect.left;
   #|            const target = verticalTarget(entry, focus, verticalX, event.key === 'ArrowUp' ? -1 : 1);
   #|            next = target.offset; affinity = target.affinity;
+  #|            insideCode = target.insideCode ?? null;
+  #|            emptyCodeSide = target.emptyCodeSide ?? null;
   #|          }
   #|        }
   #|        const nextIndex=entry.state.leaves.findIndex(leaf=>next<=leaf.start+leaf.text.length);
@@ -704,11 +996,16 @@ extern "js" fn register(
   #|            next=edge.start+(useEnd?edge.text.length:0);
   #|          }
   #|          affinity=null;
+  #|          insideCode=null;
+  #|          emptyCodeSide=null;
+  #|        }
+  #|        if (!emptyCodeSide && entry.state.emptyInlineCodes.includes(next)) {
+  #|          emptyCodeSide = event.key === 'End' ? 'after' : 'before';
   #|        }
   #|        const atom=entry.state.leaves.find(leaf=>leaf.is_atom&&(next===leaf.start||next===leaf.start+1));
   #|        if(atom&&!event.shiftKey&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)&&!(start===atom.start&&end===atom.start+1)){
   #|          select(entry,atom.start,atom.start+1);
-  #|        }else select(entry, event.shiftKey ? anchor : next, next, affinity);
+  #|        }else select(entry, event.shiftKey ? anchor : next, next, {affinity, insideCode, emptyCodeSide});
   #|        entry.preferredX = verticalX;
   #|      }
   #|    };
@@ -756,7 +1053,7 @@ extern "js" fn register(
   #|        schedule(entry);
   #|      });
   #|    }
-  #|    manager.register = (id, initial, callback, clipboard, pasteImages, syntax) => {
+  #|    manager.register = (id, initial, callback, clipboard, pasteImages, beginTextMove, syntax) => {
   #|      const entry = { id, syntax, pasteImages, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [], inputLocks:new Set(), inputRestore:null };
   #|      manager.entries.set(id, entry);
   #|      syntax.sync(entry.state.leaves);
@@ -775,6 +1072,7 @@ extern "js" fn register(
   #|        document.head.append(entry.peerStyle);
   #|        const abort = new AbortController();
   #|        const options = { signal: abort.signal };
+  #|        const cancelTextDrag = bindTextDrag(entry, beginTextMove, options);
   #|        element.addEventListener('focus', () => { activate(entry); send(entry, 'focus'); }, options);
   #|        const updateFocus = () => {
   #|            if(entry.disposed||entry.inputLocks.size)return;
@@ -810,10 +1108,18 @@ extern "js" fn register(
   #|          keydown(entry, event);
   #|        }, options);
   #|        element.addEventListener('keyup', () => { entry.plainPaste = false; }, options);
-  #|        // Shadow input paragraph events bubble through the editor host;
-  #|        // hardware Enter is already handled and canceled by keydown.
+  #|        // Handle input gestures from keyboards that do not send keydown.
   #|        element.addEventListener('beforeinput', event => {
   #|          if(entry.inputLocks.size){event.preventDefault();return;}
+  #|          if (event.target === element && event.cancelable && !event.defaultPrevented &&
+  #|              !entry.state.readOnly && !manager.composing && !event.isComposing &&
+  #|              ['deleteContentBackward', 'deleteContentForward'].includes(event.inputType)) {
+  #|            const backwards = event.inputType === 'deleteContentBackward';
+  #|            if (deleteEmptyInlineCode(entry, backwards) || backwards && crossInlineCodeBoundary(entry, true)) {
+  #|              event.preventDefault();
+  #|              return;
+  #|            }
+  #|          }
   #|          if (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') {
   #|            event.preventDefault();
   #|            if (!entry.state.readOnly && !manager.composing) send(entry, 'enter');
@@ -899,7 +1205,11 @@ extern "js" fn register(
   #|          drag = { anchor, end:focus, granularity, id:pointerId, atom:atom&&!event.shiftKey?atom:null, origin:{x:event.clientX,y:event.clientY}, moved:false, trailing: trailing ? {x:event.clientX,y:event.clientY} : null,
   #|            link:link&&clicks===1&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!manager.composing&&!entry.state.composing?{href:link.getAttribute('href'),block:link.closest('[data-block-id]'),offset:link.dataset.blockLink}:null };
   #|          element.setPointerCapture(pointerId);
-  #|          if (!trailing) select(entry, anchor, focus);
+  #|          if (!trailing) {
+  #|            const insideCode = anchor === focus ? inlineCodeSideAt(entry, focus, event.clientX, event.clientY) : null;
+  #|            const emptyCodeSide = anchor === focus ? emptyInlineCodeSideAt(entry, focus, event.clientX) : null;
+  #|            select(entry, anchor, focus, {insideCode, emptyCodeSide});
+  #|          }
   #|        };
   #|        element.addEventListener('pointerdown', event => {
   #|          consumedLinkPress=false;
@@ -977,7 +1287,7 @@ extern "js" fn register(
   #|        document.addEventListener('visibilitychange', () => { if (document.hidden) endSelection(); send(entry, document.hidden || document.activeElement !== element ? 'blur' : 'focus'); }, options);
   #|        const toolbar = element.closest('[data-editor-panel]')?.querySelector('[data-editor-toolbar]');
   #|        toolbar?.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); }, options);
-  #|        entry.cleanup = () => { endSelection(); abort.abort(); resize.disconnect(); mutation.disconnect(); };
+  #|        entry.cleanup = () => { cancelTextDrag(); endSelection(); abort.abort(); resize.disconnect(); mutation.disconnect(); };
   #|        schedule(entry);
   #|      };
   #|      entry.attach = requestAnimationFrame(attach);
@@ -989,7 +1299,8 @@ extern "js" fn register(
   #|      const wasReadonly = entry.state.readOnly;
   #|      const next = JSON.parse(raw);
   #|      if (entry.state.text !== next.text) { entry.caretAffinity = null; entry.preferredX = null; }
-  #|      const selectionChanged = entry.state.anchor !== next.anchor || entry.state.focus !== next.focus;
+  #|      const selectionChanged = entry.state.anchor !== next.anchor || entry.state.focus !== next.focus || next.caretInCode !== entry.state.caretInCode ||
+  #|        next.emptyInlineCodeSide !== entry.state.emptyInlineCodeSide;
   #|      if (manager.active === entry && entry.state.focus !== next.focus) entry.revealCodeFocus = true;
   #|      if (manager.active === entry && (entry.state.text !== next.text || selectionChanged && (next.anchor === next.focus || manager.composing))) clearHighlights();
   #|      entry.state = next;
@@ -1024,7 +1335,7 @@ extern "js" fn register(
   #|      const entry = manager.entries.get(id);
   #|      return !!entry && selectCodeContents(entry);
   #|    };
-  #|    manager.selectAll = id => {const entry=manager.entries.get(id);if(!entry?.element||entry.inputLocks.size||manager.composing)return;manager.focus(id);select(entry,0,entry.state.text.length,null,false);};
+  #|    manager.selectAll = id => {const entry=manager.entries.get(id);if(!entry?.element||entry.inputLocks.size||manager.composing)return;manager.focus(id);select(entry,0,entry.state.text.length,{withinCell:false});};
   #|    // Pointer editing owns an input lease, not a hidden caret. Releasing the
   #|    // last lease restores platform input without changing logical selection.
   #|    manager.suspendInput = id => {
@@ -1081,7 +1392,7 @@ extern "js" fn register(
   #|    };
   #|    document[key] = manager;
   #|  }
-  #|  return document[key].register(id, initial, callback, clipboard, pasteImages, syntax);
+  #|  return document[key].register(id, initial, callback, clipboard, pasteImages, beginTextMove, syntax);
   #|}
 
 ///|

@@ -114,3 +114,48 @@ test "Markdown conversion and local undo retain concurrent remote text" {
   exchange(a, b)
   assert_eq(a.view().snapshot.document.plain_text(), "remote **bold**")
 }
+
+///|
+test "empty inline Markdown code returns on redo and undo of filling after a peer edit" {
+  let a = Session::new(client_id=980UL, initial={
+    blocks: [@core.Block::paragraph("a", "Before ")],
+  }).unwrap()
+  defer a.destroy()
+  a.dispatch(Select(7, 7))
+  a.dispatch(InputText(7, 7, "`"), typed_at=10.0)
+  a.dispatch(InputText(8, 8, "`"), typed_at=20.0)
+  assert_true(a.view().empty_inline_code_side is Some(Inside))
+  assert_eq(a.view().snapshot.document.plain_text(), "Before ")
+
+  let b = Session::join(client_id=981UL, a.export_update()).unwrap()
+  defer b.destroy()
+  b.dispatch(Insert("Remote "))
+  exchange(a, b)
+  let at = "Remote Before ".length()
+  let empty : @core.Point = { block: "a", offset: at, }
+  assert_eq(a.view().empty_inline_code_points, [empty])
+  assert_eq(b.view().empty_inline_code_points, [])
+
+  a.dispatch(Undo)
+  exchange(a, b)
+  assert_eq(a.view().snapshot.document.plain_text(), "Remote Before ``")
+  assert_eq(a.view().empty_inline_code_points, [])
+  assert_false(a.view().snapshot.marks.contains(Code))
+  a.dispatch(Redo)
+  exchange(a, b)
+  assert_eq(a.view().snapshot.document.plain_text(), "Remote Before ")
+  assert_eq(a.view().empty_inline_code_points, [empty])
+  assert_true(a.view().empty_inline_code_side is Some(Inside))
+
+  a.dispatch(InputText(at, at, "x"), typed_at=30.0)
+  a.dispatch(InputText(at + 1, at + 1, "y"), typed_at=40.0)
+  assert_eq(a.view().empty_inline_code_points, [])
+  assert_eq(a.view().snapshot.document.leaves()[0].runs[1].marks, [Code])
+  a.dispatch(Undo)
+  assert_eq(a.view().snapshot.document.plain_text(), "Remote Before ")
+  assert_eq(a.view().empty_inline_code_points, [empty])
+  assert_true(a.view().empty_inline_code_side is Some(Inside))
+  a.dispatch(Redo)
+  assert_eq(a.view().snapshot.document.plain_text(), "Remote Before xy")
+  assert_eq(a.view().empty_inline_code_points, [])
+}

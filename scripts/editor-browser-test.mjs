@@ -77,11 +77,12 @@ async function eventually(predicate, message) {
   check(true, message);
 }
 async function select(panel, anchor, focus = anchor) {
-  await surface(panel).evaluate(element => element.focus({ preventScroll: true }));
-  await page.keyboard.press('Control+Home');
-  for (let i = 0; i < anchor; i++) await page.keyboard.press('ArrowRight');
-  const key = focus < anchor ? 'Shift+ArrowLeft' : 'Shift+ArrowRight';
-  for (let i = 0; i < Math.abs(focus - anchor); i++) await page.keyboard.press(key);
+  await surface(panel).evaluate((element, [anchor, focus]) => {
+    element.focus({ preventScroll: true });
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
+    entry.callback(JSON.stringify({ kind: 'select', start: 0, end: 0, text: '', anchor, focus }));
+  }, [anchor, focus]);
+  await frames();
 }
 async function replace(panel, value) {
   await surface(panel).evaluate(element => element.focus({ preventScroll: true }));
@@ -323,7 +324,7 @@ try {
   await replace(left, 'Hello');
   await synced();
   await select(left, 0);
-  if (engine === 'chromium') {
+  if (engine === 'chromium' && !forcePolyfill) {
   const cdp = await context.newCDPSession(page);
   await cdp.send('Input.imeSetComposition', { text: 'ni', selectionStart: 2, selectionEnd: 2 });
   await eventually(() => page.evaluate(() => document[Symbol.for('ourdocs.blocks.input.v1')].composing), 'native composition starts on the active EditContext');

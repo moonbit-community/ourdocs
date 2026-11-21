@@ -25,6 +25,19 @@ const state = () => surface.evaluate(element => {
 let assertions = 0;
 const check = (value, message) => { assert.ok(value, message); assertions++; };
 async function press(key) { await page.keyboard.press(key); await frames(); }
+async function softBackspace() {
+  const handled = await surface.evaluate(element => {
+    const target = element.shadowRoot?.querySelector('textarea') ?? element;
+    return !target.dispatchEvent(new InputEvent('beforeinput', {
+      inputType: 'deleteContentBackward',
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+    }));
+  });
+  await frames();
+  check(handled, 'beforeinput handles Backspace without a hardware key event');
+}
 async function select(offset) {
   await surface.evaluate(element => element.focus({ preventScroll: true }));
   await press('ControlOrMeta+Home');
@@ -53,6 +66,20 @@ const caret = () => surface.evaluate(element => {
 async function at(offset, message, anchor = offset) {
   const current = await state();
   check(current.anchor === anchor && current.focus === offset, `${message}: ${JSON.stringify(current)}`);
+}
+async function pasteInline(html, text) {
+  await surface.evaluate(element => element.focus({ preventScroll: true }));
+  await press('ControlOrMeta+a');
+  await surface.evaluate((element, html) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/html', html);
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  }, html);
+  await page.waitForFunction(({ id, text }) => {
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(id);
+    return entry.state.text === text && entry.element.querySelector('code');
+  }, { id: await surface.getAttribute('id'), text });
+  await frames();
 }
 
 try {
@@ -159,6 +186,147 @@ try {
     }finally{node.dataset.blockId=leaf.id;}
   });
   check(pending.end===pending.start+pending.length&&pending.home===pending.start&&pending.up===0&&pending.down===pending.start,'navigation before rendering uses logical block boundaries without measuring missing nodes');
+
+  const inline = '<p>L<code>ab<strong>cd</strong></code>R</p>';
+  const code = surface.locator('code');
+  const codeText = () => code.allTextContents().then(parts => parts.join(''));
+  await pasteInline(inline, 'LabcdR');
+  const first = await code.first().boundingBox(), last = await code.last().boundingBox();
+  const margins = await code.evaluateAll(parts => parts.map(part => {
+    const style = getComputedStyle(part);
+    return [style.marginInlineStart, style.marginInlineEnd].map(parseFloat);
+  }));
+  check(margins.length === 2 && margins[0][0] > 0 && margins[1][1] > 0 && margins[0][1] === 0 && margins[1][0] === 0,
+    'inline code has spacing on both outside edges, including when formatting divides it into runs');
+  await select(1);
+  const beforeCode = await caret();
+  await press('ArrowRight'); await at(1, 'Right enters the start of inline code at the same offset');
+  const insideStart = await caret();
+  check(beforeCode.left < first.x && insideStart.left > first.x, 'start carets paint on opposite sides of the code edge');
+  await press('Backspace'); await at(1, 'Backspace leaves the start of inline code at the same offset');
+  check((await state()).leaves[0].text === 'LabcdR' && Math.abs((await caret()).left - beforeCode.left) < 1,
+    'leaving the code start moves the caret without deleting the preceding character');
+  await press('ArrowRight');
+  for (let offset = 2; offset <= 5; offset++) {
+    await press('ArrowRight'); await at(offset, 'Right advances through code, including its internal formatting boundary');
+  }
+  const insideEnd = await caret();
+  await press('ArrowRight'); await at(5, 'Right leaves the end of inline code at the same offset');
+  const afterCode = await caret();
+  check(insideEnd.left < last.x + last.width && afterCode.left > last.x + last.width, 'end carets paint on opposite sides of the code edge');
+  await press('ArrowLeft'); await at(5, 'Left enters the end of inline code at the same offset');
+  check(Math.abs((await caret()).left - insideEnd.left) < 1, 'Left paints the inner end caret');
+  await press('ArrowRight');
+  await press('Backspace'); await at(5, 'Backspace enters the end of inline code at the same offset');
+  check(await codeText() === 'abcd' && Math.abs((await caret()).left - insideEnd.left) < 1, 'the first Backspace leaves the code intact');
+  await press('Backspace'); await at(4, 'a second Backspace deletes the last code character');
+  check(await codeText() === 'abc', 'the second Backspace removes exactly one character');
+
+  for (const [edge, inside, expectedCode, expectedText] of [
+    ['start', false, 'abcd', 'LXabcdR'],
+    ['start', true, 'Xabcd', 'LXabcdR'],
+    ['end', true, 'abcdX', 'LabcdXR'],
+    ['end', false, 'abcd', 'LabcdXR'],
+  ]) {
+    await pasteInline(inline, 'LabcdR');
+    const start = edge === 'start';
+    const box = await (start ? code.first() : code.last()).boundingBox();
+    const x = start ? box.x : box.x + box.width;
+    const sign = start ? 1 : -1;
+    await page.mouse.click(x + sign * (inside ? 4 : -1), box.y + box.height / 2);
+    await frames();
+    await at(start ? 1 : 5, `click places the caret at the ${edge} of inline code`);
+    await page.keyboard.insertText('X'); await frames();
+    check(await codeText() === expectedCode && (await state()).leaves[0].text === expectedText,
+      `typing at the ${inside ? 'inside' : 'outside'} of the ${edge} uses the corresponding format`);
+  }
+
+  await pasteInline('<p><code>solo</code></p>', 'solo');
+  await press('Home'); await at(0, 'Home reaches the outside of code at a paragraph start');
+  const soloBefore = await caret();
+  await press('ArrowRight'); await at(0, 'Right enters code even at the start of a paragraph');
+  check((await caret()).left > soloBefore.left + 3, 'the lone code run has distinct start carets');
+  await press('End'); await at(4, 'End reaches the outside of code at a paragraph end');
+  const soloAfter = await caret();
+  await press('Backspace'); await at(4, 'Backspace enters code even at the end of a paragraph');
+  check(await codeText() === 'solo' && (await caret()).left < soloAfter.left - 3, 'the lone code run has distinct end carets');
+
+  await pasteInline('<p>first<br><code>second</code></p>', 'first\u2028second');
+  await select(6);
+  const afterBreak = await caret();
+  await press('ArrowRight'); await at(6, 'Right enters code immediately after a soft break');
+  const insideAfterBreak = await caret();
+  check(Math.min(afterBreak.bottom, insideAfterBreak.bottom) > Math.max(afterBreak.top, insideAfterBreak.top) && insideAfterBreak.left > afterBreak.left + 3,
+    'both start carets after a soft break are on the new row');
+
+  await pasteInline('<p>L<code>x</code>R</p>', 'LxR');
+  await select(1);
+  await press('ArrowRight'); await press('ArrowRight');
+  await press('Backspace'); await at(1, 'deleting the last code character leaves the caret between its neighbors');
+  check((await state()).leaves[0].text === 'LR' && await code.count() === 1 && await code.textContent() === '',
+    'deleting the final character displays an empty code element without inserting a text character');
+  const emptyCodeBox = await code.boundingBox();
+  const emptyCodeCaret = await caret();
+  check(emptyCodeBox.width >= 8 && emptyCodeBox.width < 20 && emptyCodeCaret.left > emptyCodeBox.x && emptyCodeCaret.left < emptyCodeBox.x + emptyCodeBox.width,
+    'the empty code is compact and its caret is inside');
+  await press('ArrowLeft'); await at(1, 'Left moves outside the empty code at the same text offset');
+  check(await code.count() === 1 && (await caret()).left < emptyCodeBox.x,
+    'the empty code remains visible when the caret moves to its left');
+  await page.keyboard.insertText('A'); await frames();
+  check((await state()).leaves[0].text === 'LAR' && await code.textContent() === '',
+    'typing on the left inserts ordinary text before the empty code');
+  await press('ArrowRight'); await at(2, 'Right returns to the shifted empty code');
+  check((await caret()).left > (await code.boundingBox()).x, 'Right places the caret back inside the code');
+  await press('ArrowRight'); await at(2, 'Right leaves on the other side');
+  const shiftedCodeBox = await code.boundingBox();
+  check((await caret()).left > shiftedCodeBox.x + shiftedCodeBox.width, 'the right outside caret is past the empty code');
+  await press('ArrowRight'); await at(3, 'Right can move farther into the paragraph');
+  check(await code.count() === 1, 'the empty code remains visible away from the caret');
+  await press('ArrowLeft'); await press('ArrowLeft'); await at(2, 'Left reenters empty code from the right');
+  await press('Backspace'); await at(2, 'the first Backspace selects empty inline code in place');
+  check(await code.evaluate(element => getComputedStyle(element).outlineStyle === 'solid') && (await caret()).height === 0,
+    'selection outlines the empty code and hides the insertion caret');
+  await press('Backspace'); await at(2, 'the second Backspace removes empty inline code in place');
+  check(await code.count() === 0 && (await state()).leaves[0].text === 'LAR', 'removing empty inline code leaves adjacent text intact');
+  await page.keyboard.insertText('X'); await frames();
+  check(await code.count() === 0 && (await state()).leaves[0].text === 'LAXR', 'typing after removing the empty element inserts ordinary text');
+
+  await pasteInline('<p><code>x</code></p>', 'x');
+  await press('End'); await press('ArrowLeft');
+  await press('Backspace'); await at(0, 'empty inline code can occupy the whole paragraph');
+  check(await code.count() === 1 && await code.textContent() === '', 'the only glyph can be deleted while keeping its element');
+  await page.keyboard.insertText('y'); await frames();
+  check(await codeText() === 'y', 'typing directly into the empty element refills it');
+
+  await pasteInline('<p>A<code>x</code>B<code>y</code>C</p>', 'AxByC');
+  await select(1);
+  await press('ArrowRight'); await press('ArrowRight'); await press('Backspace');
+  for (let i = 0; i < 4; i++) await press('ArrowRight');
+  await press('Backspace');
+  await press('Home');
+  check(await code.count() === 2 && (await state()).leaves[0].text === 'ABC', 'multiple empty code elements remain after the caret moves away');
+  const firstEmpty = await code.first().boundingBox();
+  await page.mouse.click(firstEmpty.x + firstEmpty.width / 2, firstEmpty.y + firstEmpty.height / 2);
+  await frames();
+  await at(1, 'clicking a retained empty code moves the caret to its own offset');
+  await page.keyboard.insertText('z'); await frames();
+  check((await state()).leaves[0].text === 'AzBC' && await code.first().textContent() === 'z' &&
+    await code.last().getAttribute('data-empty-inline-code') === '3', 'filling one code element preserves the other at its shifted offset');
+
+  await pasteInline('<p>L<code>👩‍💻</code>R</p>', 'L👩‍💻R');
+  await select(1);
+  await press('ArrowRight');
+  await softBackspace();
+  check(await codeText() === '👩‍💻', 'a nonempty start stays intact on Backspace without keydown');
+  await press('ArrowRight'); await press('ArrowRight');
+  await press('Backspace');
+  check(await code.count() === 1 && await code.textContent() === '', 'deleting one grapheme leaves an empty code element');
+  await softBackspace();
+  check(await code.getAttribute('data-inline-code-selected') !== null, 'Backspace without keydown selects empty inline code');
+  await softBackspace();
+  check(await code.count() === 0 && (await state()).leaves[0].text === 'LR',
+    'Backspace without keydown removes only the selected empty code');
+
   check(errors.length === 0, `no browser exceptions: ${errors.join(', ')}`);
   console.log(`Editor navigation passed (${assertions} assertions; ${engine}${process.env.OURDOCS_EDITOR_POLYFILL === '1' ? ', compatibility' : ''}).`);
 } catch (error) {
