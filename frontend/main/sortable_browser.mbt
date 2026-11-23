@@ -193,6 +193,7 @@ extern "js" fn listen_sortable_list(
   #|    state.row.style.removeProperty('translate');
   #|    state.row.removeAttribute('data-dragging');
   #|    state.row.removeAttribute('data-dragging-away');
+  #|    state.handle.removeEventListener('touchmove', preventTouchGesture);
   #|    clearMarker(state.dropList);
   #|    setFolderTarget(state, null);
   #|    state.preview?.remove();
@@ -225,6 +226,10 @@ extern "js" fn listen_sortable_list(
   #|    const button = control(event.target, '[data-sort-step]');
   #|    if (button && !button.disabled) step(button, button.dataset.sortStep === 'up' ? -1 : 1, '.document-more');
   #|  }, { capture: true });
+  #|  // Keep Chromium from treating a captured grip drag as a native touch gesture.
+  #|  const preventTouchGesture = event => {
+  #|    if (drag?.active && event.cancelable) event.preventDefault();
+  #|  };
   #|  on('pointerdown', event => {
   #|    if (drag || !event.isPrimary || document.documentElement.hasAttribute('data-list-dragging')) return;
   #|    suppress = false;
@@ -239,6 +244,9 @@ extern "js" fn listen_sortable_list(
   #|      event.preventDefault();
   #|      handle.focus({ preventScroll: true });
   #|      handle.setPointerCapture(event.pointerId);
+  #|      if (event.pointerType === 'touch') {
+  #|        handle.addEventListener('touchmove', preventTouchGesture, { passive: false });
+  #|      }
   #|    }
   #|    const port = scroller(list);
   #|    drag = {

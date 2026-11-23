@@ -749,6 +749,7 @@ try {
     await touch('touchEnd', []);
     assert.equal((await touchOrder).status(), 200);
     await touchList.locator(`[data-folder-row="${parent}"]:first-child`).waitFor();
+    // Keep this tap immediately after the drag so browser gesture suppression is exercised.
     await folder.getByRole('link', { name: 'Release checklist', exact: true }).tap();
     await charlie.waitForURL('**' + deep);
     await main(charlie).getByRole('heading', { name: 'Release checklist', exact: true }).waitFor();
