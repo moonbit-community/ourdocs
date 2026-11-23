@@ -44,6 +44,8 @@ const welcome = '/documents/welcome';
 const documentTitle = 'Welcome to our shared space';
 const main = page => page.locator('.workspace-index');
 const crumbs = page => page.getByRole('navigation', { name: 'Breadcrumbs' });
+const siblingIds = (folders, parent) => folders.filter(folder => (folder.parent_id ?? null) === parent).map(folder => folder.id);
+const renderedIds = list => list.locator(':scope > [data-sort-id]').evaluateAll(rows => rows.map(row => row.dataset.sortId));
 let browser;
 
 async function ready() {
@@ -394,6 +396,7 @@ try {
   await remove.getByRole('button', { name: 'Delete folder', exact: true }).click();
   await remove.waitFor({ state: 'hidden' });
   await projectRow.waitFor({ state: 'hidden' });
+  await alice.waitForFunction(() => document.activeElement?.id === 'workspace-main');
   await alice.goto(project);
   await alice.getByText('This content is unavailable, or you do not have access.', { exact: true }).waitFor();
 
@@ -403,6 +406,13 @@ try {
   const buffaloId = (await createFolder(alice, 'Buffalo')).split('/').at(-1);
   const workspaceRow = main(alice).locator('[data-folder-row="' + renamedId + '"]');
   const sidebarRow = alice.locator('#workspace-sidebar [data-sidebar-folder="' + renamedId + '"]');
+  async function assertRootFolderOrder() {
+    const { structure } = await json(await alice.request.get(api + '/documents'));
+    const expected = siblingIds(structure.folders, null);
+    assert.deepEqual(await renderedIds(main(alice).locator('.workspace-folder-rows')), expected, 'Folder rows match saved alphabetical order');
+    assert.deepEqual(await renderedIds(sidebar.locator('.sidebar-folders[data-folder-parent=""]')), expected, 'Sidebar folders match saved alphabetical order');
+  }
+  await assertRootFolderOrder();
   for (const [row, oldName, newName, location] of [
     [workspaceRow, 'Aardvark', 'Zebra', 'workspace'],
     [sidebarRow, 'Zebra', 'Aardvark', 'sidebar'],
@@ -414,6 +424,7 @@ try {
     await row.getByRole('link', { name: newName, exact: true }).waitFor();
     const trigger = `folder-actions-${location}-${renamedId}-trigger`;
     await alice.waitForFunction(id => document.activeElement?.id === id, trigger);
+    await assertRootFolderOrder();
   }
 
   async function addDocument(folderId, title) {
@@ -567,8 +578,6 @@ try {
   const placements = [];
   alice.on('request', req => { if (isPlacement(req)) placements.push(req.postDataJSON()); });
   const placed = () => alice.waitForResponse(res => isPlacement(res.request()));
-  const siblingIds = (folders, parent) => folders.filter(folder => (folder.parent_id ?? null) === parent).map(folder => folder.id);
-  const renderedIds = list => list.locator(':scope > [data-sort-id]').evaluateAll(rows => rows.map(row => row.dataset.sortId));
   async function placeFolder(parent, before) {
     const response = placed();
     await alice.mouse.up();

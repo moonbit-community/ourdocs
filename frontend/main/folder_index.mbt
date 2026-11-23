@@ -67,7 +67,10 @@ fn FolderIndex::save(self : FolderIndex, folder : Folder) -> FolderIndex {
     if position != 0 {
       return position
     }
-    let name = a.name.to_lower().compare(b.name.to_lower())
+    // Match SQLite NOCASE, which folds ASCII before comparing UTF-8 bytes.
+    let name = @utf8.encode(a.name.to_lower()).lexical_compare(
+      @utf8.encode(b.name.to_lower()),
+    )
     if name != 0 {
       name
     } else {

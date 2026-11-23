@@ -8,6 +8,7 @@ import {
   "ourdocs/frontend/modal",
   "ourdocs/frontend/select",
   "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/encoding/utf8",
   "moonbit-community/rabbita/cmd",
   "moonbit-community/rabbita/dom",
   "ourdocs/blocks/browser",

@@ -307,6 +307,7 @@ fn folder_dialog_view(
     },
     on_close=emit(CloseFolderForm),
     dismissible=!state.busy,
+    fallback_focus="workspace-main",
     contents,
   )
 }
