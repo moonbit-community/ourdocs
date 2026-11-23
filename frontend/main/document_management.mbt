@@ -27,6 +27,7 @@ enum DocumentManagementMsg {
   LoadedTrash(Response)
   MoveDocument(String, String)
   SavedDocumentOrder(Response)
+  UpdateSpaceStructure((SpaceData) -> SpaceData)
   RefreshDocuments
   RefreshedDocuments(Int32, Response)
   CheckActiveDocument(String, Response)
@@ -71,8 +72,8 @@ fn document_management_component(
   expired : @rabbita.Cmd,
 ) -> (@rabbita.Val[DocumentManagement], @rabbita.Emit[DocumentManagementMsg]) {
   let generation : Ref[Int32] = { val: 0, }
-  let current : Ref[Array[Document]] = { val: [], }
-  let previous : Ref[Array[Document]] = { val: [], }
+  let current : Ref[SpaceData?] = { val: None, }
+  let previous : Ref[(String?, Array[String])] = { val: (None, []), }
   let (state, emit) = @rabbita.create_state_with_input(
     input=language,
     init=(emit, _) => {
@@ -133,6 +134,9 @@ fn document_management_component(
             guard state.confirm is Some(doc) else {
               return ({ ..state, busy: false, }, @rabbita.none)
             }
+            let parent = current.val.bind(data => {
+              data.folder_index().locations.get(doc.id)
+            })
             return (
               { ..state, busy: false, confirm: None, error: "", },
               @rabbita.batch([
@@ -163,10 +167,11 @@ fn document_management_component(
                   Modify(data => {
                     ..data,
                     documents: data.documents.filter(item => item.id != doc.id),
+                    structure: Some(data.folder_index().file(doc.id, None)),
                   }),
                 ),
                 if document_id(pathname()) == Some(encoded(doc.id)) {
-                  @nav.replace_url("/spaces/" + space)
+                  @nav.replace_url(workspace_folder_path(space, parent))
                 } else {
                   @rabbita.none
                 },
@@ -256,34 +261,40 @@ fn document_management_component(
           )
         }
         MoveDocument(id, before) if !state.busy => {
-          guard current.val.iter().find_first(doc => doc.id == id) is Some(doc) else {
+          guard current.val is Some(data) &&
+            data.documents.iter().any(doc => doc.id == id) else {
             return (state, @rabbita.none)
           }
-          let order : Array[Document] = []
-          for item in current.val {
-            if item.id == before {
-              order.push(doc)
+          let folder = data.folder_index().locations.get(id)
+          let siblings = data.documents_in(folder).map(doc => doc.id)
+          let order : Array[String] = []
+          for item in siblings {
+            if item == before {
+              order.push(id)
             }
-            if item.id != id {
+            if item != id {
               order.push(item)
             }
           }
           if before.is_empty() {
-            order.push(doc)
+            order.push(id)
           }
-          if order.length() != current.val.length() || order == current.val {
+          if order.length() != siblings.length() || order == siblings {
             return (state, @rabbita.none)
           }
           generation.val += 1
-          previous.val = current.val
+          previous.val = (folder, siblings)
           (
             { ..state, busy: true, error: "", unavailable: false, },
             @rabbita.batch([
-              refresh(Modify(data => { ..data, documents: order, })),
+              refresh(Modify(data => data.reorder_in(folder, order))),
               request(
                 "/api/spaces/" + space + "/documents/order",
                 "PUT",
-                { "documents": Json(order.map(doc => doc.id)) },
+                {
+                  "documents": Json(order),
+                  "folder_id": folder_id_json(folder),
+                },
                 emit.map(response => SavedDocumentOrder(response)),
                 owner~,
               ),
@@ -303,19 +314,31 @@ fn document_management_component(
               { ..state, busy: false, },
               @toast.show(
                 "documents:order:" + space,
-                @i18n.text(language, "documents.orderSaved"),
+                @i18n.text(
+                  language,
+                  if previous.val.0 is Some(_) {
+                    "folders.orderSaved"
+                  } else {
+                    "documents.orderSaved"
+                  },
+                ),
                 tone=Success,
               ),
             )
           } else {
+            let (folder, order) = previous.val
             (
               { ..state, busy: false, error: "documentOrderSave", },
               @rabbita.batch([
-                refresh(Modify(data => { ..data, documents: previous.val, })),
+                refresh(Modify(data => data.reorder_in(folder, order))),
                 emit(RefreshDocuments),
               ]),
             )
           }
+        }
+        UpdateSpaceStructure(change) => {
+          generation.val += 1
+          (state, refresh(Modify(change)))
         }
         RefreshDocuments if !state.busy => {
           let version = generation.val
@@ -335,6 +358,19 @@ fn document_management_component(
           if response.status == 401 {
             return (state, expired)
           }
+          if response.status == 404 || response.status == 403 {
+            return (
+              state,
+              @rabbita.batch([
+                refresh(Resolved(response)),
+                cache_space_documents(
+                  owner,
+                  "/api/spaces/" + space + "/documents",
+                  Json::null(),
+                ),
+              ]),
+            )
+          }
           if response.status == 200 {
             let next : SpaceData? = Some(@json.from_json(response.data)) catch {
               _ => None
@@ -344,6 +380,11 @@ fn document_management_component(
                 state,
                 @rabbita.batch([
                   refresh(Modify(_ => next)),
+                  cache_space_documents(
+                    owner,
+                    "/api/spaces/" + space + "/documents",
+                    response.data,
+                  ),
                   if document_id(pathname()) is Some(current) &&
                     !next.documents
                     .iter()
@@ -389,8 +430,9 @@ fn document_management_component(
   )
   (
     state.map2(data, (state, data) => {
-      if data is Ready(data) {
-        current.val = data.documents
+      current.val = match data {
+        Ready(data) => Some(data)
+        _ => None
       }
       state
     }),
@@ -415,6 +457,33 @@ fn document_grip(doc : Document, language : String, busy : Bool) -> @html.Html {
 }
 
 ///|
+fn workspace_order_action(
+  direction : String,
+  enabled : Bool,
+  language : String,
+) -> @html.Html {
+  button(
+    type_="button",
+    class="document-action-item",
+    disabled=!enabled,
+    attrs=Attrs::build().data_set("sort-step", direction),
+    [
+      icon("arrow-" + direction),
+      span(
+        @i18n.text(
+          language,
+          if direction == "up" {
+            "documents.moveUp"
+          } else {
+            "documents.moveDown"
+          },
+        ),
+      ),
+    ],
+  )
+}
+
+///|
 fn document_actions(
   doc : Document,
   language : String,
@@ -422,8 +491,51 @@ fn document_actions(
   emit : @rabbita.Emit[DocumentManagementMsg],
   location : String,
   move_steps~ : Array[(String, Bool)] = [],
+  file~ : @rabbita.Emit[(Document, String)]? = None,
 ) -> @html.Html {
   let id = "document-actions-" + location + "-" + doc.id
+  workspace_item_actions(
+    id,
+    doc.title,
+    language,
+    [
+      a(class="document-action-item", href="/documents/" + encoded(doc.id), [
+        icon("document"),
+        span(@i18n.text(language, "documents.open")),
+      ]),
+      ..move_steps.map(step => {
+        let (direction, enabled) = step
+        workspace_order_action(direction, enabled && !busy, language)
+      }),
+      if file is Some(file) {
+        button(
+          type_="button",
+          class="document-action-item",
+          disabled=busy,
+          on_click=file((doc, id + "-trigger")),
+          [icon("folder"), span(@i18n.text(language, "folders.moveDocument"))],
+        )
+      } else {
+        nothing
+      },
+      button(
+        type_="button",
+        class="document-action-item danger",
+        disabled=busy,
+        on_click=emit(AskTrash(doc)),
+        [icon("trash"), span(@i18n.text(language, "documents.moveToTrash"))],
+      ),
+    ],
+  )
+}
+
+///|
+fn workspace_item_actions(
+  id : String,
+  title : String,
+  language : String,
+  items : Array[@html.Html],
+) -> @html.Html {
   div(class="document-actions", [
     button(
       type_="button",
@@ -432,9 +544,7 @@ fn document_actions(
       style=["anchor-name:--" + id],
       attrs=Attrs::build()
         .aria_label(
-          @i18n.text(language, "documents.actionsFor", params={
-            "title": doc.title,
-          }),
+          @i18n.text(language, "documents.actionsFor", params={ "title": title }),
         )
         .attribute("commandfor", id)
         .attribute("command", "toggle-popover")
@@ -446,41 +556,7 @@ fn document_actions(
       class="document-actions-panel",
       style=["position-anchor:--" + id],
       attrs=Attrs::build().popover("auto").attribute("data-document-menu", id),
-      [
-        a(class="document-action-item", href="/documents/" + encoded(doc.id), [
-          icon("document"),
-          span(@i18n.text(language, "documents.open")),
-        ]),
-        ..move_steps.map(step => {
-          let (direction, enabled) = step
-          button(
-            type_="button",
-            class="document-action-item",
-            disabled=busy || !enabled,
-            attrs=Attrs::build().data_set("sort-step", direction),
-            [
-              icon("arrow-" + direction),
-              span(
-                @i18n.text(
-                  language,
-                  if direction == "up" {
-                    "documents.moveUp"
-                  } else {
-                    "documents.moveDown"
-                  },
-                ),
-              ),
-            ],
-          )
-        }),
-        button(
-          type_="button",
-          class="document-action-item danger",
-          disabled=busy,
-          on_click=emit(AskTrash(doc)),
-          [icon("trash"), span(@i18n.text(language, "documents.moveToTrash"))],
-        ),
-      ],
+      items,
     ),
   ])
 }

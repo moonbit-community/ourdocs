@@ -67,6 +67,30 @@ fn workspace_component(
     language,
     emit(Expired),
   )
+  let initial_expansion : Map[String, Bool] = Map([])
+  let (expanded_folders, set_expanded) = @rabbita.create_variable(
+    initial_expansion,
+  )
+  let expand = set_expanded.map((entry : (String, Bool)) => {
+    folders => {
+      let (id, open) = entry
+      let folders = folders.copy()
+      folders[id] = open
+      folders
+    }
+  })
+  let (folder_dialog, folder_emit, folder_busy) = folders_component(
+    id,
+    user.id,
+    data,
+    language,
+    emit(Expired),
+    document_emit,
+  )
+  let document_management = document_management.map2(folder_busy, (
+    management,
+    busy,
+  ) => { ..management, busy: management.busy || busy, })
   let (shared, refresh_shared) : (@rabbita.Val[LoadState[SharedDocuments]], _) = resource_component(
     "/api/shared-documents",
     emit(Expired),
@@ -124,19 +148,43 @@ fn workspace_component(
   })
   let create = create_document_component(
     id,
+    path.map(path => workspace_folder_id(path, id)),
     language,
     emit(Expired),
-    @cmd.Emit(document => {
+    @cmd.Emit(result => {
+      let (document, parent) = result
+      let update = document_emit(
+        UpdateSpaceStructure(data => {
+          if encoded(document.space_id) != id {
+            return data
+          }
+          let documents = if data.documents
+            .iter()
+            .any(doc => doc.id == document.id) {
+            data.documents
+          } else {
+            [document, ..data.documents]
+          }
+          {
+            ..data,
+            documents,
+            structure: Some(data.folder_index().file(document.id, parent)),
+          }
+        }),
+      )
       let current = pathname()
       if document_id(current) is None &&
-        (current == "/" || current == "/login" || current == "/spaces/\{id}") {
+        (
+          current == workspace_folder_path(id, parent) ||
+          (parent is None && (current == "/" || current == "/login"))
+        ) {
         newly_created.val = Some(document.id)
         @rabbita.batch([
-          metadata_changed(document),
+          update,
           @nav.push_url("/documents/\{encoded(document.id)}"),
         ])
       } else {
-        metadata_changed(document)
+        update
       }
     }),
     user.id,
@@ -229,6 +277,8 @@ fn workspace_component(
         current == "/login" ||
         current.has_prefix("/spaces/") {
         let (reordering, set_reordering) = @rabbita.create_variable(false)
+        let folder_id = workspace_folder_id(current, id)
+        let folder_route = current.has_prefix("/spaces/" + id + "/folders/")
         data.view5(language, create, document_management, reordering, (
           data,
           language,
@@ -238,16 +288,23 @@ fn workspace_component(
         ) => {
           match data {
             Pending => loading_view(language, false)
-            Ready(data) =>
+            Ready(data) => {
+              let folder = folder_id.bind(id => data.folder_index().find(id))
+              if folder_route && folder is None {
+                return failure_view(language, "missing", refresh(Refresh))
+              }
               workspace_view(
                 data,
+                folder,
                 language,
                 create,
                 management,
                 document_emit,
+                folder_emit,
                 reordering,
                 set_reordering(order => !order),
               )
+            }
             Unavailable(error) =>
               failure_view(language, error, refresh(Refresh))
           }
@@ -264,17 +321,23 @@ fn workspace_component(
     },
     by=current => current,
   )
-  let sidebar_data = data.map5(controls, document_management, layout, shared, (
-    data,
+  let sidebar_data = data.map6(
     controls,
-    management,
+    document_management,
     layout,
     shared,
-  ) => (data, controls, management, layout, shared))
+    expanded_folders,
+    (data, controls, management, layout, shared, expanded) => {
+      (data, controls, management, layout, shared, expanded)
+    },
+  )
   let account = account_menu_component(session, language, path, emit(Logout))
-  let chrome = content.map3(account, notifications, (content, account, inbox) => {
-    (content, account, inbox)
-  })
+  let chrome = content.map4(account, notifications, folder_dialog, (
+    content,
+    account,
+    inbox,
+    dialog,
+  ) => (content, account, inbox, dialog))
   sidebar_data.view6(path, language, locale, session, chrome, (
     data,
     path,
@@ -283,17 +346,25 @@ fn workspace_component(
     session,
     chrome,
   ) => {
-    let (data, controls, management, layout, shared) = data
-    let (content, account, inbox) = chrome
-    let (space, documents) = match data {
-      Ready(data) => (Some(data.space), data.documents)
-      _ => (None, [])
+    let (data, controls, management, layout, shared, expanded) = data
+    let (content, account, inbox, dialog) = chrome
+    let (space, documents, folder_index) = match data {
+      Ready(data) => (Some(data.space), data.documents, data.folder_index())
+      _ => (None, [], empty_folder_index)
     }
     let shared = match shared {
       Ready(list) => list.documents
       _ => []
     }
     let shared_ids : Set[String] = Set(shared.map(doc => doc.id))
+    let active_document = documents
+      .iter()
+      .concat(shared.iter())
+      .find_first(doc => Some(encoded(doc.id)) == document_id(path))
+    let current_folder = match active_document {
+      Some(doc) => folder_index.locations.get(doc.id)
+      None => workspace_folder_id(path, id)
+    }
     let at_workspace = path == "/" ||
       path == "/login" ||
       path == "/spaces/" + id
@@ -315,22 +386,24 @@ fn workspace_component(
           language,
           space,
           documents.filter(doc => !shared_ids.contains(doc.id)),
+          folder_index,
           shared,
           document_id(path),
+          current_folder,
           at_workspace,
           controls,
           management,
           document_emit,
+          folder_emit,
+          expanded,
+          expand,
           layout,
           layout_emit,
         ),
         workspace_header(
           space,
-          documents
-          .iter()
-          .concat(shared.iter())
-          .find_first(doc => Some(encoded(doc.id)) == document_id(path))
-          .map(doc => doc.title),
+          active_document,
+          folder_index.trail(current_folder),
           at_workspace,
           language,
           locale,
@@ -346,6 +419,7 @@ fn workspace_component(
             error_banner(language, session.error),
             document_management_feedback(management, language, document_emit),
             content,
+            dialog,
           ],
         ),
       ],
@@ -356,7 +430,8 @@ fn workspace_component(
 ///|
 fn workspace_header(
   space : Space?,
-  document_title : String?,
+  document : Document?,
+  folders : Array[Folder],
   at_workspace : Bool,
   language : String,
   locale : @html.Html,
@@ -385,29 +460,7 @@ fn workspace_header(
       } else {
         nothing
       },
-      div(class="breadcrumbs", [
-        a(href=space.map(s => "/spaces/\{encoded(s.id)}").unwrap_or("/"), [
-          icon(if at_workspace { "folder" } else { "back" }),
-          span(
-            space
-            .map(s => s.name)
-            .unwrap_or(@i18n.text(language, "navigation.workspace")),
-          ),
-        ]),
-        if document_title is Some(title) {
-          span(class="breadcrumb-current", [
-            icon("arrow"),
-            span(
-              attrs=Attrs::build()
-                .data_set("breadcrumb-title", "")
-                .data_set("tooltip", title),
-              title,
-            ),
-          ])
-        } else {
-          nothing
-        },
-      ]),
+      workspace_breadcrumbs(space, document, folders, at_workspace, language),
       div(class="topbar-actions", [locale, inbox, account]),
     ],
   )

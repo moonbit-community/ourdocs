@@ -1,16 +1,24 @@
 ///|
 fn workspace_view(
   data : SpaceData,
+  folder : Folder?,
   language : String,
   create : @html.Html,
   management : DocumentManagement,
   emit : @rabbita.Emit[DocumentManagementMsg],
+  folder_emit : @rabbita.Emit[FolderMsg],
   reordering : Bool,
   toggle_reordering : @rabbita.Cmd,
 ) -> @html.Html {
+  let space = encoded(data.space.id)
+  let index = data.folder_index()
+  let parent = folder.map(folder => folder.id)
+  let folders = index.children(parent)
+  let documents = data.documents_in(parent)
+  let has_folders = !index.folders.is_empty()
   let rows : Map[String, @html.Html] = Map([])
-  for doc in data.documents {
-    rows[doc.id] = tr(attrs=Attrs::build().attribute("data-sort-id", doc.id), [
+  for doc in documents {
+    rows[doc.id] = tr(attrs=Attrs::build().data_set("sort-id", doc.id), [
       td(
         class="document-grip-cell",
         document_grip(doc, language, management.busy),
@@ -28,123 +36,197 @@ fn workspace_view(
       ),
       td(
         class="document-action-column",
-        document_actions(doc, language, management.busy, emit, "workspace"),
+        document_actions(
+          doc,
+          language,
+          management.busy,
+          emit,
+          "workspace",
+          file=if has_folders {
+            Some(
+              folder_emit.map(entry => {
+                OpenFolderForm(FileDocument(entry.0), entry.1)
+              }),
+            )
+          } else {
+            None
+          },
+        ),
       ),
     ])
   }
-  div(class="workspace-content workspace-index", [
-    div(class="workspace-heading", [
-      h1(data.space.name),
-      if data.space.description.is_empty() {
-        nothing
-      } else {
-        p(data.space.description)
-      },
-    ]),
-    section(class="documents-section", [
-      div(class="section-heading", [
-        div(class="document-list-heading", [
-          h2(@i18n.text(language, "documents.all")),
-          span(
-            class="document-count",
-            @i18n.text(
-              language,
-              "documents.count",
-              count=data.documents.length(),
-            ),
+  let folder_rows : Map[String, @html.Html] = Map([])
+  for folder in folders {
+    folder_rows[folder.id] = tr(
+      attrs=Attrs::build().data_set("folder-row", folder.id),
+      [
+        td(class="document-grip-cell", nothing),
+        td([
+          a(
+            class="document-title-link",
+            href=workspace_folder_path(space, Some(folder.id)),
+            [span(class="file-icon", icon("folder")), @html.strong(folder.name)],
           ),
         ]),
-        div(class="document-list-actions", [
-          if data.documents.length() > 1 {
-            let label = @i18n.text(language, "documents.reorderMode")
-            button(
-              type_="button",
-              class="icon-button document-reorder-toggle",
-              attrs=Attrs::build()
-                .aria_label(label)
-                .aria_pressed(reordering.to_string())
-                .aria_controls("workspace-documents")
-                .data_set("tooltip", label),
-              on_click=toggle_reordering,
-              icon("grip"),
-            )
-          } else {
-            nothing
-          },
-          create,
-        ]),
+        td(class="author-column", nothing),
+        td(class="date-column", nothing),
+        td(
+          class="document-action-column",
+          folder_actions(folder, space, language, "workspace", folder_emit),
+        ),
+      ],
+    )
+  }
+  div(
+    class=if folder is Some(_) {
+      "workspace-content workspace-index folder-index"
+    } else {
+      "workspace-content workspace-index"
+    },
+    [
+      div(class="workspace-heading", [
+        h1(folder.map(folder => folder.name).unwrap_or(data.space.name)),
+        if folder is Some(_) || data.space.description.is_empty() {
+          nothing
+        } else {
+          p(data.space.description)
+        },
       ]),
-      if data.documents.is_empty() {
-        div(class="empty-state", [
-          icon("document"),
-          h2(@i18n.text(language, "documents.empty.title")),
-          p(@i18n.text(language, "documents.empty.description")),
-        ])
-      } else {
-        table(
-          class="document-table",
-          attrs=Attrs::build()
-            .id("workspace-documents")
-            .attribute(
-              "data-reordering",
-              if reordering && data.documents.length() > 1 {
-                "true"
-              } else {
-                "false"
-              },
+      section(class="documents-section", [
+        div(class="section-heading", [
+          div(class="document-list-heading", [
+            h2(
+              @i18n.text(
+                language,
+                if has_folders {
+                  "folders.contents"
+                } else {
+                  "documents.all"
+                },
+              ),
             ),
-          [
-            thead([
-              tr([
-                th(
-                  scope=Col,
-                  class="document-grip-cell",
-                  span(
-                    class="sr-only",
-                    @i18n.text(language, "documents.reorderHint"),
+            span(
+              class="document-count",
+              @i18n.text(language, "documents.count", count=documents.length()),
+            ),
+          ]),
+          div(class="document-list-actions", [
+            if documents.length() > 1 {
+              let label = @i18n.text(language, "documents.reorderMode")
+              button(
+                type_="button",
+                class="icon-button document-reorder-toggle",
+                attrs=Attrs::build()
+                  .aria_label(label)
+                  .aria_pressed(reordering.to_string())
+                  .aria_controls("workspace-documents")
+                  .data_set("tooltip", label),
+                on_click=toggle_reordering,
+                icon("grip"),
+              )
+            } else {
+              nothing
+            },
+            new_folder_button(parent, language, folder_emit),
+            create,
+          ]),
+        ]),
+        if documents.is_empty() && folders.is_empty() {
+          div(class="empty-state", [
+            icon(if parent is Some(_) { "folder" } else { "document" }),
+            h2(
+              @i18n.text(
+                language,
+                if parent is Some(_) {
+                  "folders.empty"
+                } else {
+                  "documents.empty.title"
+                },
+              ),
+            ),
+            p(
+              @i18n.text(
+                language,
+                if parent is Some(_) {
+                  "folders.emptyHint"
+                } else {
+                  "documents.empty.description"
+                },
+              ),
+            ),
+          ])
+        } else {
+          table(
+            class="document-table",
+            attrs=Attrs::build()
+              .id("workspace-documents")
+              .attribute(
+                "data-reordering",
+                if reordering && documents.length() > 1 {
+                  "true"
+                } else {
+                  "false"
+                },
+              ),
+            [
+              thead([
+                tr([
+                  th(
+                    scope=Col,
+                    class="document-grip-cell",
+                    span(
+                      class="sr-only",
+                      @i18n.text(language, "documents.reorderHint"),
+                    ),
                   ),
-                ),
-                th(
-                  scope=Col,
-                  class="document-name-column",
-                  span(
-                    class="document-column-label",
-                    @i18n.text(language, "documents.name"),
+                  th(
+                    scope=Col,
+                    class="document-name-column",
+                    span(
+                      class="document-column-label",
+                      @i18n.text(language, "documents.name"),
+                    ),
                   ),
-                ),
-                th(
-                  scope=Col,
-                  class="author-column",
-                  @i18n.text(language, "documents.owner"),
-                ),
-                th(
-                  scope=Col,
-                  class="date-column",
-                  @i18n.text(language, "documents.updated"),
-                ),
-                th(
-                  scope=Col,
-                  class="document-action-column",
-                  span(
-                    class="sr-only",
-                    @i18n.text(language, "documents.actions"),
+                  th(
+                    scope=Col,
+                    class="author-column",
+                    @i18n.text(language, "documents.owner"),
                   ),
-                ),
+                  th(
+                    scope=Col,
+                    class="date-column",
+                    @i18n.text(language, "documents.updated"),
+                  ),
+                  th(
+                    scope=Col,
+                    class="document-action-column",
+                    span(
+                      class="sr-only",
+                      @i18n.text(language, "documents.actions"),
+                    ),
+                  ),
+                ]),
               ]),
-            ]),
-            tbody(
-              attrs=Attrs::build()
-                .attribute("data-sort-scope", "documents")
-                .aria_busy(management.busy.to_string()),
-              rows,
-            ),
-          ],
-        )
-      },
-    ]),
-    p(class="workspace-footnote", [
-      icon("lock"),
-      span(@i18n.text(language, "documents.membersOnly")),
-    ]),
-  ])
+              if folders.is_empty() {
+                nothing
+              } else {
+                tbody(class="workspace-folder-rows", folder_rows)
+              },
+              tbody(
+                attrs=Attrs::build()
+                  .attribute("data-sort-scope", "documents")
+                  .data_set("document-folder", parent.unwrap_or(""))
+                  .aria_busy(management.busy.to_string()),
+                rows,
+              ),
+            ],
+          )
+        },
+      ]),
+      p(class="workspace-footnote", [
+        icon("lock"),
+        span(@i18n.text(language, "documents.membersOnly")),
+      ]),
+    ],
+  )
 }

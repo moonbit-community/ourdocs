@@ -3,49 +3,188 @@ fn sidebar(
   language : String,
   space : Space?,
   documents : Array[Document],
+  folders : FolderIndex,
   shared : Array[Document],
   document_id : String?,
+  current_folder : String?,
   at_workspace : Bool,
   controls : @html.Html,
   management : DocumentManagement,
   document_actions_emit : @rabbita.Emit[DocumentManagementMsg],
+  folder_emit : @rabbita.Emit[FolderMsg],
+  expanded : Map[String, Bool],
+  expand : @rabbita.Emit[(String, Bool)],
   layout : SidebarLayout,
   layout_emit : @rabbita.Emit[SidebarMsg],
 ) -> @html.Html {
-  let space_path = space.map(s => "/spaces/\{encoded(s.id)}").unwrap_or("/")
-  let rows : Map[String, @html.Html] = Map([])
-  for index, doc in documents {
-    rows[doc.id] = div(
-      class="sidebar-document-row",
-      attrs=Attrs::build().attribute("data-sort-id", doc.id),
-      [
-        a(
-          class=if document_id == Some(encoded(doc.id)) {
-            "nav-link document-link selected"
-          } else {
-            "nav-link document-link"
-          },
-          href="/documents/" + encoded(doc.id),
+  let space_key = space.map(s => encoded(s.id)).unwrap_or("")
+  let space_path = if space is Some(_) {
+    workspace_folder_path(space_key, None)
+  } else {
+    "/"
+  }
+  let trail = Set::from_array(
+    folders.trail(current_folder).map(folder => folder.id),
+  )
+  let document_groups : Map[String, Array[Document]] = Map([])
+  let folder_groups : Map[String, Array[Folder]] = Map([])
+  for doc in documents {
+    let parent = folders.locations.get(doc.id).unwrap_or("")
+    let siblings = document_groups.get(parent).unwrap_or([])
+    siblings.push(doc)
+    document_groups[parent] = siblings
+  }
+  for folder in folders.folders {
+    let parent = folder.parent_id.unwrap_or("")
+    let siblings = folder_groups.get(parent).unwrap_or([])
+    siblings.push(folder)
+    folder_groups[parent] = siblings
+  }
+  let file : @rabbita.Emit[(Document, String)]? = if folders.folders.is_empty() {
+    None
+  } else {
+    Some(
+      folder_emit.map(entry => OpenFolderForm(FileDocument(entry.0), entry.1)),
+    )
+  }
+  fn contents(parent : String, depth : Int32) -> @html.Html {
+    let indent = "\{depth.min(5) * 12}px"
+    let documents = document_groups.get(parent).unwrap_or([])
+    let rows : Map[String, @html.Html] = Map([])
+    for index, doc in documents {
+      let active = document_id == Some(encoded(doc.id))
+      rows[doc.id] = div(
+        class="sidebar-document-row",
+        attrs=Attrs::build().data_set("sort-id", doc.id),
+        [
+          a(
+            class=if active {
+              "nav-link document-link selected"
+            } else {
+              "nav-link document-link"
+            },
+            href="/documents/" + encoded(doc.id),
+            attrs=Attrs::build()
+              .data_set("tooltip", doc.title)
+              .aria_current(if active { "page" } else { "false" })
+              .attribute("data-sort-link", "")
+              .draggable("false")
+              .aria_keyshortcuts("Alt+Shift+ArrowUp Alt+Shift+ArrowDown"),
+            [icon("document"), span(doc.title)],
+          ),
+          document_actions(
+            doc,
+            language,
+            management.busy,
+            document_actions_emit,
+            "sidebar",
+            move_steps=[
+              ("up", index > 0),
+              ("down", index + 1 < documents.length()),
+            ],
+            file~,
+          ),
+        ],
+      )
+    }
+    let branches : Map[String, @html.Html] = Map([])
+    let siblings = folder_groups.get(parent).unwrap_or([])
+    for folder in siblings {
+      let open = expanded.get(folder.id).unwrap_or(trail.contains(folder.id))
+      let active = document_id is None && current_folder == Some(folder.id)
+      let group_id = "sidebar-children-" + folder.id
+      let toggle = expand((folder.id, !open))
+      let toggle_label = @i18n.text(
+        language,
+        if open {
+          "folders.collapse"
+        } else {
+          "folders.expand"
+        },
+        params={ "name": folder.name },
+      )
+      let link_attrs = Attrs::build()
+        .aria_current(if active { "page" } else { "false" })
+        .data_set("tooltip", if active { toggle_label } else { folder.name })
+        .on_click(event => {
+          guard active &&
+            event.get_button() == 0 &&
+            !(event.get_meta_key() ||
+            event.get_ctrl_key() ||
+            event.get_shift_key() ||
+            event.get_alt_key()) else {
+            return @rabbita.none
+          }
+          // Rabbita also installs its own navigation listener on the link.
+          event.prevent_default()
+          event.stop_immediate_propagation()
+          toggle
+        })
+      let link_attrs = if active {
+        link_attrs.aria_controls(group_id).aria_expanded(open.to_string())
+      } else {
+        link_attrs
+      }
+      branches[folder.id] = div(class="sidebar-folder-branch", [
+        div(
+          class="sidebar-folder-row",
+          style=["--folder-indent:" + indent],
           attrs=Attrs::build()
-            .data_set("tooltip", doc.title)
-            .attribute("data-sort-link", "")
-            .draggable("false")
-            .aria_keyshortcuts("Alt+Shift+ArrowUp Alt+Shift+ArrowDown"),
-          [icon("document"), span(doc.title)],
-        ),
-        document_actions(
-          doc,
-          language,
-          management.busy,
-          document_actions_emit,
-          "sidebar",
-          move_steps=[
-            ("up", index > 0),
-            ("down", index + 1 < documents.length()),
+            .data_set("sidebar-folder", folder.id)
+            .data_set("folder-closed", (!open).to_string()),
+          [
+            button(
+              type_="button",
+              class="sidebar-folder-disclosure",
+              on_click=toggle,
+              attrs=Attrs::build()
+                .aria_controls(group_id)
+                .aria_expanded(open.to_string())
+                .aria_label(toggle_label)
+                .data_set("tooltip", toggle_label),
+              icon(if open { "folder-open" } else { "folder" }),
+            ),
+            a(
+              class=if active {
+                "nav-link sidebar-folder-link selected"
+              } else {
+                "nav-link sidebar-folder-link"
+              },
+              href=workspace_folder_path(space_key, Some(folder.id)),
+              attrs=link_attrs,
+              span(folder.name),
+            ),
+            folder_actions(folder, space_key, language, "sidebar", folder_emit),
           ],
         ),
-      ],
-    )
+        div(
+          id=group_id,
+          class="sidebar-folder-children",
+          hidden=!open,
+          if open {
+            contents(folder.id, depth + 1)
+          } else {
+            nothing
+          },
+        ),
+      ])
+    }
+    @html.fragment([
+      if branches.is_empty() {
+        nothing
+      } else {
+        div(branches)
+      },
+      div(
+        class="sidebar-documents",
+        style=["--folder-indent:" + indent],
+        attrs=Attrs::build()
+          .attribute("data-sort-scope", "documents")
+          .data_set("document-folder", parent)
+          .aria_busy(management.busy.to_string()),
+        rows,
+      ),
+    ])
   }
   let attrs = Attrs::build()
     .id("workspace-sidebar")
@@ -81,13 +220,7 @@ fn sidebar(
             [icon("home"), span(@i18n.text(language, "documents.all"))],
           ),
           p(class="nav-caption", @i18n.text(language, "navigation.documents")),
-          div(
-            class="sidebar-documents",
-            attrs=Attrs::build()
-              .attribute("data-sort-scope", "documents")
-              .aria_busy(management.busy.to_string()),
-            rows,
-          ),
+          contents("", 0),
           if shared.is_empty() {
             nothing
           } else {

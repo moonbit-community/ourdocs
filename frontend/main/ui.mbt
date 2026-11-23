@@ -38,6 +38,10 @@ fn icon(name : String) -> @html.Html {
     "home" => "m3 10 9-7 9 7 M5 9v11h14V9 M9 20v-7h6v7"
     "folder" =>
       "M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"
+    "folder-open" =>
+      "M3 19V5a2 2 0 0 1 2-2h5l2 3h6a2 2 0 0 1 2 2v2 M3 19l2.6-7.6A2 2 0 0 1 7.5 10h13.2a1.2 1.2 0 0 1 1.1 1.6l-2.6 8A2 2 0 0 1 17.3 21H5a2 2 0 0 1-2-2Z"
+    "folder-plus" =>
+      "M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z M9 13h6 M12 10v6"
     "arrow" => "m9 5 7 7-7 7"
     "previous" => "m15 5-7 7 7 7"
     "arrow-up" => "M12 19V5 M5 12l7-7 7 7"
