@@ -2,8 +2,8 @@
 /// Ordering is a separate CRDT sequence of intentions. Moving a leaf never
 /// deletes/reinserts its characters, so concurrent text edits and sticky indices
 /// continue to address the same shared items. Replay order is deterministic.
-fn ordered_entries(store : Store) -> Array[Entry] {
-  let physical = entries(store)
+fn ordered_entries(store : Store, physical? : Array[Entry]) -> Array[Entry] {
+  let physical = physical.unwrap_or_else(() => entries(store))
   let ids : Array[String] = []
   let events = store.order.to_array()
   for event in events {

@@ -112,6 +112,51 @@ pub(all) struct Block {
 }
 pub fn Block::to_json(Self) -> @json.Json
 
+#derive(@json.ToJson)
+pub(all) struct CommentAnchor {
+  id : String
+  target : CommentTarget
+  document_revision : Int32
+}
+
+#derive(@json.ToJson)
+pub(all) struct CommentDetail {
+  thread : CommentThread
+  replies : Array[CommentMessage]
+  next : String?
+}
+
+#derive(@json.ToJson)
+pub(all) struct CommentMessage {
+  id : String
+  author : String
+  text : String
+  created_at : String
+}
+
+#derive(@json.ToJson)
+pub(all) struct CommentPage {
+  threads : Array[CommentThread]
+  next : String?
+}
+
+#derive(@json.ToJson)
+pub(all) struct CommentTarget {
+  anchor : String
+  focus : String
+}
+
+#derive(@json.ToJson)
+pub(all) struct CommentThread {
+  id : String
+  target : CommentTarget?
+  quote : String
+  document_revision : Int32
+  resolved : Bool
+  root : CommentMessage
+  reply_count : Int32
+}
+
 pub(all) enum CreateDocumentResult {
   Created(Document)
   Existing(Document)
@@ -188,6 +233,8 @@ pub(all) struct Notification {
   created_at : String
   unread : Bool
   todo_preview : String?
+  thread_id : String?
+  comment_kind : String?
 }
 
 #derive(@json.ToJson)
@@ -289,6 +336,9 @@ pub fn Store::current_user(Self, String) -> User? raise
 pub fn Store::disable_document_share(Self, User, String, String) -> Unit raise
 pub fn Store::document(Self, User, String) -> (Document, Array[Block])? raise
 pub fn Store::document_access(Self, User, String) -> DocumentAccess? raise
+pub fn Store::document_comment(Self, User, String, String, Int64) -> CommentDetail raise
+pub fn Store::document_comment_anchors(Self, User, String) -> Array[CommentAnchor] raise
+pub fn Store::document_comments(Self, User, String, Bool, Int64) -> CommentPage raise
 pub fn Store::document_contributors(Self, User, String) -> DocumentContributors? raise
 pub fn Store::document_contributors_version(Self, String) -> Int32 raise
 pub fn Store::document_image_dimensions(Self, User, String) -> Map[String, @core.ImageDimensions] raise
@@ -310,12 +360,13 @@ pub fn Store::mention_avatar(Self, User, String, String) -> Bytes? raise
 pub fn Store::mention_candidates(Self, User, String, String) -> Array[MentionCandidate] raise
 pub fn Store::mention_profile(Self, User, String, String) -> MentionProfile? raise
 pub fn Store::next_account_mail(Self, origin~ : String) -> AccountMail? raise
-pub fn Store::notifications(Self, User, Int64, Bool, summary? : Bool) -> NotificationPage raise
+pub fn Store::notifications(Self, User, Int64, Bool, summary? : Bool, include_comments? : Bool) -> NotificationPage raise
 pub fn Store::open(String) -> Self raise
 pub fn Store::owns_space(Self, User, String) -> Bool raise
 pub fn Store::patch_preference(Self, User, String, String) -> AccountSettings raise
+pub fn Store::post_document_comment(Self, User, String, String, String, thread? : String?, target? : CommentTarget?) -> String raise
 pub fn Store::queue_missed_mention_mail(Self) -> Unit raise
-pub fn Store::read_notifications(Self, User, Int64?) -> Unit raise
+pub fn Store::read_notifications(Self, User, Int64?, include_comments? : Bool) -> Unit raise
 pub fn Store::register_attachment_store(Self, String, String) -> Unit raise
 pub fn Store::release_attachment_attempt(Self, String, Int64) -> Unit raise
 pub fn Store::remove_avatar(Self, User) -> AccountSettings raise
@@ -327,6 +378,7 @@ pub fn Store::reorder_spaces(Self, User, Array[String]) -> Unit raise
 pub fn Store::request_password_reset(Self, String) -> Unit raise
 pub fn Store::reserve_attachment(Self, User, String, String, String, Int32, String, String, AttachmentLimits, Int64) -> (Attachment, Bool) raise
 pub fn Store::reset_password(Self, String, String, String) -> Bool raise
+pub fn Store::resolve_document_comment(Self, User, String, String, Bool) -> Unit raise
 pub fn Store::restore_document(Self, User, String) -> Document raise
 pub fn Store::revoke_invitation(Self, User, String, String) -> Unit raise
 pub fn Store::revoke_other_sessions(Self, User, String) -> Unit raise

@@ -6,7 +6,7 @@ fn authenticated_component(
   route : @rabbita.Val[RouteLocation],
   language : @rabbita.Val[String],
   locale : @rabbita.Val[@html.Html],
-  visit_mention : @rabbita.Emit[(String, String, @rabbita.Cmd)],
+  visit_notification : @rabbita.Emit[(String, String, @rabbita.Cmd)],
 ) -> @rabbita.Val[@html.Html] {
   let path = route.map(route => route.path)
   let (_, apply_preferences) = account_preferences(user, emit)
@@ -14,7 +14,7 @@ fn authenticated_component(
     user,
     language,
     emit(Expired),
-    visit_mention,
+    visit_notification,
   )
   let (layout, layout_emit) = sidebar_layout_component(user.id)
   let (selected_space, set_space) = @rabbita.create_variable(
@@ -181,7 +181,7 @@ fn workspace_component(
           refresh_shared(Refresh),
           route.map(route => {
             if document_id(route.path) == Some(id) {
-              (route.mention, route.activation)
+              (route.fragment, route.activation)
             } else {
               ("", 0)
             }

@@ -68,17 +68,7 @@ extern "js" fn register(
   #|      const span = leaf?.inline_code_spans.find(([start, end]) => start === local || end === local);
   #|      return span ? { leaf, atStart: span[0] === local } : null;
   #|    };
-  #|    const location = (entry, offset, after = false) => {
-  #|      offset = Math.max(0, Math.min(offset, entry.state.text.length));
-  #|      let leaf = entry.state.leaves.at(-1);
-  #|      for (const next of entry.state.leaves) { if (offset <= next.start + next.text.length) { leaf = next; break; } }
-  #|      const element = leafElement(entry, leaf.id);
-  #|      if (!element) return null;
-  #|      if (leaf.is_atom) {
-  #|        const parent=element.parentNode,index=[...parent.childNodes].indexOf(element);
-  #|        return {node:parent,offset:index+(offset>leaf.start?1:0)};
-  #|      }
-  #|      let remaining = Math.max(0, Math.min(offset - leaf.start, leaf.text.length));
+  #|    const textLocation = (element, remaining, after) => {
   #|      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
   #|      let node;
   #|      let last;
@@ -89,14 +79,28 @@ extern "js" fn register(
   #|      }
   #|      return last ? { node: last, offset: last.length } : { node: element, offset: 0 };
   #|    };
-  #|    const range = (entry, start, end = start, after = false) => {
-  #|      const a = location(entry, start, after);
-  #|      const b = start === end ? a : location(entry, end);
+  #|    const location = (entry, offset, after = false) => {
+  #|      offset = Math.max(0, Math.min(offset, entry.state.text.length));
+  #|      let leaf = entry.state.leaves.at(-1);
+  #|      for (const next of entry.state.leaves) { if (offset <= next.start + next.text.length) { leaf = next; break; } }
+  #|      const element = leafElement(entry, leaf.id);
+  #|      if (!element) return null;
+  #|      if (leaf.is_atom) {
+  #|        const parent=element.parentNode,index=[...parent.childNodes].indexOf(element);
+  #|        return {node:parent,offset:index+(offset>leaf.start?1:0)};
+  #|      }
+  #|      return textLocation(element, Math.max(0, Math.min(offset - leaf.start, leaf.text.length)), after);
+  #|    };
+  #|    const rangeBetween = (a, b) => {
   #|      if (!a || !b) return null;
   #|      const result = document.createRange();
   #|      result.setStart(a.node, a.offset);
   #|      result.setEnd(b.node, b.offset);
   #|      return result;
+  #|    };
+  #|    const range = (entry, start, end = start, after = false) => {
+  #|      const a = location(entry, start, after);
+  #|      return rangeBetween(a, start === end ? a : location(entry, end));
   #|    };
   #|    const clearHighlight = name => {
   #|      // Mutate the registered Highlight before removing it: WebKit needs
@@ -122,8 +126,7 @@ extern "js" fn register(
   #|      for (const range of ranges) current.add(range);
   #|      for (const range of previous) current.delete(range);
   #|    };
-  #|    const highlightRange = (entry, start, end) => {
-  #|      const current = range(entry, start, end);
+  #|    const staticRange = current => {
   #|      // Registered ranges describe this render only. Live Range endpoints
   #|      // can expand to surrounding text while the renderer replaces nodes.
   #|      return current && new StaticRange({
@@ -131,6 +134,7 @@ extern "js" fn register(
   #|        endContainer: current.endContainer, endOffset: current.endOffset,
   #|      });
   #|    };
+  #|    const highlightRange = (entry, start, end) => staticRange(range(entry, start, end));
   #|    // Replaced image elements must not enter text highlights: Chromium can
   #|    // paint their entire rectangle with the opaque selection background.
   #|    const highlightRanges = (entry, start, end) => {
@@ -382,6 +386,135 @@ extern "js" fn register(
   #|      }
   #|      entry.peerLayer.replaceChildren(...markers);
   #|    };
+  #|    const revealAnnotation = (leaf, current) => {
+  #|      const pane = leaf.closest('[data-editor-scrollport]');
+  #|      const firstRect = () => [...current.getClientRects()].find(box => box.width && box.height);
+  #|      const nearest = (start, end, min, max) => {
+  #|        if (start < min) return start - min;
+  #|        if (end - start <= max - min) return Math.max(0, end - max);
+  #|        return start >= max ? start - min : 0;
+  #|      };
+  #|      // Measure again at each ancestor because the inner scroll moves the range.
+  #|      for (let port = leaf; port && port !== pane && port !== document.scrollingElement; port = port.parentElement) {
+  #|        const overflowsX = port.scrollWidth > port.clientWidth;
+  #|        const overflowsY = port.scrollHeight > port.clientHeight;
+  #|        if (!overflowsX && !overflowsY) continue;
+  #|        const style = getComputedStyle(port);
+  #|        const scrollable = /^(auto|scroll|hidden)$/;
+  #|        const x = overflowsX && scrollable.test(style.overflowX);
+  #|        const y = overflowsY && scrollable.test(style.overflowY);
+  #|        if (!x && !y) continue;
+  #|        const box = firstRect();
+  #|        if (!box) break;
+  #|        const bounds = port.dataset.codeScroll === 'true' ? codeViewport(port) : null;
+  #|        const frame = port.getBoundingClientRect();
+  #|        const left = frame.left + port.clientLeft, top = frame.top + port.clientTop;
+  #|        port.scrollBy({
+  #|          left: x ? nearest(box.left, box.right, bounds?.left ?? left, bounds?.right ?? left + port.clientWidth) : 0,
+  #|          top: y ? nearest(box.top, box.bottom, bounds?.top ?? top, bounds?.bottom ?? top + port.clientHeight) : 0,
+  #|          behavior: 'instant',
+  #|        });
+  #|      }
+  #|      const box = firstRect();
+  #|      if (!box) {
+  #|        leaf.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+  #|        return;
+  #|      }
+  #|      const frame = pane?.getBoundingClientRect();
+  #|      const left = (frame?.left ?? 0) + (pane?.clientLeft ?? 0);
+  #|      const top = (frame?.top ?? 0) + (pane?.clientTop ?? 0);
+  #|      (pane || window).scrollBy({
+  #|        left: nearest(box.left, box.right, left, left + (pane?.clientWidth ?? innerWidth)),
+  #|        top: box.top - top - (pane?.clientHeight ?? innerHeight) * 0.33,
+  #|        behavior: 'instant',
+  #|      });
+  #|    };
+  #|    const annotationStyle = entry => {
+  #|      if (entry.annotationStyle) return;
+  #|      const line = 'text-decoration: underline; text-decoration-color: var(--blocks-annotation-underline);';
+  #|      entry.annotationStyle = document.createElement('style');
+  #|      entry.annotationStyle.textContent =
+  #|        '::highlight(ourdocs-annotation-markers-' + entry.id + ') { ' + line + ' } ' +
+  #|        '::highlight(ourdocs-annotation-' + entry.id + ') { background-color: var(--blocks-annotation-fill); ' + line + ' }';
+  #|      document.head.append(entry.annotationStyle);
+  #|    };
+  #|    const paintAnnotationMarkers = (entry, rendered) => {
+  #|      if (!entry.annotationMarkersDirty) return;
+  #|      entry.annotationMarkersDirty = false;
+  #|      const targets = new Map();
+  #|      entry.annotationTargets = targets;
+  #|      const name = 'ourdocs-annotation-markers-' + entry.id;
+  #|      if (!entry.annotationMarkers?.length || entry.state.composing) {
+  #|        clearHighlight(name);
+  #|        return;
+  #|      }
+  #|      const indices = new Map(rendered.map(element => [element.dataset.blockId, element]));
+  #|      const source = new Map(entry.state.leaves.map(leaf => [leaf.id, leaf]));
+  #|      const ranges = [];
+  #|      for (const marker of entry.annotationMarkers) {
+  #|        const leaf = source.get(marker.block), element = indices.get(marker.block);
+  #|        if (!leaf || leaf.is_atom || !element || foldedContent(element) ||
+  #|            !matchesLeaf(element, leaf) || marker.start < leaf.start ||
+  #|            marker.end > leaf.start + leaf.text.length ||
+  #|            entry.state.text.slice(marker.start, marker.end) !== marker.text) continue;
+  #|        const current = rangeBetween(
+  #|          textLocation(element, marker.start - leaf.start, true),
+  #|          textLocation(element, marker.end - leaf.start, false),
+  #|        );
+  #|        ranges.push(staticRange(current));
+  #|        if (!targets.has(element)) targets.set(element, []);
+  #|        targets.get(element).push({ ...marker, range: current });
+  #|      }
+  #|      if (ranges.length) annotationStyle(entry);
+  #|      replaceHighlight(name, ranges);
+  #|      const highlight = CSS.highlights.get(name);
+  #|      if (highlight) highlight.priority = -3;
+  #|    };
+  #|    const annotationAt = (entry, target, x, y) => {
+  #|      if (entry.annotationMarkersDirty || !entry.annotationTargets?.size ||
+  #|          entry.inputLocks.size || entry.state.composing || manager.composing ||
+  #|          target?.closest('a, button, input, textarea, [data-mention-id]') ||
+  #|          entry.element.dataset.gridResizeAxis) return null;
+  #|      const candidates = entry.annotationTargets.get(target?.closest('[data-block-id]'));
+  #|      let closest = null;
+  #|      for (const candidate of candidates ?? []) {
+  #|        if (closest && closest.end - closest.start <= candidate.end - candidate.start) continue;
+  #|        if ([...candidate.range.getClientRects()].some(rect =>
+  #|          rect.width > 0 && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom + 2
+  #|        )) closest = candidate;
+  #|      }
+  #|      return closest?.id ?? null;
+  #|    };
+  #|    const paintAnnotation = entry => {
+  #|      const name = 'ourdocs-annotation-' + entry.id;
+  #|      const annotation = entry.annotation;
+  #|      const target = annotation && entry.state.leaves.find(leaf => leaf.id === annotation.block);
+  #|      if (!annotation || entry.state.composing || !matchesRender(entry) ||
+  #|          !target || annotation.start < target.start || annotation.end > target.start + target.text.length ||
+  #|          entry.state.text.slice(annotation.start, annotation.end) !== annotation.text) {
+  #|        if (entry.annotationStyle) clearHighlight(name);
+  #|        return;
+  #|      }
+  #|      const leaf = leafElement(entry, annotation.block);
+  #|      let folded = foldedContent(leaf);
+  #|      if (!leaf || folded) {
+  #|        clearHighlight(name);
+  #|        if (folded && annotation.jump > 0 && entry.annotationJump !== annotation.jump) {
+  #|          for (let parent = foldedContent(folded.parentElement); parent; parent = foldedContent(parent.parentElement)) folded = parent;
+  #|          send(entry, 'reveal-heading', { text: folded.dataset.foldedContent });
+  #|        }
+  #|        return;
+  #|      }
+  #|      const current = range(entry, annotation.start, annotation.end, true);
+  #|      if (!current) { clearHighlight(name); return; }
+  #|      annotationStyle(entry);
+  #|      replaceHighlight(name, [staticRange(current)]);
+  #|      CSS.highlights.get(name).priority = -2;
+  #|      if (annotation.jump > 0 && entry.annotationJump !== annotation.jump) {
+  #|        revealAnnotation(leaf, current);
+  #|        entry.annotationJump = annotation.jump;
+  #|      }
+  #|    };
   #|    const paint = entry => {
   #|      if (!entry.element || entry.disposed) return;
   #|      if (entry.revealCodeFocus && matchesRender(entry)) {
@@ -397,6 +530,8 @@ extern "js" fn register(
   #|        }
   #|      }
   #|      paintPeers(entry);
+  #|      paintAnnotationMarkers(entry, rendered);
+  #|      if (entry.annotation || entry.annotationStyle) paintAnnotation(entry);
   #|      const caret = entry.element.parentElement.querySelector('[data-blocks-caret]');
   #|      if (manager.active !== entry || entry.inputLocks.size) { clearBlockSelection(entry); if (caret) caret.hidden = true; return; }
   #|      const { anchor, focus } = entry.state;
@@ -1189,6 +1324,9 @@ extern "js" fn register(
   #|          const clickedAtom=hit&&element.contains(hit)?entry.state.leaves.find(leaf=>leaf.is_atom&&leaf.id===hit.dataset.blockId):null;
   #|          const link=event.target.closest?.('a[data-block-link]');
   #|          consumedLinkPress=!!link;
+  #|          const marker = clicks === 1 && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey
+  #|            ? annotationAt(entry, event.target, event.clientX, event.clientY)
+  #|            : null;
   #|          const trailing = clicks === 1 && trailingAllowed(event) && trailingHit(event.clientX, event.clientY);
   #|          element.focus({ preventScroll: true });
   #|          activate(entry);
@@ -1202,7 +1340,7 @@ extern "js" fn register(
   #|            const unit = selectionUnit(entry, event.clientX, event.clientY, granularity);
   #|            anchor = unit.start; focus = unit.end;
   #|          }
-  #|          drag = { anchor, end:focus, granularity, id:pointerId, atom:atom&&!event.shiftKey?atom:null, origin:{x:event.clientX,y:event.clientY}, moved:false, trailing: trailing ? {x:event.clientX,y:event.clientY} : null,
+  #|          drag = { anchor, end:focus, granularity, id:pointerId, atom:atom&&!event.shiftKey?atom:null, origin:{x:event.clientX,y:event.clientY}, moved:false, marker, trailing: trailing ? {x:event.clientX,y:event.clientY} : null,
   #|            link:link&&clicks===1&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!manager.composing&&!entry.state.composing?{href:link.getAttribute('href'),block:link.closest('[data-block-id]'),offset:link.dataset.blockLink}:null };
   #|          element.setPointerCapture(pointerId);
   #|          if (!trailing) {
@@ -1232,8 +1370,10 @@ extern "js" fn register(
   #|        }, options);
   #|        element.addEventListener('pointermove', event => {
   #|          element.toggleAttribute('data-trailing-hover', !event.buttons && trailingAllowed(event) && trailingHit(event.clientX,event.clientY));
+  #|          element.toggleAttribute('data-annotation-hover', !event.buttons && !!annotationAt(entry, event.target, event.clientX, event.clientY));
   #|          if (!drag || event.pointerId !== drag.id) return;
   #|          if (!(event.buttons & 1)) { endSelection(); return; }
+  #|          if (drag.marker && Math.hypot(event.clientX - drag.origin.x, event.clientY - drag.origin.y) > 4) drag.marker = null;
   #|          if(drag.link&&(Math.hypot(event.clientX-drag.origin.x,event.clientY-drag.origin.y)>4||offsetAt(entry,event.clientX,event.clientY)!==drag.anchor))drag.link=null;
   #|          if (drag.trailing) {
   #|            if (Math.hypot(event.clientX-drag.trailing.x,event.clientY-drag.trailing.y) <= 4) return;
@@ -1254,14 +1394,22 @@ extern "js" fn register(
   #|          }
   #|          scrollAtEdge(entry, event.clientY, 30, 18);
   #|        }, options);
-  #|        element.addEventListener('pointerleave', () => element.removeAttribute('data-trailing-hover'), options);
+  #|        element.addEventListener('pointerleave', () => {
+  #|          element.removeAttribute('data-trailing-hover');
+  #|          element.removeAttribute('data-annotation-hover');
+  #|        }, options);
   #|        element.addEventListener('pointerup', event => {
   #|          if (event.pointerId !== drag?.id && event.pointerId !== mousePointer) return;
   #|          const append = drag?.trailing && trailingAllowed(event) && trailingHit(event.clientX,event.clientY) && Math.hypot(event.clientX-drag.trailing.x,event.clientY-drag.trailing.y) <= 4;
   #|          const link=drag?.link,hit=link&&document.elementFromPoint(event.clientX,event.clientY)?.closest('a[data-block-link]');
   #|          const open=hit&&element.contains(hit)&&hit.closest('[data-block-id]')?.dataset.blockId===link.block?.dataset.blockId&&hit.dataset.blockLink===link.offset&&hit.getAttribute('href')===link.href&&Math.hypot(event.clientX-drag.origin.x,event.clientY-drag.origin.y)<=4&&event.isTrusted;
+  #|          const marker = drag?.marker && event.isTrusted &&
+  #|            Math.hypot(event.clientX - drag.origin.x, event.clientY - drag.origin.y) <= 4 &&
+  #|            annotationAt(entry, document.elementFromPoint(event.clientX, event.clientY), event.clientX, event.clientY) === drag.marker
+  #|            ? drag.marker : null;
   #|          endSelection();
   #|          if (append) { element.removeAttribute('data-trailing-hover'); send(entry, 'trailing-paragraph'); }
+  #|          if (marker) element.dispatchEvent(new CustomEvent('ourdocs-annotation-open', { bubbles: true, detail: marker }));
   #|          if(open){
   #|            if(event.pointerType==='touch'&&!entry.state.readOnly)hit.dispatchEvent(new Event('ourdocs-link-reveal',{bubbles:true}));
   #|            openLink(hit);
@@ -1272,6 +1420,7 @@ extern "js" fn register(
   #|        resize.observe(element);
   #|        const mutation = new MutationObserver(records => {
   #|          if(records.every(record=>record.target.parentElement?.closest('.blocks-code-gutter')||record.target.closest?.('.blocks-code-gutter')))return;
+  #|          if (entry.annotationMarkers?.length) entry.annotationMarkersDirty = true;
   #|          entry.syntax.schedule();
   #|          // Selection-dependent views may replace equivalent DOM nodes. Rebind
   #|          // their StaticRanges before the next paint without emptying a live
@@ -1298,6 +1447,9 @@ extern "js" fn register(
   #|      if (!entry || entry.disposed) return;
   #|      const wasReadonly = entry.state.readOnly;
   #|      const next = JSON.parse(raw);
+  #|      if (entry.annotationMarkers?.length && (entry.state.text !== next.text || entry.state.composing !== next.composing)) {
+  #|        entry.annotationMarkersDirty = true;
+  #|      }
   #|      if (entry.state.text !== next.text) { entry.caretAffinity = null; entry.preferredX = null; }
   #|      const selectionChanged = entry.state.anchor !== next.anchor || entry.state.focus !== next.focus || next.caretInCode !== entry.state.caretInCode ||
   #|        next.emptyInlineCodeSide !== entry.state.emptyInlineCodeSide;
@@ -1319,6 +1471,24 @@ extern "js" fn register(
   #|      // ranges now rather than leaving the old range until a later frame.
   #|      if (manager.active === entry && selectionChanged && matchesRender(entry)) paint(entry);
   #|      else schedule(entry);
+  #|    };
+  #|    manager.annotate = (id, block, start, end, text, jump) => {
+  #|      const entry = manager.entries.get(id);
+  #|      if (!entry || entry.disposed) return;
+  #|      const previous = entry.annotation;
+  #|      if (!block && !previous || previous?.block === block && previous.start === start &&
+  #|          previous.end === end && previous.text === text && previous.jump === jump) return;
+  #|      entry.annotation = block ? { block, start, end, text, jump } : null;
+  #|      schedule(entry);
+  #|    };
+  #|    manager.annotateMarkers = (id, raw) => {
+  #|      const entry = manager.entries.get(id);
+  #|      if (!entry || entry.disposed || (entry.annotationMarkersRaw ?? '[]') === raw) return;
+  #|      entry.annotationMarkersRaw = raw;
+  #|      entry.annotationMarkers = JSON.parse(raw);
+  #|      entry.annotationMarkersDirty = true;
+  #|      entry.element?.removeAttribute('data-annotation-hover');
+  #|      schedule(entry);
   #|    };
   #|    manager.geometry = id => {
   #|      const entry = manager.entries.get(id);
@@ -1383,6 +1553,11 @@ extern "js" fn register(
   #|      entry.callback = () => {};
   #|      entry.clipboard = () => '{"accepted":false}';
   #|      clearPeers(entry);
+  #|      if (entry.annotationStyle) {
+  #|        clearHighlight('ourdocs-annotation-' + entry.id);
+  #|        clearHighlight('ourdocs-annotation-markers-' + entry.id);
+  #|        entry.annotationStyle.remove();
+  #|      }
   #|      entry.peerLayer?.remove();
   #|      entry.peerStyle?.remove();
   #|      entry.cleanup?.();

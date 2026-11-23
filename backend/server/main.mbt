@@ -491,6 +491,7 @@ async fn main {
     settings_routes(ctx, db, attachments)
     document_management_routes(ctx, db, rooms)
     document_sharing_routes(ctx, db, rooms)
+    document_comment_routes(ctx, db)
     notification_routes(ctx, db)
     // Never serve the SPA as a successful response to a missing API endpoint.
     ctx.get("/api/*path", (_req, res) => {

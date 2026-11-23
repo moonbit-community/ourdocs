@@ -77,6 +77,7 @@
     "test:persistence:browser": "moon build --release && node scripts/persistence-browser-test.mjs",
     "test:documents:browser": "moon build --release && node scripts/document-lifecycle-browser-test.mjs",
     "test:documents:mentions": "moon build --release && node scripts/document-mentions-browser-test.mjs",
+    "test:documents:comments": "moon build --release && node scripts/document-comments-browser-test.mjs",
     "test:documents:sharing": "moon build --release && node scripts/document-sharing-browser-test.mjs",
     "test:drafts:browser": "moon build --release && node scripts/local-drafts-browser-test.mjs",
     "test:offline-shell": "node --test scripts/offline-worker-test.mjs scripts/shell-assets-test.mjs",

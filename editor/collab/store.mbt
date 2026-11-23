@@ -504,8 +504,12 @@ fn Store::document(self : Store) -> @core.Document {
 }
 
 ///|
-fn raw_offset(store : Store, point : @core.Point) -> Int32 {
-  for item in ordered_entries(store) {
+fn raw_offset(
+  store : Store,
+  point : @core.Point,
+  ordered? : Array[Entry],
+) -> Int32 {
+  for item in ordered.unwrap_or_else(() => ordered_entries(store)) {
     if item.id == point.block {
       if item.kind.is_atomic() && item.runs.all(run => run.text.is_empty()) {
         return item.marker + point.offset.max(0).min(1)
@@ -530,9 +534,12 @@ fn domain_point(
   store : Store,
   raw : Int32,
   anchor : @yrs.StickyIndex,
+  physical? : Array[Entry],
+  ordered? : Array[Entry],
 ) -> @core.Point {
-  let physical = entries(store)
-  for item in ordered_entries(store) {
+  let physical = physical.unwrap_or_else(() => entries(store))
+  let ordered = ordered.unwrap_or_else(() => ordered_entries(store, physical~))
+  for item in ordered {
     if item.kind.is_atomic() &&
       item.runs.all(run => run.text.is_empty()) &&
       (raw == item.marker || raw == item.marker + 1) &&
@@ -552,7 +559,7 @@ fn domain_point(
       break
     }
   }
-  for item in ordered_entries(store) {
+  for item in ordered {
     let mut offset = 0
     for piece in item.pieces {
       let length = piece.runs.map(run => run.text).join("").length()
@@ -586,11 +593,21 @@ fn point_anchor(
   association : @yrs.Assoc,
 ) -> @yrs.StickyIndex {
   ensure_table_paragraph(store, point)
-  let raw = raw_offset(store, point)
-  let leaf = ordered_entries(store)
-    .iter()
-    .find_first(leaf => leaf.id == point.block)
-    .unwrap()
+  let physical = entries(store)
+  let ordered = ordered_entries(store, physical~)
+  projected_point_anchor(store, physical, ordered, point, association)
+}
+
+///|
+fn projected_point_anchor(
+  store : Store,
+  physical : Array[Entry],
+  ordered : Array[Entry],
+  point : @core.Point,
+  association : @yrs.Assoc,
+) -> @yrs.StickyIndex {
+  let raw = raw_offset(store, point, ordered~)
+  let leaf = ordered.iter().find_first(leaf => leaf.id == point.block).unwrap()
   let assoc = if leaf.kind.is_atomic() &&
     leaf.runs.all(run => run.text.is_empty()) {
     if point.offset == 0 {
@@ -598,9 +615,7 @@ fn point_anchor(
     } else {
       Before
     }
-  } else if entries(store).any(item => {
-      item.kind.is_atomic() && item.marker == raw
-    }) {
+  } else if physical.any(item => item.kind.is_atomic() && item.marker == raw) {
     Before
   } else {
     association

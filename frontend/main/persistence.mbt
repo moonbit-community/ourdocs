@@ -50,7 +50,7 @@ fn mounted_document_editor(
   owner : String,
   records : DraftBundle,
   access_lost : @rabbita.Cmd,
-  mention : @rabbita.Val[(String, Int32)],
+  fragment : @rabbita.Val[(String, Int32)],
   expired : @rabbita.Cmd,
 ) -> @rabbita.Val[@html.Html] {
   let initial = try {
@@ -285,13 +285,32 @@ fn mounted_document_editor(
     init=_ => (false, if focus_new { editor.focus } else { @rabbita.none }),
     update=(value, _ : Unit, _) => (value, @rabbita.none),
   )
-  let component = @editor_ui.view(editor, language)
+  let (comment_trigger, comments, comment_selection) = document_comments_component(
+    data,
+    editor,
+    session,
+    saved,
+    language,
+    owner,
+    fragment.map(target => document_fragment(target, "comment-")),
+    expired,
+  )
+  let component = @editor_ui.view(
+    editor,
+    language,
+    comment=if read_only { None } else { Some(comment_selection) },
+  )
   let picker = if read_only {
     @rabbita.Val::constant(nothing)
   } else {
     mention_picker(editor, data.document.id, owner, language, expired)
   }
-  let jump = mention_jump(editor.id, mention, language, saved)
+  let jump = mention_jump(
+    editor.id,
+    fragment.map(target => document_fragment(target, "mention-")),
+    language,
+    saved,
+  )
   let body = component.view5(initial_focus, image_notice, picker, jump, (
     view,
     _,
@@ -365,56 +384,59 @@ fn mounted_document_editor(
   } else {
     language.view(_ => nothing)
   }
-  body.view6(status, language, saved, heading, share, (
-    body,
+  body.view8(
     status,
     language,
     saved,
     heading,
     share,
-  ) => {
-    if data.shared_only() && saved.error == "save.access" {
-      return failure_view(language, "missing", @nav.load(pathname()))
-    }
-    let (title, doc) = heading
-    div(class="reading-area", [
-      article(class="document-paper", [
-        header(class="document-heading", [
-          title,
-          div(class="document-heading-details", [
-            div(class="document-meta", [
-              presence_view(doc, saved, language, owner),
-              div(class="document-meta-text", [
-                span(
-                  class="document-byline",
-                  @i18n.text(language, "reader.updated", params={
-                    "date": short_date(
-                      if doc.updated_at > saved.updated_at {
-                        doc.updated_at
-                      } else {
-                        saved.updated_at
-                      },
-                      @i18n.locale(language).tag,
-                    ),
-                  }),
-                ),
-                if read_only {
-                  span(class="document-read-only", [
-                    icon("lock"),
-                    span(@i18n.text(language, "share.viewer")),
-                  ])
-                } else {
-                  status
-                },
+    comment_trigger,
+    comments,
+    (body, status, language, saved, heading, share, comment_trigger, comments) => {
+      if data.shared_only() && saved.error == "save.access" {
+        return failure_view(language, "missing", @nav.load(pathname()))
+      }
+      let (title, doc) = heading
+      div(class="reading-area", [
+        article(class="document-paper", [
+          header(class="document-heading", [
+            title,
+            div(class="document-heading-details", [
+              div(class="document-meta", [
+                presence_view(doc, saved, language, owner),
+                div(class="document-meta-text", [
+                  span(
+                    class="document-byline",
+                    @i18n.text(language, "reader.updated", params={
+                      "date": short_date(
+                        if doc.updated_at > saved.updated_at {
+                          doc.updated_at
+                        } else {
+                          saved.updated_at
+                        },
+                        @i18n.locale(language).tag,
+                      ),
+                    }),
+                  ),
+                  if read_only {
+                    span(class="document-read-only", [
+                      icon("lock"),
+                      span(@i18n.text(language, "share.viewer")),
+                    ])
+                  } else {
+                    status
+                  },
+                ]),
               ]),
+              div(class="document-paper-tools", [comment_trigger, share]),
             ]),
-            div(class="document-paper-tools", share),
           ]),
+          body,
         ]),
-        body,
-      ]),
-    ])
-  })
+        comments,
+      ])
+    },
+  )
 }
 
 ///|

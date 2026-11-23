@@ -20,6 +20,74 @@ fn elapse_mention_cooldowns(store : Store) -> Unit raise {
 }
 
 ///|
+test "the opt-in inbox pages and marks both notification sources" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed_for_test()
+  let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
+  let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
+  let state = store.document_state(alice, "welcome").unwrap()
+  let session = test_state_session(state, 2810UL)
+  defer session.destroy()
+  let occurrence = "00000000000000000000000000000001"
+  add_test_mention(session, occurrence, charlie.id, charlie.display_name)
+  assert_true(
+    store.apply_document_update(alice, "welcome", session.export_update())
+    is Saved(_),
+  )
+  elapse_mention_cooldowns(store)
+  for index in 10..<40 {
+    let request = index.to_string() + "a".repeat(30)
+    ignore(
+      store.post_document_comment(alice, "welcome", request, "Review @charlie"),
+    )
+  }
+  store.db.exec_script(
+    (
+      #|UPDATE document_mentions SET created_at = '2026-01-01T00:00:00Z';
+      #|UPDATE document_comment_notifications SET created_at = '2026-01-01T00:00:00Z';
+    ),
+  )
+  let legacy = store.notifications(charlie, 0L, false)
+  assert_eq(legacy.unread, 1)
+  assert_eq(legacy.items.map(item => item.mention_id), [occurrence])
+  assert_eq(legacy.items[0].thread_id, None)
+  let first = store.notifications(charlie, 0L, false, include_comments=true)
+  assert_eq(first.unread, 31)
+  assert_eq(first.items.length(), 30)
+  assert_eq(first.items[0].id, "-30")
+  assert_eq(first.items[29].id, "1")
+  assert_eq(first.next, Some("1"))
+  let last = store.notifications(charlie, 1L, false, include_comments=true)
+  assert_eq(last.items.map(item => item.id), ["-1"])
+  assert_eq(last.next, None)
+  let after_comment = store.notifications(
+    charlie,
+    -2L,
+    false,
+    include_comments=true,
+  )
+  assert_eq(after_comment.items.map(item => item.id), ["1", "-1"])
+  store.read_notifications(charlie, Some(-1L), include_comments=true)
+  assert_eq(store.notifications(charlie, 0L, false).unread, 1)
+  store.read_notifications(charlie, None)
+  assert_eq(store.notifications(charlie, 0L, true).items.length(), 0)
+  let comment_unread = store.notifications(
+    charlie,
+    0L,
+    true,
+    include_comments=true,
+  )
+  assert_eq(comment_unread.unread, 29)
+  assert_eq(comment_unread.items.length(), 29)
+  store.read_notifications(charlie, None, include_comments=true)
+  assert_eq(
+    store.notifications(charlie, 0L, true, summary=true, include_comments=true).unread,
+    0,
+  )
+}
+
+///|
 test "mention delivery is authorized, durable, and unique across undo and redo" {
   let store = Store::open(":memory:")
   defer store.close()

@@ -2,14 +2,14 @@
 enum RouteMsg {
   Navigate(@url.UrlRequest)
   Changed(@url.Url)
-  VisitMention(String, String, @rabbita.Cmd)
+  VisitNotification(String, String, @rabbita.Cmd)
 }
 
 ///|
 #derive(Eq)
 priv struct RouteLocation {
   path : String
-  mention : String
+  fragment : String
   activation : Int32
 }
 
@@ -19,19 +19,19 @@ fn route_location(
   fragment : String,
   activation : Int32,
 ) -> RouteLocation {
-  let mention = if path.has_prefix("/documents/") &&
-    fragment.has_prefix("mention-") {
+  let fragment = if path.has_prefix("/documents/") &&
+    (fragment.has_prefix("mention-") || fragment.has_prefix("comment-")) {
     let id = fragment[8:].to_owned()
     if id.length() == 32 &&
       id.iter().all(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
-      id
+      fragment
     } else {
       ""
     }
   } else {
     ""
   }
-  { path, mention, activation, }
+  { path, fragment, activation, }
 }
 
 ///|
@@ -43,17 +43,17 @@ fn router_component() -> (
     init=_ => (route_location(pathname(), location_hash(), 0), @rabbita.none),
     update=(route, msg, _) => {
       match msg {
-        VisitMention(path, mention, mark_read) => {
+        VisitNotification(path, fragment, mark_read) => {
           if path != route.path && !navigation_allowed() {
             return (route, @rabbita.none)
           }
-          let navigate = if path == route.path && mention == route.mention {
+          let navigate = if path == route.path && fragment == route.fragment {
             @rabbita.none
           } else {
-            @nav.push_url(path + "#mention-" + mention)
+            @nav.push_url(path + "#" + fragment)
           }
           (
-            { path, mention, activation: route.activation + 1, },
+            route_location(path, fragment, route.activation + 1),
             @rabbita.batch([navigate, mark_read]),
           )
         }
@@ -67,7 +67,7 @@ fn router_component() -> (
             (route, @rabbita.none)
           } else if next.path == route.path || navigation_allowed() {
             let navigate = @nav.push_url(url.to_string())
-            if next.path != route.path && next.mention.is_empty() {
+            if next.path != route.path && next.fragment.is_empty() {
               (next, @rabbita.batch([navigate, reset_route_scroll()]))
             } else {
               (next, navigate)
@@ -91,7 +91,7 @@ fn router_component() -> (
           } else if navigation_allowed() {
             (
               next,
-              if next.mention.is_empty() {
+              if next.fragment.is_empty() {
                 reset_route_scroll()
               } else {
                 @rabbita.none
@@ -102,10 +102,10 @@ fn router_component() -> (
               route,
               @nav.push_url(
                 route.path +
-                (if route.mention.is_empty() {
+                (if route.fragment.is_empty() {
                   ""
                 } else {
-                  "#mention-" + route.mention
+                  "#" + route.fragment
                 }),
               ),
             )
@@ -120,7 +120,7 @@ fn router_component() -> (
       ])
     },
   )
-  (route, emit.map(event => VisitMention(event.0, event.1, event.2)))
+  (route, emit.map(event => VisitNotification(event.0, event.1, event.2)))
 }
 
 ///|
@@ -138,6 +138,18 @@ fn document_id(path : String) -> String? {
     Some(path[11:].to_owned())
   } else {
     None
+  }
+}
+
+///|
+fn document_fragment(
+  target : (String, Int32),
+  prefix : String,
+) -> (String, Int32) {
+  if target.0.has_prefix(prefix) {
+    (target.0[prefix.length():].to_owned(), target.1)
+  } else {
+    ("", 0)
   }
 }
 

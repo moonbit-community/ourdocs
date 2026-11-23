@@ -77,11 +77,13 @@ pub fn Session::observe_updates(Self, String, (Bytes) -> Unit) -> Unit
 pub fn Session::receive(Self, Bytes) -> Result[Unit, String]
 pub fn Session::required_schema(Self) -> Int32
 pub fn Session::resolve_selection(Self, Bytes, Bytes) -> @core.Selection?
+pub fn Session::resolve_text_range(Self, Bytes, Bytes) -> TextRange?
 pub fn Session::selection_anchors(Self) -> (Bytes, Bytes)
 pub fn Session::selection_range_anchors(Self, start? : Int32, end? : Int32) -> (Bytes, Bytes)
 pub fn Session::set_focused(Self, Bool) -> Unit
 pub fn Session::set_remote_selections(Self, Array[RemoteSelection]) -> Unit
 pub fn Session::state_vector(Self) -> Bytes
+pub fn Session::text_range_resolver(Self) -> (Bytes, Bytes) -> TextRange?
 pub fn Session::unobserve(Self, String) -> Unit
 pub fn Session::unobserve_updates(Self, String) -> Unit
 pub fn Session::view(Self) -> View
@@ -93,6 +95,13 @@ pub struct Store {
   order : @yrs.ArrayRef
   tables : @yrs.ArrayRef
   mut undo : @yrs.UndoManager[Anchors?]
+}
+
+pub(all) struct TextRange {
+  block : String
+  start : Int32
+  end : Int32
+  text : String
 }
 
 #derive(Eq)

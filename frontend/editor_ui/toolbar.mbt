@@ -1,10 +1,20 @@
 ///|
+fn commentable_selection(snapshot : @core.Snapshot) -> Bool {
+  let { selection, document, .. } = snapshot
+  selection.anchor.block == selection.focus.block &&
+  selection.anchor.offset != selection.focus.offset &&
+  document.block(selection.anchor.block) is Some(Text(_, kind, _)) &&
+  !kind.is_atomic()
+}
+
+///|
 fn selection_toolbar(
   id : String,
   language : String,
   view : @collab.View,
   last_color : ColorChoice,
   emit : @rabbita.Emit[ChromeMsg],
+  comment~ : @rabbita.Emit[Unit]? = None,
   colors_open~ : Bool = false,
   more_open~ : Bool = false,
   clipboard_busy~ : Bool = false,
@@ -71,6 +81,20 @@ fn selection_toolbar(
     )
   }
   let blocked = view.read_only || view.composing || clipboard_busy
+  if comment is Some(add) && commentable_selection(view.snapshot) {
+    let label = @i18n.text(language, "comments.addSelection")
+    controls["comment"] = @html.button(
+      type_="button",
+      class="editor-tool",
+      disabled=blocked || colors_open,
+      on_click=add(()),
+      attrs=@html.Attrs::build()
+        .aria_label(label)
+        .aria_keyshortcuts("Control+Alt+M Meta+Alt+M")
+        .data_set("tooltip", label),
+      glyph("comment"),
+    )
+  }
   if selection_delete_command(view.snapshot) is Some(_) {
     controls["delete"] = object_selection_tool(
       language,
