@@ -57,6 +57,9 @@ type ChromePreferenceMsg
 type ChromePreferences
 
 #derive(Eq)
+type CreateAttempt
+
+#derive(Eq)
 type CreateModel
 
 type CreateMsg

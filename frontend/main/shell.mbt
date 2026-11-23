@@ -147,13 +147,12 @@ fn workspace_component(
       { ..data, documents, }
     })
   })
-  let create = create_document_component(
+  let (create, create_emit) = create_document_component(
     id,
-    path.map(path => workspace_folder_id(path, id)),
     language,
     emit(Expired),
     @cmd.Emit(result => {
-      let (document, parent) = result
+      let (document, parent, open) = result
       let update = document_emit(
         UpdateSpaceStructure(data => {
           if encoded(document.space_id) != id {
@@ -173,19 +172,19 @@ fn workspace_component(
           }
         }),
       )
-      let current = pathname()
-      if document_id(current) is None &&
-        (
-          current == workspace_folder_path(id, parent) ||
-          (parent is None && (current == "/" || current == "/login"))
-        ) {
+      let reveal = match parent {
+        Some(parent) => expand((parent, true))
+        None => @rabbita.none
+      }
+      if open {
         newly_created.val = Some(document.id)
         @rabbita.batch([
           update,
+          reveal,
           @nav.push_url("/documents/\{encoded(document.id)}"),
         ])
       } else {
-        update
+        @rabbita.batch([update, reveal])
       }
     }),
     user.id,
@@ -298,7 +297,7 @@ fn workspace_component(
                 data,
                 folder,
                 language,
-                create,
+                create_document_view(create, language, folder_id, create_emit),
                 management,
                 document_emit,
                 folder_emit,
@@ -322,14 +321,15 @@ fn workspace_component(
     },
     by=current => current,
   )
-  let sidebar_data = data.map6(
+  let sidebar_data = data.map7(
     controls,
     document_management,
     layout,
     shared,
     expanded_folders,
-    (data, controls, management, layout, shared, expanded) => {
-      (data, controls, management, layout, shared, expanded)
+    create,
+    (data, controls, management, layout, shared, expanded, create) => {
+      (data, controls, management, layout, shared, expanded, create)
     },
   )
   let account = account_menu_component(session, language, path, emit(Logout))
@@ -347,7 +347,7 @@ fn workspace_component(
     session,
     chrome,
   ) => {
-    let (data, controls, management, layout, shared, expanded) = data
+    let (data, controls, management, layout, shared, expanded, create) = data
     let (content, account, inbox, dialog) = chrome
     let (space, documents, folder_index) = match data {
       Ready(data) => (Some(data.space), data.documents, data.folder_index())
@@ -396,6 +396,8 @@ fn workspace_component(
           management,
           document_emit,
           folder_emit,
+          create,
+          create_emit,
           expanded,
           expand,
           layout,

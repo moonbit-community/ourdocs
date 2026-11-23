@@ -8,9 +8,43 @@ fn new_folder_button(
     id="new-workspace-folder",
     type_="button",
     class="text-button new-folder-button",
-    on_click=emit(OpenFolderForm(AddFolder(parent), "new-workspace-folder")),
+    on_click=emit(
+      OpenFolderForm(AddFolder(parent, reveal=false), "new-workspace-folder"),
+    ),
     [icon("folder-plus"), span(@i18n.text(language, "folders.new"))],
   )
+}
+
+///|
+fn sidebar_create_actions(
+  parent : String?,
+  trigger : String,
+  language : String,
+  busy : Bool,
+  create : CreateModel,
+  create_emit : @rabbita.Emit[CreateMsg],
+  folder_emit : @rabbita.Emit[FolderMsg],
+) -> Array[@html.Html] {
+  [
+    button(
+      type_="button",
+      class="document-action-item",
+      disabled=busy || create.busy,
+      on_click=create_emit(
+        Create(@i18n.text(language, "documents.untitled"), parent, sidebar=true),
+      ),
+      [icon("document"), span(create_document_label(create, language, parent))],
+    ),
+    button(
+      type_="button",
+      class="document-action-item",
+      disabled=busy,
+      on_click=folder_emit(
+        OpenFolderForm(AddFolder(parent, reveal=true), trigger),
+      ),
+      [icon("folder-plus"), span(@i18n.text(language, "folders.new"))],
+    ),
+  ]
 }
 
 ///|
@@ -101,36 +135,43 @@ fn folder_actions(
   emit : @rabbita.Emit[FolderMsg],
   up~ : Bool,
   down~ : Bool,
+  creation~ : Array[@html.Html] = [],
 ) -> @html.Html {
   let id = "folder-actions-" + location + "-" + folder.id
   let trigger = id + "-trigger"
-  workspace_item_actions(id, folder.name, language, [
-    a(
-      class="document-action-item",
-      href=workspace_folder_path(space, Some(folder.id)),
-      [icon("folder"), span(@i18n.text(language, "folders.open"))],
-    ),
-    workspace_order_action("up", up, language),
-    workspace_order_action("down", down, language),
-    button(
-      type_="button",
-      class="document-action-item",
-      on_click=emit(OpenFolderForm(RenameFolderItem(folder), trigger)),
-      [icon("pencil"), span(@i18n.text(language, "folders.rename"))],
-    ),
-    button(
-      type_="button",
-      class="document-action-item",
-      on_click=emit(OpenFolderForm(RelocateFolder(folder), trigger)),
-      [icon("folder"), span(@i18n.text(language, "folders.move"))],
-    ),
-    button(
-      type_="button",
-      class="document-action-item danger",
-      on_click=emit(OpenFolderForm(DeleteFolderItem(folder), trigger)),
-      [icon("trash"), span(@i18n.text(language, "folders.delete"))],
-    ),
-  ])
+  workspace_item_actions(
+    id,
+    folder.name,
+    language,
+    [
+      ..creation,
+      a(
+        class="document-action-item",
+        href=workspace_folder_path(space, Some(folder.id)),
+        [icon("folder"), span(@i18n.text(language, "folders.open"))],
+      ),
+      workspace_order_action("up", up, language),
+      workspace_order_action("down", down, language),
+      button(
+        type_="button",
+        class="document-action-item",
+        on_click=emit(OpenFolderForm(RenameFolderItem(folder), trigger)),
+        [icon("pencil"), span(@i18n.text(language, "folders.rename"))],
+      ),
+      button(
+        type_="button",
+        class="document-action-item",
+        on_click=emit(OpenFolderForm(RelocateFolder(folder), trigger)),
+        [icon("folder"), span(@i18n.text(language, "folders.move"))],
+      ),
+      button(
+        type_="button",
+        class="document-action-item danger",
+        on_click=emit(OpenFolderForm(DeleteFolderItem(folder), trigger)),
+        [icon("trash"), span(@i18n.text(language, "folders.delete"))],
+      ),
+    ],
+  )
 }
 
 ///|
@@ -142,14 +183,14 @@ fn folder_dialog_view(
 ) -> @html.Html {
   let contents : Array[@html.Html] = if state.action is Some(action) {
     let (heading, confirm) = match action {
-      AddFolder(_) => ("folders.new", "folders.create")
+      AddFolder(_, ..) => ("folders.new", "folders.create")
       RenameFolderItem(_) => ("folders.rename", "folders.save")
       RelocateFolder(_) => ("folders.move", "folders.moveHere")
       FileDocument(_) => ("folders.moveDocument", "folders.moveHere")
       DeleteFolderItem(_) => ("folders.delete", "folders.delete")
     }
     let field = match action {
-      AddFolder(_) | RenameFolderItem(_) =>
+      AddFolder(_, ..) | RenameFolderItem(_) =>
         div(class="folder-field", [
           label(for_="folder-name", @i18n.text(language, "folders.name")),
           input(

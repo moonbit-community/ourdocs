@@ -1,7 +1,7 @@
 ///|
 #derive(Eq)
 enum FolderAction {
-  AddFolder(String?)
+  AddFolder(String?, reveal~ : Bool)
   RenameFolderItem(Folder)
   RelocateFolder(Folder)
   FileDocument(Document)
@@ -71,7 +71,7 @@ fn folder_dialog_command(open : Bool, opener~ : String = "") -> @rabbita.Cmd {
 ///|
 fn folder_action_parent(action : FolderAction, index : FolderIndex) -> String? {
   match action {
-    AddFolder(parent) => parent
+    AddFolder(parent, ..) => parent
     RenameFolderItem(folder)
     | RelocateFolder(folder)
     | DeleteFolderItem(folder) =>
@@ -108,7 +108,7 @@ fn folder_ready(
     return false
   }
   match action {
-    AddFolder(_) | RenameFolderItem(_) => !state.name.trim().is_empty()
+    AddFolder(_, ..) | RenameFolderItem(_) => !state.name.trim().is_empty()
     DeleteFolderItem(_) => true
     RelocateFolder(_) | FileDocument(_) =>
       state.destination != folder_action_parent(action, index) &&
@@ -128,7 +128,7 @@ fn folder_request(
 ) -> @rabbita.Cmd {
   let collection = "/api/spaces/" + space + "/folders"
   let (path, verb, body) : (String, String, Json) = match action {
-    AddFolder(parent) =>
+    AddFolder(parent, ..) =>
       (
         collection,
         "POST",
@@ -183,7 +183,7 @@ fn folder_changed(
   space : String,
 ) -> (String, (SpaceData) -> SpaceData, @rabbita.Cmd)? {
   match action {
-    AddFolder(_) | RenameFolderItem(_) | RelocateFolder(_) => {
+    AddFolder(_, ..) | RenameFolderItem(_) | RelocateFolder(_) => {
       guard response.status == 200 || response.status == 201 else {
         return None
       }
@@ -191,7 +191,7 @@ fn folder_changed(
         _ => return None
       }
       let message = match action {
-        AddFolder(_) => "folders.created"
+        AddFolder(_, ..) => "folders.created"
         RenameFolderItem(_) => "folders.renamed"
         _ => "folders.moved"
       }
@@ -277,7 +277,7 @@ fn folders_component(
               action: Some(action),
               name,
               destination: folder_action_parent(action, index),
-              request_id: if action is AddFolder(_) {
+              request_id: if action is AddFolder(_, ..) {
                 document_request_id()
               } else {
                 ""
@@ -289,7 +289,7 @@ fn folders_component(
         CloseFolderForm if !state.busy =>
           (empty_folder_form, folder_dialog_command(false))
         FolderName(name) if !state.busy => {
-          let request_id = if state.action is Some(AddFolder(_)) &&
+          let request_id = if state.action is Some(AddFolder(_, ..)) &&
             !state.error.is_empty() {
             document_request_id()
           } else {
@@ -316,7 +316,7 @@ fn folders_component(
             return (
               {
                 ..state,
-                error: if action is AddFolder(_) ||
+                error: if action is AddFolder(_, ..) ||
                   action is RenameFolderItem(_) {
                   "account.invalid.folderName"
                 } else {
@@ -452,6 +452,11 @@ fn folders_component(
               empty_folder_form,
               @rabbita.batch([
                 documents(UpdateSpaceStructure(change)),
+                if action is AddFolder(Some(parent), reveal=true) {
+                  expand((parent, true))
+                } else {
+                  @rabbita.none
+                },
                 folder_dialog_command(false),
                 navigate,
                 @toast.show(

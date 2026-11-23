@@ -581,20 +581,38 @@ fn workspace_item_actions(
   language : String,
   items : Array[@html.Html],
 ) -> @html.Html {
+  workspace_actions_menu(
+    id,
+    @i18n.text(language, "documents.actionsFor", params={ "title": title }),
+    @i18n.text(language, "documents.actions"),
+    items,
+  )
+}
+
+///|
+fn workspace_actions_menu(
+  id : String,
+  label : String,
+  tooltip : String,
+  items : Array[@html.Html],
+  trigger_icon~ : String = "more",
+  trigger_class~ : String = "document-more",
+) -> @html.Html {
   div(class="document-actions", [
     button(
       type_="button",
       id=id + "-trigger",
-      class="document-more",
+      class=trigger_class,
       style=["anchor-name:--" + id],
       attrs=Attrs::build()
-        .aria_label(
-          @i18n.text(language, "documents.actionsFor", params={ "title": title }),
-        )
+        .aria_label(label)
+        .aria_controls(id)
+        .aria_expanded("false")
         .attribute("commandfor", id)
         .attribute("command", "toggle-popover")
-        .data_set("tooltip", @i18n.text(language, "documents.actions")),
-      icon("more"),
+        .data_set("document-menu-trigger", "")
+        .data_set("tooltip", tooltip),
+      icon(trigger_icon),
     ),
     div(
       id~,
@@ -708,12 +726,94 @@ fn document_trash_view(
 
 ///|
 extern "js" fn listen_document_menus() -> () -> Unit =
-  #|()=>{
-  #| const controller=new AbortController(),signal=controller.signal,on=(type,fn,opts={})=>document.addEventListener(type,fn,{...opts,signal});
-  #| const close=p=>{if(p.matches(':popover-open'))p.hidePopover();};
-  #| const position=p=>{if(CSS.supports('top:anchor(bottom)'))return;const trigger=document.getElementById(p.id+'-trigger');if(!trigger)return;const r=trigger.getBoundingClientRect();p.style.left=Math.max(8,Math.min(innerWidth-p.offsetWidth-8,r.right-p.offsetWidth))+'px';p.style.top=Math.max(8,Math.min(innerHeight-p.offsetHeight-8,r.bottom+4))+'px';};
-  #| on('toggle',event=>{if(event.target instanceof Element&&event.target.matches('[data-document-menu]')&&event.newState==='open')position(event.target);},{capture:true});
-  #| on('click',event=>{const t=event.target instanceof Element?event.target:null;if(!t)return;const p=t.closest('[data-document-menu]');if(p&&t.closest('a,button:not(:disabled)'))close(p);const trigger=t.closest('.document-more');if(trigger&&!('commandForElement'in HTMLButtonElement.prototype)){event.preventDefault();const p=document.getElementById(trigger.getAttribute('commandfor'));p.matches(':popover-open')?p.hidePopover():p.showPopover({source:trigger});}},{capture:true});
-  #| on('keydown',event=>{const t=event.target instanceof Element?event.target:null;if(!t)return;let p=t.closest('[data-document-menu]');if(t.closest('.document-more')&&['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();const trigger=t.closest('.document-more');p=document.getElementById(trigger.getAttribute('commandfor'));if(!p.matches(':popover-open'))p.showPopover({source:trigger});(event.key==='ArrowUp'?[...p.querySelectorAll('a,button')].at(-1):p.querySelector('a,button'))?.focus();return;}if(!p)return;if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();close(p);document.getElementById(p.id+'-trigger')?.focus();}else if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){event.preventDefault();const list=[...p.querySelectorAll('a,button:not(:disabled)')],at=list.indexOf(document.activeElement),next=event.key==='Home'?0:event.key==='End'?list.length-1:(at+(event.key==='ArrowUp'?-1:1)+list.length)%list.length;list[next]?.focus();}},{capture:true});
-  #| const update=()=>document.querySelectorAll('[data-document-menu]:popover-open').forEach(position);window.addEventListener('resize',update,{signal});window.addEventListener('scroll',update,{signal,capture:true});return()=>controller.abort();
+  #|() => {
+  #|  const controller = new AbortController(), { signal } = controller;
+  #|  const on = (type, listener) => document.addEventListener(type, listener, { capture: true, signal });
+  #|  const panelSelector = '[data-document-menu]';
+  #|  const triggerSelector = '[data-document-menu-trigger]';
+  #|  const itemSelector = 'a[href], button:not(:disabled)';
+  #|  const triggerFor = panel => document.getElementById(panel.id + '-trigger');
+  #|  const panelFor = trigger => document.getElementById(trigger.getAttribute('commandfor'));
+  #|  const items = panel => [...panel.querySelectorAll(itemSelector)];
+  #|  const open = panel => panel.matches(':popover-open');
+  #|  const enter = new WeakSet();
+  #|  const nativeInvoker = 'commandForElement' in HTMLButtonElement.prototype;
+  #|  const anchored = CSS.supports('top:anchor(bottom)');
+  #|  function position(panel) {
+  #|    if (anchored) return;
+  #|    const trigger = triggerFor(panel);
+  #|    if (!trigger) return;
+  #|    const { right, bottom } = trigger.getBoundingClientRect();
+  #|    panel.style.left = Math.max(8, Math.min(innerWidth - panel.offsetWidth - 8, right - panel.offsetWidth)) + 'px';
+  #|    panel.style.top = Math.max(8, Math.min(innerHeight - panel.offsetHeight - 8, bottom + 4)) + 'px';
+  #|  }
+  #|  on('toggle', event => {
+  #|    const panel = event.target;
+  #|    if (!(panel instanceof Element) || !panel.matches(panelSelector)) return;
+  #|    const shown = event.newState === 'open';
+  #|    triggerFor(panel)?.setAttribute('aria-expanded', String(shown));
+  #|    if (shown) {
+  #|      position(panel);
+  #|      if (enter.delete(panel)) items(panel)[0]?.focus();
+  #|    } else {
+  #|      enter.delete(panel);
+  #|    }
+  #|  });
+  #|  on('click', event => {
+  #|    const target = event.target instanceof Element ? event.target : null;
+  #|    const panel = target?.closest(panelSelector);
+  #|    if (panel && open(panel) && target.closest(itemSelector)) {
+  #|      panel.hidePopover();
+  #|      triggerFor(panel)?.focus({ preventScroll: true });
+  #|    }
+  #|    const trigger = target?.closest(triggerSelector);
+  #|    if (!trigger || trigger.disabled) return;
+  #|    const triggeredPanel = panelFor(trigger);
+  #|    if (!triggeredPanel) return;
+  #|    if (event.detail === 0 && !open(triggeredPanel)) enter.add(triggeredPanel);
+  #|    if (!nativeInvoker) {
+  #|      event.preventDefault();
+  #|      if (open(triggeredPanel)) triggeredPanel.hidePopover();
+  #|      else triggeredPanel.showPopover({ source: trigger });
+  #|    }
+  #|  });
+  #|  on('keydown', event => {
+  #|    const target = event.target instanceof Element ? event.target : null;
+  #|    const trigger = target?.closest(triggerSelector);
+  #|    const { key } = event;
+  #|    if (trigger && !trigger.disabled && (key === 'ArrowDown' || key === 'ArrowUp')) {
+  #|      const panel = panelFor(trigger);
+  #|      if (!panel) return;
+  #|      event.preventDefault();
+  #|      if (!open(panel)) panel.showPopover({ source: trigger });
+  #|      const options = items(panel);
+  #|      options.at(key === 'ArrowUp' ? -1 : 0)?.focus();
+  #|      return;
+  #|    }
+  #|    const panel = target?.closest(panelSelector);
+  #|    if (!panel || !open(panel)) return;
+  #|    if (key === 'Escape') {
+  #|      event.preventDefault();
+  #|      event.stopImmediatePropagation();
+  #|      panel.hidePopover();
+  #|      triggerFor(panel)?.focus();
+  #|    } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) {
+  #|      const options = items(panel);
+  #|      if (options.length === 0) return;
+  #|      event.preventDefault();
+  #|      const current = options.indexOf(document.activeElement);
+  #|      const next = key === 'Home' ? 0 : key === 'End' ? options.length - 1
+  #|        : (current + (key === 'ArrowUp' ? -1 : 1) + options.length) % options.length;
+  #|      options[next].focus();
+  #|    }
+  #|  });
+  #|  on('focusin', event => {
+  #|    for (const panel of document.querySelectorAll(panelSelector + ':popover-open')) {
+  #|      if (event.target !== triggerFor(panel) && !panel.contains(event.target)) panel.hidePopover();
+  #|    }
+  #|  });
+  #|  const update = () => document.querySelectorAll(panelSelector + ':popover-open').forEach(position);
+  #|  window.addEventListener('resize', update, { signal });
+  #|  window.addEventListener('scroll', update, { signal, capture: true });
+  #|  return () => controller.abort();
   #| }

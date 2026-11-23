@@ -262,6 +262,14 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .nav-link.selected { background: var(--selected); color: var(--accent); font-weight: 550; }
 .sidebar .nav-link:focus-visible { outline-offset: -3px; }
 .nav-caption { margin-block: 28px 9px; margin-inline: var(--sidebar-item-inset); color: var(--muted); font-size: 10px; letter-spacing: .04em; font-weight: 600; }
+.sidebar-tree-heading { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-block: 20px 4px; margin-inline: var(--sidebar-item-inset); }
+.sidebar-tree-heading .nav-caption { margin: 0; }
+.sidebar-create-trigger { inline-size: 30px; block-size: 28px; padding: 0; }
+.sidebar-create-trigger:is(:hover, [aria-expanded="true"]) { background: var(--hover-surface); color: var(--text); }
+.sidebar-create-trigger .icon, .sidebar-create-trigger svg { inline-size: 16px; block-size: 16px; }
+@media (pointer: coarse) {
+  .sidebar-create-trigger { min-inline-size: var(--ui-touch-target); min-block-size: var(--ui-touch-target); }
+}
 .sidebar nav { --sidebar-tree-icon-slot: 20px; --sidebar-tree-gap: 10px; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: none; scrollbar-gutter: stable both-edges; margin-block-start: 24px; margin-inline: calc(-1 * var(--sidebar-nav-gutter, 0px)); }
 .sidebar-documents { display: flex; flex-direction: column; gap: 3px; }
 .document-link span:not(.icon) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -155,6 +155,7 @@ try {
   const alice = await login('alice');
   const charlie = await login('charlie', true);
   const bob = await login('bob');
+  const sidebar = alice.locator('#workspace-sidebar');
   const before = await json(await alice.request.get('/api' + welcome));
   assert.deepEqual((await json(await alice.request.get(api + '/documents'))).structure, { folders: [], locations: {} });
   assert.equal((await bob.request.get(api + '/documents')).status(), 404);
@@ -171,7 +172,6 @@ try {
   await duplicate.waitFor({ state: 'hidden' });
   await alice.waitForFunction(() => document.activeElement?.id === 'new-workspace-folder');
   await alice.reload();
-  const sidebar = alice.locator('#workspace-sidebar');
   const projectSidebar = sidebar.locator('[data-sidebar-folder="' + projectId + '"]');
   const projectSidebarLink = projectSidebar.getByRole('link', { name: 'Projects', exact: true });
   const welcomeSidebar = sidebar.locator('[data-sort-id="welcome"]');
@@ -771,6 +771,107 @@ try {
     assert.equal((await json(await charlie.request.get(api + '/documents'))).structure.locations[touchDoc.id], undefined);
     await cdp.detach();
   }
+
+  await alice.goto(welcome);
+  await alice.locator('.blocks-surface').waitFor();
+  const createRoot = sidebar.getByRole('button', { name: 'Create in space root', exact: true });
+  const rootMenu = sidebar.locator('#sidebar-create');
+  await createRoot.press('Enter');
+  await alice.waitForFunction(() => !!document.activeElement?.closest('#sidebar-create'));
+  await alice.keyboard.press('Escape');
+  await rootMenu.waitFor({ state: 'hidden' });
+  assert.equal(await createRoot.evaluate(button => button === document.activeElement), true);
+  await createRoot.press('ArrowDown');
+  assert.equal(await rootMenu.getByRole('button', { name: 'New document', exact: true })
+    .evaluate(button => button === document.activeElement), true);
+  const rootNewFolder = rootMenu.getByRole('button', { name: 'New folder', exact: true });
+  await alice.keyboard.press('End');
+  assert.equal(await rootNewFolder.evaluate(button => button === document.activeElement), true);
+  if (process.env.OURDOCS_FOLDERS_CAPTURE === '1') {
+    await alice.screenshot({ path: join(directory, 'sidebar-create-menu.png') });
+  }
+
+  async function submitSidebarFolder(name) {
+    const dialog = alice.getByRole('dialog', { name: 'New folder', exact: true });
+    const field = dialog.getByRole('textbox', { name: 'Folder name' });
+    await field.waitFor();
+    assert.equal(await field.evaluate(input => input === document.activeElement), true);
+    await field.fill(name);
+    const response = alice.waitForResponse(res => res.url().endsWith(api + '/folders') && res.request().method() === 'POST');
+    await field.press('Enter');
+    const folder = await json(await response, 201);
+    await dialog.waitFor({ state: 'hidden' });
+    await sidebar.getByRole('link', { name, exact: true }).waitFor();
+    return folder;
+  }
+  await alice.keyboard.press('Enter');
+  const sidebarParent = await submitSidebarFolder('Created from the sidebar');
+  assert.equal(sidebarParent.parent_id ?? null, null);
+  await alice.waitForFunction(() => document.activeElement?.id === 'sidebar-create-trigger');
+  assert.equal(new URL(alice.url()).pathname, welcome);
+
+  const sidebarParentRow = sidebarFolder(sidebarParent.id);
+  const sidebarParentTrigger = sidebarParentRow.getByRole('button', { name: 'Actions for ' + sidebarParent.name, exact: true });
+  const sidebarParentMenu = sidebarParentRow.locator('[data-document-menu]');
+  await sidebarParentRow.hover();
+  await sidebarParentTrigger.click();
+  await sidebarParentMenu.getByRole('button', { name: 'New folder', exact: true }).click();
+  const sidebarChild = await submitSidebarFolder('Created inside the sidebar folder');
+  assert.equal(sidebarChild.parent_id, sidebarParent.id);
+  assert.equal(await sidebarParentRow.getAttribute('data-folder-closed'), 'false');
+  await alice.waitForFunction(id => document.activeElement?.id === id, 'folder-actions-sidebar-' + sidebarParent.id + '-trigger');
+
+  const documentEndpoint = '**' + api + '/documents';
+  const documentRequests = [];
+  await alice.route(documentEndpoint, async route => {
+    const req = route.request();
+    if (req.method() !== 'POST') return route.continue();
+    documentRequests.push(req.postDataJSON());
+    if (documentRequests.length === 1) {
+      assert.equal((await route.fetch()).status(), 201);
+      await route.abort();
+    } else {
+      await route.continue();
+    }
+  });
+  const createdDocument = () => alice.waitForResponse(res => res.url().endsWith(api + '/documents') && res.request().method() === 'POST');
+  async function openSidebarDocument(label, menu, status) {
+    const previousEditor = await alice.locator('.blocks-surface').getAttribute('id');
+    const response = createdDocument();
+    await menu.getByRole('button', { name: label, exact: true }).click();
+    const document = await json(await response, status);
+    await alice.waitForURL('**/documents/' + document.id);
+    const editor = alice.locator(`.blocks-surface:not([id="${previousEditor}"])`);
+    await editor.waitFor();
+    assert.equal(await editor.textContent(), '');
+    await alice.waitForFunction(id => {
+      const editor = document.getElementById(id);
+      return editor === document.activeElement || editor?.shadowRoot?.contains(document.activeElement);
+    }, await editor.getAttribute('id'));
+    return document;
+  }
+
+  await createRoot.click();
+  await rootMenu.getByRole('button', { name: 'New document', exact: true }).click();
+  await alice.locator('.ui-toast').getByText('Could not create the document. Retry from the same menu.').waitFor();
+  assert.equal(new URL(alice.url()).pathname, welcome);
+
+  await sidebarParentRow.getByRole('button', { name: 'Collapse ' + sidebarParent.name, exact: true }).click();
+  await sidebarParentTrigger.click();
+  const childDocument = await openSidebarDocument('New document', sidebarParentMenu, 201);
+  assert.equal(childDocument.folder_id, sidebarParent.id);
+  await sidebar.locator(`[data-document-folder="${sidebarParent.id}"] [data-sort-id="${childDocument.id}"]`).waitFor();
+  assert.equal(await sidebarParentRow.getAttribute('data-folder-closed'), 'false');
+
+  await createRoot.click();
+  const rootDocument = await openSidebarDocument('Retry creating', rootMenu, 200);
+  assert.equal(rootDocument.folder_id, null);
+  assert.deepEqual(documentRequests.map(request => request.folder_id), [null, sidebarParent.id, null]);
+  assert.equal(documentRequests[0].request_id, documentRequests[2].request_id);
+  await alice.unroute(documentEndpoint);
+  const sidebarCreated = await json(await alice.request.get(api + '/documents'));
+  assert.equal(sidebarCreated.documents.filter(doc => doc.id === rootDocument.id).length, 1);
+  assert.equal(sidebarCreated.structure.locations[childDocument.id], sidebarParent.id);
 
   assert.deepEqual(errors, []);
   console.log('Folder acceptance passed. Evidence: ' + directory);

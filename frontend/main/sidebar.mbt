@@ -12,6 +12,8 @@ fn sidebar(
   management : DocumentManagement,
   document_actions_emit : @rabbita.Emit[DocumentManagementMsg],
   folder_emit : @rabbita.Emit[FolderMsg],
+  create : CreateModel,
+  create_emit : @rabbita.Emit[CreateMsg],
   expanded : Map[String, Bool],
   expand : @rabbita.Emit[(String, Bool)],
   layout : SidebarLayout,
@@ -169,6 +171,15 @@ fn sidebar(
                 folder_emit,
                 up=position > 0 && !management.busy,
                 down=position + 1 < siblings.length() && !management.busy,
+                creation=sidebar_create_actions(
+                  Some(folder.id),
+                  "folder-actions-sidebar-" + folder.id + "-trigger",
+                  language,
+                  management.busy,
+                  create,
+                  create_emit,
+                  folder_emit,
+                ),
               ),
             ],
           ),
@@ -248,7 +259,31 @@ fn sidebar(
             },
             [icon("home"), span(@i18n.text(language, "documents.all"))],
           ),
-          p(class="nav-caption", @i18n.text(language, "navigation.documents")),
+          div(class="sidebar-tree-heading", [
+            p(class="nav-caption", @i18n.text(language, "navigation.documents")),
+            if space is Some(_) {
+              let id = "sidebar-create"
+              let label = @i18n.text(language, "sidebar.create")
+              workspace_actions_menu(
+                id,
+                label,
+                label,
+                sidebar_create_actions(
+                  None,
+                  id + "-trigger",
+                  language,
+                  management.busy,
+                  create,
+                  create_emit,
+                  folder_emit,
+                ),
+                trigger_icon="plus",
+                trigger_class="icon-button sidebar-create-trigger",
+              )
+            } else {
+              nothing
+            },
+          ]),
           contents("", 0),
           if shared.is_empty() {
             nothing
