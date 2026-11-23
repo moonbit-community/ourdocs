@@ -79,11 +79,19 @@ extern "js" fn watch_comments(
   #|  const abort = new AbortController();
   #|  const options = { signal: abort.signal };
   #|  const media = matchMedia('(max-width: 1050px)');
-  #|  media.addEventListener('change', () => {
-  #|    if (!document.getElementById(id)?.open) return;
-  #|    resize(media.matches);
+  #|  const syncMode = () => {
+  #|    const dialog = document.getElementById(id);
+  #|    const compact = media.matches;
+  #|    if (!dialog?.open || dialog.matches(':modal') === compact) return;
+  #|    // Preserve an active modal when the background sidebar changes layout.
+  #|    if (compact && document.querySelector('dialog:modal')) return;
+  #|    resize(compact);
   #|    refresh();
-  #|  }, options);
+  #|  };
+  #|  media.addEventListener('change', syncMode, options);
+  #|  document.addEventListener('close', event => {
+  #|    if (event.target instanceof HTMLDialogElement && event.target.id !== id) syncMode();
+  #|  }, { ...options, capture: true });
   #|  document.addEventListener('ourdocs-annotation-open', event => {
   #|    if (event.target.id === editor) openMarker(event.detail);
   #|  }, options);
