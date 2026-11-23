@@ -36,6 +36,12 @@ pub(all) suberror AttachmentError {
   AttachmentBusy
 }
 
+pub(all) suberror FolderError {
+  DuplicateName
+  NotEmpty
+  Cycle
+}
+
 // Types and methods
 #derive(@json.ToJson)
 pub(all) struct AccountMail {
@@ -199,6 +205,11 @@ pub(all) struct DocumentContributors {
 }
 pub fn DocumentContributors::to_json(Self) -> @json.Json
 
+pub(all) enum DocumentOrderScope {
+  SpaceOrder
+  FolderOrder(String?)
+}
+
 #derive(@json.ToJson)
 pub(all) struct DocumentState {
   state : String
@@ -207,6 +218,24 @@ pub(all) struct DocumentState {
   updated_at : String
 }
 pub fn DocumentState::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct Folder {
+  id : String
+  name : String
+  parent_id : String?
+}
+
+pub(all) enum FolderChange {
+  RenameFolder(String)
+  MoveFolder(String?)
+}
+
+#derive(@json.ToJson)
+pub(all) struct FolderIndex {
+  folders : Array[Folder]
+  locations : Map[String, String]
+}
 
 #derive(@json.ToJson)
 pub(all) struct MentionCandidate {
@@ -329,10 +358,12 @@ pub fn Store::complete_attachment_upload(Self, User, String, AttachmentAttempt, 
 pub fn Store::complete_image_upload(Self, User, String, String, AttachmentAttempt, Int32, Int32, Int32, String, Int64, Int64) -> AttachmentImage raise
 pub fn Store::configure_attachment_stores(Self, Map[String, String]) -> Unit raise
 pub fn Store::create_account_session(Self, User) -> String raise
-pub fn Store::create_document(Self, User, String, String, String) -> CreateDocumentResult raise
+pub fn Store::create_document(Self, User, String, String, String, folder? : String?) -> CreateDocumentResult raise
 pub fn Store::create_document_share(Self, User, String, String) -> @json.Json raise
+pub fn Store::create_folder(Self, User, String, String?, String, String) -> Folder raise
 pub fn Store::create_space(Self, User, String, String, String) -> Space raise
 pub fn Store::current_user(Self, String) -> User? raise
+pub fn Store::delete_folder(Self, User, String, String) -> Unit raise
 pub fn Store::disable_document_share(Self, User, String, String) -> Unit raise
 pub fn Store::document(Self, User, String) -> (Document, Array[Block])? raise
 pub fn Store::document_access(Self, User, String) -> DocumentAccess? raise
@@ -341,6 +372,7 @@ pub fn Store::document_comment_anchors(Self, User, String) -> Array[CommentAncho
 pub fn Store::document_comments(Self, User, String, Bool, Int64) -> CommentPage raise
 pub fn Store::document_contributors(Self, User, String) -> DocumentContributors? raise
 pub fn Store::document_contributors_version(Self, String) -> Int32 raise
+pub fn Store::document_folder(Self, User, String) -> String? raise
 pub fn Store::document_image_dimensions(Self, User, String) -> Map[String, @core.ImageDimensions] raise
 pub fn Store::document_metadata(Self, User, String) -> Document? raise
 pub fn Store::document_shares(Self, User, String) -> @json.Json raise
@@ -348,6 +380,7 @@ pub fn Store::document_state(Self, User, String) -> DocumentState? raise
 pub fn Store::documents(Self, User, String) -> Array[Document] raise
 pub fn Store::expired_attachment_attempts(Self, Int64, storage_id? : String) -> Array[AttachmentAttempt] raise
 pub fn Store::finish_registration(Self, String, String) -> User? raise
+pub fn Store::folder_index(Self, User, String) -> FolderIndex raise
 pub fn Store::forget_attachment_attempt(Self, String) -> Unit raise
 pub fn Store::image_content(Self, User, String, String, Int64) -> (AttachmentImage, AttachmentObject) raise
 pub fn Store::invitation_space(Self, User, String) -> Space? raise
@@ -359,6 +392,7 @@ pub fn Store::logout(Self, String) -> Unit raise
 pub fn Store::mention_avatar(Self, User, String, String) -> Bytes? raise
 pub fn Store::mention_candidates(Self, User, String, String) -> Array[MentionCandidate] raise
 pub fn Store::mention_profile(Self, User, String, String) -> MentionProfile? raise
+pub fn Store::move_document_to_folder(Self, User, String, String?) -> Unit raise
 pub fn Store::next_account_mail(Self, origin~ : String) -> AccountMail? raise
 pub fn Store::notifications(Self, User, Int64, Bool, summary? : Bool, include_comments? : Bool) -> NotificationPage raise
 pub fn Store::open(String) -> Self raise
@@ -373,7 +407,7 @@ pub fn Store::remove_avatar(Self, User) -> AccountSettings raise
 pub fn Store::remove_document_share(Self, User, String, String) -> Unit raise
 pub fn Store::remove_space_member(Self, User, String, String) -> Unit raise
 pub fn Store::rename_document(Self, User, String, String, Int32) -> RenameDocumentResult raise
-pub fn Store::reorder_documents(Self, User, String, Array[String]) -> Unit raise
+pub fn Store::reorder_documents(Self, User, String, Array[String], scope? : DocumentOrderScope) -> Unit raise
 pub fn Store::reorder_spaces(Self, User, Array[String]) -> Unit raise
 pub fn Store::request_password_reset(Self, String) -> Unit raise
 pub fn Store::reserve_attachment(Self, User, String, String, String, Int32, String, String, AttachmentLimits, Int64) -> (Attachment, Bool) raise
@@ -395,6 +429,7 @@ pub fn Store::space_settings(Self, User, String) -> SpaceSettings raise
 pub fn Store::spaces(Self, User) -> Array[SpaceChoice] raise
 pub fn Store::trash_document(Self, User, String) -> Unit raise
 pub fn Store::trashed_documents(Self, User, String) -> Array[Document] raise
+pub fn Store::update_folder(Self, User, String, String, FolderChange) -> Folder raise
 pub fn Store::update_space_settings(Self, User, String, String, String, String, String) -> SpaceSettings raise
 pub fn Store::user_email(Self, User) -> String? raise
 

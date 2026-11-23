@@ -200,6 +200,7 @@ async fn main {
         {
           "space": space.to_json(),
           "documents": Json(db.documents(user, space.id)),
+          "structure": @json.to_json(db.folder_index(user, space.id)),
         },
         headers=private_headers(),
       )
@@ -230,7 +231,8 @@ async fn main {
         )
         return
       }
-      guard metadata_body(req)
+      let body = metadata_body(req)
+      guard body
         is Some(
           { "request_id": String(request_id), "title": String(title), .. },
         ) else {
@@ -241,15 +243,29 @@ async fn main {
         )
         return
       }
-      match db.create_document(user, space_id, request_id, title) {
+      let folder = try {
+        match body {
+          Some({ "folder_id": value, .. }) => optional_folder_id(Some(value))
+          _ => None
+        }
+      } catch {
+        error => {
+          account_error(res, error)
+          return
+        }
+      }
+      match db.create_document(user, space_id, request_id, title, folder~) {
         Created(document) =>
           res.send_json(
-            document.to_json(),
+            created_document_json(db, user, document),
             status=201,
             headers=private_headers(),
           )
         Existing(document) =>
-          res.send_json(document.to_json(), headers=private_headers())
+          res.send_json(
+            created_document_json(db, user, document),
+            headers=private_headers(),
+          )
         Missing =>
           res.send_json(
             { "message": "Space not found or access denied." },
@@ -490,6 +506,7 @@ async fn main {
     )
     settings_routes(ctx, db, attachments)
     document_management_routes(ctx, db, rooms)
+    folder_routes(ctx, db)
     document_sharing_routes(ctx, db, rooms)
     document_comment_routes(ctx, db)
     notification_routes(ctx, db)

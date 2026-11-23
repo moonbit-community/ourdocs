@@ -38,6 +38,7 @@ pub fn Store::create_document(
   space_id : String,
   request_id : String,
   title : String,
+  folder~ : String? = None,
 ) -> CreateDocumentResult raise {
   let title = title.trim().to_owned()
   if !valid_title(title) ||
@@ -64,12 +65,18 @@ pub fn Store::create_document(
     committed = true
     return Existing(document)
   }
+  if folder is Some(id) && self.space_folder(space_id, id) is None {
+    return Missing
+  }
   let id = "doc-" + random_hex(16)
   let inserted = self.db.execute(
     "INSERT INTO documents(id, space_id, title, summary, author_id) SELECT ?, m.space_id, ?, '', m.user_id FROM space_members m WHERE m.space_id = ? AND m.user_id = ?",
     [Text(id), Text(title), Text(space_id), Text(user.id)],
   )
   guard inserted.rows_affected == 1L else { return Missing }
+  if folder is Some(_) {
+    self.set_document_folder(id, folder)
+  }
   self.db.execute(
     "INSERT INTO document_create_requests(user_id, request_id, document_id) VALUES (?, ?, ?)",
     [Text(user.id), Text(request_id), Text(id)],

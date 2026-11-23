@@ -78,8 +78,8 @@ fn document_management_routes(
       )
       return
     }
-    guard metadata_body(req, max_size=32768)
-      is Some({ "documents": Array(values), .. }) else {
+    let body = metadata_body(req, max_size=32768)
+    guard body is Some({ "documents": Array(values), .. }) else {
       account_error(res, @store.AccountError::Invalid("documentOrder"))
       return
     }
@@ -92,7 +92,12 @@ fn document_management_routes(
       order.push(id)
     }
     account_reply(res, () => {
-      db.reorder_documents(user, req.params["id"].to_owned(), order)
+      let scope = match body {
+        Some({ "folder_id": folder, .. }) =>
+          @store.FolderOrder(optional_folder_id(Some(folder)))
+        _ => @store.SpaceOrder
+      }
+      db.reorder_documents(user, req.params["id"].to_owned(), order, scope~)
       ({ "saved": true }, 200, private_headers())
     })
   })
