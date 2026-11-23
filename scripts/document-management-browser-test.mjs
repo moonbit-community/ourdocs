@@ -119,8 +119,65 @@ try{
  const keyboardOrder=await ids();await page.route('**/documents/order',route=>route.fulfill({status:500,contentType:'application/json',body:'{"error":"server"}'}));await page.locator('.document-table tbody tr').first().locator('.document-grip').focus();await page.keyboard.press('ArrowDown');await page.getByRole('alert').waitFor();await page.waitForFunction(expected=>JSON.stringify([...document.querySelectorAll('.document-table tbody tr')].map(r=>r.dataset.sortId))===expected,JSON.stringify(keyboardOrder));check(true,'failed document-order save restores the previous order');await page.unroute('**/documents/order');
 
  const peer=await pageFor();await peer.goto(baseURL+'/login');await peer.getByLabel('Username',{exact:true}).fill('charlie');await peer.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await peer.getByRole('button',{name:'Sign in',exact:true}).click();await peer.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();await peer.goto(baseURL+'/documents/welcome');await peer.getByRole('heading',{name:'Welcome to our shared space',exact:true}).waitFor();await peer.locator('[data-save-status=saved]').waitFor();
- await page.locator('.document-table tbody tr[data-sort-id="welcome"]').hover();await page.locator('.document-table tbody tr[data-sort-id="welcome"]').getByRole('button',{name:'Actions for Welcome to our shared space',exact:true}).click();await page.getByRole('button',{name:'Move to trash',exact:true}).click();await page.locator('.document-trash-confirm').waitFor();check((await api.get(baseURL+'/api/documents/welcome')).status()===200,'delete action asks for confirmation before changing access');await page.locator('.document-trash-confirm').getByRole('button',{name:'Cancel',exact:true}).click();check((await api.get(baseURL+'/api/documents/welcome')).status()===200,'cancel keeps the document active');
- await page.locator('.document-table tbody tr[data-sort-id="welcome"]').hover();await page.locator('.document-table tbody tr[data-sort-id="welcome"] .document-more').click();await page.getByRole('button',{name:'Move to trash',exact:true}).click();await page.locator('.document-trash-confirm').getByRole('button',{name:'Move to trash',exact:true}).click();await toast('Document moved to trash.').waitFor();check((await api.get(baseURL+'/api/documents/welcome')).status()===404,'trashed document is unavailable through the original URL');check((await charlie.put('/api/documents/welcome/state',{data:before.content})).status()===404,'trashed document rejects collaborator writes');check(await page.locator('.sidebar-document-row[data-sort-id="welcome"]').count()===0,'deleted document leaves sidebar immediately');await peer.waitForURL(baseURL+'/spaces/product',{timeout:25000});check(true,'collaborator viewing the deleted document returns to its space');
+ const welcomeRow = page.locator('.document-table [data-sort-id="welcome"]');
+ const trashOpener = welcomeRow.getByRole('button',{name:'Actions for Welcome to our shared space',exact:true});
+ const trashDialog = page.getByRole('dialog', { name: 'Move “Welcome to our shared space” to trash?', exact: true });
+ const confirmTrash = trashDialog.getByRole('button', { name: 'Move to trash', exact: true });
+ const cancelTrash = trashDialog.getByRole('button', { name: 'Cancel', exact: true });
+ async function openTrashConfirmation() {
+  await welcomeRow.hover();
+  await trashOpener.click();
+  await page.getByRole('button', { name: 'Move to trash', exact: true }).click();
+  await trashDialog.waitFor();
+ }
+
+ await openTrashConfirmation();
+ check(await trashDialog.evaluate(dialog => dialog.matches(':modal')), 'trash confirmation uses the native modal top layer');
+ check(await cancelTrash.evaluate(button => button === document.activeElement), 'Cancel receives initial focus');
+ check((await api.get(baseURL+'/api/documents/welcome')).status()===200,'opening the modal keeps the document active');
+ await page.screenshot({ path: join(directory, 'trash-confirmation.png'), animations: 'disabled' });
+ await page.mouse.click(4, 4);
+ check(await trashDialog.isVisible(), 'a click on the backdrop keeps the destructive confirmation open');
+ await page.keyboard.press('Escape');
+ await trashDialog.waitFor({ state: 'hidden' });
+ check(await trashOpener.evaluate(button => button === document.activeElement), 'Escape restores focus to the action menu trigger');
+ await openTrashConfirmation();
+ await cancelTrash.click();
+ await trashDialog.waitFor({ state: 'hidden' });
+ check((await api.get(baseURL+'/api/documents/welcome')).status()===200,'Cancel keeps the document active');
+
+ const trashRoute = '**/api/documents/welcome';
+ let finishFirstAttempt;
+ const firstAttempt = new Promise(resolve => { finishFirstAttempt = resolve; });
+ await page.route(trashRoute, async route => {
+  if (route.request().method() !== 'DELETE') return route.continue();
+  await firstAttempt;
+  await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'server' }) });
+ });
+ await openTrashConfirmation();
+ try {
+  await Promise.all([
+   page.waitForRequest(request => request.url() === baseURL + '/api/documents/welcome' && request.method() === 'DELETE'),
+   confirmTrash.click(),
+  ]);
+  await trashDialog.and(page.locator('[aria-busy="true"]')).waitFor();
+  check(await cancelTrash.isDisabled() && await confirmTrash.isDisabled(), 'a pending confirmation disables both buttons');
+  await page.keyboard.press('Escape');
+  check(await trashDialog.isVisible(), 'Escape keeps the pending confirmation open');
+ } finally {
+  finishFirstAttempt();
+ }
+ await trashDialog.getByRole('alert').waitFor();
+ check(await confirmTrash.isEnabled(), 'a mutation error appears inside the modal and allows retry');
+ await page.unroute(trashRoute);
+ await confirmTrash.click();
+ await trashDialog.waitFor({ state: 'hidden' });
+ await toast('Document moved to trash.').waitFor();
+ check((await api.get(baseURL+'/api/documents/welcome')).status()===404,'trashed document is unavailable through the original URL');
+ check((await charlie.put('/api/documents/welcome/state',{data:before.content})).status()===404,'trashed document rejects collaborator writes');
+ check(await page.locator('.sidebar-document-row[data-sort-id="welcome"]').count()===0,'deleted document leaves sidebar immediately');
+ await peer.waitForURL(baseURL+'/spaces/product',{timeout:25000});
+ check(true,'collaborator viewing the deleted document returns to its space');
  const restoreWelcome=page.locator('.trash-document-row').filter({hasText:'Welcome to our shared space'}).getByRole('button',{name:'Restore',exact:true});
  async function openTrash(){
   check(await page.getByRole('link',{name:'Trash',exact:true}).count()===0,'Trash is tucked into the space menu');
@@ -138,7 +195,15 @@ try{
  const restored=await(await api.get(baseURL+'/api/documents/welcome')).json();check(restored.content.state===before.content.state&&restored.content.revision===before.content.revision,'restore retains the exact document state and revision');
  await toast('Document restored.').waitFor();
  await page.getByRole('link',{name:'All documents',exact:true}).click();await page.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();check(JSON.stringify(await ids())===JSON.stringify(keyboardOrder),'restored document returns to the manual position');
- await page.locator('.sidebar-document-row[data-sort-id="welcome"] .document-link').click();await page.getByRole('heading',{name:'Welcome to our shared space',exact:true}).waitFor();await page.locator('.sidebar-document-row[data-sort-id="welcome"]').hover();await page.locator('.sidebar-document-row[data-sort-id="welcome"] .document-more').click();await page.getByRole('button',{name:'Move to trash',exact:true}).click();await page.locator('.document-trash-confirm').getByRole('button',{name:'Move to trash',exact:true}).click();await page.waitForURL(baseURL+'/spaces/product');check(true,'clicking a sidebar row opens its document, and deleting it returns to its space');
+ const welcomeSidebar = page.locator('.sidebar-document-row[data-sort-id="welcome"]');
+ await welcomeSidebar.locator('.document-link').click();
+ await page.getByRole('heading', { name: 'Welcome to our shared space', exact: true }).waitFor();
+ await welcomeSidebar.hover();
+ await welcomeSidebar.locator('.document-more').click();
+ await page.getByRole('button', { name: 'Move to trash', exact: true }).click();
+ await confirmTrash.click();
+ await page.waitForURL(baseURL + '/spaces/product');
+ check(true, 'trashing an open document from the sidebar returns to its space');
  const denied=await request.newContext({baseURL,extraHTTPHeaders:headers});await denied.post('/api/login',{data:{username:'bob',password:'Ourdocs123!'}});check((await denied.delete('/api/documents/welcome')).status()===404,'outside account cannot trash a document');check((await denied.post('/api/documents/welcome/restore')).status()===404,'outside account cannot restore a document');check((await denied.get('/api/spaces/product/trash')).status()===404,'trash listing is space-authorized');await denied.dispose();
  const simple=await request.newContext({baseURL});check((await simple.delete('/api/documents/welcome')).status()===403,'delete requires a non-simple source header');check((await simple.put('/api/spaces/product/documents/order',{headers,data:{documents:keyboardOrder}})).status()===401,'anonymous document ordering is rejected');await simple.dispose();
  await page.reload();await page.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();
@@ -158,5 +223,15 @@ try{
  await page.waitForFunction(id=>document.querySelectorAll('.document-table tbody tr')[1]?.dataset.sortId===id,beforeSort[0]);
  await toggle.click();await firstGrip.waitFor({state:'hidden'});check(await toggle.getAttribute('aria-pressed')==='false','leaving sorting mode gives its space back to the title');
  await firstListRow.hover();await firstListRow.locator('.document-more').click();await page.getByRole('button',{name:'Move to trash',exact:true}).waitFor();await page.screenshot({path:join(directory,'documents-mobile.png'),fullPage:true,animations:'disabled'});
+ await page.getByRole('button', { name: 'Move to trash', exact: true }).click();
+ const mobileDialog = page.getByRole('dialog', { name: /^Move .+ to trash\?$/ });
+ await mobileDialog.waitFor();
+ check(await mobileDialog.evaluate(dialog => {
+  const box = dialog.getBoundingClientRect();
+  return box.left >= 12 && box.right <= innerWidth - 12 && box.top >= 0 && box.bottom <= innerHeight;
+ }), 'the confirmation fits inside the 320px viewport');
+ await page.screenshot({ path: join(directory, 'trash-confirmation-mobile.png'), animations: 'disabled' });
+ await mobileDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+ await mobileDialog.waitFor({ state: 'hidden' });
  await charlie.dispose();check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Document management passed ('+checks+' assertions). Evidence: '+directory);
 }catch(error){console.error(log);console.error(errors);for(const [index,context]of contexts.entries())for(const page of context.pages()){console.error(await page.locator('body').innerText());await page.screenshot({path:join(directory,'failure-'+index+'.png'),fullPage:true,animations:'disabled'});}throw error;}finally{await writeFile(join(directory,'server.log'),log);for(const context of contexts)await context.close();await closeBrowser(browser);if(server)await stopChildServer(server);}

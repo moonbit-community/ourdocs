@@ -45,15 +45,7 @@ enum FolderMsg {
 }
 
 ///|
-extern "js" fn set_folder_dialog(open : Bool, opener : String) -> Unit =
-  #|(open, opener) => {
-  #|  const dialog = document.getElementById('workspace-folder-dialog');
-  #|  if (!dialog) return;
-  #|  if (open && !dialog.open) {
-  #|    document.getElementById(opener)?.focus({ preventScroll: true });
-  #|    dialog.showModal();
-  #|  } else if (!open && dialog.open) dialog.close();
-  #|}
+let folder_dialog_id = "workspace-folder-dialog"
 
 ///|
 extern "js" fn folder_name_value() -> String =
@@ -62,11 +54,6 @@ extern "js" fn folder_name_value() -> String =
 ///|
 extern "js" fn sidebar_folder_is_open(id : String) -> Bool =
   #|id => document.getElementById('sidebar-children-' + id)?.hidden === false
-
-///|
-fn folder_dialog_command(open : Bool, opener~ : String = "") -> @rabbita.Cmd {
-  @cmd.custom_cmd(_ => set_folder_dialog(open, opener), kind=@cmd.after_render)
-}
 
 ///|
 fn folder_action_parent(action : FolderAction, index : FolderIndex) -> String? {
@@ -283,11 +270,11 @@ fn folders_component(
                 ""
               },
             },
-            folder_dialog_command(true, opener~),
+            @modal.show(folder_dialog_id, opener~),
           )
         }
-        CloseFolderForm if !state.busy =>
-          (empty_folder_form, folder_dialog_command(false))
+        CloseFolderForm if !state.busy && state.action is Some(_) =>
+          (empty_folder_form, @modal.close(folder_dialog_id))
         FolderName(name) if !state.busy => {
           let request_id = if state.action is Some(AddFolder(_, ..)) &&
             !state.error.is_empty() {
@@ -443,7 +430,7 @@ fn folders_component(
           if response.status == 401 {
             return (
               empty_folder_form,
-              @rabbita.batch([folder_dialog_command(false), expired]),
+              @rabbita.batch([@modal.close(folder_dialog_id), expired]),
             )
           }
           if folder_changed(state, action, response, space)
@@ -457,7 +444,7 @@ fn folders_component(
                 } else {
                   @rabbita.none
                 },
-                folder_dialog_command(false),
+                @modal.close(folder_dialog_id),
                 navigate,
                 @toast.show(
                   message + ":" + space,

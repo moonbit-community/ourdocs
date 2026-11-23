@@ -343,17 +343,12 @@ fn comments_dialog_view(
   emit : @rabbita.Emit[CommentMsg],
 ) -> @html.Html {
   let close = @i18n.text(language, "comments.close")
-  @html.dialog(
-    id~,
+  @modal.view(
+    id,
     class="comments-dialog",
     attrs=Attrs::build().aria_labelledby(id + "-title"),
-    on_close=emit.map(_ => {
-      if comments_did_close(id) {
-        CommentsClosed
-      } else {
-        RefreshComments
-      }
-    }),
+    on_close=emit(CommentsClosed),
+    fallback_focus=id + "-trigger",
     [
       @html.header(class="comments-header", [
         @html.h2(

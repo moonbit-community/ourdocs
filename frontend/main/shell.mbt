@@ -417,7 +417,10 @@ fn workspace_component(
         ),
         main_(
           class="main-panel",
-          attrs=Attrs::build().data_set("editor-scrollport", ""),
+          attrs=Attrs::build()
+            .id("workspace-main")
+            .tabindex(-1)
+            .data_set("editor-scrollport", ""),
           [
             error_banner(language, session.error),
             document_management_feedback(management, language, document_emit),

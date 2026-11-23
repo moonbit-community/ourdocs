@@ -362,6 +362,13 @@ try {
   await expectHighlight(bob, true);
   await open(bob);
   await panel(bob).waitFor();
+  await panel(bob).getByRole('button', { name: 'Close comments', exact: true }).focus();
+  await bob.setViewportSize({ width: 1420, height: 920 });
+  await bob.waitForFunction(() => document.querySelector('.comments-dialog[open]:not(:modal)'));
+  assert.ok(await panel(bob).getByRole('button', { name: 'Close comments', exact: true })
+    .evaluate(button => document.activeElement === button));
+  await bob.setViewportSize({ width: 390, height: 844 });
+  await bob.waitForFunction(() => document.querySelector('.comments-dialog:modal'));
   await bob.keyboard.press('Escape');
   await panel(bob).waitFor({ state: 'hidden' });
   await bob.waitForFunction(() => {

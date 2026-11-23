@@ -7,56 +7,37 @@ extern "js" fn comments_visible() -> Bool =
   #|() => !document.hidden && navigator.onLine
 
 ///|
-extern "js" fn set_comments_dialog(
-  id : String,
-  open : Bool,
-  slot : String,
-) -> Unit =
-  #|(id, open, slot) => {
-  #|  const dialog = document.getElementById(id);
-  #|  if (!dialog) return;
-  #|  if (!open) {
-  #|    if (dialog.open) dialog.close();
-  #|    return;
-  #|  }
-  #|  const compact = matchMedia('(max-width: 1050px)').matches;
-  #|  const fromMarker = slot === 'marker';
-  #|  if (fromMarker && !compact) {
-  #|    if (!dialog.open) {
-  #|      const editor = document.activeElement;
-  #|      dialog.show();
-  #|      editor?.focus({ preventScroll: true });
-  #|    }
-  #|    return;
-  #|  }
-  #|  if (!dialog.open) {
-  #|    if (slot === 'title') document.getElementById(id + '-trigger')?.focus({ preventScroll: true });
-  #|    if (compact) dialog.showModal();
-  #|    else dialog.show();
-  #|  }
-  #|  dialog.querySelector('[data-comment-focus="' + (fromMarker ? 'thread' : slot) + '"]')?.focus({ preventScroll: true });
-  #|}
-
-///|
 fn change_comments_dialog(
   id : String,
   open : Bool,
   compose~ : Bool = false,
   from_marker~ : Bool = false,
 ) -> @rabbita.Cmd {
+  if !open {
+    return @modal.close(id)
+  }
   @cmd.custom_cmd(
     _ => {
-      set_comments_dialog(
+      let compact = comments_compact()
+      @modal.set_open(
         id,
-        open,
-        if compose {
-          "input"
-        } else if from_marker {
-          "marker"
-        } else {
-          "title"
-        },
+        true,
+        modal=compact,
+        opener=if !compose && !from_marker { id + "-trigger" } else { "" },
+        preserve_focus=from_marker,
       )
+      if !from_marker || compact {
+        focus_comments_slot(
+          id,
+          if compose {
+            "input"
+          } else if from_marker {
+            "thread"
+          } else {
+            "title"
+          },
+        )
+      }
     },
     kind=@cmd.after_render,
   )
@@ -70,17 +51,6 @@ fn focus_comment_heading(id : String, slot : String) -> @rabbita.Cmd {
 ///|
 extern "js" fn focus_comments_slot(id : String, slot : String) -> Unit =
   #|(id, slot) => document.getElementById(id)?.querySelector('[data-comment-focus="' + slot + '"]')?.focus({ preventScroll: true })
-
-///|
-extern "js" fn comments_did_close(id : String) -> Bool =
-  #|(id) => {
-  #|  const dialog = document.getElementById(id);
-  #|  if (!dialog || dialog.open) return false;
-  #|  if (document.activeElement === document.body || dialog.contains(document.activeElement)) {
-  #|    document.getElementById(id + '-trigger')?.focus({ preventScroll: true });
-  #|  }
-  #|  return true;
-  #|}
 
 ///|
 extern "js" fn paint_comment_range(
@@ -102,20 +72,16 @@ extern "js" fn watch_comments(
   id : String,
   editor : String,
   refresh : () -> Unit,
+  resize : (Bool) -> Unit,
   open_marker : (String) -> Unit,
 ) -> () -> Unit =
-  #|(id, editor, refresh, openMarker) => {
+  #|(id, editor, refresh, resize, openMarker) => {
   #|  const abort = new AbortController();
   #|  const options = { signal: abort.signal };
   #|  const media = matchMedia('(max-width: 1050px)');
   #|  media.addEventListener('change', () => {
-  #|    const dialog = document.getElementById(id);
-  #|    if (!dialog?.open) return;
-  #|    const focus = dialog.contains(document.activeElement) ? document.activeElement : null;
-  #|    dialog.close();
-  #|    if (media.matches) dialog.showModal();
-  #|    else dialog.show();
-  #|    focus?.focus({ preventScroll: true });
+  #|    if (!document.getElementById(id)?.open) return;
+  #|    resize(media.matches);
   #|    refresh();
   #|  }, options);
   #|  document.addEventListener('ourdocs-annotation-open', event => {
@@ -142,6 +108,7 @@ fn load_comments_binding(
     id,
     editor,
     () => scheduler.add(emit(RefreshComments)),
+    compact => @modal.set_open(id, true, modal=compact),
     thread => scheduler.add(emit(OpenComment(thread, CommentMarkerClick))),
   )
   Some({

@@ -17,7 +17,7 @@ struct TrashDocuments {
 
 ///|
 enum DocumentManagementMsg {
-  AskTrash(Document)
+  AskTrash(Document, String)
   CancelTrash
   ConfirmTrash
   TrashedDocument(Response)
@@ -32,6 +32,9 @@ enum DocumentManagementMsg {
   RefreshedDocuments(Int32, Response)
   CheckActiveDocument(String, Response)
 }
+
+///|
+let trash_dialog_id = "document-trash-confirm"
 
 ///|
 suberror DocumentManagementBinding {
@@ -132,12 +135,13 @@ fn document_management_component(
     },
     update=(state, language, msg, emit) => {
       match msg {
-        AskTrash(document) if !state.busy =>
+        AskTrash(document, opener) if !state.busy && state.confirm is None =>
           (
             { ..state, confirm: Some(document), error: "", unavailable: false, },
-            @rabbita.none,
+            @modal.show(trash_dialog_id, opener~),
           )
-        CancelTrash => ({ ..state, confirm: None, }, @rabbita.none)
+        CancelTrash if !state.busy && state.confirm is Some(_) =>
+          ({ ..state, confirm: None, error: "", }, @rabbita.none)
         ConfirmTrash if !state.busy => {
           guard state.confirm is Some(doc) else {
             return (state, @rabbita.none)
@@ -159,7 +163,10 @@ fn document_management_component(
         }
         TrashedDocument(response) => {
           if response.status == 401 {
-            return ({ ..state, busy: false, }, expired)
+            return (
+              { ..state, busy: false, confirm: None, },
+              @rabbita.batch([@modal.close(trash_dialog_id), expired]),
+            )
           }
           if response.status == 204 {
             guard state.confirm is Some(doc) else {
@@ -171,6 +178,7 @@ fn document_management_component(
             return (
               { ..state, busy: false, confirm: None, error: "", },
               @rabbita.batch([
+                @modal.close(trash_dialog_id),
                 @toast.show(
                   "documents:trashed:" + space,
                   @i18n.text(language, "documents.trashed"),
@@ -567,7 +575,10 @@ fn document_actions(
         type_="button",
         class="document-action-item danger",
         disabled=busy,
-        on_click=emit(AskTrash(doc)),
+        attrs=Attrs::build()
+          .aria_haspopup("dialog")
+          .aria_controls(trash_dialog_id),
+        on_click=emit(AskTrash(doc, id + "-trigger")),
         [icon("trash"), span(@i18n.text(language, "documents.moveToTrash"))],
       ),
     ],
@@ -631,43 +642,29 @@ fn document_management_feedback(
   emit : @rabbita.Emit[DocumentManagementMsg],
 ) -> @html.Html {
   div(class="document-management-feedback", [
-    if state.confirm is Some(doc) {
-      div(
-        class="document-trash-confirm",
-        attrs=Attrs::build()
-          .role("group")
-          .aria_label(@i18n.text(language, "documents.moveToTrash")),
-        [
-          div([
-            @html.strong(
-              @i18n.text(language, "documents.trashConfirm", params={
-                "title": doc.title,
-              }),
-            ),
-            p(@i18n.text(language, "documents.trashHint")),
-          ]),
-          div(class="document-confirm-actions", [
-            button(
-              type_="button",
-              class="secondary-button",
-              disabled=state.busy,
-              on_click=emit(CancelTrash),
-              @i18n.text(language, "action.cancel"),
-            ),
-            button(
-              type_="button",
-              class="danger-button",
-              disabled=state.busy,
-              on_click=emit(ConfirmTrash),
-              @i18n.text(language, "documents.moveToTrash"),
-            ),
-          ]),
-        ],
-      )
+    @modal.confirm(
+      trash_dialog_id,
+      @i18n.text(language, "documents.trashConfirm", params={
+        "title": state.confirm.map(doc => doc.title).unwrap_or(""),
+      }),
+      @i18n.text(language, "documents.trashHint"),
+      @i18n.text(language, "action.cancel"),
+      @i18n.text(language, "documents.moveToTrash"),
+      emit(CancelTrash),
+      emit(ConfirmTrash),
+      busy=state.busy,
+      error=if state.confirm is Some(_) {
+        error_banner(language, state.error)
+      } else {
+        nothing
+      },
+      fallback_focus="workspace-main",
+    ),
+    if state.confirm is None {
+      error_banner(language, state.error)
     } else {
       nothing
     },
-    error_banner(language, state.error),
     if state.unavailable {
       p(
         class="document-management-notice",

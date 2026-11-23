@@ -259,7 +259,7 @@ fn folder_dialog_view(
               @i18n.text(language, "error." + state.error),
             )
           },
-          div(class="folder-form-actions", [
+          div(class="ui-modal-actions", [
             button(
               type_="button",
               class="text-button",
@@ -297,16 +297,16 @@ fn folder_dialog_view(
     []
   }
   let attrs = Attrs::build().aria_labelledby("workspace-folder-heading")
-  @html.dialog(
-    id="workspace-folder-dialog",
+  @modal.view(
+    folder_dialog_id,
     class="folder-dialog",
     attrs=if state.action is Some(DeleteFolderItem(_)) {
       attrs.aria_describedby("folder-delete-message")
     } else {
       attrs
     },
-    on_cancel=emit(CloseFolderForm),
-    on_close=emit.map(_ => CloseFolderForm),
+    on_close=emit(CloseFolderForm),
+    dismissible=!state.busy,
     contents,
   )
 }

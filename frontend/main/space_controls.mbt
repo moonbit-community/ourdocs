@@ -556,6 +556,9 @@ fn create_space_component(
 }
 
 ///|
+let remove_member_dialog_id = "space-remove-member-confirm"
+
+///|
 fn space_members_component(
   user : User,
   id : String,
@@ -612,9 +615,20 @@ fn space_members_component(
               owner=user.id,
             ),
           )
-        AskRemoveMember(id) => ({ ..state, confirm_member: id, }, @rabbita.none)
-        CancelRemoveMember => ({ ..state, confirm_member: "", }, @rabbita.none)
-        RemoveMember(member_id) if !state.busy =>
+        AskRemoveMember(member_id) if !state.busy &&
+          state.confirm_member.is_empty() =>
+          (
+            { ..state, confirm_member: member_id, error: "", },
+            @modal.show(
+              remove_member_dialog_id,
+              opener=remove_member_dialog_id + "-" + member_id,
+            ),
+          )
+        CancelRemoveMember if !state.busy && !state.confirm_member.is_empty() =>
+          ({ ..state, confirm_member: "", error: "", }, @rabbita.none)
+        RemoveMember(member_id) if !state.busy &&
+          !member_id.is_empty() &&
+          state.confirm_member == member_id =>
           (
             { ..state, busy: true, error: "", },
             request(
@@ -629,12 +643,20 @@ fn space_members_component(
         | RevokedSpace(response)
         | RemovedMember(response) => {
           if response.status == 401 {
-            return ({ ..state, busy: false, }, expired)
+            return (
+              { ..state, busy: false, confirm_member: "", },
+              @rabbita.batch([@modal.close(remove_member_dialog_id), expired]),
+            )
           }
           if response.status == 202 || response.status == 204 {
             return (
               { ..state, busy: false, error: "", confirm_member: "", },
               @rabbita.batch([
+                if msg is RemovedMember(_) {
+                  @modal.close(remove_member_dialog_id)
+                } else {
+                  @rabbita.none
+                },
                 refresh(Refresh),
                 if response.status == 202 {
                   @toast.show(
@@ -662,7 +684,32 @@ fn space_members_component(
     state,
     language,
   ) => {
+    let name = match members {
+      Ready(data) =>
+        data.members
+        .iter()
+        .find_first(person => person.id == state.confirm_member)
+        .map(person => person.display_name)
+        .unwrap_or("")
+      _ => ""
+    }
     space_settings_page(language, id, "/members", [
+      @modal.confirm(
+        remove_member_dialog_id,
+        @i18n.text(language, "settings.removeMember"),
+        @i18n.text(language, "settings.removeConfirm", params={ "name": name }),
+        @i18n.text(language, "action.cancel"),
+        @i18n.text(language, "settings.removeMember"),
+        emit(CancelRemoveMember),
+        emit(RemoveMember(state.confirm_member)),
+        busy=state.busy,
+        error=if !state.confirm_member.is_empty() {
+          error_banner(language, state.error)
+        } else {
+          nothing
+        },
+        fallback_focus="workspace-main",
+      ),
       match members {
         Pending => loading_view(language, false)
         Unavailable(error) => failure_view(language, error, refresh(Refresh))
@@ -689,9 +736,13 @@ fn space_members_component(
                       ),
                       if data.can_invite && person.id != user.id {
                         button(
+                          id=remove_member_dialog_id + "-" + person.id,
                           type_="button",
                           class="danger-text-button",
                           disabled=state.busy,
+                          attrs=Attrs::build()
+                            .aria_haspopup("dialog")
+                            .aria_controls(remove_member_dialog_id),
                           on_click=emit(AskRemoveMember(person.id)),
                           @i18n.text(language, "settings.removeMember"),
                         )
@@ -702,36 +753,6 @@ fn space_members_component(
                   ])
                 }),
               ),
-              if !state.confirm_member.is_empty() {
-                div(class="settings-confirm", [
-                  p(
-                    @i18n.text(language, "settings.removeConfirm", params={
-                      "name": data.members
-                      .iter()
-                      .find_first(person => person.id == state.confirm_member)
-                      .map(person => person.display_name)
-                      .unwrap_or(""),
-                    }),
-                  ),
-                  div([
-                    button(
-                      type_="button",
-                      class="danger-button",
-                      disabled=state.busy,
-                      on_click=emit(RemoveMember(state.confirm_member)),
-                      @i18n.text(language, "settings.removeMember"),
-                    ),
-                    button(
-                      type_="button",
-                      class="secondary-button",
-                      on_click=emit(CancelRemoveMember),
-                      @i18n.text(language, "action.cancel"),
-                    ),
-                  ]),
-                ])
-              } else {
-                nothing
-              },
             ]),
             if data.can_invite {
               div([
@@ -770,7 +791,11 @@ fn space_members_component(
                         ),
                       ),
                     ),
-                    error_banner(language, state.error),
+                    if state.confirm_member.is_empty() {
+                      error_banner(language, state.error)
+                    } else {
+                      nothing
+                    },
                   ]),
                 ]),
                 section(class="settings-section", [
