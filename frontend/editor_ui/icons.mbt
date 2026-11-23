@@ -53,6 +53,8 @@ fn glyph(name : String) -> @html.Html {
     "copy" => "M9 9h11v11H9z M5 15H3V3h12v2"
     "delete" => "M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7"
     "close" => "m6 6 12 12 M18 6 6 18"
+    "comment" =>
+      "M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Z M8 9h8 M8 13h5"
     _ => "m8 10 4 4 4-4"
   }
   @html.span(

@@ -51,21 +51,32 @@ pub fn Session::resolve_selection(
   try {
     let start = @yrs.StickyIndex::decode_v1(anchor)
     let end = @yrs.StickyIndex::decode_v1(focus)
-    let a = start.get_offset(self.store.doc)
-    let b = end.get_offset(self.store.doc)
-    guard a is Some(a) &&
-      b is Some(b) &&
-      a.branch == @yrs.Root("ourdocs.blocks.v1") &&
-      b.branch == a.branch else {
-      return None
-    }
-    Some({
-      anchor: domain_point(self.store, a.index, start),
-      focus: domain_point(self.store, b.index, end),
-    })
+    resolve_sticky_selection(self.store, start, end)
   } catch {
     _ => None
   }
+}
+
+///|
+fn resolve_sticky_selection(
+  store : Store,
+  start : @yrs.StickyIndex,
+  end : @yrs.StickyIndex,
+  physical? : Array[Entry],
+  ordered? : Array[Entry],
+) -> @core.Selection? {
+  guard start.get_offset(store.doc) is Some(a) &&
+    end.get_offset(store.doc) is Some(b) &&
+    a.branch == @yrs.Root("ourdocs.blocks.v1") &&
+    b.branch == a.branch else {
+    return None
+  }
+  let physical = physical.unwrap_or_else(() => entries(store))
+  let ordered = ordered.unwrap_or_else(() => ordered_entries(store, physical~))
+  Some({
+    anchor: domain_point(store, a.index, start, physical~, ordered~),
+    focus: domain_point(store, b.index, end, physical~, ordered~),
+  })
 }
 
 ///|

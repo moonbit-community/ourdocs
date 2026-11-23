@@ -6,6 +6,7 @@ fn selection_control_order() -> Array[Array[String]] {
     ["cut", "copy", "paste"],
     ["inline", "link", "colors"],
     ["alignment"],
+    ["comment"],
     ["merge", "split", "fill", "delete", "more"],
   ]
 }

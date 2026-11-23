@@ -8,6 +8,10 @@ import {
 // Values
 
 // Errors
+type CommentSignal
+
+type CommentsBinding
+
 type DocumentManagementBinding
 
 type ImageBinding

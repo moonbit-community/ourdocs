@@ -2,6 +2,7 @@
 pub fn chrome(
   editor : @browser.Editor,
   language : @rabbita.Val[String],
+  comment~ : @rabbita.Emit[Unit]? = None,
 ) -> @rabbita.Val[@html.Html] {
   let context = language.map2(editor.folded_headings, (language, folded) => {
     (language, folded)
@@ -42,7 +43,7 @@ pub fn chrome(
         command,
       )
     },
-    subscriptions=(_, _, emit) => {
+    subscriptions=(state, _, emit) => {
       @sub.batch([
         @sub.every(60, emit(Tick)),
         @browser.input_events(editor.id, emit.map(event => Input(event))),
@@ -55,7 +56,15 @@ pub fn chrome(
         @sub.custom_sub(
           "chrome:\{editor.id}",
           Local,
-          ChromeBinding(editor, emit),
+          ChromeBinding(
+            editor,
+            emit,
+            if state.clipboard_busy || state.surface is ColorEditor(_, _) {
+              None
+            } else {
+              comment
+            },
+          ),
           @sub.SubLoader(load_chrome),
         ),
       ])
@@ -122,6 +131,7 @@ pub fn chrome(
               view,
               state.last_color,
               emit,
+              comment~,
               more_open=state.surface is SelectionMenu(_),
               clipboard_busy=state.clipboard_busy,
               clipboard_error=state.clipboard_error,
@@ -133,6 +143,7 @@ pub fn chrome(
               view,
               state.last_color,
               emit,
+              comment~,
               colors_open=true,
               clipboard_busy=state.clipboard_busy,
               clipboard_error=state.clipboard_error,

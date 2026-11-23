@@ -3,18 +3,19 @@ package "ourdocs/frontend/editor_ui"
 
 import {
   "moonbit-community/rabbita",
+  "moonbit-community/rabbita/cmd",
   "moonbit-community/rabbita/html",
   "ourdocs/blocks/browser",
 }
 
 // Values
-pub fn chrome(@browser.Editor, @rabbita.Val[String]) -> @rabbita.Val[@html.Html]
+pub fn chrome(@browser.Editor, @rabbita.Val[String], comment? : @cmd.Emit[Unit]?) -> @rabbita.Val[@html.Html]
 
 pub fn code_display_options() -> @rabbita.Val[@browser.CodeSettingsRenderer]
 
 pub fn code_language_picker(@browser.CodeLanguagePicker) -> @html.Html
 
-pub fn view(@browser.Editor, @rabbita.Val[String]) -> @rabbita.Val[@html.Html]
+pub fn view(@browser.Editor, @rabbita.Val[String], comment? : @cmd.Emit[Unit]?) -> @rabbita.Val[@html.Html]
 
 // Errors
 

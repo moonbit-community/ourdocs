@@ -9,6 +9,8 @@ priv struct InboxItem {
   created_at : String
   unread : Bool
   todo_preview : String?
+  thread_id : String?
+  comment_kind : String?
 }
 
 ///|
@@ -122,9 +124,9 @@ fn load_inbox(
 ) -> (Inbox, @rabbita.Cmd) {
   let ticket = state.ticket + 1
   let path = if !state.open {
-    "/api/notifications?summary=1"
+    "/api/notifications?comments=1&summary=1"
   } else {
-    "/api/notifications?unread=" +
+    "/api/notifications?comments=1&unread=" +
     (if state.unread_only { "1" } else { "0" }) +
     "&before=" +
     (if state.before.is_empty() { "0" } else { encoded(state.before) })
@@ -146,7 +148,7 @@ fn notifications_component(
   user : User,
   language : @rabbita.Val[String],
   expired : @rabbita.Cmd,
-  visit_mention : @rabbita.Emit[(String, String, @rabbita.Cmd)],
+  visit_notification : @rabbita.Emit[(String, String, @rabbita.Cmd)],
 ) -> @rabbita.Val[@html.Html] {
   let owner = user.id
   let (state, emit) = @rabbita.create_state_with_init(
@@ -242,7 +244,7 @@ fn notifications_component(
             @rabbita.batch([
               close,
               request(
-                "/api/notifications/read",
+                "/api/notifications/read?comments=1",
                 "POST",
                 { "id": Json(item.id) },
                 emit.map(response => InboxRead(response)),
@@ -255,7 +257,7 @@ fn notifications_component(
           (
             { ..state, marking: true, read_failed: false, },
             request(
-              "/api/notifications/read",
+              "/api/notifications/read?comments=1",
               "POST",
               { "all": Json(true) },
               emit.map(response => InboxRead(response)),
@@ -285,7 +287,7 @@ fn notifications_component(
     },
   )
   state.view2(language, (state, language) => {
-    inbox_view(state, language, emit, visit_mention)
+    inbox_view(state, language, emit, visit_notification)
   })
 }
 
@@ -294,7 +296,7 @@ fn inbox_view(
   state : Inbox,
   language : String,
   emit : @rabbita.Emit[InboxMsg],
-  visit_mention : @rabbita.Emit[(String, String, @rabbita.Cmd)],
+  visit_notification : @rabbita.Emit[(String, String, @rabbita.Cmd)],
 ) -> @html.Html {
   let label = @i18n.text(language, "inbox.title")
   let unread = state.page.unread
@@ -433,7 +435,16 @@ fn inbox_view(
                 item.actor
               }
               let path = "/documents/\{encoded(item.document_id)}"
-              let href = path + "#mention-" + item.mention_id
+              let fragment = match item.thread_id {
+                Some(id) => "comment-" + id
+                None => "mention-" + item.mention_id
+              }
+              let href = path + "#" + fragment
+              let message = match item.comment_kind {
+                Some("reply") => "inbox.commentReply"
+                Some("mention") => "inbox.commentMention"
+                _ => "inbox.mentioned"
+              }
               @html.li(
                 a(
                   class="notification-row",
@@ -449,8 +460,8 @@ fn inbox_view(
                         @rabbita.none
                       } else {
                         event.prevent_default()
-                        visit_mention(
-                          (path, item.mention_id, emit(InboxVisit(item))),
+                        visit_notification(
+                          (path, fragment, emit(InboxVisit(item))),
                         )
                       }
                     }),
@@ -464,9 +475,7 @@ fn inbox_view(
                     div(class="notification-row-content", [
                       span(
                         class="notification-message",
-                        @i18n.text(language, "inbox.mentioned", params={
-                          "name": actor,
-                        }),
+                        @i18n.text(language, message, params={ "name": actor }),
                       ),
                       span(class="notification-document", item.title),
                       match item.todo_preview {

@@ -59,6 +59,7 @@ fn notification_routes(
             before,
             query.get("unread") == Some("1"),
             summary=query.get("summary") == Some("1"),
+            include_comments=query.get("comments") == Some("1"),
           ),
         ),
         200,
@@ -68,6 +69,7 @@ fn notification_routes(
   })
   ctx.post("/api/notifications/read", (req, res) => {
     guard share_user(db, req, res, mutation=true) is Some(user) else { return }
+    let include_comments = req.query().get("comments") == Some("1")
     let body = metadata_body(req)
     account_reply(res, () => {
       let id = match body {
@@ -75,7 +77,7 @@ fn notification_routes(
           let value = @string.parse_int64(id) catch {
             _ => raise @store.AccountError::Invalid("id")
           }
-          if value <= 0L {
+          if value == 0L || (value < 0L && !include_comments) {
             raise @store.AccountError::Invalid("id")
           }
           Some(value)
@@ -83,7 +85,7 @@ fn notification_routes(
         Some({ "all": True, .. }) => None
         _ => raise @store.AccountError::Invalid("id")
       }
-      db.read_notifications(user, id)
+      db.read_notifications(user, id, include_comments~)
       (Json::null(), 204, private_headers())
     })
   })

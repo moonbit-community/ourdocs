@@ -4,8 +4,9 @@
 pub fn view(
   editor : @browser.Editor,
   language : @rabbita.Val[String],
+  comment~ : @rabbita.Emit[Unit]? = None,
 ) -> @rabbita.Val[@html.Html] {
-  let controls = chrome(editor, language)
+  let controls = chrome(editor, language, comment~)
   let tables = table_controls(editor, language)
   editor.view.view3(controls, tables, (document, controls, tables) => {
     @html.div(

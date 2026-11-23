@@ -1,6 +1,6 @@
 ///|
 priv suberror ChromeBinding {
-  ChromeBinding(@browser.Editor, @rabbita.Emit[ChromeMsg])
+  ChromeBinding(@browser.Editor, @rabbita.Emit[ChromeMsg], @rabbita.Emit[Unit]?)
 }
 
 ///|
@@ -16,13 +16,26 @@ fn load_chrome(
   payload : Error,
   scheduler : &@cmd.Scheduler,
 ) -> @sub.RunningSub? {
-  guard payload is ChromeBinding(editor, emit) else { return None }
+  guard payload is ChromeBinding(editor, emit, comment) else { return None }
   let id = editor.id
   let mut tagger = emit
   let mut would_move = editor.would_move_block
-  let bridge = attach_chrome(id, @menu.trigger_hover_allowed, raw => {
-    scheduler.add(tagger(Event(raw)))
-  })
+  let mut read = editor.read
+  let mut comment = comment
+  let bridge = attach_chrome(
+    id,
+    @menu.trigger_hover_allowed,
+    repeat => {
+      guard comment is Some(add) && commentable_selection(read()) else {
+        return false
+      }
+      if !repeat {
+        scheduler.add(add(()))
+      }
+      true
+    },
+    raw => scheduler.add(tagger(Event(raw))),
+  )
   let drag = attach_drag(
     id,
     create_drag_feedback,
@@ -39,9 +52,11 @@ fn load_chrome(
       detach_chrome(bridge)
     },
     update_tagger: payload => {
-      if payload is ChromeBinding(next_editor, next) {
+      if payload is ChromeBinding(next_editor, next, next_comment) {
         tagger = next
         would_move = next_editor.would_move_block
+        read = next_editor.read
+        comment = next_comment
       }
     },
   })
@@ -51,9 +66,10 @@ fn load_chrome(
 extern "js" fn attach_chrome(
   id : String,
   hover_allowed : () -> Bool,
+  comment_selection : (Bool) -> Bool,
   callback : (String) -> Unit,
 ) -> ChromeBridge =
-  #|(id, hoverAllowed, callback) => {
+  #|(id, hoverAllowed, commentSelection, callback) => {
   #|  const abort = new AbortController(), options = {signal:abort.signal};
   #|  const surface = () => document.getElementById(id);
   #|  const root = () => document.querySelector(`[data-editor-chrome="${id}"]`);
@@ -98,6 +114,12 @@ extern "js" fn attach_chrome(
   #|      if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopImmediatePropagation();radios[current]?.click();return;}
   #|    }
   #|    if (document.documentElement.classList.contains('editor-is-dragging'))return;
+  #|    if ((event.metaKey || event.ctrlKey) && event.altKey && !event.shiftKey &&
+  #|        event.code === 'KeyM' && surface()?.contains(event.target) && commentSelection(event.repeat)) {
+  #|      event.preventDefault();
+  #|      event.stopImmediatePropagation();
+  #|      return;
+  #|    }
   #|    if (surface()?.contains(event.target) && (event.key==='Backspace'||event.key==='Delete'||event.key.length===1)) emit('changed');
   #|    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
   #|      event.preventDefault(); event.stopImmediatePropagation();

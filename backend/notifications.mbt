@@ -282,7 +282,23 @@ fn Store::reconcile_mentions(
 }
 
 ///|
-let visible_notifications : String = " FROM document_mentions n JOIN documents d ON d.id = n.document_id WHERE n.recipient_id = ? AND n.deliver_at <= unixepoch() AND " +
+// Positive IDs are original mentions. Negative IDs identify comment events.
+let inbox_sources : String =
+  #|WITH inbox AS (
+  #|  SELECT id, document_id, mention_id, actor_id, recipient_id, created_at, read_at,
+  #|         todo_preview, '' AS thread_id, '' AS comment_kind
+  #|  FROM document_mentions WHERE recipient_id = ? AND deliver_at <= unixepoch()
+  #|  UNION ALL
+  #|  SELECT -n.id, t.document_id, '', m.author_id, n.recipient_id, n.created_at,
+  #|         n.read_at, '', t.id, n.kind
+  #|  FROM document_comment_notifications n
+  #|  JOIN document_comment_messages m ON m.id = n.message_id
+  #|  JOIN document_comment_threads t ON t.id = m.thread_id
+  #|  WHERE n.recipient_id = ? AND ?
+  #|)
+
+///|
+let visible_notifications : String = " FROM inbox n JOIN documents d ON d.id = n.document_id WHERE " +
   document_audience_sql("n.recipient_id")
 
 ///|
@@ -296,6 +312,8 @@ pub(all) struct Notification {
   created_at : String
   unread : Bool
   todo_preview : String?
+  thread_id : String?
+  comment_kind : String?
 }
 
 ///|
@@ -313,20 +331,42 @@ pub fn Store::notifications(
   before : Int64,
   unread_only : Bool,
   summary~ : Bool = false,
+  include_comments~ : Bool = false,
 ) -> NotificationPage raise {
+  let comment_flag : @moondb.Value = Int(if include_comments { 1 } else { 0 })
   let unread = self.db.query(
-    "SELECT count(*)" + visible_notifications + " AND n.read_at IS NULL",
-    [Text(user.id)],
+    inbox_sources +
+    " SELECT count(*)" +
+    visible_notifications +
+    " AND n.read_at IS NULL",
+    [Text(user.id), Text(user.id), comment_flag],
   )[0].int(0)
   if summary {
     return { items: [], unread, next: None, }
   }
+  let cursor = if include_comments {
+    "(n.created_at, abs(n.id), n.id) < (SELECT created_at, abs(id), id FROM inbox WHERE id = ?)"
+  } else {
+    "n.id < ?"
+  }
+  let order = if include_comments {
+    "n.created_at DESC, abs(n.id) DESC, n.id DESC"
+  } else {
+    "n.id DESC"
+  }
   let rows = self.db.query(
-    "SELECT CAST(n.id AS TEXT), d.id, d.title, n.mention_id, COALESCE((SELECT u.display_name FROM users u WHERE u.id = n.actor_id), ''), n.created_at, n.read_at IS NULL, n.todo_preview" +
+    inbox_sources +
+    " SELECT CAST(n.id AS TEXT), d.id, d.title, n.mention_id, COALESCE((SELECT u.display_name FROM users u WHERE u.id = n.actor_id), ''), n.created_at, n.read_at IS NULL, n.todo_preview, n.thread_id, n.comment_kind" +
     visible_notifications +
-    " AND (? = 0 OR n.id < ?) AND (? = 0 OR n.read_at IS NULL) ORDER BY n.id DESC LIMIT 31",
+    " AND (? = 0 OR " +
+    cursor +
+    ") AND (? = 0 OR n.read_at IS NULL) ORDER BY " +
+    order +
+    " LIMIT 31",
     [
       Text(user.id),
+      Text(user.id),
+      comment_flag,
       Int64(before),
       Int64(before),
       Int(if unread_only { 1 } else { 0 }),
@@ -338,6 +378,7 @@ pub fn Store::notifications(
       break
     }
     let preview = row.text(7)
+    let thread = row.text(8)
     items.push({
       id: row.text(0),
       document_id: row.text(1),
@@ -350,6 +391,16 @@ pub fn Store::notifications(
         None
       } else {
         Some(preview)
+      },
+      thread_id: if thread.is_empty() {
+        None
+      } else {
+        Some(thread)
+      },
+      comment_kind: if thread.is_empty() {
+        None
+      } else {
+        Some(row.text(9))
       },
     })
   }
@@ -369,8 +420,16 @@ pub fn Store::read_notifications(
   self : Store,
   user : User,
   id : Int64?,
+  include_comments~ : Bool = false,
 ) -> Unit raise {
-  let bindings : Array[@moondb.Value] = [Text(user.id)]
+  self.db.begin()
+  let mut committed = false
+  defer (if !committed { self.db.rollback() catch { _ => () } })
+  let bindings : Array[@moondb.Value] = [
+    Text(user.id),
+    Text(user.id),
+    Int(if include_comments { 1 } else { 0 }),
+  ]
   let filter = if id is Some(id) {
     bindings.push(Int64(id))
     " AND n.id = ?"
@@ -378,12 +437,27 @@ pub fn Store::read_notifications(
     ""
   }
   self.db.execute(
-    "UPDATE document_mentions SET read_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id IN (SELECT n.id" +
+    inbox_sources +
+    " UPDATE document_mentions SET read_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id IN (SELECT n.id" +
     visible_notifications +
-    " AND n.read_at IS NULL" +
+    " AND n.id > 0 AND n.read_at IS NULL" +
     filter +
     ")",
     bindings,
   )
   |> ignore
+  if include_comments {
+    self.db.execute(
+      inbox_sources +
+      " UPDATE document_comment_notifications SET read_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id IN (SELECT -n.id" +
+      visible_notifications +
+      " AND n.id < 0 AND n.read_at IS NULL" +
+      filter +
+      ")",
+      bindings,
+    )
+    |> ignore
+  }
+  self.db.commit()
+  committed = true
 }
