@@ -155,3 +155,89 @@ test "folders organize active documents without changing their identity or acces
   )
   assert_true(store.db.query("PRAGMA foreign_key_check", []).is_empty())
 }
+
+///|
+test "folder placement persists sibling order and rejects invalid destinations atomically" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed_for_test()
+  let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
+  let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
+  let (bob, _) = store.login("bob", "Ourdocs123!").unwrap()
+  fn add(name : String, parent : String?, key : String) -> String raise {
+    store.create_folder(alice, "product", parent, name, key.repeat(32)).id
+  }
+  fn siblings(parent : String?) -> Array[String] raise {
+    store.folder_index(charlie, "product").folders
+    .filter(folder => folder.parent_id == parent)
+    .map(folder => folder.id)
+  }
+  let archive = add("Archive", None, "a")
+  let project = add("Project", None, "b")
+  let agenda = add("Agenda", Some(archive), "c")
+  let notes = add("Notes", Some(project), "d")
+  store.move_document_to_folder(alice, "welcome", Some(notes))
+  assert_eq(siblings(None), [archive, project])
+  ignore(
+    store.update_folder(
+      alice,
+      "product",
+      project,
+      PlaceFolder(None, Some(archive)),
+    ),
+  )
+  ignore(
+    store.update_folder(alice, "product", archive, RenameFolder("Aardvark")),
+  )
+  assert_eq(siblings(None), [project, archive])
+
+  try
+    store.update_folder(
+      alice,
+      "product",
+      project,
+      PlaceFolder(Some(archive), Some(notes)),
+    )
+  catch {
+    AccountError::Invalid("folderOrder") => ()
+    error => raise error
+  } noraise {
+    _ => fail("A stale sibling anchor should be rejected")
+  }
+  try
+    store.update_folder(
+      alice,
+      "product",
+      project,
+      PlaceFolder(Some(notes), None),
+    )
+  catch {
+    FolderError::Cycle => ()
+    error => raise error
+  } noraise {
+    _ => fail("A descendant cannot become the new parent")
+  }
+  try
+    store.update_folder(bob, "product", project, PlaceFolder(None, None))
+  catch {
+    AccountError::Missing => ()
+    error => raise error
+  } noraise {
+    _ => fail("A nonmember cannot change the folder order")
+  }
+  assert_eq(siblings(None), [project, archive])
+  assert_eq(siblings(Some(archive)), [agenda])
+
+  let change = PlaceFolder(Some(archive), Some(agenda))
+  ignore(store.update_folder(alice, "product", project, change))
+  ignore(store.update_folder(alice, "product", project, change))
+  assert_eq(siblings(None), [archive])
+  assert_eq(siblings(Some(archive)), [project, agenda])
+  assert_eq(siblings(Some(project)), [notes])
+  assert_eq(store.document_folder(charlie, "welcome"), Some(notes))
+  ignore(
+    store.update_folder(alice, "product", project, PlaceFolder(None, None)),
+  )
+  assert_eq(siblings(None), [archive, project])
+  assert_eq(siblings(Some(archive)), [agenda])
+}

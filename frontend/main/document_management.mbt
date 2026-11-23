@@ -35,7 +35,12 @@ enum DocumentManagementMsg {
 
 ///|
 suberror DocumentManagementBinding {
-  DocumentManagementBinding(@rabbita.Emit[DocumentManagementMsg])
+  DocumentManagementBinding(
+    @rabbita.Emit[DocumentManagementMsg],
+    @rabbita.Emit[FolderMsg],
+    @rabbita.Emit[(String, Bool)],
+    Ref[FolderIndex],
+  )
 }
 
 ///|
@@ -43,20 +48,46 @@ fn load_document_management(
   payload : Error,
   scheduler : &@cmd.Scheduler,
 ) -> @sub.RunningSub? {
-  guard payload is DocumentManagementBinding(emit) else { return None }
-  let mut tagger = emit
-  let stop = listen_sortable_list("documents", (id, before) => {
-    scheduler.add(tagger(MoveDocument(id, before)))
-  })
+  guard payload is DocumentManagementBinding(documents, folders, expand, index) else {
+    return None
+  }
+  let mut document_tagger = documents
+  let mut folder_tagger = folders
+  let mut expand_tagger = expand
+  let reveal = id => scheduler.add(expand_tagger((id, true)))
+  let stop = listen_sortable_list(
+    "documents",
+    (id, _, before, _) => {
+      scheduler.add(document_tagger(MoveDocument(id, before)))
+    },
+    (id, folder, before) => {
+      scheduler.add(folder_tagger(DropDocumentInFolder(id, folder, before)))
+    },
+    reveal,
+    (_, _) => true,
+  )
+  let place_folder = (id, parent, before, dragged) => {
+    scheduler.add(folder_tagger(PlaceFolderItem(id, parent, before, dragged)))
+  }
+  let stop_folders = listen_sortable_list(
+    "folders",
+    place_folder,
+    (id, parent, before) => place_folder(id, parent, before, true),
+    reveal,
+    (id, parent) => index.val.can_place(id, sort_folder_id(parent)),
+  )
   let menu_stop = listen_document_menus()
   Some({
     unload: _ => {
       stop()
+      stop_folders()
       menu_stop()
     },
     update_tagger: payload => {
-      if payload is DocumentManagementBinding(updated) {
-        tagger = updated
+      if payload is DocumentManagementBinding(documents, folders, expand, _) {
+        document_tagger = documents
+        folder_tagger = folders
+        expand_tagger = expand
       }
     },
   })
@@ -416,17 +447,7 @@ fn document_management_component(
         _ => (state, @rabbita.none)
       }
     },
-    subscriptions=(_, _, emit) => {
-      @sub.batch([
-        @sub.custom_sub(
-          "document-management:" + owner + ":" + space,
-          Local,
-          DocumentManagementBinding(emit),
-          @sub.SubLoader(load_document_management),
-        ),
-        @sub.every(10000, emit(RefreshDocuments)),
-      ])
-    },
+    subscriptions=(_, _, emit) => @sub.every(10000, emit(RefreshDocuments)),
   )
   (
     state.map2(data, (state, data) => {
@@ -441,17 +462,41 @@ fn document_management_component(
 }
 
 ///|
-fn document_grip(doc : Document, language : String, busy : Bool) -> @html.Html {
+fn document_grip(
+  doc : Document,
+  language : String,
+  busy : Bool,
+  has_folders : Bool,
+) -> @html.Html {
+  workspace_item_grip(
+    @i18n.text(language, "documents.reorder", params={ "title": doc.title }),
+    @i18n.text(
+      language,
+      if has_folders {
+        "folders.documentDragHint"
+      } else {
+        "documents.reorderHint"
+      },
+    ),
+    busy,
+  )
+}
+
+///|
+fn workspace_item_grip(
+  label : String,
+  hint : String,
+  busy : Bool,
+) -> @html.Html {
   button(
     type_="button",
     class="document-grip",
     attrs=Attrs::build()
       .attribute("data-sort-handle", "")
-      .aria_label(
-        @i18n.text(language, "documents.reorder", params={ "title": doc.title }),
-      )
+      .aria_label(label)
+      .aria_keyshortcuts("ArrowUp ArrowDown")
       .aria_disabled(busy.to_string())
-      .data_set("tooltip", @i18n.text(language, "documents.reorderHint")),
+      .data_set("tooltip", hint),
     icon("grip"),
   )
 }

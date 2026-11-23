@@ -55,7 +55,9 @@ fn sidebar(
       let active = document_id == Some(encoded(doc.id))
       rows[doc.id] = div(
         class="sidebar-document-row",
-        attrs=Attrs::build().data_set("sort-id", doc.id),
+        attrs=Attrs::build()
+          .data_set("sort-id", doc.id)
+          .data_set("sort-title", doc.title),
         [
           a(
             class=if active {
@@ -64,12 +66,11 @@ fn sidebar(
               "nav-link document-link"
             },
             href="/documents/" + encoded(doc.id),
-            attrs=Attrs::build()
+            attrs=sortable_title(
+              Attrs::build()
               .data_set("tooltip", doc.title)
-              .aria_current(if active { "page" } else { "false" })
-              .attribute("data-sort-link", "")
-              .draggable("false")
-              .aria_keyshortcuts("Alt+Shift+ArrowUp Alt+Shift+ArrowDown"),
+              .aria_current(if active { "page" } else { "false" }),
+            ),
             [icon("document"), span(doc.title)],
           ),
           document_actions(
@@ -89,7 +90,7 @@ fn sidebar(
     }
     let branches : Map[String, @html.Html] = Map([])
     let siblings = folder_groups.get(parent).unwrap_or([])
-    for folder in siblings {
+    for position, folder in siblings {
       let open = expanded.get(folder.id).unwrap_or(trail.contains(folder.id))
       let active = document_id is None && current_folder == Some(folder.id)
       let group_id = "sidebar-children-" + folder.id
@@ -125,55 +126,78 @@ fn sidebar(
       } else {
         link_attrs
       }
-      branches[folder.id] = div(class="sidebar-folder-branch", [
-        div(
-          class="sidebar-folder-row",
-          style=["--folder-indent:" + indent],
-          attrs=Attrs::build()
-            .data_set("sidebar-folder", folder.id)
-            .data_set("folder-closed", (!open).to_string()),
-          [
-            button(
-              type_="button",
-              class="sidebar-folder-disclosure",
-              on_click=toggle,
-              attrs=Attrs::build()
-                .aria_controls(group_id)
-                .aria_expanded(open.to_string())
-                .aria_label(toggle_label)
-                .data_set("tooltip", toggle_label),
-              icon(if open { "folder-open" } else { "folder" }),
-            ),
-            a(
-              class=if active {
-                "nav-link sidebar-folder-link selected"
-              } else {
-                "nav-link sidebar-folder-link"
-              },
-              href=workspace_folder_path(space_key, Some(folder.id)),
-              attrs=link_attrs,
-              span(folder.name),
-            ),
-            folder_actions(folder, space_key, language, "sidebar", folder_emit),
-          ],
-        ),
-        div(
-          id=group_id,
-          class="sidebar-folder-children",
-          hidden=!open,
-          if open {
-            contents(folder.id, depth + 1)
-          } else {
-            nothing
-          },
-        ),
-      ])
+      branches[folder.id] = div(
+        class="sidebar-folder-branch",
+        attrs=Attrs::build()
+          .data_set("sort-id", folder.id)
+          .data_set("sort-title", folder.name),
+        [
+          div(
+            class="sidebar-folder-row",
+            style=["--folder-indent:" + indent],
+            attrs=Attrs::build()
+              .data_set("sidebar-folder", folder.id)
+              .data_set("folder-closed", (!open).to_string())
+              .data_set("folder-drop-target", folder.id),
+            [
+              button(
+                type_="button",
+                class="sidebar-folder-disclosure",
+                on_click=toggle,
+                attrs=Attrs::build()
+                  .aria_controls(group_id)
+                  .aria_expanded(open.to_string())
+                  .aria_label(toggle_label)
+                  .data_set("tooltip", toggle_label),
+                icon(if open { "folder-open" } else { "folder" }),
+              ),
+              a(
+                class=if active {
+                  "nav-link sidebar-folder-link selected"
+                } else {
+                  "nav-link sidebar-folder-link"
+                },
+                href=workspace_folder_path(space_key, Some(folder.id)),
+                attrs=sortable_title(link_attrs),
+                span(folder.name),
+              ),
+              folder_actions(
+                folder,
+                space_key,
+                language,
+                "sidebar",
+                folder_emit,
+                up=position > 0 && !management.busy,
+                down=position + 1 < siblings.length() && !management.busy,
+              ),
+            ],
+          ),
+          div(
+            id=group_id,
+            class="sidebar-folder-children",
+            hidden=!open,
+            if open {
+              contents(folder.id, depth + 1)
+            } else {
+              nothing
+            },
+          ),
+        ],
+      )
     }
     @html.fragment([
       if branches.is_empty() {
         nothing
       } else {
-        div(branches)
+        div(
+          class="sidebar-folders",
+          style=["--folder-indent:" + indent],
+          attrs=Attrs::build()
+            .data_set("sort-scope", "folders")
+            .data_set("folder-parent", parent)
+            .aria_busy(management.busy.to_string()),
+          branches,
+        )
       },
       div(
         class="sidebar-documents",
@@ -210,13 +234,18 @@ fn sidebar(
         ),
       ]),
       nav(
-        attrs=Attrs::build().aria_label(
-          @i18n.text(language, "navigation.label"),
-        ),
+        attrs=Attrs::build()
+          .aria_label(@i18n.text(language, "navigation.label"))
+          .data_set("document-drag-region", ""),
         [
           a(
             class=if at_workspace { "nav-link selected" } else { "nav-link" },
             href=space_path,
+            attrs=if space is Some(_) {
+              Attrs::build().data_set("folder-drop-target", "")
+            } else {
+              Attrs::build()
+            },
             [icon("home"), span(@i18n.text(language, "documents.all"))],
           ),
           p(class="nav-caption", @i18n.text(language, "navigation.documents")),

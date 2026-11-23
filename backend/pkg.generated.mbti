@@ -224,11 +224,13 @@ pub(all) struct Folder {
   id : String
   name : String
   parent_id : String?
+  position : Int32?
 }
 
 pub(all) enum FolderChange {
   RenameFolder(String)
   MoveFolder(String?)
+  PlaceFolder(String?, String?)
 }
 
 #derive(@json.ToJson)
@@ -392,7 +394,7 @@ pub fn Store::logout(Self, String) -> Unit raise
 pub fn Store::mention_avatar(Self, User, String, String) -> Bytes? raise
 pub fn Store::mention_candidates(Self, User, String, String) -> Array[MentionCandidate] raise
 pub fn Store::mention_profile(Self, User, String, String) -> MentionProfile? raise
-pub fn Store::move_document_to_folder(Self, User, String, String?) -> Unit raise
+pub fn Store::move_document_to_folder(Self, User, String, String?, before? : String?) -> Unit raise
 pub fn Store::next_account_mail(Self, origin~ : String) -> AccountMail? raise
 pub fn Store::notifications(Self, User, Int64, Bool, summary? : Bool, include_comments? : Bool) -> NotificationPage raise
 pub fn Store::open(String) -> Self raise

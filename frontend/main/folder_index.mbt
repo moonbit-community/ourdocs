@@ -32,6 +32,17 @@ fn FolderIndex::children(self : FolderIndex, parent : String?) -> Array[Folder] 
 }
 
 ///|
+fn FolderIndex::can_place(
+  self : FolderIndex,
+  id : String,
+  parent : String?,
+) -> Bool {
+  guard parent is Some(parent_id) else { return true }
+  self.find(parent_id) is Some(_) &&
+  self.trail(parent).iter().all(ancestor => ancestor.id != id)
+}
+
+///|
 fn FolderIndex::file(
   self : FolderIndex,
   document : String,
@@ -50,6 +61,12 @@ fn FolderIndex::file(
 fn FolderIndex::save(self : FolderIndex, folder : Folder) -> FolderIndex {
   let folders = [..self.folders.filter(item => item.id != folder.id), folder]
   folders.sort_by((a, b) => {
+    let position = a.position
+      .unwrap_or(0x7fffffff)
+      .compare(b.position.unwrap_or(0x7fffffff))
+    if position != 0 {
+      return position
+    }
     let name = a.name.to_lower().compare(b.name.to_lower())
     if name != 0 {
       name
@@ -74,16 +91,24 @@ fn SpaceData::file_document(
   self : SpaceData,
   id : String,
   destination : String?,
+  before : String?,
 ) -> SpaceData {
   guard self.documents.iter().find_first(doc => doc.id == id) is Some(doc) else {
     return self
   }
   let index = self.folder_index()
-  let documents = if index.locations.get(id) == destination {
+  let documents = if index.locations.get(id) == destination && before is None {
     self.documents
   } else {
     let remaining = self.documents.filter(item => item.id != id)
-    remaining.push(doc)
+    let position = before
+      .bind(anchor => {
+        remaining.search_by(item => {
+          item.id == anchor && index.locations.get(item.id) == destination
+        })
+      })
+      .unwrap_or(remaining.length())
+    remaining.insert(position, doc)
     remaining
   }
   { ..self, documents, structure: Some(index.file(id, destination)), }
@@ -149,4 +174,13 @@ fn workspace_folder_id(path : String, space : String) -> String? {
 ///|
 fn folder_id_json(id : String?) -> Json {
   id.map(value => Json(value)).unwrap_or(Json::null())
+}
+
+///|
+fn sort_folder_id(id : String) -> String? {
+  if id.is_empty() {
+    None
+  } else {
+    Some(id)
+  }
 }

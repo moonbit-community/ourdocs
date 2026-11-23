@@ -86,6 +86,7 @@ fn workspace_component(
     language,
     emit(Expired),
     document_emit,
+    expand,
   )
   let document_management = document_management.map2(folder_busy, (
     management,

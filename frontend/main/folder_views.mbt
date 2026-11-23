@@ -29,6 +29,11 @@ fn workspace_breadcrumbs(
       "false"
     },
   )
+  let root_attrs = if root.is_empty() {
+    root_attrs
+  } else {
+    root_attrs.data_set("folder-drop-target", "")
+  }
   let items = [
     @html.li(
       a(
@@ -56,6 +61,7 @@ fn workspace_breadcrumbs(
           href=workspace_folder_path(root, Some(folder.id)),
           attrs=Attrs::build()
             .aria_current(if active { "page" } else { "false" })
+            .data_set("folder-drop-target", folder.id)
             .data_set("tooltip", folder.name),
           span(folder.name),
         ),
@@ -93,6 +99,8 @@ fn folder_actions(
   language : String,
   location : String,
   emit : @rabbita.Emit[FolderMsg],
+  up~ : Bool,
+  down~ : Bool,
 ) -> @html.Html {
   let id = "folder-actions-" + location + "-" + folder.id
   let trigger = id + "-trigger"
@@ -102,6 +110,8 @@ fn folder_actions(
       href=workspace_folder_path(space, Some(folder.id)),
       [icon("folder"), span(@i18n.text(language, "folders.open"))],
     ),
+    workspace_order_action("up", up, language),
+    workspace_order_action("down", down, language),
     button(
       type_="button",
       class="document-action-item",

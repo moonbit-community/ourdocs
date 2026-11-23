@@ -16,55 +16,84 @@ fn workspace_view(
   let folders = index.children(parent)
   let documents = data.documents_in(parent)
   let has_folders = !index.folders.is_empty()
+  let can_drop_here = parent is Some(_) || !folders.is_empty()
   let rows : Map[String, @html.Html] = Map([])
   for doc in documents {
-    rows[doc.id] = tr(attrs=Attrs::build().data_set("sort-id", doc.id), [
-      td(
-        class="document-grip-cell",
-        document_grip(doc, language, management.busy),
-      ),
-      td([
-        a(class="document-title-link", href="/documents/" + encoded(doc.id), [
-          span(class="file-icon", icon("document")),
-          div([@html.strong(doc.title), p(doc.summary)]),
-        ]),
-      ]),
-      td(class="author-column", doc.author),
-      td(
-        class="date-column",
-        short_date(doc.updated_at, @i18n.locale(language).tag),
-      ),
-      td(
-        class="document-action-column",
-        document_actions(
-          doc,
-          language,
-          management.busy,
-          emit,
-          "workspace",
-          file=if has_folders {
-            Some(
-              folder_emit.map(entry => {
-                OpenFolderForm(FileDocument(entry.0), entry.1)
-              }),
-            )
-          } else {
-            None
-          },
+    rows[doc.id] = tr(
+      attrs=Attrs::build()
+        .data_set("sort-id", doc.id)
+        .data_set("sort-title", doc.title),
+      [
+        td(
+          class="document-grip-cell",
+          document_grip(doc, language, management.busy, has_folders),
         ),
-      ),
-    ])
+        td([
+          a(
+            class="document-title-link",
+            href="/documents/" + encoded(doc.id),
+            attrs=if has_folders {
+              sortable_title(Attrs::build())
+            } else {
+              Attrs::build()
+            },
+            [
+              span(class="file-icon", icon("document")),
+              div([@html.strong(doc.title), p(doc.summary)]),
+            ],
+          ),
+        ]),
+        td(class="author-column", doc.author),
+        td(
+          class="date-column",
+          short_date(doc.updated_at, @i18n.locale(language).tag),
+        ),
+        td(
+          class="document-action-column",
+          document_actions(
+            doc,
+            language,
+            management.busy,
+            emit,
+            "workspace",
+            file=if has_folders {
+              Some(
+                folder_emit.map(entry => {
+                  OpenFolderForm(FileDocument(entry.0), entry.1)
+                }),
+              )
+            } else {
+              None
+            },
+          ),
+        ),
+      ],
+    )
   }
   let folder_rows : Map[String, @html.Html] = Map([])
-  for folder in folders {
+  for position, folder in folders {
     folder_rows[folder.id] = tr(
-      attrs=Attrs::build().data_set("folder-row", folder.id),
+      attrs=Attrs::build()
+        .data_set("folder-row", folder.id)
+        .data_set("folder-drop-target", folder.id)
+        .data_set("sort-id", folder.id)
+        .data_set("sort-title", folder.name),
       [
-        td(class="document-grip-cell", nothing),
+        td(
+          class="document-grip-cell",
+          workspace_item_grip(
+            @i18n.text(language, "folders.reorder", params={
+              "name": folder.name,
+            }),
+            @i18n.text(language, "folders.dragHint"),
+            management.busy,
+          ),
+        ),
         td([
           a(
             class="document-title-link",
             href=workspace_folder_path(space, Some(folder.id)),
+            attrs=sortable_title(Attrs::build()),
             [span(class="file-icon", icon("folder")), @html.strong(folder.name)],
           ),
         ]),
@@ -72,7 +101,15 @@ fn workspace_view(
         td(class="date-column", nothing),
         td(
           class="document-action-column",
-          folder_actions(folder, space, language, "workspace", folder_emit),
+          folder_actions(
+            folder,
+            space,
+            language,
+            "workspace",
+            folder_emit,
+            up=position > 0 && !management.busy,
+            down=position + 1 < folders.length() && !management.busy,
+          ),
         ),
       ],
     )
@@ -83,6 +120,7 @@ fn workspace_view(
     } else {
       "workspace-content workspace-index"
     },
+    attrs=Attrs::build().data_set("document-drag-region", ""),
     [
       div(class="workspace-heading", [
         h1(folder.map(folder => folder.name).unwrap_or(data.space.name)),
@@ -111,7 +149,7 @@ fn workspace_view(
             ),
           ]),
           div(class="document-list-actions", [
-            if documents.length() > 1 {
+            if documents.length() > 1 && !can_drop_here {
               let label = @i18n.text(language, "documents.reorderMode")
               button(
                 type_="button",
@@ -160,6 +198,7 @@ fn workspace_view(
             class="document-table",
             attrs=Attrs::build()
               .id("workspace-documents")
+              .data_set("folder-drag", can_drop_here.to_string())
               .attribute(
                 "data-reordering",
                 if reordering && documents.length() > 1 {
@@ -210,7 +249,14 @@ fn workspace_view(
               if folders.is_empty() {
                 nothing
               } else {
-                tbody(class="workspace-folder-rows", folder_rows)
+                tbody(
+                  class="workspace-folder-rows",
+                  attrs=Attrs::build()
+                    .data_set("sort-scope", "folders")
+                    .data_set("folder-parent", parent.unwrap_or(""))
+                    .aria_busy(management.busy.to_string()),
+                  folder_rows,
+                )
               },
               tbody(
                 attrs=Attrs::build()

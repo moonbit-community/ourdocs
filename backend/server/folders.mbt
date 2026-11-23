@@ -69,6 +69,32 @@ fn folder_routes(
       (@json.to_json(folder), 200, private_headers())
     })
   })
+  ctx.add_route(Put, "/api/spaces/:id/folders/:folder/placement", (req, res) => {
+    guard share_user(db, req, res, mutation=true) is Some(user) else { return }
+    let body = metadata_body(req)
+    account_reply(res, () => {
+      guard body is Some({ "parent_id": parent, "before_id": before, .. }) else {
+        raise @store.AccountError::Invalid("folderOrder")
+      }
+      let space = req.params["id"].to_owned()
+      ignore(
+        db.update_folder(
+          user,
+          space,
+          req.params["folder"].to_owned(),
+          @store.PlaceFolder(
+            optional_folder_id(Some(parent)),
+            optional_folder_id(Some(before)),
+          ),
+        ),
+      )
+      (
+        @json.to_json(db.folder_index(user, space).folders),
+        200,
+        private_headers(),
+      )
+    })
+  })
   ctx.add_route(Delete, "/api/spaces/:id/folders/:folder", (req, res) => {
     guard share_user(db, req, res, mutation=true) is Some(user) else { return }
     account_reply(res, () => {
@@ -87,10 +113,18 @@ fn folder_routes(
       guard body is Some({ "folder_id": value, .. }) else {
         raise @store.AccountError::Invalid("folder")
       }
+      let before = match body {
+        Some({ "before_id": String(id), .. }) => Some(id)
+        Some({ "before_id": Null, .. }) => None
+        Some({ "before_id": _, .. }) =>
+          raise @store.AccountError::Invalid("documentOrder")
+        _ => None
+      }
       db.move_document_to_folder(
         user,
         req.params["id"].to_owned(),
         optional_folder_id(Some(value)),
+        before~,
       )
       (Json::null(), 204, private_headers())
     })

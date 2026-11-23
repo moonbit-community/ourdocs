@@ -11,6 +11,10 @@ let folder_schema : String =
   #|CREATE UNIQUE INDEX IF NOT EXISTS space_folder_names
   #|  ON space_folders(space_id,COALESCE(parent_id,''),name COLLATE NOCASE);
   #|CREATE INDEX IF NOT EXISTS space_folders_parent ON space_folders(space_id,parent_id);
+  #|CREATE TABLE IF NOT EXISTS space_folder_order (
+  #|  folder_id TEXT PRIMARY KEY REFERENCES space_folders(id) ON DELETE CASCADE,
+  #|  position INTEGER NOT NULL
+  #|);
   #|CREATE TABLE IF NOT EXISTS document_folders (
   #|  document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
   #|  folder_id TEXT NOT NULL REFERENCES space_folders(id) ON DELETE CASCADE
@@ -29,6 +33,7 @@ pub(all) struct Folder {
   id : String
   name : String
   parent_id : String?
+  position : Int32?
 }
 
 ///|
@@ -63,6 +68,11 @@ fn folder_row(row : @moondb.Row) -> Folder raise {
     } else {
       Some(row.text(2))
     },
+    position: if row.is_null(3) {
+      None
+    } else {
+      Some(row.int(3))
+    },
   }
 }
 
@@ -75,7 +85,7 @@ pub fn Store::folder_index(
   guard self.space(user, space) is Some(_) else { raise AccountError::Missing }
   let folders = self.db
     .query(
-      "SELECT id,name,parent_id FROM space_folders WHERE space_id=? ORDER BY name COLLATE NOCASE,id",
+      "SELECT f.id,f.name,f.parent_id,o.position FROM space_folders f LEFT JOIN space_folder_order o ON o.folder_id=f.id WHERE f.space_id=? ORDER BY o.position IS NULL,o.position,f.name COLLATE NOCASE,f.id",
       [Text(space)],
     )
     .map(folder_row)
@@ -98,7 +108,7 @@ fn Store::space_folder(
 ) -> Folder? raise {
   self.db
   .query(
-    "SELECT id,name,parent_id FROM space_folders WHERE space_id=? AND id=?",
+    "SELECT f.id,f.name,f.parent_id,o.position FROM space_folders f LEFT JOIN space_folder_order o ON o.folder_id=f.id WHERE f.space_id=? AND f.id=?",
     [Text(space), Text(id)],
   )
   .get(0)
@@ -185,13 +195,47 @@ pub fn Store::create_folder(
   |> ignore
   self.db.commit()
   committed = true
-  { id, name, parent_id: parent, }
+  { id, name, parent_id: parent, position: None, }
 }
 
 ///|
 pub(all) enum FolderChange {
   RenameFolder(String)
   MoveFolder(String?)
+  PlaceFolder(String?, String?)
+}
+
+///|
+fn Store::position_folder(
+  self : Store,
+  space : String,
+  id : String,
+  parent : String?,
+  before : String?,
+) -> Int32 raise {
+  let siblings = self.db
+    .query(
+      "SELECT f.id FROM space_folders f LEFT JOIN space_folder_order o ON o.folder_id=f.id WHERE f.space_id=? AND f.parent_id IS ? AND f.id<>? ORDER BY o.position IS NULL,o.position,f.name COLLATE NOCASE,f.id",
+      [Text(space), folder_value(parent), Text(id)],
+    )
+    .map(row => row.text(0))
+  let position = if before is Some(anchor) {
+    guard siblings.search(anchor) is Some(position) else {
+      raise AccountError::Invalid("folderOrder")
+    }
+    position
+  } else {
+    siblings.length()
+  }
+  siblings.insert(position, id)
+  for position, sibling in siblings {
+    self.db.execute(
+      "INSERT INTO space_folder_order(folder_id,position) VALUES(?,?) ON CONFLICT(folder_id) DO UPDATE SET position=excluded.position",
+      [Text(sibling), @moondb.Int64(position.to_int64())],
+    )
+    |> ignore
+  }
+  position
 }
 
 ///|
@@ -211,7 +255,7 @@ pub fn Store::update_folder(
   }
   let next = match change {
     RenameFolder(name) => { ..folder, name: folder_name(name), }
-    MoveFolder(parent) => {
+    MoveFolder(parent) | PlaceFolder(parent, _) => {
       self.require_folder_parent(space, parent)
       if parent is Some(parent) &&
         !self.db
@@ -231,6 +275,17 @@ pub fn Store::update_folder(
     [Text(next.name), folder_value(next.parent_id), Text(space), Text(id)],
   )
   |> ignore
+  let next = if change is PlaceFolder(parent, before) {
+    { ..next, position: Some(self.position_folder(space, id, parent, before)), }
+  } else if next.parent_id != folder.parent_id {
+    self.db.execute("DELETE FROM space_folder_order WHERE folder_id=?", [
+      Text(id),
+    ])
+    |> ignore
+    { ..next, position: None, }
+  } else {
+    next
+  }
   self.db.commit()
   committed = true
   next
@@ -301,6 +356,7 @@ pub fn Store::move_document_to_folder(
   user : User,
   id : String,
   folder : String?,
+  before~ : String? = None,
 ) -> Unit raise {
   self.db.begin()
   let mut committed = false
@@ -311,7 +367,26 @@ pub fn Store::move_document_to_folder(
   }
   self.require_folder_parent(space, folder)
   let previous = self.document_folder(user, id)
-  if previous != folder {
+  if before is Some(anchor) {
+    let position = self.db.query(
+      "SELECT o.position FROM document_order o JOIN documents d ON d.id=o.document_id LEFT JOIN document_folders f ON f.document_id=d.id WHERE d.id=? AND d.id<>? AND d.space_id=? AND f.folder_id IS ? AND NOT EXISTS(SELECT 1 FROM document_trash t WHERE t.document_id=d.id)",
+      [Text(anchor), Text(id), Text(space), folder_value(folder)],
+    )
+    guard position is [row] else {
+      raise AccountError::Invalid("documentOrder")
+    }
+    let position = @moondb.Int64(row.int64(0))
+    self.db.execute(
+      "UPDATE document_order SET position=position+1 WHERE space_id=? AND position>=? AND document_id<>?",
+      [Text(space), position, Text(id)],
+    )
+    |> ignore
+    self.db.execute(
+      "UPDATE document_order SET position=? WHERE document_id=?",
+      [position, Text(id)],
+    )
+    |> ignore
+  } else if previous != folder {
     self.db.execute(
       "UPDATE document_order SET position=(SELECT COALESCE(MAX(position)+1,0) FROM document_order WHERE space_id=?) WHERE document_id=?",
       [Text(space), Text(id)],

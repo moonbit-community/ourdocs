@@ -128,6 +128,23 @@ async function assertWorkspaceRowHeight(folder, document) {
     `Workspace folder and document rows share a height (${folderBox.height}px and ${documentBox.height}px)`);
 }
 
+async function dragTo(page, source, destination, vertical = 0.5) {
+  await source.hover();
+  const from = await source.boundingBox();
+  const to = await destination.boundingBox();
+  assert.ok(from && to);
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + Math.min(to.width / 2, 120), to.y + vertical * to.height, { steps: 12 });
+}
+
+async function dragDocument(page, source, destination, { valid = true } = {}) {
+  await dragTo(page, source, destination);
+  await destination.locator('xpath=self::*[@data-folder-drop-active]').waitFor({ state: valid ? 'visible' : 'hidden' });
+  assert.equal(await page.locator('[data-sort-scope="documents"][data-drop]').count(), 0);
+  assert.equal(await page.locator('.document-drag-preview').isVisible(), true);
+}
+
 try {
   await ready();
   const engine = process.env.OURDOCS_BROWSER === 'webkit' ? webkit : chromium;
@@ -203,12 +220,48 @@ try {
   const welcomeRow = main(alice).locator('[data-sort-id="welcome"]');
   const projectRow = main(alice).locator('[data-folder-row="' + projectId + '"]');
   await assertWorkspaceRowHeight(projectRow, welcomeRow);
-  const intoProject = await openAction(alice, welcomeRow, documentTitle, 'Move to folder');
-  await choose(alice, intoProject, 'Projects');
-  await intoProject.getByRole('button', { name: 'Move here' }).click();
-  await intoProject.waitFor({ state: 'hidden' });
+  const moveRequests = [];
+  alice.on('request', req => {
+    if (req.method() === 'PUT' && /\/api\/documents\/[^/]+\/folder$/.test(req.url())) {
+      moveRequests.push(req.postDataJSON());
+    }
+  });
+  const applied = id => alice.waitForResponse(res => res.url().endsWith('/api/documents/' + id + '/folder') && res.request().method() === 'PUT');
+  const welcomeTitle = welcomeRow.locator('.document-title-link');
+  await dragDocument(alice, welcomeTitle, projectRow);
+  if (process.env.OURDOCS_FOLDERS_CAPTURE === '1') {
+    await alice.screenshot({ path: join(directory, 'folders-workspace-drop.png') });
+  }
+  await alice.keyboard.press('Escape');
+  await alice.mouse.up();
+  assert.equal(await alice.locator('[data-list-dragging], [data-folder-drop-active], .document-drag-preview').count(), 0);
+  assert.deepEqual(moveRequests, []);
+  assert.equal(new URL(alice.url()).pathname, space);
+
+  const failedMove = '**/api/documents/welcome/folder';
+  await alice.route(failedMove, route => route.fulfill({
+    status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'server' }),
+  }));
+  await dragDocument(alice, welcomeTitle, projectRow);
+  const failed = applied('welcome');
+  await alice.mouse.up();
+  assert.equal((await failed).status(), 500);
+  await alice.getByRole('region', { name: 'Notifications', exact: true })
+    .getByText('Could not move the document. Try again.', { exact: true }).waitFor();
+  await welcomeRow.waitFor();
+  assert.equal(new URL(alice.url()).pathname, space);
+  await alice.unroute(failedMove);
+  moveRequests.length = 0;
+
+  await dragDocument(alice, welcomeTitle, projectRow);
+  const intoProject = applied('welcome');
+  await alice.mouse.up();
+  assert.equal((await intoProject).status(), 204);
   await welcomeRow.waitFor({ state: 'hidden' });
+  assert.deepEqual(moveRequests, [{ folder_id: projectId }]);
+  assert.equal(new URL(alice.url()).pathname, space);
   const folderLink = projectRow.getByRole('link', { name: 'Projects', exact: true });
+  assert.ok(await folderLink.evaluate(link => link === document.activeElement));
   await folderLink.click();
   await alice.waitForURL('**' + project);
   await welcomeRow.waitFor();
@@ -272,6 +325,28 @@ try {
   await alice.reload();
   await welcomeRow.waitFor();
   assert.equal(await main(alice).locator('[data-sort-scope="documents"] [data-sort-id]').first().getAttribute('data-sort-id'), 'welcome');
+  await dragDocument(alice, welcomeRow.locator('.document-title-link'), sidebar.locator(archiveSelector));
+  if (process.env.OURDOCS_FOLDERS_CAPTURE === '1') {
+    await alice.screenshot({ path: join(directory, 'folders-sidebar-drop.png') });
+  }
+  const intoArchive = applied('welcome');
+  await alice.mouse.up();
+  assert.equal((await intoArchive).status(), 204);
+  await welcomeRow.waitFor({ state: 'hidden' });
+  assert.deepEqual(moveRequests.at(-1), { folder_id: archiveId });
+  await sidebar.locator(archiveSelector).getByRole('button', { name: 'Expand Archive' }).click();
+  await welcomeSidebar.waitFor();
+  await dragDocument(alice, welcomeSidebar.locator('.document-link'), sidebar.locator('[data-sidebar-folder="' + notesId + '"]'));
+  const backToNotes = applied('welcome');
+  await alice.mouse.up();
+  assert.equal((await backToNotes).status(), 204);
+  await welcomeRow.waitFor();
+  assert.deepEqual(moveRequests.at(-1), { folder_id: notesId });
+  const moveCount = moveRequests.length;
+  await dragDocument(alice, welcomeSidebar.locator('.document-link'), sidebar.locator('[data-sidebar-folder="' + notesId + '"]'), { valid: false });
+  await alice.mouse.up();
+  assert.equal(moveRequests.length, moveCount);
+  assert.equal(new URL(alice.url()).pathname, notes);
   await welcomeRow.getByRole('link', { name: new RegExp(documentTitle) }).click();
   await alice.waitForURL('**' + welcome);
   await crumbs(alice).getByRole('link', { name: 'Notes' }).waitFor();
@@ -341,12 +416,252 @@ try {
     await alice.waitForFunction(id => document.activeElement?.id === id, trigger);
   }
 
+  async function addDocument(folderId, title) {
+    return json(await alice.request.post(api + '/documents', {
+      headers,
+      data: { title, folder_id: folderId, request_id: randomBytes(16).toString('hex') },
+    }), 201);
+  }
+  const moving = await addDocument(renamedId, 'Source document');
+  const second = await addDocument(buffaloId, 'Second target document');
+  const first = await addDocument(buffaloId, 'First target document');
+  await alice.reload();
+  await sidebarRow.getByRole('button', { name: 'Expand Aardvark' }).click();
+  await sidebar.locator('[data-sidebar-folder="' + buffaloId + '"]').getByRole('button', { name: 'Expand Buffalo' }).click();
+  const buffaloList = sidebar.locator('[data-document-folder="' + buffaloId + '"]');
+  const movingLink = sidebar.getByRole('link', { name: moving.title, exact: true });
+  const anchor = buffaloList.locator('[data-sort-id="' + second.id + '"]');
+  const buffaloMarker = buffaloList.and(sidebar.locator('[data-drop]'));
+  const requestCount = moveRequests.length;
+  await dragTo(alice, movingLink, anchor, 0.25);
+  await buffaloMarker.waitFor({ timeout: 3000 });
+  assert.equal(await sidebar.locator('[data-drop]').count(), 1);
+  assert.ok(await buffaloMarker.evaluate(list => {
+    const indent = parseFloat(getComputedStyle(list).getPropertyValue('--folder-indent'));
+    const line = getComputedStyle(list, '::after');
+    return indent > 0 && parseFloat(line.insetInlineStart) === indent && parseFloat(line.insetInlineEnd) === 0;
+  }), 'A nested insertion line starts after the destination indentation');
+  await alice.keyboard.press('Escape');
+  await alice.mouse.up();
+  await buffaloMarker.waitFor({ state: 'hidden' });
+  assert.equal(moveRequests.length, requestCount);
+
+  await dragTo(alice, movingLink, anchor, 0.25);
+  await buffaloMarker.waitFor();
+  if (process.env.OURDOCS_FOLDERS_CAPTURE === '1') {
+    await alice.screenshot({ path: join(directory, 'folders-between-branches.png') });
+  }
+  const between = applied(moving.id);
+  await alice.mouse.up();
+  assert.equal((await between).status(), 204);
+  assert.equal(moveRequests.length, requestCount + 1);
+  assert.deepEqual(moveRequests.at(-1), { folder_id: buffaloId, before_id: second.id });
+  await buffaloList.getByRole('link', { name: moving.title, exact: true }).waitFor();
+  const targetOrder = [first.id, moving.id, second.id];
+  assert.deepEqual(await buffaloList.locator('[data-sort-id]').evaluateAll(rows => rows.map(row => row.dataset.sortId)), targetOrder);
+  assert.equal(new URL(alice.url()).pathname, space);
+  const persisted = await json(await alice.request.get(api + '/documents'));
+  assert.equal(persisted.structure.locations[moving.id], buffaloId);
+  assert.deepEqual(persisted.documents.filter(doc => persisted.structure.locations[doc.id] === buffaloId).map(doc => doc.id), targetOrder);
+
+  const rootDrop = sidebar.getByRole('link', { name: 'All documents', exact: true });
+  await dragDocument(alice, movingLink, rootDrop);
+  const toRoot = applied(moving.id);
+  await alice.mouse.up();
+  assert.equal((await toRoot).status(), 204);
+  assert.deepEqual(moveRequests.at(-1), { folder_id: null });
+  await main(alice).getByRole('link', { name: moving.title, exact: true }).waitFor();
+
+  await sidebarRow.getByRole('button', { name: 'Collapse Aardvark' }).click();
+  await dragDocument(alice, movingLink, sidebarRow);
+  await sidebarRow.getByRole('button', { name: 'Collapse Aardvark' }).waitFor();
+  const revealed = applied(moving.id);
+  await alice.mouse.up();
+  assert.equal((await revealed).status(), 204);
+  assert.deepEqual(moveRequests.at(-1), { folder_id: renamedId });
+  await sidebar.locator('[data-document-folder="' + renamedId + '"]').getByRole('link', { name: moving.title, exact: true }).waitFor();
+
+  const tree = sidebar.locator('nav');
+  const rootList = tree.locator('.sidebar-documents[data-document-folder=""]');
+  const rootMarker = rootList.and(tree.locator('[data-drop]'));
+  async function dragToRootEnd(source, marker = rootMarker) {
+    const fraction = await tree.evaluate(nav => {
+      const { top, bottom, height } = nav.getBoundingClientRect();
+      const end = nav.lastElementChild.getBoundingClientRect().bottom;
+      return ((end + bottom) / 2 - top) / height;
+    });
+    assert.ok(fraction > 0 && fraction < 1, 'The sidebar has blank space below its last row');
+    await dragTo(alice, source, tree, fraction);
+    await marker.waitFor({ state: 'attached' });
+    assert.equal(await sidebar.locator('[data-folder-drop-active]').count(), 0);
+    assert.ok(await marker.evaluate(list => {
+      const line = getComputedStyle(list, '::after');
+      const top = list.getBoundingClientRect().top;
+      const end = list.lastElementChild?.getBoundingClientRect().bottom ?? top;
+      return parseFloat(line.insetInlineStart) === 0 && Math.abs(top + parseFloat(line.top) - end) < 1;
+    }), 'The normal insertion line sits at the root list end');
+  }
+  await dragToRootEnd(movingLink);
+  if (process.env.OURDOCS_FOLDERS_CAPTURE === '1') {
+    await alice.screenshot({ path: join(directory, 'folders-root-drop.png') });
+  }
+  const out = applied(moving.id);
+  await alice.mouse.up();
+  assert.equal((await out).status(), 204);
+  assert.deepEqual(moveRequests.at(-1), { folder_id: null });
+  await main(alice).getByRole('link', { name: moving.title, exact: true }).waitFor();
+  const rootRows = rootList.locator('[data-sort-id]');
+  assert.equal(await rootRows.last().getAttribute('data-sort-id'), moving.id);
+
+  const firstRootId = await rootRows.first().getAttribute('data-sort-id');
+  await dragToRootEnd(main(alice).locator('[data-sort-id="' + firstRootId + '"] .document-title-link'));
+  const reorderRoot = alice.waitForResponse(response => response.url().endsWith('/documents/order') && response.request().method() === 'PUT');
+  await alice.mouse.up();
+  const savedRoot = await reorderRoot;
+  assert.equal(savedRoot.status(), 200);
+  assert.equal(savedRoot.request().postDataJSON().documents.at(-1), firstRootId);
+  await rootList.locator('[data-sort-id="' + firstRootId + '"]:last-child').waitFor();
+  const staleAnchor = await alice.request.put('/api/documents/' + moving.id + '/folder', {
+    headers, data: { folder_id: renamedId, before_id: second.id },
+  });
+  assert.equal(staleAnchor.status(), 400);
+  const rootState = await json(await alice.request.get(api + '/documents'));
+  assert.equal(rootState.structure.locations[moving.id], undefined);
+
+  for (const doc of rootState.documents.filter(doc => !rootState.structure.locations[doc.id])) {
+    assert.equal((await alice.request.put('/api/documents/' + doc.id + '/folder', {
+      headers, data: { folder_id: renamedId },
+    })).status(), 204);
+  }
+  await alice.reload();
+  await sidebarRow.getByRole('button', { name: 'Expand Aardvark' }).click();
+  assert.equal(await rootRows.count(), 0);
+  await dragToRootEnd(movingLink);
+  const intoEmptyRoot = applied(moving.id);
+  await alice.mouse.up();
+  assert.equal((await intoEmptyRoot).status(), 204);
+  await rootList.getByRole('link', { name: moving.title, exact: true }).waitFor();
+  assert.equal(await rootRows.count(), 1);
+
   async function addFolder(name, parentId) {
     return json(await alice.request.post(api + '/folders', {
       headers,
       data: { name, parent_id: parentId, request_id: randomBytes(16).toString('hex') },
     }), 201);
   }
+  const movingFolder = await addFolder('Zulu drag source', null);
+  const destination = await addFolder('Target drag folder', null);
+  const carried = await addFolder('Carried subfolder', movingFolder.id);
+  const placedBefore = await addFolder('Sibling in target', destination.id);
+  const carriedDoc = await addDocument(carried.id, 'Document moving with its folder');
+  const folderRow = id => main(alice).locator(`[data-folder-row="${id}"]`);
+  const sidebarFolder = id => sidebar.locator(`[data-sidebar-folder="${id}"]`);
+  const sidebarFolders = parent => sidebar.locator(`.sidebar-folders[data-folder-parent="${parent ?? ''}"]`);
+  const folderMarker = list => list.and(alice.locator('[data-drop]'));
+  const rootFolderList = sidebarFolders(null);
+  const workspaceFolders = main(alice).locator('.workspace-folder-rows');
+  const movingFolderLink = sidebarFolder(movingFolder.id).getByRole('link', { name: movingFolder.name });
+  const expandMovingFolder = sidebarFolder(movingFolder.id).getByRole('button', { name: 'Expand ' + movingFolder.name });
+  const placementPath = api + '/folders/' + movingFolder.id + '/placement';
+  const isPlacement = req => req.url().endsWith(placementPath) && req.method() === 'PUT';
+  const placements = [];
+  alice.on('request', req => { if (isPlacement(req)) placements.push(req.postDataJSON()); });
+  const placed = () => alice.waitForResponse(res => isPlacement(res.request()));
+  const siblingIds = (folders, parent) => folders.filter(folder => (folder.parent_id ?? null) === parent).map(folder => folder.id);
+  const renderedIds = list => list.locator(':scope > [data-sort-id]').evaluateAll(rows => rows.map(row => row.dataset.sortId));
+  async function placeFolder(parent, before) {
+    const response = placed();
+    await alice.mouse.up();
+    const folders = await json(await response);
+    assert.deepEqual(placements.at(-1), { parent_id: parent, before_id: before });
+    assert.equal(folders.find(folder => folder.id === movingFolder.id).parent_id ?? null, parent);
+    return folders;
+  }
+  await alice.reload();
+  await expandMovingFolder.click();
+  await sidebarFolder(carried.id).getByRole('button', { name: 'Expand ' + carried.name }).click();
+  const carriedDocument = sidebar.getByRole('link', { name: carriedDoc.title, exact: true });
+  await carriedDocument.waitFor();
+  await folderRow(movingFolder.id).hover();
+  const grip = folderRow(movingFolder.id).getByRole('button', { name: 'Reorder ' + movingFolder.name, exact: true });
+  await dragTo(alice, grip, folderRow(destination.id), 0.15);
+  await folderMarker(workspaceFolders).waitFor({ state: 'attached' });
+  assert.equal(await alice.locator('[data-folder-drop-active]').count(), 0);
+  const orderedFolders = await placeFolder(null, destination.id);
+  const rootFolderIds = siblingIds(orderedFolders, null);
+  const newPosition = rootFolderIds.indexOf(movingFolder.id) + 1;
+  await alice.locator('.ui-toast').getByText(`Moved “${movingFolder.name}” to position ${newPosition}.`, { exact: true }).waitFor();
+  await carriedDocument.waitFor({ state: 'hidden' });
+  assert.deepEqual(await renderedIds(workspaceFolders), rootFolderIds);
+  assert.deepEqual(await renderedIds(rootFolderList), rootFolderIds);
+  assert.equal(rootFolderIds[rootFolderIds.indexOf(movingFolder.id) + 1], destination.id);
+  assert.equal(await grip.evaluate(element => element === document.activeElement), true);
+  await expandMovingFolder.click();
+  await carriedDocument.waitFor();
+
+  await dragTo(alice, movingFolderLink, sidebarFolder(carried.id));
+  assert.equal(await alice.locator('html[data-list-dragging="folders"]').count(), 1);
+  assert.equal(await alice.locator('[data-drop], [data-folder-drop-active]').count(), 0);
+  await alice.mouse.up();
+  assert.equal(placements.length, 1, 'A folder cannot be placed in its own subtree');
+  assert.ok(await carriedDocument.isVisible(), 'An invalid drop keeps the branch expanded');
+
+  const blockedPlacement = '**' + placementPath;
+  await alice.route(blockedPlacement, route => route.fulfill({
+    status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'server' }),
+  }));
+  await dragTo(alice, movingFolderLink, sidebarFolder(destination.id), 0.85);
+  await folderMarker(rootFolderList).waitFor({ state: 'attached' });
+  const failedPlacement = placed();
+  await alice.mouse.up();
+  assert.equal((await failedPlacement).status(), 500);
+  await alice.locator('.ui-toast').getByText('Could not save the folder position. Try again.', { exact: true }).waitFor();
+  assert.deepEqual(await renderedIds(rootFolderList), rootFolderIds);
+  assert.ok(await carriedDocument.isVisible(), 'A failed placement keeps the branch expanded');
+  await alice.unroute(blockedPlacement);
+
+  const dropFolder = sidebarFolder(destination.id);
+  await dragTo(alice, movingFolderLink, dropFolder);
+  await dropFolder.locator('xpath=self::*[@data-folder-drop-active]').waitFor();
+  await dropFolder.getByRole('button', { name: 'Collapse ' + destination.name }).waitFor();
+  await placeFolder(destination.id, null);
+  const destinationList = sidebarFolders(destination.id);
+  await destinationList.getByRole('link', { name: movingFolder.name, exact: true }).waitFor();
+  await expandMovingFolder.waitFor();
+  await carriedDocument.waitFor({ state: 'hidden' });
+  assert.deepEqual(await renderedIds(destinationList), [placedBefore.id, movingFolder.id]);
+
+  await dragToRootEnd(movingFolderLink, folderMarker(rootFolderList));
+  await placeFolder(null, null);
+  await rootFolderList.locator(`:scope > [data-sort-id="${movingFolder.id}"]:last-child`).waitFor();
+
+  await dragTo(alice, movingFolderLink, sidebarFolder(placedBefore.id), 0.15);
+  const nestedMarker = folderMarker(destinationList);
+  await nestedMarker.waitFor({ state: 'attached' });
+  assert.ok(await nestedMarker.evaluate(list => {
+    const inset = parseFloat(getComputedStyle(list, '::after').insetInlineStart);
+    return inset > 0 && inset === parseFloat(getComputedStyle(list).getPropertyValue('--folder-indent'));
+  }), 'Folder insertion lines start at the destination indentation');
+  if (process.env.OURDOCS_FOLDERS_CAPTURE === '1') {
+    await alice.screenshot({ path: join(directory, 'folder-reorder-nested.png') });
+  }
+  await placeFolder(destination.id, placedBefore.id);
+  await alice.goto(space + '/folders/' + destination.id);
+  await workspaceFolders.locator(`[data-folder-row="${movingFolder.id}"]:first-child`).waitFor();
+  await expandMovingFolder.click();
+  await sidebarFolder(carried.id).getByRole('button', { name: 'Expand ' + carried.name }).click();
+  await carriedDocument.waitFor();
+  const keyboardMove = placed();
+  await grip.press('ArrowDown');
+  assert.equal((await keyboardMove).status(), 200);
+  await workspaceFolders.locator(`[data-folder-row="${movingFolder.id}"]:last-child`).waitFor();
+  await alice.waitForFunction(name => document.activeElement?.getAttribute('aria-label') === name, 'Reorder ' + movingFolder.name);
+  assert.ok(await carriedDocument.isVisible(), 'Keyboard reordering keeps the branch expanded');
+  const sharedPlacement = await json(await charlie.request.get(api + '/documents'));
+  assert.deepEqual(siblingIds(sharedPlacement.structure.folders, destination.id), [placedBefore.id, movingFolder.id]);
+  assert.equal(sharedPlacement.structure.locations[carriedDoc.id], carried.id);
+  assert.ok(sharedPlacement.structure.folders.some(folder => folder.id === carried.id && folder.parent_id === movingFolder.id));
+  assert.equal(new URL(alice.url()).pathname, space + '/folders/' + destination.id);
 
   let parent = null;
   let upper = null;
@@ -385,6 +700,78 @@ try {
   }
   await parentLink.click();
   await charlie.waitForURL('**' + space + '/folders/' + upper);
+  if (engine === chromium) {
+    const touchFolder = await addFolder('Another checklist', upper);
+    const touchDoc = await json(await charlie.request.post(api + '/documents', {
+      headers,
+      data: { title: 'Touch drag notes', folder_id: upper, request_id: randomBytes(16).toString('hex') },
+    }), 201);
+    await charlie.reload();
+    const row = main(charlie).locator('[data-sort-id="' + touchDoc.id + '"]');
+    const folder = main(charlie).locator('[data-folder-row="' + parent + '"]');
+    const cdp = await charlie.context().newCDPSession(charlie);
+    const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    async function touchDrag(grip, destination, vertical = 0.5) {
+      await grip.waitFor();
+      await grip.scrollIntoViewIfNeeded();
+      assert.equal(await grip.evaluate(element => getComputedStyle(element).touchAction), 'none');
+      const from = await grip.boundingBox();
+      const to = await destination.boundingBox();
+      assert.ok(from && to && from.width >= 44 && from.height >= 44);
+      const x = from.x + from.width / 2, y = from.y + from.height / 2;
+      await touch('touchStart', [{ x, y }]);
+      for (let step = 1; step <= 8; step++) {
+        await touch('touchMove', [{
+          x: x + (to.x + to.width / 2 - x) * step / 8,
+          y: y + (to.y + to.height * vertical - y) * step / 8,
+        }]);
+      }
+    }
+    const touchList = main(charlie).locator('.workspace-folder-rows');
+    const touchSibling = touchList.locator(`[data-folder-row="${touchFolder.id}"]`);
+    await touchDrag(
+      folder.getByRole('button', { name: 'Reorder Release checklist', exact: true }),
+      touchSibling,
+      0.15,
+    );
+    const touchMarker = touchList.and(charlie.locator('[data-drop]'));
+    await touchMarker.waitFor({ state: 'attached', timeout: 4000 });
+    const touchOrder = charlie.waitForResponse(response => response.url().endsWith('/folders/' + parent + '/placement'));
+    await touch('touchEnd', []);
+    assert.equal((await touchOrder).status(), 200);
+    await touchList.locator(`[data-folder-row="${parent}"]:first-child`).waitFor();
+    await folder.getByRole('link', { name: 'Release checklist', exact: true }).tap();
+    await charlie.waitForURL('**' + deep);
+    await main(charlie).getByRole('heading', { name: 'Release checklist', exact: true }).waitFor();
+    assert.equal(await charlie.locator(`#workspace-sidebar [data-sidebar-folder="${parent}"]`)
+      .getAttribute('data-folder-closed'), 'false', 'A previously closed folder still expands when opened');
+    await charlie.goBack();
+
+    const documentGrip = row.locator('.document-grip');
+    await touchDrag(documentGrip, folder);
+    await folder.locator('xpath=self::*[@data-folder-drop-active]').waitFor();
+    if (process.env.OURDOCS_FOLDERS_CAPTURE === '1') {
+      await charlie.screenshot({ path: join(directory, 'folders-touch-drop.png') });
+    }
+    const touched = () => charlie.waitForResponse(response => response.url().endsWith('/documents/' + touchDoc.id + '/folder') && response.request().method() === 'PUT');
+    const result = touched();
+    await touch('touchEnd', []);
+    assert.equal((await result).status(), 204);
+    await row.waitFor({ state: 'hidden' });
+    assert.equal((await json(await charlie.request.get(api + '/documents'))).structure.locations[touchDoc.id], parent);
+    await charlie.goto(deep);
+    const rootCrumb = crumbs(charlie).getByRole('link', { name: 'Product & Design', exact: true });
+    await touchDrag(documentGrip, rootCrumb);
+    await rootCrumb.locator('xpath=self::*[@data-folder-drop-active]').waitFor();
+    const touchRoot = touched();
+    await touch('touchEnd', []);
+    assert.equal((await touchRoot).status(), 204);
+    await row.waitFor({ state: 'hidden' });
+    assert.equal(new URL(charlie.url()).pathname, deep);
+    assert.equal((await json(await charlie.request.get(api + '/documents'))).structure.locations[touchDoc.id], undefined);
+    await cdp.detach();
+  }
+
   assert.deepEqual(errors, []);
   console.log('Folder acceptance passed. Evidence: ' + directory);
 } finally {
