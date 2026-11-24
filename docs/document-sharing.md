@@ -1,6 +1,6 @@
 # Document sharing
 
-A document author with access to its space can create a share link with **Read only** or **Can edit** permission. Opening the link while signed in claims it for the current account. Signed-out recipients continue the claim after signing in or registering. The document then opens at its normal URL, and claimed documents from other authors appear in **Shared with me**.
+A document author with access to its space can create a share link with **Read only** or **Can edit** permission. Opening the link while signed in claims it for the current account. Signed-out recipients continue the claim after signing in or registering. The document opens at its normal URL. Recipients outside the space find it in **Shared with me**. Space members find it in the space's document tree.
 
 When the document author also owns the space, **Join space** creates a reusable invitation. The link opens the shared document and gives a signed-in recipient read-only access to it. A dialog names the space and lets the recipient join as a member or stay in the read-only document. Joining keeps the document open and gives the member access to read and edit other documents in the space. Existing members open the document directly.
 

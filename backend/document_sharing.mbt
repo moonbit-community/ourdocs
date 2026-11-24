@@ -53,8 +53,8 @@ pub fn Store::shared_documents(
 ) -> Array[Document] raise {
   self.db
   .query(
-    "SELECT d.*, u.display_name AS author, COALESCE(v.revision,1) AS title_revision FROM document_share_grants g JOIN documents d ON d.id=g.document_id JOIN users u ON u.id=d.author_id LEFT JOIN document_title_versions v ON v.document_id=d.id WHERE g.user_id=? AND d.author_id<>? AND NOT EXISTS(SELECT 1 FROM document_trash t WHERE t.document_id=d.id) ORDER BY d.updated_at DESC,d.id",
-    [Text(user.id), Text(user.id)],
+    "SELECT d.*, u.display_name AS author, COALESCE(v.revision,1) AS title_revision FROM document_share_grants g JOIN documents d ON d.id=g.document_id JOIN users u ON u.id=d.author_id LEFT JOIN document_title_versions v ON v.document_id=d.id WHERE g.user_id=? AND d.author_id<>g.user_id AND NOT EXISTS(SELECT 1 FROM space_members m WHERE m.space_id=d.space_id AND m.user_id=g.user_id) AND NOT EXISTS(SELECT 1 FROM document_trash t WHERE t.document_id=d.id) ORDER BY d.updated_at DESC,d.id",
+    [Text(user.id)],
   )
   .map(row_document)
 }

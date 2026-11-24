@@ -357,6 +357,18 @@ try {
   assert.equal(bob.url(), documentUrl);
   assert.equal((await bob.request.get('/api/spaces/product/documents')).status(), 404);
 
+  async function addFolder(name, requestId, parentId = null) {
+    const response = await alice.request.post('/api/spaces/product/folders', {
+      headers, data: { name, request_id: requestId.repeat(32), parent_id: parentId },
+    });
+    assert.equal(response.status(), 201);
+    return (await response.json()).id;
+  }
+  const parentFolder = await addFolder('Planning', '3');
+  const documentFolder = await addFolder('Weekly notes', '4', parentFolder);
+  const move = await alice.request.put(apiPath + '/folder', { headers, data: { folder_id: documentFolder } });
+  assert.ok(move.ok(), await move.text());
+
   await dialog.getByRole('button', { name: 'Create link' }).click();
   await alice.waitForFunction(old => document.getElementById('document-share-url')?.value &&
     document.getElementById('document-share-url').value !== old, revokedInvitation);
@@ -386,6 +398,10 @@ try {
   await declineJoin.click();
   await inviteModal.waitFor({ state: 'hidden' });
   assert.equal(invitee.url(), documentUrl);
+  const sidebar = invitee.locator('#workspace-sidebar');
+  const sharedRow = sidebar.locator('[data-shared-documents] a[href="/documents/welcome"]');
+  await sharedRow.waitFor({ state: 'attached' });
+  assert.match(await sharedRow.getAttribute('class'), /\bselected\b/);
   assert.ok(await inviteMain.locator('#document-heading').evaluate(heading => heading === document.activeElement));
   assert.equal(await invitee.evaluate(() => sessionStorage.getItem('ourdocs.pending-share')), null);
   assert.deepEqual((await (await invitee.request.get(apiPath)).json()).access,
@@ -407,6 +423,13 @@ try {
   await inviteMain.locator('.blocks-surface[aria-readonly="false"]').waitFor();
   assert.equal(invitee.url(), documentUrl);
   await invitee.locator('#space-switcher .space-trigger-name').getByText('Product & Design', { exact: true }).waitFor({ state: 'attached' });
+  await invitee.setViewportSize({ width: 1440, height: 900 });
+  const treeRow = sidebar.locator('[data-document-folder="' + documentFolder + '"] .document-link[href="/documents/welcome"]');
+  await treeRow.waitFor({ state: 'visible', timeout: 5000 });
+  assert.equal(await treeRow.getAttribute('aria-current'), 'page');
+  assert.equal(await sharedRow.count(), 0);
+  assert.equal((await (await invitee.request.get('/api/shared-documents')).json()).documents.some(document => document.id === 'welcome'), false);
+  await sidebar.screenshot({ path: join(directory, 'joined-space-document-tree.png') });
   assert.equal((await invitee.request.get('/api/documents/' + authorDocument.id)).status(), 200);
   assert.deepEqual((await (await invitee.request.get(apiPath)).json()).access,
     { can_edit: true, can_share: false, shared_only: false });
@@ -427,6 +450,7 @@ try {
   assert.equal((await invitee.request.get('/api/spaces/product/documents')).status(), 200);
   assert.equal((await alice.request.delete('/api/spaces/product/members/bob', { headers })).status(), 204);
   assert.equal((await invitee.request.get('/api/spaces/product/documents')).status(), 404);
+  assert.equal((await (await invitee.request.get('/api/shared-documents')).json()).documents.some(document => document.id === 'welcome'), true);
   assert.deepEqual((await (await invitee.request.get(apiPath)).json()).access,
     { can_edit: false, can_share: false, shared_only: true });
   assert.equal((await alice.request.delete(apiPath + '/shares/people/bob', { headers })).status(), 204);

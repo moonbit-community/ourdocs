@@ -368,11 +368,12 @@ fn workspace_component(
       Ready(data) => (Some(data.space), data.documents, data.folder_index())
       _ => (None, [], empty_folder_index)
     }
+    let space_document_ids : Set[String] = Set(documents.map(doc => doc.id))
     let shared = match shared {
-      Ready(list) => list.documents
+      Ready(list) =>
+        list.documents.filter(doc => !space_document_ids.contains(doc.id))
       _ => []
     }
-    let shared_ids : Set[String] = Set(shared.map(doc => doc.id))
     let active_document = documents
       .iter()
       .concat(shared.iter())
@@ -401,7 +402,7 @@ fn workspace_component(
         sidebar(
           language,
           space,
-          documents.filter(doc => !shared_ids.contains(doc.id)),
+          documents,
           folder_index,
           shared,
           document_id(path),
