@@ -77,3 +77,38 @@ test "todo markdown conversion undo restores literal prefix before redoing" {
   a.dispatch(Redo)
   assert_eq(a.view().snapshot.document.leaves()[0].kind, @core.Todo(true, 0))
 }
+
+///|
+test "todo deadline is independent of text, completion, and continuation" {
+  let due : @core.TodoDue = {
+    date: "2028-02-29",
+    time: "",
+    zone: "Asia/Shanghai",
+    epoch_seconds: None,
+  }
+  let a = Session::new(client_id=1831UL, initial={
+    blocks: [Text("a", @core.Todo(false, 0), [{ text: "Draft", marks: [], }])],
+  }).unwrap()
+  defer a.destroy()
+  let b = Session::join(client_id=1832UL, a.export_update()).unwrap()
+  defer b.destroy()
+  a.dispatch(SetTodoDue("a", Some(due)))
+  b.dispatch_group([SetTodoChecked("a", true), Select(5, 5), Insert(" report")])
+  exchange(a, b)
+  assert_eq(a.required_schema(), 12)
+  let leaf = a.view().snapshot.document.leaves()[0]
+  assert_eq(leaf.kind, @core.ScheduledTodo(true, 0, due))
+  assert_eq(leaf.text, "Draft report")
+  a.dispatch(Undo)
+  assert_eq(a.view().snapshot.document.leaves()[0].kind, @core.Todo(true, 0))
+  a.dispatch(Redo)
+  a.dispatch_group([Select(5, 5), Insert("\n")])
+  let tasks = a.view().snapshot.document.leaves()
+  assert_eq(tasks.map(task => task.kind), [
+    @core.ScheduledTodo(true, 0, due),
+    Todo(false, 0),
+  ])
+  let restored = Session::join(client_id=1833UL, a.export_update()).unwrap()
+  defer restored.destroy()
+  assert_eq(restored.view().snapshot.document, a.view().snapshot.document)
+}

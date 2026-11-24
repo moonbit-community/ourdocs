@@ -999,11 +999,11 @@ fn render_blocks(
     } else {
       attrs
     }
-    let attrs = if kind is Todo(checked, _) {
+    let attrs = if kind.is_todo() {
       attrs
       .id("\{owner}-task-\{id}")
       .data_set("todo-content", "")
-      .data_set("todo-checked", checked.to_string())
+      .data_set("todo-checked", kind.todo_checked().to_string())
     } else {
       attrs
     }
@@ -1155,7 +1155,8 @@ fn render_blocks(
         break
       }
       cursor += 1
-      let children = if item_kind is Todo(checked, _) && read_only {
+      let checked = item_kind.todo_checked()
+      let children = if item_kind.is_todo() && read_only {
         [
           @html.span(
             class="blocks-todo-control blocks-todo-indicator",
@@ -1170,7 +1171,7 @@ fn render_blocks(
           ),
           content(id, item_kind, runs, @html.Attrs::build(), false),
         ]
-      } else if item_kind is Todo(checked, _) {
+      } else if item_kind.is_todo() {
         [
           @html.label(
             class="blocks-todo-control",
@@ -1216,7 +1217,7 @@ fn render_blocks(
       }
       items["item:" + id] = @html.node(
         "li",
-        if item_kind is Todo(_, _) {
+        if item_kind.is_todo() {
           @html.Attrs::build().class("blocks-todo-item")
         } else {
           @html.Attrs::build()
@@ -1226,14 +1227,14 @@ fn render_blocks(
     }
     let attrs = attrs
       .data_set("list-style", (depth % 3).to_string())
-      .data_set("list-family", if kind is Todo(_, _) { "todo" } else { "text" })
+      .data_set("list-family", if kind.is_todo() { "todo" } else { "text" })
     @html.node(
       if kind == NumberedList {
         "ol"
       } else {
         "ul"
       },
-      if kind is Todo(_, _) {
+      if kind.is_todo() {
         attrs.role("list")
       } else {
         attrs

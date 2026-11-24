@@ -66,7 +66,7 @@ fn kind_value(kind : @core.TextKind) -> @yrs.Any {
       | CodeBlockWithDisplay(_, _, _, _) => 6L
       Divider => 7L
       Image(_) => 8L
-      Todo(_, _) => 9L
+      Todo(_, _) | ScheduledTodo(_, _, _) => 9L
     },
   )
 }
@@ -121,13 +121,15 @@ fn code_metadata_attributes(kind : @core.TextKind) -> Array[(String, @yrs.Any)] 
 /// Minimum reader capability for the shared state, including ordered fragments.
 pub fn Session::required_schema(self : Session) -> Int32 {
   let items = entries(self.store)
-  if items.any(item => {
+  if items.any(item => item.kind.todo_due() is Some(_)) {
+    12
+  } else if items.any(item => {
       item.runs.any(run => run.marks.any(mark => mark is Mention(_)))
     }) {
     11
   } else if items.any(item => item.kind is Heading(4)) {
     10
-  } else if items.any(item => item.kind is Todo(_, _)) {
+  } else if items.any(item => item.kind.is_todo()) {
     9
   } else if self.store.tables.length() > 0 {
     8
@@ -173,11 +175,13 @@ fn marker_attributes(
     ("list-depth", @yrs.Integer(kind.list_depth().to_int64())),
     (
       "todo-checked",
-      match kind {
-        Todo(checked, _) => @yrs.Bool(checked)
-        _ => Null
+      if kind.is_todo() {
+        @yrs.Bool(kind.todo_checked())
+      } else {
+        Null
       },
     ),
+    ("todo-due", todo_due_attribute(kind.todo_due())),
     ("merge-parent", Null),
     (
       "quote-path",
@@ -194,6 +198,14 @@ fn marker_attributes(
     ("link", Null),
     ("mention", Null),
   ]
+}
+
+///|
+fn todo_due_attribute(due : @core.TodoDue?) -> @yrs.Any {
+  match due {
+    Some(value) => String(@json.to_json(value).stringify())
+    None => Null
+  }
 }
 
 ///|
@@ -295,6 +307,7 @@ fn entries(store : Store) -> Array[Entry] {
           let mut image : @core.ImageAttributes? = None
           let mut is_image = false
           let mut checked = false
+          let mut due : @core.TodoDue? = None
           let mut parent : String? = None
           let mut path : Array[String] = []
           for (key, value) in chunk.attributes {
@@ -312,6 +325,10 @@ fn entries(store : Store) -> Array[Entry] {
               ("block-kind", Integer(9L)) => kind = Todo(false, 0)
               ("block-kind", Integer(10L)) => kind = Heading(4)
               ("todo-checked", Bool(value)) => checked = value
+              ("todo-due", String(value)) if value.length() <= 256 =>
+                due = Some(@json.from_json(@json.parse(value))) catch {
+                  _ => None
+                }
               ("image", String(value)) =>
                 image = Some(@json.from_json(@json.parse(value))) catch {
                   _ => None
@@ -355,8 +372,8 @@ fn entries(store : Store) -> Array[Entry] {
               }
             } else if kind.is_code() {
               @core.code_kind(language, filename, height~, display~)
-            } else if kind is Todo(_, _) {
-              Todo(checked, depth)
+            } else if kind.is_todo() {
+              @core.todo_kind(checked, depth, due)
             } else {
               kind.with_list_depth(depth)
             },
@@ -758,10 +775,20 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
     SetTodoChecked(id, checked) =>
       if ordered_entries(store).iter().find_first(item => item.id == id)
         is Some(item) &&
-        item.kind is Todo(_, _) {
+        item.kind.is_todo() {
         for piece in item.pieces {
           store.text.format(piece.marker, 1, [
             ("todo-checked", @yrs.Bool(checked)),
+          ])
+        }
+      }
+    SetTodoDue(id, due) =>
+      if ordered_entries(store).iter().find_first(item => item.id == id)
+        is Some(item) &&
+        item.kind.is_todo() {
+        for piece in item.pieces {
+          store.text.format(piece.marker, 1, [
+            ("todo-due", todo_due_attribute(due)),
           ])
         }
       }
@@ -860,11 +887,13 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
             ("block-kind", kind_value(kind)),
             (
               "todo-checked",
-              match kind {
-                Todo(checked, _) => @yrs.Bool(checked)
-                _ => Null
+              if kind.is_todo() {
+                @yrs.Bool(kind.todo_checked())
+              } else {
+                Null
               },
             ),
+            ("todo-due", todo_due_attribute(kind.todo_due())),
             (
               "image",
               match kind {

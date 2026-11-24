@@ -48,7 +48,7 @@ fn block_type(_snapshot : @core.Snapshot, leaf : @core.Leaf) -> String {
     Heading(_) => "heading4"
     BulletedList => "bulleted-list"
     NumberedList => "numbered-list"
-    Todo(_, _) => "todo-list"
+    Todo(_, _) | ScheduledTodo(_, _, _) => "todo-list"
     _ => "paragraph"
   }
 }

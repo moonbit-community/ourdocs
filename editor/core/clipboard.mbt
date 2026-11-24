@@ -543,20 +543,24 @@ pub fn Fragment::html(self : Fragment) -> String {
           break
         }
         let task = match kind {
-          Todo(checked, _) =>
+          Todo(checked, _) | ScheduledTodo(checked, _, _) =>
             " data-ourdocs-todo=\"true\" data-checked=\"" +
             checked.to_string() +
             "\""
           _ => ""
         }
         let checkbox = match kind {
-          Todo(checked, _) =>
+          Todo(checked, _) | ScheduledTodo(checked, _, _) =>
             "<input type=\"checkbox\" disabled" +
             (if checked { " checked" } else { "" }) +
             ">"
           _ => ""
         }
-        html.push("<li" + task + ">" + checkbox + clipboard_inline(runs))
+        let due = kind
+          .todo_due()
+          .map(due => " (" + due.text() + ")")
+          .unwrap_or("")
+        html.push("<li" + task + ">" + checkbox + clipboard_inline(runs) + due)
         cursor += 1
         while cursor < blocks.length() {
           guard blocks[cursor] is Text(_, child_kind, _) &&
@@ -721,8 +725,8 @@ pub fn Fragment::plain_text(self : Fragment) -> String {
             counts[depth] = if kind.list_base() == NumberedList { n } else { 0 }
             "  ".repeat(depth) +
             (match kind {
-              Todo(true, _) => "- [x] "
-              Todo(false, _) => "- [ ] "
+              Todo(true, _) | ScheduledTodo(true, _, _) => "- [x] "
+              Todo(false, _) | ScheduledTodo(false, _, _) => "- [ ] "
               _ if kind.list_base() == NumberedList => "\{n}. "
               _ => "- "
             })
@@ -738,7 +742,12 @@ pub fn Fragment::plain_text(self : Fragment) -> String {
             runs
             .map(run => run.text)
             .join("")
-            .replace(old="\u2028", new=continuation),
+            .replace(old="\u2028", new=continuation) +
+            (if inline {
+              ""
+            } else {
+              kind.todo_due().map(due => " (" + due.text() + ")").unwrap_or("")
+            }),
           )
         }
       }

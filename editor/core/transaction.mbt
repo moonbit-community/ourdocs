@@ -569,7 +569,7 @@ fn set_kind(
             if kind.is_list() &&
               previous.is_list() &&
               !(kind is NestedList(_, _)) &&
-              !(kind is Todo(_, depth) && depth > 0) {
+              !(kind.is_todo() && kind.list_depth() > 0) {
               kind.with_list_depth(previous.list_depth())
             } else if preserve_code_metadata &&
               kind is CodeBlock(language) &&
@@ -937,8 +937,9 @@ fn State::apply_literal(self : State, command : Command) -> State {
         return self
       }
       let document = self.current.document
-      guard document.block(id) is Some(Text(_, Todo(old, depth), _)) &&
-        old != checked else {
+      guard document.block(id) is Some(Text(_, kind, _)) &&
+        kind.is_todo() &&
+        kind.todo_checked() != checked else {
         return self
       }
       record(
@@ -949,12 +950,38 @@ fn State::apply_literal(self : State, command : Command) -> State {
             blocks: set_kind(
               document.blocks,
               Set::from_array([id]),
-              Todo(checked, depth),
+              todo_kind(checked, kind.list_depth(), kind.todo_due()),
             ),
           },
         },
         self.next_id,
         [SetTodoChecked(id, checked)],
+      )
+    }
+    SetTodoDue(id, due) => {
+      if self.composing || (due is Some(value) && !value.valid()) {
+        return self
+      }
+      let document = self.current.document
+      guard document.block(id) is Some(Text(_, kind, _)) &&
+        kind.is_todo() &&
+        kind.todo_due() != due else {
+        return self
+      }
+      record(
+        self,
+        {
+          ..self.current,
+          document: {
+            blocks: set_kind(
+              document.blocks,
+              Set::from_array([id]),
+              todo_kind(kind.todo_checked(), kind.list_depth(), due),
+            ),
+          },
+        },
+        self.next_id,
+        [SetTodoDue(id, due)],
       )
     }
     BeginComposition => { ..self.end_input_sequence(), composing: true, }
@@ -1113,7 +1140,11 @@ fn State::apply_literal(self : State, command : Command) -> State {
         return self
       }
       if (kind is NestedList(_, depth) && (depth < 1 || depth > max_list_depth)) ||
-        (kind is Todo(_, depth) && (depth < 0 || depth > max_list_depth)) {
+        (
+          kind.is_todo() &&
+          (kind.list_depth() < 0 || kind.list_depth() > max_list_depth)
+        ) ||
+        (kind.todo_due() is Some(due) && !due.valid()) {
         return self
       }
       let document = {
