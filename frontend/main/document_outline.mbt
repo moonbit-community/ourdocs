@@ -92,7 +92,7 @@ extern "js" fn watch_outline_scroll(
   #|(editor, nav, changed) => {
   #|  const abort = new AbortController();
   #|  const headingsSelector = ':is(h1,h2,h3,h4)[data-block-id]';
-  #|  let frame = 0, last, navigation, viewport, surface, jump, headings = [], dirty = true;
+  #|  let frame = 0, last, navigation, dialog, viewport, surface, jump, headings = [], dirty = true;
   #|  const schedule = () => {
   #|    if (!frame) frame = requestAnimationFrame(() => { frame = 0; measure(); });
   #|  };
@@ -107,18 +107,23 @@ extern "js" fn watch_outline_scroll(
   #|  function measure() {
   #|    if (!navigation) {
   #|      navigation = document.getElementById(nav);
+  #|      dialog = navigation?.closest('dialog');
   #|      surface = document.getElementById(editor);
   #|      viewport = surface?.closest('[data-editor-scrollport]');
-  #|      if (!navigation || !viewport) { navigation = null; return; }
+  #|      if (!dialog || !viewport) { navigation = null; return; }
   #|      mounts.disconnect();
   #|      viewport.addEventListener('scroll', schedule, { signal: abort.signal, passive: true });
   #|      size.observe(viewport);
   #|      size.observe(surface.closest('.document-paper') ?? surface);
   #|      const attributes = { attributes: true, attributeFilter: ['hidden', 'data-block-id'] };
+  #|      content.observe(dialog, { attributes: true, attributeFilter: ['open'] });
   #|      content.observe(surface, { childList: true, subtree: true, ...attributes });
   #|      content.observe(navigation, { childList: true, subtree: true });
   #|    }
-  #|    if (!navigation.isConnected) return;
+  #|    if (!navigation.isConnected || !dialog.open) {
+  #|      jump = null;
+  #|      return;
+  #|    }
   #|    if (dirty) {
   #|      dirty = false;
   #|      const listed = new Set([...navigation.querySelectorAll('[data-outline-heading]')]
@@ -251,17 +256,18 @@ fn outline_list(
 fn document_outline_component(
   editor : @browser.Editor,
   language : @rabbita.Val[String],
-  open : @rabbita.Val[Bool],
+  selected : @rabbita.Val[Bool],
 ) -> @rabbita.Val[@html.Html] {
-  open.switch_by(
-    open => {
-      if open {
+  // Keep the selected tab mounted while the desktop dialog slides closed.
+  selected.switch_by(
+    selected => {
+      if selected {
         document_outline_view(editor, language)
       } else {
         @rabbita.Val::constant(nothing)
       }
     },
-    by=open => open.to_string(),
+    by=selected => selected.to_string(),
   )
 }
 

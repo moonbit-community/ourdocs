@@ -87,6 +87,7 @@ async function desktopPanelFrame(button) {
     const frame = {
       duration, width, revealed: innerWidth - left, gap: left - main.getBoundingClientRect().right,
       interactive: !dialog.inert, visible: getComputedStyle(dialog).visibility === 'visible',
+      outlineText: dialog.querySelector('.document-outline-empty')?.textContent,
     };
     motion.finish();
     return frame;
@@ -150,6 +151,7 @@ try {
     assert.equal(frame.width, 344);
     assert.equal(frame.interactive, interactive);
     assert.equal(frame.visible, true);
+    assert.equal(frame.outlineText, 'No headings yet.', 'Outline content stays visible throughout the slide');
     assert.ok(frame.revealed > 0 && frame.revealed < frame.width && Math.abs(frame.gap) < 1,
       'The fixed-width sidebar slides in sync with the document edge');
   }

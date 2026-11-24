@@ -959,7 +959,7 @@ fn document_panel_component(
   let outline = document_outline_component(
     editor,
     language,
-    state.map(state => state.open && state.panel is OutlinePanel),
+    state.map(state => state.panel is OutlinePanel),
   )
   let modal_toasts = state
     .map(state => state.open && can_share)
