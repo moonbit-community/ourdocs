@@ -172,6 +172,7 @@ fn test_chrome(
     emoji_category: 0,
     date_value: "",
     time_value: "",
+    due_zone: "",
     invalid: false,
     dismissed: "",
     last_color: Highlight(default_highlight_color),

@@ -24,6 +24,9 @@ fn execute_action(
     if action == "inline-mention" {
       return (close, mention.map(open => open(target)).unwrap_or(@rabbita.none))
     }
+    if action == "inline-due" {
+      return open_todo_due(editor, state, snapshot, target.block, Some(target))
+    }
     let form : InlineForm = match action {
       "inline-code" => Code
       "inline-emoji" => Emoji
@@ -55,12 +58,52 @@ fn execute_action(
         emoji_category: 0,
         date_value,
         time_value,
+        due_zone: calendar_zone(),
         address: "",
         inline_text: "",
         invalid: false,
       },
       focus_inline_form(editor.id),
     )
+  }
+  if action == "todo-due" || action.has_prefix("todo-due:") {
+    let block = if action.has_prefix("todo-due:") {
+      action[9:].to_owned()
+    } else if state.surface is BlockMenu(block) {
+      block
+    } else {
+      snapshot.selection.focus.block
+    }
+    return open_todo_due(editor, state, snapshot, block, None)
+  }
+  if action == "apply-todo-due" || action == "clear-todo-due" {
+    let (block, trigger) = match state.surface {
+      TodoDueEditor(block, trigger) => (block, trigger)
+      InlineEditor(target, Date) if action == "apply-todo-due" =>
+        (target.block, Some(target))
+      _ => return (state, @rabbita.none)
+    }
+    guard snapshot.document.block(block) is Some(Text(_, kind, _)) &&
+      kind.is_todo() else {
+      return (close, editor.focus)
+    }
+    let commands : Array[@core.Command] = []
+    if trigger is Some(target) {
+      guard target.resolve(editor) is Some((start, end)) else {
+        return (close, editor.focus)
+      }
+      commands.push(Replace(start, end, ""))
+    }
+    let due = if action == "clear-todo-due" {
+      None
+    } else {
+      guard draft_todo_due(state) is Some(due) else {
+        return ({ ..state, invalid: true, }, @rabbita.none)
+      }
+      Some(due)
+    }
+    commands.push(SetTodoDue(block, due))
+    return (close, editor.commands(commands))
   }
   if action == "apply-datetime" &&
     state.surface is InlineEditor(target, Date | Time as form) {

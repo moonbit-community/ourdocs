@@ -226,6 +226,7 @@ fn mounted_document_editor(
       insert_column: @i18n.text(language, "editor.tableInsertColumn"),
       cell: @i18n.text(language, "editor.tableSelectCell"),
     }),
+    todo_due_badge=@editor_ui.todo_due_badge(language),
     todo_label=language.map(language => {
       @i18n.text(language, "editor.todoCheckbox")
     }),

@@ -17,6 +17,8 @@ pub fn code_display_options() -> @rabbita.Val[@browser.CodeSettingsRenderer]
 
 pub fn code_language_picker(@browser.CodeLanguagePicker) -> @html.Html
 
+pub fn todo_due_badge(@rabbita.Val[String]) -> @rabbita.Val[@browser.TodoDueRenderer]
+
 pub fn view(@browser.Editor, @rabbita.Val[String], comment? : @cmd.Emit[Unit]?, mention? : @cmd.Emit[InlineTarget]?) -> @rabbita.Val[@html.Html]
 
 // Errors

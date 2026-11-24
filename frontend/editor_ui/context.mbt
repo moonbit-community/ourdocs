@@ -106,6 +106,9 @@ fn node_action_ids(
       ])
     Quote(_, _) => ids.push("unwrap")
     Text(_, kind, _) => {
+      if kind.is_todo() {
+        ids.push("todo-due")
+      }
       if kind is Heading(_) &&
         snapshot.document.heading_section(block).length() > 1 {
         ids.push(if folded { "expand-section" } else { "collapse-section" })
@@ -148,7 +151,12 @@ fn command_tree(
       []
     }
     let items = command_choices(chrome.surface, blocks, language, snapshot)
-    let inline = inline_choices(language, query, mentions)
+    let inline = inline_choices(
+      language,
+      query,
+      mentions,
+      todo=active_leaf(snapshot).kind.is_todo(),
+    )
     if !inline.is_empty() && !items.is_empty() {
       items.push(
         @menu.Item::separator(

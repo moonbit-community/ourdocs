@@ -87,7 +87,11 @@ extern "js" fn attach_floating(
   #|   const block=panel.dataset.anchorBlock;
   #|   const target=block?[...owner.querySelectorAll('[data-block-id]')].find(element=>element.dataset.blockId===block):null;
   #|   const link=panel.dataset.linkBlock&&[...owner.querySelectorAll('a[data-block-link]')].find(a=>a.dataset.blockLink===panel.dataset.linkOffset&&a.closest('[data-block-id]')?.dataset.blockId===panel.dataset.linkBlock);
-  #|   const rect=panel.hasAttribute('data-link-preview')?[...link?.getClientRects()||[]].at(-1):block?target?.getBoundingClientRect():document[Symbol.for('ourdocs.blocks.input.v1')].geometry(id, Number(panel.dataset.emojiAnchor));
+  #|   const due = panel.dataset.todoDueAnchor;
+  #|   const dueAnchor = due && (owner.querySelector(`[data-todo-due="${CSS.escape(due)}"]`) ||
+  #|     owner.querySelector(`[data-block-id="${CSS.escape(due)}"]`));
+  #|   const rect=panel.hasAttribute('data-link-preview')?[...link?.getClientRects()||[]].at(-1):
+  #|     dueAnchor?dueAnchor.getBoundingClientRect():block?target?.getBoundingClientRect():document[Symbol.for('ourdocs.blocks.input.v1')].geometry(id, Number(panel.dataset.emojiAnchor));
   #|   // Logical state can lead rendering by one frame. Keep a positioned form
   #|   // visible until geometry catches up; hiding its input drops native focus.
   #|   // New panels already start hidden in CSS until their first placement.

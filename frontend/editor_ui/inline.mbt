@@ -74,6 +74,7 @@ fn inline_choices(
   language : String,
   query : String,
   mentions : Bool,
+  todo~ : Bool = false,
 ) -> Array[Choice] {
   let options = [
     ("inline-link", "editor.insertLink", "link", "link url hyperlink 链接"),
@@ -90,13 +91,16 @@ fn inline_choices(
       "inline-date", "editor.insertDate", "calendar", "date calendar 日期 日历",
     ),
     ("inline-time", "editor.insertTime", "clock", "time clock 时间 时刻"),
+    (
+      "inline-due", "editor.setTodoDue", "calendar", "due deadline 截止 到期",
+    ),
   ]
   let query = query.to_lower()
   options
   .iter()
   .filter_map(option => {
     let (id, key, icon, search) = option
-    if id == "inline-mention" && !mentions {
+    if (id == "inline-mention" && !mentions) || (id == "inline-due" && !todo) {
       return None
     }
     let label = @i18n.text(language, key)

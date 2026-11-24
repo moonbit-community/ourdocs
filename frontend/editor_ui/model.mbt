@@ -10,6 +10,7 @@ priv enum Surface {
   LinkPreview(String, Int32, String)
   LinkEditor(Bytes, Bytes, InlineTarget?)
   InlineEditor(InlineTarget, InlineForm)
+  TodoDueEditor(String, InlineTarget?)
   ColorEditor(Bytes, Bytes)
 }
 
@@ -30,6 +31,7 @@ priv struct Chrome {
   emoji_category : Int32
   date_value : String
   time_value : String
+  due_zone : String
   invalid : Bool
   dismissed : String
   last_color : ColorChoice
@@ -283,6 +285,7 @@ fn node_choices(
       "table-alignment" => ("editor.tableAlignment", "", "align-left")
       "table-reset-row-heights" =>
         ("editor.tableResetAllRowHeights", "", "align-middle")
+      "todo-due" => ("editor.setTodoDue", "", "calendar")
       "unwrap" => ("editor.unwrapContainer", "", "paragraph")
       "collapse-section" => ("editor.collapseSection", "", "right")
       "expand-section" => ("editor.expandSection", "", "down")

@@ -95,7 +95,7 @@ extern "js" fn attach_chrome(
   #|  };
   #|  const inside = target => surface()?.contains(target) || root()?.contains(target);
   #|  const keys = event => {
-  #|    if(event.target.closest?.(".blocks-code-controls,[data-code-resize],.blocks-todo-control,[data-heading-toggle]"))return;
+  #|    if(event.target.closest?.(".blocks-code-controls,[data-code-resize],.blocks-todo-control,.blocks-todo-due,[data-heading-toggle]"))return;
   #|    const menu = root()?.querySelector('[data-command-menu]');
   #|    const input=document[Symbol.for('ourdocs.blocks.input.v1')];
   #|    if (event.isComposing || event.keyCode===229 || input?.entries.get(id)?.state.composing || input?.composing && input?.owner?.id===id) return;
@@ -170,6 +170,10 @@ extern "js" fn attach_chrome(
   #|    if (!menu && surface()?.contains(event.target) && event.altKey && event.key === 'F10') { event.preventDefault(); event.stopImmediatePropagation(); emit('block'); }
   #|  };
   #|  document.addEventListener('keydown',keys,{...options,capture:true});
+  #|  document.addEventListener('click',event=>{
+  #|    const badge=event.target.closest?.('button[data-todo-due]');
+  #|    if(badge&&surface()?.contains(badge))emit('todo-due',{block:badge.dataset.todoDue});
+  #|  },options);
   #|  document.addEventListener('ourdocs-link-reveal',event=>{const link=findLink(event.target);if(link)emit('link-preview',linkData(link));},options);
   #|  document.addEventListener('pointerover',event=>{
   #|    if(event.buttons || event.pointerType==='touch')return;

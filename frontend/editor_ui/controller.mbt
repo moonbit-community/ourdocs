@@ -27,6 +27,7 @@ pub fn chrome(
           emoji_category: 0,
           date_value: "",
           time_value: "",
+          due_zone: "",
           invalid: false,
           dismissed: "",
           last_color: Highlight(default_highlight_color),
@@ -188,7 +189,23 @@ pub fn chrome(
               inline_at=Some(start),
             )
           InlineEditor(_, Date | Time as form) =>
-            datetime_popover(editor.id, state, form is Date, language, emit)
+            datetime_popover(
+              editor.id,
+              state,
+              form is Date,
+              language,
+              emit,
+              snapshot=view.snapshot,
+            )
+          TodoDueEditor(_, _) =>
+            datetime_popover(
+              editor.id,
+              state,
+              true,
+              language,
+              emit,
+              snapshot=view.snapshot,
+            )
           LinkEditor(_, _, _) | InlineEditor(_, _) =>
             link_popover(state, language, emit)
           LinkPreview(block, offset, address) =>
@@ -227,6 +244,13 @@ fn update_chrome(
         ""
       }
       let next = match state.surface {
+        TodoDueEditor(block, _) =>
+          if snapshot.document.block(block) is Some(Text(_, kind, _)) &&
+            kind.is_todo() {
+            state.surface
+          } else {
+            Closed
+          }
         LinkEditor(_, _, _) | InlineEditor(_, _) | ColorEditor(_, _) =>
           state.surface
         LinkPreview(block, offset, address) =>
@@ -299,6 +323,7 @@ fn update_chrome(
       }
       if state.surface is LinkEditor(_, _, _) ||
         state.surface is InlineEditor(_, _) ||
+        state.surface is TodoDueEditor(_, _) ||
         state.surface is ColorEditor(_, _) ||
         state.surface is BlockMenu(_) ||
         state.surface is SelectionMenu(_) {
@@ -483,8 +508,10 @@ fn update_chrome(
       ({ ..state, inline_text: value, invalid: false, }, @rabbita.none)
     EmojiCategory(category) =>
       ({ ..state, emoji_category: category, }, position)
-    DateValue(value) => ({ ..state, date_value: value, }, @rabbita.none)
-    TimeValue(value) => ({ ..state, time_value: value, }, @rabbita.none)
+    DateValue(value) =>
+      ({ ..state, date_value: value, invalid: false, }, @rabbita.none)
+    TimeValue(value) =>
+      ({ ..state, time_value: value, invalid: false, }, @rabbita.none)
     Action(action) => execute_action(editor, state, action)
     Event(raw) => {
       let event : ChromeEvent = @json.from_json(@json.parse(raw)) catch {
@@ -548,6 +575,7 @@ fn update_chrome(
           guard !is_composing(editor.id) &&
             !(state.surface is LinkEditor(_, _, _) ||
             state.surface is InlineEditor(_, _) ||
+            state.surface is TodoDueEditor(_, _) ||
             state.surface is ColorEditor(_, _) ||
             state.surface is BlockMenu(_) ||
             state.surface is SelectionMenu(_) ||
@@ -600,6 +628,7 @@ fn update_chrome(
             },
           )
         "link" => execute_action(editor, state, "link")
+        "todo-due" => execute_action(editor, state, "todo-due:" + event.block)
         "choose-emoji" =>
           execute_action(editor, state, "choose-emoji:" + event.target)
         "block" =>
