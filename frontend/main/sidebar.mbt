@@ -197,19 +197,15 @@ fn sidebar(
       )
     }
     @html.fragment([
-      if branches.is_empty() {
-        nothing
-      } else {
-        div(
-          class="sidebar-folders",
-          style=["--folder-indent:" + indent],
-          attrs=Attrs::build()
-            .data_set("sort-scope", "folders")
-            .data_set("folder-parent", parent)
-            .aria_busy(management.busy.to_string()),
-          branches,
-        )
-      },
+      div(
+        class="sidebar-folders",
+        style=["--folder-indent:" + indent],
+        attrs=Attrs::build()
+          .data_set("sort-scope", "folders")
+          .data_set("folder-parent", parent)
+          .aria_busy(management.busy.to_string()),
+        branches,
+      ),
       div(
         class="sidebar-documents",
         style=["--folder-indent:" + indent],

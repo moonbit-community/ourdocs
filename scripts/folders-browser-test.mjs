@@ -565,6 +565,8 @@ try {
   const carried = await addFolder('Carried subfolder', movingFolder.id);
   const placedBefore = await addFolder('Sibling in target', destination.id);
   const carriedDoc = await addDocument(carried.id, 'Document moving with its folder');
+  const targetDoc = await addDocument(destination.id, 'Document after the target folders');
+  const firstFolderTarget = await addDocument(placedBefore.id, 'Document in a folder without subfolders');
   const folderRow = id => main(alice).locator(`[data-folder-row="${id}"]`);
   const sidebarFolder = id => sidebar.locator(`[data-sidebar-folder="${id}"]`);
   const sidebarFolders = parent => sidebar.locator(`.sidebar-folders[data-folder-parent="${parent ?? ''}"]`);
@@ -641,8 +643,39 @@ try {
   assert.deepEqual(await renderedIds(destinationList), [placedBefore.id, movingFolder.id]);
 
   await dragToRootEnd(movingFolderLink, folderMarker(rootFolderList));
+  await alice.keyboard.press('Escape');
+  await alice.mouse.up();
+  const lastRootDocument = rootList.locator('.sidebar-document-row').last();
+  await dragTo(alice, movingFolderLink, lastRootDocument);
+  async function expectMarkerAboveDocuments(folders) {
+    const marker = folderMarker(folders);
+    await marker.waitFor({ state: 'attached', timeout: 4000 });
+    assert.equal(await sidebar.locator('[data-folder-drop-active]').count(), 0);
+    assert.ok(await marker.evaluate(list => {
+      const line = getComputedStyle(list, '::after');
+      const documents = list.nextElementSibling;
+      return list.getAttribute('data-folder-parent') === documents?.getAttribute('data-document-folder') &&
+        Math.abs(list.getBoundingClientRect().top + parseFloat(line.top) - documents.getBoundingClientRect().top) < 1 &&
+        parseFloat(line.insetInlineStart) === parseFloat(getComputedStyle(list).getPropertyValue('--folder-indent'));
+    }), 'The insertion line sits at the end of the folder group above its documents');
+  }
+  await expectMarkerAboveDocuments(rootFolderList);
   await placeFolder(null, null);
   await rootFolderList.locator(`:scope > [data-sort-id="${movingFolder.id}"]:last-child`).waitFor();
+
+  const targetDocument = sidebar.locator(`.sidebar-document-row[data-sort-id="${targetDoc.id}"]`);
+  await dragTo(alice, movingFolderLink, targetDocument);
+  await expectMarkerAboveDocuments(destinationList);
+  await placeFolder(destination.id, null);
+  await destinationList.locator(`:scope > [data-sort-id="${movingFolder.id}"]:last-child`).waitFor();
+
+  await sidebarFolder(placedBefore.id).getByRole('button', { name: 'Expand ' + placedBefore.name }).click();
+  await dragTo(alice, movingFolderLink, sidebar.locator(`.sidebar-document-row[data-sort-id="${firstFolderTarget.id}"]`));
+  const firstFolderList = sidebarFolders(placedBefore.id);
+  await expectMarkerAboveDocuments(firstFolderList);
+  await placeFolder(placedBefore.id, null);
+  await firstFolderList.getByRole('link', { name: movingFolder.name, exact: true }).waitFor();
+  assert.deepEqual(await renderedIds(firstFolderList), [movingFolder.id]);
 
   await dragTo(alice, movingFolderLink, sidebarFolder(placedBefore.id), 0.15);
   const nestedMarker = folderMarker(destinationList);

@@ -101,7 +101,7 @@ extern "js" fn listen_sortable_list(
   #|  }
   #|  function destination(state) {
   #|    const { list, row, x, y } = state;
-  #|    let appendToRoot = false;
+  #|    let append = false;
   #|    if (filesItems) {
   #|      // Capture keeps events on the source. The painted surface under the pointer owns the drop.
   #|      const hit = document.elementFromPoint(x, y);
@@ -119,11 +119,18 @@ extern "js" fn listen_sortable_list(
   #|      }
   #|      const parent = folder?.dataset.folderDropTarget;
   #|      setFolderTarget(state, intoFolder && parent !== parentOf(list) && canPlace(id(row), parent) ? folder : null);
-  #|      appendToRoot = hit === region && region?.matches('#workspace-sidebar > nav') &&
+  #|      const belowSidebarItems = hit === region && region?.matches('#workspace-sidebar > nav') &&
   #|        y >= region.lastElementChild.getBoundingClientRect().bottom;
-  #|      const hitList = appendToRoot
+  #|      const hoveredList = listAt(hit);
+  #|      const overSidebarDocuments = sortsFolders && hoveredList?.matches('.sidebar-documents');
+  #|      append = belowSidebarItems || overSidebarDocuments;
+  #|      let hitList = belowSidebarItems
   #|        ? region.querySelector(`${selector}[${parentAttr}=""]`)
-  #|        : listAt(hit);
+  #|        : hoveredList;
+  #|      if (overSidebarDocuments) {
+  #|        // Each directory renders its folders immediately above its documents.
+  #|        hitList = hoveredList.previousElementSibling;
+  #|      }
   #|      const dropList = !intoFolder && ready(hitList) && canPlace(id(row), parentOf(hitList)) ? hitList : null;
   #|      if (state.dropList !== dropList) {
   #|        clearMarker(state.dropList);
@@ -144,7 +151,7 @@ extern "js" fn listen_sortable_list(
   #|    }
   #|    const port = viewport(state.hoverPort ?? state.scrollport), clampedY = Math.max(port.top, Math.min(port.bottom, y));
   #|    const others = rows(dropList).filter(item => id(item) !== id(row));
-  #|    const next = appendToRoot ? null : others.find(item => {
+  #|    const next = append ? null : others.find(item => {
   #|      const rect = visibleRow(item).getBoundingClientRect();
   #|      return rect.top + rect.height / 2 > clampedY;
   #|    });
@@ -209,7 +216,9 @@ extern "js" fn listen_sortable_list(
   #|      reorder(id(state.row), parentOf(state.list), state.before, true);
   #|    } else if (dropList && !reordering) {
   #|      const anchor = rows(dropList).find(item => id(item) === state.before) ?? rows(dropList).at(-1);
-  #|      const target = anchor?.querySelector('a[href]') ?? dropList.closest('nav')?.querySelector('a[data-folder-drop-target=""]');
+  #|      const target = anchor?.querySelector('a[href]') ??
+  #|        dropList.closest('.sidebar-folder-branch')?.querySelector('.sidebar-folder-link') ??
+  #|        dropList.closest('nav')?.querySelector('a[data-folder-drop-target=""]');
   #|      target?.focus({ preventScroll: true });
   #|      moveItem(id(state.row), parentOf(dropList), state.before);
   #|    } else if (state.active || !state.fromLink) {
