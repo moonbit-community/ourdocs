@@ -1,0 +1,22 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ourdocs/frontend/copy"
+
+import {
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/html",
+}
+
+// Values
+pub fn feedback(Bool, String, failed? : String, scope? : String) -> @cmd.Cmd
+
+pub fn text(() -> String?, String, String, manual_input? : String, dialog? : String) -> @cmd.Cmd
+
+pub fn view(String, @cmd.Cmd, class? : String, attrs? : @html.Attrs, icon_size? : Int32, disabled? : Bool) -> @html.Html
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

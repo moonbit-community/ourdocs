@@ -1,5 +1,6 @@
 ///|
 let en_messages : Map[String, String] = {
+  "clipboard.copied": "Copied",
   "share.action": "Share",
   "share.viewer": "Read only",
   "share.editor": "Can edit",

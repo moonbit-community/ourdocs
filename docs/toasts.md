@@ -16,6 +16,11 @@ Page components publish explicit action results through `@toast.show`. Show
 success after the server confirms the action. Keep validation, retryable
 errors, and feedback needed during a modal interaction near their controls.
 
+Use `@copy.view` for copy buttons and `@copy.text` for plain-text clipboard
+writes. Explicit copy actions share a notification ID and show success after
+the clipboard accepts the write. The sharing sheet hosts its own notification
+region so copying a link gives immediate feedback while the sheet is open.
+
 Transient feedback pauses while hovered or keyboard-focused. Close buttons are
 keyboard accessible, and manual dismissal restores focus to another toast or
 the prior control. Notifications never take focus on appearance. Native manual
@@ -25,8 +30,8 @@ shared panel tokens and wrap within the viewport. CSS starting styles provide a 
 
 A mounted polite live region provides the fallback when document.ariaNotify
 is unavailable. Announcements contain the message without the close button
-label. Modal dialogs suspend presentation and expiry; deferred notices appear
-after the modal closes.
+label. Modal dialogs suspend background presentation and expiry. Deferred
+notices appear after the modal closes.
 
 The document has one icon and label for its save state. Errors take priority,
 followed by offline status, connecting/catching up, saving, pending edits, and

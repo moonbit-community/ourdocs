@@ -40,14 +40,7 @@ fn main {
         }
       },
     )
-    let toasts = @toast.view(
-      language.map(language => {
-        (
-          @i18n.text(language, "toast.notifications"),
-          @i18n.text(language, "toast.dismiss"),
-        )
-      }),
-    )
+    let toasts = @toast.view(toast_labels(language))
     page.view4(shell_update_component(language), @tooltip.view(), toasts, (
       page,
       update,
@@ -55,4 +48,16 @@ fn main {
       toasts,
     ) => div([page, update, tooltip, toasts]))
   }).mount("app")
+}
+
+///|
+fn toast_labels(
+  language : @rabbita.Val[String],
+) -> @rabbita.Val[(String, String)] {
+  language.map(language => {
+    (
+      @i18n.text(language, "toast.notifications"),
+      @i18n.text(language, "toast.dismiss"),
+    )
+  })
 }

@@ -11,6 +11,7 @@ try{
    const execute=document.execCommand.bind(document);document.execCommand=(command,...args)=>{if(command==='copy'){window.__codeFallback.push(document.activeElement?.value);return mode==='failure'?false:execute(command,...args);}return execute(command,...args);};
   },mode);
   const page=await context.newPage(),panel=page.locator('[data-editor-panel="editor.left"]'),surface=panel.locator('.blocks-surface'),button=panel.locator('[data-copy-code]');
+  const toast=page.locator('[data-toast-id="clipboard:copy"]');
   try{
    await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');await surface.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText('/code');await panel.locator('[data-command-id=code-block]').click();await panel.locator('.blocks-code-block').waitFor();
    const source='fn main {\n\tprintln("中文😀")\n}\n';await page.keyboard.insertText(source);
@@ -18,18 +19,20 @@ try{
    check(await button.locator('svg').count()===1&&await button.innerText()==='','copy code uses an icon with an accessible name');
    check(await button.getAttribute('aria-label')==='Copy code','icon retains a localized action label');
    const snapshot=await surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state),scroll=await page.evaluate(()=>scrollY);
-   await button.click();await page.waitForFunction(status=>document.querySelector('[data-editor-panel="editor.left"] [data-copy-code]')?.dataset.copyStatus===status,mode==='failure'?'failed':'copied');
+   await button.click();await toast.waitFor();
+   check(await toast.getAttribute('data-toast-tone')===(mode==='failure'?'error':'success'),'copy reports the clipboard outcome in the shared toast');
    if(mode==='native'&&engine==='chromium')check(await page.evaluate(()=>navigator.clipboard.readText())===source,'real clipboard contains exact code including tabs Unicode and newline');
    else if(mode==='native')check(await page.evaluate(()=>window.__nativeCopySource)===source,'native clipboard write receives exact code including tabs Unicode and newline');
    else check(await page.evaluate(()=>window.__codeFallback.at(-1))===source,'fallback copies exact source rather than control labels');
    const after=await surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state);
    check(after.text===snapshot.text&&after.anchor===snapshot.anchor&&after.focus===snapshot.focus,'copy attempts preserve document and logical selection');
    check(await page.evaluate(()=>scrollY)===scroll,'copy attempts do not move the page');
-   check(await page.locator('textarea[aria-hidden=true]').count()===0,'temporary fallback textarea is removed');
-   if(mode==='failure')check(await panel.getByRole('alert').isVisible(),'copy failure is reported instead of silently ignored');
+   check(await page.locator('textarea[readonly]').count()===0,'temporary fallback textarea is removed');
+   if(mode==='failure')check(await toast.getByText('Copy failed. Try again or select the code and copy it.',{exact:true}).isVisible(),'copy failure is reported instead of silently ignored');
    else{
-    check(await button.getAttribute('data-tooltip')==='Copied','successful copy has visible tooltip feedback');
-    await panel.getByRole('button',{name:'Make read-only',exact:true}).click();await button.click();await page.waitForFunction(()=>document.querySelector('[data-editor-panel="editor.left"] [data-copy-code]')?.dataset.copyStatus==='copied');
+    check(await toast.getByText('Copied',{exact:true}).isVisible(),'successful copy has visible toast feedback');
+    await toast.getByRole('button',{name:'Dismiss notification'}).click();await toast.waitFor({state:'detached'});
+    await panel.getByRole('button',{name:'Make read-only',exact:true}).click();await button.click();await toast.getByText('Copied',{exact:true}).waitFor();
     check(await button.isEnabled(),'read-only code remains copyable');
    }
   }finally{await context.close();}

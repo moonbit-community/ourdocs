@@ -1,6 +1,7 @@
 import {
   "ourdocs/frontend/editor_ui",
   "ourdocs/frontend/tooltip",
+  "ourdocs/frontend/toast",
   "ourdocs/blocks/core",
   "ourdocs/blocks/collab",
   "ourdocs/blocks/browser",

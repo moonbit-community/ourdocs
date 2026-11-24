@@ -203,6 +203,7 @@ fn mounted_document_editor(
       resize_height: @i18n.text(language, "editor.codeResizeHeight"),
     }),
     copy_code=language.map(language => @i18n.text(language, "editor.copyCode")),
+    code_copy_button=@editor_ui.code_copy_button,
     copy_feedback=language.map(language => {
       copied: @i18n.text(language, "editor.codeCopied"),
       failed: @i18n.text(language, "editor.codeCopyFailed"),

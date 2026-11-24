@@ -5,6 +5,7 @@ pub fn show(
   message : String,
   tone~ : Tone = Info,
   duration~ : Int32 = 4000,
+  scope~ : String = "",
 ) -> @rabbita.Cmd {
   let raw = (
     {
@@ -14,13 +15,14 @@ pub fn show(
       "tone": @json.ToJson::to_json(tone),
       "duration": duration,
     } : Json).stringify()
-  @cmd.custom_cmd(_ => publish(raw))
+  @cmd.custom_cmd(_ => publish(scope, raw))
 }
 
 ///|
-pub fn dismiss(id : String) -> @rabbita.Cmd {
+pub fn dismiss(id : String, scope~ : String = "") -> @rabbita.Cmd {
   @cmd.custom_cmd(_ => {
     publish(
+      scope,
       (
         {
           "kind": "dismiss",
@@ -35,13 +37,24 @@ pub fn dismiss(id : String) -> @rabbita.Cmd {
 
 ///|
 priv suberror Binding {
-  Binding(@rabbita.Emit[Msg])
+  Binding(String, String, @rabbita.Emit[Msg])
 }
 
 ///|
 pub fn view(
   labels : @rabbita.Val[(String, String)],
+  scope~ : String = "",
 ) -> @rabbita.Val[@html.Html] {
+  let region = if scope.is_empty() {
+    "ourdocs-toasts"
+  } else {
+    scope + "-toasts"
+  }
+  let announcer = if scope.is_empty() {
+    "ourdocs-toast-announcer"
+  } else {
+    scope + "-toast-announcer"
+  }
   let (state, emit) = @rabbita.create_state_with_init(
     init=_ => ({ items: [], suspended: false, revision: 0, }, @rabbita.none),
     update=(state : State, msg, emit) => {
@@ -54,7 +67,14 @@ pub fn view(
       }
       let commands = [
         @cmd.custom_cmd(
-          _ => sync(!next.items.is_empty() && !next.suspended, announcement),
+          _ => {
+            sync(
+              region,
+              announcer,
+              !next.items.is_empty() && !next.suspended,
+              announcement,
+            )
+          },
           kind=@cmd.after_render,
         ),
       ]
@@ -73,9 +93,9 @@ pub fn view(
     subscriptions=(state, emit) => {
       @sub.batch([
         @sub.custom_sub(
-          "global-toasts",
+          region,
           Local,
-          Binding(emit),
+          Binding(scope, region, emit),
           @sub.SubLoader(load),
         ),
         if !state.items.is_empty() && !state.suspended {
@@ -91,7 +111,7 @@ pub fn view(
       @html.div(
         class="ui-toast-region",
         attrs=@html.Attrs::build()
-          .id("ourdocs-toasts")
+          .id(region)
           .attribute("popover", "manual")
           .role("region")
           .aria_label(labels.0),
@@ -138,7 +158,7 @@ pub fn view(
       @html.div(
         class="ui-toast-announcer",
         attrs=@html.Attrs::build()
-          .id("ourdocs-toast-announcer")
+          .id(announcer)
           .aria_live("polite")
           .aria_atomic("true"),
         @html.nothing,
@@ -174,9 +194,9 @@ fn icon(tone : Tone?) -> @html.Html {
 
 ///|
 fn load(payload : Error, scheduler : &@cmd.Scheduler) -> @sub.RunningSub? {
-  guard payload is Binding(emit) else { return None }
+  guard payload is Binding(scope, region, emit) else { return None }
   let mut tagger = emit
-  let stop = attach(raw => {
+  let stop = attach(scope, region, raw => {
     let wire : Wire = @json.from_json(@json.parse(raw)) catch { _ => return }
     let msg = match wire.kind {
       "show" => Show(wire.id, wire.message, wire.tone, wire.duration)
@@ -190,7 +210,11 @@ fn load(payload : Error, scheduler : &@cmd.Scheduler) -> @sub.RunningSub? {
   })
   Some({
     unload: _ => stop(),
-    update_tagger: payload => if payload is Binding(next) { tagger = next },
+    update_tagger: payload => {
+      if payload is Binding(_, _, next) {
+        tagger = next
+      }
+    },
   })
 }
 

@@ -1,5 +1,6 @@
 ///|
 let zh_messages : Map[String, String] = {
+  "clipboard.copied": "已复制",
   "share.action": "分享",
   "share.viewer": "只读",
   "share.editor": "可编辑",

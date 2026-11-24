@@ -307,17 +307,24 @@ fn update_chrome(
       }
       (
         { ..state, clipboard_busy: true, clipboard_error: false, },
-        (editor.clipboard)(action, emit.map(ok => ClipboardDone(ok))),
+        (editor.clipboard)(action, emit.map(ok => ClipboardDone(action, ok))),
       )
     }
-    ClipboardDone(ok) =>
+    ClipboardDone(action, ok) =>
       (
         { ..state, clipboard_busy: false, clipboard_error: !ok, },
-        if editor_focused(editor.id) || chrome_owns_focus(editor.id) {
-          editor.focus
-        } else {
-          @rabbita.none
-        },
+        @rabbita.batch([
+          if editor_focused(editor.id) || chrome_owns_focus(editor.id) {
+            editor.focus
+          } else {
+            @rabbita.none
+          },
+          if action == "copy" {
+            @copy.feedback(ok, @i18n.text(language, "clipboard.copied"))
+          } else {
+            @rabbita.none
+          },
+        ]),
       )
     Menu(event) => {
       if event is Preview(block) {

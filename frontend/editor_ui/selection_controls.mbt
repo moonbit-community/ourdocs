@@ -43,8 +43,8 @@ fn clipboard_tool(
   emit : @rabbita.Emit[String],
   grid~ : Bool = false,
 ) -> @html.Html {
+  let label = @i18n.text(language, "editor." + action)
   let attrs = @html.Attrs::build()
-    .aria_label(@i18n.text(language, "editor." + action))
     .data_set("clipboard-action", action)
     .aria_keyshortcuts(
       match action {
@@ -54,10 +54,20 @@ fn clipboard_tool(
       },
     )
   let attrs = if grid { attrs.data_set("grid-action", action) } else { attrs }
+  if action == "copy" {
+    return @copy.view(
+      label,
+      emit(action),
+      class="editor-tool",
+      attrs~,
+      icon_size=18,
+      disabled~,
+    )
+  }
   @html.button(
     class="editor-tool",
     disabled~,
-    attrs=attrs.data_set("tooltip", @i18n.text(language, "editor." + action)),
+    attrs=attrs.aria_label(label).data_set("tooltip", label),
     on_click=emit(action),
     glyph(action),
   )

@@ -413,6 +413,7 @@ input.blocks-code-filename:hover { background: var(--editor-chrome-hover); }
   .editor-selection-toolbar .editor-tool-divider { margin-inline: 1px; }
 }
 .editor-glyph { display: inline-flex; width: 18px; height: 18px; align-items: center; justify-content: center; flex-shrink: 0; }
+.ui-copy-icon { display: inline-flex; }
 .editor-command-menu { --ui-menu-panel-width: 280px; width: min(var(--ui-menu-panel-width), calc(100vw - 16px)); }
 .ui-menu-heading { display: flex; align-items: center; gap: var(--ui-menu-column-gap); padding: 6px var(--ui-menu-row-inset) 4px; color: var(--editor-chrome-muted, #646a73); font-size: 11px; font-weight: 600; }
 .ui-tips { position: relative; min-height: 52px; margin: 0 0 6px; padding: 6px 10px; color: var(--editor-chrome-muted); font-size: 11px; line-height: 1.5; user-select: text; cursor: text; }
@@ -594,6 +595,8 @@ input.blocks-code-filename:hover { background: var(--editor-chrome-hover); }
   overflow: visible; pointer-events: none;
 }
 .ui-toast-region:is(:popover-open, [data-open]) { display: block; }
+dialog:modal > .ui-toast-region { top: auto; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+dialog:not(:modal) > .ui-toast-region { display: none; }
 .ui-toast-stack { display: flex; flex-direction: column; gap: 10px; }
 .ui-toast {
   display: flex; align-items: center; gap: 10px; padding: 12px 10px 12px 14px;
@@ -703,12 +706,12 @@ input.blocks-code-filename:hover { background: var(--editor-chrome-hover); }
     border-color var(--editor-feedback-duration) ease-out;
 }
 .editor-rail-button .editor-glyph,
-.editor-tool > .editor-glyph,
+.editor-tool > :is(.editor-glyph, .ui-copy-icon),
 .ui-menu-item > .ui-menu-icon {
   transition: scale var(--editor-feedback-duration) var(--editor-reveal-ease);
 }
 .editor-rail-button:active .editor-glyph,
-.editor-tool:active > .editor-glyph,
+.editor-tool:active > :is(.editor-glyph, .ui-copy-icon),
 .ui-menu-item:active > .ui-menu-icon { scale: .94; }
 .editor-rail-button {
   opacity: 1;
@@ -750,10 +753,10 @@ input.blocks-code-filename:hover { background: var(--editor-chrome-hover); }
   .editor-link-popover[data-positioning],
   .editor-formatting-stack[data-positioning] > .editor-selection-toolbar { animation-duration: 70ms; animation-timing-function: linear; }
   .editor-rail-button .editor-glyph,
-  .editor-tool > .editor-glyph,
+  .editor-tool > :is(.editor-glyph, .ui-copy-icon),
   .ui-menu-item > .ui-menu-icon { transition: none; }
   .editor-rail-button:active .editor-glyph,
-  .editor-tool:active > .editor-glyph,
+  .editor-tool:active > :is(.editor-glyph, .ui-copy-icon),
   .ui-menu-item:active > .ui-menu-icon { scale: 1; }
 }
 

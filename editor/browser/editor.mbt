@@ -334,6 +334,7 @@ pub fn create(
   code_display_options? : @rabbita.Val[CodeSettingsRenderer],
   copy_code? : @rabbita.Val[String],
   copy_feedback? : @rabbita.Val[CodeCopyLabels],
+  code_copy_button? : (CodeCopyButton) -> @html.Html,
   plain_text? : @rabbita.Val[String],
   word_wrap? : @rabbita.Val[String],
   code_view_labels? : @rabbita.Val[CodeViewLabels],
@@ -452,7 +453,15 @@ pub fn create(
     },
   )
   let state = editor_state.map(model => model.0)
-  let (copies, copy_emit) = code_controls(session)
+  let builtin_copy = if code_copy_button is None {
+    Some(code_controls(session))
+  } else {
+    None
+  }
+  let copies = match builtin_copy {
+    Some((copies, _)) => copies
+    None => @rabbita.Val::constant({ states: Map([]), next: 0, })
+  }
   let code_labels = code_language
     .unwrap_or(label.map(_ => "Code language"))
     .map3(
@@ -609,9 +618,33 @@ pub fn create(
                 images,
                 image_labels,
                 image_action,
-                copies,
-                copy_emit,
-                copy_feedback,
+                (block, label) => {
+                  if code_copy_button is Some(render) {
+                    (
+                      render({
+                        block,
+                        label,
+                        feedback: copy_feedback,
+                        source: () => {
+                          match session.view().snapshot.document.block(block) {
+                            Some(Text(_, kind, runs)) if kind.is_code() =>
+                              Some(runs.map(run => run.text).join(""))
+                            _ => None
+                          }
+                        },
+                      }),
+                      @html.nothing,
+                    )
+                  } else {
+                    builtin_code_copy_view(
+                      block,
+                      label,
+                      copy_feedback,
+                      copies,
+                      builtin_copy.unwrap().1,
+                    )
+                  }
+                },
                 (wrap_label, code_view_labels, code_display_options.render),
                 state.composing,
                 table_labels,
@@ -870,9 +903,7 @@ fn render_blocks(
   images : Map[String, ImageDisplay],
   image_labels : ImageLabels,
   image_action : (String, String) -> @rabbita.Cmd,
-  copies : CodeControls,
-  copy_emit : @rabbita.Emit[CodeControlMsg],
-  copy_feedback : CodeCopyLabels,
+  code_copy : (String, String) -> (@html.Html, @html.Html),
   code_options : (String, CodeViewLabels, (CodeDisplayOptions) -> @html.Html),
   composing : Bool,
   table_labels : TableLabels,
@@ -997,7 +1028,7 @@ fn render_blocks(
     }
     let content = @html.node(tag, attrs, children)
     if kind.code_language() is Some(language) {
-      let status = copies.states.get(id).map(value => value.status)
+      let (copy, copy_result) = code_copy(id, labels.1)
       let (wrap_label, code_view_labels, display_options) = code_options
       let filename = kind.code_filename()
       let line_numbers = code_display.line_numbers
@@ -1043,32 +1074,7 @@ fn render_blocks(
                   disabled,
                 })
               },
-              @html.button(
-                class="blocks-code-icon-button",
-                disabled=status is Some(Pending),
-                attrs=@html.Attrs::build()
-                  .data_set("copy-code", id)
-                  .data_set(
-                    "copy-status",
-                    match status {
-                      Some(Pending) => "pending"
-                      Some(Copied) => "copied"
-                      Some(Failed) => "failed"
-                      None => "idle"
-                    },
-                  )
-                  .aria_label(labels.1)
-                  .data_set(
-                    "tooltip",
-                    match status {
-                      Some(Copied) => copy_feedback.copied
-                      Some(Failed) => copy_feedback.failed
-                      _ => labels.1
-                    },
-                  ),
-                on_click=copy_emit(CopyCode(id)),
-                code_copy_icon(status),
-              ),
+              copy,
               display_options({
                 id: "\{owner}-code-settings-\{id}",
                 block: id,
@@ -1093,25 +1099,7 @@ fn render_blocks(
             ]),
           ],
         ),
-        if status is Some(Copied) || status is Some(Failed) {
-          @html.span(
-            class="blocks-code-copy-feedback",
-            attrs=@html.Attrs::build().role(
-              if status is Some(Failed) {
-                "alert"
-              } else {
-                "status"
-              },
-            ),
-            if status is Some(Copied) {
-              copy_feedback.copied
-            } else {
-              copy_feedback.failed
-            },
-          )
-        } else {
-          @html.nothing
-        },
+        copy_result,
         @html.div(
           id=body_id,
           class="blocks-code-body",
@@ -1371,9 +1359,7 @@ fn render_blocks(
               images,
               image_labels,
               image_action,
-              copies,
-              copy_emit,
-              copy_feedback,
+              code_copy,
               code_options,
               composing,
               table_labels,
@@ -1507,9 +1493,8 @@ fn render_blocks(
       Quote(id, children) => {
         let content = render_blocks(
           owner, children, emit, labels, code_language_picker, disabled, images,
-          image_labels, image_action, copies, copy_emit, copy_feedback, code_options,
-          composing, table_labels, todo_label, folds, paragraph_placeholder, placeholder_block,
-          empty_inline_codes,
+          image_labels, image_action, code_copy, code_options, composing, table_labels,
+          todo_label, folds, paragraph_placeholder, placeholder_block, empty_inline_codes,
         )
         // Decoration owns a real hit region without adding a document block.
         content["chrome:hover"] = @html.span(

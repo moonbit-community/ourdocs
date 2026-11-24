@@ -9,6 +9,15 @@ pub(all) struct CodeCopyLabels {
 pub extend CodeCopyLabels with Eq::{equal, not_equal}
 
 ///|
+/// Inputs to the host's optional code-copy control.
+pub(all) struct CodeCopyButton {
+  block : String
+  label : String
+  source : () -> String?
+  feedback : CodeCopyLabels
+}
+
+///|
 #derive(Eq)
 priv enum CopyStatus {
   Pending
@@ -67,7 +76,7 @@ fn code_controls(
           (
             { ..state, next: request, },
             @cmd.custom_cmd(scheduler => {
-              copy_source(leaf.text, ok => {
+              copy_text(leaf.text, ok => {
                 scheduler.add(emit(CopiedCode(id, request, ok)))
               })
             }),
@@ -119,17 +128,58 @@ fn code_copy_icon(status : CopyStatus?) -> @html.Html {
 }
 
 ///|
-/// Browser interop copies exact source. The compatibility path owns no editor
-/// selection and restores focus without scrolling after its temporary textarea.
-extern "js" fn copy_source(source : String, done : (Bool) -> Unit) -> Unit =
-  #|(source,done)=>{
-  #| const fallback=()=>{
-  #|   const active=document.activeElement,selection=document.getSelection(),ranges=[];if(selection)for(let i=0;i<selection.rangeCount;i++)ranges.push(selection.getRangeAt(i).cloneRange());
-  #|   const input=document.createElement('textarea');input.value=source;input.readOnly=true;input.setAttribute('aria-hidden','true');input.tabIndex=-1;input.style.cssText='position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:0;';document.body.append(input);
-  #|   let ok=false;try{input.focus({preventScroll:true});input.select();ok=document.execCommand('copy');}catch{}finally{input.remove();if(active?.isConnected)active.focus({preventScroll:true});if(selection){selection.removeAllRanges();for(const range of ranges)if(range.startContainer.isConnected&&range.endContainer.isConnected)selection.addRange(range);}}return ok;
-  #| };
-  #| try{if(navigator.clipboard?.writeText){navigator.clipboard.writeText(source).then(()=>done(true),()=>done(fallback()));}else done(fallback());}catch{done(fallback());}
-  #|}
+fn builtin_code_copy_view(
+  block : String,
+  label : String,
+  feedback : CodeCopyLabels,
+  state : CodeControls,
+  emit : @rabbita.Emit[CodeControlMsg],
+) -> (@html.Html, @html.Html) {
+  let status = state.states.get(block).map(value => value.status)
+  let button = @html.button(
+    type_="button",
+    class="blocks-code-icon-button",
+    disabled=status is Some(Pending),
+    attrs=@html.Attrs::build()
+      .data_set("copy-code", block)
+      .data_set(
+        "copy-status",
+        match status {
+          Some(Pending) => "pending"
+          Some(Copied) => "copied"
+          Some(Failed) => "failed"
+          None => "idle"
+        },
+      )
+      .aria_label(label)
+      .data_set(
+        "tooltip",
+        match status {
+          Some(Copied) => feedback.copied
+          Some(Failed) => feedback.failed
+          _ => label
+        },
+      ),
+    on_click=emit(CopyCode(block)),
+    code_copy_icon(status),
+  )
+  let result = match status {
+    Some(Copied) =>
+      @html.span(
+        class="blocks-code-copy-feedback",
+        attrs=@html.Attrs::build().role("status"),
+        feedback.copied,
+      )
+    Some(Failed) =>
+      @html.span(
+        class="blocks-code-copy-feedback",
+        attrs=@html.Attrs::build().role("alert"),
+        feedback.failed,
+      )
+    _ => @html.nothing
+  }
+  (button, result)
+}
 
 ///|
 fn code_file_icon(language : String) -> @html.Html {
