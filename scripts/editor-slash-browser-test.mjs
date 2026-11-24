@@ -3,7 +3,7 @@ import {mkdir} from 'node:fs/promises';
 import {chromium,webkit} from 'playwright';
 import {chooseBlockType} from './editor-test-actions.mjs';
 const engine=process.env.OURDOCS_EDITOR_BROWSER||'chromium',compatibility=process.env.OURDOCS_EDITOR_POLYFILL==='1';
-const browser=await({chromium,webkit}[engine]).launch({headless:true}),context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
+const browser=await({chromium,webkit}[engine]).launch({headless:true}),context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce',timezoneId:'UTC'});
 if(compatibility)await context.addInitScript(()=>Object.defineProperty(window,'EditContext',{value:undefined,configurable:true}));
 if(process.env.OURDOCS_ANCHOR_FALLBACK==='1')await context.addInitScript(()=>{const supports=CSS.supports.bind(CSS);CSS.supports=(...args)=>args[0]==='anchor-name'?false:supports(...args);});
 const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -139,6 +139,19 @@ try{
  await surface.getByText('At 09:15',{exact:true}).waitFor();
  await page.keyboard.insertText(' local');
  check((await state()).text==='At 09:15 local','typing resumes after the inserted time');
+
+ await page.evaluate(()=>{window[Symbol.for('ourdocs.timezone')]='Unavailable/Zone';});
+ for(const [command,dialog,field,today] of [
+   ['date',dateForm,dateField,'2026-11-24'],
+   ['time',timeForm,timeField,'16:30'],
+ ]){
+   await reset();await page.keyboard.type(`/${command}`);
+   await menu.locator(`[data-command-id=inline-${command}]`).click();
+   await field.waitFor({timeout:5000});
+   check(await field.inputValue()===today,`/${command} uses the browser time zone when the saved zone is unavailable`);
+   await field.press('Escape');await dialog.waitFor({state:'hidden'});
+ }
+ await page.evaluate(()=>{delete window[Symbol.for('ourdocs.timezone')];});
 
  await reset('Ship ');
  await page.keyboard.type('/emoji');await menu.getByRole('option',{name:'Insert emoji'}).waitFor();await page.keyboard.press('Enter');

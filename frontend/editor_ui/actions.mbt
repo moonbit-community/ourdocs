@@ -34,8 +34,9 @@ fn execute_action(
       "inline-time" => Time
       _ => Link
     }
-    let (date_value, time_value) = if form is Date || form is Time {
-      let now = current_calendar_fields()
+    let (date_value, time_value, due_zone) = if form is Date || form is Time {
+      let zone = calendar_zone()
+      let now = current_calendar_fields(zone)
       (
         if form is Date {
           now[0]
@@ -47,9 +48,10 @@ fn execute_action(
         } else {
           ""
         },
+        zone,
       )
     } else {
-      ("", "")
+      ("", "", "")
     }
     return (
       {
@@ -58,7 +60,7 @@ fn execute_action(
         emoji_category: 0,
         date_value,
         time_value,
-        due_zone: calendar_zone(),
+        due_zone,
         address: "",
         inline_text: "",
         invalid: false,
