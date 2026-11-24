@@ -28,6 +28,8 @@ priv struct Chrome {
   address : String
   inline_text : String
   emoji_category : Int32
+  date_value : String
+  time_value : String
   invalid : Bool
   dismissed : String
   last_color : ColorChoice
@@ -81,6 +83,8 @@ priv enum ChromeMsg {
   Address(String)
   InlineText(String)
   EmojiCategory(Int32)
+  DateValue(String)
+  TimeValue(String)
   Close
 }
 

@@ -241,8 +241,12 @@ extern "js" fn chrome_owns_focus(id : String) -> Bool =
   #|(id) => { const root=document.querySelector(`[data-editor-chrome="${id}"]`); return !!root?.contains(document.activeElement); }
 
 ///|
-extern "js" fn focus_link(id : String) -> Unit =
-  #|(id) => { const input=document.querySelector(`[data-editor-chrome="${id}"] [data-inline-focus="true"]`); input?.focus({preventScroll:true}); input?.select(); }
+extern "js" fn focus_inline_input(id : String) -> Unit =
+  #|(id) => {
+  #| const input = document.querySelector(`[data-editor-chrome="${id}"] [data-inline-focus="true"]`);
+  #| input?.focus({preventScroll:true});
+  #| if (input?.type === 'text') input.select();
+  #|}
 
 ///|
 extern "js" fn focus_colors(id : String) -> Unit =

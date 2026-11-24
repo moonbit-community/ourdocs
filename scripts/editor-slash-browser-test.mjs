@@ -51,7 +51,7 @@ try{
  await page.keyboard.type('//example.com/path');await quiet();
  await reset('参考😀 ');
  await page.keyboard.type('/');await menu.waitFor();
- check((await menu.getByRole('option').allTextContents()).join(',')==='Insert link,Inline code,Insert emoji','a mid-paragraph slash shows only available inline commands');
+ check((await menu.getByRole('option').allTextContents()).join(',')==='Insert link,Inline code,Insert emoji,Insert date,Insert time','a mid-paragraph slash shows only available inline commands');
  await page.keyboard.type('link');await page.keyboard.press('Enter');
  await form.getByLabel('Link address',{exact:true}).waitFor();
  await page.keyboard.press('Escape');await form.waitFor({state:'hidden'});
@@ -90,6 +90,55 @@ try{
  await form.getByLabel('Link address',{exact:true}).fill('https://example.com');
  await form.getByRole('button',{name:'Apply link'}).click();
  check(await surface.locator('a[href="https://example.com"]').textContent()==='https://example.com','caret shortcut uses the URL when display text is empty');
+
+ await page.clock.setFixedTime(new Date('2026-11-24T16:30:00Z'));
+ await page.evaluate(()=>{window[Symbol.for('ourdocs.timezone')]='Asia/Shanghai';});
+ await reset('Due ');
+ await page.keyboard.type('/date');
+ await menu.getByRole('option',{name:'Insert date',exact:true}).waitFor();
+ await page.keyboard.press('Enter');
+ const dateForm=panel.getByRole('dialog',{name:'Insert date',exact:true});
+ const dateField=dateForm.getByLabel('Date',{exact:true});
+ const optionalTime=dateForm.getByLabel('Time (optional)',{exact:true});
+ check(await dateField.inputValue()==='2026-11-25'&&await optionalTime.inputValue()==='', 'date defaults to today in the preferred zone and leaves time optional');
+ await dateField.fill('');
+ await dateForm.getByRole('button',{name:'Insert',exact:true}).click();
+ check(await dateForm.isVisible()&&(await state()).text==='Due /date','a missing required date leaves the command untouched');
+ await dateField.fill('2028-02-29');
+ await dateForm.getByRole('button',{name:'Insert',exact:true}).click();
+ await peer.getByText('Due 2028-02-29',{exact:true}).waitFor();
+ check((await state()).text==='Due 2028-02-29','a date is inserted and synced as plain calendar text');
+ await page.keyboard.press('ControlOrMeta+z');
+ await surface.getByText('Due /date',{exact:true}).waitFor();
+
+ await reset('Meet ');
+ await page.keyboard.type('/date');
+ await menu.getByRole('option',{name:'Insert date',exact:true}).click();
+ await dateField.fill('2026-11-25');
+ await optionalTime.fill('14:05');
+ await editPeer(0,0,'Peer ');
+ await surface.getByText('Peer Meet /date',{exact:true}).waitFor();
+ await dateForm.getByRole('button',{name:'Insert',exact:true}).click();
+ await peer.getByText('Peer Meet 2026-11-25 14:05',{exact:true}).waitFor();
+ check((await state()).text==='Peer Meet 2026-11-25 14:05','date and time stay together at the captured position through a peer edit');
+
+ await reset('At ');
+ await page.keyboard.type('/time');
+ await menu.getByRole('option',{name:'Insert time',exact:true}).click();
+ const timeForm=panel.getByRole('dialog',{name:'Insert time',exact:true});
+ const timeField=timeForm.getByLabel('Time',{exact:true});
+ check(await timeField.inputValue()==='00:30'&&!(await timeForm.getByLabel('Date',{exact:true}).count()),'time uses the preferred clock and omits the date');
+ await timeField.press('Escape');
+ await timeForm.waitFor({state:'hidden'});
+ check((await state()).text==='At /time','cancelling time insertion preserves the original command');
+ await reset('At ');
+ await page.keyboard.type('/time');
+ await menu.getByRole('option',{name:'Insert time',exact:true}).click();
+ await timeField.fill('09:15');
+ await timeForm.getByRole('button',{name:'Insert',exact:true}).click();
+ await surface.getByText('At 09:15',{exact:true}).waitFor();
+ await page.keyboard.insertText(' local');
+ check((await state()).text==='At 09:15 local','typing resumes after the inserted time');
 
  await reset('Ship ');
  await page.keyboard.type('/emoji');await menu.getByRole('option',{name:'Insert emoji'}).waitFor();await page.keyboard.press('Enter');

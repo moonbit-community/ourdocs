@@ -25,6 +25,8 @@ pub fn chrome(
           address: "",
           inline_text: "",
           emoji_category: 0,
+          date_value: "",
+          time_value: "",
           invalid: false,
           dismissed: "",
           last_color: Highlight(default_highlight_color),
@@ -185,6 +187,8 @@ pub fn chrome(
               emit,
               inline_at=Some(start),
             )
+          InlineEditor(_, Date | Time as form) =>
+            datetime_popover(editor.id, state, form is Date, language, emit)
           LinkEditor(_, _, _) | InlineEditor(_, _) =>
             link_popover(state, language, emit)
           LinkPreview(block, offset, address) =>
@@ -479,6 +483,8 @@ fn update_chrome(
       ({ ..state, inline_text: value, invalid: false, }, @rabbita.none)
     EmojiCategory(category) =>
       ({ ..state, emoji_category: category, }, position)
+    DateValue(value) => ({ ..state, date_value: value, }, @rabbita.none)
+    TimeValue(value) => ({ ..state, time_value: value, }, @rabbita.none)
     Action(action) => execute_action(editor, state, action)
     Event(raw) => {
       let event : ChromeEvent = @json.from_json(@json.parse(raw)) catch {

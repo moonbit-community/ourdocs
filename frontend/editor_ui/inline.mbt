@@ -4,6 +4,8 @@ priv enum InlineForm {
   Link
   Code
   Emoji
+  Date
+  Time
 }
 
 ///|
@@ -84,6 +86,10 @@ fn inline_choices(
     (
       "inline-emoji", "editor.insertEmoji", "emoji", "emoji emoticon 表情 表情符号",
     ),
+    (
+      "inline-date", "editor.insertDate", "calendar", "date calendar 日期 日历",
+    ),
+    ("inline-time", "editor.insertTime", "clock", "time clock 时间 时刻"),
   ]
   let query = query.to_lower()
   options
@@ -109,7 +115,7 @@ fn focus_inline_form(id : String) -> @rabbita.Cmd {
   @cmd.custom_cmd(
     _ => {
       place_surface(id)
-      focus_link(id)
+      focus_inline_input(id)
     },
     kind=@cmd.after_render,
   )

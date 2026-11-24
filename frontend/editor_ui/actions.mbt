@@ -27,19 +27,62 @@ fn execute_action(
     let form : InlineForm = match action {
       "inline-code" => Code
       "inline-emoji" => Emoji
+      "inline-date" => Date
+      "inline-time" => Time
       _ => Link
+    }
+    let (date_value, time_value) = if form is Date || form is Time {
+      let now = current_calendar_fields()
+      (
+        if form is Date {
+          now[0]
+        } else {
+          ""
+        },
+        if form is Time {
+          now[1]
+        } else {
+          ""
+        },
+      )
+    } else {
+      ("", "")
     }
     return (
       {
         ..state,
         surface: InlineEditor(target, form),
         emoji_category: 0,
+        date_value,
+        time_value,
         address: "",
         inline_text: "",
         invalid: false,
       },
       focus_inline_form(editor.id),
     )
+  }
+  if action == "apply-datetime" &&
+    state.surface is InlineEditor(target, Date | Time as form) {
+    let value = if form is Date {
+      if state.date_value.is_empty() {
+        return (state, @rabbita.none)
+      }
+      if state.time_value.is_empty() {
+        state.date_value
+      } else {
+        state.date_value + " " + state.time_value
+      }
+    } else {
+      state.time_value
+    }
+    if value.is_empty() {
+      return (state, @rabbita.none)
+    }
+    guard target.resolve(editor) is Some((start, end)) else {
+      return (close, editor.focus)
+    }
+    return (close, editor.commands([Replace(start, end, value)]))
   }
   if action.has_prefix("choose-emoji:") {
     let glyph = action[13:].to_owned()

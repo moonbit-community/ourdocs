@@ -170,6 +170,8 @@ fn test_chrome(
     address: "",
     inline_text: "",
     emoji_category: 0,
+    date_value: "",
+    time_value: "",
     invalid: false,
     dismissed: "",
     last_color: Highlight(default_highlight_color),
