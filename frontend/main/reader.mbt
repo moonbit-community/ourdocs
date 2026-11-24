@@ -10,6 +10,7 @@ fn reader_component(
   on_saved : @rabbita.Emit[(String, String)],
   refresh_shared : @rabbita.Cmd,
   fragment : @rabbita.Val[(String, Int32)],
+  pending_invitation : Ref[SpaceJoinInvitation?],
 ) -> @rabbita.Val[@html.Html] {
   let (data, refresh) : (@rabbita.Val[LoadState[DocumentData]], _) = resource_component(
     "/api/documents/\{id}",
@@ -30,8 +31,8 @@ fn reader_component(
     data => {
       match data {
         Pending => language.view(language => loading_view(language, false))
-        Ready(data) =>
-          document_editor_component(
+        Ready(data) => {
+          let body = document_editor_component(
             data,
             language,
             on_saved,
@@ -42,6 +43,20 @@ fn reader_component(
             fragment,
             expired,
           )
+          if pending_invitation.val is Some(invitation) &&
+            invitation.document == data.document.id {
+            pending_invitation.val = None
+            if data.shared_only() {
+              let dialog = space_join_dialog(
+                invitation, owner, language, expired,
+              )
+              return body.view2(dialog, (body, dialog) => {
+                @html.fragment([body, dialog])
+              })
+            }
+          }
+          body
+        }
         Unavailable(error) =>
           language.view(language => {
             failure_view(language, error, refresh(Refresh))

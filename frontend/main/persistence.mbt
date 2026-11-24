@@ -395,38 +395,42 @@ fn mounted_document_editor(
     let (title, doc) = heading
     div(class="reading-area", [
       article(class="document-paper", [
-        header(class="document-heading", [
-          title,
-          div(class="document-heading-details", [
-            div(class="document-meta", [
-              presence_view(doc, saved, language, owner),
-              div(class="document-meta-text", [
-                span(
-                  class="document-byline",
-                  @i18n.text(language, "reader.updated", params={
-                    "date": short_date(
-                      if doc.updated_at > saved.updated_at {
-                        doc.updated_at
-                      } else {
-                        saved.updated_at
-                      },
-                      @i18n.locale(language).tag,
-                    ),
-                  }),
-                ),
-                if read_only {
-                  span(class="document-read-only", [
-                    icon("lock"),
-                    span(@i18n.text(language, "share.viewer")),
-                  ])
-                } else {
-                  status
-                },
+        header(
+          class="document-heading",
+          attrs=Attrs::build().id("document-heading").tabindex(-1),
+          [
+            title,
+            div(class="document-heading-details", [
+              div(class="document-meta", [
+                presence_view(doc, saved, language, owner),
+                div(class="document-meta-text", [
+                  span(
+                    class="document-byline",
+                    @i18n.text(language, "reader.updated", params={
+                      "date": short_date(
+                        if doc.updated_at > saved.updated_at {
+                          doc.updated_at
+                        } else {
+                          saved.updated_at
+                        },
+                        @i18n.locale(language).tag,
+                      ),
+                    }),
+                  ),
+                  if read_only {
+                    span(class="document-read-only", [
+                      icon("lock"),
+                      span(@i18n.text(language, "share.viewer")),
+                    ])
+                  } else {
+                    status
+                  },
+                ]),
               ]),
+              div(class="document-paper-tools", panel_triggers),
             ]),
-            div(class="document-paper-tools", panel_triggers),
-          ]),
-        ]),
+          ],
+        ),
         body,
       ]),
       panel,

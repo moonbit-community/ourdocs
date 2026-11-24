@@ -171,11 +171,7 @@ pub fn Store::claim_document_share(
   guard links is [link] else { raise AccountError::Missing }
   let id = link.text(0)
   if link.text(2) != user.id {
-    self.db.execute(
-      "INSERT INTO document_share_grants(document_id,user_id,role) VALUES (?,?,?) ON CONFLICT(document_id,user_id) DO UPDATE SET role='editor' WHERE excluded.role='editor'",
-      [Text(id), Text(user.id), Text(link.text(1))],
-    )
-    |> ignore
+    self.grant_document_share(id, user.id, link.text(1))
   } else if self.document_access(user, id) is None {
     raise AccountError::Missing
   }
@@ -185,8 +181,21 @@ pub fn Store::claim_document_share(
 }
 
 ///|
-/// Show the invitation before creating membership. Keep the lookup and the
-/// membership write in one transaction so a disabled link cannot be redeemed.
+fn Store::grant_document_share(
+  self : Store,
+  document : String,
+  user : String,
+  role : String,
+) -> Unit raise {
+  self.db.execute(
+    "INSERT INTO document_share_grants(document_id,user_id,role) VALUES (?,?,?) ON CONFLICT(document_id,user_id) DO UPDATE SET role='editor' WHERE excluded.role='editor'",
+    [Text(document), Text(user), Text(role)],
+  )
+  |> ignore
+}
+
+///|
+/// Grant document viewing on entry and require a separate membership claim.
 pub fn Store::claim_document_space_share(
   self : Store,
   user : User,
@@ -202,10 +211,12 @@ pub fn Store::claim_document_space_share(
     [Text(user.id), Text(token_hash(token))],
   )
   guard links is [link] else { return None }
+  let document = link.text(0)
   let space = link.text(1)
   let in_space = link.int(3) == 1
   let result : Json = if !in_space && !join_space {
-    { "invited_space": Json(link.text(2)) }
+    self.grant_document_share(document, user.id, "viewer")
+    { "id": Json(document), "invited_space": Json(link.text(2)) }
   } else {
     if !in_space {
       self.db.execute(
@@ -214,7 +225,7 @@ pub fn Store::claim_document_space_share(
       )
       |> ignore
     }
-    { "id": Json(link.text(0)), "space_id": Json(space) }
+    { "id": Json(document), "space_id": Json(space) }
   }
   self.db.commit()
   committed = true

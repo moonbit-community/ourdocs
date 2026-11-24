@@ -29,137 +29,180 @@ struct SharedDocuments {
 }
 
 ///|
-#derive(Eq)
-priv enum ShareClaim {
-  ClaimLoading
-  ClaimInvitation(String, Bool, String)
-  ClaimFailed(String)
+priv struct SpaceJoinInvitation {
+  document : String
+  name : String
+  token : String
 }
 
 ///|
-priv enum ShareClaimMsg {
-  RetryClaim
-  JoinSharedSpace
-  CancelShareClaim
-  ShareClaimed(Response)
+fn claim_document_link(
+  owner : String,
+  token : String,
+  join_space : Bool,
+  emit : @rabbita.Emit[Response],
+) -> @rabbita.Cmd {
+  request(
+    "/api/document-shares/claim",
+    "POST",
+    { "token": Json(token), "join_space": Json(join_space) },
+    emit,
+    owner~,
+  )
 }
 
 ///|
 fn claim_share_component(
-  user : User,
+  owner : String,
   language : @rabbita.Val[String],
   expired : @rabbita.Cmd,
   claimed : @rabbita.Cmd,
+  invitation : Ref[SpaceJoinInvitation?],
 ) -> @rabbita.Val[@html.Html] {
   let token = pending_document_share()
-  fn claim(
-    join_space : Bool,
-    emit : @rabbita.Emit[ShareClaimMsg],
-  ) -> @rabbita.Cmd {
-    request(
-      "/api/document-shares/claim",
-      "POST",
-      { "token": Json(token), "join_space": Json(join_space) },
-      emit.map(response => ShareClaimed(response)),
-      owner=user.id,
-    )
-  }
-  let home = @nav.replace_url(main_space_url(user))
   let (state, emit) = @rabbita.create_state_with_init(
     init=emit => {
       if token.is_empty() {
-        (ClaimFailed("missing"), @rabbita.none)
+        ("missing", @rabbita.none)
       } else {
-        (ClaimLoading, claim(false, emit))
+        ("", claim_document_link(owner, token, false, emit))
       }
     },
+    update=(_, response : Response, _) => {
+      if response.status == 401 {
+        ("session", expired)
+      } else if response.status == 200 &&
+        response.data is { "id": String(document), .. } {
+        clear_document_share()
+        invitation.val = match response.data {
+          { "invited_space": String(name), .. } =>
+            Some({ document, name, token, })
+          _ => None
+        }
+        (
+          "",
+          @rabbita.batch([
+            claimed,
+            @nav.replace_url("/documents/" + encoded(document)),
+          ]),
+        )
+      } else {
+        if response.status == 404 {
+          clear_document_share()
+        }
+        (response_error(response), @rabbita.none)
+      }
+    },
+  )
+  state.view2(language, (state, language) => {
+    if state.is_empty() {
+      loading_view(language, false)
+    } else {
+      failure_view(
+        language,
+        state,
+        if state == "missing" {
+          @nav.replace_url("/")
+        } else {
+          claim_document_link(owner, token, false, emit)
+        },
+      )
+    }
+  })
+}
+
+///|
+priv enum SpaceJoinMsg {
+  ConfirmSpaceJoin
+  SpaceJoinResult(Response)
+}
+
+///|
+fn space_join_dialog(
+  invitation : SpaceJoinInvitation,
+  owner : String,
+  language : @rabbita.Val[String],
+  expired : @rabbita.Cmd,
+) -> @rabbita.Val[@html.Html] {
+  let id = "document-space-join"
+  let heading = "document-heading"
+  let (state, emit) = @rabbita.create_state_with_init(
+    init=_ => ((false, ""), @modal.show(id, opener=heading)),
     update=(state, msg, emit) => {
       match msg {
-        RetryClaim => (ClaimLoading, claim(false, emit))
-        JoinSharedSpace if state is ClaimInvitation(name, false, _) =>
-          (ClaimInvitation(name, true, ""), claim(true, emit))
-        CancelShareClaim => {
-          clear_document_share()
-          (ClaimLoading, home)
-        }
-        ShareClaimed({ status: 401, .. }) => (ClaimFailed("session"), expired)
-        ShareClaimed(
-          { status: 200, data: { "invited_space": String(name), .. }, },
-        ) => (ClaimInvitation(name, false, ""), @rabbita.none)
-        ShareClaimed({ status: 200, data: { "space_id": String(space), .. }, }) => {
-          clear_document_share()
-          (ClaimLoading, @nav.replace_url("/spaces/" + encoded(space)))
-        }
-        ShareClaimed({ status: 200, data: { "id": String(id), .. }, }) => {
-          clear_document_share()
+        ConfirmSpaceJoin if !state.0 =>
           (
-            ClaimLoading,
-            @rabbita.batch([
-              claimed,
-              @nav.replace_url("/documents/" + encoded(id)),
-            ]),
+            (true, ""),
+            claim_document_link(
+              owner,
+              invitation.token,
+              true,
+              emit.map(response => SpaceJoinResult(response)),
+            ),
           )
-        }
-        ShareClaimed({ status: 404, .. }) => {
-          clear_document_share()
-          (ClaimFailed("missing"), @rabbita.none)
-        }
-        ShareClaimed(response) => {
-          let error = response_error(response)
-          let state = match state {
-            ClaimInvitation(name, _, _) => ClaimInvitation(name, false, error)
-            _ => ClaimFailed(error)
-          }
-          (state, @rabbita.none)
-        }
+        SpaceJoinResult({ status: 401, .. }) => ((false, ""), expired)
+        SpaceJoinResult({ status: 200, data: { "space_id": String(_), .. }, }) =>
+          ((true, ""), @nav.load("/documents/" + encoded(invitation.document)))
+        SpaceJoinResult({ status: 404, .. }) =>
+          ((false, "share.joinUnavailable"), @rabbita.none)
+        SpaceJoinResult(_) => ((false, "share.joinFailed"), @rabbita.none)
         _ => (state, @rabbita.none)
       }
     },
   )
   state.view2(language, (state, language) => {
-    match state {
-      ClaimLoading => loading_view(language, false)
-      ClaimInvitation(name, busy, error) =>
-        section(class="workspace-content space-settings", [
-          h1(@i18n.text(language, "spaces.joinTitle")),
-          h2(name),
-          p(class="panel-description", @i18n.text(language, "spaces.joinHint")),
-          error_banner(language, error),
-          div(class="space-invitation-actions", [
-            button(
-              type_="button",
-              class="primary-button",
-              disabled=busy,
-              on_click=emit(JoinSharedSpace),
-              @i18n.text(
-                language,
-                if busy {
-                  "account.working"
-                } else {
-                  "share.joinSpace"
-                },
-              ),
+    let (busy, error) = state
+    @modal.view(
+      id,
+      class="ui-modal-confirm",
+      attrs=Attrs::build()
+        .aria_labelledby(id + "-title")
+        .aria_describedby(id + "-description")
+        .aria_busy(busy.to_string()),
+      dismissible=!busy,
+      fallback_focus=heading,
+      [
+        h2(id=id + "-title", @i18n.text(language, "share.joinSpace")),
+        p(
+          id=id + "-description",
+          @i18n.text(language, "share.joinSpaceConfirm", params={
+            "name": invitation.name,
+          }),
+        ),
+        if error.is_empty() {
+          nothing
+        } else {
+          p(
+            class="comment-panel-notice",
+            attrs=Attrs::build().role("alert"),
+            @i18n.text(language, error),
+          )
+        },
+        form(method_="dialog", class="ui-modal-actions", [
+          button(
+            type_="submit",
+            class="secondary-button",
+            disabled=busy,
+            autofocus=true,
+            @i18n.text(language, "share.declineJoin"),
+          ),
+          button(
+            type_="button",
+            class="primary-button",
+            disabled=busy || error == "share.joinUnavailable",
+            on_click=emit(ConfirmSpaceJoin),
+            @i18n.text(
+              language,
+              if busy {
+                "account.working"
+              } else {
+                "share.joinSpace"
+              },
             ),
-            button(
-              type_="button",
-              class="secondary-button",
-              disabled=busy,
-              on_click=emit(CancelShareClaim),
-              @i18n.text(language, "action.cancel"),
-            ),
-          ]),
-        ])
-      ClaimFailed(error) =>
-        failure_view(
-          language,
-          error,
-          if error == "missing" {
-            home
-          } else {
-            emit(RetryClaim)
-          },
-        )
-    }
+          ),
+        ]),
+      ],
+    )
   })
 }
 

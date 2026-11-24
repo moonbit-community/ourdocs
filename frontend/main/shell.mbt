@@ -17,6 +17,7 @@ fn authenticated_component(
     visit_notification,
   )
   let (layout, layout_emit) = sidebar_layout_component(user.id)
+  let join_invitation : Ref[SpaceJoinInvitation?] = { val: None, }
   let (selected_space, set_space) = @rabbita.create_variable(
     encoded(user.main_space_id),
   )
@@ -31,7 +32,7 @@ fn authenticated_component(
     id => {
       workspace_component(
         id, user, session, emit, path, language, locale, set_space, apply_preferences,
-        layout, layout_emit, route, notifications,
+        layout, layout_emit, route, notifications, join_invitation,
       )
     },
     by=id => id,
@@ -53,6 +54,7 @@ fn workspace_component(
   layout_emit : @rabbita.Emit[SidebarMsg],
   route : @rabbita.Val[RouteLocation],
   notifications : @rabbita.Val[@html.Html],
+  join_invitation : Ref[SpaceJoinInvitation?],
 ) -> @rabbita.Val[@html.Html] {
   let (data, refresh) : (@rabbita.Val[LoadState[SpaceData]], _) = resource_component(
     "/api/spaces/\{id}/documents",
@@ -241,14 +243,16 @@ fn workspace_component(
               ("", 0)
             }
           }),
+          join_invitation,
         )
       }
       if document_share_path(current) {
         claim_share_component(
-          user,
+          user.id,
           language,
           emit(Expired),
           refresh_shared(Refresh),
+          join_invitation,
         )
       } else if current == "/spaces/" + id + "/trash" {
         document_management.view2(language, (state, language) => {
