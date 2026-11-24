@@ -3,6 +3,7 @@
 priv enum InlineForm {
   Link
   Code
+  Emoji
 }
 
 ///|
@@ -79,6 +80,9 @@ fn inline_choices(
     ),
     (
       "inline-mention", "editor.insertMention", "mention", "mention person people @ 提及 人员",
+    ),
+    (
+      "inline-emoji", "editor.insertEmoji", "emoji", "emoji emoticon 表情 表情符号",
     ),
   ]
   let query = query.to_lower()

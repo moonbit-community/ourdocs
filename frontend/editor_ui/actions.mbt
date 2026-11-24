@@ -26,18 +26,34 @@ fn execute_action(
     }
     let form : InlineForm = match action {
       "inline-code" => Code
+      "inline-emoji" => Emoji
       _ => Link
     }
     return (
       {
         ..state,
         surface: InlineEditor(target, form),
+        emoji_category: 0,
         address: "",
         inline_text: "",
         invalid: false,
       },
       focus_inline_form(editor.id),
     )
+  }
+  if action.has_prefix("choose-emoji:") {
+    let glyph = action[13:].to_owned()
+    let range = match state.surface {
+      InlineEditor(target, Emoji) => target.resolve(editor)
+      EmojiInput(_, _, start, end) if slash_state(snapshot, marker=":") ==
+        state.surface => Some((start, end))
+      _ => None
+    }
+    guard range is Some((start, end)) &&
+      emoji_catalog.any(group => group.any(entry => entry.0 == glyph)) else {
+      return (state, @rabbita.none)
+    }
+    return (close, editor.commands([Replace(start, end, glyph)]))
   }
   if action.has_prefix("selection:") {
     let choice = action[10:].to_owned()
@@ -222,7 +238,7 @@ fn execute_action(
     )
   }
   if (action == "apply-code" || action == "apply-link") &&
-    state.surface is InlineEditor(target, form) {
+    state.surface is InlineEditor(target, Code | Link as form) {
     let address = state.address.trim().to_owned()
     let text = if form is Link && state.inline_text.trim().is_empty() {
       address

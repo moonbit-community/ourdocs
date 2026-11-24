@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
 import {chromium,webkit} from 'playwright';
 import {chooseBlockType} from './editor-test-actions.mjs';
 const engine=process.env.OURDOCS_EDITOR_BROWSER||'chromium',compatibility=process.env.OURDOCS_EDITOR_POLYFILL==='1';
@@ -50,7 +51,7 @@ try{
  await page.keyboard.type('//example.com/path');await quiet();
  await reset('参考😀 ');
  await page.keyboard.type('/');await menu.waitFor();
- check((await menu.getByRole('option').allTextContents()).join(',')==='Insert link,Inline code','a mid-paragraph slash shows only available inline commands');
+ check((await menu.getByRole('option').allTextContents()).join(',')==='Insert link,Inline code,Insert emoji','a mid-paragraph slash shows only available inline commands');
  await page.keyboard.type('link');await page.keyboard.press('Enter');
  await form.getByLabel('Link address',{exact:true}).waitFor();
  await page.keyboard.press('Escape');await form.waitFor({state:'hidden'});
@@ -89,6 +90,87 @@ try{
  await form.getByLabel('Link address',{exact:true}).fill('https://example.com');
  await form.getByRole('button',{name:'Apply link'}).click();
  check(await surface.locator('a[href="https://example.com"]').textContent()==='https://example.com','caret shortcut uses the URL when display text is empty');
+
+ await reset('Ship ');
+ await page.keyboard.type('/emoji');await menu.getByRole('option',{name:'Insert emoji'}).waitFor();await page.keyboard.press('Enter');
+ const emoji=panel.getByRole('dialog',{name:'Insert emoji'});
+ const emojiSearch=emoji.getByRole('textbox',{name:'Search emoji'});
+ await emojiSearch.waitFor();
+ await emoji.getByText('Smileys',{exact:true}).first().waitFor();
+ check(await emojiSearch.evaluate(input=>input===document.activeElement),'the emoji picker focuses its search field');
+ await emojiSearch.fill('not-in-the-catalog');
+ await emoji.getByRole('status').getByText('No matching emoji.').waitFor();
+ await emojiSearch.press('Enter');
+ check(await emoji.isVisible()&&(await state()).text==='Ship /emoji','an empty result does not insert anything');
+ await emojiSearch.fill('火箭');
+ await emoji.getByRole('button',{name:/^rocket$/i}).waitFor();
+ await editPeer(0,0,'Peer ');
+ await surface.getByText('Peer Ship /emoji',{exact:true}).waitFor();
+ await emojiSearch.dispatchEvent('keydown',{key:'Enter',isComposing:true});
+ check(await emoji.isVisible(),'IME confirmation keeps the emoji picker open');
+ await emojiSearch.press('Enter');
+ await peer.getByText('Peer Ship 🚀',{exact:true}).waitFor();
+ check((await state()).text==='Peer Ship 🚀','search and Enter insert the emoji into the captured range');
+ await page.keyboard.press('ControlOrMeta+z');await surface.getByText('Peer Ship /emoji',{exact:true}).waitFor();
+ await page.keyboard.press('ControlOrMeta+Shift+z');await surface.getByText('Peer Ship 🚀',{exact:true}).waitFor();
+ await page.keyboard.insertText(' ready');await frames();
+ check((await state()).text==='Peer Ship 🚀 ready','redo restores the emoji and following text is inserted after it');
+ await reset('Author ');
+ await page.keyboard.type('/emoji');await menu.getByRole('option',{name:'Insert emoji'}).click();
+ await emojiSearch.fill('technologist');
+ await emoji.getByRole('button',{name:/^technologist$/i}).click();
+ await surface.getByText('Author 🧑‍💻',{exact:true}).waitFor({timeout:5000});
+ check((await state()).text==='Author 🧑‍💻','pointer selection inserts the complete joined sequence');
+ await reset('Keep ');
+ await page.keyboard.type('/emoji');await menu.getByRole('option',{name:'Insert emoji'}).waitFor();await page.keyboard.press('Enter');
+ await emojiSearch.waitFor();await emojiSearch.press('Escape');await emoji.waitFor({state:'hidden'});
+ check((await state()).text==='Keep /emoji','Escape keeps the original emoji command text');
+
+ await reset('12');await page.keyboard.type(':30');await frames();
+ check(!(await emoji.count()),'time separators do not start an emoji session');
+ await reset('Ship ');
+ await page.keyboard.type(':');await emoji.waitFor();
+ const browseLeft=(await emoji.boundingBox()).x;
+ const categories=emoji.getByRole('group',{name:'Emoji categories'});
+ check(await categories.getByRole('button').count()===8,'the inline picker has eight category shortcuts');
+ await categories.getByRole('button',{name:'Flags'}).click();
+ await emoji.getByRole('button',{name:/^flag: japan$/i}).waitFor();
+ check((await state()).text==='Ship :'&&await categories.getByRole('button',{name:'Flags'}).getAttribute('aria-pressed')==='true','category browsing leaves the text and caret in the editor');
+ await page.keyboard.type('rocket');
+ await emoji.getByText('Search results',{exact:true}).waitFor();
+ check(!(await categories.count()),'inline search replaces categories with a compact result grid');
+ check(Math.abs((await emoji.boundingBox()).x-browseLeft)<2,'inline search stays aligned with the trigger');
+ await page.keyboard.press('Enter');await surface.getByText('Ship 🚀',{exact:true}).waitFor();
+ await page.keyboard.press('ControlOrMeta+z');await surface.getByText('Ship :rocket',{exact:true}).waitFor();
+ check(!(await emoji.count()),'undo restores the inline query without reopening the picker');
+
+ await reset('');await page.keyboard.type(':mark');
+ await emoji.getByText('Search results',{exact:true}).waitFor();
+ check(await emoji.locator('[data-emoji-value]').count()>10,'keyword search matches multiple mark symbols');
+ await page.keyboard.press('ArrowDown');
+ const first=await emoji.locator('[data-emoji-value]').first().getAttribute('data-emoji-value');
+ await page.keyboard.press('ArrowRight');
+ const active=await emoji.evaluate(el=>el.contains(document.activeElement)&&document.activeElement.dataset.emojiValue);
+ check(active&&active!==first,'arrow keys move focus between candidates');
+ await page.keyboard.press('Enter');await emoji.waitFor({state:'hidden'});
+ check((await state()).text===active,'Enter inserts the focused candidate');
+ if(process.env.OURDOCS_EMOJI_CAPTURE==='1'){
+   await mkdir('.preview/emoji',{recursive:true});
+   await panel.locator('[data-editor-ui]').evaluate(el=>el.dataset.theme='dark');
+   await reset('');await page.keyboard.type(':');await emoji.waitFor();await frames();
+   await page.screenshot({path:'.preview/emoji/browse.png',animations:'disabled'});
+   await page.keyboard.type('mark');await emoji.getByText('Search results',{exact:true}).waitFor();await frames();
+   await page.screenshot({path:'.preview/emoji/search.png',animations:'disabled'});
+   await page.keyboard.press('Escape');await emoji.waitFor({state:'hidden'});
+ }
+ await page.setViewportSize({width:390,height:640});
+ await reset('');await page.keyboard.type(':');await emoji.waitFor();await frames();
+ check(await categories.evaluate(el=>el.scrollWidth<=el.clientWidth),'all category labels fit on narrow screens');
+ if(process.env.OURDOCS_EMOJI_CAPTURE==='1'){
+   await page.screenshot({path:'.preview/emoji/narrow.png',animations:'disabled'});
+ }
+ await page.keyboard.press('Escape');await emoji.waitFor({state:'hidden'});
+ await page.setViewportSize({width:1440,height:1000});
 
  await reset('Selected');
  await page.keyboard.press('Home');

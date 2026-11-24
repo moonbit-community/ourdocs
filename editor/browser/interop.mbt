@@ -1561,11 +1561,12 @@ extern "js" fn register(
   #|      entry.element?.removeAttribute('data-annotation-hover');
   #|      schedule(entry);
   #|    };
-  #|    manager.geometry = id => {
+  #|    manager.geometry = (id, offset) => {
   #|      const entry = manager.entries.get(id);
   #|      if (!entry?.element || entry.disposed || !matchesRender(entry)) return null;
   #|      const {anchor, focus} = entry.state;
-  #|      const rect = anchor === focus ? caretRect(entry, focus) : range(entry, Math.min(anchor,focus), Math.max(anchor,focus))?.getBoundingClientRect();
+  #|      const rect = Number.isInteger(offset) ? caretRect(entry, offset, null) :
+  #|        anchor === focus ? caretRect(entry, focus) : range(entry, Math.min(anchor,focus), Math.max(anchor,focus))?.getBoundingClientRect();
   #|      return rect && {left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom};
   #|    };
   #|    manager.suspendPeers = id => { const entry = manager.entries.get(id); if (entry) { entry.suspendPeers = true; clearPeers(entry); } };

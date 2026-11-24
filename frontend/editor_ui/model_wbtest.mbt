@@ -169,6 +169,7 @@ fn test_chrome(
     menu_pointer: false,
     address: "",
     inline_text: "",
+    emoji_category: 0,
     invalid: false,
     dismissed: "",
     last_color: Highlight(default_highlight_color),

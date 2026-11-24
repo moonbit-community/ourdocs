@@ -24,6 +24,7 @@ pub fn chrome(
           menu_pointer: false,
           address: "",
           inline_text: "",
+          emoji_category: 0,
           invalid: false,
           dismissed: "",
           last_color: Highlight(default_highlight_color),
@@ -169,6 +170,21 @@ pub fn chrome(
               folded,
               tips,
             )
+          InlineEditor(_, Emoji) =>
+            emoji_picker(
+              state.inline_text,
+              state.emoji_category,
+              language,
+              emit,
+            )
+          EmojiInput(_, query, start, _) =>
+            emoji_picker(
+              query,
+              state.emoji_category,
+              language,
+              emit,
+              inline_at=Some(start),
+            )
           LinkEditor(_, _, _) | InlineEditor(_, _) =>
             link_popover(state, language, emit)
           LinkPreview(block, offset, address) =>
@@ -221,12 +237,18 @@ fn update_chrome(
           } else {
             Closed
           }
-        Slash(block, _, _, _) =>
+        Slash(block, _, _, _) | EmojiInput(block, _, _, _) =>
           if !editor_focused(editor.id) && !chrome_owns_focus(editor.id) {
             Closed
           } else {
-            match slash_state(snapshot) {
-              Slash(id, _, _, _) as next if id == block => next
+            let marker = if state.surface is Slash(_, _, _, _) {
+              "/"
+            } else {
+              ":"
+            }
+            match slash_state(snapshot, marker~) {
+              Slash(id, _, _, _) | EmojiInput(id, _, _, _) as next if id ==
+                block => next
               _ => Closed
             }
           }
@@ -283,6 +305,12 @@ fn update_chrome(
         {
           ..state,
           surface: next,
+          emoji_category: if next is EmojiInput(_, _, _, _) &&
+            !(state.surface is EmojiInput(_, _, _, _)) {
+            0
+          } else {
+            state.emoji_category
+          },
           dismissed: if next is Slash(_, _, _, _) {
             ""
           } else {
@@ -449,6 +477,8 @@ fn update_chrome(
       ({ ..state, address: value, invalid: false, }, @rabbita.none)
     InlineText(value) =>
       ({ ..state, inline_text: value, invalid: false, }, @rabbita.none)
+    EmojiCategory(category) =>
+      ({ ..state, emoji_category: category, }, position)
     Action(action) => execute_action(editor, state, action)
     Event(raw) => {
       let event : ChromeEvent = @json.from_json(@json.parse(raw)) catch {
@@ -516,6 +546,7 @@ fn update_chrome(
             state.surface is BlockMenu(_) ||
             state.surface is SelectionMenu(_) ||
             state.surface is Selection ||
+            state.surface is EmojiInput(_, _, _, _) ||
             state.surface is Slash(_, _, _, _)) &&
             event.offset is Some(offset) &&
             hovered_link_range(snapshot, event.block, offset, event.target)
@@ -563,6 +594,8 @@ fn update_chrome(
             },
           )
         "link" => execute_action(editor, state, "link")
+        "choose-emoji" =>
+          execute_action(editor, state, "choose-emoji:" + event.target)
         "block" =>
           execute_action(
             editor,

@@ -4,6 +4,7 @@ priv enum Surface {
   Closed
   Selection
   Slash(String, String, Int32, Int32)
+  EmojiInput(String, String, Int32, Int32)
   BlockMenu(String)
   SelectionMenu(String)
   LinkPreview(String, Int32, String)
@@ -26,6 +27,7 @@ priv struct Chrome {
   menu_pointer : Bool
   address : String
   inline_text : String
+  emoji_category : Int32
   invalid : Bool
   dismissed : String
   last_color : ColorChoice
@@ -78,6 +80,7 @@ priv enum ChromeMsg {
   Action(String)
   Address(String)
   InlineText(String)
+  EmojiCategory(Int32)
   Close
 }
 
@@ -164,7 +167,7 @@ fn active_leaf(snapshot : @core.Snapshot) -> @core.Leaf {
 }
 
 ///|
-fn slash_state(snapshot : @core.Snapshot) -> Surface {
+fn slash_state(snapshot : @core.Snapshot, marker~ : String = "/") -> Surface {
   if snapshot.selection.anchor != snapshot.selection.focus {
     return Closed
   }
@@ -173,13 +176,14 @@ fn slash_state(snapshot : @core.Snapshot) -> Surface {
     return Closed
   }
   let prefix = leaf.text[:snapshot.selection.focus.offset]
-  guard prefix.rev_find("/") is Some(offset) &&
+  guard prefix.rev_find(marker) is Some(offset) &&
     (offset == 0 || " \t\u2028\u3000".contains(prefix[offset - 1:offset])) else {
     return Closed
   }
   let query = prefix[offset + 1:]
   guard query.length() < 40 &&
-    !query.contains_any(chars=" \t\r\n\u2028\u3000\\") else {
+    !query.contains_any(chars=" \t\r\n\u2028\u3000\\") &&
+    (marker == "/" || !query.contains_any(chars="/.,;!?，。；！？")) else {
     return Closed
   }
   let mut at = 0
@@ -192,12 +196,13 @@ fn slash_state(snapshot : @core.Snapshot) -> Surface {
       break
     }
   }
-  Slash(
-    leaf.id,
-    query.to_owned(),
-    leaf.start + offset,
-    leaf.start + prefix.length(),
-  )
+  let start = leaf.start + offset
+  let end = leaf.start + prefix.length()
+  if marker == ":" {
+    EmojiInput(leaf.id, query.to_owned(), start, end)
+  } else {
+    Slash(leaf.id, query.to_owned(), start, end)
+  }
 }
 
 ///|

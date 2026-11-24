@@ -102,6 +102,41 @@ extern "js" fn attach_chrome(
   #|    const colorDialog=document.querySelector('[data-editor-ui="'+id+'"] [data-color-dialog]');
   #|    const owner = inside(event.target)||colorDialog?.contains(event.target);
   #|    if (!owner) return;
+  #|    const picker = root()?.querySelector('[data-emoji-picker]');
+  #|    if (picker && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+  #|      const button = event.target.closest?.('[data-emoji-value]');
+  #|      const first = picker.querySelector('[data-emoji-value]');
+  #|      const inEditor = picker.dataset.emojiPicker === 'inline' && event.target === surface();
+  #|      if (inEditor && first && event.key === 'Enter') {
+  #|        event.preventDefault(); event.stopImmediatePropagation();
+  #|        emit('choose-emoji', {target:first.dataset.emojiValue});
+  #|        return;
+  #|      }
+  #|      const direction = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
+  #|      if (direction && (inEditor && event.key === 'ArrowDown' || picker.contains(button))) {
+  #|        const results = picker.querySelectorAll('[data-emoji-value]');
+  #|        let next = first;
+  #|        if (button) {
+  #|          const [dx,dy] = direction, rect = button.getBoundingClientRect();
+  #|          let distance = Infinity;
+  #|          next = null;
+  #|          for (const item of results) {
+  #|            const box = item.getBoundingClientRect();
+  #|            const x = box.left - rect.left, y = box.top - rect.top;
+  #|            const forward = dx*x + dy*y, cross = Math.abs(dy*x + dx*y);
+  #|            if (forward > 1 && cross < 1 && forward < distance) {
+  #|              next = item; distance = forward;
+  #|            }
+  #|          }
+  #|        }
+  #|        if (next) {
+  #|          event.preventDefault(); event.stopImmediatePropagation();
+  #|          picker.querySelector('[data-emoji-value][tabindex="0"]')?.setAttribute('tabindex','-1');
+  #|          next.tabIndex = 0; next.focus();
+  #|          return;
+  #|        }
+  #|      }
+  #|    }
   #|    if(colorDialog&&event.target.closest?.('[role=radio]')){
   #|      const radios=[...colorDialog.querySelectorAll('[role=radio]')],current=radios.indexOf(document.activeElement);
   #|      if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)){
@@ -207,7 +242,7 @@ extern "js" fn chrome_owns_focus(id : String) -> Bool =
 
 ///|
 extern "js" fn focus_link(id : String) -> Unit =
-  #|(id) => { const input=document.querySelector(`[data-editor-chrome="${id}"] [data-link-dialog] [data-inline-focus="true"]`); input?.focus({preventScroll:true}); input?.select(); }
+  #|(id) => { const input=document.querySelector(`[data-editor-chrome="${id}"] [data-inline-focus="true"]`); input?.focus({preventScroll:true}); input?.select(); }
 
 ///|
 extern "js" fn focus_colors(id : String) -> Unit =
