@@ -9,7 +9,7 @@ import {
 }
 
 // Values
-pub fn chrome(@browser.Editor, @rabbita.Val[String], comment? : @cmd.Emit[Unit]?) -> @rabbita.Val[@html.Html]
+pub fn chrome(@browser.Editor, @rabbita.Val[String], comment? : @cmd.Emit[Unit]?, mention? : @cmd.Emit[InlineTarget]?) -> @rabbita.Val[@html.Html]
 
 pub fn code_copy_button(@browser.CodeCopyButton) -> @html.Html
 
@@ -17,11 +17,21 @@ pub fn code_display_options() -> @rabbita.Val[@browser.CodeSettingsRenderer]
 
 pub fn code_language_picker(@browser.CodeLanguagePicker) -> @html.Html
 
-pub fn view(@browser.Editor, @rabbita.Val[String], comment? : @cmd.Emit[Unit]?) -> @rabbita.Val[@html.Html]
+pub fn todo_due_badge(@rabbita.Val[String]) -> @rabbita.Val[@browser.TodoDueRenderer]
+
+pub fn view(@browser.Editor, @rabbita.Val[String], comment? : @cmd.Emit[Unit]?, mention? : @cmd.Emit[InlineTarget]?) -> @rabbita.Val[@html.Html]
 
 // Errors
 
 // Types and methods
+#derive(Eq)
+pub struct InlineTarget {
+  block : String
+  anchor : Bytes
+  focus : Bytes
+  text : String
+}
+pub fn InlineTarget::resolve(Self, @browser.Editor) -> (Int32, Int32)?
 
 // Type aliases
 

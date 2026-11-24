@@ -7,6 +7,7 @@ fn command_menu(
   snapshot : @core.Snapshot,
   emit : @rabbita.Emit[ChromeMsg],
   images : Bool,
+  mentions : Bool,
   folded : Set[String],
   tips : @html.Html,
 ) -> @html.Html {
@@ -21,9 +22,15 @@ fn command_menu(
       Some(block_type(snapshot, snapshot.document.block_leaves(block)[0]))
     None => None
   }
+  let slash_label = if state.surface is Slash(_, _, start, _) &&
+    start != active_leaf(snapshot).start {
+    "editor.inlineElements"
+  } else {
+    "editor.insertElements"
+  }
   @menu.view(
     "\{id}-commands",
-    command_tree(state, language, snapshot, images~, folded~),
+    command_tree(state, language, snapshot, images~, mentions~, folded~),
     state.menu,
     emit.map(event => Menu(event)),
     class_="editor-floating editor-command-menu",
@@ -57,7 +64,7 @@ fn command_menu(
     label=@i18n.text(
       language,
       if block.is_empty() {
-        "editor.blockTypes"
+        slash_label
       } else {
         "editor.blockActions"
       },
@@ -72,7 +79,7 @@ fn command_menu(
         if type_ is Some(type_) {
           @i18n.text(language, block_type_label(type_))
         } else {
-          @i18n.text(language, "editor.insertBlock")
+          @i18n.text(language, slash_label)
         },
       ),
     ]),

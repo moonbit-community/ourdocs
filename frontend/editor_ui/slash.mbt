@@ -11,27 +11,31 @@ fn slash_input(
   }
   if event.kind == "select" {
     return match surface {
-      Slash(_, _, _, end) if event.anchor == end && event.focus == end =>
-        surface
-      Slash(_, _, _, _) => Closed
+      Slash(_, _, _, end) | EmojiInput(_, _, _, end) if event.anchor == end &&
+        event.focus == end => surface
+      Slash(_, _, _, _) | EmojiInput(_, _, _, _) => Closed
       _ => surface
     }
   }
-  let candidate = slash_state(snapshot)
-  if surface is Slash(block, _, _, _) {
+  if surface is (Slash(block, _, _, _) | EmojiInput(block, _, _, _)) {
+    let marker = if surface is Slash(_, _, _, _) { "/" } else { ":" }
     if ["text", "replace", "backspace", "delete-forward"].contains(event.kind) {
-      return match candidate {
-        Slash(id, _, _, _) if id == block => candidate
+      return match slash_state(snapshot, marker~) {
+        Slash(id, _, _, _) | EmojiInput(id, _, _, _) as candidate if id == block =>
+          candidate
         _ => Closed
       }
     }
     return Closed
   }
-  if event.kind == "text" &&
-    event.text.has_prefix("/") &&
-    event.anchor == event.focus {
-    if candidate is Slash(_, _, start, _) && event.start == start {
-      return candidate
+  if event.kind == "text" && event.anchor == event.focus {
+    let marker = if event.text.has_prefix(":") { ":" } else { "/" }
+    if event.text.has_prefix(marker) {
+      let candidate = slash_state(snapshot, marker~)
+      if candidate is (Slash(_, _, start, _) | EmojiInput(_, _, start, _)) &&
+        event.start == start {
+        return candidate
+      }
     }
   }
   if surface is Selection &&

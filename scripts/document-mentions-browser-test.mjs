@@ -115,8 +115,38 @@ try {
   await alice.keyboard.press('Escape');
   await picker(alice).waitFor({ state: 'hidden' });
   assert.ok(await surface(alice).getByText(/@cha/).count());
-  await typeAtEnd(alice, ' · @cha');
+  await typeAtEnd(alice, ' · ');
+  await alice.keyboard.type('/mention');
+  await alice.getByRole('option', { name: 'Mention a person' }).click();
+  const search = picker(alice).getByRole('combobox', { name: 'Search people' });
+  await search.waitFor();
+  await alice.waitForFunction(() => document.activeElement?.hasAttribute('data-mention-search'));
+  await search.press('Escape');
+  await picker(alice).waitFor({ state: 'hidden' });
+  assert.ok(await surface(alice).getByText(/\/mention/).count(), 'cancelling slash mention preserves the trigger');
+  await typeAtEnd(alice, ' · ');
+  await alice.keyboard.type('/mention');
+  await alice.getByRole('option', { name: 'Mention a person' }).click();
+  await alice.waitForFunction(() => document.activeElement?.hasAttribute('data-mention-search'));
   await option.waitFor();
+  const filterRequest = url => url.pathname.endsWith('/mention-candidates') && url.searchParams.get('q') === 'cha';
+  let releaseSearch;
+  const pendingSearch = new Promise(resolve => { releaseSearch = resolve; });
+  await alice.route(filterRequest, async route => {
+    await pendingSearch;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await search.fill('cha');
+    await picker(alice).getByRole('status').waitFor();
+    assert.equal(await picker(alice).getByRole('option').count(), 0, 'pending queries remove previous choices');
+    await search.press('Enter');
+    assert.equal(await surface(alice).locator('[data-mention-id]').count(), 0, 'Enter cannot select a previous query result');
+  } finally {
+    releaseSearch();
+  }
+  await option.waitFor();
+  assert.equal(await picker(alice).getByRole('option').count(), 1, 'keyboard selection uses the filtered candidates');
   await alice.keyboard.press('ArrowDown');
   await alice.keyboard.press('Enter');
   const mention = surface(alice).locator('[data-mention-id]').first();
@@ -175,6 +205,7 @@ try {
 
   await alice.keyboard.press('ControlOrMeta+z');
   await mention.waitFor({ state: 'detached' });
+  assert.ok(await surface(alice).getByText(/\/mention/).count(), 'one undo restores the slash mention trigger');
   await saved(alice);
   await charlie.reload();
   await charlie.getByText('The original mention is no longer in this document.').waitFor();

@@ -41,10 +41,10 @@ pub fn Item::new(
 }
 
 ///|
-pub fn Item::separator() -> Item {
+pub fn Item::separator(label~ : String = "") -> Item {
   {
     id: "",
-    label: "",
+    label,
     detail: "",
     icon: "",
     disabled: true,

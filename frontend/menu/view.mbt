@@ -26,7 +26,7 @@ pub fn view(
     let panel_id = if depth == 0 { id } else { "\{id}-level-\{depth}" }
     let mut active = ""
     for index, item in entries {
-      if item.id == state.active_id(depth) {
+      if !item.separator && item.id == state.active_id(depth) {
         active = "\{id}-item-\{depth}-\{index}"
       }
     }
@@ -90,6 +90,13 @@ pub fn view(
           class="ui-menu-items",
           entries.mapi((index, item) => {
             if item.separator {
+              if !item.label.is_empty() {
+                return @html.div(
+                  class="ui-menu-heading",
+                  attrs=@html.Attrs::build().aria_hidden("true"),
+                  item.label,
+                )
+              }
               return @html.div(
                 class="ui-menu-separator",
                 attrs=@html.Attrs::build().role("separator"),

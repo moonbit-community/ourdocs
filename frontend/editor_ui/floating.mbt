@@ -78,11 +78,20 @@ extern "js" fn attach_floating(
   #|   refreshDragSourcePreview();
   #|   const panel=root?.querySelector('[data-floating-panel]');
   #|   if(!owner||!state||state.readOnly||state.composing||!panel){anchor?.remove();anchor=null;return;}
+  #|   const results = panel.querySelector('[data-emoji-results]');
+  #|   if (results && results.dataset.emojiResults !== results.dataset.scrollView) {
+  #|     results.dataset.scrollView = results.dataset.emojiResults;
+  #|     results.scrollTop = 0;
+  #|   }
   #|   if(panel.dataset.menuAnchor==='trigger'){anchor?.remove();anchor=null;return;}
   #|   const block=panel.dataset.anchorBlock;
   #|   const target=block?[...owner.querySelectorAll('[data-block-id]')].find(element=>element.dataset.blockId===block):null;
   #|   const link=panel.dataset.linkBlock&&[...owner.querySelectorAll('a[data-block-link]')].find(a=>a.dataset.blockLink===panel.dataset.linkOffset&&a.closest('[data-block-id]')?.dataset.blockId===panel.dataset.linkBlock);
-  #|   const rect=panel.hasAttribute('data-link-preview')?[...link?.getClientRects()||[]].at(-1):block?target?.getBoundingClientRect():document[Symbol.for('ourdocs.blocks.input.v1')].geometry(id);
+  #|   const due = panel.dataset.todoDueAnchor;
+  #|   const dueAnchor = due && (owner.querySelector(`[data-todo-due="${CSS.escape(due)}"]`) ||
+  #|     owner.querySelector(`[data-block-id="${CSS.escape(due)}"]`));
+  #|   const rect=panel.hasAttribute('data-link-preview')?[...link?.getClientRects()||[]].at(-1):
+  #|     dueAnchor?dueAnchor.getBoundingClientRect():block?target?.getBoundingClientRect():document[Symbol.for('ourdocs.blocks.input.v1')].geometry(id, Number(panel.dataset.emojiAnchor));
   #|   // Logical state can lead rendering by one frame. Keep a positioned form
   #|   // visible until geometry catches up; hiding its input drops native focus.
   #|   // New panels already start hidden in CSS until their first placement.
@@ -96,7 +105,7 @@ extern "js" fn attach_floating(
   #|   set(panel,'--editor-anchor',name);
   #|   const box=panel.getBoundingClientRect(),backward=panel.dataset.floatingPanel==='selection'&&panel.dataset.selectionDirection==='backward',above=panel.dataset.floatingPanel==='selection'&&!backward;
   #|   set(panel,'--editor-panel-width',`${box.width}px`);
-  #|   if(native&&panel.dataset.menuMode==='suggestions'){
+  #|   if(native&&(panel.dataset.menuMode==='suggestions'||panel.hasAttribute('data-emoji-picker'))){
   #|     const height=`${box.height}px`;
   #|     // Reset the browser's remembered fallback when filtering resizes the menu.
   #|     if(panel.style.getPropertyValue('--editor-panel-height')!==height){

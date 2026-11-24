@@ -95,13 +95,48 @@ extern "js" fn attach_chrome(
   #|  };
   #|  const inside = target => surface()?.contains(target) || root()?.contains(target);
   #|  const keys = event => {
-  #|    if(event.target.closest?.(".blocks-code-controls,[data-code-resize],.blocks-todo-control,[data-heading-toggle]"))return;
+  #|    if(event.target.closest?.(".blocks-code-controls,[data-code-resize],.blocks-todo-control,.blocks-todo-due,[data-heading-toggle]"))return;
   #|    const menu = root()?.querySelector('[data-command-menu]');
   #|    const input=document[Symbol.for('ourdocs.blocks.input.v1')];
-  #|    if (event.isComposing || input?.entries.get(id)?.state.composing || input?.composing && input?.owner?.id===id) return;
+  #|    if (event.isComposing || event.keyCode===229 || input?.entries.get(id)?.state.composing || input?.composing && input?.owner?.id===id) return;
   #|    const colorDialog=document.querySelector('[data-editor-ui="'+id+'"] [data-color-dialog]');
   #|    const owner = inside(event.target)||colorDialog?.contains(event.target);
   #|    if (!owner) return;
+  #|    const picker = root()?.querySelector('[data-emoji-picker]');
+  #|    if (picker && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+  #|      const button = event.target.closest?.('[data-emoji-value]');
+  #|      const first = picker.querySelector('[data-emoji-value]');
+  #|      const inEditor = picker.dataset.emojiPicker === 'inline' && event.target === surface();
+  #|      if (inEditor && first && event.key === 'Enter') {
+  #|        event.preventDefault(); event.stopImmediatePropagation();
+  #|        emit('choose-emoji', {target:first.dataset.emojiValue});
+  #|        return;
+  #|      }
+  #|      const direction = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
+  #|      if (direction && (inEditor && event.key === 'ArrowDown' || picker.contains(button))) {
+  #|        const results = picker.querySelectorAll('[data-emoji-value]');
+  #|        let next = first;
+  #|        if (button) {
+  #|          const [dx,dy] = direction, rect = button.getBoundingClientRect();
+  #|          let distance = Infinity;
+  #|          next = null;
+  #|          for (const item of results) {
+  #|            const box = item.getBoundingClientRect();
+  #|            const x = box.left - rect.left, y = box.top - rect.top;
+  #|            const forward = dx*x + dy*y, cross = Math.abs(dy*x + dx*y);
+  #|            if (forward > 1 && cross < 1 && forward < distance) {
+  #|              next = item; distance = forward;
+  #|            }
+  #|          }
+  #|        }
+  #|        if (next) {
+  #|          event.preventDefault(); event.stopImmediatePropagation();
+  #|          picker.querySelector('[data-emoji-value][tabindex="0"]')?.setAttribute('tabindex','-1');
+  #|          next.tabIndex = 0; next.focus();
+  #|          return;
+  #|        }
+  #|      }
+  #|    }
   #|    if(colorDialog&&event.target.closest?.('[role=radio]')){
   #|      const radios=[...colorDialog.querySelectorAll('[role=radio]')],current=radios.indexOf(document.activeElement);
   #|      if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)){
@@ -135,6 +170,10 @@ extern "js" fn attach_chrome(
   #|    if (!menu && surface()?.contains(event.target) && event.altKey && event.key === 'F10') { event.preventDefault(); event.stopImmediatePropagation(); emit('block'); }
   #|  };
   #|  document.addEventListener('keydown',keys,{...options,capture:true});
+  #|  document.addEventListener('click',event=>{
+  #|    const badge=event.target.closest?.('button[data-todo-due]');
+  #|    if(badge&&surface()?.contains(badge))emit('todo-due',{block:badge.dataset.todoDue});
+  #|  },options);
   #|  document.addEventListener('ourdocs-link-reveal',event=>{const link=findLink(event.target);if(link)emit('link-preview',linkData(link));},options);
   #|  document.addEventListener('pointerover',event=>{
   #|    if(event.buttons || event.pointerType==='touch')return;
@@ -206,8 +245,12 @@ extern "js" fn chrome_owns_focus(id : String) -> Bool =
   #|(id) => { const root=document.querySelector(`[data-editor-chrome="${id}"]`); return !!root?.contains(document.activeElement); }
 
 ///|
-extern "js" fn focus_link(id : String) -> Unit =
-  #|(id) => { const input=document.querySelector(`[data-editor-chrome="${id}"] [data-link-dialog] input`); input?.focus(); input?.select(); }
+extern "js" fn focus_inline_input(id : String) -> Unit =
+  #|(id) => {
+  #| const input = document.querySelector(`[data-editor-chrome="${id}"] [data-inline-focus="true"]`);
+  #| input?.focus({preventScroll:true});
+  #| if (input?.type === 'text') input.select();
+  #|}
 
 ///|
 extern "js" fn focus_colors(id : String) -> Unit =

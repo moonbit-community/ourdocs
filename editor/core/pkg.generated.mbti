@@ -25,6 +25,8 @@ pub fn safe_link(String) -> Bool
 
 pub fn table_cell_id(String, String, String) -> String
 
+pub fn todo_kind(Bool, Int32, TodoDue?) -> TextKind
+
 // Errors
 
 // Types and methods
@@ -158,6 +160,7 @@ pub(all) enum Command {
   MoveText(Int32, Int32, Int32)
   InputText(Int32, Int32, String)
   InsertMention(Int32, Int32, Mention)
+  InsertInline(Int32, Int32, String, Mark)
   Insert(String)
   PasteFragment(Fragment)
   PasteText(String)
@@ -170,6 +173,7 @@ pub(all) enum Command {
   ToggleCodeWordWrap(String)
   ToggleCodeLineNumbers(String)
   SetTodoChecked(String, Bool)
+  SetTodoDue(String, TodoDue?)
   InsertDivider
   InsertBlock(BlockInsertion)
   InsertImage(ImageAttributes)
@@ -372,6 +376,7 @@ pub(all) enum Operation {
   SetCodeLineNumbers(String, Bool)
   SetListDepth(String, Int32)
   SetTodoChecked(String, Bool)
+  SetTodoDue(String, TodoDue?)
   FormatRange(Point, Point, Mark, Bool)
   SetQuotePath(String, Array[String])
   RemoveTextBlock(String)
@@ -609,6 +614,7 @@ pub(all) enum TextKind {
   NumberedList
   NestedList(Bool, Int32)
   Todo(Bool, Int32)
+  ScheduledTodo(Bool, Int32, TodoDue)
   CodeBlock(String)
   NamedCodeBlock(String, String)
   CodeBlockWithHeight(String, String, CodeHeight)
@@ -626,6 +632,7 @@ pub fn TextKind::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.
 pub fn TextKind::is_atomic(Self) -> Bool
 pub fn TextKind::is_code(Self) -> Bool
 pub fn TextKind::is_list(Self) -> Bool
+pub fn TextKind::is_todo(Self) -> Bool
 pub fn TextKind::list_base(Self) -> Self
 pub fn TextKind::list_depth(Self) -> Int32
 pub fn TextKind::list_family(Self) -> Self
@@ -633,7 +640,19 @@ pub fn TextKind::not_equal(Self, Self) -> Bool
 pub fn TextKind::supports_inline_formatting(Self) -> Bool
 pub fn TextKind::to_json(Self) -> @json.Json
 pub fn TextKind::to_repr(Self) -> @debug.Repr
+pub fn TextKind::todo_checked(Self) -> Bool
+pub fn TextKind::todo_due(Self) -> TodoDue?
 pub fn TextKind::with_list_depth(Self, Int32) -> Self
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TodoDue {
+  date : String
+  time : String
+  zone : String
+  epoch_seconds : Int64?
+}
+pub fn TodoDue::text(Self) -> String
+pub fn TodoDue::valid(Self) -> Bool
 
 // Type aliases
 

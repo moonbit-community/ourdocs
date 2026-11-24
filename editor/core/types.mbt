@@ -7,6 +7,7 @@ pub(all) enum TextKind {
   NumberedList
   NestedList(Bool, Int32)
   Todo(Bool, Int32)
+  ScheduledTodo(Bool, Int32, TodoDue)
   CodeBlock(String)
   NamedCodeBlock(String, String)
   CodeBlockWithHeight(String, String, CodeHeight)
@@ -20,7 +21,7 @@ pub fn TextKind::is_list(self : TextKind) -> Bool {
   self is BulletedList ||
   self is NumberedList ||
   self is NestedList(_, _) ||
-  self is Todo(_, _)
+  self.is_todo()
 }
 
 ///|
@@ -115,6 +116,7 @@ pub(all) enum Operation {
   SetCodeLineNumbers(String, Bool)
   SetListDepth(String, Int32)
   SetTodoChecked(String, Bool)
+  SetTodoDue(String, TodoDue?)
   FormatRange(Point, Point, Mark, Bool)
   SetQuotePath(String, Array[String])
   RemoveTextBlock(String)
@@ -174,6 +176,7 @@ pub(all) enum Command {
   MoveText(Int32, Int32, Int32)
   InputText(Int32, Int32, String)
   InsertMention(Int32, Int32, Mention)
+  InsertInline(Int32, Int32, String, Mark)
   Insert(String)
   PasteFragment(Fragment)
   PasteText(String)
@@ -186,6 +189,7 @@ pub(all) enum Command {
   ToggleCodeWordWrap(String)
   ToggleCodeLineNumbers(String)
   SetTodoChecked(String, Bool)
+  SetTodoDue(String, TodoDue?)
   InsertDivider
   InsertBlock(BlockInsertion)
   InsertImage(ImageAttributes)

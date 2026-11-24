@@ -3,6 +3,7 @@ pub fn chrome(
   editor : @browser.Editor,
   language : @rabbita.Val[String],
   comment~ : @rabbita.Emit[Unit]? = None,
+  mention~ : @rabbita.Emit[InlineTarget]? = None,
 ) -> @rabbita.Val[@html.Html] {
   let context = language.map2(editor.folded_headings, (language, folded) => {
     (language, folded)
@@ -22,6 +23,11 @@ pub fn chrome(
           menu: @menu.State::new(),
           menu_pointer: false,
           address: "",
+          inline_text: "",
+          emoji_category: 0,
+          date_value: "",
+          time_value: "",
+          due_zone: "",
           invalid: false,
           dismissed: "",
           last_color: Highlight(default_highlight_color),
@@ -32,7 +38,7 @@ pub fn chrome(
     update=(state, context, msg, emit) => {
       let (current_language, folded) = context
       let (next, command) = update_chrome(
-        editor, state, msg, current_language, folded, emit,
+        editor, state, msg, current_language, folded, emit, mention,
       )
       (
         if rail_is_owner(editor.id) {
@@ -163,10 +169,45 @@ pub fn chrome(
               view.snapshot,
               emit,
               editor.images_enabled,
+              mention is Some(_),
               folded,
               tips,
             )
-          LinkEditor(_, _) => link_popover(state, language, emit)
+          InlineEditor(_, Emoji) =>
+            emoji_picker(
+              state.inline_text,
+              state.emoji_category,
+              language,
+              emit,
+            )
+          EmojiInput(_, query, start, _) =>
+            emoji_picker(
+              query,
+              state.emoji_category,
+              language,
+              emit,
+              inline_at=Some(start),
+            )
+          InlineEditor(_, Date | Time as form) =>
+            datetime_popover(
+              editor.id,
+              state,
+              form is Date,
+              language,
+              emit,
+              snapshot=view.snapshot,
+            )
+          TodoDueEditor(_, _) =>
+            datetime_popover(
+              editor.id,
+              state,
+              true,
+              language,
+              emit,
+              snapshot=view.snapshot,
+            )
+          LinkEditor(_, _, _) | InlineEditor(_, _) =>
+            link_popover(state, language, emit)
           LinkPreview(block, offset, address) =>
             link_preview(block, offset, address, language, emit)
           _ => @html.nothing
@@ -184,6 +225,7 @@ fn update_chrome(
   language : String,
   folded : Set[String],
   emit : @rabbita.Emit[ChromeMsg],
+  mention : @rabbita.Emit[InlineTarget]?,
 ) -> (Chrome, @rabbita.Cmd) {
   let snapshot = (editor.read)()
   let position : @rabbita.Cmd = @cmd.custom_cmd(
@@ -202,7 +244,15 @@ fn update_chrome(
         ""
       }
       let next = match state.surface {
-        LinkEditor(_, _) | ColorEditor(_, _) => state.surface
+        TodoDueEditor(block, _) =>
+          if snapshot.document.block(block) is Some(Text(_, kind, _)) &&
+            kind.is_todo() {
+            state.surface
+          } else {
+            Closed
+          }
+        LinkEditor(_, _, _) | InlineEditor(_, _) | ColorEditor(_, _) =>
+          state.surface
         LinkPreview(block, offset, address) =>
           if hovered_link_range(snapshot, block, offset, address) is Some(_) {
             state.surface
@@ -215,12 +265,18 @@ fn update_chrome(
           } else {
             Closed
           }
-        Slash(block, _, _, _) =>
+        Slash(block, _, _, _) | EmojiInput(block, _, _, _) =>
           if !editor_focused(editor.id) && !chrome_owns_focus(editor.id) {
             Closed
           } else {
-            match slash_state(snapshot) {
-              Slash(id, _, _, _) as next if id == block => next
+            let marker = if state.surface is Slash(_, _, _, _) {
+              "/"
+            } else {
+              ":"
+            }
+            match slash_state(snapshot, marker~) {
+              Slash(id, _, _, _) | EmojiInput(id, _, _, _) as next if id ==
+                block => next
               _ => Closed
             }
           }
@@ -248,6 +304,7 @@ fn update_chrome(
               language,
               snapshot,
               images=editor.images_enabled,
+              mentions=mention is Some(_),
               folded~,
             )
             if next is Slash(_, _, _, _) {
@@ -264,7 +321,9 @@ fn update_chrome(
       if is_composing(editor.id) {
         return ({ ..state, surface: Closed, }, position)
       }
-      if state.surface is LinkEditor(_, _) ||
+      if state.surface is LinkEditor(_, _, _) ||
+        state.surface is InlineEditor(_, _) ||
+        state.surface is TodoDueEditor(_, _) ||
         state.surface is ColorEditor(_, _) ||
         state.surface is BlockMenu(_) ||
         state.surface is SelectionMenu(_) {
@@ -275,6 +334,12 @@ fn update_chrome(
         {
           ..state,
           surface: next,
+          emoji_category: if next is EmojiInput(_, _, _, _) &&
+            !(state.surface is EmojiInput(_, _, _, _)) {
+            0
+          } else {
+            state.emoji_category
+          },
           dismissed: if next is Slash(_, _, _, _) {
             ""
           } else {
@@ -289,6 +354,7 @@ fn update_chrome(
                 language,
                 snapshot,
                 images=editor.images_enabled,
+                mentions=mention is Some(_),
                 folded~,
               ),
               @menu.State::new(),
@@ -358,6 +424,7 @@ fn update_chrome(
           language,
           snapshot,
           images=editor.images_enabled,
+          mentions=mention is Some(_),
           folded~,
         )
         return (
@@ -390,6 +457,7 @@ fn update_chrome(
           language,
           snapshot,
           images=editor.images_enabled,
+          mentions=mention is Some(_),
           folded~,
         ),
         state.menu,
@@ -401,7 +469,7 @@ fn update_chrome(
         menu_pointer: event is Hover(_, _),
       }
       match result.effect {
-        Run(action) => execute_action(editor, next, action)
+        Run(action) => execute_action(editor, next, action, mention~)
         Close(restore) =>
           if state.surface is SelectionMenu(_) {
             (
@@ -436,6 +504,14 @@ fn update_chrome(
       )
     Address(value) =>
       ({ ..state, address: value, invalid: false, }, @rabbita.none)
+    InlineText(value) =>
+      ({ ..state, inline_text: value, invalid: false, }, @rabbita.none)
+    EmojiCategory(category) =>
+      ({ ..state, emoji_category: category, }, position)
+    DateValue(value) =>
+      ({ ..state, date_value: value, invalid: false, }, @rabbita.none)
+    TimeValue(value) =>
+      ({ ..state, time_value: value, invalid: false, }, @rabbita.none)
     Action(action) => execute_action(editor, state, action)
     Event(raw) => {
       let event : ChromeEvent = @json.from_json(@json.parse(raw)) catch {
@@ -497,11 +573,14 @@ fn update_chrome(
         "changed" => ({ ..state, dismissed: "", }, @rabbita.none)
         "link-preview" => {
           guard !is_composing(editor.id) &&
-            !(state.surface is LinkEditor(_, _) ||
+            !(state.surface is LinkEditor(_, _, _) ||
+            state.surface is InlineEditor(_, _) ||
+            state.surface is TodoDueEditor(_, _) ||
             state.surface is ColorEditor(_, _) ||
             state.surface is BlockMenu(_) ||
             state.surface is SelectionMenu(_) ||
             state.surface is Selection ||
+            state.surface is EmojiInput(_, _, _, _) ||
             state.surface is Slash(_, _, _, _)) &&
             event.offset is Some(offset) &&
             hovered_link_range(snapshot, event.block, offset, event.target)
@@ -549,6 +628,9 @@ fn update_chrome(
             },
           )
         "link" => execute_action(editor, state, "link")
+        "todo-due" => execute_action(editor, state, "todo-due:" + event.block)
+        "choose-emoji" =>
+          execute_action(editor, state, "choose-emoji:" + event.target)
         "block" =>
           execute_action(
             editor,

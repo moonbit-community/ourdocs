@@ -134,8 +134,14 @@ pub fn Document::validate(self : Document) -> String? {
               kind is NestedList(_, depth) &&
               (depth < 1 || depth > max_list_depth)
             ) ||
-            (kind is Todo(_, depth) && (depth < 0 || depth > max_list_depth)) {
+            (
+              kind.is_todo() &&
+              (kind.list_depth() < 0 || kind.list_depth() > max_list_depth)
+            ) {
             return Some("List nesting must be between 1 and 8 levels.")
+          }
+          if kind.todo_due() is Some(due) && !due.valid() {
+            return Some("Invalid task deadline.")
           }
           if kind is Heading(level) && (level < 1 || level > 4) {
             return Some("Heading levels must be between 1 and 4.")

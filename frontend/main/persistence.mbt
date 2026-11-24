@@ -226,6 +226,7 @@ fn mounted_document_editor(
       insert_column: @i18n.text(language, "editor.tableInsertColumn"),
       cell: @i18n.text(language, "editor.tableSelectCell"),
     }),
+    todo_due_badge=@editor_ui.todo_due_badge(language),
     todo_label=language.map(language => {
       @i18n.text(language, "editor.todoCheckbox")
     }),
@@ -296,16 +297,24 @@ fn mounted_document_editor(
     fragment.map(target => document_fragment(target, "comment-")),
     expired,
   )
+  let (picker, mention) = if read_only {
+    (@rabbita.Val::constant(nothing), None)
+  } else {
+    let (picker, open) = mention_picker(
+      editor,
+      data.document.id,
+      owner,
+      language,
+      expired,
+    )
+    (picker, Some(open))
+  }
   let component = @editor_ui.view(
     editor,
     language,
     comment=if read_only { None } else { Some(comment_selection) },
+    mention~,
   )
-  let picker = if read_only {
-    @rabbita.Val::constant(nothing)
-  } else {
-    mention_picker(editor, data.document.id, owner, language, expired)
-  }
   let jump = mention_jump(
     editor.id,
     fragment.map(target => document_fragment(target, "mention-")),

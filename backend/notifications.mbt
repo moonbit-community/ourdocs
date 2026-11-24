@@ -180,7 +180,7 @@ priv struct MentionOccurrence {
 
 ///|
 fn mention_todo_preview(leaf : @core.Leaf) -> String {
-  guard leaf.kind is Todo(_, _) else { return "" }
+  guard leaf.kind.is_todo() else { return "" }
   let text = leaf.runs.map(run => run.text).join("")
   let preview = StringBuilder()
   for index, ch in text.trim().iter() {

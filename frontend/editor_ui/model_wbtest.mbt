@@ -168,6 +168,11 @@ fn test_chrome(
     menu: @menu.State::new(),
     menu_pointer: false,
     address: "",
+    inline_text: "",
+    emoji_category: 0,
+    date_value: "",
+    time_value: "",
+    due_zone: "",
     invalid: false,
     dismissed: "",
     last_color: Highlight(default_highlight_color),
@@ -321,7 +326,7 @@ test "selection controls retire handles immediately and discard the stale hover 
     surface in [
       Selection,
       ColorEditor(b"anchor", b"focus"),
-      LinkEditor(b"anchor", b"focus"),
+      LinkEditor(b"anchor", b"focus", None),
     ] {
     let selecting = { ..shown, surface, rail_retiring: 3, }
     assert_eq(rail_blocks(selecting, snapshot), [])

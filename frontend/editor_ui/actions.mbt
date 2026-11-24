@@ -3,6 +3,7 @@ fn execute_action(
   editor : @browser.Editor,
   state : Chrome,
   action : String,
+  mention~ : @rabbita.Emit[InlineTarget]? = None,
 ) -> (Chrome, @rabbita.Cmd) {
   let snapshot = (editor.read)()
   let close : Chrome = {
@@ -13,6 +14,134 @@ fn execute_action(
   }
   if is_composing(editor.id) {
     return (close, @rabbita.none)
+  }
+  if action.has_prefix("inline-") {
+    guard state.surface is Slash(_, _, start, end) &&
+      slash_state(snapshot) == state.surface &&
+      capture_inline_target(editor, snapshot, start, end) is Some(target) else {
+      return (close, editor.focus)
+    }
+    if action == "inline-mention" {
+      return (close, mention.map(open => open(target)).unwrap_or(@rabbita.none))
+    }
+    if action == "inline-due" {
+      return open_todo_due(editor, state, snapshot, target.block, Some(target))
+    }
+    let form : InlineForm = match action {
+      "inline-code" => Code
+      "inline-emoji" => Emoji
+      "inline-date" => Date
+      "inline-time" => Time
+      _ => Link
+    }
+    let (date_value, time_value, due_zone) = if form is Date || form is Time {
+      let zone = calendar_zone()
+      let now = current_calendar_fields(zone)
+      (
+        if form is Date {
+          now[0]
+        } else {
+          ""
+        },
+        if form is Time {
+          now[1]
+        } else {
+          ""
+        },
+        zone,
+      )
+    } else {
+      ("", "", "")
+    }
+    return (
+      {
+        ..state,
+        surface: InlineEditor(target, form),
+        emoji_category: 0,
+        date_value,
+        time_value,
+        due_zone,
+        address: "",
+        inline_text: "",
+        invalid: false,
+      },
+      focus_inline_form(editor.id),
+    )
+  }
+  if action == "todo-due" || action.has_prefix("todo-due:") {
+    let block = if action.has_prefix("todo-due:") {
+      action[9:].to_owned()
+    } else if state.surface is BlockMenu(block) {
+      block
+    } else {
+      snapshot.selection.focus.block
+    }
+    return open_todo_due(editor, state, snapshot, block, None)
+  }
+  if action == "apply-todo-due" || action == "clear-todo-due" {
+    let (block, trigger) = match state.surface {
+      TodoDueEditor(block, trigger) => (block, trigger)
+      InlineEditor(target, Date) if action == "apply-todo-due" =>
+        (target.block, Some(target))
+      _ => return (state, @rabbita.none)
+    }
+    guard snapshot.document.block(block) is Some(Text(_, kind, _)) &&
+      kind.is_todo() else {
+      return (close, editor.focus)
+    }
+    let commands : Array[@core.Command] = []
+    if trigger is Some(target) {
+      guard target.resolve(editor) is Some((start, end)) else {
+        return (close, editor.focus)
+      }
+      commands.push(Replace(start, end, ""))
+    }
+    let due = if action == "clear-todo-due" {
+      None
+    } else {
+      guard draft_todo_due(state) is Some(due) else {
+        return ({ ..state, invalid: true, }, @rabbita.none)
+      }
+      Some(due)
+    }
+    commands.push(SetTodoDue(block, due))
+    return (close, editor.commands(commands))
+  }
+  if action == "apply-datetime" &&
+    state.surface is InlineEditor(target, Date | Time as form) {
+    let value = if form is Date {
+      if state.date_value.is_empty() {
+        return (state, @rabbita.none)
+      }
+      if state.time_value.is_empty() {
+        state.date_value
+      } else {
+        state.date_value + " " + state.time_value
+      }
+    } else {
+      state.time_value
+    }
+    if value.is_empty() {
+      return (state, @rabbita.none)
+    }
+    guard target.resolve(editor) is Some((start, end)) else {
+      return (close, editor.focus)
+    }
+    return (close, editor.commands([Replace(start, end, value)]))
+  }
+  if action.has_prefix("choose-emoji:") {
+    let glyph = action[13:].to_owned()
+    let range = match state.surface {
+      InlineEditor(target, Emoji) => target.resolve(editor)
+      EmojiInput(_, _, start, end) if slash_state(snapshot, marker=":") ==
+        state.surface => Some((start, end))
+      _ => None
+    }
+    guard range is Some((start, end)) &&
+      emoji_catalog.any(group => group.any(entry => entry.0 == glyph)) else {
+      return (state, @rabbita.none)
+    }
+    return (close, editor.commands([Replace(start, end, glyph)]))
   }
   if action.has_prefix("selection:") {
     let choice = action[10:].to_owned()
@@ -161,6 +290,24 @@ fn execute_action(
     if action == "unlink-preview" {
       return (close, editor.commands([Select(start, end), RemoveLink]))
     }
+    let target = capture_inline_target(
+      editor,
+      snapshot,
+      start.min(end),
+      start.max(end),
+    )
+    if start == end && target is Some(target) {
+      return (
+        {
+          ..state,
+          surface: InlineEditor(target, Link),
+          address: "",
+          inline_text: "",
+          invalid: false,
+        },
+        focus_inline_form(editor.id),
+      )
+    }
     let (anchor, focus) = (editor.capture)(start, end)
     let select = if state.surface is LinkPreview(_, _, _) {
       (editor.dispatch)(Select(start, end))
@@ -168,32 +315,63 @@ fn execute_action(
       @rabbita.none
     }
     return (
-      { ..state, surface: LinkEditor(anchor, focus), address, invalid: false, },
-      @rabbita.batch([
-        select,
-        @cmd.custom_cmd(
-          _ => {
-            place_surface(editor.id)
-            focus_link(editor.id)
-          },
-          kind=@cmd.after_render,
-        ),
-      ]),
+      {
+        ..state,
+        surface: LinkEditor(anchor, focus, target),
+        address,
+        inline_text: target.map(target => target.text).unwrap_or(""),
+        invalid: false,
+      },
+      @rabbita.batch([select, focus_inline_form(editor.id)]),
     )
   }
+  if (action == "apply-code" || action == "apply-link") &&
+    state.surface is InlineEditor(target, Code | Link as form) {
+    let address = state.address.trim().to_owned()
+    let text = if form is Link && state.inline_text.trim().is_empty() {
+      address
+    } else {
+      state.inline_text
+    }
+    if (form is Link && !@core.safe_link(address)) || text.trim().is_empty() {
+      return ({ ..state, invalid: true, }, @rabbita.none)
+    }
+    guard target.resolve(editor) is Some((start, end)) else {
+      return (close, editor.focus)
+    }
+    let mark : @core.Mark = if form is Link { Link(address) } else { Code }
+    return (close, editor.commands([InsertInline(start, end, text, mark)]))
+  }
   if action == "apply-link" || action == "remove-link" {
-    guard state.surface is LinkEditor(anchor, focus) else {
+    guard state.surface is LinkEditor(anchor, focus, target) else {
       return (state, @rabbita.none)
     }
-    if action == "apply-link" && !@core.safe_link(state.address) {
+    let address = state.address.trim().to_owned()
+    if action == "apply-link" && !@core.safe_link(address) {
       return ({ ..state, invalid: true, }, @rabbita.none)
+    }
+    if action == "apply-link" &&
+      target is Some(target) &&
+      target.text != state.inline_text {
+      guard target.resolve(editor) is Some((start, end)) else {
+        return (close, editor.focus)
+      }
+      let label = if state.inline_text.trim().is_empty() {
+        address
+      } else {
+        state.inline_text
+      }
+      return (
+        close,
+        editor.commands([InsertInline(start, end, label, Link(address))]),
+      )
     }
     guard (editor.resolve)(anchor, focus) is Some((start, end)) else {
       return (close, editor.focus)
     }
     let commands : Array[@core.Command] = [Select(start, end), RemoveLink]
     if action == "apply-link" {
-      commands.push(ToggleMark(Link(state.address)))
+      commands.push(ToggleMark(Link(address)))
     }
     return (close, editor.commands(commands))
   }

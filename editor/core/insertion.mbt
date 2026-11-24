@@ -26,7 +26,11 @@ fn insert_block(state : State, insertion : BlockInsertion) -> State {
     !kind.code_height().valid() ||
     (kind is Image(attrs) && !attrs.valid()) ||
     (kind is NestedList(_, depth) && (depth < 1 || depth > max_list_depth)) ||
-    (kind is Todo(_, depth) && (depth < 0 || depth > max_list_depth)) {
+    (
+      kind.is_todo() &&
+      (kind.list_depth() < 0 || kind.list_depth() > max_list_depth)
+    ) ||
+    (kind.todo_due() is Some(due) && !due.valid()) {
     return state
   }
   let reference = if source is Text(id, _, _) && insertion.after {

@@ -4,10 +4,13 @@ priv enum Surface {
   Closed
   Selection
   Slash(String, String, Int32, Int32)
+  EmojiInput(String, String, Int32, Int32)
   BlockMenu(String)
   SelectionMenu(String)
   LinkPreview(String, Int32, String)
-  LinkEditor(Bytes, Bytes)
+  LinkEditor(Bytes, Bytes, InlineTarget?)
+  InlineEditor(InlineTarget, InlineForm)
+  TodoDueEditor(String, InlineTarget?)
   ColorEditor(Bytes, Bytes)
 }
 
@@ -24,6 +27,11 @@ priv struct Chrome {
   menu : @menu.State
   menu_pointer : Bool
   address : String
+  inline_text : String
+  emoji_category : Int32
+  date_value : String
+  time_value : String
+  due_zone : String
   invalid : Bool
   dismissed : String
   last_color : ColorChoice
@@ -75,6 +83,10 @@ priv enum ChromeMsg {
   Event(String)
   Action(String)
   Address(String)
+  InlineText(String)
+  EmojiCategory(Int32)
+  DateValue(String)
+  TimeValue(String)
   Close
 }
 
@@ -161,7 +173,7 @@ fn active_leaf(snapshot : @core.Snapshot) -> @core.Leaf {
 }
 
 ///|
-fn slash_state(snapshot : @core.Snapshot) -> Surface {
+fn slash_state(snapshot : @core.Snapshot, marker~ : String = "/") -> Surface {
   if snapshot.selection.anchor != snapshot.selection.focus {
     return Closed
   }
@@ -169,16 +181,33 @@ fn slash_state(snapshot : @core.Snapshot) -> Surface {
   if leaf.kind.is_code() || leaf.kind.is_atomic() {
     return Closed
   }
-  let prefix = leaf.text[:snapshot.selection.focus.offset].to_owned()
-  if prefix.has_prefix("/") && !prefix.contains(" ") && prefix.length() <= 40 {
-    Slash(
-      leaf.id,
-      prefix[1:].to_owned(),
-      leaf.start,
-      leaf.start + prefix.length(),
-    )
+  let prefix = leaf.text[:snapshot.selection.focus.offset]
+  guard prefix.rev_find(marker) is Some(offset) &&
+    (offset == 0 || " \t\u2028\u3000".contains(prefix[offset - 1:offset])) else {
+    return Closed
+  }
+  let query = prefix[offset + 1:]
+  guard query.length() < 40 &&
+    !query.contains_any(chars=" \t\r\n\u2028\u3000\\") &&
+    (marker == "/" || !query.contains_any(chars="/.,;!?，。；！？")) else {
+    return Closed
+  }
+  let mut at = 0
+  for run in leaf.runs {
+    at += run.text.length()
+    if offset < at {
+      if run.marks.any(mark => mark is Code || mark is Mention(_)) {
+        return Closed
+      }
+      break
+    }
+  }
+  let start = leaf.start + offset
+  let end = leaf.start + prefix.length()
+  if marker == ":" {
+    EmojiInput(leaf.id, query.to_owned(), start, end)
   } else {
-    Closed
+    Slash(leaf.id, query.to_owned(), start, end)
   }
 }
 
@@ -232,11 +261,9 @@ fn menu_items(
   chrome : Chrome,
   language : String,
   snapshot : @core.Snapshot,
-  images~ : Bool = false,
   folded~ : Set[String] = Set([]),
 ) -> Array[Choice] {
   match chrome.surface {
-    Slash(_, query, _, _) => block_choices(language, query~, images~)
     BlockMenu(block) | SelectionMenu(block) =>
       node_choices(snapshot, block, language, folded=folded.contains(block))
     _ => []
@@ -258,6 +285,7 @@ fn node_choices(
       "table-alignment" => ("editor.tableAlignment", "", "align-left")
       "table-reset-row-heights" =>
         ("editor.tableResetAllRowHeights", "", "align-middle")
+      "todo-due" => ("editor.setTodoDue", "", "calendar")
       "unwrap" => ("editor.unwrapContainer", "", "paragraph")
       "collapse-section" => ("editor.collapseSection", "", "right")
       "expand-section" => ("editor.expandSection", "", "down")

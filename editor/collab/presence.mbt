@@ -156,9 +156,14 @@ pub fn Session::selection_range_anchors(
     anchor: document.point_at(a),
     focus: document.point_at(b),
   }
+  if a == b {
+    // At the end of the CRDT text there is no following item to anchor to.
+    let caret = point_anchor(self.store, selection.anchor, Before).encode_v1()
+    return (caret, caret)
+  }
   let start = if a <= b { selection.anchor } else { selection.focus }
   let end = if a <= b { selection.focus } else { selection.anchor }
   let anchor = point_anchor(self.store, start, After)
-  let focus = point_anchor(self.store, end, if a == b { After } else { Before })
+  let focus = point_anchor(self.store, end, Before)
   (anchor.encode_v1(), focus.encode_v1())
 }

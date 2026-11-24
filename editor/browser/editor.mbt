@@ -343,6 +343,7 @@ pub fn create(
   heading_fold_labels? : @rabbita.Val[HeadingFoldLabels],
   table_labels? : @rabbita.Val[TableLabels],
   todo_label? : @rabbita.Val[String],
+  todo_due_badge? : @rabbita.Val[TodoDueRenderer],
   images? : @rabbita.Val[Map[String, ImageDisplay]],
   image_labels? : @rabbita.Val[ImageLabels],
   choose_image~ : (ImagePlacement) -> @rabbita.Cmd = _ => @rabbita.none,
@@ -522,6 +523,15 @@ pub fn create(
     labels,
     task,
   ) => (labels, task))
+  let labels = labels.map2(
+    todo_due_badge.unwrap_or(
+      @rabbita.Val::constant({
+        identity: ("", 0.0),
+        render: default_todo_due_badge,
+      }),
+    ),
+    (labels, badge) => (labels, badge),
+  )
   let image_labels = image_labels.unwrap_or(
     label.map(_ => {
       loading: "Loading image…",
@@ -556,7 +566,7 @@ pub fn create(
     image_labels,
     (state, label, unsupported, labels, images, image_labels) => {
       let (state, copies, folds) = state
-      let (labels, todo_label) = labels
+      let ((labels, todo_label), todo_due_badge) = labels
       let (
         (
           (
@@ -649,6 +659,7 @@ pub fn create(
                 state.composing,
                 table_labels,
                 todo_label,
+                todo_due_badge.render,
                 folds,
                 if state.read_only {
                   ""
@@ -908,6 +919,7 @@ fn render_blocks(
   composing : Bool,
   table_labels : TableLabels,
   todo_label : String,
+  todo_due_badge : (String, @core.TodoDue, Bool, Bool) -> @html.Html,
   folds : HeadingFolds,
   paragraph_placeholder : String,
   placeholder_block : String,
@@ -999,11 +1011,11 @@ fn render_blocks(
     } else {
       attrs
     }
-    let attrs = if kind is Todo(checked, _) {
+    let attrs = if kind.is_todo() {
       attrs
       .id("\{owner}-task-\{id}")
       .data_set("todo-content", "")
-      .data_set("todo-checked", checked.to_string())
+      .data_set("todo-checked", kind.todo_checked().to_string())
     } else {
       attrs
     }
@@ -1155,7 +1167,8 @@ fn render_blocks(
         break
       }
       cursor += 1
-      let children = if item_kind is Todo(checked, _) && read_only {
+      let checked = item_kind.todo_checked()
+      let children = if item_kind.is_todo() && read_only {
         [
           @html.span(
             class="blocks-todo-control blocks-todo-indicator",
@@ -1170,7 +1183,7 @@ fn render_blocks(
           ),
           content(id, item_kind, runs, @html.Attrs::build(), false),
         ]
-      } else if item_kind is Todo(checked, _) {
+      } else if item_kind.is_todo() {
         [
           @html.label(
             class="blocks-todo-control",
@@ -1200,6 +1213,9 @@ fn render_blocks(
       } else {
         [content(id, item_kind, runs, @html.Attrs::build(), false)]
       }
+      if item_kind.todo_due() is Some(due) {
+        children.push(todo_due_badge(id, due, checked, disabled))
+      }
       while cursor < blocks.length() {
         guard blocks[cursor] is Text(_, child_kind, _) &&
           child_kind.is_list() &&
@@ -1216,7 +1232,7 @@ fn render_blocks(
       }
       items["item:" + id] = @html.node(
         "li",
-        if item_kind is Todo(_, _) {
+        if item_kind.is_todo() {
           @html.Attrs::build().class("blocks-todo-item")
         } else {
           @html.Attrs::build()
@@ -1226,14 +1242,14 @@ fn render_blocks(
     }
     let attrs = attrs
       .data_set("list-style", (depth % 3).to_string())
-      .data_set("list-family", if kind is Todo(_, _) { "todo" } else { "text" })
+      .data_set("list-family", if kind.is_todo() { "todo" } else { "text" })
     @html.node(
       if kind == NumberedList {
         "ol"
       } else {
         "ul"
       },
-      if kind is Todo(_, _) {
+      if kind.is_todo() {
         attrs.role("list")
       } else {
         attrs
@@ -1364,6 +1380,7 @@ fn render_blocks(
               composing,
               table_labels,
               todo_label,
+              todo_due_badge,
               folds,
               "",
               placeholder_block,
@@ -1494,7 +1511,8 @@ fn render_blocks(
         let content = render_blocks(
           owner, children, emit, labels, code_language_picker, disabled, images,
           image_labels, image_action, code_copy, code_options, composing, table_labels,
-          todo_label, folds, paragraph_placeholder, placeholder_block, empty_inline_codes,
+          todo_label, todo_due_badge, folds, paragraph_placeholder, placeholder_block,
+          empty_inline_codes,
         )
         // Decoration owns a real hit region without adding a document block.
         content["chrome:hover"] = @html.span(

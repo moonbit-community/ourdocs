@@ -174,13 +174,57 @@ fn insert_mention(
     !(mark is Link(_) || mark is Mention(_))
   })
   let inserted = replace_text(
-    {
-      ..state,
-      current: { ..state.current, marks: [..marks, Mention(mention)], },
-    },
+    state,
     start,
     end,
     mention_label(mention),
+    insert_marks=[..marks, Mention(mention)],
+  )
+  { ..inserted, current: { ..inserted.current, marks, }, }
+}
+
+///|
+fn insert_inline(
+  state : State,
+  start : Int32,
+  end : Int32,
+  text : String,
+  mark : Mark,
+) -> State {
+  if state.composing ||
+    text.is_empty() ||
+    text.contains_any(chars="\n\r\u2028\u2029") {
+    return state
+  }
+  match mark {
+    Code => ()
+    Link(url) if safe_link(url) => ()
+    Mention(mention) if mention.valid() && text == mention_label(mention) => ()
+    _ => return state
+  }
+  let doc = state.current.document
+  let left = doc.point_at(start)
+  let right = doc.point_at(end)
+  guard start <= end &&
+    doc.offset_of(left) == start &&
+    doc.offset_of(right) == end &&
+    left.block == right.block &&
+    doc.block(left.block) is Some(Text(_, kind, runs)) &&
+    kind.supports_inline_formatting() &&
+    !mention_spans(runs).any(span => {
+      left.offset < span.1 && span.0 < right.offset
+    }) else {
+    return state
+  }
+  let marks = marks_at(doc, left).filter(mark => {
+    !(mark is Link(_) || mark is Mention(_) || mark is Code)
+  })
+  let inserted = replace_text(
+    state,
+    start,
+    end,
+    text,
+    insert_marks=[..marks, mark],
   )
   { ..inserted, current: { ..inserted.current, marks, }, }
 }

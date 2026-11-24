@@ -5,7 +5,7 @@ pub let max_list_depth : Int32 = 8
 ///|
 pub fn TextKind::list_depth(self : TextKind) -> Int32 {
   match self {
-    NestedList(_, depth) | Todo(_, depth) => depth
+    NestedList(_, depth) | Todo(_, depth) | ScheduledTodo(_, depth, _) => depth
     _ => 0
   }
 }
@@ -16,14 +16,15 @@ pub fn TextKind::list_base(self : TextKind) -> TextKind {
     NestedList(true, _) => NumberedList
     NestedList(false, _) => BulletedList
     Todo(checked, _) => Todo(checked, 0)
+    ScheduledTodo(checked, _, due) => ScheduledTodo(checked, 0, due)
     _ => self
   }
 }
 
 ///|
 pub fn TextKind::with_list_depth(self : TextKind, depth : Int32) -> TextKind {
-  if self is Todo(checked, _) {
-    Todo(checked, depth.max(0))
+  if self.is_todo() {
+    todo_kind(self.todo_checked(), depth.max(0), self.todo_due())
   } else if !self.is_list() || depth <= 0 {
     self.list_base()
   } else {
@@ -35,7 +36,7 @@ pub fn TextKind::with_list_depth(self : TextKind, depth : Int32) -> TextKind {
 /// Completion belongs to an item, while grouping belongs to the list family.
 pub fn TextKind::list_family(self : TextKind) -> TextKind {
   match self {
-    Todo(_, _) => Todo(false, 0)
+    Todo(_, _) | ScheduledTodo(_, _, _) => Todo(false, 0)
     _ => self.list_base()
   }
 }
@@ -43,7 +44,7 @@ pub fn TextKind::list_family(self : TextKind) -> TextKind {
 ///|
 pub fn TextKind::continuation_kind(self : TextKind) -> TextKind {
   match self {
-    Todo(_, depth) => Todo(false, depth)
+    Todo(_, depth) | ScheduledTodo(_, depth, _) => Todo(false, depth)
     _ if self.is_list() => self
     _ => Paragraph
   }
