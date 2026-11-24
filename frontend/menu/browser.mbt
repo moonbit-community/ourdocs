@@ -55,6 +55,7 @@ fn decode(raw : String) -> Event? {
     "preview" => Some(Preview(wire.item))
     "hover" => Some(Hover(wire.depth, wire.item))
     "outside" => Some(Dismiss(false))
+    "follow-link" => Some(Dismiss(true))
     "key" =>
       match wire.key {
         "ArrowDown" => Some(Next)
@@ -112,7 +113,21 @@ extern "js" fn attach(
   #|   const navigation=['ArrowDown','ArrowUp','Home','End','Enter','Escape','Tab'];
   #|   const handled=navigation.includes(event.key)||!suggestion&&(['ArrowLeft','ArrowRight',' '].includes(event.key)||event.key.length===1);
   #|   if(!handled)return;
-  #|   if(event.key!=='Tab')event.preventDefault();event.stopImmediatePropagation();hoveredItem=null;emit('key',{key:event.key});
+  #|   if(event.key!=='Tab')event.preventDefault();
+  #|   event.stopImmediatePropagation();
+  #|   hoveredItem=null;
+  #|   if(event.key==='Enter'||event.key===' '){
+  #|     const panel=event.target.closest?.('[data-menu-depth]');
+  #|     const item=document.getElementById(panel?.getAttribute('aria-activedescendant')||'')
+  #|       ?? panel?.querySelector(':scope > .ui-menu-items > [data-menu-item]:not([aria-disabled="true"])');
+  #|     if(item instanceof HTMLAnchorElement&&menu.contains(item)){item.click();return;}
+  #|   }
+  #|   emit('key',{key:event.key});
+  #| },{...options,capture:true});
+  #| document.addEventListener('click',event=>{
+  #|   if(event.button!==0||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+  #|   const item=event.target.closest?.('a[data-menu-item]');
+  #|   if(item&&root()?.contains(item))emit('follow-link');
   #| },{...options,capture:true});
   #| document.addEventListener('pointermove',event=>{
   #|   const moved=event.clientX!==pointerX||event.clientY!==pointerY;pointerX=event.clientX;pointerY=event.clientY;if(!moved)return;
@@ -121,7 +136,13 @@ extern "js" fn attach(
   #|   emit('hover',{item:item.dataset.menuItem,depth:Number(item.closest('[data-menu-depth]').dataset.menuDepth)});
   #| },options);
   #| document.addEventListener('pointerdown',event=>{
-  #|   cancelHover();const menu=root();if(!menu)return;if(event.target.closest?.('[data-menu-trigger]')?.dataset.menuTrigger===id)return;if(menu.contains(event.target)){if(!event.target.closest?.('[data-ui-selectable]'))event.preventDefault();return;}
+  #|   cancelHover();
+  #|   const menu=root();
+  #|   if(!menu||event.target.closest?.('[data-menu-trigger]')?.dataset.menuTrigger===id)return;
+  #|   if(menu.contains(event.target)){
+  #|     if(!event.target.closest?.('[data-ui-selectable], a[data-menu-item]'))event.preventDefault();
+  #|     return;
+  #|   }
   #|   emit('outside');
   #| },{...options,capture:true});
   #| document.addEventListener('focusin',event=>{const menu=root();if(menu&&!menu.contains(event.target)&&!host()?.contains(event.target)&&event.target.closest?.('[data-menu-trigger]')?.dataset.menuTrigger!==id)emit('outside');},options);
@@ -136,9 +157,21 @@ extern "js" fn attach(
   #|     triggerLocks.set(id,{owner,target:menu.dataset.menuTarget});cancelHover();
   #|     const trigger=[...document.querySelectorAll('[data-menu-trigger]')].find(el=>el.dataset.menuTrigger===id&&el.dataset.menuTarget===menu.dataset.menuTarget);
   #|     if(!trigger){menu.style.visibility='hidden';return;}
-  #|     menu.dataset.positioning=native?'anchor':'fallback';const box=menu.getBoundingClientRect();set(menu,'--ui-menu-width',`${box.width}px`);set(menu,'--ui-menu-height',`${box.height}px`);
-  #|     if(native){if(rootTrigger!==trigger){clearTrigger();rootTrigger=trigger;triggerName=trigger.style.anchorName;trigger.style.anchorName=`--${id}-trigger`;}set(menu,'--ui-menu-anchor',`--${id}-trigger`);}
-  #|     else{const target=trigger.getBoundingClientRect(),host=menu.offsetParent,base=host.getBoundingClientRect();const left=menu.dataset.menuAlign==='end'?target.right-box.width:target.left;let top=target.bottom+6;if(top+box.height>innerHeight-8)top=Math.max(8,target.top-box.height-6);set(menu,'left',`${Math.max(8,Math.min(left,innerWidth-box.width-8))-base.left+host.scrollLeft}px`);set(menu,'top',`${top-base.top+host.scrollTop}px`);}
+  #|     const anchored=native&&menu.dataset.menuPositioning!=='fallback';
+  #|     menu.dataset.positioning=anchored?'anchor':'fallback';const box=menu.getBoundingClientRect();set(menu,'--ui-menu-width',`${box.width}px`);set(menu,'--ui-menu-height',`${box.height}px`);
+  #|     if(anchored){if(rootTrigger!==trigger){clearTrigger();rootTrigger=trigger;triggerName=trigger.style.anchorName;trigger.style.anchorName=`--${id}-trigger`;}set(menu,'--ui-menu-anchor',`--${id}-trigger`);}
+  #|     else{
+  #|       const target=trigger.getBoundingClientRect(),host=menu.offsetParent,base=host?.getBoundingClientRect();
+  #|       const viewport=window.visualViewport;
+  #|       const leftEdge=viewport?.offsetLeft??0,topEdge=viewport?.offsetTop??0;
+  #|       const rightEdge=leftEdge+(viewport?.width??innerWidth),bottomEdge=topEdge+(viewport?.height??innerHeight);
+  #|       const left=menu.dataset.menuAlign==='end'?target.right-box.width:target.left;
+  #|       let top=target.bottom+6;
+  #|       if(top+box.height>bottomEdge-8)top=Math.max(topEdge+8,target.top-box.height-6);
+  #|       const x=Math.max(leftEdge+8,Math.min(left,rightEdge-box.width-8));
+  #|       set(menu,'left',`${x-(base?.left??0)+(host?.scrollLeft??0)}px`);
+  #|       set(menu,'top',`${top-(base?.top??0)+(host?.scrollTop??0)}px`);
+  #|     }
   #|     menu.style.visibility='visible';
   #|   }
   #|   for(const panel of panels){

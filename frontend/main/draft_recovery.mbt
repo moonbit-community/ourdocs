@@ -58,7 +58,7 @@ fn document_editor_component(
   access_lost : @rabbita.Cmd,
   fragment : @rabbita.Val[(String, Int32)],
   expired : @rabbita.Cmd,
-) -> @rabbita.Val[(@html.Html, @html.Html)] {
+) -> @rabbita.Val[@html.Html] {
   if !data.can_edit() {
     return mounted_document_editor(
       data,
@@ -87,8 +87,7 @@ fn document_editor_component(
   records.switch_by(
     records => {
       match records {
-        None =>
-          language.map(language => (loading_view(language, false), nothing))
+        None => language.view(language => loading_view(language, false))
         Some(records) =>
           mounted_document_editor(
             data, language, on_saved, metadata_changed, focus_new, owner, records,

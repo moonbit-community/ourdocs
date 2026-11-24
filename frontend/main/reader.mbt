@@ -10,7 +10,7 @@ fn reader_component(
   on_saved : @rabbita.Emit[(String, String)],
   refresh_shared : @rabbita.Cmd,
   fragment : @rabbita.Val[(String, Int32)],
-) -> @rabbita.Val[(@html.Html, @html.Html)] {
+) -> @rabbita.Val[@html.Html] {
   let (data, refresh) : (@rabbita.Val[LoadState[DocumentData]], _) = resource_component(
     "/api/documents/\{id}",
     expired,
@@ -29,8 +29,7 @@ fn reader_component(
   data.switch_by(
     data => {
       match data {
-        Pending =>
-          language.map(language => (loading_view(language, false), nothing))
+        Pending => language.view(language => loading_view(language, false))
         Ready(data) =>
           document_editor_component(
             data,
@@ -44,8 +43,8 @@ fn reader_component(
             expired,
           )
         Unavailable(error) =>
-          language.map(language => {
-            (failure_view(language, error, refresh(Refresh)), nothing)
+          language.view(language => {
+            failure_view(language, error, refresh(Refresh))
           })
       }
     },

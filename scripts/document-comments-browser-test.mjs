@@ -40,7 +40,9 @@ let server, browser, log = '';
 const errors = [];
 const surface = page => page.locator('.blocks-surface');
 const panel = page => page.getByRole('dialog', { name: 'Comments', exact: true });
-const trigger = page => page.getByRole('button', { name: 'Comments', exact: true });
+const trigger = page => page.locator('.document-panel-triggers').getByRole('button', { name: 'Comments', exact: true });
+const resolvedList = page => panel(page).locator('.comment-resolved');
+const openRows = page => panel(page).locator('.comments-body > .comment-list [data-comment-thread]');
 const saved = page => page.locator('[data-connection-status="connected"][data-body-save-status="saved"]').waitFor();
 const open = page => trigger(page).click();
 
@@ -93,13 +95,9 @@ async function expectMarkers(page, quotes) {
   await page.waitForFunction(expected => {
     const editor = document.querySelector('.blocks-surface');
     if (!editor) return false;
-    const markers = CSS.highlights.get('ourdocs-annotation-markers-' + editor.id);
-    const actual = [...markers ?? []].map(target => {
-      const range = document.createRange();
-      range.setStart(target.startContainer, target.startOffset);
-      range.setEnd(target.endContainer, target.endOffset);
-      return range.toString();
-    }).sort();
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(editor.id);
+    const markers = [...entry?.annotationTargets?.values() ?? []].flat();
+    const actual = markers.map(marker => marker.range.toString()).sort();
     return JSON.stringify(actual) === JSON.stringify(expected);
   }, quotes.toSorted());
 }
@@ -107,13 +105,10 @@ async function expectMarkers(page, quotes) {
 async function markerPoint(page, quote) {
   await surface(page).getByText(quote, { exact: false }).scrollIntoViewIfNeeded();
   return surface(page).evaluate((editor, quote) => {
-    const markers = CSS.highlights.get('ourdocs-annotation-markers-' + editor.id);
-    for (const target of markers ?? []) {
-      const range = document.createRange();
-      range.setStart(target.startContainer, target.startOffset);
-      range.setEnd(target.endContainer, target.endOffset);
-      if (range.toString() !== quote) continue;
-      const box = range.getClientRects()[0];
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(editor.id);
+    for (const marker of [...entry.annotationTargets.values()].flat()) {
+      if (marker.range.toString() !== quote) continue;
+      const box = marker.range.getClientRects()[0];
       return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
     }
     throw new Error('Missing marker for ' + quote);
@@ -183,7 +178,27 @@ try {
   await open(alice);
   await open(charlie);
   await panel(charlie).getByText('No open comments.').waitFor();
+  const emptyResolved = resolvedList(charlie);
+  await emptyResolved.locator('summary').click();
+  await emptyResolved.getByText('No resolved comments.').waitFor();
+  assert.ok(await panel(charlie).evaluate(dialog => {
+    const messages = Array.from(dialog.querySelectorAll('.comment-empty'), element => {
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      return text.getBoundingClientRect().left;
+    });
+    return messages.length === 2 && Math.abs(messages[0] - messages[1]) < 0.5;
+  }), 'The open and resolved comment empty states share a text edge');
+  if (process.env.OURDOCS_COMMENTS_CAPTURE === '1') {
+    await charlie.screenshot({ path: join(directory, 'comments-empty.png') });
+  }
+  await emptyResolved.locator('summary').click();
   assert.equal(await panel(alice).evaluate(dialog => dialog.matches(':modal')), false);
+  assert.equal(await resolvedList(alice).evaluate(element => element.open), false);
+  const panelWidth = (await panel(alice).boundingBox()).width;
+  await alice.setViewportSize({ width: 1100, height: 920 });
+  assert.equal((await panel(alice).boundingBox()).width, panelWidth);
+  await alice.setViewportSize({ width: 1420, height: 920 });
   await panel(alice).getByRole('button', { name: 'New comment' }).click();
   const draft = panel(alice).getByRole('textbox', { name: 'Comment', exact: true });
   await draft.fill('Can we review this together? @charlie @charlie');
@@ -212,6 +227,16 @@ try {
   const list = await responseJson(await alice.request.get(comments));
   assert.equal(list.threads.length, 1, 'retry after a lost response creates one thread');
   await panel(charlie).getByRole('button', { name: /Can we review this together/ }).waitFor();
+  const commentRow = panel(charlie).locator('[data-comment-thread="' + thread + '"]');
+  const commentDate = commentRow.locator('time');
+  assert.equal(await commentDate.textContent(), 'Just now');
+  const timestamp = await commentDate.getAttribute('datetime');
+  assert.equal(timestamp, list.threads[0].root.created_at);
+  const absolute = await commentDate.evaluate(element => new Intl.DateTimeFormat(document.documentElement.lang, {
+    dateStyle: 'medium', timeStyle: 'long',
+  }).format(new Date(element.dateTime)));
+  await commentDate.hover();
+  await charlie.locator('[data-ui-tooltip]:visible').getByText(absolute, { exact: true }).waitFor();
   const charlieInbox = await responseJson(await charlie.request.get(commentInbox));
   assert.deepEqual(charlieInbox.items.map(item => [item.thread_id, item.comment_kind]), [[thread, 'mention']]);
   assert.deepEqual(await responseJson(await charlie.request.get(notifications)), { items: [], unread: 0 });
@@ -240,8 +265,17 @@ try {
   await panel(alice).getByRole('button', { name: 'Reopen', exact: true }).waitFor();
   await panel(alice).getByRole('button', { name: 'All comments' }).click();
   await panel(alice).getByText('No open comments.').waitFor();
-  await panel(alice).getByRole('button', { name: 'Resolved', exact: true }).click();
-  await panel(alice).getByRole('button', { name: /Can we review this together/ }).click();
+  const resolvedSummary = resolvedList(alice).locator('summary');
+  const resolvedThread = resolvedList(alice).locator('[data-comment-thread="' + thread + '"]');
+  assert.equal(await resolvedSummary.innerText(), 'Resolved comments');
+  assert.equal(await resolvedList(alice).evaluate(element => element.open), false);
+  assert.equal(await resolvedThread.isVisible(), false);
+  await resolvedSummary.press('Enter');
+  await resolvedThread.waitFor({ state: 'visible' });
+  await resolvedSummary.press('Space');
+  await resolvedThread.waitFor({ state: 'hidden' });
+  await resolvedSummary.click();
+  await resolvedThread.click();
   await panel(alice).getByRole('button', { name: 'Reopen', exact: true }).click();
   await panel(alice).getByRole('button', { name: 'Resolve', exact: true }).waitFor();
   const aliceReply = panel(alice).getByRole('textbox', { name: 'Reply', exact: true });
@@ -262,8 +296,8 @@ try {
   await panel(alice).getByText(anchorText, { exact: true }).waitFor();
   await panel(alice).getByRole('textbox', { name: 'Comment', exact: true }).fill('Can we document the retention policy?');
   await panel(alice).getByRole('button', { name: 'All comments' }).click();
-  await panel(alice).getByRole('button', { name: 'Open', exact: true }).click();
-  await panel(alice).getByRole('button', { name: /Can we review this together/ }).click();
+  await resolvedList(alice).getByText('No resolved comments.').waitFor();
+  await openRows(alice).filter({ hasText: 'Can we review this together?' }).click();
   assert.equal(await aliceReply.inputValue(), unsentReply, 'a different composer leaves the reply draft intact');
   await panel(alice).getByRole('button', { name: 'All comments' }).click();
   await panel(alice).getByRole('button', { name: 'Continue draft' }).click();
@@ -292,6 +326,18 @@ try {
   await panel(alice).waitFor({ state: 'hidden' });
   await expectMarkers(alice, [anchorText, secondQuote]);
   await expectHighlight(alice, false);
+  assert.ok(await surface(alice).evaluate(editor => {
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(editor.id);
+    const glyphs = [...entry.annotationTargets.values()].flatMap(markers =>
+      markers.flatMap(marker => [...marker.range.getClientRects()]));
+    const lines = [...editor.parentElement.querySelectorAll('.blocks-annotation-line')];
+    return lines.length === 2 && lines.every(line => {
+      const box = line.getBoundingClientRect();
+      const style = getComputedStyle(line);
+      return box.height === 2 && style.backgroundColor === 'rgb(250, 211, 85)' &&
+        style.pointerEvents === 'none' && glyphs.some(glyph => Math.abs(glyph.bottom - box.top) < 0.5);
+    });
+  }), 'Closed-panel comment underlines stay below the text and have the light yellow treatment');
   if (process.env.OURDOCS_COMMENTS_CAPTURE === '1') {
     await alice.getByRole('button', { name: 'Comments', exact: true }).focus();
     await alice.screenshot({ path: join(directory, 'comments-markers.png') });
@@ -308,6 +354,29 @@ try {
   await panel(alice).getByText('Can we document the retention policy?', { exact: true }).waitFor();
   await expectHighlight(alice, true);
   assert.ok(await surface(alice).evaluate(element => element === document.activeElement));
+  const markedParagraph = surface(alice).locator('p[data-block-id]').filter({ hasText: anchorText });
+  await markedParagraph.evaluate(block => block.style.maxInlineSize = '110px');
+  try {
+    await alice.waitForFunction(() => {
+      const editor = document.querySelector('.blocks-surface');
+      const [target] = CSS.highlights.get('ourdocs-annotation-' + editor?.id) ?? [];
+      if (!target) return false;
+      const range = document.createRange();
+      range.setStart(target.startContainer, target.startOffset);
+      range.setEnd(target.endContainer, target.endOffset);
+      const lines = [...editor.parentElement.querySelectorAll('.blocks-annotation-line')]
+        .map(line => line.getBoundingClientRect());
+      const rects = [...range.getClientRects()].filter(rect => rect.width > 0);
+      return new Set(rects.map(rect => rect.bottom)).size > 1 &&
+        rects.every(rect => lines.some(line => Math.abs(rect.bottom - line.top) < 0.5 &&
+          line.left <= rect.left + 0.5 && line.right >= rect.right - 0.5));
+    });
+    if (process.env.OURDOCS_COMMENTS_CAPTURE === '1') {
+      await markedParagraph.screenshot({ path: join(directory, 'comments-wrapped-highlight.png') });
+    }
+  } finally {
+    await markedParagraph.evaluate(block => block.style.removeProperty('max-inline-size'));
+  }
   await expectMarkers(alice, [anchorText, secondQuote]);
   await panel(alice).getByRole('button', { name: 'All comments' }).click();
   await expectHighlight(alice, false);
@@ -431,6 +500,14 @@ try {
     const port = element.closest('[data-code-scroll="true"]') ?? element;
     port.scrollLeft = 0;
   });
+  await alice.waitForFunction(() => {
+    const editor = document.querySelector('.blocks-surface');
+    const code = editor?.querySelector('.blocks-code-block');
+    if (!code) return false;
+    const box = code.getBoundingClientRect();
+    return [...editor.parentElement.querySelectorAll('.blocks-annotation-line')]
+      .every(line => line.getBoundingClientRect().top < box.top);
+  });
   await jump.click();
   await expectCodeQuoteVisible(alice, codeQuote);
 
@@ -475,15 +552,34 @@ try {
   }
   await panel(alice).getByRole('button', { name: 'All comments' }).click();
   await panel(alice).getByRole('button', { name: 'Older', exact: true }).click();
-  await panel(alice).locator('[data-comment-thread="' + thread + '"]').waitFor();
-  assert.equal(await panel(alice).locator('[data-comment-thread]').count(), 1);
+  await openRows(alice).filter({ hasText: 'Can we review this together?' }).waitFor();
+  assert.equal(await openRows(alice).count(), 1);
   assert.equal((await charlie.request.put(comments + '/' + thread, {
     headers, data: { resolved: true },
   })).status(), 204);
   await panel(alice).getByText('No comments on this page.', { exact: true }).waitFor();
   await panel(alice).getByRole('button', { name: 'Back to newest' }).click();
-  await panel(alice).locator('[data-comment-thread="' + codeThread + '"]').waitFor();
-  assert.equal(await panel(alice).locator('[data-comment-thread]').count(), 20);
+  await panel(alice).locator('.comments-body > .comment-list [data-comment-thread="' + codeThread + '"]').waitFor();
+  assert.equal(await openRows(alice).count(), 20);
+  assert.deepEqual(await openRows(alice).evaluateAll(rows => [
+    getComputedStyle(rows[0].closest('li')).borderBlockEndWidth,
+    getComputedStyle(rows.at(-1).closest('li')).borderBlockEndWidth,
+    getComputedStyle(document.querySelector('.comment-resolved')).borderBlockStartWidth,
+  ]), ['1px', '0px', '1px'], 'Only the disclosure separator follows the last open comment');
+  const resolvedThreadRow = resolvedList(alice).locator('[data-comment-thread="' + thread + '"]');
+  await resolvedThreadRow.waitFor();
+  assert.equal(await openRows(alice).count(), 20, 'Resolved threads appear below the open list without replacing it');
+  await charlie.goto(url);
+  await saved(charlie);
+  await open(charlie);
+  const timestampView = openRows(charlie).first().locator('time');
+  const timestampValue = await timestampView.getAttribute('datetime');
+  await charlie.clock.setFixedTime(new Date(Date.parse(timestampValue) + 5 * 60_000 + 30_000));
+  await timestampView.getByText('5 minutes ago', { exact: true }).waitFor();
+  if (process.env.OURDOCS_COMMENTS_CAPTURE === '1') {
+    await resolvedSummary.scrollIntoViewIfNeeded();
+    await alice.screenshot({ path: join(directory, 'comments-resolved.png') });
+  }
 
   await stopChildServer(server);
   await start();

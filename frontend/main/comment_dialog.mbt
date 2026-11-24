@@ -12,6 +12,7 @@ fn change_comments_dialog(
   open : Bool,
   compose~ : Bool = false,
   from_marker~ : Bool = false,
+  opener~ : String = "",
 ) -> @rabbita.Cmd {
   if !open {
     return @modal.close(id)
@@ -23,7 +24,15 @@ fn change_comments_dialog(
         id,
         true,
         modal=compact,
-        opener=if !compose && !from_marker { id + "-trigger" } else { "" },
+        opener=if !compose && !from_marker {
+          if opener.is_empty() {
+            id + "-trigger"
+          } else {
+            opener
+          }
+        } else {
+          ""
+        },
         preserve_focus=from_marker,
       )
       if !from_marker || compact {
@@ -74,8 +83,9 @@ extern "js" fn watch_comments(
   refresh : () -> Unit,
   resize : (Bool) -> Unit,
   open_marker : (String) -> Unit,
+  toggle_resolved : (Bool) -> Unit,
 ) -> () -> Unit =
-  #|(id, editor, refresh, resize, openMarker) => {
+  #|(id, editor, refresh, resize, openMarker, toggleResolved) => {
   #|  const abort = new AbortController();
   #|  const options = { signal: abort.signal };
   #|  const media = matchMedia('(max-width: 1050px)');
@@ -95,6 +105,11 @@ extern "js" fn watch_comments(
   #|  document.addEventListener('ourdocs-annotation-open', event => {
   #|    if (event.target.id === editor) openMarker(event.detail);
   #|  }, options);
+  #|  document.addEventListener('toggle', event => {
+  #|    if (event.target instanceof HTMLDetailsElement && event.target.id === id + '-resolved') {
+  #|      toggleResolved(event.target.open);
+  #|    }
+  #|  }, { ...options, capture: true });
   #|  window.addEventListener('online', refresh, options);
   #|  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); }, options);
   #|  return () => abort.abort();
@@ -118,6 +133,7 @@ fn load_comments_binding(
     () => scheduler.add(emit(RefreshComments)),
     compact => @modal.set_open(id, true, modal=compact),
     thread => scheduler.add(emit(OpenComment(thread, CommentMarkerClick))),
+    open => scheduler.add(emit(ResolvedCommentsToggled(open))),
   )
   Some({
     unload: _ => stop(),

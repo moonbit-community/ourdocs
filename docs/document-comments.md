@@ -1,6 +1,8 @@
 # Document comments
 
-Open **Comments** from a document header to read its open or resolved discussions. Document editors can start whole-document discussions, reply, and resolve or reopen threads. Readers with a read-only grant can browse both lists and jump to quoted text. Close the panel to return focus to its opener or the document's Comments button.
+Open **Comments** from a document header to browse open discussions. Expand **Resolved comments** at the bottom to see resolved threads. Each list keeps its own pagination. Comment and reply timestamps show elapsed time. Hover over a timestamp or reach it with the keyboard to see the full date and time in your account's time zone.
+
+Document editors can start whole-document discussions, reply, and resolve or reopen threads. Readers with a read-only grant can browse both lists and jump to quoted text. Close the panel to return focus to its opener or the document's Comments button.
 
 To comment on text, select a range inside one text block and choose **Comment on selection** from the toolbar. The shortcut is Ctrl+Alt+M or Cmd+Option+M. Posting waits for the selected content to reach the server. Open comments underline their quoted text even with the panel closed. Click or tap a marked range to open its discussion. You can also open the **Comments** panel and select a discussion with the keyboard. The active discussion adds a light background to its quote. **View in document** reveals the range and closes the mobile drawer. Resolved comments clear the underline and can highlight their quote on demand through **View in document**.
 

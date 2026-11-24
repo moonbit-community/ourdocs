@@ -431,26 +431,98 @@ extern "js" fn register(
   #|    };
   #|    const annotationStyle = entry => {
   #|      if (entry.annotationStyle) return;
-  #|      const line = 'text-decoration: underline; text-decoration-color: var(--blocks-annotation-underline);';
   #|      entry.annotationStyle = document.createElement('style');
   #|      entry.annotationStyle.textContent =
-  #|        '::highlight(ourdocs-annotation-markers-' + entry.id + ') { ' + line + ' } ' +
-  #|        '::highlight(ourdocs-annotation-' + entry.id + ') { background-color: var(--blocks-annotation-fill); ' + line + ' }';
+  #|        '::highlight(ourdocs-annotation-' + entry.id + ') { background-color: var(--blocks-annotation-fill); }';
   #|      document.head.append(entry.annotationStyle);
+  #|    };
+  #|    const annotationLineHeight = 2;
+  #|    const annotationScrollers = '.blocks-code-block, [data-code-scroll="true"], .blocks-table-scroller';
+  #|    const annotationBounds = (block, surface, viewport) => {
+  #|      const bounds = { left: viewport.left, right: viewport.right, top: viewport.top, bottom: viewport.bottom };
+  #|      for (let port = block.closest(annotationScrollers); port && surface.contains(port); port = port.parentElement.closest(annotationScrollers)) {
+  #|        if (port === block && codeScroll(block)) continue;
+  #|        const frame = port.getBoundingClientRect();
+  #|        const left = frame.left + port.clientLeft, top = frame.top + port.clientTop;
+  #|        const clip = port.dataset.codeScroll === 'true' ? codeViewport(port)
+  #|          : { left, top, right: left + port.clientWidth, bottom: top + port.clientHeight };
+  #|        bounds.left = Math.max(bounds.left, clip.left);
+  #|        bounds.right = Math.min(bounds.right, clip.right);
+  #|        bounds.top = Math.max(bounds.top, clip.top);
+  #|        bounds.bottom = Math.min(bounds.bottom, clip.bottom);
+  #|      }
+  #|      return bounds;
+  #|    };
+  #|    const paintAnnotationLines = (entry, active) => {
+  #|      const targets = entry.annotationTargets;
+  #|      if (!targets?.size && !active) {
+  #|        entry.annotationLines?.remove();
+  #|        entry.annotationLines = null;
+  #|        entry.annotationLineGeometry = '';
+  #|        return;
+  #|      }
+  #|      const surface = entry.element, host = surface.parentElement;
+  #|      const origin = host.getBoundingClientRect();
+  #|      const viewport = surface.closest('[data-editor-scrollport]')?.getBoundingClientRect()
+  #|        ?? { left: 0, right: innerWidth, top: 0, bottom: innerHeight };
+  #|      const lines = new Map();
+  #|      const measure = (current, bounds) => {
+  #|        for (const rect of current.getClientRects()) {
+  #|          const x = Math.max(rect.left, bounds.left), right = Math.min(rect.right, bounds.right);
+  #|          const y = rect.bottom;
+  #|          if (x >= right || !rect.height || y < bounds.top || y + annotationLineHeight > bounds.bottom) continue;
+  #|          const top = y - origin.top - host.clientTop;
+  #|          if (!lines.has(top)) lines.set(top, []);
+  #|          lines.get(top).push([x - origin.left - host.clientLeft, right - origin.left - host.clientLeft]);
+  #|        }
+  #|      };
+  #|      for (const [block, markers] of targets ?? []) {
+  #|        const box = block.getBoundingClientRect();
+  #|        if (box.bottom < viewport.top || box.top > viewport.bottom) continue;
+  #|        const bounds = annotationBounds(block, surface, viewport);
+  #|        for (const marker of markers) measure(marker.range, bounds);
+  #|      }
+  #|      if (active) measure(active.range, annotationBounds(active.block, surface, viewport));
+  #|      const segments = [];
+  #|      for (const [top, intervals] of lines) {
+  #|        intervals.sort((a, b) => a[0] - b[0]);
+  #|        let segment = null;
+  #|        for (const [left, right] of intervals) {
+  #|          if (segment && left <= segment.right) {
+  #|            segment.right = Math.max(segment.right, right);
+  #|          } else {
+  #|            segment = { left, right, top };
+  #|            segments.push(segment);
+  #|          }
+  #|        }
+  #|      }
+  #|      const geometry = JSON.stringify(segments);
+  #|      if (geometry === entry.annotationLineGeometry) return;
+  #|      entry.annotationLineGeometry = geometry;
+  #|      if (!entry.annotationLines) {
+  #|        const layer = document.createElement('div');
+  #|        layer.className = 'blocks-annotation-lines';
+  #|        layer.setAttribute('aria-hidden', 'true');
+  #|        host.append(layer);
+  #|        entry.annotationLines = layer;
+  #|      }
+  #|      const children = document.createDocumentFragment();
+  #|      for (const { left, top, right } of segments) {
+  #|        const line = document.createElement('span');
+  #|        line.className = 'blocks-annotation-line';
+  #|        Object.assign(line.style, { left: left + 'px', top: top + 'px', width: (right - left) + 'px', height: annotationLineHeight + 'px' });
+  #|        children.append(line);
+  #|      }
+  #|      entry.annotationLines.replaceChildren(children);
   #|    };
   #|    const paintAnnotationMarkers = (entry, rendered) => {
   #|      if (!entry.annotationMarkersDirty) return;
   #|      entry.annotationMarkersDirty = false;
   #|      const targets = new Map();
   #|      entry.annotationTargets = targets;
-  #|      const name = 'ourdocs-annotation-markers-' + entry.id;
-  #|      if (!entry.annotationMarkers?.length || entry.state.composing) {
-  #|        clearHighlight(name);
-  #|        return;
-  #|      }
+  #|      if (!entry.annotationMarkers?.length || entry.state.composing) return;
   #|      const indices = new Map(rendered.map(element => [element.dataset.blockId, element]));
   #|      const source = new Map(entry.state.leaves.map(leaf => [leaf.id, leaf]));
-  #|      const ranges = [];
   #|      for (const marker of entry.annotationMarkers) {
   #|        const leaf = source.get(marker.block), element = indices.get(marker.block);
   #|        if (!leaf || leaf.is_atom || !element || foldedContent(element) ||
@@ -461,14 +533,10 @@ extern "js" fn register(
   #|          textLocation(element, marker.start - leaf.start, true),
   #|          textLocation(element, marker.end - leaf.start, false),
   #|        );
-  #|        ranges.push(staticRange(current));
+  #|        if (!current) continue;
   #|        if (!targets.has(element)) targets.set(element, []);
   #|        targets.get(element).push({ ...marker, range: current });
   #|      }
-  #|      if (ranges.length) annotationStyle(entry);
-  #|      replaceHighlight(name, ranges);
-  #|      const highlight = CSS.highlights.get(name);
-  #|      if (highlight) highlight.priority = -3;
   #|    };
   #|    const annotationAt = (entry, target, x, y) => {
   #|      if (entry.annotationMarkersDirty || !entry.annotationTargets?.size ||
@@ -480,7 +548,8 @@ extern "js" fn register(
   #|      for (const candidate of candidates ?? []) {
   #|        if (closest && closest.end - closest.start <= candidate.end - candidate.start) continue;
   #|        if ([...candidate.range.getClientRects()].some(rect =>
-  #|          rect.width > 0 && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom + 2
+  #|          rect.width > 0 && x >= rect.left && x <= rect.right &&
+  #|          y >= rect.top && y <= rect.bottom + annotationLineHeight
   #|        )) closest = candidate;
   #|      }
   #|      return closest?.id ?? null;
@@ -514,6 +583,7 @@ extern "js" fn register(
   #|        revealAnnotation(leaf, current);
   #|        entry.annotationJump = annotation.jump;
   #|      }
+  #|      return { block: leaf, range: current };
   #|    };
   #|    const paint = entry => {
   #|      if (!entry.element || entry.disposed) return;
@@ -531,7 +601,8 @@ extern "js" fn register(
   #|      }
   #|      paintPeers(entry);
   #|      paintAnnotationMarkers(entry, rendered);
-  #|      if (entry.annotation || entry.annotationStyle) paintAnnotation(entry);
+  #|      const activeAnnotation = (entry.annotation || entry.annotationStyle) && paintAnnotation(entry);
+  #|      paintAnnotationLines(entry, activeAnnotation);
   #|      const caret = entry.element.parentElement.querySelector('[data-blocks-caret]');
   #|      if (manager.active !== entry || entry.inputLocks.size) { clearBlockSelection(entry); if (caret) caret.hidden = true; return; }
   #|      const { anchor, focus } = entry.state;
@@ -1555,9 +1626,9 @@ extern "js" fn register(
   #|      clearPeers(entry);
   #|      if (entry.annotationStyle) {
   #|        clearHighlight('ourdocs-annotation-' + entry.id);
-  #|        clearHighlight('ourdocs-annotation-markers-' + entry.id);
   #|        entry.annotationStyle.remove();
   #|      }
+  #|      entry.annotationLines?.remove();
   #|      entry.peerLayer?.remove();
   #|      entry.peerStyle?.remove();
   #|      entry.cleanup?.();

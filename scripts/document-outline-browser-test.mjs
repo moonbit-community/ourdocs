@@ -30,14 +30,16 @@ const surface = page => page.locator('.blocks-surface');
 const heading = (page, name) => surface(page).locator('h1, h2, h3, h4').filter({ hasText: name });
 const trigger = page => page.getByRole('button', { name: 'Document outline', exact: true });
 const outline = page => page.getByRole('navigation', { name: 'Document outline' });
+const outlinePanel = page => page.getByRole('dialog', { name: 'Document outline', exact: true });
 const item = (page, name) => outline(page).getByRole('button', { name, exact: true });
+const current = page => outline(page).locator('[aria-current="location"]');
+const currentItem = (page, name) => current(page).and(item(page, name));
 const saved = page => page.locator('[data-connection-status="connected"][data-body-save-status="saved"]').waitFor();
 
-async function login(username, { fallback = false, ...options } = {}) {
+async function login(username, options = {}) {
   const context = await browser.newContext({
     baseURL, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', serviceWorkers: 'block', ...options,
   });
-  if (fallback) await context.addInitScript(() => Reflect.deleteProperty(HTMLElement.prototype, 'popover'));
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/login');
@@ -65,6 +67,32 @@ async function collapse(page, label) {
   await target.locator('[data-heading-toggle][aria-expanded="false"]').waitFor({ state: 'attached' });
 }
 
+async function desktopPanelFrame(button) {
+  return button.evaluate(async control => {
+    const main = control.closest('#workspace-main');
+    const dialog = document.getElementById(control.getAttribute('aria-controls'));
+    getComputedStyle(main).marginInlineEnd;
+    control.click();
+    const deadline = performance.now() + 1000;
+    let motion;
+    do {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      motion = main.getAnimations().find(animation => animation.transitionProperty === '--document-panel-open-progress');
+    } while (!motion && performance.now() < deadline);
+    if (!motion) throw new Error('Expected the right sidebar to slide');
+    const duration = motion.effect.getTiming().duration;
+    motion.pause();
+    motion.currentTime = duration / 4;
+    const { left, width } = dialog.getBoundingClientRect();
+    const frame = {
+      duration, width, revealed: innerWidth - left, gap: left - main.getBoundingClientRect().right,
+      interactive: !dialog.inert, visible: getComputedStyle(dialog).visibility === 'visible',
+    };
+    motion.finish();
+    return frame;
+  });
+}
+
 try {
   for (let attempt = 0; ; attempt++) {
     if (await fetch(baseURL + '/api/health').then(response => response.ok, () => false)) break;
@@ -76,11 +104,57 @@ try {
   const alice = await login('alice');
   await alice.goto(documentUrl);
   await saved(alice);
+  assert.equal(await trigger(alice).getAttribute('aria-expanded'), 'false');
+  assert.equal(await trigger(alice).getAttribute('aria-haspopup'), null);
   await trigger(alice).press('Enter');
   await outline(alice).getByText('No headings yet.', { exact: true }).waitFor();
+  const rightPanel = outlinePanel(alice);
+  const scrollport = alice.locator('#workspace-main');
+  assert.ok(await rightPanel.evaluate(dialog => {
+    const panel = dialog.getBoundingClientRect();
+    const main = dialog.closest('#workspace-main').getBoundingClientRect();
+    const topbar = document.querySelector('.workspace-topbar').getBoundingClientRect();
+    return !dialog.matches(':modal') && getComputedStyle(dialog).position === 'fixed' &&
+      Math.abs(panel.top - topbar.bottom) < 1 && Math.abs(panel.bottom - main.bottom) < 1 &&
+      Math.abs(panel.left - main.right) < 1 && Math.abs(panel.right - innerWidth) < 1;
+  }), 'The desktop panel fills the space from the top bar to the bottom of the window');
+  assert.equal(await scrollport.evaluate(main => main.scrollHeight - main.clientHeight), 0,
+    'Opening the desktop panel on a short document does not create a scrollbar');
+  assert.deepEqual(await alice.locator('.document-panel-triggers > button').evaluateAll(buttons =>
+    buttons.map(button => button.getAttribute('aria-label'))), ['Document outline', 'Comments', 'Share']);
+  assert.deepEqual(await rightPanel.locator('.document-panel-option').allTextContents(), ['Outline', 'Comments', 'Share']);
+  assert.equal(await outline(alice).evaluate(nav => getComputedStyle(nav).overscrollBehaviorY), 'none');
+  const panelId = await rightPanel.getAttribute('id');
+  await rightPanel.getByRole('button', { name: 'Comments', exact: true }).press('Enter');
+  const comments = alice.getByRole('dialog', { name: 'Comments', exact: true });
+  await comments.getByText('No open comments.', { exact: true }).waitFor();
+  assert.equal(await comments.locator('.comments-body').evaluate(body => getComputedStyle(body).overscrollBehaviorY), 'none');
+  assert.equal(await comments.getAttribute('id'), panelId);
+  await comments.getByRole('button', { name: 'Outline', exact: true }).click();
+  await rightPanel.waitFor();
+  assert.equal(await rightPanel.getByRole('button', { name: 'Outline', exact: true }).getAttribute('aria-pressed'), 'true');
   await alice.keyboard.press('Escape');
   await outline(alice).waitFor({ state: 'hidden' });
   assert.ok(await trigger(alice).evaluate(button => button === document.activeElement));
+  await trigger(alice).click();
+  await rightPanel.waitFor();
+  assert.equal(await trigger(alice).getAttribute('aria-expanded'), 'true');
+  await trigger(alice).click();
+  await rightPanel.waitFor({ state: 'hidden' });
+  assert.equal(await trigger(alice).getAttribute('aria-expanded'), 'false');
+
+  await alice.emulateMedia({ reducedMotion: 'no-preference' });
+  for (const [duration, interactive] of [[220, true], [180, false]]) {
+    const frame = await desktopPanelFrame(trigger(alice));
+    assert.equal(frame.duration, duration);
+    assert.equal(frame.width, 344);
+    assert.equal(frame.interactive, interactive);
+    assert.equal(frame.visible, true);
+    assert.ok(frame.revealed > 0 && frame.revealed < frame.width && Math.abs(frame.gap) < 1,
+      'The fixed-width sidebar slides in sync with the document edge');
+  }
+  await rightPanel.waitFor({ state: 'hidden' });
+  await alice.emulateMedia({ reducedMotion: 'reduce' });
 
   const detail = '<p>Each team keeps decisions and background together. Use the section titles to find the right part of the plan before the review.</p>';
   const html = [
@@ -97,7 +171,7 @@ try {
   await heading(alice, 'Milestones').waitFor({ state: 'hidden' });
 
   await trigger(alice).click();
-  await outline(alice).waitFor();
+  await current(alice).waitFor();
   assert.deepEqual(await outline(alice).locator('.document-outline-item').allTextContents(), [
     'Overview', 'Delivery plan', 'Milestones', 'Follow-up', 'Appendix', 'Reference notes', 'Supporting documents',
   ]);
@@ -111,9 +185,11 @@ try {
     }
     return depth;
   }), 3);
-  await alice.screenshot({ path: join(directory, 'outline-desktop.png'), animations: 'disabled' });
+  const panelBeforeJump = await rightPanel.boundingBox();
+  await alice.emulateMedia({ reducedMotion: 'no-preference' });
   await item(alice, 'Milestones').press('Enter');
-  await outline(alice).waitFor({ state: 'hidden' });
+  await currentItem(alice, 'Milestones').waitFor();
+  assert.equal(await trigger(alice).getAttribute('aria-expanded'), 'true');
   const destination = heading(alice, 'Milestones');
   await destination.waitFor();
   assert.ok(await destination.evaluate(element => {
@@ -121,6 +197,75 @@ try {
     return document.activeElement === element && viewport.scrollTop > 0 &&
       Math.abs(element.getBoundingClientRect().top - viewport.getBoundingClientRect().top - 16) < 2;
   }));
+  assert.deepEqual(await rightPanel.boundingBox(), panelBeforeJump);
+  const firstHighlight = await destination.evaluateHandle(element =>
+    element.getAnimations().find(animation => animation.id === 'outline-jump-highlight'));
+  assert.ok(await firstHighlight.evaluate(async animation => {
+    const { effect } = animation;
+    animation.pause();
+    animation.currentTime = 100;
+    await animation.ready;
+    const style = getComputedStyle(effect.target);
+    return effect.getTiming().iterations === 1 && style.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+      style.outlineStyle === 'none';
+  }), 'The keyboard jump briefly tints the focused heading');
+  await item(alice, 'Milestones').press('Enter');
+  await alice.waitForFunction(animation => animation.playState === 'idle', firstHighlight);
+  await firstHighlight.dispose();
+  assert.ok(await destination.evaluate(async element => {
+    const highlights = element.getAnimations().filter(animation => animation.id === 'outline-jump-highlight');
+    if (highlights.length !== 1) return false;
+    await highlights[0].finished;
+    const style = getComputedStyle(element);
+    return document.activeElement === element && style.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+      style.outlineStyle === 'none';
+  }), 'Repeating the jump replays one highlight and leaves the heading focused');
+  await alice.emulateMedia({ reducedMotion: 'reduce' });
+
+  const scrollBeforeReflow = await destination.evaluate(element => {
+    const viewport = element.closest('#workspace-main');
+    viewport.style.overflowAnchor = 'none';
+    element.style.marginBlockStart = '240px';
+    return viewport.scrollTop;
+  });
+  await currentItem(alice, 'Delivery plan').waitFor({ timeout: 5000 });
+  assert.equal(await scrollport.evaluate(element => element.scrollTop), scrollBeforeReflow);
+  await destination.evaluate(element => {
+    element.style.removeProperty('margin-block-start');
+    element.closest('#workspace-main').style.removeProperty('overflow-anchor');
+  });
+  await currentItem(alice, 'Milestones').waitFor({ timeout: 5000 });
+
+  const viewportBox = await scrollport.boundingBox();
+  const mainTop = await scrollport.evaluate(viewport => viewport.scrollTop);
+  const panelBox = await outline(alice).boundingBox();
+  await alice.mouse.move(panelBox.x + panelBox.width / 2, panelBox.y + panelBox.height / 2);
+  await alice.mouse.wheel(0, 240);
+  await alice.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await scrollport.evaluate(viewport => viewport.scrollTop), mainTop);
+  await alice.mouse.move(viewportBox.x + 20, viewportBox.y + viewportBox.height / 2);
+  await alice.mouse.wheel(0, -viewportBox.height * 3);
+  await alice.waitForFunction(() => document.querySelector('#workspace-main').scrollTop <= 1);
+  await currentItem(alice, 'Overview').waitFor({ timeout: 5000 });
+  assert.ok(await destination.evaluate(element => document.activeElement === element),
+    'Scrolling changes the active outline entry without moving focus');
+
+  await rightPanel.getByRole('button', { name: 'Comments', exact: true }).click();
+  await outline(alice).waitFor({ state: 'hidden' });
+  await heading(alice, 'Delivery plan').evaluate(element => {
+    element.scrollIntoView({ block: 'start', behavior: 'instant' });
+  });
+  await comments.getByRole('button', { name: 'Outline', exact: true }).click();
+  await currentItem(alice, 'Delivery plan').waitFor({ timeout: 5000 });
+  await alice.mouse.move(viewportBox.x + 20, viewportBox.y + viewportBox.height / 2);
+  await alice.mouse.wheel(0, viewportBox.height * 3);
+  await alice.waitForFunction(() => {
+    const viewport = document.querySelector('#workspace-main');
+    return Math.abs(viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop) <= 1;
+  });
+  await currentItem(alice, 'Supporting documents').waitFor({ timeout: 5000 });
+  assert.equal(await current(alice).count(), 1);
+  await alice.screenshot({ path: join(directory, 'outline-desktop.png'), animations: 'disabled' });
   assert.equal(new URL(alice.url()).pathname, documentUrl);
   assert.equal(new URL(alice.url()).hash, '');
   assert.equal(await heading(alice, 'Follow-up').getAttribute('data-heading-section'), 'collapsed');
@@ -135,41 +280,57 @@ try {
   await bob.locator('.blocks-surface[aria-readonly="true"]').waitFor();
   await trigger(bob).tap();
   await item(bob, 'Milestones').waitFor();
-  assert.ok(await outline(bob).evaluate(panel => {
+  assert.deepEqual(await outlinePanel(bob).locator('.document-panel-option').allTextContents(), ['Outline', 'Comments']);
+  assert.ok(await outlinePanel(bob).evaluate(panel => {
     const bounds = panel.getBoundingClientRect();
-    return bounds.left >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight;
+    return panel.matches(':modal') && bounds.left >= 0 && bounds.right <= innerWidth &&
+      Math.abs(bounds.bottom - innerHeight) <= 1;
   }));
+  await current(bob).waitFor();
   await bob.screenshot({ path: join(directory, 'outline-mobile.png'), animations: 'disabled' });
 
   await pasteDocument(alice, '<h2>Revised overview</h2><p>Notes after the review.</p><h3>Next steps</h3>');
   await heading(alice, 'Revised overview').waitFor();
-  await trigger(alice).click();
+  if (!await outlinePanel(alice).isVisible()) await trigger(alice).click();
   await item(alice, 'Revised overview').waitFor();
   await item(bob, 'Next steps').waitFor();
   assert.equal(await item(bob, 'Milestones').count(), 0);
   await item(bob, 'Next steps').tap();
-  await outline(bob).waitFor({ state: 'hidden' });
-  assert.ok(await heading(bob, 'Next steps').evaluate(element => element === document.activeElement));
+  await currentItem(bob, 'Next steps').waitFor();
+  assert.equal(await outlinePanel(bob).evaluate(panel => panel.matches(':modal')), true);
+  assert.ok(await heading(bob, 'Next steps').evaluate(async element => {
+    const highlight = element.getAnimations().find(animation => animation.id === 'outline-jump-highlight');
+    if (!highlight) return false;
+    const [start, end] = highlight.effect.getKeyframes();
+    await highlight.finished;
+    return start.backgroundColor === end.backgroundColor &&
+      getComputedStyle(element).backgroundColor === 'rgba(0, 0, 0, 0)';
+  }), 'Reduced motion keeps a brief, stationary highlight');
+  assert.ok(await heading(bob, 'Next steps').evaluate(element => {
+    const dialog = document.querySelector('.comments-dialog[open]');
+    const viewport = element.closest('#workspace-main');
+    const heading = element.getBoundingClientRect();
+    return heading.top >= viewport.getBoundingClientRect().top &&
+      heading.bottom <= dialog.getBoundingClientRect().top;
+  }), 'The destination remains visible above the bottom sheet');
 
-  const fallback = await login('alice', { fallback: true });
-  await fallback.goto(documentUrl);
-  const disclosure = fallback.locator('details.document-outline > summary');
-  const fallbackPanel = fallback.locator('.document-outline-panel');
-  await disclosure.waitFor();
-  assert.equal(await fallbackPanel.isVisible(), false);
-  await disclosure.press('Enter');
-  const close = fallbackPanel.getByRole('button', { name: 'Close document outline' });
-  await close.press('Escape');
-  await fallbackPanel.waitFor({ state: 'hidden' });
-  assert.ok(await disclosure.evaluate(button => button === document.activeElement));
-  await disclosure.press('Enter');
+  await outlinePanel(bob).getByRole('button', { name: 'Close document outline' }).tap();
+  await outlinePanel(bob).waitFor({ state: 'hidden' });
+  await bob.emulateMedia({ reducedMotion: 'no-preference' });
+  await trigger(bob).evaluate(button => button.click());
+  await bob.waitForFunction(() => {
+    const sheet = document.querySelector('.comments-dialog:modal');
+    const motion = sheet?.getAnimations().find(animation => animation.animationName === 'document-panel-enter');
+    return motion && motion.effect.getKeyframes()[0].translate === '0px 100%';
+  });
+  await outlinePanel(bob).evaluate(sheet => Promise.all(sheet.getAnimations().map(animation => animation.finished)));
+  assert.equal(await outlinePanel(bob).evaluate(sheet => getComputedStyle(sheet).translate), 'none');
+
+  const close = rightPanel.getByRole('button', { name: 'Close document outline' });
   await close.click();
-  await fallbackPanel.waitFor({ state: 'hidden' });
-  assert.ok(await disclosure.evaluate(button => button === document.activeElement));
-  await disclosure.press('Enter');
-  await item(fallback, 'Next steps').click();
-  await fallbackPanel.waitFor({ state: 'hidden' });
-  assert.ok(await heading(fallback, 'Next steps').evaluate(element => element === document.activeElement));
+  await rightPanel.waitFor({ state: 'hidden' });
+  assert.ok(await trigger(alice).evaluate(button => button === document.activeElement));
+  assert.equal(await trigger(alice).getAttribute('aria-expanded'), 'false');
   assert.deepEqual(errors, []);
   console.log('Document outline acceptance passed. Evidence: ' + directory);
 } finally {

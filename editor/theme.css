@@ -345,6 +345,15 @@ input.blocks-code-filename:hover { background: var(--editor-chrome-hover); }
 
 /* Peer selections use isolated CSS Custom Highlights; overlays only carry carets. */
 .blocks-peer-layer { position: absolute; z-index: 5; inset: 0; pointer-events: none; overflow: clip; }
+.blocks-annotation-lines { position: absolute; inset: 0; pointer-events: none; overflow: clip; }
+.blocks-annotation-line {
+  position: absolute;
+  background: var(--blocks-annotation-underline, #fad355);
+  border-radius: 1px;
+}
+@media (forced-colors: active) {
+  .blocks-annotation-line { background: Highlight; forced-color-adjust: none; }
+}
 .blocks-peer-caret { position: absolute; width: 2px; background: currentColor; pointer-events: none; }
 .blocks-peer-label { position: absolute; left: 0; bottom: 100%; padding: 1px 5px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: white; border-radius: 3px 3px 3px 0; font: 11px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
 

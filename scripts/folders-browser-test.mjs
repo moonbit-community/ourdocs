@@ -705,33 +705,90 @@ try {
   assert.ok(sharedPlacement.structure.folders.some(folder => folder.id === carried.id && folder.parent_id === movingFolder.id));
   assert.equal(new URL(alice.url()).pathname, space + '/folders/' + destination.id);
 
+  const breadcrumbNames = ['Quarterly plans', 'Design reviews', 'Product operations', 'Rollout schedule', 'Release checklist'];
+  const breadcrumbPaths = [];
   let parent = null;
   let upper = null;
-  for (const name of ['Quarterly plans', 'Design reviews', 'Product operations', 'Rollout schedule', 'Release checklist']) {
+  for (const name of breadcrumbNames) {
     upper = parent;
     const folder = await addFolder(name, parent);
     parent = folder.id;
+    breadcrumbPaths.push(space + '/folders/' + parent);
   }
-  const deep = space + '/folders/' + parent;
+  const deep = breadcrumbPaths.at(-1);
   await charlie.goto(deep);
   await main(charlie).getByRole('heading', { name: 'Release checklist', exact: true }).waitFor();
-  const parentLink = crumbs(charlie).getByRole('link', { name: 'Rollout schedule', exact: true });
-  const currentLink = crumbs(charlie).getByRole('link', { name: 'Release checklist', exact: true });
-  for (const link of [parentLink, currentLink]) {
+  const trail = crumbs(charlie);
+  const more = trail.getByRole('button', { name: 'Show collapsed folders', exact: true });
+  const menu = trail.getByRole('menu', { name: 'Show collapsed folders', exact: true });
+  const currentLink = trail.getByRole('link', { name: 'Release checklist', exact: true });
+  const rootLink = trail.getByRole('link', { name: 'Product & Design', exact: true });
+  await more.waitFor();
+  for (const link of [rootLink, currentLink]) {
     await link.waitFor();
-    assert.ok(await link.evaluate(element => {
-      const link = element.getBoundingClientRect();
+    const placement = await link.evaluate(element => {
+      const { left, right, width } = element.getBoundingClientRect();
       const list = element.closest('ol').getBoundingClientRect();
-      return link.width >= 24 && link.left >= list.left && link.right <= list.right + 1;
-    }));
+      return { label: element.textContent.trim(), left, right, width, listLeft: list.left, listRight: list.right };
+    });
+    assert.ok(placement.width >= 24 && placement.left >= placement.listLeft &&
+      placement.right <= placement.listRight + 1, JSON.stringify(placement));
   }
+  assert.equal(await currentLink.getAttribute('aria-current'), 'page');
+  const hiddenPaths = await trail.locator('.breadcrumb-ancestor[hidden] a').evaluateAll(links =>
+    links.map(link => link.getAttribute('href')));
+  assert.ok(hiddenPaths.length >= 2);
+  assert.deepEqual(hiddenPaths, breadcrumbPaths.slice(0, hiddenPaths.length));
+  await more.press('ArrowDown');
+  await menu.waitFor();
+  assert.deepEqual(await menu.getByRole('menuitem').evaluateAll(links => links.map(link => link.getAttribute('href'))), hiddenPaths);
+  await charlie.keyboard.press('ArrowDown');
+  await charlie.waitForFunction(() => {
+    const menu = document.getElementById('workspace-breadcrumb-menu');
+    const active = document.getElementById(menu?.getAttribute('aria-activedescendant'));
+    return active?.textContent.trim() === 'Design reviews';
+  });
+  await charlie.keyboard.press('Escape');
+  await menu.waitFor({ state: 'hidden' });
+  assert.ok(await more.evaluate(element => element === document.activeElement));
+  await more.press('ArrowDown');
+  await menu.waitFor();
+  await charlie.setViewportSize({ width: 1800, height: 920 });
+  await more.waitFor({ state: 'hidden' });
+  assert.ok(await currentLink.evaluate(element => element === document.activeElement));
+  for (const name of breadcrumbNames) {
+    await trail.getByRole('link', { name, exact: true }).waitFor();
+  }
+  await charlie.setViewportSize({ width: 320, height: 844 });
+  await more.waitFor();
+  await more.tap();
+  await menu.waitFor();
+  assert.ok(await menu.evaluate(element => {
+    const { left, right, top, bottom } = element.getBoundingClientRect();
+    const { offsetLeft, offsetTop, width, height } = visualViewport;
+    return left >= offsetLeft && right <= offsetLeft + width + 1 &&
+      top >= offsetTop && bottom <= offsetTop + height + 1;
+  }), 'The menu is fully on screen');
+  if (process.env.OURDOCS_FOLDERS_CAPTURE === '1') {
+    await charlie.screenshot({ path: join(directory, 'folders-mobile-breadcrumb-menu.png') });
+  }
+  await charlie.keyboard.press('Enter');
+  await charlie.waitForURL('**' + breadcrumbPaths[0]);
+  await main(charlie).getByRole('heading', { name: 'Quarterly plans', exact: true }).waitFor();
+  await charlie.goBack();
+  await currentLink.waitFor();
+  await more.waitFor();
+  assert.equal(await more.getAttribute('aria-expanded'), 'false');
   for (const name of ['New folder', 'New document']) {
     const button = main(charlie).getByRole('button', { name, exact: true });
     await button.waitFor();
     const placement = await button.evaluate(element => {
       const { left, right, top, bottom } = element.getBoundingClientRect();
       const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
-      return { left, right, top, bottom, visible: element.contains(hit), width: innerWidth, height: innerHeight };
+      return {
+        left, right, top, bottom, visible: element.contains(hit), width: innerWidth, height: innerHeight,
+        hit: hit?.closest('button, [role="menu"], [role="menuitem"]')?.outerHTML.slice(0, 180),
+      };
     });
     assert.ok(placement.visible && placement.left >= 0 && placement.right <= placement.width &&
       placement.top >= 0 && placement.bottom <= placement.height,
@@ -740,7 +797,10 @@ try {
   if (process.env.OURDOCS_FOLDERS_CAPTURE === '1') {
     await charlie.screenshot({ path: join(directory, 'folders-mobile-deep.png') });
   }
-  await parentLink.click();
+  const parentLink = trail.getByRole('link', { name: 'Rollout schedule', exact: true });
+  const parentTarget = await parentLink.isVisible() ? parentLink : menu.getByRole('menuitem', { name: 'Rollout schedule', exact: true });
+  if (parentTarget !== parentLink) await more.tap();
+  await parentTarget.tap();
   await charlie.waitForURL('**' + space + '/folders/' + upper);
   if (engine === chromium) {
     const touchFolder = await addFolder('Another checklist', upper);
@@ -755,11 +815,13 @@ try {
     const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
     async function touchDrag(grip, destination, vertical = 0.5) {
       await grip.waitFor();
+      await destination.waitFor();
       await grip.scrollIntoViewIfNeeded();
       assert.equal(await grip.evaluate(element => getComputedStyle(element).touchAction), 'none');
       const from = await grip.boundingBox();
       const to = await destination.boundingBox();
-      assert.ok(from && to && from.width >= 44 && from.height >= 44);
+      assert.ok(from && to && from.width >= 44 && from.height >= 44,
+        'Touch drag bounds: ' + JSON.stringify({ from, to }));
       const x = from.x + from.width / 2, y = from.y + from.height / 2;
       await touch('touchStart', [{ x, y }]);
       for (let step = 1; step <= 8; step++) {
@@ -814,6 +876,15 @@ try {
     assert.equal((await json(await charlie.request.get(api + '/documents'))).structure.locations[touchDoc.id], undefined);
     await cdp.detach();
   }
+
+  const breadcrumbDocument = await addDocument(parent, 'Release notes');
+  await charlie.goto('/documents/' + breadcrumbDocument.id);
+  await more.waitFor();
+  const documentCrumb = trail.getByRole('link', { name: 'Release notes', exact: true });
+  assert.equal(await documentCrumb.getAttribute('aria-current'), 'page');
+  await more.tap();
+  await menu.getByRole('menuitem', { name: 'Release checklist', exact: true }).tap();
+  await charlie.waitForURL('**' + deep);
 
   await alice.goto(welcome);
   await alice.locator('.blocks-surface').waitFor();

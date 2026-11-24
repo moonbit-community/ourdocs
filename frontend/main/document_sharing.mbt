@@ -23,16 +23,6 @@ extern "js" fn document_share_url(token : String) -> String =
   #|token => new URL('/shared/' + token, location.origin).href
 
 ///|
-let share_dialog_id = "document-share-dialog"
-
-///|
-extern "js" fn copy_share_url(url : String) -> @js.Promise[Bool] =
-  #|async url => {
-  #| try { await navigator.clipboard.writeText(url); return true; }
-  #| catch { document.getElementById('document-share-url')?.select(); return false; }
-  #|}
-
-///|
 #derive(Eq, @json.FromJson)
 struct SharedDocuments {
   documents : Array[Document]
@@ -144,11 +134,8 @@ struct SharePanel {
 ///|
 enum ShareMsg {
   OpenShare
-  CloseShare
   SetShareRole(String)
   CreateShare
-  CopyShare
-  ShareCopied(Bool)
   RemoveShare(String, String)
   ShareResponse(String, Response)
 }
@@ -158,7 +145,8 @@ fn document_share_component(
   id : String,
   owner : String,
   language : @rabbita.Val[String],
-) -> @rabbita.Val[@html.Html] {
+  dialog : String,
+) -> (@rabbita.Val[@html.Html], @rabbita.Cmd) {
   let path = "/api/documents/" + encoded(id) + "/shares"
   let (state, emit) = @rabbita.create_state_with_init(
     init=_ => {
@@ -183,17 +171,9 @@ fn document_share_component(
         owner~,
       )
       match msg {
-        OpenShare =>
-          (
-            { ..state, busy: true, notice: "", },
-            @rabbita.batch([
-              @modal.show(share_dialog_id, opener=share_dialog_id + "-trigger"),
-              load,
-            ]),
-          )
-        CloseShare => (state, @modal.close(share_dialog_id))
+        OpenShare if !state.busy => ({ ..state, busy: true, notice: "", }, load)
         SetShareRole(role) => ({ ..state, role, }, @rabbita.none)
-        CreateShare =>
+        CreateShare if !state.busy =>
           (
             { ..state, busy: true, notice: "", },
             request(
@@ -204,7 +184,7 @@ fn document_share_component(
               owner~,
             ),
           )
-        RemoveShare(group, key) =>
+        RemoveShare(group, key) if !state.busy =>
           (
             { ..state, busy: true, notice: "", },
             request(
@@ -214,27 +194,6 @@ fn document_share_component(
               emit.map(r => ShareResponse(key, r)),
               owner~,
             ),
-          )
-        CopyShare =>
-          (
-            state,
-            @rabbita.perform(ok => emit(ShareCopied(ok)), () => {
-              copy_share_url(state.url).wait() catch {
-                _ => false
-              }
-            }),
-          )
-        ShareCopied(ok) =>
-          (
-            {
-              ..state,
-              notice: if ok {
-                "share.copied"
-              } else {
-                "share.copyError"
-              },
-            },
-            @rabbita.none,
           )
         ShareResponse(kind, response) =>
           if kind == "list" && response.status == 200 {
@@ -262,12 +221,16 @@ fn document_share_component(
           } else {
             ({ ..state, busy: false, notice: "share.error", }, @rabbita.none)
           }
+        _ => (state, @rabbita.none)
       }
     },
   )
-  state.view2(language, (state, language) => {
-    share_panel_view(state, language, emit)
-  })
+  (
+    state.view2(language, (state, language) => {
+      share_panel_view(state, language, dialog, emit)
+    }),
+    emit(OpenShare),
+  )
 }
 
 ///|
@@ -286,143 +249,116 @@ fn share_role(language : String, role : String) -> String {
 fn share_panel_view(
   state : SharePanel,
   language : String,
+  dialog : String,
   emit : @rabbita.Emit[ShareMsg],
 ) -> @html.Html {
-  div(class="document-share", [
-    button(
-      id=share_dialog_id + "-trigger",
-      type_="button",
-      class="text-button",
-      on_click=emit(OpenShare),
-      attrs=Attrs::build()
-        .aria_haspopup("dialog")
-        .aria_controls(share_dialog_id),
-      @i18n.text(language, "share.action"),
-    ),
-    @modal.view(
-      share_dialog_id,
-      class="document-share-dialog",
-      attrs=Attrs::build().aria_labelledby("document-share-heading"),
-      [
-        header(class="document-share-heading", [
-          @html.h2(
-            attrs=Attrs::build().id("document-share-heading"),
-            @i18n.text(language, "share.action"),
+  div(class="document-share-body", [
+    div(class="document-share-create", [
+      @select.view(
+        "document-share-role",
+        @i18n.text(language, "share.permission"),
+        state.role,
+        [
+          ("viewer", share_role(language, "viewer")),
+          ("editor", share_role(language, "editor")),
+        ],
+        emit.map(role => SetShareRole(role)),
+      ),
+      button(
+        type_="button",
+        class="primary-button",
+        disabled=state.busy,
+        on_click=emit(CreateShare),
+        @i18n.text(language, "share.create"),
+      ),
+    ]),
+    if state.url.is_empty() {
+      nothing
+    } else {
+      div(class="document-share-output", [
+        @html.input(
+          id="document-share-url",
+          read_only=true,
+          value=state.url,
+          attrs=Attrs::build().aria_label(@i18n.text(language, "share.url")),
+        ),
+        @copy.view(
+          @i18n.text(language, "share.copy"),
+          @copy.text(
+            () => Some(state.url),
+            @i18n.text(language, "share.copied"),
+            @i18n.text(language, "share.copyError"),
+            manual_input="document-share-url",
+            dialog~,
           ),
-          button(
-            type_="button",
-            class="icon-button",
-            on_click=emit(CloseShare),
-            attrs=Attrs::build()
-              .aria_label(@i18n.text(language, "share.close"))
-              .autofocus(true),
-            icon("close"),
-          ),
-        ]),
-        div(class="document-share-create", [
-          @select.view(
-            "document-share-role",
-            @i18n.text(language, "share.permission"),
-            state.role,
-            [
-              ("viewer", share_role(language, "viewer")),
-              ("editor", share_role(language, "editor")),
-            ],
-            emit.map(role => SetShareRole(role)),
-            attrs=Attrs::build().autofocus(true),
-          ),
-          button(
-            type_="button",
-            class="primary-button",
-            disabled=state.busy,
-            on_click=emit(CreateShare),
-            @i18n.text(language, "share.create"),
-          ),
-        ]),
-        if state.url.is_empty() {
-          nothing
-        } else {
-          div(class="document-share-output", [
-            @html.input(
-              id="document-share-url",
-              read_only=true,
-              value=state.url,
-              attrs=Attrs::build().aria_label(@i18n.text(language, "share.url")),
-            ),
-            button(
-              type_="button",
-              class="text-button",
-              on_click=emit(CopyShare),
-              @i18n.text(language, "share.copy"),
-            ),
-          ])
-        },
-        if state.notice.is_empty() {
-          nothing
-        } else {
-          p(
-            class="document-share-notice",
-            attrs=Attrs::build().role("status"),
-            @i18n.text(language, state.notice),
-          )
-        },
-        section(class="document-share-section", [
-          @html.h3(@i18n.text(language, "share.links")),
-          if state.details.links.is_empty() {
-            p(@i18n.text(language, "share.noLinks"))
-          } else {
-            @html.ul(
-              state.details.links.map(link => {
-                @html.li(class="document-share-row", [
-                  div(class="document-share-item", [
-                    span(
-                      class="document-share-role",
-                      attrs=Attrs::build().data_set("role", link.role),
-                      share_role(language, link.role),
-                    ),
-                    span(class="document-share-id", link.id[:8].to_owned()),
-                  ]),
-                  button(
-                    type_="button",
-                    class="danger-text-button",
-                    disabled=state.busy,
-                    on_click=emit(RemoveShare("links", link.id)),
-                    @i18n.text(language, "share.disable"),
-                  ),
-                ])
-              }),
-            )
-          },
-        ]),
-        section(class="document-share-section", [
-          @html.h3(@i18n.text(language, "share.people")),
-          if state.details.people.is_empty() {
-            p(@i18n.text(language, "share.noPeople"))
-          } else {
-            @html.ul(
-              state.details.people.map(person => {
-                @html.li(class="document-share-row", [
-                  div(class="document-share-item", [
-                    @html.strong(person.name),
-                    span(
-                      class="document-share-role",
-                      attrs=Attrs::build().data_set("role", person.role),
-                      share_role(language, person.role),
-                    ),
-                  ]),
-                  button(
-                    type_="button",
-                    class="danger-text-button",
-                    disabled=state.busy,
-                    on_click=emit(RemoveShare("people", person.id)),
-                    @i18n.text(language, "share.remove"),
-                  ),
-                ])
-              }),
-            )
-          },
-        ]),
-      ],
-    ),
+          class="text-button",
+        ),
+      ])
+    },
+    if state.notice.is_empty() {
+      nothing
+    } else {
+      p(
+        class="document-share-notice",
+        attrs=Attrs::build().role("status"),
+        @i18n.text(language, state.notice),
+      )
+    },
+    section(class="document-share-section", [
+      @html.h3(@i18n.text(language, "share.links")),
+      if state.details.links.is_empty() {
+        p(@i18n.text(language, "share.noLinks"))
+      } else {
+        @html.ul(
+          state.details.links.map(link => {
+            @html.li(class="document-share-row", [
+              div(class="document-share-item", [
+                span(
+                  class="document-share-role",
+                  attrs=Attrs::build().data_set("role", link.role),
+                  share_role(language, link.role),
+                ),
+                span(class="document-share-id", link.id[:8].to_owned()),
+              ]),
+              button(
+                type_="button",
+                class="danger-text-button",
+                disabled=state.busy,
+                on_click=emit(RemoveShare("links", link.id)),
+                @i18n.text(language, "share.disable"),
+              ),
+            ])
+          }),
+        )
+      },
+    ]),
+    section(class="document-share-section", [
+      @html.h3(@i18n.text(language, "share.people")),
+      if state.details.people.is_empty() {
+        p(@i18n.text(language, "share.noPeople"))
+      } else {
+        @html.ul(
+          state.details.people.map(person => {
+            @html.li(class="document-share-row", [
+              div(class="document-share-item", [
+                @html.strong(person.name),
+                span(
+                  class="document-share-role",
+                  attrs=Attrs::build().data_set("role", person.role),
+                  share_role(language, person.role),
+                ),
+              ]),
+              button(
+                type_="button",
+                class="danger-text-button",
+                disabled=state.busy,
+                on_click=emit(RemoveShare("people", person.id)),
+                @i18n.text(language, "share.remove"),
+              ),
+            ])
+          }),
+        )
+      },
+    ]),
   ])
 }

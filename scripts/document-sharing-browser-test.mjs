@@ -102,10 +102,36 @@ try {
   const attachment = await reservation.json();
   const attachmentPath = apiPath + '/attachments/' + attachment.id + '/content';
   assert.equal((await alice.request.put(attachmentPath, { headers, data: png })).status(), 200);
-  const share = alice.getByRole('button', { name: 'Share', exact: true });
+  const controls = alice.locator('.document-panel-triggers');
+  const share = controls.getByRole('button', { name: 'Share', exact: true });
+  assert.equal(await share.getAttribute('aria-expanded'), 'false');
+  assert.ok(await share.locator('svg').count());
+  const sizes = await controls.getByRole('button').evaluateAll(buttons =>
+    buttons.map(button => [button.offsetWidth, button.offsetHeight]));
+  assert.deepEqual(sizes, [sizes[0], sizes[0], sizes[0]]);
   await share.click();
-  const dialog = alice.getByRole('dialog', { name: 'Share', exact: true });
+  const dialog = alice.locator('.comments-dialog');
+  await dialog.waitFor({ state: 'visible' });
+  assert.equal(await alice.getByRole('dialog', { name: 'Share', exact: true }).count(), 1);
+  assert.equal(await dialog.getByRole('button', { name: 'Share', exact: true }).getAttribute('aria-pressed'), 'true');
+  const dialogId = await dialog.getAttribute('id');
+  assert.equal(await share.getAttribute('aria-controls'), dialogId);
+  assert.equal(await share.getAttribute('aria-expanded'), 'true');
+  assert.ok(await dialog.evaluate(element => {
+    const paper = element.parentElement.querySelector('.document-paper');
+    return !element.matches(':modal') && element.getBoundingClientRect().left >= paper.getBoundingClientRect().right;
+  }));
+  assert.equal(await dialog.getByRole('button', { name: 'Comments', exact: true }).getAttribute('aria-pressed'), 'false');
+  assert.equal(await dialog.getByRole('button', { name: 'Outline', exact: true }).getAttribute('aria-pressed'), 'false');
+  await dialog.getByRole('button', { name: 'Comments', exact: true }).click();
+  await dialog.locator('.comments-body').waitFor();
+  assert.equal(await dialog.getAttribute('id'), dialogId);
+  await dialog.getByRole('button', { name: 'Outline', exact: true }).click();
+  await dialog.getByRole('navigation', { name: 'Document outline' }).waitFor();
+  await dialog.getByRole('button', { name: 'Share', exact: true }).click();
   const role = dialog.getByRole('combobox', { name: 'Link permission' });
+  await role.waitFor();
+  assert.equal(await dialog.locator('.document-share-body').evaluate(body => getComputedStyle(body).overscrollBehaviorY), 'none');
   const roles = dialog.getByRole('listbox', { name: 'Link permission' });
   await role.press('ArrowDown');
   await roles.getByRole('option', { name: 'Read only', selected: true }).waitFor();
@@ -122,25 +148,68 @@ try {
   assert.match(viewerLink, /\/shared\/[a-f0-9]{64}$/);
   const viewerToken = new URL(viewerLink).pathname.split('/').at(-1);
   await alice.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await dialog.getByRole('button', { name: 'Copy link' }).click();
-  await dialog.getByText('Link copied', { exact: true }).waitFor();
+  const copyLink = dialog.getByRole('button', { name: 'Copy link' });
+  const desktopCopyToast = alice.locator('#ourdocs-toasts [data-toast-id="clipboard:copy"]');
+  await copyLink.click();
+  await desktopCopyToast.getByText('Link copied', { exact: true }).waitFor();
+  assert.equal(await desktopCopyToast.getAttribute('data-toast-tone'), 'success');
+  assert.ok(await copyLink.evaluate(button => button === document.activeElement));
+  await copyLink.click();
+  assert.equal(await desktopCopyToast.count(), 1);
   assert.equal(await alice.evaluate(() => navigator.clipboard.readText()), viewerLink);
   await alice.screenshot({ path: join(directory, 'share-desktop.png') });
+  await desktopCopyToast.getByRole('button', { name: 'Dismiss notification' }).click();
+  await desktopCopyToast.waitFor({ state: 'detached' });
+  await alice.setViewportSize({ width: 768, height: 844 });
+  await alice.locator('.comments-dialog:modal').waitFor();
+  const modalCopyToast = dialog.locator('[data-toast-id="clipboard:copy"]');
+  await copyLink.click();
+  await modalCopyToast.getByText('Link copied', { exact: true }).waitFor();
+  assert.ok(await modalCopyToast.evaluate(toast =>
+    toast.getBoundingClientRect().top >= toast.closest('dialog').getBoundingClientRect().top));
+  await modalCopyToast.getByRole('button', { name: 'Dismiss notification' }).press('Enter');
+  await modalCopyToast.waitFor({ state: 'detached' });
+  assert.ok(await copyLink.evaluate(button => button === document.activeElement));
   await alice.setViewportSize({ width: 390, height: 844 });
+  await alice.locator('.comments-dialog:modal').waitFor();
   assert.ok(await dialog.evaluate(el => {
     const { left, right } = el.getBoundingClientRect();
     return left >= 0 && right <= innerWidth && el.scrollWidth <= el.clientWidth;
   }));
+  await alice.evaluate(() => navigator.clipboard.writeText('previous clipboard text'));
+  await copyLink.click();
+  await modalCopyToast.getByText('Link copied', { exact: true }).waitFor();
+  assert.equal(await modalCopyToast.getAttribute('data-toast-tone'), 'success');
+  assert.equal(await alice.evaluate(() => navigator.clipboard.readText()), viewerLink);
+  assert.equal(await desktopCopyToast.count(), 0);
   await alice.screenshot({ path: join(directory, 'share-mobile.png') });
+  await alice.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, 'writeText', {
+      configurable: true, value: () => Promise.reject(new DOMException('Denied', 'NotAllowedError')),
+    });
+    document.execCommand = () => false;
+  });
+  try {
+    await copyLink.click();
+    await modalCopyToast.getByText('Copy the selected link manually.', { exact: true }).waitFor();
+    assert.equal(await modalCopyToast.getAttribute('data-toast-tone'), 'error');
+    assert.ok(await linkInput.evaluate(input =>
+      input === document.activeElement && input.selectionStart === 0 && input.selectionEnd === input.value.length));
+  } finally {
+    await alice.evaluate(() => {
+      delete navigator.clipboard.writeText;
+      delete document.execCommand;
+    });
+  }
   await role.click();
   assert.ok(await roles.evaluate(el => {
     const box = el.getBoundingClientRect();
     return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight;
   }));
   await alice.screenshot({ path: join(directory, 'share-mobile-select.png') });
-  await dialog.getByRole('heading', { name: 'Share', exact: true }).first().click();
+  await dialog.getByRole('button', { name: 'Share', exact: true }).click();
   await roles.waitFor({ state: 'hidden' });
-  await alice.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Close sharing', exact: true }).press('Escape');
   await dialog.waitFor({ state: 'hidden' });
   assert.ok(await share.evaluate(el => document.activeElement === el));
   await alice.setViewportSize({ width: 1440, height: 900 });
@@ -215,8 +284,10 @@ try {
   await bob.locator('.blocks-surface[aria-readonly=false]').waitFor();
   assert.equal((await (await bob.request.get(apiPath)).json()).access.can_edit, true);
 
-  await alice.keyboard.press('Escape');
   await share.click();
+  await dialog.waitFor({ state: 'hidden' });
+  await share.click();
+  await dialog.waitFor({ state: 'visible' });
   await dialog.getByRole('listitem').filter({ hasText: 'Bob' }).getByRole('button', { name: 'Remove access' }).click();
   await body.waitFor({ state: 'detached' });
   await shared.waitFor({ state: 'detached' });
