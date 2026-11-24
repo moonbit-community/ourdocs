@@ -196,7 +196,7 @@ fn workspace_component(
         if focus_new {
           newly_created.val = None
         }
-        reader_component(
+        return reader_component(
           id,
           language,
           emit(Expired),
@@ -235,7 +235,8 @@ fn workspace_component(
             }
           }),
         )
-      } else if document_share_path(current) {
+      }
+      let page = if document_share_path(current) {
         claim_share_component(
           user.id,
           language,
@@ -318,6 +319,7 @@ fn workspace_component(
           )
         })
       }
+      page.map(content => (content, nothing))
     },
     by=current => current,
   )
@@ -348,7 +350,7 @@ fn workspace_component(
     chrome,
   ) => {
     let (data, controls, management, layout, shared, expanded, create) = data
-    let (content, account, inbox, dialog) = chrome
+    let ((content, document_tools), account, inbox, dialog) = chrome
     let (space, documents, folder_index) = match data {
       Ready(data) => (Some(data.space), data.documents, data.folder_index())
       _ => (None, [], empty_folder_index)
@@ -414,6 +416,7 @@ fn workspace_component(
           layout_emit,
           account,
           inbox,
+          document_tools,
         ),
         main_(
           class="main-panel",
@@ -445,6 +448,7 @@ fn workspace_header(
   layout_emit : @rabbita.Emit[SidebarMsg],
   account : @html.Html,
   inbox : @html.Html,
+  document_tools : @html.Html,
 ) -> @html.Html {
   header(
     class="workspace-topbar",
@@ -467,7 +471,7 @@ fn workspace_header(
         nothing
       },
       workspace_breadcrumbs(space, document, folders, at_workspace, language),
-      div(class="topbar-actions", [locale, inbox, account]),
+      div(class="topbar-actions", [locale, document_tools, inbox, account]),
     ],
   )
 }

@@ -52,7 +52,7 @@ fn mounted_document_editor(
   access_lost : @rabbita.Cmd,
   fragment : @rabbita.Val[(String, Int32)],
   expired : @rabbita.Cmd,
-) -> @rabbita.Val[@html.Html] {
+) -> @rabbita.Val[(@html.Html, @html.Html)] {
   let initial = try {
     if data.content.schema_version < 1 ||
       data.content.schema_version > @sync.schema_capability(@sync.capabilities) {
@@ -61,16 +61,16 @@ fn mounted_document_editor(
     @base64.decode(data.content.state)
   } catch {
     _ =>
-      return language.view(language => {
-        failure_view(language, "server", @nav.load(pathname()))
+      return language.map(language => {
+        (failure_view(language, "server", @nav.load(pathname())), nothing)
       })
   }
   let replica = client_id()
   let session = match @collab.Session::join(client_id=replica, initial) {
     Ok(session) => session
     Err(_) =>
-      return language.view(language => {
-        failure_view(language, "server", @nav.load(pathname()))
+      return language.map(language => {
+        (failure_view(language, "server", @nav.load(pathname())), nothing)
       })
   }
   let key = "document:\{data.document.id}:\{replica}"
@@ -384,20 +384,37 @@ fn mounted_document_editor(
   } else {
     language.view(_ => nothing)
   }
-  body.view8(
+  let document_chrome = comments.map2(
+    document_outline_component(editor, language),
+    (comments, outline) => (comments, outline),
+  )
+  body.map8(
     status,
     language,
     saved,
     heading,
     share,
     comment_trigger,
-    comments,
-    (body, status, language, saved, heading, share, comment_trigger, comments) => {
+    document_chrome,
+    (
+      body,
+      status,
+      language,
+      saved,
+      heading,
+      share,
+      comment_trigger,
+      document_chrome,
+    ) => {
       if data.shared_only() && saved.error == "save.access" {
-        return failure_view(language, "missing", @nav.load(pathname()))
+        return (
+          failure_view(language, "missing", @nav.load(pathname())),
+          nothing,
+        )
       }
+      let (comments, outline) = document_chrome
       let (title, doc) = heading
-      div(class="reading-area", [
+      let content = div(class="reading-area", [
         article(class="document-paper", [
           header(class="document-heading", [
             title,
@@ -435,6 +452,7 @@ fn mounted_document_editor(
         ]),
         comments,
       ])
+      (content, outline)
     },
   )
 }
