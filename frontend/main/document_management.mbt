@@ -17,7 +17,7 @@ struct TrashDocuments {
 
 ///|
 enum DocumentManagementMsg {
-  AskTrash(Document)
+  AskTrash(Document, String)
   CancelTrash
   ConfirmTrash
   TrashedDocument(Response)
@@ -27,14 +27,23 @@ enum DocumentManagementMsg {
   LoadedTrash(Response)
   MoveDocument(String, String)
   SavedDocumentOrder(Response)
+  UpdateSpaceStructure((SpaceData) -> SpaceData)
   RefreshDocuments
   RefreshedDocuments(Int32, Response)
   CheckActiveDocument(String, Response)
 }
 
 ///|
+let trash_dialog_id = "document-trash-confirm"
+
+///|
 suberror DocumentManagementBinding {
-  DocumentManagementBinding(@rabbita.Emit[DocumentManagementMsg])
+  DocumentManagementBinding(
+    @rabbita.Emit[DocumentManagementMsg],
+    @rabbita.Emit[FolderMsg],
+    @rabbita.Emit[(String, Bool)],
+    Ref[FolderIndex],
+  )
 }
 
 ///|
@@ -42,20 +51,46 @@ fn load_document_management(
   payload : Error,
   scheduler : &@cmd.Scheduler,
 ) -> @sub.RunningSub? {
-  guard payload is DocumentManagementBinding(emit) else { return None }
-  let mut tagger = emit
-  let stop = listen_sortable_list("documents", (id, before) => {
-    scheduler.add(tagger(MoveDocument(id, before)))
-  })
+  guard payload is DocumentManagementBinding(documents, folders, expand, index) else {
+    return None
+  }
+  let mut document_tagger = documents
+  let mut folder_tagger = folders
+  let mut expand_tagger = expand
+  let reveal = id => scheduler.add(expand_tagger((id, true)))
+  let stop = listen_sortable_list(
+    "documents",
+    (id, _, before, _) => {
+      scheduler.add(document_tagger(MoveDocument(id, before)))
+    },
+    (id, folder, before) => {
+      scheduler.add(folder_tagger(DropDocumentInFolder(id, folder, before)))
+    },
+    reveal,
+    (_, _) => true,
+  )
+  let place_folder = (id, parent, before, dragged) => {
+    scheduler.add(folder_tagger(PlaceFolderItem(id, parent, before, dragged)))
+  }
+  let stop_folders = listen_sortable_list(
+    "folders",
+    place_folder,
+    (id, parent, before) => place_folder(id, parent, before, true),
+    reveal,
+    (id, parent) => index.val.can_place(id, sort_folder_id(parent)),
+  )
   let menu_stop = listen_document_menus()
   Some({
     unload: _ => {
       stop()
+      stop_folders()
       menu_stop()
     },
     update_tagger: payload => {
-      if payload is DocumentManagementBinding(updated) {
-        tagger = updated
+      if payload is DocumentManagementBinding(documents, folders, expand, _) {
+        document_tagger = documents
+        folder_tagger = folders
+        expand_tagger = expand
       }
     },
   })
@@ -71,8 +106,8 @@ fn document_management_component(
   expired : @rabbita.Cmd,
 ) -> (@rabbita.Val[DocumentManagement], @rabbita.Emit[DocumentManagementMsg]) {
   let generation : Ref[Int32] = { val: 0, }
-  let current : Ref[Array[Document]] = { val: [], }
-  let previous : Ref[Array[Document]] = { val: [], }
+  let current : Ref[SpaceData?] = { val: None, }
+  let previous : Ref[(String?, Array[String])] = { val: (None, []), }
   let (state, emit) = @rabbita.create_state_with_input(
     input=language,
     init=(emit, _) => {
@@ -100,12 +135,13 @@ fn document_management_component(
     },
     update=(state, language, msg, emit) => {
       match msg {
-        AskTrash(document) if !state.busy =>
+        AskTrash(document, opener) if !state.busy && state.confirm is None =>
           (
             { ..state, confirm: Some(document), error: "", unavailable: false, },
-            @rabbita.none,
+            @modal.show(trash_dialog_id, opener~),
           )
-        CancelTrash => ({ ..state, confirm: None, }, @rabbita.none)
+        CancelTrash if !state.busy && state.confirm is Some(_) =>
+          ({ ..state, confirm: None, error: "", }, @rabbita.none)
         ConfirmTrash if !state.busy => {
           guard state.confirm is Some(doc) else {
             return (state, @rabbita.none)
@@ -127,15 +163,22 @@ fn document_management_component(
         }
         TrashedDocument(response) => {
           if response.status == 401 {
-            return ({ ..state, busy: false, }, expired)
+            return (
+              { ..state, busy: false, confirm: None, },
+              @rabbita.batch([@modal.close(trash_dialog_id), expired]),
+            )
           }
           if response.status == 204 {
             guard state.confirm is Some(doc) else {
               return ({ ..state, busy: false, }, @rabbita.none)
             }
+            let parent = current.val.bind(data => {
+              data.folder_index().locations.get(doc.id)
+            })
             return (
               { ..state, busy: false, confirm: None, error: "", },
               @rabbita.batch([
+                @modal.close(trash_dialog_id),
                 @toast.show(
                   "documents:trashed:" + space,
                   @i18n.text(language, "documents.trashed"),
@@ -163,10 +206,11 @@ fn document_management_component(
                   Modify(data => {
                     ..data,
                     documents: data.documents.filter(item => item.id != doc.id),
+                    structure: Some(data.folder_index().file(doc.id, None)),
                   }),
                 ),
                 if document_id(pathname()) == Some(encoded(doc.id)) {
-                  @nav.replace_url("/spaces/" + space)
+                  @nav.replace_url(workspace_folder_path(space, parent))
                 } else {
                   @rabbita.none
                 },
@@ -256,34 +300,40 @@ fn document_management_component(
           )
         }
         MoveDocument(id, before) if !state.busy => {
-          guard current.val.iter().find_first(doc => doc.id == id) is Some(doc) else {
+          guard current.val is Some(data) &&
+            data.documents.iter().any(doc => doc.id == id) else {
             return (state, @rabbita.none)
           }
-          let order : Array[Document] = []
-          for item in current.val {
-            if item.id == before {
-              order.push(doc)
+          let folder = data.folder_index().locations.get(id)
+          let siblings = data.documents_in(folder).map(doc => doc.id)
+          let order : Array[String] = []
+          for item in siblings {
+            if item == before {
+              order.push(id)
             }
-            if item.id != id {
+            if item != id {
               order.push(item)
             }
           }
           if before.is_empty() {
-            order.push(doc)
+            order.push(id)
           }
-          if order.length() != current.val.length() || order == current.val {
+          if order.length() != siblings.length() || order == siblings {
             return (state, @rabbita.none)
           }
           generation.val += 1
-          previous.val = current.val
+          previous.val = (folder, siblings)
           (
             { ..state, busy: true, error: "", unavailable: false, },
             @rabbita.batch([
-              refresh(Modify(data => { ..data, documents: order, })),
+              refresh(Modify(data => data.reorder_in(folder, order))),
               request(
                 "/api/spaces/" + space + "/documents/order",
                 "PUT",
-                { "documents": Json(order.map(doc => doc.id)) },
+                {
+                  "documents": Json(order),
+                  "folder_id": folder_id_json(folder),
+                },
                 emit.map(response => SavedDocumentOrder(response)),
                 owner~,
               ),
@@ -303,19 +353,31 @@ fn document_management_component(
               { ..state, busy: false, },
               @toast.show(
                 "documents:order:" + space,
-                @i18n.text(language, "documents.orderSaved"),
+                @i18n.text(
+                  language,
+                  if previous.val.0 is Some(_) {
+                    "folders.orderSaved"
+                  } else {
+                    "documents.orderSaved"
+                  },
+                ),
                 tone=Success,
               ),
             )
           } else {
+            let (folder, order) = previous.val
             (
               { ..state, busy: false, error: "documentOrderSave", },
               @rabbita.batch([
-                refresh(Modify(data => { ..data, documents: previous.val, })),
+                refresh(Modify(data => data.reorder_in(folder, order))),
                 emit(RefreshDocuments),
               ]),
             )
           }
+        }
+        UpdateSpaceStructure(change) => {
+          generation.val += 1
+          (state, refresh(Modify(change)))
         }
         RefreshDocuments if !state.busy => {
           let version = generation.val
@@ -335,6 +397,19 @@ fn document_management_component(
           if response.status == 401 {
             return (state, expired)
           }
+          if response.status == 404 || response.status == 403 {
+            return (
+              state,
+              @rabbita.batch([
+                refresh(Resolved(response)),
+                cache_space_documents(
+                  owner,
+                  "/api/spaces/" + space + "/documents",
+                  Json::null(),
+                ),
+              ]),
+            )
+          }
           if response.status == 200 {
             let next : SpaceData? = Some(@json.from_json(response.data)) catch {
               _ => None
@@ -344,6 +419,11 @@ fn document_management_component(
                 state,
                 @rabbita.batch([
                   refresh(Modify(_ => next)),
+                  cache_space_documents(
+                    owner,
+                    "/api/spaces/" + space + "/documents",
+                    response.data,
+                  ),
                   if document_id(pathname()) is Some(current) &&
                     !next.documents
                     .iter()
@@ -375,22 +455,13 @@ fn document_management_component(
         _ => (state, @rabbita.none)
       }
     },
-    subscriptions=(_, _, emit) => {
-      @sub.batch([
-        @sub.custom_sub(
-          "document-management:" + owner + ":" + space,
-          Local,
-          DocumentManagementBinding(emit),
-          @sub.SubLoader(load_document_management),
-        ),
-        @sub.every(10000, emit(RefreshDocuments)),
-      ])
-    },
+    subscriptions=(_, _, emit) => @sub.every(10000, emit(RefreshDocuments)),
   )
   (
     state.map2(data, (state, data) => {
-      if data is Ready(data) {
-        current.val = data.documents
+      current.val = match data {
+        Ready(data) => Some(data)
+        _ => None
       }
       state
     }),
@@ -399,18 +470,69 @@ fn document_management_component(
 }
 
 ///|
-fn document_grip(doc : Document, language : String, busy : Bool) -> @html.Html {
+fn document_grip(
+  doc : Document,
+  language : String,
+  busy : Bool,
+  has_folders : Bool,
+) -> @html.Html {
+  workspace_item_grip(
+    @i18n.text(language, "documents.reorder", params={ "title": doc.title }),
+    @i18n.text(
+      language,
+      if has_folders {
+        "folders.documentDragHint"
+      } else {
+        "documents.reorderHint"
+      },
+    ),
+    busy,
+  )
+}
+
+///|
+fn workspace_item_grip(
+  label : String,
+  hint : String,
+  busy : Bool,
+) -> @html.Html {
   button(
     type_="button",
     class="document-grip",
     attrs=Attrs::build()
       .attribute("data-sort-handle", "")
-      .aria_label(
-        @i18n.text(language, "documents.reorder", params={ "title": doc.title }),
-      )
+      .aria_label(label)
+      .aria_keyshortcuts("ArrowUp ArrowDown")
       .aria_disabled(busy.to_string())
-      .data_set("tooltip", @i18n.text(language, "documents.reorderHint")),
+      .data_set("tooltip", hint),
     icon("grip"),
+  )
+}
+
+///|
+fn workspace_order_action(
+  direction : String,
+  enabled : Bool,
+  language : String,
+) -> @html.Html {
+  button(
+    type_="button",
+    class="document-action-item",
+    disabled=!enabled,
+    attrs=Attrs::build().data_set("sort-step", direction),
+    [
+      icon("arrow-" + direction),
+      span(
+        @i18n.text(
+          language,
+          if direction == "up" {
+            "documents.moveUp"
+          } else {
+            "documents.moveDown"
+          },
+        ),
+      ),
+    ],
   )
 }
 
@@ -422,65 +544,93 @@ fn document_actions(
   emit : @rabbita.Emit[DocumentManagementMsg],
   location : String,
   move_steps~ : Array[(String, Bool)] = [],
+  file~ : @rabbita.Emit[(Document, String)]? = None,
 ) -> @html.Html {
   let id = "document-actions-" + location + "-" + doc.id
+  workspace_item_actions(
+    id,
+    doc.title,
+    language,
+    [
+      a(class="document-action-item", href="/documents/" + encoded(doc.id), [
+        icon("document"),
+        span(@i18n.text(language, "documents.open")),
+      ]),
+      ..move_steps.map(step => {
+        let (direction, enabled) = step
+        workspace_order_action(direction, enabled && !busy, language)
+      }),
+      if file is Some(file) {
+        button(
+          type_="button",
+          class="document-action-item",
+          disabled=busy,
+          on_click=file((doc, id + "-trigger")),
+          [icon("folder"), span(@i18n.text(language, "folders.moveDocument"))],
+        )
+      } else {
+        nothing
+      },
+      button(
+        type_="button",
+        class="document-action-item danger",
+        disabled=busy,
+        attrs=Attrs::build()
+          .aria_haspopup("dialog")
+          .aria_controls(trash_dialog_id),
+        on_click=emit(AskTrash(doc, id + "-trigger")),
+        [icon("trash"), span(@i18n.text(language, "documents.moveToTrash"))],
+      ),
+    ],
+  )
+}
+
+///|
+fn workspace_item_actions(
+  id : String,
+  title : String,
+  language : String,
+  items : Array[@html.Html],
+) -> @html.Html {
+  workspace_actions_menu(
+    id,
+    @i18n.text(language, "documents.actionsFor", params={ "title": title }),
+    @i18n.text(language, "documents.actions"),
+    items,
+  )
+}
+
+///|
+fn workspace_actions_menu(
+  id : String,
+  label : String,
+  tooltip : String,
+  items : Array[@html.Html],
+  trigger_icon~ : String = "more",
+  trigger_class~ : String = "document-more",
+) -> @html.Html {
   div(class="document-actions", [
     button(
       type_="button",
       id=id + "-trigger",
-      class="document-more",
+      class=trigger_class,
       style=["anchor-name:--" + id],
       attrs=Attrs::build()
-        .aria_label(
-          @i18n.text(language, "documents.actionsFor", params={
-            "title": doc.title,
-          }),
-        )
+        .aria_label(label)
+        .aria_controls(id)
+        .aria_expanded("false")
         .attribute("commandfor", id)
         .attribute("command", "toggle-popover")
-        .data_set("tooltip", @i18n.text(language, "documents.actions")),
-      icon("more"),
+        .data_set("document-menu-trigger", "")
+        .data_set("tooltip", tooltip),
+      icon(trigger_icon),
     ),
     div(
       id~,
       class="document-actions-panel",
       style=["position-anchor:--" + id],
       attrs=Attrs::build().popover("auto").attribute("data-document-menu", id),
-      [
-        a(class="document-action-item", href="/documents/" + encoded(doc.id), [
-          icon("document"),
-          span(@i18n.text(language, "documents.open")),
-        ]),
-        ..move_steps.map(step => {
-          let (direction, enabled) = step
-          button(
-            type_="button",
-            class="document-action-item",
-            disabled=busy || !enabled,
-            attrs=Attrs::build().data_set("sort-step", direction),
-            [
-              icon("arrow-" + direction),
-              span(
-                @i18n.text(
-                  language,
-                  if direction == "up" {
-                    "documents.moveUp"
-                  } else {
-                    "documents.moveDown"
-                  },
-                ),
-              ),
-            ],
-          )
-        }),
-        button(
-          type_="button",
-          class="document-action-item danger",
-          disabled=busy,
-          on_click=emit(AskTrash(doc)),
-          [icon("trash"), span(@i18n.text(language, "documents.moveToTrash"))],
-        ),
-      ],
+      items,
     ),
   ])
 }
@@ -492,43 +642,29 @@ fn document_management_feedback(
   emit : @rabbita.Emit[DocumentManagementMsg],
 ) -> @html.Html {
   div(class="document-management-feedback", [
-    if state.confirm is Some(doc) {
-      div(
-        class="document-trash-confirm",
-        attrs=Attrs::build()
-          .role("group")
-          .aria_label(@i18n.text(language, "documents.moveToTrash")),
-        [
-          div([
-            @html.strong(
-              @i18n.text(language, "documents.trashConfirm", params={
-                "title": doc.title,
-              }),
-            ),
-            p(@i18n.text(language, "documents.trashHint")),
-          ]),
-          div(class="document-confirm-actions", [
-            button(
-              type_="button",
-              class="secondary-button",
-              disabled=state.busy,
-              on_click=emit(CancelTrash),
-              @i18n.text(language, "action.cancel"),
-            ),
-            button(
-              type_="button",
-              class="danger-button",
-              disabled=state.busy,
-              on_click=emit(ConfirmTrash),
-              @i18n.text(language, "documents.moveToTrash"),
-            ),
-          ]),
-        ],
-      )
+    @modal.confirm(
+      trash_dialog_id,
+      @i18n.text(language, "documents.trashConfirm", params={
+        "title": state.confirm.map(doc => doc.title).unwrap_or(""),
+      }),
+      @i18n.text(language, "documents.trashHint"),
+      @i18n.text(language, "action.cancel"),
+      @i18n.text(language, "documents.moveToTrash"),
+      emit(CancelTrash),
+      emit(ConfirmTrash),
+      busy=state.busy,
+      error=if state.confirm is Some(_) {
+        error_banner(language, state.error)
+      } else {
+        nothing
+      },
+      fallback_focus="workspace-main",
+    ),
+    if state.confirm is None {
+      error_banner(language, state.error)
     } else {
       nothing
     },
-    error_banner(language, state.error),
     if state.unavailable {
       p(
         class="document-management-notice",
@@ -587,12 +723,94 @@ fn document_trash_view(
 
 ///|
 extern "js" fn listen_document_menus() -> () -> Unit =
-  #|()=>{
-  #| const controller=new AbortController(),signal=controller.signal,on=(type,fn,opts={})=>document.addEventListener(type,fn,{...opts,signal});
-  #| const close=p=>{if(p.matches(':popover-open'))p.hidePopover();};
-  #| const position=p=>{if(CSS.supports('top:anchor(bottom)'))return;const trigger=document.getElementById(p.id+'-trigger');if(!trigger)return;const r=trigger.getBoundingClientRect();p.style.left=Math.max(8,Math.min(innerWidth-p.offsetWidth-8,r.right-p.offsetWidth))+'px';p.style.top=Math.max(8,Math.min(innerHeight-p.offsetHeight-8,r.bottom+4))+'px';};
-  #| on('toggle',event=>{if(event.target instanceof Element&&event.target.matches('[data-document-menu]')&&event.newState==='open')position(event.target);},{capture:true});
-  #| on('click',event=>{const t=event.target instanceof Element?event.target:null;if(!t)return;const p=t.closest('[data-document-menu]');if(p&&t.closest('a,button:not(:disabled)'))close(p);const trigger=t.closest('.document-more');if(trigger&&!('commandForElement'in HTMLButtonElement.prototype)){event.preventDefault();const p=document.getElementById(trigger.getAttribute('commandfor'));p.matches(':popover-open')?p.hidePopover():p.showPopover({source:trigger});}},{capture:true});
-  #| on('keydown',event=>{const t=event.target instanceof Element?event.target:null;if(!t)return;let p=t.closest('[data-document-menu]');if(t.closest('.document-more')&&['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();const trigger=t.closest('.document-more');p=document.getElementById(trigger.getAttribute('commandfor'));if(!p.matches(':popover-open'))p.showPopover({source:trigger});(event.key==='ArrowUp'?[...p.querySelectorAll('a,button')].at(-1):p.querySelector('a,button'))?.focus();return;}if(!p)return;if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();close(p);document.getElementById(p.id+'-trigger')?.focus();}else if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){event.preventDefault();const list=[...p.querySelectorAll('a,button:not(:disabled)')],at=list.indexOf(document.activeElement),next=event.key==='Home'?0:event.key==='End'?list.length-1:(at+(event.key==='ArrowUp'?-1:1)+list.length)%list.length;list[next]?.focus();}},{capture:true});
-  #| const update=()=>document.querySelectorAll('[data-document-menu]:popover-open').forEach(position);window.addEventListener('resize',update,{signal});window.addEventListener('scroll',update,{signal,capture:true});return()=>controller.abort();
+  #|() => {
+  #|  const controller = new AbortController(), { signal } = controller;
+  #|  const on = (type, listener) => document.addEventListener(type, listener, { capture: true, signal });
+  #|  const panelSelector = '[data-document-menu]';
+  #|  const triggerSelector = '[data-document-menu-trigger]';
+  #|  const itemSelector = 'a[href], button:not(:disabled)';
+  #|  const triggerFor = panel => document.getElementById(panel.id + '-trigger');
+  #|  const panelFor = trigger => document.getElementById(trigger.getAttribute('commandfor'));
+  #|  const items = panel => [...panel.querySelectorAll(itemSelector)];
+  #|  const open = panel => panel.matches(':popover-open');
+  #|  const enter = new WeakSet();
+  #|  const nativeInvoker = 'commandForElement' in HTMLButtonElement.prototype;
+  #|  const anchored = CSS.supports('top:anchor(bottom)');
+  #|  function position(panel) {
+  #|    if (anchored) return;
+  #|    const trigger = triggerFor(panel);
+  #|    if (!trigger) return;
+  #|    const { right, bottom } = trigger.getBoundingClientRect();
+  #|    panel.style.left = Math.max(8, Math.min(innerWidth - panel.offsetWidth - 8, right - panel.offsetWidth)) + 'px';
+  #|    panel.style.top = Math.max(8, Math.min(innerHeight - panel.offsetHeight - 8, bottom + 4)) + 'px';
+  #|  }
+  #|  on('toggle', event => {
+  #|    const panel = event.target;
+  #|    if (!(panel instanceof Element) || !panel.matches(panelSelector)) return;
+  #|    const shown = event.newState === 'open';
+  #|    triggerFor(panel)?.setAttribute('aria-expanded', String(shown));
+  #|    if (shown) {
+  #|      position(panel);
+  #|      if (enter.delete(panel)) items(panel)[0]?.focus();
+  #|    } else {
+  #|      enter.delete(panel);
+  #|    }
+  #|  });
+  #|  on('click', event => {
+  #|    const target = event.target instanceof Element ? event.target : null;
+  #|    const panel = target?.closest(panelSelector);
+  #|    if (panel && open(panel) && target.closest(itemSelector)) {
+  #|      panel.hidePopover();
+  #|      triggerFor(panel)?.focus({ preventScroll: true });
+  #|    }
+  #|    const trigger = target?.closest(triggerSelector);
+  #|    if (!trigger || trigger.disabled) return;
+  #|    const triggeredPanel = panelFor(trigger);
+  #|    if (!triggeredPanel) return;
+  #|    if (event.detail === 0 && !open(triggeredPanel)) enter.add(triggeredPanel);
+  #|    if (!nativeInvoker) {
+  #|      event.preventDefault();
+  #|      if (open(triggeredPanel)) triggeredPanel.hidePopover();
+  #|      else triggeredPanel.showPopover({ source: trigger });
+  #|    }
+  #|  });
+  #|  on('keydown', event => {
+  #|    const target = event.target instanceof Element ? event.target : null;
+  #|    const trigger = target?.closest(triggerSelector);
+  #|    const { key } = event;
+  #|    if (trigger && !trigger.disabled && (key === 'ArrowDown' || key === 'ArrowUp')) {
+  #|      const panel = panelFor(trigger);
+  #|      if (!panel) return;
+  #|      event.preventDefault();
+  #|      if (!open(panel)) panel.showPopover({ source: trigger });
+  #|      const options = items(panel);
+  #|      options.at(key === 'ArrowUp' ? -1 : 0)?.focus();
+  #|      return;
+  #|    }
+  #|    const panel = target?.closest(panelSelector);
+  #|    if (!panel || !open(panel)) return;
+  #|    if (key === 'Escape') {
+  #|      event.preventDefault();
+  #|      event.stopImmediatePropagation();
+  #|      panel.hidePopover();
+  #|      triggerFor(panel)?.focus();
+  #|    } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) {
+  #|      const options = items(panel);
+  #|      if (options.length === 0) return;
+  #|      event.preventDefault();
+  #|      const current = options.indexOf(document.activeElement);
+  #|      const next = key === 'Home' ? 0 : key === 'End' ? options.length - 1
+  #|        : (current + (key === 'ArrowUp' ? -1 : 1) + options.length) % options.length;
+  #|      options[next].focus();
+  #|    }
+  #|  });
+  #|  on('focusin', event => {
+  #|    for (const panel of document.querySelectorAll(panelSelector + ':popover-open')) {
+  #|      if (event.target !== triggerFor(panel) && !panel.contains(event.target)) panel.hidePopover();
+  #|    }
+  #|  });
+  #|  const update = () => document.querySelectorAll(panelSelector + ':popover-open').forEach(position);
+  #|  window.addEventListener('resize', update, { signal });
+  #|  window.addEventListener('scroll', update, { signal, capture: true });
+  #|  return () => controller.abort();
   #| }

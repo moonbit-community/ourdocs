@@ -77,6 +77,7 @@ priv enum ImageMsg {
   AccessImages(Array[String], Response)
   MetadataImage(String, Response)
   ImageEvent(String, String, String)
+  CloseImageViewer
   ViewerEvent(ViewerInput)
   DownloadedImage(String, Bool)
 }
@@ -677,6 +678,10 @@ fn Images::update(
       self.failed(id)
       @rabbita.none
     }
+    CloseImageViewer => {
+      self.close_viewer()
+      @rabbita.none
+    }
     ImageEvent(requested_id, block, kind) => {
       if kind == "view" {
         self.open_viewer(block)
@@ -778,7 +783,7 @@ fn load_image_binding(
   let events = listen_images(() => images.editor_id, (id, block, kind) => {
     scheduler.add(tagger(ImageEvent(id, block, kind)))
   })
-  let viewer = listen_image_viewer(images.viewer_id, () => images.editor_id, raw => {
+  let viewer = listen_image_viewer(images.viewer_id, raw => {
     let input : ViewerInput? = Some(@json.from_json(@json.parse(raw))) catch {
       _ => None
     }
@@ -851,7 +856,9 @@ fn image_component(
   let (state, emit) = @rabbita.create_state_with_init(
     init=_ => ((sources.copy(), "", images.viewer), @rabbita.none),
     update=(_, msg, emit) => {
+      let was_open = !images.viewer.block.is_empty()
       let command = images.update(msg, emit)
+      let open = !images.viewer.block.is_empty()
       (
         (
           images.sources.map((key, display) => {
@@ -869,10 +876,12 @@ fn image_component(
           command,
           @cmd.custom_cmd(
             _ => {
-              sync_image_viewer(
-                images.viewer_id,
-                !images.viewer.block.is_empty(),
-              )
+              if open != was_open {
+                @modal.set_open(images.viewer_id, open, before_open=() => {
+                  focus_image_view_opener(images.editor_id, images.viewer.block)
+                })
+              }
+              sync_image_viewer(images.viewer_id)
             },
             kind=@cmd.after_render,
           ),
@@ -903,7 +912,7 @@ fn image_component(
           @i18n.text(language, state.1),
         )
       },
-      images.viewer_view(language),
+      images.viewer_view(language, emit(CloseImageViewer)),
     ])
   })
   (images, sources, emit, notice)

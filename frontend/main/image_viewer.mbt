@@ -129,6 +129,15 @@ fn Images::open_viewer(self : Images, block : String) -> Unit {
 }
 
 ///|
+fn Images::close_viewer(self : Images) -> Unit {
+  self.viewer = {
+    ..ImageViewer::empty(),
+    viewport_width: self.viewer.viewport_width,
+    viewport_height: self.viewer.viewport_height,
+  }
+}
+
+///|
 fn Images::viewer_input(
   self : Images,
   input : ViewerInput,
@@ -136,11 +145,7 @@ fn Images::viewer_input(
 ) -> @rabbita.Cmd {
   let state = self.viewer
   if input.kind == "close" {
-    self.viewer = {
-      ..ImageViewer::empty(),
-      viewport_width: state.viewport_width,
-      viewport_height: state.viewport_height,
-    }
+    self.close_viewer()
     return @rabbita.none
   }
   if input.kind == "size" && input.width > 0 && input.height > 0 {
@@ -250,7 +255,11 @@ fn viewer_button(
 }
 
 ///|
-fn Images::viewer_view(self : Images, language : String) -> @html.Html {
+fn Images::viewer_view(
+  self : Images,
+  language : String,
+  close : @rabbita.Cmd,
+) -> @html.Html {
   let state = self.viewer
   let items = self.viewer_items()
   let index = items.search_by(item => item.id == state.block).unwrap_or(0)
@@ -270,16 +279,16 @@ fn Images::viewer_view(self : Images, language : String) -> @html.Html {
     .map(attrs => attrs.alt)
     .filter(value => !value.is_empty())
     .unwrap_or(@i18n.text(language, "image.viewer.title"))
-  @html.node(
-    "dialog",
-    Attrs::build()
-    .id(self.viewer_id)
-    .class("image-viewer")
-    .attribute("closedby", "any")
-    .aria_label(@i18n.text(language, "image.viewer.title"))
-    .data_set("image-viewer", state.block)
-    .data_set("viewer-failed", failed.to_string())
-    .data_set("viewer-ready", ready.to_string()),
+  @modal.view(
+    self.viewer_id,
+    class="image-viewer",
+    attrs=Attrs::build()
+      .aria_label(@i18n.text(language, "image.viewer.title"))
+      .data_set("image-viewer", state.block)
+      .data_set("viewer-failed", failed.to_string())
+      .data_set("viewer-ready", ready.to_string()),
+    on_close=close,
+    light_dismiss=true,
     [
       header(class="image-viewer-header", [
         div(class="image-viewer-description", [

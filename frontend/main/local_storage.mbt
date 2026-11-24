@@ -221,6 +221,26 @@ fn cached_request(
 }
 
 ///|
+fn cache_space_documents(
+  owner : String,
+  path : String,
+  data : Json,
+) -> @rabbita.Cmd {
+  @rabbita.perform(_ => @rabbita.none, () => {
+    try {
+      let key = cache_key(owner, path)
+      if data is Null {
+        local_transaction("remove", key, "").wait() |> ignore
+      } else {
+        local_transaction("put", key, data.stringify()).wait() |> ignore
+      }
+    } catch {
+      _ => ()
+    }
+  })
+}
+
+///|
 fn persist_user(user : User) -> Unit {
   remember_local_user(@json.ToJson::to_json(user).stringify())
 }

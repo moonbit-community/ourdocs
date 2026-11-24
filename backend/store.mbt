@@ -68,6 +68,7 @@ pub fn Store::open(path : String) -> Store raise {
   db.exec_script(accounts_schema)
   db.exec_script(settings_schema)
   db.exec_script(document_management_schema)
+  db.exec_script(folder_schema)
   db.exec_script(document_sharing_schema)
   db.exec_script(document_comments_schema)
   let store = { db, }

@@ -85,13 +85,20 @@ pub fn Store::trashed_documents(
 }
 
 ///|
-/// The order belongs to the space, so every collaborator sees the same list.
-/// Concurrent additions omitted by a client remain appended to that order.
+pub(all) enum DocumentOrderScope {
+  SpaceOrder
+  FolderOrder(String?)
+}
+
+///|
+/// Folder reordering replaces only the active documents in that folder.
+/// Older clients can still submit a space-wide order.
 pub fn Store::reorder_documents(
   self : Store,
   user : User,
   space : String,
   order : Array[String],
+  scope~ : DocumentOrderScope = SpaceOrder,
 ) -> Unit raise {
   if order.is_empty() || order.length() > 512 {
     raise AccountError::Invalid("documentOrder")
@@ -100,24 +107,58 @@ pub fn Store::reorder_documents(
   let mut committed = false
   defer (if !committed { self.db.rollback() catch { _ => () } })
   guard self.space(user, space) is Some(_) else { raise AccountError::Missing }
-  let seen : Set[String] = Set([])
-  for id in order {
-    guard !seen.contains(id) &&
-      self.document_metadata(user, id).map(doc => doc.space_id) == Some(space) else {
-      raise AccountError::Invalid("documentOrder")
-    }
-    seen.add(id)
+  if scope is FolderOrder(folder) {
+    self.require_folder_parent(space, folder)
   }
-  let trailing = self.db
+  let rows = self.db
     .query(
-      "SELECT d.id FROM documents d LEFT JOIN document_order o ON o.document_id=d.id WHERE d.space_id=? ORDER BY o.position IS NULL,o.position,d.rowid DESC,d.id",
+      "SELECT d.id,COALESCE(f.folder_id,''),t.document_id IS NULL FROM documents d LEFT JOIN document_order o ON o.document_id=d.id LEFT JOIN document_folders f ON f.document_id=d.id LEFT JOIN document_trash t ON t.document_id=d.id WHERE d.space_id=? ORDER BY o.position IS NULL,o.position,d.rowid DESC,d.id",
       [Text(space)],
     )
-    .map(row => row.text(0))
-    .filter(id => !seen.contains(id))
+    .map(row => {
+      let eligible = match scope {
+        SpaceOrder => true
+        FolderOrder(parent) => row.text(1) == parent.unwrap_or("")
+      }
+      (row.text(0), eligible && row.int(2) == 1)
+    })
+  let eligible : Set[String] = Set::from_array(
+    rows.filter_map(row => if row.1 { Some(row.0) } else { None }),
+  )
+  let seen : Set[String] = Set::from_array(order)
+  guard order.length() == seen.length() &&
+    order.all(id => eligible.contains(id)) else {
+    raise AccountError::Invalid("documentOrder")
+  }
+  let sorted = match scope {
+    SpaceOrder =>
+      [..order, ..rows.map(row => row.0).filter(id => !seen.contains(id))]
+    FolderOrder(_) => {
+      let siblings = [
+        ..order,
+        ..rows.filter_map(row => {
+          if row.1 && !seen.contains(row.0) {
+            Some(row.0)
+          } else {
+            None
+          }
+        }),
+      ]
+      let mut next = 0
+      rows.map(row => {
+        if row.1 {
+          let id = siblings[next]
+          next += 1
+          id
+        } else {
+          row.0
+        }
+      })
+    }
+  }
   self.db.execute("DELETE FROM document_order WHERE space_id=?", [Text(space)])
   |> ignore
-  for index, id in [..order, ..trailing] {
+  for index, id in sorted {
     self.db.execute(
       "INSERT INTO document_order(document_id,space_id,position) VALUES (?,?,?)",
       [Text(id), Text(space), Int(index)],

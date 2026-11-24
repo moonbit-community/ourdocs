@@ -35,6 +35,9 @@ enum SpaceSettingsMsg {
 }
 
 ///|
+let space_leave_dialog_id = "space-leave-confirm"
+
+///|
 fn space_settings_component(
   user : User,
   id : String,
@@ -152,9 +155,17 @@ fn space_settings_component(
               owner=user.id,
             ),
           )
-        ConfirmLeave => ({ ..state, leaving: true, }, @rabbita.none)
-        CancelLeave => ({ ..state, leaving: false, }, @rabbita.none)
-        LeaveSpace if !state.busy =>
+        ConfirmLeave if !state.busy && !state.leaving =>
+          (
+            { ..state, leaving: true, error: "", },
+            @modal.show(
+              space_leave_dialog_id,
+              opener=space_leave_dialog_id + "-trigger",
+            ),
+          )
+        CancelLeave if !state.busy && state.leaving =>
+          ({ ..state, leaving: false, error: "", }, @rabbita.none)
+        LeaveSpace if state.leaving && !state.busy =>
           (
             { ..state, busy: true, error: "", },
             request(
@@ -167,10 +178,13 @@ fn space_settings_component(
           )
         LeftSpace(response) => {
           if response.status == 401 {
-            return ({ ..state, busy: false, }, expired)
+            return (
+              { ..state, busy: false, leaving: false, },
+              @rabbita.batch([@modal.close(space_leave_dialog_id), expired]),
+            )
           }
           if response.status == 200 {
-            ({ ..state, busy: false, }, @nav.load("/"))
+            ({ ..state, busy: false, leaving: false, }, @nav.load("/"))
           } else {
             (
               { ..state, busy: false, error: account_response_error(response), },
@@ -345,38 +359,41 @@ fn space_settings_component(
                 class="settings-description",
                 @i18n.text(language, "settings.leaveHint"),
               ),
-              if state.leaving {
-                div(class="settings-confirm", [
-                  p(@i18n.text(language, "settings.leaveConfirm")),
-                  div([
-                    button(
-                      type_="button",
-                      class="danger-button",
-                      disabled=state.busy,
-                      on_click=emit(LeaveSpace),
-                      @i18n.text(language, "settings.leaveSpace"),
-                    ),
-                    button(
-                      type_="button",
-                      class="secondary-button",
-                      on_click=emit(CancelLeave),
-                      @i18n.text(language, "action.cancel"),
-                    ),
-                  ]),
-                ])
-              } else {
-                button(
-                  type_="button",
-                  class="danger-text-button",
-                  on_click=emit(ConfirmLeave),
-                  @i18n.text(language, "settings.leaveSpace"),
-                )
-              },
+              button(
+                id=space_leave_dialog_id + "-trigger",
+                type_="button",
+                class="danger-text-button",
+                disabled=state.busy,
+                attrs=Attrs::build()
+                  .aria_haspopup("dialog")
+                  .aria_controls(space_leave_dialog_id),
+                on_click=emit(ConfirmLeave),
+                @i18n.text(language, "settings.leaveSpace"),
+              ),
+              @modal.confirm(
+                space_leave_dialog_id,
+                @i18n.text(language, "settings.leaveSpace"),
+                @i18n.text(language, "settings.leaveConfirm"),
+                @i18n.text(language, "action.cancel"),
+                @i18n.text(language, "settings.leaveSpace"),
+                emit(CancelLeave),
+                emit(LeaveSpace),
+                busy=state.busy,
+                error=if state.leaving {
+                  error_banner(language, state.error)
+                } else {
+                  nothing
+                },
+              ),
             ])
           } else {
             nothing
           },
-          error_banner(language, state.error),
+          if !state.leaving {
+            error_banner(language, state.error)
+          } else {
+            nothing
+          },
         ])
       } else if state.error.is_empty() {
         loading_view(language, false)

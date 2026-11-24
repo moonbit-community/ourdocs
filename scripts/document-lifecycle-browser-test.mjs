@@ -56,6 +56,7 @@ const titleInput = () => page.getByRole('textbox', { name: 'Document title', exa
 const titleButton = title => page.getByRole('button', { name: 'Edit title: ' + title, exact: true });
 const retryTitle = () => page.locator('.document-title-actions').getByRole('button', { name: 'Retry saving', exact: true });
 const discardTitle = () => page.getByRole('button', { name: 'Discard title draft', exact: true });
+const workspaceLink = page.locator('.breadcrumbs').getByRole('link', { name: 'Product & Design', exact: true });
 async function saved() { await page.locator('[data-save-status="saved"]').waitFor(); }
 try {
   await start();
@@ -203,7 +204,7 @@ try {
   await page.locator('.document-title-button').click(); await titleInput().fill('Planning 中文 🚀'); await titleInput().blur(); await titleButton('Planning 中文 🚀').waitFor(); await saved();
   await titleButton('Planning 中文 🚀').click(); await titleInput().fill('Unsaved draft');
   await page.route('**/api/documents/' + docId + '/title', route => route.abort());
-  page.once('dialog', dialog => dialog.dismiss()); await page.locator('.breadcrumbs a').click();
+  page.once('dialog', dialog => dialog.dismiss()); await workspaceLink.click();
   check(new URL(page.url()).pathname === '/documents/' + docId, 'navigation protects unsaved title');
   await retryTitle().waitFor();
   await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'中文',exact:true}).click();
@@ -276,7 +277,7 @@ try {
   await page.getByRole('alert').filter({ hasText: 'Use a single-line title' }).waitFor();
   check(await titleInput().inputValue() === '   ', 'empty title validation retains the draft');
   await discardTitle().click();
-  await page.locator('.breadcrumbs a').click();
+  await workspaceLink.click();
   await page.locator('.document-table').getByRole('link', { name: 'Another writer title', exact: true }).waitFor();
   check(true, 'workspace list receives renamed title without reload');
   await page.locator('.document-table').getByRole('link', { name: 'Another writer title', exact: true }).click();
@@ -286,7 +287,7 @@ try {
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'long title form fits narrow viewport');
   await page.screenshot({ path: join(directory, 'title-mobile.png'), fullPage: true });
   await titleInput().press('Escape');
-  await page.locator('.breadcrumbs a').click();
+  await workspaceLink.click();
   async function setCompactLanguage(preferences, option, save, lang) {
     await page.locator('#account-menu-trigger').click();
     await page.getByRole('menuitem', { name: preferences, exact: true }).click();
@@ -294,7 +295,7 @@ try {
     await page.getByRole('option', { name: option, exact: true }).click();
     await page.getByRole('button', { name: save, exact: true }).click();
     await page.waitForFunction(lang => document.documentElement.lang === lang, lang);
-    await page.locator('.breadcrumbs a').click();
+    await workspaceLink.click();
   }
   await setCompactLanguage('Preferences', '中文', 'Save changes', 'zh-CN');
   await page.getByRole('button', { name: '新建文档', exact: true }).waitFor();

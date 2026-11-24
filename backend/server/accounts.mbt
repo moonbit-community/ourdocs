@@ -19,6 +19,9 @@ async fn account_error(res : @moonback.Responder, error : Error) -> Unit {
     @store.AccountError::Limited => (429, "account.limited")
     @store.AccountError::Missing => (404, "missing")
     @store.AccountError::Forbidden => (403, "account.forbidden")
+    @store.FolderError::DuplicateName => (409, "folders.nameTaken")
+    @store.FolderError::NotEmpty => (409, "folders.notEmpty")
+    @store.FolderError::Cycle => (409, "folders.invalidMove")
     _ => (500, "server")
   }
   res.send_json({ "error": code }, status~, headers=private_headers())

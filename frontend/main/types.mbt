@@ -34,6 +34,23 @@ struct Document {
 struct SpaceData {
   space : Space
   documents : Array[Document]
+  structure : FolderIndex?
+}
+
+///|
+#derive(Eq, @json.FromJson)
+struct Folder {
+  id : String
+  name : String
+  parent_id : String?
+  position : Int32?
+}
+
+///|
+#derive(Eq, @json.FromJson)
+struct FolderIndex {
+  folders : Array[Folder]
+  locations : Map[String, String]
 }
 
 ///|

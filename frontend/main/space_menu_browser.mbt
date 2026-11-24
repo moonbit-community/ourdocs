@@ -10,9 +10,13 @@ fn load_space_menu(
 ) -> @sub.RunningSub? {
   guard payload is SpaceMenuBinding(emit) else { return None }
   let mut tagger = emit
-  let sort_stop = listen_sortable_list("spaces", (id, before) => {
-    scheduler.add(tagger(MoveSpace(id, before)))
-  })
+  let sort_stop = listen_sortable_list(
+    "spaces",
+    (id, _, before, _) => scheduler.add(tagger(MoveSpace(id, before))),
+    (_, _, _) => (),
+    _ => (),
+    (_, _) => true,
+  )
   let stop = listen_space_menu((id, before) => {
     scheduler.add(tagger(MoveSpace(id, before)))
   })

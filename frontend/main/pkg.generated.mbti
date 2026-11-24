@@ -57,6 +57,9 @@ type ChromePreferenceMsg
 type ChromePreferences
 
 #derive(Eq)
+type CreateAttempt
+
+#derive(Eq)
 type CreateModel
 
 type CreateMsg
@@ -83,6 +86,20 @@ type DocumentManagementMsg
 
 #derive(Eq)
 type DraftBundle
+
+#derive(Eq, @json.FromJson)
+type Folder
+
+#derive(Eq)
+type FolderAction
+
+#derive(Eq)
+type FolderForm
+
+#derive(Eq, @json.FromJson)
+type FolderIndex
+
+type FolderMsg
 
 #derive(Eq)
 type ImageViewer

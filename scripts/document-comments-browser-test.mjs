@@ -339,6 +339,23 @@ try {
     await alice.screenshot({ path: join(directory, 'comments-desktop.png') });
   }
 
+  const sidebarDocument = alice.locator('.sidebar-document-row[data-sort-id="welcome"]');
+  await sidebarDocument.hover();
+  await sidebarDocument.locator('.document-more').click();
+  await alice.getByRole('button', { name: 'Move to trash', exact: true }).click();
+  const trashConfirmation = alice.locator('#document-trash-confirm');
+  await trashConfirmation.waitFor();
+  await alice.setViewportSize({ width: 390, height: 844 });
+  await alice.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await alice.locator('.comments-dialog:modal').count(), 0);
+  const cancelTrash = trashConfirmation.getByRole('button', { name: 'Cancel', exact: true });
+  assert.ok(await cancelTrash.evaluate(button => document.activeElement === button));
+  await alice.keyboard.press('Escape');
+  await trashConfirmation.waitFor({ state: 'hidden' });
+  await alice.locator('.comments-dialog:modal').waitFor();
+  await alice.setViewportSize({ width: 1420, height: 920 });
+  await alice.locator('.comments-dialog[open]:not(:modal)').waitFor();
+
   const { token } = await responseJson(await alice.request.post(api + '/shares', { headers, data: { role: 'viewer' } }), 201);
   await responseJson(await bob.request.post('/api/document-shares/claim', { headers, data: { token } }));
   await bob.goto(url);
@@ -362,6 +379,13 @@ try {
   await expectHighlight(bob, true);
   await open(bob);
   await panel(bob).waitFor();
+  await panel(bob).getByRole('button', { name: 'Close comments', exact: true }).focus();
+  await bob.setViewportSize({ width: 1420, height: 920 });
+  await bob.waitForFunction(() => document.querySelector('.comments-dialog[open]:not(:modal)'));
+  assert.ok(await panel(bob).getByRole('button', { name: 'Close comments', exact: true })
+    .evaluate(button => document.activeElement === button));
+  await bob.setViewportSize({ width: 390, height: 844 });
+  await bob.waitForFunction(() => document.querySelector('.comments-dialog:modal'));
   await bob.keyboard.press('Escape');
   await panel(bob).waitFor({ state: 'hidden' });
   await bob.waitForFunction(() => {

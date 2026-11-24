@@ -101,7 +101,40 @@ try{
   if (width===1440) await page.getByRole('link',{name:'General',exact:true}).click();
  }
  await page.setViewportSize({width:1440,height:1000});
- await page.getByRole('button',{name:'Remove collaborator',exact:true}).click();await page.getByRole('button',{name:'Cancel',exact:true}).waitFor();check((await member.get('/api/documents/welcome')).status()===200,'confirmation does not remove a collaborator prematurely');await page.locator('.settings-confirm').getByRole('button',{name:'Remove collaborator',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('.settings-confirm'));check((await member.get('/api/documents/welcome')).status()===404,'removed collaborator loses document access');await member.dispose();
+ const memberPage = await pageFor();
+ await memberPage.goto(baseURL + '/login');
+ await memberPage.getByLabel('Username', { exact: true }).fill('charlie');
+ await memberPage.getByLabel('Password', { exact: true }).fill('Ourdocs123!');
+ await memberPage.getByRole('button', { name: 'Sign in', exact: true }).click();
+ await memberPage.waitForURL('**/spaces/product');
+ await memberPage.goto(baseURL + '/spaces/product/settings');
+ const leaveTrigger = memberPage.getByRole('button', { name: 'Leave space', exact: true });
+ await leaveTrigger.click();
+ const leaveDialog = memberPage.getByRole('dialog', { name: 'Leave space', exact: true });
+ await leaveDialog.waitFor();
+ const leaveCancel = leaveDialog.getByRole('button', { name: 'Cancel', exact: true });
+ check(await leaveDialog.evaluate(dialog => dialog.matches(':modal')), 'leaving a space opens a native confirmation');
+ check(await leaveCancel.evaluate(button => button === document.activeElement), 'Cancel receives initial focus when leaving a space');
+ await leaveCancel.click();
+ await leaveDialog.waitFor({ state: 'hidden' });
+ check(await leaveTrigger.evaluate(button => button === document.activeElement), 'canceling restores focus to Leave space');
+ check((await member.get('/api/documents/welcome')).status() === 200, 'canceling keeps space access');
+
+ const removeTrigger = page.getByRole('button', { name: 'Remove collaborator', exact: true });
+ const removeDialog = page.getByRole('dialog', { name: 'Remove collaborator', exact: true });
+ await removeTrigger.click();
+ await removeDialog.waitFor();
+ check(await removeDialog.evaluate(dialog => dialog.matches(':modal')), 'removing a collaborator opens a native confirmation');
+ check((await member.get('/api/documents/welcome')).status() === 200, 'opening the confirmation keeps collaborator access');
+ await page.keyboard.press('Escape');
+ await removeDialog.waitFor({ state: 'hidden' });
+ check(await removeTrigger.evaluate(button => button === document.activeElement), 'Escape restores focus to Remove collaborator');
+ await removeTrigger.click();
+ await removeDialog.getByRole('button', { name: 'Remove collaborator', exact: true }).click();
+ await removeDialog.waitFor({ state: 'hidden' });
+ await removeTrigger.waitFor({ state: 'hidden' });
+ check((await member.get('/api/documents/welcome')).status() === 404, 'the removed collaborator loses document access');
+ await member.dispose();
  await page.locator('#account-menu-trigger').click();await page.getByRole('menuitem',{name:'Personal settings',exact:true}).click();await page.getByRole('button',{name:'Remove',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('.user-avatar img'));check(true,'avatar removal restores the identity initial');
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Personal and space settings passed ('+checks+' assertions). Evidence: '+directory);
 }catch(error){console.error(log);console.error(errors);for(const [index,context]of contexts.entries())for(const page of context.pages()){console.error(await page.locator('body').innerText());await page.screenshot({path:join(directory,'failure-'+index+'.png'),fullPage:true,animations:'disabled'});}throw error;}finally{await writeFile(join(directory,'server.log'),log);for(const context of contexts)await context.close();await closeBrowser(browser);if(server)await stopChildServer(server);}

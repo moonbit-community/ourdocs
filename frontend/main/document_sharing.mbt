@@ -23,12 +23,7 @@ extern "js" fn document_share_url(token : String) -> String =
   #|token => new URL('/shared/' + token, location.origin).href
 
 ///|
-extern "js" fn share_dialog(open : Bool) -> Unit =
-  #|open => {
-  #| const dialog = document.getElementById('document-share-dialog');
-  #| if (open && dialog && !dialog.open) dialog.showModal();
-  #| if (!open && dialog?.open) dialog.close();
-  #|}
+let share_dialog_id = "document-share-dialog"
 
 ///|
 extern "js" fn copy_share_url(url : String) -> @js.Promise[Bool] =
@@ -192,15 +187,11 @@ fn document_share_component(
           (
             { ..state, busy: true, notice: "", },
             @rabbita.batch([
-              @cmd.custom_cmd(_ => share_dialog(true), kind=@cmd.after_render),
+              @modal.show(share_dialog_id, opener=share_dialog_id + "-trigger"),
               load,
             ]),
           )
-        CloseShare =>
-          (
-            state,
-            @cmd.custom_cmd(_ => share_dialog(false), kind=@cmd.after_render),
-          )
+        CloseShare => (state, @modal.close(share_dialog_id))
         SetShareRole(role) => ({ ..state, role, }, @rabbita.none)
         CreateShare =>
           (
@@ -299,18 +290,19 @@ fn share_panel_view(
 ) -> @html.Html {
   div(class="document-share", [
     button(
+      id=share_dialog_id + "-trigger",
       type_="button",
       class="text-button",
       on_click=emit(OpenShare),
-      attrs=Attrs::build().aria_haspopup("dialog"),
+      attrs=Attrs::build()
+        .aria_haspopup("dialog")
+        .aria_controls(share_dialog_id),
       @i18n.text(language, "share.action"),
     ),
-    @html.node(
-      "dialog",
-      Attrs::build()
-      .id("document-share-dialog")
-      .class("document-share-dialog")
-      .aria_labelledby("document-share-heading"),
+    @modal.view(
+      share_dialog_id,
+      class="document-share-dialog",
+      attrs=Attrs::build().aria_labelledby("document-share-heading"),
       [
         header(class="document-share-heading", [
           @html.h2(
@@ -321,7 +313,9 @@ fn share_panel_view(
             type_="button",
             class="icon-button",
             on_click=emit(CloseShare),
-            attrs=Attrs::build().aria_label(@i18n.text(language, "share.close")),
+            attrs=Attrs::build()
+              .aria_label(@i18n.text(language, "share.close"))
+              .autofocus(true),
             icon("close"),
           ),
         ]),
