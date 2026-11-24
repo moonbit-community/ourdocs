@@ -17,6 +17,7 @@ fn authenticated_component(
     visit_notification,
   )
   let (layout, layout_emit) = sidebar_layout_component(user.id)
+  let join_invitation : Ref[SpaceJoinInvitation?] = { val: None, }
   let (selected_space, set_space) = @rabbita.create_variable(
     encoded(user.main_space_id),
   )
@@ -31,7 +32,7 @@ fn authenticated_component(
     id => {
       workspace_component(
         id, user, session, emit, path, language, locale, set_space, apply_preferences,
-        layout, layout_emit, route, notifications,
+        layout, layout_emit, route, notifications, join_invitation,
       )
     },
     by=id => id,
@@ -53,6 +54,7 @@ fn workspace_component(
   layout_emit : @rabbita.Emit[SidebarMsg],
   route : @rabbita.Val[RouteLocation],
   notifications : @rabbita.Val[@html.Html],
+  join_invitation : Ref[SpaceJoinInvitation?],
 ) -> @rabbita.Val[@html.Html] {
   let (data, refresh) : (@rabbita.Val[LoadState[SpaceData]], _) = resource_component(
     "/api/spaces/\{id}/documents",
@@ -98,6 +100,13 @@ fn workspace_component(
     owner=user.id,
     cache=false,
   )
+  let breadcrumb_data = data.map4(shared, path, language, (
+    data,
+    shared,
+    path,
+    language,
+  ) => workspace_breadcrumb_data(id, data, shared, path, language))
+  let breadcrumbs = workspace_breadcrumbs_component(breadcrumb_data)
   let newly_created : Ref[String?] = { val: None, }
   let controls = spaces_navigation(
     user,
@@ -196,7 +205,7 @@ fn workspace_component(
         if focus_new {
           newly_created.val = None
         }
-        reader_component(
+        return reader_component(
           id,
           language,
           emit(Expired),
@@ -234,13 +243,16 @@ fn workspace_component(
               ("", 0)
             }
           }),
+          join_invitation,
         )
-      } else if document_share_path(current) {
+      }
+      if document_share_path(current) {
         claim_share_component(
           user.id,
           language,
           emit(Expired),
           refresh_shared(Refresh),
+          join_invitation,
         )
       } else if current == "/spaces/" + id + "/trash" {
         document_management.view2(language, (state, language) => {
@@ -333,12 +345,15 @@ fn workspace_component(
     },
   )
   let account = account_menu_component(session, language, path, emit(Logout))
-  let chrome = content.map4(account, notifications, folder_dialog, (
-    content,
+  let chrome = content.map5(
     account,
-    inbox,
-    dialog,
-  ) => (content, account, inbox, dialog))
+    notifications,
+    folder_dialog,
+    breadcrumbs,
+    (content, account, inbox, dialog, breadcrumbs) => {
+      (content, account, inbox, dialog, breadcrumbs)
+    },
+  )
   sidebar_data.view6(path, language, locale, session, chrome, (
     data,
     path,
@@ -348,16 +363,17 @@ fn workspace_component(
     chrome,
   ) => {
     let (data, controls, management, layout, shared, expanded, create) = data
-    let (content, account, inbox, dialog) = chrome
+    let (content, account, inbox, dialog, breadcrumbs) = chrome
     let (space, documents, folder_index) = match data {
       Ready(data) => (Some(data.space), data.documents, data.folder_index())
       _ => (None, [], empty_folder_index)
     }
+    let space_document_ids : Set[String] = Set(documents.map(doc => doc.id))
     let shared = match shared {
-      Ready(list) => list.documents
+      Ready(list) =>
+        list.documents.filter(doc => !space_document_ids.contains(doc.id))
       _ => []
     }
-    let shared_ids : Set[String] = Set(shared.map(doc => doc.id))
     let active_document = documents
       .iter()
       .concat(shared.iter())
@@ -386,7 +402,7 @@ fn workspace_component(
         sidebar(
           language,
           space,
-          documents.filter(doc => !shared_ids.contains(doc.id)),
+          documents,
           folder_index,
           shared,
           document_id(path),
@@ -404,15 +420,7 @@ fn workspace_component(
           layout_emit,
         ),
         workspace_header(
-          space,
-          active_document,
-          folder_index.trail(current_folder),
-          at_workspace,
-          language,
-          locale,
-          layout,
-          layout_emit,
-          account,
+          breadcrumbs, language, at_workspace, locale, layout, layout_emit, account,
           inbox,
         ),
         main_(
@@ -435,11 +443,9 @@ fn workspace_component(
 
 ///|
 fn workspace_header(
-  space : Space?,
-  document : Document?,
-  folders : Array[Folder],
-  at_workspace : Bool,
+  breadcrumbs : @html.Html,
   language : String,
+  at_workspace : Bool,
   locale : @html.Html,
   layout : SidebarLayout,
   layout_emit : @rabbita.Emit[SidebarMsg],
@@ -466,7 +472,7 @@ fn workspace_header(
       } else {
         nothing
       },
-      workspace_breadcrumbs(space, document, folders, at_workspace, language),
+      breadcrumbs,
       div(class="topbar-actions", [locale, inbox, account]),
     ],
   )

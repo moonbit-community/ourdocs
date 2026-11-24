@@ -34,16 +34,18 @@ fn document_sharing_routes(
   })
   ctx.post("/api/document-shares/claim", (req, res) => {
     guard share_user(db, req, res, mutation=true) is Some(user) else { return }
-    guard metadata_body(req) is Some({ "token": String(token), .. }) else {
+    guard metadata_body(req) is Some({ "token": String(token), .. } as body) else {
       account_error(res, @store.AccountError::Missing)
       return
     }
+    let join_space = body is { "join_space": True, .. }
     account_reply(res, () => {
-      (
-        { "id": Json(db.claim_document_share(user, token)) },
-        200,
-        private_headers(),
-      )
+      let claim = match db.claim_document_space_share(user, token, join_space) {
+        Some(claim) => claim
+        None if join_space => raise @store.AccountError::Missing
+        None => { "id": Json(db.claim_document_share(user, token)) }
+      }
+      (claim, 200, private_headers())
     })
   })
   ctx.get("/api/documents/:id/shares", (req, res) => {

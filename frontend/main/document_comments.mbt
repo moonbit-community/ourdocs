@@ -52,6 +52,17 @@ priv struct CommentPage {
 }
 
 ///|
+#derive(Eq)
+priv struct ResolvedComments {
+  expanded : Bool
+  cursor : String
+  page : CommentPage?
+  ticket : Int32
+  loading : Bool
+  load_error : String
+}
+
+///|
 #derive(Eq, FromJson)
 priv struct CommentDetail {
   thread : CommentThread
@@ -108,10 +119,38 @@ priv struct NewCommentDraft {
 
 ///|
 #derive(Eq)
+priv enum DocumentPanel {
+  CommentsPanel
+  OutlinePanel
+  SharingPanel
+}
+
+///|
+fn DocumentPanel::trigger_id(self : DocumentPanel, dialog : String) -> String {
+  dialog +
+  (match self {
+    CommentsPanel => "-trigger"
+    OutlinePanel => "-outline-trigger"
+    SharingPanel => "-share-trigger"
+  })
+}
+
+///|
+fn DocumentPanel::title_key(self : DocumentPanel) -> String {
+  match self {
+    CommentsPanel => "comments.title"
+    OutlinePanel => "outline.title"
+    SharingPanel => "share.action"
+  }
+}
+
+///|
+#derive(Eq)
 priv struct Comments {
   open : Bool
+  panel : DocumentPanel
   mode : CommentMode
-  resolved : Bool
+  resolved : ResolvedComments
   cursor : String
   page : CommentPage?
   detail : CommentDetail?
@@ -133,17 +172,20 @@ priv struct Comments {
 
 ///|
 priv enum CommentMsg {
-  ToggleComments
+  ToggleDocumentPanel(DocumentPanel)
+  SelectDocumentPanel(DocumentPanel)
   CloseComments
   CommentsClosed
   NewComment(Bool)
   OpenComment(String, CommentOrigin)
   CommentLinkCleared
-  CommentFilter(Bool)
+  ResolvedCommentsToggled(Bool)
+  ResolvedCommentsCursor(String)
   CommentCursor(String)
   CommentList
   RefreshComments
   CommentsLoaded(Int32, Response)
+  ResolvedCommentsLoaded(Int32, Response)
   CommentAnchorsLoaded(Int32, Response)
   CommentInput(String)
   RemoveCommentTarget
@@ -182,12 +224,7 @@ fn load_comments(
 ) -> (Comments, @rabbita.Cmd) {
   let cursor = if state.cursor.is_empty() { "0" } else { encoded(state.cursor) }
   let url = match state.mode {
-    BrowseComments =>
-      path +
-      "?resolved=" +
-      (if state.resolved { "1" } else { "0" }) +
-      "&before=" +
-      cursor
+    BrowseComments => path + "?resolved=0&before=" + cursor
     ReadThread(id) => path + "/" + encoded(id) + "?before=" + cursor
     WriteComment => return (state, @rabbita.none)
   }
@@ -205,6 +242,57 @@ fn load_comments(
 }
 
 ///|
+fn load_resolved_comments(
+  state : Comments,
+  path : String,
+  owner : String,
+  emit : @rabbita.Emit[CommentMsg],
+) -> (Comments, @rabbita.Cmd) {
+  let resolved = state.resolved
+  guard state.comments_open() &&
+    state.mode is BrowseComments &&
+    resolved.expanded else {
+    return (state, @rabbita.none)
+  }
+  let cursor = if resolved.cursor.is_empty() {
+    "0"
+  } else {
+    encoded(resolved.cursor)
+  }
+  let ticket = resolved.ticket + 1
+  (
+    { ..state, resolved: { ..resolved, ticket, loading: true, }, },
+    request(
+      path + "?resolved=1&before=" + cursor,
+      "GET",
+      Json::null(),
+      emit.map(response => ResolvedCommentsLoaded(ticket, response)),
+      owner~,
+    ),
+  )
+}
+
+///|
+fn refresh_comment_panel(
+  state : Comments,
+  path : String,
+  owner : String,
+  emit : @rabbita.Emit[CommentMsg],
+) -> (Comments, @rabbita.Cmd) {
+  let (next, active) = if state.loading {
+    (state, @rabbita.none)
+  } else {
+    load_comments(state, path, owner, emit)
+  }
+  let (next, resolved) = if next.resolved.loading {
+    (next, @rabbita.none)
+  } else {
+    load_resolved_comments(next, path, owner, emit)
+  }
+  (next, @rabbita.batch([active, resolved]))
+}
+
+///|
 fn Comments::switch_to(self : Comments, mode : CommentMode) -> Comments {
   {
     ..self,
@@ -219,6 +307,11 @@ fn Comments::switch_to(self : Comments, mode : CommentMode) -> Comments {
     reveal: FollowDiscussion,
     reveal_behind_drawer: false,
   }
+}
+
+///|
+fn Comments::comments_open(self : Comments) -> Bool {
+  self.open && self.panel is CommentsPanel
 }
 
 ///|
@@ -322,24 +415,36 @@ fn update_comments(
   editor : @browser.Editor,
   session : @collab.Session,
   can_edit : Bool,
+  refresh_sharing : @rabbita.Cmd,
   expired : @rabbita.Cmd,
 ) -> (Comments, @rabbita.Cmd) {
   let dialog = editor.id + "-comments"
   match msg {
-    ToggleComments if state.open => (state, emit(CloseComments))
-    ToggleComments => {
-      let (next, load) = load_comments(
-        {
-          ..state,
-          open: true,
-          reveal: FollowDiscussion,
-          reveal_behind_drawer: false,
-        },
-        path,
-        owner,
-        emit,
-      )
-      (next, @rabbita.batch([load, change_comments_dialog(dialog, true)]))
+    ToggleDocumentPanel(panel) if state.open && state.panel == panel =>
+      (state, emit(CloseComments))
+    SelectDocumentPanel(panel) if !state.open || state.panel == panel =>
+      (state, @rabbita.none)
+    ToggleDocumentPanel(panel) | SelectDocumentPanel(panel) => {
+      let (next, open) = if msg is ToggleDocumentPanel(_) {
+        (
+          {
+            ..state,
+            open: true,
+            panel,
+            reveal: FollowDiscussion,
+            reveal_behind_drawer: false,
+          },
+          change_comments_dialog(dialog, true, opener=panel.trigger_id(dialog)),
+        )
+      } else {
+        ({ ..state, panel, }, @rabbita.none)
+      }
+      let (next, load) = match panel {
+        CommentsPanel => refresh_comment_panel(next, path, owner, emit)
+        OutlinePanel => (next, @rabbita.none)
+        SharingPanel => (next, refresh_sharing)
+      }
+      (next, @rabbita.batch([load, open]))
     }
     CloseComments =>
       (
@@ -367,7 +472,7 @@ fn update_comments(
       let next = state.switch_to(WriteComment)
       if !state.new_draft.message.text.trim().is_empty() {
         return (
-          { ..next, open: true, },
+          { ..next, open: true, panel: CommentsPanel, },
           change_comments_dialog(dialog, true, compose=true),
         )
       }
@@ -383,6 +488,7 @@ fn update_comments(
         {
           ..next,
           open: true,
+          panel: CommentsPanel,
           new_draft: { message: empty_comment_draft, target, },
         },
         change_comments_dialog(dialog, true, compose=true),
@@ -390,13 +496,14 @@ fn update_comments(
     }
     OpenComment(id, CommentLink) if state.posting =>
       ({ ..state, pending_link: Some(id), }, @rabbita.none)
-    OpenComment(id, CommentMarkerClick) if state.open &&
+    OpenComment(id, CommentMarkerClick) if state.comments_open() &&
       state.mode == ReadThread(id) => (state, @rabbita.none)
     OpenComment(id, origin) if !state.posting => {
       let (next, load) = load_comments(
         {
           ..state.switch_to(ReadThread(id)),
           open: true,
+          panel: CommentsPanel,
           jump: state.jump + 1,
           reveal: if origin is CommentMarkerClick {
             StayAtMarker
@@ -417,15 +524,21 @@ fn update_comments(
       (next, @rabbita.batch([load, command]))
     }
     CommentLinkCleared => ({ ..state, pending_link: None, }, @rabbita.none)
-    CommentFilter(resolved) if state.resolved != resolved && !state.posting =>
-      load_comments(
-        { ..state.switch_to(BrowseComments), resolved, },
-        path,
-        owner,
-        emit,
-      )
+    ResolvedCommentsToggled(expanded) if state.resolved.expanded != expanded => {
+      let resolved = {
+        ..state.resolved,
+        expanded,
+        ticket: state.resolved.ticket + 1,
+        loading: false,
+      }
+      load_resolved_comments({ ..state, resolved, }, path, owner, emit)
+    }
+    ResolvedCommentsCursor(cursor) if !state.resolved.loading => {
+      let resolved = { ..state.resolved, cursor, page: None, load_error: "", }
+      load_resolved_comments({ ..state, resolved, }, path, owner, emit)
+    }
     CommentList if !state.posting => {
-      let (next, load) = load_comments(
+      let (next, load) = refresh_comment_panel(
         state.switch_to(BrowseComments),
         path,
         owner,
@@ -446,8 +559,8 @@ fn update_comments(
       } else {
         load_comment_anchors(state, path, owner, emit)
       }
-      if state.open && !state.loading {
-        let (next, panel) = load_comments(next, path, owner, emit)
+      if state.comments_open() {
+        let (next, panel) = refresh_comment_panel(next, path, owner, emit)
         (next, @rabbita.batch([anchors, panel]))
       } else {
         (next, anchors)
@@ -466,6 +579,30 @@ fn update_comments(
         }
         _ => (next, @rabbita.none)
       }
+    }
+    ResolvedCommentsLoaded(ticket, response) if ticket == state.resolved.ticket => {
+      let resolved = { ..state.resolved, loading: false, }
+      let (resolved, command) = match response.status {
+        200 =>
+          (
+            {
+              ..resolved,
+              page: Some(@json.from_json(response.data)),
+              load_error: "",
+            } catch {
+              _ => { ..resolved, load_error: "comments.loadFailed", }
+            },
+            @rabbita.none,
+          )
+        401 => ({ ..resolved, page: None, }, expired)
+        403 | 404 =>
+          (
+            { ..resolved, page: None, load_error: "comments.unavailable", },
+            @rabbita.none,
+          )
+        _ => ({ ..resolved, load_error: "comments.loadFailed", }, @rabbita.none)
+      }
+      ({ ..state, resolved, }, command)
     }
     CommentsLoaded(ticket, response) if ticket == state.ticket => {
       let next = { ..state, loading: false, }
@@ -616,6 +753,7 @@ fn update_comments(
         {
           ..state,
           open: !mobile,
+          panel: CommentsPanel,
           jump: state.jump + 1,
           reveal: ViewCommentSource,
           reveal_behind_drawer: mobile,
@@ -658,7 +796,7 @@ fn finish_comment_write(
       BrowseComments => next
     }
     let (next, load) = load_comments(next, path, owner, emit)
-    let focus = if state.mode is WriteComment && state.open {
+    let focus = if state.mode is WriteComment && state.comments_open() {
       focus_comment_heading(dialog, "thread")
     } else {
       @rabbita.none
@@ -707,7 +845,7 @@ fn finish_comment_write(
 }
 
 ///|
-fn document_comments_component(
+fn document_panel_component(
   data : DocumentData,
   editor : @browser.Editor,
   session : @collab.Session,
@@ -720,13 +858,27 @@ fn document_comments_component(
   let id = editor.id + "-comments"
   let path = "/api/documents/\{encoded(data.document.id)}/comments"
   let can_edit = data.can_edit()
+  let can_share = data.access is Some({ can_share: true, .. })
+  let (share, refresh_sharing) = if can_share {
+    document_share_component(data.document.id, owner, language, id)
+  } else {
+    (@rabbita.Val::constant(nothing), @rabbita.none)
+  }
   let (state, emit) = @rabbita.create_state_with_input(
     input=live.map2(link, (live, link) => (live, link)),
     init=(emit, _) => {
       let state = {
         open: false,
+        panel: CommentsPanel,
         mode: BrowseComments,
-        resolved: false,
+        resolved: {
+          expanded: false,
+          cursor: "",
+          page: None,
+          ticket: 0,
+          loading: false,
+          load_error: "",
+        },
         cursor: "",
         page: None,
         detail: None,
@@ -762,6 +914,7 @@ fn document_comments_component(
         editor,
         session,
         can_edit,
+        refresh_sharing,
         expired,
       )
     },
@@ -792,20 +945,36 @@ fn document_comments_component(
       ])
     },
   )
-  let trigger = state.view2(language, (state, language) => {
-    let label = @i18n.text(language, "comments.title")
-    button(
-      type_="button",
-      id=id + "-trigger",
-      class="icon-button comments-trigger",
-      attrs=Attrs::build()
-        .aria_label(label)
-        .aria_controls(id)
-        .aria_expanded(state.open.to_string())
-        .data_set("tooltip", label),
-      on_click=emit(ToggleComments),
-      icon("comment"),
+  let triggers = state.view2(language, (state, language) => {
+    div(class="document-panel-triggers", [
+      document_panel_trigger(id, state, OutlinePanel, language, emit),
+      document_panel_trigger(id, state, CommentsPanel, language, emit),
+      if can_share {
+        document_panel_trigger(id, state, SharingPanel, language, emit)
+      } else {
+        nothing
+      },
+    ])
+  })
+  let outline = document_outline_component(
+    editor,
+    language,
+    state.map(state => state.panel is OutlinePanel),
+  )
+  let modal_toasts = state
+    .map(state => state.open && can_share)
+    .switch_by(
+      open => {
+        if open {
+          @toast.view(toast_labels(language), scope=id)
+        } else {
+          @rabbita.Val::constant(nothing)
+        }
+      },
+      by=open => open.to_string(),
     )
+  let share_and_toasts = share.map2(modal_toasts, (share, toasts) => {
+    (share, toasts)
   })
   let marker_json = state
     .map(state => state.anchors)
@@ -836,59 +1005,69 @@ fn document_comments_component(
         @json.to_json(markers).stringify()
       },
     )
-  let panel = state.view5(language, live, editor.state, marker_json, (
-    state,
+  let panel = state.view7(
     language,
     live,
-    view,
-    markers,
-  ) => {
-    paint_comment_markers(editor.id, markers)
-    let resolve = (a, b) => session.resolve_text_range(a, b)
-    let range = if (state.open || state.reveal_behind_drawer) && !view.composing {
-      match state.mode {
-        WriteComment =>
-          state.new_draft.target.bind(draft => draft.target.resolve(resolve))
-        ReadThread(_) if state.detail is Some(detail) &&
-          live.revision >= detail.thread.document_revision =>
-          detail.thread.target.bind(target => target.resolve(resolve))
-        _ => None
-      }
-    } else {
-      None
-    }
-    let hidden_resolved = state.mode is ReadThread(_) &&
-      state.detail is Some({ thread: { resolved: true, .. }, .. }) &&
-      state.reveal != ViewCommentSource
-    if !hidden_resolved && range is Some(range) {
-      let jump = if state.mode is ReadThread(_) &&
-        state.reveal != StayAtMarker &&
-        (!state.open || !comments_compact()) {
-        state.jump
+    editor.state,
+    marker_json,
+    outline,
+    share_and_toasts,
+    (state, language, live, view, markers, outline, share_and_toasts) => {
+      let (share, toasts) = share_and_toasts
+      paint_comment_markers(editor.id, markers)
+      let resolve = (a, b) => session.resolve_text_range(a, b)
+      let range = if (
+          state.comments_open() || (state.reveal_behind_drawer && !state.open)
+        ) &&
+        !view.composing {
+        match state.mode {
+          WriteComment =>
+            state.new_draft.target.bind(draft => draft.target.resolve(resolve))
+          ReadThread(_) if state.detail is Some(detail) &&
+            live.revision >= detail.thread.document_revision =>
+            detail.thread.target.bind(target => target.resolve(resolve))
+          _ => None
+        }
       } else {
-        0
+        None
       }
-      paint_comment_range(
-        editor.id,
-        range.block,
-        range.start,
-        range.end,
-        range.text,
-        jump,
+      let hidden_resolved = state.mode is ReadThread(_) &&
+        state.detail is Some({ thread: { resolved: true, .. }, .. }) &&
+        state.reveal != ViewCommentSource
+      if !hidden_resolved && range is Some(range) {
+        let jump = if state.mode is ReadThread(_) &&
+          state.reveal != StayAtMarker &&
+          (!state.open || !comments_compact()) {
+          state.jump
+        } else {
+          0
+        }
+        paint_comment_range(
+          editor.id,
+          range.block,
+          range.start,
+          range.end,
+          range.text,
+          jump,
+        )
+      } else {
+        paint_comment_range(editor.id, "", 0, 0, "", 0)
+      }
+      document_panel_view(
+        state,
+        id,
+        language,
+        outline,
+        share,
+        toasts,
+        can_edit,
+        can_share,
+        live,
+        session,
+        range is Some(_),
+        emit,
       )
-    } else {
-      paint_comment_range(editor.id, "", 0, 0, "", 0)
-    }
-    comments_dialog_view(
-      state,
-      id,
-      language,
-      can_edit,
-      live,
-      session,
-      range is Some(_),
-      emit,
-    )
-  })
-  (trigger, panel, emit.map(_ => NewComment(true)))
+    },
+  )
+  (triggers, panel, emit.map(_ => NewComment(true)))
 }

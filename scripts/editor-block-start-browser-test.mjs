@@ -23,6 +23,44 @@ try{
   await page.keyboard.press('ControlOrMeta+z');await frames();check((await state()).leaves.at(-1).id===leaf.id,'undo restores paragraph identity');
   await page.keyboard.press('ControlOrMeta+z');await frames();check(await surface.locator(`[data-block-id=${JSON.stringify(leaf.id)}]`).evaluate((el,command)=>el.tagName.toLowerCase()===command.replace('heading','h'),command),'undo restores '+command+' type');
  }
+ await surface.focus();
+ await page.keyboard.press('ControlOrMeta+a');
+ await surface.evaluate(element => {
+  const clipboardData = new DataTransfer();
+  clipboardData.setData('text/html', '<p>Before</p><p><br></p><h2>Keep this heading</h2><p><br></p><p>After</p>');
+  element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+ });
+ const heading = surface.locator('h2[data-block-id]').filter({ hasText: 'Keep this heading' });
+ await heading.waitFor();
+ const original = await state();
+ const headingId = await heading.getAttribute('data-block-id');
+ const headingIndex = original.leaves.findIndex(leaf => leaf.id === headingId);
+ const emptyBefore = original.leaves[headingIndex - 1];
+ const emptyAfter = original.leaves[headingIndex + 1];
+ check(emptyBefore.text === '' && emptyAfter.text === '', 'empty paragraphs surround the heading');
+ const blockIds = state => state.leaves.map(leaf => leaf.id);
+ await heading.click();
+ await page.keyboard.press('Home');
+ await page.keyboard.press('Backspace');
+ await frames();
+ const beforeRemoved = await state();
+ assert.deepEqual(blockIds(beforeRemoved), blockIds(original).filter(id => id !== emptyBefore.id));
+ check(beforeRemoved.anchor === beforeRemoved.focus && beforeRemoved.focus === beforeRemoved.leaves[headingIndex - 1].start && await heading.count() === 1,
+  'Backspace removes the preceding blank and leaves the caret at the formatted heading start');
+ await page.keyboard.press('End');
+ await page.keyboard.press('ArrowRight');
+ await page.keyboard.press('Backspace');
+ await frames();
+ const afterRemoved = await state();
+ const keptHeading = afterRemoved.leaves[headingIndex - 1];
+ assert.deepEqual(blockIds(afterRemoved), blockIds(beforeRemoved).filter(id => id !== emptyAfter.id));
+ check(afterRemoved.anchor === afterRemoved.focus && afterRemoved.focus === keptHeading.start + keptHeading.text.length && await heading.count() === 1,
+  'Backspace in a following empty paragraph removes it and returns to the heading end');
+ await page.keyboard.press('ControlOrMeta+z');
+ await page.keyboard.press('ControlOrMeta+z');
+ await frames();
+ assert.deepEqual(blockIds(await state()), blockIds(original));
+
  await surface.focus();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText('Keep code');
  await chooseBlockType(panel,'code-block');await frames();
  const code=surface.locator('.blocks-code-block'),selected=surface.locator('.blocks-code-container[data-block-selected]');

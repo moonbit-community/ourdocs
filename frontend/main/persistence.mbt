@@ -61,7 +61,7 @@ fn mounted_document_editor(
     @base64.decode(data.content.state)
   } catch {
     _ =>
-      return language.view(language => {
+      return language.map(language => {
         failure_view(language, "server", @nav.load(pathname()))
       })
   }
@@ -69,7 +69,7 @@ fn mounted_document_editor(
   let session = match @collab.Session::join(client_id=replica, initial) {
     Ok(session) => session
     Err(_) =>
-      return language.view(language => {
+      return language.map(language => {
         failure_view(language, "server", @nav.load(pathname()))
       })
   }
@@ -203,6 +203,7 @@ fn mounted_document_editor(
       resize_height: @i18n.text(language, "editor.codeResizeHeight"),
     }),
     copy_code=language.map(language => @i18n.text(language, "editor.copyCode")),
+    code_copy_button=@editor_ui.code_copy_button,
     copy_feedback=language.map(language => {
       copied: @i18n.text(language, "editor.codeCopied"),
       failed: @i18n.text(language, "editor.codeCopyFailed"),
@@ -285,7 +286,7 @@ fn mounted_document_editor(
     init=_ => (false, if focus_new { editor.focus } else { @rabbita.none }),
     update=(value, _ : Unit, _) => (value, @rabbita.none),
   )
-  let (comment_trigger, comments, comment_selection) = document_comments_component(
+  let (panel_triggers, panel, comment_selection) = document_panel_component(
     data,
     editor,
     session,
@@ -379,27 +380,25 @@ fn mounted_document_editor(
   } else {
     title.map2(metadata, (title, doc) => (title, doc))
   }
-  let share = if data.access is Some({ can_share: true, .. }) {
-    document_share_component(data.document.id, owner, language)
-  } else {
-    language.view(_ => nothing)
-  }
-  body.view8(
+  body.view7(status, language, saved, heading, panel_triggers, panel, (
+    body,
     status,
     language,
     saved,
     heading,
-    share,
-    comment_trigger,
-    comments,
-    (body, status, language, saved, heading, share, comment_trigger, comments) => {
-      if data.shared_only() && saved.error == "save.access" {
-        return failure_view(language, "missing", @nav.load(pathname()))
-      }
-      let (title, doc) = heading
-      div(class="reading-area", [
-        article(class="document-paper", [
-          header(class="document-heading", [
+    panel_triggers,
+    panel,
+  ) => {
+    if data.shared_only() && saved.error == "save.access" {
+      return failure_view(language, "missing", @nav.load(pathname()))
+    }
+    let (title, doc) = heading
+    div(class="reading-area", [
+      article(class="document-paper", [
+        header(
+          class="document-heading",
+          attrs=Attrs::build().id("document-heading").tabindex(-1),
+          [
             title,
             div(class="document-heading-details", [
               div(class="document-meta", [
@@ -428,15 +427,15 @@ fn mounted_document_editor(
                   },
                 ]),
               ]),
-              div(class="document-paper-tools", [comment_trigger, share]),
+              div(class="document-paper-tools", panel_triggers),
             ]),
-          ]),
-          body,
-        ]),
-        comments,
-      ])
-    },
-  )
+          ],
+        ),
+        body,
+      ]),
+      panel,
+    ])
+  })
 }
 
 ///|

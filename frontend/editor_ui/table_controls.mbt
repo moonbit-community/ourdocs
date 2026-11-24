@@ -489,7 +489,10 @@ fn table_controls(
                 state.clipboard
               },
             },
-            refresh,
+            @rabbita.batch([
+              refresh,
+              @copy.feedback(ok, @i18n.text(language, "clipboard.copied")),
+            ]),
           )
         ClipboardRead(action, table_id, selection, fragment) => {
           if action == "probe" {

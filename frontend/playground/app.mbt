@@ -97,11 +97,20 @@ fn main {
     let panels = left.view2(right, (left, right) => {
       @html.div(class="editor-columns", [left, right])
     })
-    language.view4(transport, panels, @tooltip.view(), (
+    let toasts = @toast.view(
+      language.map(language => {
+        (
+          @i18n.text(language, "toast.notifications"),
+          @i18n.text(language, "toast.dismiss"),
+        )
+      }),
+    )
+    language.view5(transport, panels, @tooltip.view(), toasts, (
       language,
       transport,
       panels,
       tooltip,
+      toasts,
     ) => {
       let choices = @i18n.locales.map(locale => {
         @html.button(
@@ -115,6 +124,7 @@ fn main {
       })
       @html.div([
         tooltip,
+        toasts,
         @html.header(class="playground-header", [
           @html.a(href="/", class="wordmark", "ourdocs"),
           @html.span(class="header-divider", "/"),

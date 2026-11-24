@@ -102,14 +102,42 @@ try {
   const attachment = await reservation.json();
   const attachmentPath = apiPath + '/attachments/' + attachment.id + '/content';
   assert.equal((await alice.request.put(attachmentPath, { headers, data: png })).status(), 200);
-  const share = alice.getByRole('button', { name: 'Share', exact: true });
+  const controls = alice.locator('.document-panel-triggers');
+  const share = controls.getByRole('button', { name: 'Share', exact: true });
+  assert.equal(await share.getAttribute('aria-expanded'), 'false');
+  assert.ok(await share.locator('svg').count());
+  const sizes = await controls.getByRole('button').evaluateAll(buttons =>
+    buttons.map(button => [button.offsetWidth, button.offsetHeight]));
+  assert.deepEqual(sizes, [sizes[0], sizes[0], sizes[0]]);
   await share.click();
-  const dialog = alice.getByRole('dialog', { name: 'Share', exact: true });
+  const dialog = alice.locator('.comments-dialog');
+  await dialog.waitFor({ state: 'visible' });
+  assert.equal(await alice.getByRole('dialog', { name: 'Share', exact: true }).count(), 1);
+  assert.equal(await dialog.getByRole('button', { name: 'Share', exact: true }).getAttribute('aria-pressed'), 'true');
+  const dialogId = await dialog.getAttribute('id');
+  assert.equal(await share.getAttribute('aria-controls'), dialogId);
+  assert.equal(await share.getAttribute('aria-expanded'), 'true');
+  assert.ok(await dialog.evaluate(element => {
+    const paper = element.parentElement.querySelector('.document-paper');
+    return !element.matches(':modal') && element.getBoundingClientRect().left >= paper.getBoundingClientRect().right;
+  }));
+  assert.equal(await dialog.getByRole('button', { name: 'Comments', exact: true }).getAttribute('aria-pressed'), 'false');
+  assert.equal(await dialog.getByRole('button', { name: 'Outline', exact: true }).getAttribute('aria-pressed'), 'false');
+  await dialog.getByRole('button', { name: 'Comments', exact: true }).click();
+  await dialog.locator('.comments-body').waitFor();
+  assert.equal(await dialog.getAttribute('id'), dialogId);
+  await dialog.getByRole('button', { name: 'Outline', exact: true }).click();
+  await dialog.getByRole('navigation', { name: 'Document outline' }).waitFor();
+  await dialog.getByRole('button', { name: 'Share', exact: true }).click();
   const role = dialog.getByRole('combobox', { name: 'Link permission' });
+  await role.waitFor();
+  assert.equal(await dialog.locator('.document-share-body').evaluate(body => getComputedStyle(body).overscrollBehaviorY), 'none');
   const roles = dialog.getByRole('listbox', { name: 'Link permission' });
   await role.press('ArrowDown');
   await roles.getByRole('option', { name: 'Read only', selected: true }).waitFor();
   await role.press('End');
+  assert.equal(await role.getAttribute('aria-activedescendant'), await roles.getByRole('option', { name: 'Join space' }).getAttribute('id'));
+  await role.press('ArrowUp');
   assert.equal(await role.getAttribute('aria-activedescendant'), await roles.getByRole('option', { name: 'Can edit' }).getAttribute('id'));
   await role.press('Escape');
   await roles.waitFor({ state: 'hidden' });
@@ -122,25 +150,68 @@ try {
   assert.match(viewerLink, /\/shared\/[a-f0-9]{64}$/);
   const viewerToken = new URL(viewerLink).pathname.split('/').at(-1);
   await alice.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await dialog.getByRole('button', { name: 'Copy link' }).click();
-  await dialog.getByText('Link copied', { exact: true }).waitFor();
+  const copyLink = dialog.getByRole('button', { name: 'Copy link' });
+  const desktopCopyToast = alice.locator('#ourdocs-toasts [data-toast-id="clipboard:copy"]');
+  await copyLink.click();
+  await desktopCopyToast.getByText('Link copied', { exact: true }).waitFor();
+  assert.equal(await desktopCopyToast.getAttribute('data-toast-tone'), 'success');
+  assert.ok(await copyLink.evaluate(button => button === document.activeElement));
+  await copyLink.click();
+  assert.equal(await desktopCopyToast.count(), 1);
   assert.equal(await alice.evaluate(() => navigator.clipboard.readText()), viewerLink);
   await alice.screenshot({ path: join(directory, 'share-desktop.png') });
+  await desktopCopyToast.getByRole('button', { name: 'Dismiss notification' }).click();
+  await desktopCopyToast.waitFor({ state: 'detached' });
+  await alice.setViewportSize({ width: 768, height: 844 });
+  await alice.locator('.comments-dialog:modal').waitFor();
+  const modalCopyToast = dialog.locator('[data-toast-id="clipboard:copy"]');
+  await copyLink.click();
+  await modalCopyToast.getByText('Link copied', { exact: true }).waitFor();
+  assert.ok(await modalCopyToast.evaluate(toast =>
+    toast.getBoundingClientRect().top >= toast.closest('dialog').getBoundingClientRect().top));
+  await modalCopyToast.getByRole('button', { name: 'Dismiss notification' }).press('Enter');
+  await modalCopyToast.waitFor({ state: 'detached' });
+  assert.ok(await copyLink.evaluate(button => button === document.activeElement));
   await alice.setViewportSize({ width: 390, height: 844 });
+  await alice.locator('.comments-dialog:modal').waitFor();
   assert.ok(await dialog.evaluate(el => {
     const { left, right } = el.getBoundingClientRect();
     return left >= 0 && right <= innerWidth && el.scrollWidth <= el.clientWidth;
   }));
+  await alice.evaluate(() => navigator.clipboard.writeText('previous clipboard text'));
+  await copyLink.click();
+  await modalCopyToast.getByText('Link copied', { exact: true }).waitFor();
+  assert.equal(await modalCopyToast.getAttribute('data-toast-tone'), 'success');
+  assert.equal(await alice.evaluate(() => navigator.clipboard.readText()), viewerLink);
+  assert.equal(await desktopCopyToast.count(), 0);
   await alice.screenshot({ path: join(directory, 'share-mobile.png') });
+  await alice.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, 'writeText', {
+      configurable: true, value: () => Promise.reject(new DOMException('Denied', 'NotAllowedError')),
+    });
+    document.execCommand = () => false;
+  });
+  try {
+    await copyLink.click();
+    await modalCopyToast.getByText('Copy the selected link manually.', { exact: true }).waitFor();
+    assert.equal(await modalCopyToast.getAttribute('data-toast-tone'), 'error');
+    assert.ok(await linkInput.evaluate(input =>
+      input === document.activeElement && input.selectionStart === 0 && input.selectionEnd === input.value.length));
+  } finally {
+    await alice.evaluate(() => {
+      delete navigator.clipboard.writeText;
+      delete document.execCommand;
+    });
+  }
   await role.click();
   assert.ok(await roles.evaluate(el => {
     const box = el.getBoundingClientRect();
     return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight;
   }));
   await alice.screenshot({ path: join(directory, 'share-mobile-select.png') });
-  await dialog.getByRole('heading', { name: 'Share', exact: true }).first().click();
+  await dialog.getByRole('button', { name: 'Share', exact: true }).click();
   await roles.waitFor({ state: 'hidden' });
-  await alice.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Close sharing', exact: true }).press('Escape');
   await dialog.waitFor({ state: 'hidden' });
   assert.ok(await share.evaluate(el => document.activeElement === el));
   await alice.setViewportSize({ width: 1440, height: 900 });
@@ -198,9 +269,10 @@ try {
   await roles.getByRole('option', { name: 'Can edit' }).click();
   await role.getByText('Can edit', { exact: true }).waitFor();
   await dialog.getByRole('button', { name: 'Create link' }).click();
-  await alice.waitForFunction(old => document.getElementById('document-share-url')?.value !== old, viewerLink);
+  await linkInput.waitFor();
   const editorLink = await linkInput.inputValue();
   assert.match(editorLink, /\/shared\/[a-f0-9]{64}$/);
+  assert.notEqual(editorLink, viewerLink);
   await bob.goto(editorLink);
   await bob.waitForURL(documentUrl);
   await bob.locator('.blocks-surface[aria-readonly=false]').waitFor();
@@ -215,8 +287,10 @@ try {
   await bob.locator('.blocks-surface[aria-readonly=false]').waitFor();
   assert.equal((await (await bob.request.get(apiPath)).json()).access.can_edit, true);
 
-  await alice.keyboard.press('Escape');
   await share.click();
+  await dialog.waitFor({ state: 'hidden' });
+  await share.click();
+  await dialog.waitFor({ state: 'visible' });
   await dialog.getByRole('listitem').filter({ hasText: 'Bob' }).getByRole('button', { name: 'Remove access' }).click();
   await body.waitFor({ state: 'detached' });
   await shared.waitFor({ state: 'detached' });
@@ -225,6 +299,165 @@ try {
   await dialog.getByRole('listitem').filter({ hasText: 'Can edit' }).getByRole('button', { name: 'Disable link' }).click();
   await dialog.getByRole('listitem').filter({ hasText: 'Can edit' }).waitFor({ state: 'detached' });
   assert.equal((await bob.request.post('/api/document-shares/claim', { headers, data: { token: new URL(editorLink).pathname.split('/').at(-1) } })).status(), 404);
+
+  const charlie = await page();
+  const charlieLogin = await charlie.request.post('/api/login', {
+    headers, data: { username: 'charlie', password: 'Ourdocs123!' },
+  });
+  assert.equal(charlieLogin.status(), 200);
+  const created = await charlie.request.post('/api/spaces/product/documents', {
+    headers, data: { request_id: '2'.repeat(32), title: 'A member’s document' },
+  });
+  assert.equal(created.status(), 201);
+  const authorDocument = await created.json();
+  const authorShares = '/api/documents/' + authorDocument.id + '/shares';
+  assert.equal((await (await charlie.request.get(authorShares)).json()).can_invite, false);
+  assert.equal((await charlie.request.post(authorShares, { headers, data: { role: 'space_member' } })).status(), 403);
+  assert.equal((await charlie.request.post(authorShares, { headers, data: { role: 'viewer' } })).status(), 201);
+  await charlie.goto('/documents/' + authorDocument.id);
+  await charlie.locator('.document-panel-triggers').getByRole('button', { name: 'Share', exact: true }).click();
+  await charlie.getByRole('combobox', { name: 'Link permission' }).press('ArrowDown');
+  const authorRoles = charlie.getByRole('listbox', { name: 'Link permission' });
+  await authorRoles.getByRole('option', { name: 'Read only' }).waitFor();
+  assert.deepEqual(await authorRoles.getByRole('option').allTextContents(), ['Read only', 'Can edit']);
+
+  const claimPath = '/api/document-shares/claim';
+  await role.click();
+  await roles.getByRole('option', { name: 'Join space' }).click();
+  await dialog.getByText('Anyone with this link can sign in and join the entire space as a member.').waitFor();
+  await dialog.getByRole('button', { name: 'Create link' }).click();
+  await linkInput.waitFor();
+  const revokedInvitation = await linkInput.inputValue();
+  assert.match(revokedInvitation, /\/shared\/[a-f0-9]{64}$/);
+  const firstInviteRow = dialog.getByRole('listitem').filter({ hasText: 'Join space' });
+  await firstInviteRow.waitFor();
+  await alice.screenshot({ path: join(directory, 'share-join-space.png') });
+  await role.click();
+  await roles.getByRole('option', { name: 'Read only' }).click();
+  await linkInput.waitFor({ state: 'hidden' });
+  await role.click();
+  await roles.getByRole('option', { name: 'Join space' }).click();
+  const firstToken = new URL(revokedInvitation).pathname.split('/').at(-1);
+  await bob.goto(revokedInvitation);
+  await bob.waitForURL(documentUrl);
+  const joinModal = bob.getByRole('dialog', { name: 'Join space', exact: true });
+  await joinModal.waitFor();
+  const joinButton = joinModal.getByRole('button', { name: 'Join space', exact: true });
+  await joinButton.waitFor();
+  await bob.locator('.blocks-surface[aria-readonly="true"]').waitFor();
+  assert.equal((await bob.request.get('/api/spaces/product/documents')).status(), 404);
+  await firstInviteRow.getByRole('button', { name: 'Disable link' }).click();
+  await firstInviteRow.waitFor({ state: 'detached' });
+  const rejection = bob.waitForResponse(r => new URL(r.url()).pathname === claimPath);
+  await joinButton.click();
+  assert.equal((await rejection).status(), 404);
+  await joinModal.getByRole('alert').getByText('This invitation is no longer available. You can still read this document.').waitFor();
+  await joinModal.getByRole('button', { name: 'Don’t join', exact: true }).click();
+  await joinModal.waitFor({ state: 'hidden' });
+  assert.equal(bob.url(), documentUrl);
+  assert.equal((await bob.request.get('/api/spaces/product/documents')).status(), 404);
+
+  async function addFolder(name, requestId, parentId = null) {
+    const response = await alice.request.post('/api/spaces/product/folders', {
+      headers, data: { name, request_id: requestId.repeat(32), parent_id: parentId },
+    });
+    assert.equal(response.status(), 201);
+    return (await response.json()).id;
+  }
+  const parentFolder = await addFolder('Planning', '3');
+  const documentFolder = await addFolder('Weekly notes', '4', parentFolder);
+  const move = await alice.request.put(apiPath + '/folder', { headers, data: { folder_id: documentFolder } });
+  assert.ok(move.ok(), await move.text());
+
+  await dialog.getByRole('button', { name: 'Create link' }).click();
+  await alice.waitForFunction(old => document.getElementById('document-share-url')?.value &&
+    document.getElementById('document-share-url').value !== old, revokedInvitation);
+  const invitation = await linkInput.inputValue();
+  assert.match(invitation, /\/shared\/[a-f0-9]{64}$/);
+  const token = new URL(invitation).pathname.split('/').at(-1);
+  const invitee = await page();
+  assert.equal((await invitee.request.post(claimPath, { headers, data: { token, join_space: true } })).status(), 401);
+  await invitee.goto(invitation);
+  await login(invitee, 'bob');
+  await invitee.waitForURL(documentUrl);
+  const inviteMain = invitee.locator('#workspace-main');
+  const inviteModal = inviteMain.getByRole('dialog', { name: 'Join space', exact: true });
+  const confirmJoin = inviteModal.getByRole('button', { name: 'Join space', exact: true });
+  const declineJoin = inviteModal.getByRole('button', { name: 'Don’t join', exact: true });
+  await inviteModal.getByText(/Join Product & Design to read and edit/).waitFor();
+  await inviteMain.locator('.blocks-surface[aria-readonly="true"]').waitFor();
+  assert.ok(await inviteModal.evaluate(dialog => dialog.matches(':modal')));
+  assert.ok(await declineJoin.evaluate(button => button === document.activeElement));
+  await invitee.screenshot({ path: join(directory, 'share-join-confirmation.png') });
+  await invitee.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await confirmJoin.evaluate(button => {
+    const { left, right, bottom } = button.getBoundingClientRect();
+    return left >= 0 && right <= innerWidth && bottom <= innerHeight;
+  }));
+  await invitee.screenshot({ path: join(directory, 'share-join-confirmation-mobile.png') });
+  await declineJoin.click();
+  await inviteModal.waitFor({ state: 'hidden' });
+  assert.equal(invitee.url(), documentUrl);
+  const sidebar = invitee.locator('#workspace-sidebar');
+  const sharedRow = sidebar.locator('[data-shared-documents] a[href="/documents/welcome"]');
+  await sharedRow.waitFor({ state: 'attached' });
+  assert.match(await sharedRow.getAttribute('class'), /\bselected\b/);
+  assert.ok(await inviteMain.locator('#document-heading').evaluate(heading => heading === document.activeElement));
+  assert.equal(await invitee.evaluate(() => sessionStorage.getItem('ourdocs.pending-share')), null);
+  assert.deepEqual((await (await invitee.request.get(apiPath)).json()).access,
+    { can_edit: false, can_share: false, shared_only: true });
+  assert.equal((await invitee.request.get('/api/spaces/product/documents')).status(), 404);
+  assert.equal((await invitee.request.get('/api/documents/' + authorDocument.id)).status(), 404);
+  const declinedState = (await (await invitee.request.get(apiPath)).json()).content;
+  assert.equal((await invitee.request.put(apiPath + '/state', { headers, data: declinedState })).status(), 404);
+  await invitee.reload();
+  await inviteMain.locator('.blocks-surface[aria-readonly="true"]').waitFor();
+  assert.equal(await inviteModal.count(), 0);
+  await invitee.goto(invitation);
+  await inviteModal.waitFor();
+  await invitee.keyboard.press('Escape');
+  await inviteModal.waitFor({ state: 'hidden' });
+  assert.equal(invitee.url(), documentUrl);
+  await invitee.goto(invitation);
+  await confirmJoin.click();
+  await inviteMain.locator('.blocks-surface[aria-readonly="false"]').waitFor();
+  assert.equal(invitee.url(), documentUrl);
+  await invitee.locator('#space-switcher .space-trigger-name').getByText('Product & Design', { exact: true }).waitFor({ state: 'attached' });
+  await invitee.setViewportSize({ width: 1440, height: 900 });
+  const treeRow = sidebar.locator('[data-document-folder="' + documentFolder + '"] .document-link[href="/documents/welcome"]');
+  await treeRow.waitFor({ state: 'visible', timeout: 5000 });
+  assert.equal(await treeRow.getAttribute('aria-current'), 'page');
+  assert.equal(await sharedRow.count(), 0);
+  assert.equal((await (await invitee.request.get('/api/shared-documents')).json()).documents.some(document => document.id === 'welcome'), false);
+  await sidebar.screenshot({ path: join(directory, 'joined-space-document-tree.png') });
+  assert.equal((await invitee.request.get('/api/documents/' + authorDocument.id)).status(), 200);
+  assert.deepEqual((await (await invitee.request.get(apiPath)).json()).access,
+    { can_edit: true, can_share: false, shared_only: false });
+  assert.equal((await invitee.request.get('/api/spaces/product/members')).status(), 200);
+  const roster = await (await alice.request.get('/api/spaces/product/members')).json();
+  assert.equal(roster.members.find(person => person.id === 'bob').role, 'member');
+  const retry = await invitee.request.post(claimPath, { headers, data: { token, join_space: true } });
+  assert.equal(retry.status(), 200);
+  assert.equal((await retry.json()).space_id, 'product');
+  await invitee.goto(invitation);
+  await invitee.waitForURL(documentUrl);
+  await inviteMain.locator('.blocks-surface[aria-readonly="false"]').waitFor();
+  assert.equal(await inviteModal.count(), 0);
+  const shares = await (await alice.request.get(apiPath + '/shares')).json();
+  assert.equal(shares.people.find(person => person.id === 'bob').role, 'viewer');
+  await firstInviteRow.getByRole('button', { name: 'Disable link' }).click();
+  await firstInviteRow.waitFor({ state: 'detached' });
+  assert.equal((await invitee.request.get('/api/spaces/product/documents')).status(), 200);
+  assert.equal((await alice.request.delete('/api/spaces/product/members/bob', { headers })).status(), 204);
+  assert.equal((await invitee.request.get('/api/spaces/product/documents')).status(), 404);
+  assert.equal((await (await invitee.request.get('/api/shared-documents')).json()).documents.some(document => document.id === 'welcome'), true);
+  assert.deepEqual((await (await invitee.request.get(apiPath)).json()).access,
+    { can_edit: false, can_share: false, shared_only: true });
+  assert.equal((await alice.request.delete(apiPath + '/shares/people/bob', { headers })).status(), 204);
+  assert.equal((await invitee.request.get(apiPath)).status(), 404);
+  for (const disabledToken of [firstToken, token]) {
+    assert.equal((await invitee.request.post(claimPath, { headers, data: { token: disabledToken, join_space: true } })).status(), 404);
+  }
   assert.deepEqual(errors, []);
   console.log('Document sharing passed. Evidence: ' + directory);
 } finally {

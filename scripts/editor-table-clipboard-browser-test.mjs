@@ -34,6 +34,7 @@ try{
  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4503');await surface.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText('/table');await panel.locator('[data-command-id=table]').click();await cells.last().waitFor();
  await cells.first().locator('p').click();await page.keyboard.press('ControlOrMeta+b');await page.keyboard.insertText('Alpha');await page.keyboard.press('Tab');await page.keyboard.insertText('Beta');await frames();
  await select(0,1);await toolbar.getByRole('button',{name:'Copy',exact:true}).click();let clipboard=await read();
+ await page.locator('[data-toast-id="clipboard:copy"][data-toast-tone="success"]').getByText('Copied',{exact:true}).waitFor();
  check(clipboard['text/html'].includes('<table>')&&clipboard['text/html'].includes('<strong>'),'copy button exports rich HTML table structure');check(clipboard['text/plain']==='Alpha\tBeta','plain clipboard retains useful TSV fallback');
  await clear();await select(3,4);const paste=toolbar.getByRole('button',{name:'Paste',exact:true});await paste.waitFor();await paste.click();
  await page.waitForFunction(()=>document.querySelectorAll('[data-editor-panel="editor.left"] [data-table-cell]')[3]?.textContent==='Alpha');check(await cells.nth(4).textContent()==='Beta','matching rectangle pastes cell by cell');check(await cells.nth(3).locator('strong').count()===1,'matched paste preserves formatting');

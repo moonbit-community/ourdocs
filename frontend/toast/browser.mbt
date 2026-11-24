@@ -1,16 +1,20 @@
 ///|
-extern "js" fn publish(raw : String) -> Unit =
-  #|raw=>document.dispatchEvent(new CustomEvent('ourdocs-toast',{detail:raw}))
+extern "js" fn publish(scope : String, raw : String) -> Unit =
+  #|(scope,raw)=>document.dispatchEvent(new CustomEvent(scope?'ourdocs-toast:'+scope:'ourdocs-toast',{detail:raw}))
 
 ///|
 /// Native top-layer presentation and focus restoration; queue policy is MoonBit.
-extern "js" fn attach(callback : (String) -> Unit) -> () -> Unit =
-  #|callback=>{
+extern "js" fn attach(
+  scope : String,
+  region : String,
+  callback : (String) -> Unit,
+) -> () -> Unit =
+  #|(scope,region,callback)=>{
   #| const abort=new AbortController(),options={signal:abort.signal};
-  #| const root=()=>document.getElementById('ourdocs-toasts');
+  #| const root=()=>document.getElementById(region);
   #| let prior=null,suspended=false;
   #| const send=(kind,id='',duration=0)=>callback(JSON.stringify({kind,id,duration,message:'',tone:'Info'}));
-  #| document.addEventListener('ourdocs-toast',event=>{if(!root()?.contains(document.activeElement))prior=document.activeElement;callback(event.detail);},options);
+  #| document.addEventListener(scope?'ourdocs-toast:'+scope:'ourdocs-toast',event=>{if(!root()?.contains(document.activeElement))prior=document.activeElement;callback(event.detail);},options);
   #| for(const [name,kind,enter] of [['pointerover','hover',true],['pointerout','hover',false],['focusin','focus',true],['focusout','focus',false]]){
   #|   document.addEventListener(name,event=>{
   #|     const item=event.target.closest?.('[data-toast-id]');
@@ -26,7 +30,7 @@ extern "js" fn attach(callback : (String) -> Unit) -> () -> Unit =
   #|   const items=[...root().querySelectorAll('[data-toast-dismiss]')],next=items.find(item=>item!==close);
   #|   (next||prior)?.focus?.({preventScroll:true});
   #| },{...options,capture:true});
-  #| const modal=()=>!!document.querySelector('dialog:modal');
+  #| const modal=()=>[...document.querySelectorAll('dialog:modal')].some(dialog=>!dialog.contains(root()));
   #| const update=()=>{const next=modal();if(next!==suspended){suspended=next;send('suspend','',next?1:0);}};
   #| const observer=new MutationObserver(update);observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
   #| document.addEventListener('beforetoggle',event=>{if(event.target.matches?.('dialog'))queueMicrotask(update);},{...options,capture:true});
@@ -35,12 +39,17 @@ extern "js" fn attach(callback : (String) -> Unit) -> () -> Unit =
   #|}
 
 ///|
-extern "js" fn sync(open : Bool, announcement : String) -> Unit =
-  #|(open,message)=>{
-  #| const panel=document.getElementById('ourdocs-toasts');if(!panel)return;
+extern "js" fn sync(
+  region : String,
+  announcer : String,
+  open : Bool,
+  announcement : String,
+) -> Unit =
+  #|(region,announcer,open,message)=>{
+  #| const panel=document.getElementById(region);if(!panel)return;
   #| if('popover' in HTMLElement.prototype){if(open&&!panel.matches(':popover-open'))panel.showPopover();else if(!open&&panel.matches(':popover-open'))panel.hidePopover();}
   #| else panel.toggleAttribute('data-open',open);
   #| if(!message)return;
   #| if(typeof document.ariaNotify==='function')document.ariaNotify(message,{priority:'normal'});
-  #| else{const live=document.getElementById('ourdocs-toast-announcer');if(live){live.textContent='';requestAnimationFrame(()=>{if(live.isConnected)live.textContent=message;});}}
+  #| else{const live=document.getElementById(announcer);if(live){live.textContent='';requestAnimationFrame(()=>{if(live.isConnected)live.textContent=message;});}}
   #|}

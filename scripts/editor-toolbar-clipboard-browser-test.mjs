@@ -24,6 +24,7 @@ try{
  check(await toolbar.locator('[data-clipboard-action]').count()===3,'selection toolbar exposes cut copy and paste');
  await toolbar.getByRole('button',{name:'Bold',exact:true}).click();await frames();
  await action('Copy');const copied=await page.evaluate(()=>window.__toolbarClipboard.written[0]);
+ await page.locator('[data-toast-id="clipboard:copy"][data-toast-tone="success"]').getByText('Copied',{exact:true}).waitFor();
  check(copied['text/plain']==='Alpha'&&copied['text/html'].includes('<strong>Alpha</strong>'),'copy exports the selected fragment in plain and rich formats');
  check((await state()).text==='Alpha beta'&&(await state()).anchor===0&&(await state()).focus===5,'copy leaves the document and selection unchanged');
  await page.evaluate(()=>window.__toolbarClipboard.fail=true);await action('Cut');

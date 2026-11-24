@@ -1,5 +1,6 @@
 ///|
 /// Presentation is shared; command IDs and translated item content belong to hosts.
+/// Supply href for leaf items that navigate to another page.
 pub fn view(
   id : String,
   items : Array[Item],
@@ -14,6 +15,7 @@ pub fn view(
   suggestions~ : Bool = false,
   attrs~ : @html.Attrs = @html.Attrs::build(),
   class_~ : String = "",
+  href~ : (Item) -> String? = _ => None,
 ) -> @html.Html {
   let state = state.reconcile(items)
   fn panel(
@@ -133,46 +135,60 @@ pub fn view(
               .aria_controls("\{id}-level-\{depth + 1}")
               .style("anchor-name", "--\{id}-trigger-\{depth}-\{index}")
             }
-            @html.button(
-              class=if active { "ui-menu-item active" } else { "ui-menu-item" },
-              disabled=item.disabled,
-              attrs~,
-              on_click=emit(Click(depth, item.id)),
-              [
-                if item.icon.is_empty() {
+            let class = if active {
+              "ui-menu-item active"
+            } else {
+              "ui-menu-item"
+            }
+            let content = [
+              if item.icon.is_empty() {
+                @html.nothing
+              } else {
+                @html.span(class="ui-menu-icon", icon(item.icon))
+              },
+              @html.span(class="ui-menu-copy", [
+                @html.span(class="ui-menu-label", item.label),
+                if item.detail.is_empty() {
                   @html.nothing
                 } else {
-                  @html.span(class="ui-menu-icon", icon(item.icon))
+                  @html.span(class="ui-menu-detail", item.detail)
                 },
-                @html.span(class="ui-menu-copy", [
-                  @html.span(class="ui-menu-label", item.label),
-                  if item.detail.is_empty() {
-                    @html.nothing
+              ]),
+              if item.checked is Some(_) {
+                @html.span(
+                  class=if item.radio {
+                    "ui-menu-check"
                   } else {
-                    @html.span(class="ui-menu-detail", item.detail)
+                    "ui-menu-switch"
                   },
-                ]),
-                if item.checked is Some(_) {
-                  @html.span(
-                    class=if item.radio {
-                      "ui-menu-check"
-                    } else {
-                      "ui-menu-switch"
-                    },
-                    attrs=@html.Attrs::build().aria_hidden("true"),
-                    if item.radio && item.checked == Some(true) {
-                      icon("check")
-                    } else {
-                      @html.nothing
-                    },
-                  )
-                } else if item.children.is_empty() {
-                  @html.nothing
-                } else {
-                  @html.span(class="ui-menu-chevron", icon("right"))
-                },
-              ],
-            )
+                  attrs=@html.Attrs::build().aria_hidden("true"),
+                  if item.radio && item.checked == Some(true) {
+                    icon("check")
+                  } else {
+                    @html.nothing
+                  },
+                )
+              } else if item.children.is_empty() {
+                @html.nothing
+              } else {
+                @html.span(class="ui-menu-chevron", icon("right"))
+              },
+            ]
+            if !suggestions &&
+              !item.disabled &&
+              item.checked is None &&
+              item.children.is_empty() &&
+              href(item) is Some(url) {
+              @html.a(class~, href=url, attrs~, content)
+            } else {
+              @html.button(
+                class~,
+                disabled=item.disabled,
+                attrs~,
+                on_click=emit(Click(depth, item.id)),
+                content,
+              )
+            }
           }),
         ),
         if depth == 0 {

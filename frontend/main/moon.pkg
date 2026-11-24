@@ -4,6 +4,7 @@ import {
   "ourdocs/frontend/editor_ui",
   "ourdocs/frontend/tooltip",
   "ourdocs/frontend/toast",
+  "ourdocs/frontend/copy",
   "ourdocs/frontend/menu",
   "ourdocs/frontend/modal",
   "ourdocs/frontend/select",

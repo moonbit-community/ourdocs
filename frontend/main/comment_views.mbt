@@ -2,18 +2,32 @@
 fn comment_message_view(
   message : CommentMessage,
   language : String,
+  focus_timestamp~ : Bool = true,
 ) -> @html.Html {
   let author = if message.author.is_empty() {
     @i18n.text(language, "inbox.formerMember")
   } else {
     message.author
   }
+  let locale = @i18n.locale(language).tag
+  let time_attrs = Attrs::build()
+    .attribute("datetime", message.created_at)
+    .data_set("tooltip", comment_absolute_time(message.created_at, locale))
+  let time_attrs = if focus_timestamp {
+    time_attrs.tabindex(0)
+  } else {
+    time_attrs
+  }
   span(class="comment-message", [
     span(class="comment-byline", [
       @html.strong(author),
       @html.time(
-        attrs=Attrs::build().attribute("datetime", message.created_at),
-        notification_date(message.created_at, @i18n.locale(language).tag),
+        attrs=time_attrs,
+        comment_relative_time(
+          message.created_at,
+          locale,
+          @i18n.text(language, "comments.justNow"),
+        ),
       ),
     ]),
     span(class="comment-message-text", message.text),
@@ -22,23 +36,24 @@ fn comment_message_view(
 
 ///|
 fn comment_pagination(
-  state : Comments,
+  cursor : String,
   next : String?,
   language : String,
-  emit : @rabbita.Emit[CommentMsg],
+  disabled : Bool,
+  navigate : @rabbita.Emit[String],
 ) -> @html.Html {
-  if state.cursor.is_empty() && next is None {
+  if cursor.is_empty() && next is None {
     return nothing
   }
   div(class="comment-pages", [
-    if state.cursor.is_empty() {
+    if cursor.is_empty() {
       nothing
     } else {
       button(
         type_="button",
         class="text-button",
-        disabled=state.loading || state.posting,
-        on_click=emit(CommentCursor("")),
+        disabled~,
+        on_click=navigate(""),
         @i18n.text(language, "comments.newest"),
       )
     },
@@ -46,8 +61,8 @@ fn comment_pagination(
       button(
         type_="button",
         class="text-button",
-        disabled=state.loading || state.posting,
-        on_click=emit(CommentCursor(next)),
+        disabled~,
+        on_click=navigate(next),
         @i18n.text(language, "comments.older"),
       )
     } else {
@@ -57,92 +72,161 @@ fn comment_pagination(
 }
 
 ///|
-fn comment_list_view(
-  state : Comments,
+fn comment_list_page(
+  page : CommentPage?,
+  cursor : String,
+  empty : String,
   language : String,
   emit : @rabbita.Emit[CommentMsg],
 ) -> @html.Html {
-  @html.fragment([
-    div(
-      class="comment-filters",
-      attrs=Attrs::build()
-        .role("group")
-        .aria_label(@i18n.text(language, "comments.filter")),
-      [false, true].map(resolved => {
-        button(
-          type_="button",
-          class="comment-filter",
-          on_click=emit(CommentFilter(resolved)),
-          attrs=Attrs::build().aria_pressed(
-            (state.resolved == resolved).to_string(),
+  guard page is Some(page) else { return nothing }
+  if page.threads.is_empty() {
+    return p(
+      class="comment-empty",
+      @i18n.text(
+        language,
+        if cursor.is_empty() {
+          empty
+        } else {
+          "comments.emptyPage"
+        },
+      ),
+    )
+  }
+  let locale = @i18n.locale(language).tag
+  let rows : Map[String, @html.Html] = Map([])
+  for thread in page.threads {
+    rows[thread.id] = @html.li(
+      button(
+        type_="button",
+        class="comment-row",
+        on_click=emit(OpenComment(thread.id, CommentListRow)),
+        attrs=Attrs::build()
+          .data_set("comment-thread", thread.id)
+          .data_set(
+            "tooltip",
+            comment_absolute_time(thread.root.created_at, locale),
           ),
-          @i18n.text(
-            language,
-            if resolved {
-              "comments.resolved"
-            } else {
-              "comments.open"
-            },
-          ),
-        )
-      }),
-    ),
-    match state.page {
-      Some(page) if page.threads.is_empty() =>
-        p(
-          class="comment-empty",
-          @i18n.text(
-            language,
-            if !state.cursor.is_empty() {
-              "comments.emptyPage"
-            } else if state.resolved {
-              "comments.emptyResolved"
-            } else {
-              "comments.emptyOpen"
-            },
-          ),
-        )
-      Some(page) =>
-        @html.ul(
-          class="comment-list",
-          page.threads.map(thread => {
-            @html.li(
-              button(
-                type_="button",
-                class="comment-row",
-                on_click=emit(OpenComment(thread.id, CommentListRow)),
-                attrs=Attrs::build().data_set("comment-thread", thread.id),
-                [
-                  comment_message_view(thread.root, language),
-                  if thread.target is Some(_) {
-                    span(class="comment-list-quote", thread.quote)
-                  } else {
-                    nothing
-                  },
-                  if thread.reply_count > 0 {
-                    span(
-                      class="comment-reply-count",
-                      @i18n.text(
-                        language,
-                        "comments.replyCount",
-                        count=thread.reply_count,
-                      ),
-                    )
-                  } else {
-                    nothing
-                  },
-                ],
+        [
+          comment_message_view(thread.root, language, focus_timestamp=false),
+          if thread.target is Some(_) {
+            span(class="comment-list-quote", thread.quote)
+          } else {
+            nothing
+          },
+          if thread.reply_count > 0 {
+            span(
+              class="comment-reply-count",
+              @i18n.text(
+                language,
+                "comments.replyCount",
+                count=thread.reply_count,
               ),
             )
-          }),
-        )
-      None => nothing
+          } else {
+            nothing
+          },
+        ],
+      ),
+    )
+  }
+  @html.ul(class="comment-list", rows)
+}
+
+///|
+fn comment_list_view(
+  state : Comments,
+  id : String,
+  language : String,
+  can_edit : Bool,
+  emit : @rabbita.Emit[CommentMsg],
+) -> @html.Html {
+  let resolved = state.resolved
+  @html.fragment([
+    if can_edit {
+      div(class="comment-list-controls", [
+        button(
+          type_="button",
+          class="text-button comment-new",
+          on_click=emit(NewComment(false)),
+          @i18n.text(
+            language,
+            if state.new_draft.message.text.trim().is_empty() {
+              "comments.new"
+            } else {
+              "comments.continueDraft"
+            },
+          ),
+        ),
+      ])
+    } else {
+      nothing
     },
-    comment_pagination(
-      state,
-      state.page.bind(page => page.next),
+    comment_list_page(
+      state.page,
+      state.cursor,
+      "comments.emptyOpen",
       language,
       emit,
+    ),
+    comment_pagination(
+      state.cursor,
+      state.page.bind(page => page.next),
+      language,
+      state.loading || state.posting,
+      emit.map(cursor => CommentCursor(cursor)),
+    ),
+    @html.details(
+      id=id + "-resolved",
+      class="comment-resolved",
+      open=resolved.expanded,
+      [
+        @html.summary(class="comment-resolved-trigger", [
+          icon("chevron-down"),
+          span(@i18n.text(language, "comments.resolvedSection")),
+        ]),
+        if !resolved.load_error.is_empty() {
+          div(class="comment-panel-notice", [
+            p(
+              attrs=Attrs::build().role("status"),
+              @i18n.text(language, resolved.load_error),
+            ),
+            if resolved.load_error == "comments.loadFailed" {
+              button(
+                type_="button",
+                class="text-button",
+                disabled=resolved.loading,
+                on_click=emit(RefreshComments),
+                @i18n.text(language, "save.retry"),
+              )
+            } else {
+              nothing
+            },
+          ])
+        } else if resolved.loading && resolved.page is None {
+          p(
+            class="comment-panel-status",
+            attrs=Attrs::build().role("status"),
+            @i18n.text(language, "comments.loading"),
+          )
+        } else {
+          nothing
+        },
+        comment_list_page(
+          resolved.page,
+          resolved.cursor,
+          "comments.emptyResolved",
+          language,
+          emit,
+        ),
+        comment_pagination(
+          resolved.cursor,
+          resolved.page.bind(page => page.next),
+          language,
+          resolved.loading || state.posting,
+          emit.map(cursor => ResolvedCommentsCursor(cursor)),
+        ),
+      ],
     ),
   ])
 }
@@ -318,7 +402,13 @@ fn comment_thread_view(
             }),
           ],
         ),
-        comment_pagination(state, detail.next, language, emit),
+        comment_pagination(
+          state.cursor,
+          detail.next,
+          language,
+          state.loading || state.posting,
+          emit.map(cursor => CommentCursor(cursor)),
+        ),
         if can_edit && !thread.resolved {
           comment_composer(state, id, language, false, "", emit)
         } else {
@@ -332,50 +422,127 @@ fn comment_thread_view(
 }
 
 ///|
-fn comments_dialog_view(
+fn document_panel_trigger(
+  id : String,
+  state : Comments,
+  panel : DocumentPanel,
+  language : String,
+  emit : @rabbita.Emit[CommentMsg],
+) -> @html.Html {
+  let label = @i18n.text(language, panel.title_key())
+  let (class, glyph) = match panel {
+    CommentsPanel => ("comments-trigger", "comment")
+    OutlinePanel => ("document-outline-trigger", "outline")
+    SharingPanel => ("document-share-trigger", "share")
+  }
+  button(
+    id=panel.trigger_id(id),
+    type_="button",
+    class="icon-button " + class,
+    attrs=Attrs::build()
+      .aria_label(label)
+      .aria_controls(id)
+      .aria_expanded((state.open && state.panel == panel).to_string())
+      .data_set("tooltip", label),
+    on_click=emit(ToggleDocumentPanel(panel)),
+    icon(glyph),
+  )
+}
+
+///|
+fn document_panel_view(
   state : Comments,
   id : String,
   language : String,
+  outline : @html.Html,
+  share : @html.Html,
+  toasts : @html.Html,
   can_edit : Bool,
+  can_share : Bool,
   live : LiveView,
   session : @collab.Session,
   has_range : Bool,
   emit : @rabbita.Emit[CommentMsg],
 ) -> @html.Html {
-  let close = @i18n.text(language, "comments.close")
+  let close = @i18n.text(
+    language,
+    match state.panel {
+      CommentsPanel => "comments.close"
+      OutlinePanel => "outline.close"
+      SharingPanel => "share.close"
+    },
+  )
+  let attrs = Attrs::build()
+    .aria_labelledby(id + "-title")
+    .data_set("document-outline", (state.panel is OutlinePanel).to_string())
+    .on_keydown(event => {
+      if event.key() == "Escape" &&
+        !event.is_composing() &&
+        !event.get_default_prevented() &&
+        !comments_compact() {
+        event.prevent_default()
+        event.stop_propagation()
+        emit(CloseComments)
+      } else {
+        @rabbita.none
+      }
+    })
   @modal.view(
     id,
     class="comments-dialog",
-    attrs=Attrs::build().aria_labelledby(id + "-title"),
+    attrs=if state.open { attrs } else { attrs.attribute("inert", "") },
     on_close=emit(CommentsClosed),
-    fallback_focus=id + "-trigger",
+    fallback_focus=state.panel.trigger_id(id),
     [
       @html.header(class="comments-header", [
         @html.h2(
           id=id + "-title",
+          class="sr-only",
           attrs=Attrs::build()
             .tabindex(-1)
             .attribute("autofocus", "")
             .data_set("comment-focus", "title"),
-          @i18n.text(language, "comments.title"),
+          @i18n.text(language, state.panel.title_key()),
         ),
-        if can_edit && state.mode is BrowseComments {
-          button(
-            type_="button",
-            class="text-button comment-new",
-            on_click=emit(NewComment(false)),
-            @i18n.text(
-              language,
-              if state.new_draft.message.text.trim().is_empty() {
-                "comments.new"
-              } else {
-                "comments.continueDraft"
-              },
+        div(
+          class="document-panel-switcher",
+          attrs=Attrs::build()
+            .role("group")
+            .aria_label(@i18n.text(language, "documents.tools")),
+          [
+            button(
+              type_="button",
+              class="document-panel-option",
+              attrs=Attrs::build().aria_pressed(
+                (state.panel is OutlinePanel).to_string(),
+              ),
+              on_click=emit(SelectDocumentPanel(OutlinePanel)),
+              @i18n.text(language, "outline.tab"),
             ),
-          )
-        } else {
-          nothing
-        },
+            button(
+              type_="button",
+              class="document-panel-option",
+              attrs=Attrs::build().aria_pressed(
+                (state.panel is CommentsPanel).to_string(),
+              ),
+              on_click=emit(SelectDocumentPanel(CommentsPanel)),
+              @i18n.text(language, "comments.title"),
+            ),
+            if can_share {
+              button(
+                type_="button",
+                class="document-panel-option",
+                attrs=Attrs::build().aria_pressed(
+                  (state.panel is SharingPanel).to_string(),
+                ),
+                on_click=emit(SelectDocumentPanel(SharingPanel)),
+                @i18n.text(language, "share.action"),
+              )
+            } else {
+              nothing
+            },
+          ],
+        ),
         button(
           type_="button",
           class="icon-button comment-close",
@@ -384,79 +551,88 @@ fn comments_dialog_view(
           icon("close"),
         ),
       ]),
-      div(class="comments-body", [
-        if !state.load_error.is_empty() {
-          div(class="comment-panel-notice", [
-            p(
-              attrs=Attrs::build().role("status"),
-              @i18n.text(language, state.load_error),
-            ),
-            if state.load_error == "comments.loadFailed" {
-              button(
-                type_="button",
-                class="text-button",
-                disabled=state.loading,
-                on_click=emit(RefreshComments),
-                @i18n.text(language, "save.retry"),
+      match state.panel {
+        OutlinePanel => outline
+        SharingPanel => share
+        CommentsPanel =>
+          div(class="comments-body", [
+            if !state.load_error.is_empty() {
+              div(class="comment-panel-notice", [
+                p(
+                  attrs=Attrs::build().role("status"),
+                  @i18n.text(language, state.load_error),
+                ),
+                if state.load_error == "comments.loadFailed" {
+                  button(
+                    type_="button",
+                    class="text-button",
+                    disabled=state.loading,
+                    on_click=emit(RefreshComments),
+                    @i18n.text(language, "save.retry"),
+                  )
+                } else {
+                  nothing
+                },
+              ])
+            } else if state.loading &&
+              state.page is None &&
+              state.detail is None {
+              p(
+                class="comment-panel-status",
+                attrs=Attrs::build().role("status"),
+                @i18n.text(language, "comments.loading"),
               )
             } else {
               nothing
             },
-          ])
-        } else if state.loading && state.page is None && state.detail is None {
-          p(
-            class="comment-panel-status",
-            attrs=Attrs::build().role("status"),
-            @i18n.text(language, "comments.loading"),
-          )
-        } else {
-          nothing
-        },
-        if !state.post_error.is_empty() {
-          p(
-            class="comment-panel-notice",
-            attrs=Attrs::build().role("alert"),
-            @i18n.text(language, state.post_error),
-          )
-        } else {
-          nothing
-        },
-        match state.mode {
-          BrowseComments => comment_list_view(state, language, emit)
-          ReadThread(_) =>
-            comment_thread_view(
-              state, id, language, can_edit, live, has_range, emit,
-            )
-          WriteComment => {
-            let target = state.new_draft.target
-            let status = comment_target_status(target, live, session)
-            @html.fragment([
-              button(
-                type_="button",
-                class="text-button comment-back",
-                disabled=state.posting,
-                on_click=emit(CommentList),
-                [icon("back"), span(@i18n.text(language, "comments.back"))],
-              ),
-              if target is Some(target) {
-                div(class="comment-source", [
-                  @html.blockquote(class="comment-quote", target.quote),
+            if !state.post_error.is_empty() {
+              p(
+                class="comment-panel-notice",
+                attrs=Attrs::build().role("alert"),
+                @i18n.text(language, state.post_error),
+              )
+            } else {
+              nothing
+            },
+            match state.mode {
+              BrowseComments =>
+                comment_list_view(state, id, language, can_edit, emit)
+              ReadThread(_) =>
+                comment_thread_view(
+                  state, id, language, can_edit, live, has_range, emit,
+                )
+              WriteComment => {
+                let target = state.new_draft.target
+                let status = comment_target_status(target, live, session)
+                @html.fragment([
                   button(
                     type_="button",
-                    class="text-button",
+                    class="text-button comment-back",
                     disabled=state.posting,
-                    on_click=emit(RemoveCommentTarget),
-                    @i18n.text(language, "comments.useDocument"),
+                    on_click=emit(CommentList),
+                    [icon("back"), span(@i18n.text(language, "comments.back"))],
                   ),
+                  if target is Some(target) {
+                    div(class="comment-source", [
+                      @html.blockquote(class="comment-quote", target.quote),
+                      button(
+                        type_="button",
+                        class="text-button",
+                        disabled=state.posting,
+                        on_click=emit(RemoveCommentTarget),
+                        @i18n.text(language, "comments.useDocument"),
+                      ),
+                    ])
+                  } else {
+                    nothing
+                  },
+                  comment_composer(state, id, language, true, status, emit),
                 ])
-              } else {
-                nothing
-              },
-              comment_composer(state, id, language, true, status, emit),
-            ])
-          }
-        },
-      ]),
+              }
+            },
+          ])
+      },
+      toasts,
     ],
   )
 }

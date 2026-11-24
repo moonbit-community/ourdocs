@@ -71,7 +71,7 @@ priv enum ChromeMsg {
   Input(@browser.InputEvent)
   Menu(@menu.Event)
   Clipboard(String)
-  ClipboardDone(Bool)
+  ClipboardDone(String, Bool)
   Event(String)
   Action(String)
   Address(String)
