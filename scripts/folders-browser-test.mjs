@@ -759,8 +759,11 @@ try {
   for (const name of breadcrumbNames) {
     await trail.getByRole('link', { name, exact: true }).waitFor();
   }
+  await trail.getByRole('link', { name: 'Quarterly plans', exact: true }).focus();
   await charlie.setViewportSize({ width: 320, height: 844 });
   await more.waitFor();
+  assert.ok(await more.evaluate(element => element === document.activeElement),
+    'Focus moves to the overflow trigger when its breadcrumb collapses');
   await more.tap();
   await menu.waitFor();
   assert.ok(await menu.evaluate(element => {

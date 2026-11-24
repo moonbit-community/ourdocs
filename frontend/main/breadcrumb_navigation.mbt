@@ -126,8 +126,9 @@ fn workspace_breadcrumbs_component(
           } else {
             None
           }
-          let restore = count == 0 &&
-            breadcrumb_has_menu_focus(breadcrumb_trigger_id, breadcrumb_menu_id)
+          let restore = breadcrumb_layout_moves_focus(
+            breadcrumb_nav_id, breadcrumb_trigger_id, breadcrumb_menu_id, count,
+          )
           ({ path, collapsed: count, menu, }, sync_breadcrumb_menu(restore~))
         }
         ToggleBreadcrumbMenu if !items.is_empty() && state.menu is None =>
@@ -403,12 +404,21 @@ extern "js" fn observe_breadcrumb_layout(
   #|}
 
 ///|
-extern "js" fn breadcrumb_has_menu_focus(
+extern "js" fn breadcrumb_layout_moves_focus(
+  nav : String,
   trigger : String,
   menu : String,
+  count : Int32,
 ) -> Bool =
-  #|(trigger, menu) => document.activeElement?.id === trigger ||
-  #|  document.getElementById(menu)?.contains(document.activeElement) === true
+  #|(nav, trigger, menu, count) => {
+  #|  const active = document.activeElement;
+  #|  if (count === 0) return active?.id === trigger || !!document.getElementById(menu)?.contains(active);
+  #|  const list = document.getElementById(nav)?.firstElementChild;
+  #|  const row = active?.closest('.breadcrumb-ancestor');
+  #|  if (!row || row.parentElement !== list) return false;
+  #|  const ancestors = Array.from(list.querySelectorAll(':scope > .breadcrumb-ancestor'));
+  #|  return ancestors.indexOf(row) < count;
+  #|}
 
 ///|
 extern "js" fn focus_breadcrumb_trigger(nav : String, trigger : String) -> Unit =
