@@ -128,8 +128,25 @@ try {
   await alice.keyboard.type('/mention');
   await alice.getByRole('option', { name: 'Mention a person' }).click();
   await alice.waitForFunction(() => document.activeElement?.hasAttribute('data-mention-search'));
-  await search.fill('cha');
   await option.waitFor();
+  const filterRequest = url => url.pathname.endsWith('/mention-candidates') && url.searchParams.get('q') === 'cha';
+  let releaseSearch;
+  const pendingSearch = new Promise(resolve => { releaseSearch = resolve; });
+  await alice.route(filterRequest, async route => {
+    await pendingSearch;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await search.fill('cha');
+    await picker(alice).getByRole('status').waitFor();
+    assert.equal(await picker(alice).getByRole('option').count(), 0, 'pending queries remove previous choices');
+    await search.press('Enter');
+    assert.equal(await surface(alice).locator('[data-mention-id]').count(), 0, 'Enter cannot select a previous query result');
+  } finally {
+    releaseSearch();
+  }
+  await option.waitFor();
+  assert.equal(await picker(alice).getByRole('option').count(), 1, 'keyboard selection uses the filtered candidates');
   await alice.keyboard.press('ArrowDown');
   await alice.keyboard.press('Enter');
   const mention = surface(alice).locator('[data-mention-id]').first();

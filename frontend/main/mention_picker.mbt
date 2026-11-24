@@ -232,6 +232,10 @@ fn mention_picker(
       )
     },
     update=(state : MentionPicker, typed_query, msg, emit) => {
+      let search = match msg {
+        UpdateMentionSearch(search) => search
+        _ => state.search
+      }
       let current = match state.target {
         None => typed_query
         Some(target) =>
@@ -251,7 +255,7 @@ fn mention_picker(
               offset: doc.point_at(start).offset,
               start,
               end,
-              text: state.search.trim().to_owned(),
+              text: search.trim().to_owned(),
               insert_space: point.offset == leaf.text.length() ||
               !" \t\u2028\u3000".contains(
                 leaf.text[point.offset:point.offset + 1],
@@ -271,9 +275,7 @@ fn mention_picker(
             },
             emit(CheckMention),
           )
-        UpdateMentionSearch(search) =>
-          ({ ..state, search, }, emit(CheckMention))
-        CheckMention => {
+        UpdateMentionSearch(_) | CheckMention => {
           let key = current.map(query => (query.block, query.offset))
           let dismissed = if key == state.dismissed {
             state.dismissed
@@ -290,7 +292,7 @@ fn mention_picker(
           if query == state.query &&
             dismissed == state.dismissed &&
             !(state.target is Some(_) && query is None) {
-            return (state, @rabbita.none)
+            return ({ ..state, search, }, @rabbita.none)
           }
           let command = match query {
             Some(query) =>
@@ -306,8 +308,8 @@ fn mention_picker(
           }
           (
             {
-              ..state,
               query,
+              search,
               target: if query is None {
                 None
               } else {
