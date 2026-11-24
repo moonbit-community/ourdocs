@@ -165,6 +165,19 @@ fn load_binding(
         }
         if event.kind == "backspace-start" &&
           backspace_at_start is Some(move_focus) {
+          let view = session.view()
+          let { document, selection, .. } = view.snapshot
+          // Keep the editor's required paragraph when the body is empty.
+          if !view.read_only &&
+            !view.composing &&
+            document.blocks is [first, _, ..] &&
+            first.is_empty_paragraph() &&
+            selection.anchor == selection.focus &&
+            selection.focus == { block: first.id(), offset: 0, } {
+            session.dispatch(DeleteBlock(first.id()))
+            sync_bridge(id, wire(session.view()))
+            notify_input_event(id, raw)
+          }
           scheduler.add(move_focus())
           return
         }

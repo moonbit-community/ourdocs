@@ -58,6 +58,12 @@ const retryTitle = () => page.locator('.document-title-actions').getByRole('butt
 const discardTitle = () => page.getByRole('button', { name: 'Discard title draft', exact: true });
 const workspaceLink = page.locator('.breadcrumbs').getByRole('link', { name: 'Product & Design', exact: true });
 async function saved() { await page.locator('[data-save-status="saved"]').waitFor(); }
+async function titleCaretAtEnd() {
+  await page.waitForFunction(() => {
+    const title = document.getElementById('document-title-input');
+    return title && document.activeElement === title && title.selectionStart === title.value.length && title.selectionEnd === title.value.length;
+  });
+}
 try {
   await start();
   const createData = { request_id: '0123456789abcdef0123456789abcdef', title: 'API document' };
@@ -109,8 +115,17 @@ try {
   await page.locator('.blocks-surface').waitFor(); await saved();
   const docId = new URL(page.url()).pathname.split('/').at(-1);
   check((await (await api.get('/api/spaces/product/documents')).json()).documents.length === before + 1 && requests === 2, 'retry opens the same document without duplication');
-  check(await page.locator('.blocks-surface').textContent() === '', 'new document starts with an empty body');
-  check(await page.locator('.blocks-surface').evaluate(element => document.activeElement === element || element.shadowRoot?.contains(document.activeElement)), 'new document focuses its editor');
+  const body = page.locator('.blocks-surface');
+  check(await body.textContent() === '', 'new document starts with an empty body');
+  check(await body.evaluate(element => document.activeElement === element || element.shadowRoot?.contains(document.activeElement)), 'new document focuses its editor');
+  const bodyBlocks = () => body.locator('[data-block-id]').evaluateAll(blocks => blocks.map(block => block.dataset.blockId));
+  const initialBlocks = await bodyBlocks();
+  await page.keyboard.press('Backspace');
+  await titleCaretAtEnd();
+  assert.deepEqual(await bodyBlocks(), initialBlocks, 'Backspace preserves the sole empty paragraph in an empty document');
+  await titleInput().press('Escape');
+  await titleButton('Untitled document').waitFor();
+  await body.focus();
   await page.keyboard.insertText('A new shared document 中文 🚀');
   await page.waitForFunction(() => document.querySelector('.blocks-surface')?.textContent.includes('A new shared document 中文 🚀'));
   await saved();
@@ -156,7 +171,6 @@ try {
   await page.unroute(titlePath);
   await titleButton('Latest throttled draft').click();
   await titleInput().fill('Planning 中文 🚀'); await titleInput().blur(); await saved();
-  const body = page.locator('.blocks-surface');
   await titleButton('Planning 中文 🚀').click();
   await titleInput().evaluate(input => {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true }));
@@ -174,13 +188,27 @@ try {
   await body.focus(); await page.keyboard.press('ControlOrMeta+Home');
   const bodyBeforeBackspace = await body.textContent();
   await page.keyboard.press('Backspace');
-  await titleInput().waitFor();
-  await page.waitForFunction(() => {
-    const title = document.getElementById('document-title-input');
-    return document.activeElement === title && title.selectionStart === title.value.length && title.selectionEnd === title.value.length;
-  });
+  await titleCaretAtEnd();
   check(await body.textContent() === bodyBeforeBackspace, 'Backspace at the start of the body focuses the end of the title without changing the body');
+
+  const existingBlocks = await bodyBlocks();
+  await titleInput().press('Enter');
+  const firstParagraph = body.locator('p[data-block-id]').first();
+  await body.locator('p[data-empty-paragraph]').waitFor();
+  const emptyId = await firstParagraph.getAttribute('data-block-id');
+  const empty = body.locator(`[data-block-id=${JSON.stringify(emptyId)}]`);
+  check(await empty.getAttribute('data-empty-paragraph') !== null && emptyId !== existingBlocks[0], 'Enter adds an empty paragraph before existing content');
+  await page.keyboard.press('Backspace');
+  await titleCaretAtEnd();
+  assert.deepEqual(await bodyBlocks(), existingBlocks, 'Backspace removes the first empty paragraph and focuses the title end');
   await titleInput().press('Escape'); await titleButton('Planning 中文 🚀').waitFor();
+  await body.focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await empty.waitFor();
+  check(await firstParagraph.getAttribute('data-block-id') === emptyId, 'one body undo restores the first empty paragraph with its original identity');
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await empty.waitFor({ state: 'detached' });
+  await saved();
   // Entering and leaving title editing must preserve wrapping and downstream geometry.
   for (const width of [1440, 390]) {
     await page.setViewportSize({width, height:1000});

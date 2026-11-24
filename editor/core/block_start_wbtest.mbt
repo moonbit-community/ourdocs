@@ -39,6 +39,34 @@ test "Backspace at text-block start resets type before removing any content" {
 }
 
 ///|
+test "Backspace at a formatted block start removes the preceding empty paragraph" {
+  for
+    kind in [
+      Heading(1),
+      Heading(2),
+      Heading(3),
+      Heading(4),
+      BulletedList,
+      NumberedList,
+      Todo(false, 0),
+      CodeBlock("moonbit"),
+    ] {
+    let before = Block::paragraph("before", "Before")
+    let target = Text("target", kind, [{ text: "Keep 中文😀", marks: [], }])
+    let after = Block::paragraph("after", "After")
+    let state = State::new({
+      blocks: [before, Block::paragraph("empty", ""), target, after],
+    }).unwrap()
+    let start = state.snapshot().document.leaves()[2].start
+    let next = state.apply(Select(start, start)).apply(Backspace)
+    assert_eq(next.snapshot().document.blocks, [before, target, after])
+    assert_eq(next.operations(), [RemoveTextBlock("empty")])
+    let point = Point::{ block: "target", offset: 0, }
+    assert_eq(next.snapshot().selection, { anchor: point, focus: point, })
+  }
+}
+
+///|
 test "Backspace selects empty code before removal and preserves nonempty code" {
   for text in ["", "  ", "Source"] {
     let original : Document = {
