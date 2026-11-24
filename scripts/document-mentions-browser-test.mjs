@@ -115,7 +115,20 @@ try {
   await alice.keyboard.press('Escape');
   await picker(alice).waitFor({ state: 'hidden' });
   assert.ok(await surface(alice).getByText(/@cha/).count());
-  await typeAtEnd(alice, ' · @cha');
+  await typeAtEnd(alice, ' · ');
+  await alice.keyboard.type('/mention');
+  await alice.getByRole('option', { name: 'Mention a person' }).click();
+  const search = picker(alice).getByRole('combobox', { name: 'Search people' });
+  await search.waitFor();
+  await alice.waitForFunction(() => document.activeElement?.hasAttribute('data-mention-search'));
+  await search.press('Escape');
+  await picker(alice).waitFor({ state: 'hidden' });
+  assert.ok(await surface(alice).getByText(/\/mention/).count(), 'cancelling slash mention preserves the trigger');
+  await typeAtEnd(alice, ' · ');
+  await alice.keyboard.type('/mention');
+  await alice.getByRole('option', { name: 'Mention a person' }).click();
+  await alice.waitForFunction(() => document.activeElement?.hasAttribute('data-mention-search'));
+  await search.fill('cha');
   await option.waitFor();
   await alice.keyboard.press('ArrowDown');
   await alice.keyboard.press('Enter');
@@ -175,6 +188,7 @@ try {
 
   await alice.keyboard.press('ControlOrMeta+z');
   await mention.waitFor({ state: 'detached' });
+  assert.ok(await surface(alice).getByText(/\/mention/).count(), 'one undo restores the slash mention trigger');
   await saved(alice);
   await charlie.reload();
   await charlie.getByText('The original mention is no longer in this document.').waitFor();

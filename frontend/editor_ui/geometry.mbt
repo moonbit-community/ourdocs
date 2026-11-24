@@ -98,7 +98,7 @@ extern "js" fn attach_chrome(
   #|    if(event.target.closest?.(".blocks-code-controls,[data-code-resize],.blocks-todo-control,[data-heading-toggle]"))return;
   #|    const menu = root()?.querySelector('[data-command-menu]');
   #|    const input=document[Symbol.for('ourdocs.blocks.input.v1')];
-  #|    if (event.isComposing || input?.entries.get(id)?.state.composing || input?.composing && input?.owner?.id===id) return;
+  #|    if (event.isComposing || event.keyCode===229 || input?.entries.get(id)?.state.composing || input?.composing && input?.owner?.id===id) return;
   #|    const colorDialog=document.querySelector('[data-editor-ui="'+id+'"] [data-color-dialog]');
   #|    const owner = inside(event.target)||colorDialog?.contains(event.target);
   #|    if (!owner) return;
@@ -207,7 +207,7 @@ extern "js" fn chrome_owns_focus(id : String) -> Bool =
 
 ///|
 extern "js" fn focus_link(id : String) -> Unit =
-  #|(id) => { const input=document.querySelector(`[data-editor-chrome="${id}"] [data-link-dialog] input`); input?.focus(); input?.select(); }
+  #|(id) => { const input=document.querySelector(`[data-editor-chrome="${id}"] [data-link-dialog] [data-inline-focus="true"]`); input?.focus({preventScroll:true}); input?.select(); }
 
 ///|
 extern "js" fn focus_colors(id : String) -> Unit =

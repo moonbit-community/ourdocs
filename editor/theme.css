@@ -470,11 +470,15 @@ input.blocks-code-filename:hover { background: var(--editor-chrome-hover); }
 .editor-link-preview > button { flex: none; padding-inline: 6px; }
 @media (pointer: coarse) { .editor-link-preview > button, .editor-link-destination { min-height: 44px; align-content: center; } }
 .editor-link-heading { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+.editor-inline-field { display: grid; gap: 4px; }
+.editor-inline-field + .editor-inline-field { margin-top: 8px; }
+.editor-inline-field > span { color: var(--editor-chrome-muted, #646a73); font-size: 12px; }
 .editor-link-popover input { box-sizing: border-box; width: 100%; min-height: 36px; border: 1px solid #c4cad4; border-radius: 4px; padding: 6px 9px; background: var(--blocks-paper, #fff); color: var(--blocks-ink, #1f2329); font: inherit; }
 .editor-link-popover input:focus { outline: 2px solid #245bdb; outline-offset: 1px; }
 .editor-link-actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; }
 .editor-link-actions button { border: 0; border-radius: 4px; padding: 6px 10px; min-height: 32px; }
 .editor-link-remove { background: transparent; color: var(--editor-chrome-muted, #646a73); }
+.editor-link-apply:only-child { margin-inline-start: auto; }
 .editor-link-apply { background: #245bdb; color: #fff; }
 .editor-link-error { margin: 8px 0 0; color: var(--blocks-error); font-size: 12px; }
 @media (pointer: coarse) { .editor-rail-button { min-width: 30px; min-height: 34px; } }

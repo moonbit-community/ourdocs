@@ -309,6 +309,7 @@ fn replace_text(
   value : String,
   parts? : Array[String],
   preserve_empty_code~ : Bool = false,
+  insert_marks? : Array[Mark],
 ) -> State {
   let doc = state.current.document
   let { anchor: left, focus: right, } = mention_selection(doc, {
@@ -410,7 +411,9 @@ fn replace_text(
     inserted.is_empty() &&
     left.block == right.block &&
     inline_code_spans(first.runs).contains((left.offset, right.offset))
-  let typing_marks = if empties_inline_code {
+  let typing_marks = if insert_marks is Some(marks) {
+    marks
+  } else if empties_inline_code {
     marks_at(doc, right)
   } else if inserted.is_empty() &&
     left != right &&
@@ -962,6 +965,8 @@ fn State::apply_literal(self : State, command : Command) -> State {
     MoveText(start, end, target) => move_text(self, start, end, target)
     InsertMention(start, end, mention) =>
       insert_mention(self, start, end, mention)
+    InsertInline(start, end, text, mark) =>
+      insert_inline(self, start, end, text, mark)
     PasteFragment(_) if self.composing => self
     PasteFragment(fragment) => paste_fragment(self, fragment)
     PasteText(_) if self.composing => self

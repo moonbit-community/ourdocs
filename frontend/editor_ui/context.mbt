@@ -138,14 +138,33 @@ fn command_tree(
   language : String,
   snapshot : @core.Snapshot,
   images~ : Bool = false,
+  mentions~ : Bool = false,
   folded~ : Set[String] = Set([]),
 ) -> Array[@menu.Item] {
+  if chrome.surface is Slash(_, query, start, _) {
+    let blocks = if start == active_leaf(snapshot).start {
+      block_choices(language, query~, images~)
+    } else {
+      []
+    }
+    let items = command_choices(chrome.surface, blocks, language, snapshot)
+    let inline = inline_choices(language, query, mentions)
+    if !inline.is_empty() && !items.is_empty() {
+      items.push(
+        @menu.Item::separator(
+          label=@i18n.text(language, "editor.inlineElements"),
+        ),
+      )
+    }
+    items.append(command_choices(chrome.surface, inline, language, snapshot))
+    return items
+  }
   command_choices(
     match chrome.surface {
       SelectionMenu(block) => BlockMenu(block)
       surface => surface
     },
-    menu_items(chrome, language, snapshot, images~, folded~),
+    menu_items(chrome, language, snapshot, folded~),
     language,
     snapshot,
     images~,

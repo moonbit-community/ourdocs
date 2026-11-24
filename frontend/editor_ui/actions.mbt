@@ -3,6 +3,7 @@ fn execute_action(
   editor : @browser.Editor,
   state : Chrome,
   action : String,
+  mention~ : @rabbita.Emit[InlineTarget]? = None,
 ) -> (Chrome, @rabbita.Cmd) {
   let snapshot = (editor.read)()
   let close : Chrome = {
@@ -13,6 +14,30 @@ fn execute_action(
   }
   if is_composing(editor.id) {
     return (close, @rabbita.none)
+  }
+  if action.has_prefix("inline-") {
+    guard state.surface is Slash(_, _, start, end) &&
+      slash_state(snapshot) == state.surface &&
+      capture_inline_target(editor, snapshot, start, end) is Some(target) else {
+      return (close, editor.focus)
+    }
+    if action == "inline-mention" {
+      return (close, mention.map(open => open(target)).unwrap_or(@rabbita.none))
+    }
+    let form : InlineForm = match action {
+      "inline-code" => Code
+      _ => Link
+    }
+    return (
+      {
+        ..state,
+        surface: InlineEditor(target, form),
+        address: "",
+        inline_text: "",
+        invalid: false,
+      },
+      focus_inline_form(editor.id),
+    )
   }
   if action.has_prefix("selection:") {
     let choice = action[10:].to_owned()
@@ -161,6 +186,24 @@ fn execute_action(
     if action == "unlink-preview" {
       return (close, editor.commands([Select(start, end), RemoveLink]))
     }
+    let target = capture_inline_target(
+      editor,
+      snapshot,
+      start.min(end),
+      start.max(end),
+    )
+    if start == end && target is Some(target) {
+      return (
+        {
+          ..state,
+          surface: InlineEditor(target, Link),
+          address: "",
+          inline_text: "",
+          invalid: false,
+        },
+        focus_inline_form(editor.id),
+      )
+    }
     let (anchor, focus) = (editor.capture)(start, end)
     let select = if state.surface is LinkPreview(_, _, _) {
       (editor.dispatch)(Select(start, end))
@@ -168,32 +211,63 @@ fn execute_action(
       @rabbita.none
     }
     return (
-      { ..state, surface: LinkEditor(anchor, focus), address, invalid: false, },
-      @rabbita.batch([
-        select,
-        @cmd.custom_cmd(
-          _ => {
-            place_surface(editor.id)
-            focus_link(editor.id)
-          },
-          kind=@cmd.after_render,
-        ),
-      ]),
+      {
+        ..state,
+        surface: LinkEditor(anchor, focus, target),
+        address,
+        inline_text: target.map(target => target.text).unwrap_or(""),
+        invalid: false,
+      },
+      @rabbita.batch([select, focus_inline_form(editor.id)]),
     )
   }
+  if (action == "apply-code" || action == "apply-link") &&
+    state.surface is InlineEditor(target, form) {
+    let address = state.address.trim().to_owned()
+    let text = if form is Link && state.inline_text.trim().is_empty() {
+      address
+    } else {
+      state.inline_text
+    }
+    if (form is Link && !@core.safe_link(address)) || text.trim().is_empty() {
+      return ({ ..state, invalid: true, }, @rabbita.none)
+    }
+    guard target.resolve(editor) is Some((start, end)) else {
+      return (close, editor.focus)
+    }
+    let mark : @core.Mark = if form is Link { Link(address) } else { Code }
+    return (close, editor.commands([InsertInline(start, end, text, mark)]))
+  }
   if action == "apply-link" || action == "remove-link" {
-    guard state.surface is LinkEditor(anchor, focus) else {
+    guard state.surface is LinkEditor(anchor, focus, target) else {
       return (state, @rabbita.none)
     }
-    if action == "apply-link" && !@core.safe_link(state.address) {
+    let address = state.address.trim().to_owned()
+    if action == "apply-link" && !@core.safe_link(address) {
       return ({ ..state, invalid: true, }, @rabbita.none)
+    }
+    if action == "apply-link" &&
+      target is Some(target) &&
+      target.text != state.inline_text {
+      guard target.resolve(editor) is Some((start, end)) else {
+        return (close, editor.focus)
+      }
+      let label = if state.inline_text.trim().is_empty() {
+        address
+      } else {
+        state.inline_text
+      }
+      return (
+        close,
+        editor.commands([InsertInline(start, end, label, Link(address))]),
+      )
     }
     guard (editor.resolve)(anchor, focus) is Some((start, end)) else {
       return (close, editor.focus)
     }
     let commands : Array[@core.Command] = [Select(start, end), RemoveLink]
     if action == "apply-link" {
-      commands.push(ToggleMark(Link(state.address)))
+      commands.push(ToggleMark(Link(address)))
     }
     return (close, editor.commands(commands))
   }

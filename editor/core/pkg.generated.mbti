@@ -158,6 +158,7 @@ pub(all) enum Command {
   MoveText(Int32, Int32, Int32)
   InputText(Int32, Int32, String)
   InsertMention(Int32, Int32, Mention)
+  InsertInline(Int32, Int32, String, Mark)
   Insert(String)
   PasteFragment(Fragment)
   PasteText(String)
