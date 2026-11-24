@@ -8,7 +8,7 @@ The desktop composition places quiet save and online-member rows after metadata,
 
 At narrow widths the incumbent sidebar collapses into a header. Floating menus and the link form clamp to the viewport; the document stays unobstructed until an action needs controls. The document body retains its measure and avoids horizontal scrolling. Browser focus and composition remain owned by the existing editor adapter.
 
-The document pane scrolls independently of the sidebar and top navigation. It uses the browser's native vertical overscroll where available. Block dragging and text selection use the pane's edges for auto-scroll.
+The document pane scrolls independently of the sidebar and top navigation. A short document that fits the pane has no vertical scroll range. When content overflows, the pane uses the browser's native vertical overscroll where available. Block dragging and text selection use the pane's edges for auto-scroll.
 
 ## Feedback and behavior
 

@@ -181,6 +181,7 @@ try{
  await page.reload();await surface.waitFor();check(await width()===320,'refresh restores the chosen width');
  await surface.evaluate(el=>{window.originalSidebarEditor=el;window.originalSidebarEntry=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id);});
  await sidebar.hover();await collapse.hover();await page.waitForTimeout(650);await page.locator('[data-ui-tooltip]').filter({visible:true}).waitFor();await collapse.click();await expand.waitFor();check(!(await sidebar.isVisible()),'collapse removes the sidebar from layout');
+ check(await pane.evaluate(el=>el.scrollHeight===el.clientHeight),'collapsing the left sidebar leaves no scroll range for a short document');
  await page.waitForTimeout(650);check(await page.locator('[data-ui-tooltip]').filter({visible:true}).count()===0,'clicking collapse retires the hidden trigger hint and does not reveal a programmatically focused expand hint');
  check(await expand.evaluate(el=>document.activeElement===el),'collapse moves focus to the visible expand control');
  check((await stored()).collapsed===true,'collapse preference is persisted');

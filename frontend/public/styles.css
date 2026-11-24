@@ -464,7 +464,6 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .workspace-footnote { display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--muted); margin-top: 26px; }
 .workspace-footnote .icon, .workspace-footnote svg { width: 13px; height: 13px; }
 .reading-area {
-  min-block-size: calc(100% + 1px); /* Keep short documents eligible for native rubber-banding. */
   padding: 44px clamp(20px, (100% - 468px) / 2, var(--document-reading-gutter, var(--reading-gutter))) 80px;
 }
 .document-paper { container: document-paper / inline-size; max-width: var(--document-paper-max); margin: 0 auto; }
@@ -619,9 +618,6 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
       var(--reading-gutter) * (1 - var(--document-panel-open-progress)) +
       clamp(20px, 2.5vw, 48px) * var(--document-panel-open-progress)
     );
-  }
-  .reading-area:has(> .comments-dialog[open]) {
-    min-block-size: 0;
   }
   .comments-dialog {
     position: fixed;

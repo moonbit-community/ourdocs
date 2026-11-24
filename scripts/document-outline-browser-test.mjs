@@ -35,6 +35,7 @@ const item = (page, name) => outline(page).getByRole('button', { name, exact: tr
 const current = page => outline(page).locator('[aria-current="location"]');
 const currentItem = (page, name) => current(page).and(item(page, name));
 const saved = page => page.locator('[data-connection-status="connected"][data-body-save-status="saved"]').waitFor();
+const scrollRange = pane => pane.evaluate(main => main.scrollHeight - main.clientHeight);
 
 async function login(username, options = {}) {
   const context = await browser.newContext({
@@ -88,6 +89,7 @@ async function desktopPanelFrame(button) {
       duration, width, revealed: innerWidth - left, gap: left - main.getBoundingClientRect().right,
       interactive: !dialog.inert, visible: getComputedStyle(dialog).visibility === 'visible',
       outlineText: dialog.querySelector('.document-outline-empty')?.textContent,
+      scrollRange: main.scrollHeight - main.clientHeight,
     };
     motion.finish();
     return frame;
@@ -107,10 +109,11 @@ try {
   await saved(alice);
   assert.equal(await trigger(alice).getAttribute('aria-expanded'), 'false');
   assert.equal(await trigger(alice).getAttribute('aria-haspopup'), null);
+  const scrollport = alice.locator('#workspace-main');
+  assert.equal(await scrollRange(scrollport), 0, 'A short document fits before the sidebar opens');
   await trigger(alice).press('Enter');
   await outline(alice).getByText('No headings yet.', { exact: true }).waitFor();
   const rightPanel = outlinePanel(alice);
-  const scrollport = alice.locator('#workspace-main');
   assert.ok(await rightPanel.evaluate(dialog => {
     const panel = dialog.getBoundingClientRect();
     const main = dialog.closest('#workspace-main').getBoundingClientRect();
@@ -119,7 +122,7 @@ try {
       Math.abs(panel.top - topbar.bottom) < 1 && Math.abs(panel.bottom - main.bottom) < 1 &&
       Math.abs(panel.left - main.right) < 1 && Math.abs(panel.right - innerWidth) < 1;
   }), 'The desktop panel fills the space from the top bar to the bottom of the window');
-  assert.equal(await scrollport.evaluate(main => main.scrollHeight - main.clientHeight), 0,
+  assert.equal(await scrollRange(scrollport), 0,
     'Opening the desktop panel on a short document does not create a scrollbar');
   assert.deepEqual(await alice.locator('.document-panel-triggers > button').evaluateAll(buttons =>
     buttons.map(button => button.getAttribute('aria-label'))), ['Document outline', 'Comments', 'Share']);
@@ -141,7 +144,7 @@ try {
   await rightPanel.waitFor();
   assert.equal(await trigger(alice).getAttribute('aria-expanded'), 'true');
   await trigger(alice).click();
-  await rightPanel.waitFor({ state: 'hidden' });
+  await alice.locator('.comments-dialog[open]').waitFor({ state: 'detached' });
   assert.equal(await trigger(alice).getAttribute('aria-expanded'), 'false');
 
   await alice.emulateMedia({ reducedMotion: 'no-preference' });
@@ -152,10 +155,12 @@ try {
     assert.equal(frame.interactive, interactive);
     assert.equal(frame.visible, true);
     assert.equal(frame.outlineText, 'No headings yet.', 'Outline content stays visible throughout the slide');
+    assert.equal(frame.scrollRange, 0, 'A short document fits during the sidebar transition');
     assert.ok(frame.revealed > 0 && frame.revealed < frame.width && Math.abs(frame.gap) < 1,
       'The fixed-width sidebar slides in sync with the document edge');
   }
   await rightPanel.waitFor({ state: 'hidden' });
+  assert.equal(await scrollRange(scrollport), 0, 'Closing the desktop sidebar leaves no extra scroll range');
   await alice.emulateMedia({ reducedMotion: 'reduce' });
 
   const detail = '<p>Each team keeps decisions and background together. Use the section titles to find the right part of the plan before the review.</p>';
@@ -166,6 +171,7 @@ try {
   ].join('');
   await pasteDocument(alice, html);
   await heading(alice, 'Milestones').waitFor();
+  assert.ok(await scrollRange(scrollport) > 0, 'A long document can still scroll with the sidebar closed');
   await saved(alice);
   await collapse(alice, 'Follow-up');
   await collapse(alice, 'Delivery plan');
@@ -318,6 +324,8 @@ try {
 
   await outlinePanel(bob).getByRole('button', { name: 'Close document outline' }).tap();
   await outlinePanel(bob).waitFor({ state: 'hidden' });
+  assert.equal(await scrollRange(bob.locator('#workspace-main')), 0,
+    'Closing the bottom sheet removes its scroll allowance from a short document');
   await bob.emulateMedia({ reducedMotion: 'no-preference' });
   await trigger(bob).evaluate(button => button.click());
   await bob.waitForFunction(() => {
