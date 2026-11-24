@@ -245,7 +245,7 @@ fn workspace_component(
       }
       if document_share_path(current) {
         claim_share_component(
-          user.id,
+          user,
           language,
           emit(Expired),
           refresh_shared(Refresh),

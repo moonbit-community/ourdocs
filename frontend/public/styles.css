@@ -194,6 +194,7 @@ h1, h2 { text-wrap: balance; }
 .space-settings { max-width:760px; }
 .space-settings > h1 { font-size:28px; font-weight:650; letter-spacing:-.02em; }
 .space-settings h2 { font-size:18px; margin:32px 0 14px; }
+.space-invitation-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .space-form { max-width:440px; }
 .space-form label { display:block; font-size:13px; font-weight:550; margin:20px 0 8px; }
 .space-form input, .space-form textarea { width:100%; min-height:44px; padding:10px 12px; border:1px solid var(--border); border-radius:6px; color:var(--text); background:var(--paper); font:inherit; }

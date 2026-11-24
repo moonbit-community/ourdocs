@@ -29,71 +29,136 @@ struct SharedDocuments {
 }
 
 ///|
+#derive(Eq)
+priv enum ShareClaim {
+  ClaimLoading
+  ClaimInvitation(String, Bool, String)
+  ClaimFailed(String)
+}
+
+///|
+priv enum ShareClaimMsg {
+  RetryClaim
+  JoinSharedSpace
+  CancelShareClaim
+  ShareClaimed(Response)
+}
+
+///|
 fn claim_share_component(
-  owner : String,
+  user : User,
   language : @rabbita.Val[String],
   expired : @rabbita.Cmd,
   claimed : @rabbita.Cmd,
 ) -> @rabbita.Val[@html.Html] {
   let token = pending_document_share()
+  fn claim(
+    join_space : Bool,
+    emit : @rabbita.Emit[ShareClaimMsg],
+  ) -> @rabbita.Cmd {
+    request(
+      "/api/document-shares/claim",
+      "POST",
+      { "token": Json(token), "join_space": Json(join_space) },
+      emit.map(response => ShareClaimed(response)),
+      owner=user.id,
+    )
+  }
+  let home = @nav.replace_url(main_space_url(user))
   let (state, emit) = @rabbita.create_state_with_init(
     init=emit => {
       if token.is_empty() {
-        ("missing", @rabbita.none)
+        (ClaimFailed("missing"), @rabbita.none)
       } else {
-        (
-          "",
-          request(
-            "/api/document-shares/claim",
-            "POST",
-            { "token": Json(token) },
-            emit,
-            owner~,
-          ),
-        )
+        (ClaimLoading, claim(false, emit))
       }
     },
-    update=(_, response : Response, _) => {
-      if response.status == 401 {
-        ("session", expired)
-      } else if response.status == 200 &&
-        response.data is { "id": String(id), .. } {
-        clear_document_share()
-        (
-          "",
-          @rabbita.batch([
-            claimed,
-            @nav.replace_url("/documents/" + encoded(id)),
-          ]),
-        )
-      } else {
-        if response.status == 404 {
+    update=(state, msg, emit) => {
+      match msg {
+        RetryClaim => (ClaimLoading, claim(false, emit))
+        JoinSharedSpace if state is ClaimInvitation(name, false, _) =>
+          (ClaimInvitation(name, true, ""), claim(true, emit))
+        CancelShareClaim => {
           clear_document_share()
+          (ClaimLoading, home)
         }
-        (response_error(response), @rabbita.none)
+        ShareClaimed({ status: 401, .. }) => (ClaimFailed("session"), expired)
+        ShareClaimed(
+          { status: 200, data: { "invited_space": String(name), .. }, },
+        ) => (ClaimInvitation(name, false, ""), @rabbita.none)
+        ShareClaimed({ status: 200, data: { "space_id": String(space), .. }, }) => {
+          clear_document_share()
+          (ClaimLoading, @nav.replace_url("/spaces/" + encoded(space)))
+        }
+        ShareClaimed({ status: 200, data: { "id": String(id), .. }, }) => {
+          clear_document_share()
+          (
+            ClaimLoading,
+            @rabbita.batch([
+              claimed,
+              @nav.replace_url("/documents/" + encoded(id)),
+            ]),
+          )
+        }
+        ShareClaimed({ status: 404, .. }) => {
+          clear_document_share()
+          (ClaimFailed("missing"), @rabbita.none)
+        }
+        ShareClaimed(response) => {
+          let error = response_error(response)
+          let state = match state {
+            ClaimInvitation(name, _, _) => ClaimInvitation(name, false, error)
+            _ => ClaimFailed(error)
+          }
+          (state, @rabbita.none)
+        }
+        _ => (state, @rabbita.none)
       }
     },
-  )
-  let retry = request(
-    "/api/document-shares/claim",
-    "POST",
-    { "token": Json(token) },
-    emit,
-    owner~,
   )
   state.view2(language, (state, language) => {
-    if state.is_empty() {
-      loading_view(language, false)
-    } else {
-      failure_view(
-        language,
-        state,
-        if state == "missing" {
-          @nav.replace_url("/")
-        } else {
-          retry
-        },
-      )
+    match state {
+      ClaimLoading => loading_view(language, false)
+      ClaimInvitation(name, busy, error) =>
+        section(class="workspace-content space-settings", [
+          h1(@i18n.text(language, "spaces.joinTitle")),
+          h2(name),
+          p(class="panel-description", @i18n.text(language, "spaces.joinHint")),
+          error_banner(language, error),
+          div(class="space-invitation-actions", [
+            button(
+              type_="button",
+              class="primary-button",
+              disabled=busy,
+              on_click=emit(JoinSharedSpace),
+              @i18n.text(
+                language,
+                if busy {
+                  "account.working"
+                } else {
+                  "share.joinSpace"
+                },
+              ),
+            ),
+            button(
+              type_="button",
+              class="secondary-button",
+              disabled=busy,
+              on_click=emit(CancelShareClaim),
+              @i18n.text(language, "action.cancel"),
+            ),
+          ]),
+        ])
+      ClaimFailed(error) =>
+        failure_view(
+          language,
+          error,
+          if error == "missing" {
+            home
+          } else {
+            emit(RetryClaim)
+          },
+        )
     }
   })
 }
@@ -118,6 +183,7 @@ struct SharePerson {
 struct ShareDetails {
   links : Array[ShareLink]
   people : Array[SharePerson]
+  can_invite : Bool?
 }
 
 ///|
@@ -126,6 +192,7 @@ struct SharePanel {
   details : ShareDetails
   role : String
   issued : String
+  issued_role : String
   url : String
   busy : Bool
   notice : String
@@ -152,9 +219,10 @@ fn document_share_component(
     init=_ => {
       (
         {
-          details: { links: [], people: [], },
+          details: { links: [], people: [], can_invite: None, },
           role: "viewer",
           issued: "",
+          issued_role: "",
           url: "",
           busy: false,
           notice: "",
@@ -200,12 +268,26 @@ fn document_share_component(
             let details = @json.from_json(response.data) catch {
               _ => state.details
             }
-            ({ ..state, details, busy: false, }, @rabbita.none)
+            let role = if state.role == "space_member" &&
+              details.can_invite != Some(true) {
+              "viewer"
+            } else {
+              state.role
+            }
+            ({ ..state, details, role, busy: false, }, @rabbita.none)
           } else if kind == "create" &&
             response.status == 201 &&
             response.data
-            is { "token": String(token), "id": String(issued), .. } {
-            ({ ..state, issued, url: document_share_url(token), }, load)
+            is {
+              "token": String(token),
+              "id": String(issued),
+              "role": String(issued_role),
+              ..
+            } {
+            (
+              { ..state, issued, issued_role, url: document_share_url(token), },
+              load,
+            )
           } else if response.status == 204 {
             (
               {
@@ -237,10 +319,10 @@ fn document_share_component(
 fn share_role(language : String, role : String) -> String {
   @i18n.text(
     language,
-    if role == "editor" {
-      "share.editor"
-    } else {
-      "share.viewer"
+    match role {
+      "editor" => "share.editor"
+      "space_member" => "share.joinSpace"
+      _ => "share.viewer"
     },
   )
 }
@@ -252,17 +334,28 @@ fn share_panel_view(
   dialog : String,
   emit : @rabbita.Emit[ShareMsg],
 ) -> @html.Html {
+  let roles = [
+    ("viewer", share_role(language, "viewer")),
+    ("editor", share_role(language, "editor")),
+  ]
+  if state.details.can_invite == Some(true) {
+    roles.push(("space_member", share_role(language, "space_member")))
+  }
+  let invites = state.role == "space_member"
+  let role_attrs = Attrs::build()
   div(class="document-share-body", [
     div(class="document-share-create", [
       @select.view(
         "document-share-role",
         @i18n.text(language, "share.permission"),
         state.role,
-        [
-          ("viewer", share_role(language, "viewer")),
-          ("editor", share_role(language, "editor")),
-        ],
+        roles,
         emit.map(role => SetShareRole(role)),
+        attrs=if invites {
+          role_attrs.aria_describedby("document-share-join-hint")
+        } else {
+          role_attrs
+        },
       ),
       button(
         type_="button",
@@ -272,7 +365,16 @@ fn share_panel_view(
         @i18n.text(language, "share.create"),
       ),
     ]),
-    if state.url.is_empty() {
+    if invites {
+      p(
+        class="document-share-notice",
+        id="document-share-join-hint",
+        @i18n.text(language, "share.joinSpaceHint"),
+      )
+    } else {
+      nothing
+    },
+    if state.url.is_empty() || state.issued_role != state.role {
       nothing
     } else {
       div(class="document-share-output", [

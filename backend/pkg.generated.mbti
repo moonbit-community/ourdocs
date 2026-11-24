@@ -354,6 +354,7 @@ pub fn Store::begin_registration(Self, String, String, String, String) -> Unit r
 pub fn Store::cancel_attachment(Self, User, String, String, Int64) -> Attachment raise
 pub fn Store::change_password(Self, User, String, String, String) -> Unit raise
 pub fn Store::claim_document_share(Self, User, String) -> String raise
+pub fn Store::claim_document_space_share(Self, User, String, Bool) -> @json.Json? raise
 pub fn Store::close(Self) -> Unit
 pub fn Store::complete_account_mail(Self, String, Bool) -> Unit raise
 pub fn Store::complete_attachment_upload(Self, User, String, AttachmentAttempt, Int64) -> Attachment raise
