@@ -14,6 +14,8 @@ type CommentsBinding
 
 type DocumentManagementBinding
 
+type ForegroundRefresh
+
 type ImageBinding
 
 type InboxBinding

@@ -51,33 +51,44 @@ async function complete(cache, id) {
 async function installRelease(manifest) {
   validate(manifest);
   if (pending.has(manifest.build)) return pending.get(manifest.build);
-  const job = (async () => {
+  const install = async () => {
     const cache = await caches.open(cacheName(manifest.build)), base = prefix(manifest.build);
     const completed = await cache.match(base + '/.complete');
     if (completed) {
       if (await completed.text() !== JSON.stringify(manifest)) throw new Error('Application changed under an installed build');
       if (await complete(cache, manifest.build)) return cache;
     }
-    const resources = [];
-    for (const [path, digest] of Object.entries(manifest.files)) {
-      const response = await resource(base + path + '?__ourdocs_shell=1');
-      if (await hash(response) !== digest) throw new Error('Application digest mismatch');
-      resources.push([base + path, response]);
-    }
-    const html = await resources.find(([path]) => path === base + '/index.html')[1].clone().text();
-    if (!html.includes('name="ourdocs-build" content="' + manifest.build + '"')) throw new Error('Unbound application HTML');
-    const syntax = await resources.find(([path]) => path === base + '/syntax/v1/manifest.json')[1].clone().json();
-    const syntaxEntries = Object.entries(syntax);
-    if (!syntaxEntries.length || syntaxEntries.length > 64 - legacyFiles.length ||
-        syntaxEntries.some(([path, digest]) => !syntaxPath.test(path) || manifest.files[path] !== digest) ||
-        Object.keys(manifest.files).some(path => syntaxPath.test(path) && syntax[path] !== manifest.files[path])) throw new Error('Incomplete syntax manifest');
-    for (const [path, response] of resources) await cache.put(path, response);
-    // Completion is published last; an interrupted install cannot be navigated.
-    await cache.put(base + '/.complete', new Response(JSON.stringify(manifest)));
+    const metadata = await caches.open(metadataName);
+    const attemptKey = '/__ourdocs_attempted/' + manifest.build;
+    if (await metadata.match(attemptKey)) throw new Error('Automatic application installation already attempted');
+    await metadata.put(attemptKey, new Response('attempted'));
+    await downloadRelease(cache, base, manifest);
+    await metadata.delete(attemptKey).catch(() => {});
     return cache;
-  })();
+  };
+  const locks = self.navigator?.locks;
+  const job = locks ? locks.request('ourdocs-shell-install-' + manifest.build, install) : install();
   pending.set(manifest.build, job);
   try { return await job; } finally { pending.delete(manifest.build); }
+}
+async function downloadRelease(cache, base, manifest) {
+  for (const [path, digest] of Object.entries(manifest.files)) {
+    const url = base + path;
+    const cached = await cache.match(url);
+    if (cached && await hash(cached) === digest) continue;
+    const response = await resource(url + '?__ourdocs_shell=1');
+    if (await hash(response) !== digest) throw new Error('Application digest mismatch');
+    await cache.put(url, response);
+  }
+  const html = await (await cache.match(base + '/index.html')).text();
+  if (!html.includes('name="ourdocs-build" content="' + manifest.build + '"')) throw new Error('Unbound application HTML');
+  const syntax = await (await cache.match(base + '/syntax/v1/manifest.json')).json();
+  const syntaxEntries = Object.entries(syntax);
+  if (!syntaxEntries.length || syntaxEntries.length > 64 - legacyFiles.length ||
+      syntaxEntries.some(([path, digest]) => !syntaxPath.test(path) || manifest.files[path] !== digest) ||
+      Object.keys(manifest.files).some(path => syntaxPath.test(path) && syntax[path] !== manifest.files[path])) throw new Error('Incomplete syntax manifest');
+  // Completion is published last; an interrupted install cannot be navigated.
+  await cache.put(base + '/.complete', new Response(JSON.stringify(manifest)));
 }
 async function latest(expected) {
   const response = await resource('/shell.json?__ourdocs_shell=1');
@@ -210,15 +221,21 @@ self.addEventListener('fetch', event => {
     if (!validPath(versioned[2])) return;
     event.respondWith((async () => {
       let cache = await caches.open(cacheName(versioned[1]));
-      const marker = await cache.match(prefix(versioned[1]) + '/.complete');
+      const markerPath = prefix(versioned[1]) + '/.complete';
+      let marker = await cache.match(markerPath);
       let expected, response;
       try {
         expected = marker && validate(await marker.json(), versioned[1]).files[versioned[2]];
         response = expected && await cache.match(url.pathname);
       } catch {}
       if (!response || await hash(response) !== expected) {
-        try { cache = await exact(versioned[1]); } catch { return Response.error(); }
-        response = await cache.match(url.pathname);
+        try {
+          cache = await exact(versioned[1]);
+          marker = await cache.match(markerPath);
+          expected = validate(await marker.json(), versioned[1]).files[versioned[2]];
+          response = expected && await cache.match(url.pathname);
+        } catch { return Response.error(); }
+        if (!response || await hash(response) !== expected) return Response.error();
       }
       return response || Response.error();
     })());

@@ -24,6 +24,55 @@ try{
 
  const page=await pageFor();await page.goto(baseURL+'/login');await page.getByLabel('Username',{exact:true}).fill('alice');await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();
  const headers={'X-Ourdocs-Request':'1'},api=page.context().request;
+ const pollingPage = await pageFor();
+ const pollingLogin = await pollingPage.context().request.post(baseURL + '/api/login', {
+  headers, data: { username: 'alice', password: 'Ourdocs123!' },
+ });
+ assert.equal(pollingLogin.status(), 200);
+ await pollingPage.clock.install();
+ await pollingPage.goto(baseURL + '/spaces/product');
+ await pollingPage.getByRole('heading', { name: 'Product & Design', exact: true }).waitFor();
+ await pollingPage.evaluate(() => {
+  let hidden = true;
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+  window.showPollingPage = () => {
+   hidden = false;
+   document.dispatchEvent(new Event('visibilitychange'));
+   window.dispatchEvent(new Event('focus'));
+   window.dispatchEvent(new Event('online'));
+  };
+  window.hidePollingPage = () => {
+   hidden = true;
+   document.dispatchEvent(new Event('visibilitychange'));
+  };
+  window.hidePollingPage();
+ });
+ const polled = [], endpoints = ['/api/me', '/api/spaces/product/documents'];
+ pollingPage.on('request', request => {
+  const path = new URL(request.url()).pathname;
+  if (request.method() === 'GET' && endpoints.includes(path)) polled.push(path);
+ });
+ await pollingPage.clock.fastForward(65000);
+ check(polled.length === 0, 'hidden tabs pause session and document-list requests');
+ const refreshed = endpoints.map(path => pollingPage.waitForResponse(response => new URL(response.url()).pathname === path));
+ await pollingPage.evaluate(() => window.showPollingPage());
+ await pollingPage.clock.runFor(200);
+ await Promise.all(refreshed);
+ check(polled.length === 2, 'visibility, focus and reconnect coalesce to one refresh per resource');
+ await pollingPage.clock.fastForward(11000);
+ check(polled.length === 2, 'the former five- and ten-second timers do not keep polling a visible tab');
+ await pollingPage.evaluate(() => window.hidePollingPage());
+ const accountPeer = await pollingPage.context().newPage();
+ await accountPeer.goto(baseURL + '/spaces/product');
+ await accountPeer.getByRole('heading', { name: 'Product & Design', exact: true }).waitFor();
+ check(polled.length === 2, 'updating the same cached account in a peer does not trigger verification');
+ const signedOut = pollingPage.waitForResponse(response => new URL(response.url()).pathname === '/api/me' && response.status() === 401);
+ await accountPeer.locator('#account-menu-trigger').click();
+ await accountPeer.getByRole('menuitem', { name: 'Sign out', exact: true }).click();
+ await signedOut;
+ await pollingPage.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
+ check(polled.length === 3, 'signing out in a peer revalidates only identity in a hidden tab');
+ await pollingPage.context().close();
  const ids=()=>page.locator('.document-table tbody > tr').evaluateAll(rows=>rows.map(row=>row.dataset.sortId));
  const sidebarIds=()=>page.locator('.sidebar-document-row').evaluateAll(rows=>rows.map(row=>row.dataset.sortId));
  await page.locator('.workspace-heading').click();await page.mouse.move(1000,50);await page.waitForTimeout(150);

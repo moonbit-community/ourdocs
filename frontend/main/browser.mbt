@@ -77,32 +77,52 @@ extern "js" fn focus_title_heading() -> Unit =
 extern "js" fn prepare_offline_shell() -> Unit =
   #|() => {
   #| if (!('serviceWorker' in navigator) || !crypto.subtle) return;
+  #| const pageUrl = new URL(location.href);
+  #| if (pageUrl.searchParams.has('__ourdocs_shell')) {
+  #|   pageUrl.searchParams.delete('__ourdocs_shell');
+  #|   history.replaceState(history.state, '', pageUrl);
+  #| }
   #| const pageBuild=document.querySelector('meta[name="ourdocs-build"]')?.content;
   #| if (/^[a-f0-9]{64}$/.test(pageBuild||'')) {
-  #|   const state=window[Symbol.for('ourdocs.shell-update')]={ready:'',checking:false};
-  #|   let recheck=false;
+  #|   const state=window[Symbol.for('ourdocs.shell-update')]={ready:'',failed:'',checking:false,resetting:false};
+  #|   let recheck=false, target='', attempted=false;
   #|   const check=async()=>{
+  #|     if (document.hidden || state.resetting) return;
   #|     if(state.checking){recheck=true;return;}state.checking=true;
   #|     try{
   #|       const response=await fetch('/shell.json?__ourdocs_shell=1',{cache:'no-store',signal:AbortSignal.timeout(10000)});
-  #|       if(!response.ok){state.ready='';return;}const manifest=await response.json();
-  #|       if(manifest.version!==3||!/^[a-f0-9]{64}$/.test(manifest.build||'')){state.ready='';return;}
-  #|       if(manifest.build===pageBuild)state.ready='';
-  #|       const registration=await navigator.serviceWorker.register('/offline-worker.js?release='+manifest.build,{scope:'/',updateViaCache:'none'});
-  #|       const candidate=registration.installing||registration.waiting||registration.active;
+  #|       if(!response.ok || state.resetting)return;
+  #|       const manifest=await response.json(), build=manifest.build;
+  #|       if(manifest.version!==3||!/^[a-f0-9]{64}$/.test(build||'') || state.resetting)return;
+  #|       if(target!==build){target=build;attempted=false;state.ready='';state.failed='';}
+  #|       const workerUrl = '/offline-worker.js?release='+build;
+  #|       const matches = worker => worker?.state==='activated' && new URL(worker.scriptURL).searchParams.get('release')===build;
   #|       const complete=()=>new Promise(resolve=>{
-  #|         const worker=registration.active;
-  #|         if(!worker||worker.state!=='activated'||new URL(worker.scriptURL).searchParams.get('release')!==manifest.build||navigator.serviceWorker.controller!==worker)return resolve(false);
+  #|         const worker=navigator.serviceWorker.controller;
+  #|         if(!matches(worker))return resolve(false);
   #|         const channel=new MessageChannel(),timeout=setTimeout(()=>{channel.port1.close();resolve(false);},2000);
   #|         channel.port1.onmessage=event=>{clearTimeout(timeout);channel.port1.close();resolve(event.data===true);};
-  #|         worker.postMessage({kind:'SHELL_READY',build:manifest.build},[channel.port2]);
+  #|         worker.postMessage({kind:'SHELL_READY',build},[channel.port2]);
   #|       });
-  #|       for(let i=0;i<60;i++){
-  #|         if(candidate?.state==='redundant')break;
-  #|         if(await complete()){state.ready=manifest.build!==pageBuild?manifest.build:'';break;}
-  #|         await new Promise(resolve=>setTimeout(resolve,250));
+  #|       const ready=()=>{state.ready=build!==pageBuild?build:'';state.failed='';};
+  #|       if(await complete()){ready();return;}
+  #|       state.ready='';
+  #|       if(state.resetting || attempted)return;
+  #|       attempted=true;
+  #|       try {
+  #|         const registration=await navigator.serviceWorker.register(workerUrl,{scope:'/',updateViaCache:'none'});
+  #|         const candidate=registration.installing||registration.waiting||registration.active;
+  #|         const deadline=Date.now()+45000;
+  #|         while(!state.resetting && Date.now()<deadline && candidate?.state!=='redundant'){
+  #|           if(await complete()){ready();return;}
+  #|           await new Promise(resolve=>setTimeout(resolve,250));
+  #|         }
+  #|       } catch {}
+  #|       if(!state.resetting){
+  #|         state.ready='';
+  #|         state.failed=build!==pageBuild?build:'';
   #|       }
-  #|     }catch(_){state.ready='';}finally{state.checking=false;if(recheck){recheck=false;void check();}}
+  #|     }catch(_){}finally{state.checking=false;if(recheck){recheck=false;void check();}}
   #|   };
   #|   check();setInterval(check,60000);
   #|   addEventListener('online',check);

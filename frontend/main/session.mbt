@@ -16,7 +16,7 @@ enum SessionMsg {
   Expired
   RetrySession
   ProfileChanged(String, String)
-  VerifyIdentity
+  VerifyIdentity(Bool)
   IdentityResponse(Int32, Response)
 }
 
@@ -27,6 +27,7 @@ fn session_component() -> (
 ) {
   let epoch : Ref[Int32] = { val: 0, }
   let verifying : Ref[Bool] = { val: false, }
+  let account_changed : Ref[Bool] = { val: false, }
   @rabbita.create_state_with_init(
     init=emit => {
       (
@@ -135,7 +136,7 @@ fn session_component() -> (
             @rabbita.none,
           )
         }
-        VerifyIdentity if state.user is Some(_) && !verifying.val => {
+        VerifyIdentity(_) if state.user is Some(_) && !verifying.val => {
           verifying.val = true
           let revision = epoch.val
           (
@@ -148,9 +149,17 @@ fn session_component() -> (
             ),
           )
         }
-        VerifyIdentity => (state, @rabbita.none)
+        VerifyIdentity(true) if verifying.val => {
+          account_changed.val = true
+          (state, @rabbita.none)
+        }
+        VerifyIdentity(_) => (state, @rabbita.none)
         IdentityResponse(revision, response) => {
           verifying.val = false
+          if account_changed.val {
+            account_changed.val = false
+            return (state, emit(VerifyIdentity(false)))
+          }
           if revision != epoch.val || state.user is None {
             return (state, @rabbita.none)
           }
@@ -206,6 +215,17 @@ fn session_component() -> (
           )
       }
     },
-    subscriptions=(_, emit) => @sub.every(5000, emit(VerifyIdentity)),
+    subscriptions=(state, emit) => {
+      if state.user is Some(_) {
+        foreground_refresh(
+          "session-identity",
+          60000,
+          emit.map(changed => VerifyIdentity(changed)),
+          watch_account=true,
+        )
+      } else {
+        @sub.batch([])
+      }
+    },
   )
 }

@@ -8,7 +8,7 @@ const source = await readFile(new URL('../frontend/public/offline-worker.js', im
 const origin = 'https://ourdocs.test';
 const build = value => createHash('sha256').update(value).digest('hex');
 function fixture({ maxUndrained = Infinity } = {}) {
-  const stores = new Map();
+  const stores = new Map(), requests = [];
   const server = new Map([
     ['/index.html', 'html-A'], ['/app.js', 'app-A'], ['/styles.css', 'css-A'],
     ['/editor.css', 'editor-A'], ['/favicon.svg', 'icon-A'],
@@ -22,6 +22,7 @@ function fixture({ maxUndrained = Infinity } = {}) {
   const key = request => new URL(typeof request === 'string' ? request : request.url, origin).pathname;
   const fetch = async request => {
     const path = key(request);
+    requests.push(path);
     if (offline || path === failure) throw new Error('network failure');
     if (undrained >= maxUndrained) await new Promise(resolve => pending.push(resolve));
     undrained++;
@@ -41,6 +42,7 @@ function fixture({ maxUndrained = Infinity } = {}) {
     return {
       match: async request => store.get(key(request))?.clone(),
       put: async (request, response) => store.set(key(request), response.clone()),
+      delete: async request => store.delete(key(request)),
       addAll: async requests => {
         const responses = await Promise.all(requests.map(fetch));
         if (responses.some(response => !response.ok)) throw new Error('bad response');
@@ -86,7 +88,7 @@ function fixture({ maxUndrained = Infinity } = {}) {
     };
     return { install: () => event('install'), fetch: (path, extra = {}) => event('fetch', {request:{url:origin + path, method:'GET', mode:path.startsWith('/documents/') ? 'navigate' : 'cors'}, ...extra}) };
   }
-  return { worker, server, stores, publish, oldClients: (digest, ids) => { previous={scriptURL:origin+'/offline-worker.js?build='+digest};clients=ids.map(id=>({id})); },
+  return { worker, server, stores, publish, requests, oldClients: (digest, ids) => { previous={scriptURL:origin+'/offline-worker.js?build='+digest};clients=ids.map(id=>({id})); },
     build: (count = 6) => [...server.values()].slice(0, count).map(build).join(''), setOffline: value => { offline = value; }, fail: path => { failure = path; } };
 }
 test('installation drains response bodies before the browser fetch limit is exhausted', { timeout: 3000 }, async () => {
@@ -228,7 +230,7 @@ test('release manifest cannot omit a declared syntax resource', async () => {
   app.server.set('/shell.json', JSON.stringify(a));
   app.server.set('/shell/' + a.build + '/shell.json', JSON.stringify(a));
   await assert.rejects(app.worker(a.build, true).install(), /Incomplete syntax manifest/);
-  assert.equal(app.stores.get('ourdocs-shell-v3-' + a.build).size, 0);
+  assert.equal(app.stores.get('ourdocs-shell-v3-' + a.build).has('/shell/' + a.build + '/.complete'), false);
 });
 test('release shell never handles private API or cross-origin requests', async () => {
   const app = fixture(), a = app.publish('api'), active = app.worker(a.build, true);
@@ -301,4 +303,20 @@ test('optional grammars cannot block a release and end up cached only after veri
   cache.set(url, new Response('corrupt cached grammar'));
   assert.equal((await active.fetch(url)).type, 'error');
   assert.match(await (await active.fetch('/documents/one')).text(), /after-optional/);
+});
+
+test('workers never retry a failed automatic installation of the same build', async () => {
+  const app = fixture(), a = app.publish('ready'), active = app.worker(a.build, true);
+  await active.install();
+  const b = app.publish('later'), base = '/shell/' + b.build;
+  app.fail(base + '/styles.css');
+  assert.match(await (await active.fetch('/documents/one')).text(), /ready/);
+  app.fail('');
+  assert.match(await (await active.fetch('/documents/one')).text(), /ready/);
+  await assert.rejects(app.worker(b.build, true).install(), /already attempted/);
+  assert.equal(app.requests.filter(path => path === base + '/styles.css').length, 1);
+  assert.equal(app.requests.filter(path => path === base + '/app.js').length, 1);
+  assert.equal((await active.fetch(base + '/app.js')).type, 'error');
+  app.publish('new-version');
+  assert.match(await (await active.fetch('/documents/one')).text(), /new-version/);
 });
