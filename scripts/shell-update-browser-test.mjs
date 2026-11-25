@@ -105,6 +105,15 @@ try {
     if (server.exitCode !== null) throw new Error(serverLog);
     await new Promise(resolve => setTimeout(resolve, 100));
   }
+  const bundleUrl = base + '/shell/' + a.build + '/app.js';
+  const compressed = await fetch(bundleUrl, { headers: { 'Accept-Encoding': 'gzip' } });
+  const identity = await fetch(bundleUrl, { headers: { 'Accept-Encoding': 'gzip;q=0, *;q=0.5' } });
+  check(compressed.status === 200 && identity.status === 200 &&
+    compressed.headers.get('Content-Encoding') === 'gzip' && !identity.headers.has('Content-Encoding'),
+  'the server negotiates gzip and honors an explicit rejection');
+  check(compressed.headers.get('Vary') === 'Accept-Encoding' && identity.headers.get('Vary') === 'Accept-Encoding' &&
+    Number(compressed.headers.get('Content-Length')) < Number(identity.headers.get('Content-Length')) &&
+    await compressed.text() === await identity.text(), 'compressed and identity responses have the same source');
   phase('opening seeded document');
   await page.goto(base + '/documents/welcome');
   await page.getByLabel('Username', { exact: true }).fill('alice');

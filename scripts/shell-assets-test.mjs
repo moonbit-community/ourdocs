@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
+import { gunzipSync } from 'node:zlib';
 import { shellAssets } from './shell-assets.mjs';
 
 test('shell publishing binds immutable HTML/assets and is deterministic', async t => {
@@ -60,6 +61,24 @@ test('shell publishing binds immutable HTML/assets and is deterministic', async 
   optional[path] = createHash('sha256').update('changed').digest('hex');
   await writeFile(syntaxIndex, JSON.stringify(optional));
   assert.notEqual((await shellAssets(dir)).build, withOptional.build);
+});
+
+test('compressed app bundles decode to the bytes recorded in the manifest', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'ourdocs-compressed-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(join(dir, 'syntax/v1'), { recursive: true });
+  const app = Buffer.from('/*' + 'application bundle '.repeat(4000) + '*/');
+  const sha = value => createHash('sha256').update(value).digest('hex');
+  for (const [path, bytes] of [
+    ['index.html', '<html><head></head></html>'], ['app.js', app], ['styles.css', 'style'],
+    ['editor.css', 'editor'], ['favicon.svg', 'icon'], ['syntax/v1/worker.js', 'worker'],
+    ['syntax/v1/manifest.json', JSON.stringify({ '/syntax/v1/worker.js': sha('worker') })],
+  ]) await writeFile(join(dir, path), bytes);
+  const manifest = await shellAssets(dir);
+  const compressed = await readFile(join(dir, 'shell', manifest.build, 'app.js.gz'));
+  assert.ok(compressed.length < app.length);
+  assert.deepEqual(gunzipSync(compressed), app);
+  assert.equal(manifest.files['/app.js'], sha(gunzipSync(compressed)));
 });
 
 test('shell readiness waits for the requested worker to activate and control the page', async () => {
