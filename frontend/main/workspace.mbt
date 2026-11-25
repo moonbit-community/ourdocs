@@ -7,6 +7,7 @@ fn workspace_view(
   management : DocumentManagement,
   emit : @rabbita.Emit[DocumentManagementMsg],
   folder_emit : @rabbita.Emit[FolderMsg],
+  import_emit : @rabbita.Emit[ImportMsg],
   reordering : Bool,
   toggle_reordering : @rabbita.Cmd,
 ) -> @html.Html {
@@ -109,6 +110,15 @@ fn workspace_view(
             folder_emit,
             up=position > 0 && !management.busy,
             down=position + 1 < folders.length() && !management.busy,
+            creation=[
+              import_menu_action(
+                Some(folder.id),
+                folder.name,
+                "folder-actions-workspace-" + folder.id + "-trigger",
+                language,
+                import_emit,
+              ),
+            ],
           ),
         ),
       ],
@@ -166,6 +176,22 @@ fn workspace_view(
               nothing
             },
             new_folder_button(parent, language, folder_emit),
+            button(
+              id="workspace-import-markdown",
+              type_="button",
+              class="text-button new-folder-button",
+              attrs=Attrs::build()
+                .aria_haspopup("dialog")
+                .aria_controls(import_dialog_id),
+              on_click=import_emit(
+                OpenImport(
+                  parent,
+                  folder.map(folder => folder.name).unwrap_or(data.space.name),
+                  "workspace-import-markdown",
+                ),
+              ),
+              [icon("upload"), span(@i18n.text(language, "transfer.import"))],
+            ),
             create,
           ]),
         ]),

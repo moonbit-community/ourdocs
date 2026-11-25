@@ -13,7 +13,7 @@ A standalone `ourdocs/blocks` editor now provides rich text, a tree document mod
 
 ## Local preview
 
-Install FFmpeg (including FFprobe) for image preparation. Install the MoonBit toolchain (`moonc v0.10.21+cfd6c5d6c`, matching CI and the deployment build; tested with `moon 0.1.20261111`), a native C toolchain, and Node.js 22 or newer. Install the pinned npm dependencies for syntax-highlighting assets before running either preview. No external database is required. The first build downloads MoonBit dependencies.
+Install FFmpeg (including FFprobe) for image preparation. Install the MoonBit toolchain (`moonc v0.10.23+c329ad057`, matching CI and the deployment build, with `moon 0.1.20261120`), a native C toolchain, and Node.js 22 or newer. Install the pinned npm dependencies for syntax-highlighting assets before running either preview. No external database is required. The first build downloads MoonBit dependencies.
 
 ```sh
 npm ci --ignore-scripts
@@ -115,6 +115,8 @@ Space members can edit document bodies, format text, and undo their own changes.
 With the editor playground running, `npm run test:editor:interactions` checks contextual menus, focus, relative link selection, undo and narrow layout. Run `npm run test:persistence:browser` for isolated on-disk persistence and workspace acceptance. Run `npm run test:realtime:browser` for two-user live edits, reconnect, acknowledgment, local undo, IME and access-revocation checks. Both suites restart an isolated native server. Browser binaries must be installed for Playwright; use `PLAYWRIGHT_CHANNEL=chrome` to use an installed Chrome.
 
 Use `@` in the editor to [mention a collaborator](docs/mentions-and-notifications.md). The bell in the top bar opens the account’s notifications.
+
+Import and export individual documents as Markdown or ZIP files with images. See [Document import and export](docs/document-transfer.md).
 
 ## Deployment
 

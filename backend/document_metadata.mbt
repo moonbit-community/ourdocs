@@ -68,20 +68,39 @@ pub fn Store::create_document(
   if folder is Some(id) && self.space_folder(space_id, id) is None {
     return Missing
   }
-  let id = "doc-" + random_hex(16)
-  let inserted = self.db.execute(
-    "INSERT INTO documents(id, space_id, title, summary, author_id) SELECT ?, m.space_id, ?, '', m.user_id FROM space_members m WHERE m.space_id = ? AND m.user_id = ?",
-    [Text(id), Text(title), Text(space_id), Text(user.id)],
-  )
-  guard inserted.rows_affected == 1L else { return Missing }
-  if folder is Some(_) {
-    self.set_document_folder(id, folder)
+  guard self.insert_new_document(user, space_id, title, folder) is Some(id) else {
+    return Missing
   }
   self.db.execute(
     "INSERT INTO document_create_requests(user_id, request_id, document_id) VALUES (?, ?, ?)",
     [Text(user.id), Text(request_id), Text(id)],
   )
   |> ignore
+  guard self.document_state(user, id) is Some(_) else { return Missing }
+  let document = self.document_metadata(user, id).unwrap()
+  self.db.commit()
+  committed = true
+  Created(document)
+}
+
+///|
+/// Add a document to the workspace inside the caller's transaction.
+fn Store::insert_new_document(
+  self : Store,
+  user : User,
+  space_id : String,
+  title : String,
+  folder : String?,
+) -> String? raise {
+  let id = "doc-" + random_hex(16)
+  let inserted = self.db.execute(
+    "INSERT INTO documents(id, space_id, title, summary, author_id) SELECT ?, m.space_id, ?, '', m.user_id FROM space_members m WHERE m.space_id = ? AND m.user_id = ?",
+    [Text(id), Text(title), Text(space_id), Text(user.id)],
+  )
+  guard inserted.rows_affected == 1L else { return None }
+  if folder is Some(_) {
+    self.set_document_folder(id, folder)
+  }
   self.db.execute(
     "UPDATE document_order SET position=position+1 WHERE space_id=?",
     [Text(space_id)],
@@ -92,11 +111,7 @@ pub fn Store::create_document(
     [Text(id), Text(space_id)],
   )
   |> ignore
-  guard self.document_state(user, id) is Some(_) else { return Missing }
-  let document = self.document_metadata(user, id).unwrap()
-  self.db.commit()
-  committed = true
-  Created(document)
+  Some(id)
 }
 
 ///|

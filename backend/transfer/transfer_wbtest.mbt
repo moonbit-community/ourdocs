@@ -1,0 +1,139 @@
+///|
+test "document Markdown round trip retains native block structure" {
+  let source =
+    #|# Release notes
+    #|
+    #|A **bold and *italic*** paragraph with ~~obsolete~~, [a reference][ref] and 喵 🚀.
+    #|
+    #|- Parent
+    #|  1. Child
+    #|  2. Also child
+    #|- [x] Checked
+    #|  - [ ] Pending
+    #|
+    #|> Quoted
+    #|
+    #|~~~javascript
+    #|  const value = 1;
+    #|
+    #|~~~
+    #|
+    #|| Item | State |
+    #|| :--- | ---: |
+    #|| Widgets | Ready |
+    #|
+    #|---
+    #|
+    #|[ref]: https://example.com/guide?q=1
+  let first = import_markdown(@utf8.encode(source), _ => None)
+  assert_eq(first.warnings.map(warning => warning.code), ["formatting"])
+  let leaves = first.document.leaves()
+  assert_eq(leaves[0].kind, @core.Heading(1))
+  assert_eq(leaves[2].kind, @core.BulletedList)
+  assert_eq(leaves[3].kind, @core.NestedList(true, 1))
+  assert_eq(leaves[5].kind, @core.Todo(true, 0))
+  assert_eq(leaves[6].kind, @core.Todo(false, 1))
+  assert_eq(leaves[8].kind, @core.CodeBlock("javascript"))
+  assert_eq(leaves[8].text, "  const value = 1;\n")
+  let exported = export_markdown(first.document, _ => (None, ""))
+  let second = import_markdown(@utf8.encode(exported.markdown), _ => None)
+  assert_eq(
+    second.document.leaves().map(leaf => (leaf.kind, leaf.text)),
+    leaves.map(leaf => (leaf.kind, leaf.text)),
+  )
+  assert_eq(
+    export_markdown(second.document, _ => (None, "")).markdown,
+    exported.markdown,
+  )
+  assert_true(exported.warnings.is_empty())
+}
+
+///|
+test "Markdown image resolution and HTML conversion only use local package files" {
+  let document =
+    #|Before ![diagram](assets/sketch%20one.png) after.
+    #|
+    #|![Remote](https://example.com/image.png)
+    #|
+    #|![Missing](assets/missing.png)
+    #|
+    #|<em>tagged</em>
+  let archive = write_package("Notes/Plan.md", @utf8.encode(document), [
+    ("Notes/assets/sketch one.png", b"original image bytes"),
+  ])
+  let content = read_package("Plan.zip", archive)
+  let imported = import_markdown(content.markdown, path => {
+    guard content.resolve(path) is Some((_, bytes)) else { return None }
+    assert_eq(bytes.to_owned(), b"original image bytes") catch {
+      _ => abort("Bad ZIP entry bytes")
+    }
+    Some({
+      attachment_id: "att-" + "a".repeat(32),
+      alt: "",
+      width_percent: 100,
+      dimensions: None,
+    })
+  })
+  let leaves = imported.document.leaves()
+  assert_true(leaves[1].kind is Image({ alt: "diagram", .. }))
+  assert_eq(leaves[3].runs[0].marks, [
+    @core.Link("https://example.com/image.png"),
+  ])
+  assert_eq(leaves[4].text, "Missing [missing.png]")
+  assert_eq(leaves[5].text, "<em>tagged</em>")
+  assert_eq(imported.warnings.map(warning => warning.code), [
+    "external_image", "missing_image", "html",
+  ])
+  assert_eq(content.resolve("../assets/sketch%20one.png"), None)
+}
+
+///|
+test "unsafe and ambiguous archive paths fail before importing content" {
+  for
+    files in [
+      [("../outside.png", b"unsafe")],
+      [("second.md", b"another document")],
+      [("assets\\picture.png", b"unsafe")],
+    ] {
+    let archive = write_package("Doc.md", b"# A document", files)
+    let invalid = try {
+      let _ = read_package("Invalid.zip", archive)
+      false
+    } catch {
+      InvalidArchive => true
+      error => raise error
+    }
+    assert_true(invalid)
+  }
+}
+
+///|
+test "adjacent inline marks and literal link entities keep their content" {
+  let document : @core.Document = {
+    blocks: [
+      Text("block", Paragraph, [
+        { text: "bold", marks: [Bold], },
+        { text: "italic", marks: [Italic], },
+        { text: " and ", marks: [], },
+        { text: "link", marks: [Link("https://example.com/?text=&copy;")], },
+      ]),
+    ],
+  }
+  let exported = export_markdown(document, _ => (None, ""))
+  let imported = import_markdown(@utf8.encode(exported.markdown), _ => None)
+  assert_eq(imported.document.leaves()[0].runs, document.leaves()[0].runs)
+}
+
+///|
+test "Markdown import stops excessive container prefixes before parsing" {
+  let rejected = try {
+    let _ = import_markdown(@utf8.encode("> ".repeat(1000) + "Nested"), _ => {
+      None
+    })
+    false
+  } catch {
+    TooLarge => true
+    error => raise error
+  }
+  assert_true(rejected)
+}

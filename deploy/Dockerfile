@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 FROM node:24-bookworm-slim@sha256:c86ecead9e55a5210ac1727de38a4ca840bf03dcaf34dc9749addbf383b1920c AS build
-ARG MOONBIT_VERSION=0.10.21+cfd6c5d6c
+ARG MOONBIT_VERSION=0.10.23+c329ad057
 ENV MOON_HOME=/opt/moon
 ENV PATH=/opt/moon/bin:$PATH
 RUN apt-get update \
@@ -32,6 +32,7 @@ RUN test -n "$OURDOCS_REVISION" \
     && mkdir -p /out/public \
     && install -m 755 _build/native/release/build/ourdocs/backend/server/server.exe /out/server.exe \
     && install -m 755 _build/native/release/build/ourdocs/backend/seed/seed.exe /out/seed.exe \
+    && install -m 755 _build/native/release/build/ourdocs/backend/comment_migration/comment_migration.exe /out/comment_migration.exe \
     && cp frontend/public/index.html frontend/public/styles.css frontend/public/favicon.svg frontend/public/offline-worker.js /out/public/ \
     && cp editor/theme.css /out/public/editor.css \
     && cp _build/js/release/build/ourdocs/frontend/main/main.js /out/public/app.js \

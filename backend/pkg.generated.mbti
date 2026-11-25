@@ -9,9 +9,13 @@ import {
 }
 
 // Values
+pub fn new_import_image_id() -> String
+
 pub fn normalize_email(String) -> String
 
 pub fn valid_email(String) -> Bool
+
+pub fn valid_import_title(String) -> Bool
 
 pub fn valid_password(String) -> Bool
 
@@ -34,6 +38,13 @@ pub(all) suberror AttachmentError {
   AttachmentLimit
   AttachmentInactive
   AttachmentBusy
+}
+
+pub(all) suberror DocumentTransferError {
+  TransferMissing
+  TransferConflict
+  TransferInvalid
+  TransferTooLarge
 }
 
 pub(all) suberror FolderError {
@@ -132,6 +143,68 @@ pub(all) struct CommentDetail {
   next : String?
 }
 
+#derive(@json.FromJson)
+pub(all) struct CommentImportAccounts {
+  space_id : String
+  owner_id : String
+  source : String
+  accounts : Map[String, String]
+}
+
+#derive(@json.FromJson)
+pub(all) struct CommentImportArchive {
+  source : String
+  authors : Map[String, String]
+  documents : Array[CommentImportDocument]
+}
+
+#derive(@json.FromJson)
+pub(all) struct CommentImportDestination {
+  space_id : String
+  owner_id : String
+  documents : Map[String, String]
+}
+
+#derive(@json.FromJson)
+pub(all) struct CommentImportDocument {
+  id : String
+  title : String
+  url : String
+  threads : Array[CommentImportThread]
+}
+
+#derive(@json.FromJson)
+pub(all) struct CommentImportMessage {
+  id : String
+  author : String
+  text : String
+  created_at : Int64
+}
+
+#derive(@json.ToJson)
+pub(all) struct CommentImportReport {
+  documents : Int32
+  authors : Int32
+  mut threads : Int32
+  mut messages : Int32
+  mut existing_threads : Int32
+  mut existing_messages : Int32
+  mut anchored : Int32
+  mut unanchored : Int32
+  mut resolved : Int32
+}
+
+#derive(@json.FromJson)
+pub(all) struct CommentImportThread {
+  id : String
+  quote : String
+  selection : Bool
+  source_deleted : Bool
+  source_block : String?
+  resolved : Bool
+  messages : Array[CommentImportMessage]
+}
+
 #derive(@json.ToJson)
 pub(all) struct CommentMessage {
   id : String
@@ -157,6 +230,7 @@ pub(all) struct CommentThread {
   id : String
   target : CommentTarget?
   quote : String
+  source_url : String?
   document_revision : Int32
   resolved : Bool
   root : CommentMessage
@@ -237,6 +311,13 @@ pub(all) enum FolderChange {
 pub(all) struct FolderIndex {
   folders : Array[Folder]
   locations : Map[String, String]
+}
+
+pub(all) struct ImportImage {
+  attachment : AttachmentImage
+  filename : String
+  original : AttachmentObject
+  presentation : AttachmentObject
 }
 
 #derive(@json.ToJson)
@@ -353,6 +434,7 @@ pub fn Store::begin_image_upload(Self, User, String, String, String, Int64) -> A
 pub fn Store::begin_registration(Self, String, String, String, String) -> Unit raise
 pub fn Store::cancel_attachment(Self, User, String, String, Int64) -> Attachment raise
 pub fn Store::change_password(Self, User, String, String, String) -> Unit raise
+pub fn Store::check_import_target(Self, User, String, String?) -> Unit raise
 pub fn Store::claim_document_share(Self, User, String) -> String raise
 pub fn Store::claim_document_space_share(Self, User, String, Bool) -> @json.Json? raise
 pub fn Store::close(Self) -> Unit
@@ -382,19 +464,24 @@ pub fn Store::document_shares(Self, User, String) -> @json.Json raise
 pub fn Store::document_state(Self, User, String) -> DocumentState? raise
 pub fn Store::documents(Self, User, String) -> Array[Document] raise
 pub fn Store::expired_attachment_attempts(Self, Int64, storage_id? : String) -> Array[AttachmentAttempt] raise
+pub fn Store::export_snapshot(Self, User, String) -> (Document, DocumentState) raise
+pub fn Store::find_import(Self, User, String, String, String) -> Document? raise
 pub fn Store::finish_registration(Self, String, String) -> User? raise
 pub fn Store::folder_index(Self, User, String) -> FolderIndex raise
 pub fn Store::forget_attachment_attempt(Self, String) -> Unit raise
 pub fn Store::image_content(Self, User, String, String, Int64) -> (AttachmentImage, AttachmentObject) raise
+pub fn Store::import_comments(Self, CommentImportArchive, CommentImportDestination, apply? : Bool) -> CommentImportReport raise
 pub fn Store::invitation_space(Self, User, String) -> Space? raise
 pub fn Store::invite_to_space(Self, User, String, String, String) -> Unit raise
 pub fn Store::is_image_object(Self, String) -> Bool raise
 pub fn Store::leave_space(Self, User, String) -> Unit raise
+pub fn Store::link_comment_import_accounts(Self, CommentImportAccounts, apply? : Bool, unlink? : Bool) -> Int32 raise
 pub fn Store::login(Self, String, String) -> (User, String)? raise
 pub fn Store::logout(Self, String) -> Unit raise
 pub fn Store::mention_avatar(Self, User, String, String) -> Bytes? raise
 pub fn Store::mention_candidates(Self, User, String, String) -> Array[MentionCandidate] raise
 pub fn Store::mention_profile(Self, User, String, String) -> MentionProfile? raise
+pub fn Store::migration_space_owner(Self, String, String) -> User raise
 pub fn Store::move_document_to_folder(Self, User, String, String?, before? : String?) -> Unit raise
 pub fn Store::next_account_mail(Self, origin~ : String) -> AccountMail? raise
 pub fn Store::notifications(Self, User, Int64, Bool, summary? : Bool, include_comments? : Bool) -> NotificationPage raise
@@ -402,6 +489,7 @@ pub fn Store::open(String) -> Self raise
 pub fn Store::owns_space(Self, User, String) -> Bool raise
 pub fn Store::patch_preference(Self, User, String, String) -> AccountSettings raise
 pub fn Store::post_document_comment(Self, User, String, String, String, thread? : String?, target? : CommentTarget?) -> String raise
+pub fn Store::publish_import(Self, User, String, String?, String, String, String, @core.Document, Array[ImportImage], Int64, Int64) -> (Document, Bool) raise
 pub fn Store::queue_missed_mention_mail(Self) -> Unit raise
 pub fn Store::read_notifications(Self, User, Int64?, include_comments? : Bool) -> Unit raise
 pub fn Store::register_attachment_store(Self, String, String) -> Unit raise
@@ -430,6 +518,7 @@ pub fn Store::space_invitations(Self, User, String) -> Array[SpaceInvitation] ra
 pub fn Store::space_members(Self, User, String) -> Array[SpaceMember] raise
 pub fn Store::space_settings(Self, User, String) -> SpaceSettings raise
 pub fn Store::spaces(Self, User) -> Array[SpaceChoice] raise
+pub fn Store::track_import_object(Self, String, String, Int64) -> AttachmentAttempt raise
 pub fn Store::trash_document(Self, User, String) -> Unit raise
 pub fn Store::trashed_documents(Self, User, String) -> Array[Document] raise
 pub fn Store::update_folder(Self, User, String, String, FolderChange) -> Folder raise

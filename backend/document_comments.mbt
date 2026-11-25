@@ -64,6 +64,7 @@ pub(all) struct CommentThread {
   id : String
   target : CommentTarget?
   quote : String
+  source_url : String?
   document_revision : Int32
   resolved : Bool
   root : CommentMessage
@@ -86,14 +87,23 @@ pub(all) struct CommentDetail {
 }
 
 ///|
-let comment_threads_sql : String =
-  #|SELECT t.rowid, t.id, t.anchor, t.focus, t.quote, t.document_revision, t.resolved,
-  #|       COALESCE(u.display_name, ''), m.body, m.created_at,
-  #|       (SELECT count(*) - 1 FROM document_comment_messages r WHERE r.thread_id = t.id)
-  #|FROM document_comment_threads t
-  #|JOIN document_comment_messages m ON m.id = t.id AND m.thread_id = t.id
+let comment_author_sql : String =
   #|LEFT JOIN users u ON u.id = m.author_id
-  #|WHERE t.document_id = ?
+  #|LEFT JOIN comment_import_messages imported_message ON imported_message.message_id = m.id
+  #|LEFT JOIN comment_import_authors imported_author ON imported_author.id = imported_message.author_id
+  #|LEFT JOIN users linked_author ON linked_author.id = imported_author.user_id
+
+///|
+let comment_author_display : String = "COALESCE(u.display_name, linked_author.display_name, imported_author.display_name, '')"
+
+///|
+let comment_threads_sql : String = "SELECT t.rowid, t.id, t.anchor, t.focus, t.quote, t.document_revision, t.resolved, " +
+  comment_author_display +
+  ", m.body, m.created_at, (SELECT count(*) - 1 FROM document_comment_messages r WHERE r.thread_id = t.id), COALESCE(imported_thread.url, '') " +
+  "FROM document_comment_threads t JOIN document_comment_messages m ON m.id = t.id AND m.thread_id = t.id " +
+  "LEFT JOIN comment_import_threads imported_thread ON imported_thread.thread_id = t.id " +
+  comment_author_sql +
+  " WHERE t.document_id = ?"
 
 ///|
 pub fn Store::document_comment_anchors(
@@ -120,6 +130,7 @@ pub fn Store::document_comment_anchors(
 fn comment_thread(row : @moondb.Row) -> CommentThread raise {
   let id = row.text(1)
   let anchor = row.text(2)
+  let source_url = row.text(11)
   {
     id,
     target: if anchor.is_empty() {
@@ -128,6 +139,11 @@ fn comment_thread(row : @moondb.Row) -> CommentThread raise {
       Some({ anchor, focus: row.text(3), })
     },
     quote: row.text(4),
+    source_url: if source_url.is_empty() {
+      None
+    } else {
+      Some(source_url)
+    },
     document_revision: row.int(5),
     resolved: row.int(6) == 1,
     root: {
@@ -191,7 +207,11 @@ pub fn Store::document_comment(
     raise AccountError::Missing
   }
   let rows = self.db.query(
-    "SELECT m.rowid, m.id, COALESCE(u.display_name, ''), m.body, m.created_at FROM document_comment_messages m LEFT JOIN users u ON u.id = m.author_id WHERE m.thread_id = ? AND m.id <> m.thread_id AND (? = 0 OR m.rowid < ?) ORDER BY m.rowid DESC LIMIT 51",
+    "SELECT m.rowid, m.id, " +
+    comment_author_display +
+    ", m.body, m.created_at FROM document_comment_messages m " +
+    comment_author_sql +
+    " WHERE m.thread_id = ? AND m.id <> m.thread_id AND (? = 0 OR m.rowid < ?) ORDER BY m.rowid DESC LIMIT 51",
     [Text(id), Int64(before), Int64(before)],
   )
   let count = rows.length().min(50)

@@ -60,7 +60,7 @@ fn Store::record_comment_notifications(
   }
   if message != thread {
     self.db.execute(
-      "INSERT INTO document_comment_notifications(message_id, recipient_id, kind) SELECT ?, u.id, 'reply' FROM document_comment_messages m JOIN users u ON u.id = m.author_id JOIN documents d ON d.id = ? WHERE m.id = ?" +
+      "INSERT INTO document_comment_notifications(message_id, recipient_id, kind) SELECT ?, u.id, 'reply' FROM document_comment_messages m LEFT JOIN comment_import_messages cm ON cm.message_id = m.id LEFT JOIN comment_import_authors a ON a.id = cm.author_id JOIN users u ON u.id = COALESCE(m.author_id, a.user_id) JOIN documents d ON d.id = ? WHERE m.id = ?" +
       allowed,
       [Text(message), Text(document), Text(thread), Text(actor.id)],
     )

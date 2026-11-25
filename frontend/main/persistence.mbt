@@ -52,7 +52,8 @@ fn mounted_document_editor(
   access_lost : @rabbita.Cmd,
   fragment : @rabbita.Val[(String, Int32)],
   expired : @rabbita.Cmd,
-) -> @rabbita.Val[@html.Html] {
+  export_emit : @rabbita.Emit[ExportMsg],
+) -> @rabbita.Val[(@html.Html, String?)] {
   let initial = try {
     if data.content.schema_version < 1 ||
       data.content.schema_version > @sync.schema_capability(@sync.capabilities) {
@@ -62,7 +63,7 @@ fn mounted_document_editor(
   } catch {
     _ =>
       return language.map(language => {
-        failure_view(language, "server", @nav.load(pathname()))
+        (failure_view(language, "server", @nav.load(pathname())), None)
       })
   }
   let replica = client_id()
@@ -70,7 +71,7 @@ fn mounted_document_editor(
     Ok(session) => session
     Err(_) =>
       return language.map(language => {
-        failure_view(language, "server", @nav.load(pathname()))
+        (failure_view(language, "server", @nav.load(pathname())), None)
       })
   }
   let key = "document:\{data.document.id}:\{replica}"
@@ -331,6 +332,40 @@ fn mounted_document_editor(
   let summary = saved.map3(editor.state, title_state, (saved, view, title) => {
     document_save_status(saved, view.composing, title)
   })
+  let export_pending = saved.map3(editor.state, title_state, (
+    saved,
+    view,
+    title,
+  ) => {
+    !read_only &&
+    (
+      saved.dirty ||
+      saved.busy ||
+      view.composing ||
+      title.pending() ||
+      title.composing
+    )
+  })
+  let panel_triggers = panel_triggers.view2(language, (triggers, language) => {
+    let label = @i18n.text(language, "documents.actions")
+    @html.fragment([
+      triggers,
+      workspace_actions_menu(
+        "reader-actions",
+        label,
+        label,
+        [
+          export_menu_action(
+            data.document.id,
+            "reader-actions-trigger",
+            language,
+            export_emit,
+          ),
+        ],
+        trigger_class="icon-button reader-actions-trigger",
+      ),
+    ])
+  })
   let shortcut = if read_only {
     language.view(_ => nothing)
   } else {
@@ -389,61 +424,64 @@ fn mounted_document_editor(
   } else {
     title.map2(metadata, (title, doc) => (title, doc))
   }
-  body.view7(status, language, saved, heading, panel_triggers, panel, (
-    body,
+  let content = body.view7(
     status,
     language,
     saved,
     heading,
     panel_triggers,
     panel,
-  ) => {
-    if data.shared_only() && saved.error == "save.access" {
-      return failure_view(language, "missing", @nav.load(pathname()))
-    }
-    let (title, doc) = heading
-    div(class="reading-area", [
-      article(class="document-paper", [
-        header(
-          class="document-heading",
-          attrs=Attrs::build().id("document-heading").tabindex(-1),
-          [
-            title,
-            div(class="document-heading-details", [
-              div(class="document-meta", [
-                presence_view(doc, saved, language, owner),
-                div(class="document-meta-text", [
-                  span(
-                    class="document-byline",
-                    @i18n.text(language, "reader.updated", params={
-                      "date": short_date(
-                        if doc.updated_at > saved.updated_at {
-                          doc.updated_at
-                        } else {
-                          saved.updated_at
-                        },
-                        @i18n.locale(language).tag,
-                      ),
-                    }),
-                  ),
-                  if read_only {
-                    span(class="document-read-only", [
-                      icon("lock"),
-                      span(@i18n.text(language, "share.viewer")),
-                    ])
-                  } else {
-                    status
-                  },
+    (body, status, language, saved, heading, panel_triggers, panel) => {
+      if data.shared_only() && saved.error == "save.access" {
+        return failure_view(language, "missing", @nav.load(pathname()))
+      }
+      let (title, doc) = heading
+      div(class="reading-area", [
+        article(class="document-paper", [
+          header(
+            class="document-heading",
+            attrs=Attrs::build().id("document-heading").tabindex(-1),
+            [
+              title,
+              div(class="document-heading-details", [
+                div(class="document-meta", [
+                  presence_view(doc, saved, language, owner),
+                  div(class="document-meta-text", [
+                    span(
+                      class="document-byline",
+                      @i18n.text(language, "reader.updated", params={
+                        "date": short_date(
+                          if doc.updated_at > saved.updated_at {
+                            doc.updated_at
+                          } else {
+                            saved.updated_at
+                          },
+                          @i18n.locale(language).tag,
+                        ),
+                      }),
+                    ),
+                    if read_only {
+                      span(class="document-read-only", [
+                        icon("lock"),
+                        span(@i18n.text(language, "share.viewer")),
+                      ])
+                    } else {
+                      status
+                    },
+                  ]),
                 ]),
+                div(class="document-paper-tools", panel_triggers),
               ]),
-              div(class="document-paper-tools", panel_triggers),
-            ]),
-          ],
-        ),
-        body,
-      ]),
-      panel,
-    ])
+            ],
+          ),
+          body,
+        ]),
+        panel,
+      ])
+    },
+  )
+  content.map2(export_pending, (html, pending) => {
+    (html, if pending { Some(data.document.id) } else { None })
   })
 }
 

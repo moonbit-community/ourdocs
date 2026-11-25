@@ -1,0 +1,67 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ourdocs/backend/transfer"
+
+import {
+  "moonbitlang/core/json",
+  "ourdocs/blocks/core",
+}
+
+// Values
+pub let archive_limit : Int32
+
+pub fn decode_component(String) -> String?
+
+pub fn encode_component(String) -> String
+
+pub let entry_limit : Int32
+
+pub fn export_markdown(@core.Document, (String) -> (String?, String)) -> ExportedDocument
+
+pub fn filename_stem(String) -> String
+
+pub fn import_markdown(BytesView, (String) -> @core.ImageAttributes?) -> ImportedDocument raise TransferError
+
+pub fn link_filename(String) -> String
+
+pub let markdown_limit : Int32
+
+pub fn read_package(String, BytesView) -> ImportPackage raise TransferError
+
+pub fn sanitize_name(String, Int32) -> String
+
+pub fn write_package(String, BytesView, Array[(String, Bytes)]) -> Bytes raise TransferError
+
+// Errors
+pub(all) suberror TransferError {
+  InvalidFile
+  InvalidArchive
+  TooLarge
+}
+
+// Types and methods
+pub(all) struct ExportedDocument {
+  markdown : String
+  warnings : Array[Warning]
+}
+
+pub(all) struct ImportPackage {
+  name : String
+  markdown : BytesView
+  files : Map[String, BytesView]
+}
+pub fn ImportPackage::resolve(Self, String) -> (String, BytesView)?
+
+pub(all) struct ImportedDocument {
+  document : @core.Document
+  warnings : Array[Warning]
+}
+
+#derive(Eq, @json.ToJson)
+pub(all) struct Warning {
+  code : String
+  detail : String
+}
+
+// Type aliases
+
+// Traits
