@@ -12,5 +12,5 @@ import {
   "moonbitstack/moondb@0.1.8",
   "moonbitstack/moonsqlite@0.3.0",
   "moonbit-community/email@0.0.1",
-  "moonbit-community/cmark@0.4.17",
+  "moonbit-community/cmark@0.4.16",
 }
