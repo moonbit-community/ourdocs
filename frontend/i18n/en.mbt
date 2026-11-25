@@ -638,6 +638,7 @@ let en_messages : Map[String, String] = {
   "editor.numberedListHint": "Put items in sequence",
   "editor.writingHint": "💡 Type / for blocks · Select text to format",
   "editor.continueWriting": "💡 Click to continue writing",
+  "update.installing": "New version found. Updating in the background…",
   "update.ready": "The new version is ready and will be used the next time you refresh.",
   "update.refresh": "Save and refresh",
   "update.failed": "The automatic update failed.",

@@ -1,6 +1,7 @@
 ///|
 #derive(Eq)
 struct ShellUpdate {
+  installing : String
   available : Bool
   failed : Bool
   busy : Bool
@@ -16,6 +17,13 @@ enum ShellUpdateMsg {
   RefreshShell(Bool)
   ForceRefreshFinished(Bool)
 }
+
+///|
+let shell_install_notice = "shell:update-installing"
+
+///|
+extern "js" fn shell_update_installing() -> String =
+  #|() => window[Symbol.for('ourdocs.shell-update')]?.installing || ''
 
 ///|
 extern "js" fn shell_update_available() -> Bool =
@@ -87,10 +95,12 @@ extern "js" fn stop_update_save(listener : SaveUpdateListener) -> Unit =
 fn shell_update_component(
   language : @rabbita.Val[String],
 ) -> @rabbita.Val[@html.Html] {
-  let (state, emit) = @rabbita.create_state_with_init(
-    init=_ => {
+  let (state, emit) = @rabbita.create_state_with_input(
+    input=language,
+    init=(_, _) => {
       (
         {
+          installing: "",
           available: false,
           failed: false,
           busy: false,
@@ -102,7 +112,7 @@ fn shell_update_component(
         @rabbita.none,
       )
     },
-    update=(state : ShellUpdate, message, emit) => {
+    update=(state : ShellUpdate, language, message, emit) => {
       match message {
         RefreshShell(_) if state.busy => (state, @rabbita.none)
         RefreshShell(force) =>
@@ -131,11 +141,22 @@ fn shell_update_component(
         CheckShellUpdate => {
           let next = {
             ..state,
+            installing: shell_update_installing(),
             available: shell_update_available(),
             failed: shell_update_failed(),
           }
+          let notice = if next.installing == state.installing {
+            @rabbita.none
+          } else if next.installing.is_empty() {
+            @toast.dismiss(shell_install_notice)
+          } else {
+            @toast.show(
+              shell_install_notice,
+              @i18n.text(language, "update.installing"),
+            )
+          }
           if !state.busy || state.resetting {
-            return (next, @rabbita.none)
+            return (next, notice)
           }
           if shell_composing() {
             return (
@@ -172,7 +193,7 @@ fn shell_update_component(
         }
       }
     },
-    subscriptions=(_, emit) => @sub.every(250, emit(CheckShellUpdate)),
+    subscriptions=(_, _, emit) => @sub.every(250, emit(CheckShellUpdate)),
   )
   state.view2(language, (state, language) => {
     if !state.available && !state.failed && !state.busy {
