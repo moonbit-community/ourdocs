@@ -85,8 +85,7 @@ extern "js" fn prepare_offline_shell() -> Unit =
   #| const pageBuild=document.querySelector('meta[name="ourdocs-build"]')?.content;
   #| if (/^[a-f0-9]{64}$/.test(pageBuild||'')) {
   #|   const state=window[Symbol.for('ourdocs.shell-update')]={ready:'',failed:'',checking:false,resetting:false};
-  #|   const retryDelays = [60000, 300000];
-  #|   let recheck=false, target='', failures=0, retryAt=0;
+  #|   let recheck=false, target='', attempted=false;
   #|   const check=async()=>{
   #|     if (document.hidden || state.resetting) return;
   #|     if(state.checking){recheck=true;return;}state.checking=true;
@@ -95,7 +94,7 @@ extern "js" fn prepare_offline_shell() -> Unit =
   #|       if(!response.ok || state.resetting)return;
   #|       const manifest=await response.json(), build=manifest.build;
   #|       if(manifest.version!==3||!/^[a-f0-9]{64}$/.test(build||'') || state.resetting)return;
-  #|       if(target!==build){target=build;failures=0;retryAt=0;state.ready='';state.failed='';}
+  #|       if(target!==build){target=build;attempted=false;state.ready='';state.failed='';}
   #|       const workerUrl = '/offline-worker.js?release='+build;
   #|       const matches = worker => worker?.state==='activated' && new URL(worker.scriptURL).searchParams.get('release')===build;
   #|       const complete=()=>new Promise(resolve=>{
@@ -105,10 +104,11 @@ extern "js" fn prepare_offline_shell() -> Unit =
   #|         channel.port1.onmessage=event=>{clearTimeout(timeout);channel.port1.close();resolve(event.data===true);};
   #|         worker.postMessage({kind:'SHELL_READY',build},[channel.port2]);
   #|       });
-  #|       const ready=()=>{state.ready=build!==pageBuild?build:'';state.failed='';failures=0;retryAt=0;};
+  #|       const ready=()=>{state.ready=build!==pageBuild?build:'';state.failed='';};
   #|       if(await complete()){ready();return;}
   #|       state.ready='';
-  #|       if(state.resetting || failures>retryDelays.length || Date.now()<retryAt)return;
+  #|       if(state.resetting || attempted)return;
+  #|       attempted=true;
   #|       try {
   #|         const registration=await navigator.serviceWorker.register(workerUrl,{scope:'/',updateViaCache:'none'});
   #|         const candidate=registration.installing||registration.waiting||registration.active;
@@ -119,8 +119,6 @@ extern "js" fn prepare_offline_shell() -> Unit =
   #|         }
   #|       } catch {}
   #|       if(!state.resetting){
-  #|         retryAt=Date.now()+(retryDelays[failures]??0);
-  #|         failures++;
   #|         state.ready='';
   #|         state.failed=build!==pageBuild?build:'';
   #|       }

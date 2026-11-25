@@ -10,7 +10,6 @@ const validPath = path => legacyFiles.includes(path) || syntaxPath.test(path);
 const cacheName = id => 'ourdocs-shell-v3-' + id;
 const prefix = id => '/shell/' + id;
 const metadataName = 'ourdocs-shell-routing-v1';
-const retryDelays = [60000, 300000];
 const hash = async response => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await response.clone().arrayBuffer())), byte => byte.toString(16).padStart(2, '0')).join('');
 async function resource(path) {
   const response = await fetch(new Request(path, { cache: 'no-store', signal: AbortSignal.timeout(10000) }));
@@ -60,19 +59,11 @@ async function installRelease(manifest) {
       if (await complete(cache, manifest.build)) return cache;
     }
     const metadata = await caches.open(metadataName);
-    const retryKey = '/__ourdocs_retry/' + manifest.build;
-    const saved = await metadata.match(retryKey);
-    const { attempts = 0, next = 0 } = saved ? await saved.json() : {};
-    if (attempts > retryDelays.length || next > Date.now()) throw new Error('Application shell retry deferred');
-    try {
-      await downloadRelease(cache, base, manifest);
-    } catch (error) {
-      await metadata.put(retryKey, new Response(JSON.stringify({
-        attempts: attempts + 1, next: Date.now() + (retryDelays[attempts] ?? 0),
-      }))).catch(() => {});
-      throw error;
-    }
-    await metadata.delete(retryKey).catch(() => {});
+    const attemptKey = '/__ourdocs_attempted/' + manifest.build;
+    if (await metadata.match(attemptKey)) throw new Error('Automatic application installation already attempted');
+    await metadata.put(attemptKey, new Response('attempted'));
+    await downloadRelease(cache, base, manifest);
+    await metadata.delete(attemptKey).catch(() => {});
     return cache;
   };
   const locks = self.navigator?.locks;

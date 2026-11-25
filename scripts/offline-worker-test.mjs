@@ -16,7 +16,7 @@ function fixture({ maxUndrained = Infinity } = {}) {
   const syntax = {'/syntax/v1/worker.js':'worker-A','/syntax/v1/runtime.mjs':'runtime-A','/syntax/v1/moonbit.wasm':'grammar-A'};
   server.set('/syntax/v1/manifest.json',JSON.stringify(Object.fromEntries(Object.entries(syntax).map(([path,value]) => [path,build(value)]))));
   for (const [path,value] of Object.entries(syntax)) server.set(path,value);
-  let offline = false, failure = '', now = 0;
+  let offline = false, failure = '';
   let undrained = 0;
   const pending = [];
   const key = request => new URL(typeof request === 'string' ? request : request.url, origin).pathname;
@@ -78,8 +78,7 @@ function fixture({ maxUndrained = Infinity } = {}) {
       registration: { active: previous }, clients: { claim: async () => {}, matchAll: async () => clients },
       skipWaiting: async () => {}, addEventListener: (name, fn) => handlers.set(name, fn) };
     class WorkerRequest extends Request { constructor(path, options) { super(new URL(path, origin), options); } }
-    runInNewContext(source, { self, caches, fetch, crypto: webcrypto, URL, Request: WorkerRequest, Response, AbortSignal,
-      Date: { now: () => now } });
+    runInNewContext(source, { self, caches, fetch, crypto: webcrypto, URL, Request: WorkerRequest, Response, AbortSignal });
     const event = async (name, values = {}) => {
       const work = []; let response;
       handlers.get(name)?.({ ...values, waitUntil: promise => work.push(promise), respondWith: promise => { response = promise; } });
@@ -89,7 +88,7 @@ function fixture({ maxUndrained = Infinity } = {}) {
     };
     return { install: () => event('install'), fetch: (path, extra = {}) => event('fetch', {request:{url:origin + path, method:'GET', mode:path.startsWith('/documents/') ? 'navigate' : 'cors'}, ...extra}) };
   }
-  return { worker, server, stores, publish, requests, advance: delay => { now += delay; }, oldClients: (digest, ids) => { previous={scriptURL:origin+'/offline-worker.js?build='+digest};clients=ids.map(id=>({id})); },
+  return { worker, server, stores, publish, requests, oldClients: (digest, ids) => { previous={scriptURL:origin+'/offline-worker.js?build='+digest};clients=ids.map(id=>({id})); },
     build: (count = 6) => [...server.values()].slice(0, count).map(build).join(''), setOffline: value => { offline = value; }, fail: path => { failure = path; } };
 }
 test('installation drains response bodies before the browser fetch limit is exhausted', { timeout: 3000 }, async () => {
@@ -306,20 +305,16 @@ test('optional grammars cannot block a release and end up cached only after veri
   assert.match(await (await active.fetch('/documents/one')).text(), /after-optional/);
 });
 
-test('workers limit retries per build and resume from verified cached resources', async () => {
+test('workers never retry a failed automatic installation of the same build', async () => {
   const app = fixture(), a = app.publish('ready'), active = app.worker(a.build, true);
   await active.install();
   const b = app.publish('later'), base = '/shell/' + b.build;
   app.fail(base + '/styles.css');
-  for (const delay of [0, 60000, 300000]) {
-    app.advance(delay);
-    assert.match(await (await active.fetch('/documents/one')).text(), /ready/);
-    const blocked = app.worker(b.build, true);
-    await assert.rejects(blocked.install(), /retry deferred/);
-  }
-  app.advance(3600000);
   assert.match(await (await active.fetch('/documents/one')).text(), /ready/);
-  assert.equal(app.requests.filter(path => path === base + '/styles.css').length, 3);
+  app.fail('');
+  assert.match(await (await active.fetch('/documents/one')).text(), /ready/);
+  await assert.rejects(app.worker(b.build, true).install(), /already attempted/);
+  assert.equal(app.requests.filter(path => path === base + '/styles.css').length, 1);
   assert.equal(app.requests.filter(path => path === base + '/app.js').length, 1);
   assert.equal((await active.fetch(base + '/app.js')).type, 'error');
   app.publish('new-version');
