@@ -221,11 +221,12 @@ async test "streaming uploads enforce actual size digest and file signature" {
       _ => false
     },
   )
-  assert_false(
-    matches_type(b"<svg xmlns='http://www.w3.org/2000/svg'>", "image/png"),
+  assert_eq(
+    image_content_type(b"<svg xmlns='http://www.w3.org/2000/svg'>"),
+    None,
   )
-  assert_true(matches_type(b"\xff\xd8\xfftest", "image/jpeg"))
-  assert_true(matches_type(b"RIFF0000WEBP", "image/webp"))
+  assert_eq(image_content_type(b"\xff\xd8\xfftest"), Some("image/jpeg"))
+  assert_eq(image_content_type(b"RIFF0000WEBP"), Some("image/webp"))
 }
 
 ///|

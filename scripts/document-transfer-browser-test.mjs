@@ -1,0 +1,317 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { chromium, webkit } from 'playwright';
+import { closeBrowser, stopChildServer } from './browser-test-cleanup.mjs';
+import { testPng } from './image-test-fixtures.mjs';
+import { shellAssets } from './shell-assets.mjs';
+import { syntaxAssets } from './syntax-assets.mjs';
+
+const root = resolve(import.meta.dirname, '..');
+await mkdir(join(root, '.preview'), { recursive: true });
+const directory = await mkdtemp(join(root, '.preview/document-transfer-'));
+const assets = join(directory, 'public');
+await syntaxAssets(assets);
+for (const file of ['index.html', 'styles.css', 'favicon.svg', 'offline-worker.js']) {
+  await copyFile(join(root, 'frontend/public', file), join(assets, file));
+}
+await copyFile(join(root, 'editor/theme.css'), join(assets, 'editor.css'));
+await copyFile(join(root, '_build/js/release/build/ourdocs/frontend/main/main.js'), join(assets, 'app.js'));
+await shellAssets(assets);
+const portProbe = createServer();
+await new Promise(resolve => portProbe.listen(0, '127.0.0.1', resolve));
+const port = portProbe.address().port;
+await new Promise(resolve => portProbe.close(resolve));
+const origin = 'http://127.0.0.1:' + port;
+const env = {
+  ...process.env,
+  OURDOCS_DB: join(directory, 'db.sqlite'),
+  OURDOCS_ASSETS: assets,
+  OURDOCS_PORT: String(port),
+  OURDOCS_ORIGIN: origin,
+};
+for (const [name, executable] of [['OURDOCS_FFMPEG', 'ffmpeg'], ['OURDOCS_FFPROBE', 'ffprobe']]) {
+  env[name] ||= execFileSync('which', [executable], { encoding: 'utf8' }).trim();
+}
+const native = join(root, '_build/native/release/build/ourdocs/backend');
+const seeded = spawnSync(join(native, 'seed/seed.exe'), [], { env, encoding: 'utf8' });
+assert.equal(seeded.status, 0, seeded.stderr);
+const server = spawn(join(native, 'server/server.exe'), [], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+let log = '';
+for (const stream of [server.stdout, server.stderr]) stream.on('data', data => { log += data; });
+
+const requestHeaders = { 'X-Ourdocs-Request': '1' };
+const importer = '/api/spaces/product/import';
+const source = [
+  '# Migration heading', '', '**Bold** and *italic*. 喵 🚀', '',
+  '- Parent', '  - [x] Child', '',
+  '| Name | Value |', '| --- | ---: |', '| Widget | 42 |', '',
+  '![Diagram](assets/sketch%20one.png)', '',
+  '![External](https://example.test/remote.png)', '',
+  '![Reference](assets/missing.png)',
+].join('\n');
+const image = testPng(24, 16);
+let browser;
+
+function makeZip(entries) {
+  return execFileSync('python3', ['-c', [
+    'import base64, io, json, sys, zipfile',
+    'out = io.BytesIO()',
+    'with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as archive:',
+    '    for name, data in json.load(sys.stdin):',
+    '        archive.writestr(name, base64.b64decode(data))',
+    'sys.stdout.buffer.write(out.getvalue())',
+  ].join('\n')], {
+    input: JSON.stringify(entries.map(([name, bytes]) => [name, Buffer.from(bytes).toString('base64')])),
+  });
+}
+
+function extractZip(file, target) {
+  return execFileSync('python3', ['-c', [
+    'import sys, zipfile',
+    'with zipfile.ZipFile(sys.argv[1]) as archive:',
+    '    sys.stdout.buffer.write(archive.read(sys.argv[2]))',
+  ].join('\n'), file, target]);
+}
+
+async function json(response, status = 200) {
+  assert.equal(response.status(), status, await response.text());
+  return response.json();
+}
+
+async function ready() {
+  for (let attempt = 0; attempt < 100 && server.exitCode === null; attempt++) {
+    if (await fetch(origin + '/api/health').then(response => response.ok, () => false)) return;
+    await delay(50);
+  }
+  assert.fail(log);
+}
+
+async function login(username, viewport = { width: 1320, height: 900 }) {
+  const context = await browser.newContext({ baseURL: origin, serviceWorkers: 'block', acceptDownloads: true, viewport });
+  const page = await context.newPage();
+  await json(await page.request.post('/api/login', {
+    headers: requestHeaders,
+    data: { username, password: 'Ourdocs123!' },
+  }));
+  return page;
+}
+
+async function chooseImport(page, name, bytes, open = async () => {
+  await page.locator('#workspace-import-markdown').click();
+}) {
+  await open();
+  const dialog = page.getByRole('dialog', { name: 'Import Markdown' });
+  const input = dialog.getByLabel('Markdown file or ZIP with images', { exact: true });
+  await input.waitFor();
+  assert.ok(await input.evaluate(element => element === document.activeElement));
+  await input.setInputFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
+  await dialog.getByRole('button', { name: 'Preview import' }).click();
+  await dialog.getByRole('textbox', { name: 'Document title' }).waitFor();
+  return dialog;
+}
+
+async function importFromDialog(page, dialog) {
+  const response = page.waitForResponse(r => new URL(r.url()).pathname === importer);
+  await dialog.getByRole('button', { name: 'Import as new document' }).click();
+  const result = await json(await response, 201);
+  await page.waitForURL('**/documents/' + result.id);
+  return result;
+}
+
+async function openExport(page, sidebarDocument) {
+  if (sidebarDocument) {
+    const menu = page.locator('#document-actions-sidebar-' + sidebarDocument);
+    await page.locator('#document-actions-sidebar-' + sidebarDocument + '-trigger').press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    const exportAction = menu.getByRole('button', { name: 'Export Markdown' });
+    assert.ok(await exportAction.evaluate(action => document.activeElement === action));
+    await page.keyboard.press('Enter');
+    await menu.waitFor({ state: 'hidden' });
+  } else {
+    await page.locator('#reader-actions-trigger').click();
+    await page.getByRole('button', { name: 'Export Markdown' }).click();
+  }
+  const dialog = page.getByRole('dialog', { name: 'Export Markdown' });
+  await dialog.locator('.transfer-filename').waitFor();
+  return dialog;
+}
+
+async function download(page, dialog, name, action = 'Download') {
+  const pending = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: action, exact: true }).click();
+  const file = await pending;
+  assert.equal(file.suggestedFilename(), name);
+  await dialog.waitFor({ state: 'hidden' });
+  return readFile(await file.path());
+}
+
+function transferHeaders(name, extra = {}) {
+  return {
+    ...requestHeaders, 'X-Ourdocs-Filename': encodeURIComponent(name),
+    'Content-Type': 'application/octet-stream', ...extra,
+  };
+}
+
+try {
+  await ready();
+  const engine = process.env.OURDOCS_TRANSFER_BROWSER === 'webkit' ? webkit : chromium;
+  browser = await engine.launch({
+    headless: true,
+    ...(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}),
+  });
+  const page = await login('alice');
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/spaces/product');
+  const archive = makeZip([['Migration.md', source], ['assets/sketch one.png', image]]);
+  const importDialog = await chooseImport(page, 'migration.zip', archive);
+  assert.equal(await importDialog.getByRole('textbox', { name: 'Document title' }).inputValue(), 'Migration');
+  await importDialog.getByText('Migration heading', { exact: false }).waitFor();
+  await importDialog.getByText('External images are kept as links.').waitFor();
+  await importDialog.getByText('Image unavailable · missing.png').waitFor();
+  const imported = await importFromDialog(page, importDialog);
+  const documentApi = '/api/documents/' + imported.id;
+  const editor = page.locator('.blocks-editor');
+  await editor.getByRole('heading', { name: 'Migration heading' }).waitFor();
+  await editor.getByRole('table').getByText('Widget').waitFor();
+  await editor.getByRole('link', { name: 'External', exact: true }).waitFor();
+  const diagram = editor.getByRole('img', { name: 'Diagram', exact: true });
+  await diagram.waitFor();
+  await page.waitForFunction(() => document.querySelector('img[alt="Diagram"]')?.naturalWidth === 24);
+  await page.goto('/spaces/product');
+  const exportDialog = await openExport(page, imported.id);
+  const exported = await download(page, exportDialog, 'Migration.zip');
+  assert.equal(new URL(page.url()).pathname, '/spaces/product');
+  await page.waitForFunction(id => document.activeElement?.id === 'document-actions-sidebar-' + id + '-trigger', imported.id);
+  const zipPath = join(directory, 'exported.zip');
+  await writeFile(zipPath, exported);
+  assert.deepEqual(extractZip(zipPath, 'assets/1/sketch one.png'), image);
+  const markdown = extractZip(zipPath, 'Migration.md').toString();
+  assert.match(markdown, /!\[Diagram\]\(assets\/1\/sketch%20one\.png\)/);
+  assert.doesNotMatch(markdown, /att-[a-f0-9]{32}|\/api\/documents/);
+
+  const folder = await json(await page.request.post('/api/spaces/product/folders', {
+    headers: requestHeaders,
+    data: { name: 'Archive', request_id: randomBytes(16).toString('hex') },
+  }), 201);
+  await page.goto('/spaces/product/folders/' + folder.id);
+  const roundTripDialog = await chooseImport(page, 'Migration.zip', exported, async () => {
+    const menu = page.locator('#folder-actions-sidebar-' + folder.id);
+    await page.locator('#folder-actions-sidebar-' + folder.id + '-trigger').press('Enter');
+    await menu.getByRole('button', { name: 'Import Markdown', exact: true }).click();
+  });
+  await roundTripDialog.getByRole('textbox', { name: 'Document title' }).fill('Reimport');
+  const reimported = await importFromDialog(page, roundTripDialog);
+  assert.equal(reimported.folder_id, folder.id);
+  await page.reload();
+  await editor.getByRole('heading', { name: 'Migration heading' }).waitFor();
+  await page.waitForFunction(() => document.querySelector('img[alt="Diagram"]')?.naturalWidth === 24);
+  assert.equal(await editor.getByRole('table').getByText('42', { exact: true }).count(), 1);
+  const nestedExport = await openExport(page, reimported.id);
+  assert.equal(await nestedExport.locator('.transfer-filename').textContent(), 'Reimport.zip');
+  await page.keyboard.press('Escape');
+  await nestedExport.waitFor({ state: 'hidden' });
+
+  const plain = Buffer.from('# Plain heading\n\nA plain document.\n');
+  const preview = await json(await page.request.post(importer + '/preview', {
+    headers: transferHeaders('Plain.md'), data: plain,
+  }));
+  const importRequest = transferHeaders('Plain.md', {
+    'X-Ourdocs-Title': 'Plain',
+    'X-Ourdocs-Import-Request': randomBytes(16).toString('hex'),
+    'X-Ourdocs-Import-Digest': preview.digest,
+  });
+  const [first, second] = await Promise.all([
+    page.request.post(importer, { headers: importRequest, data: plain }),
+    page.request.post(importer, { headers: importRequest, data: plain }),
+  ]);
+  assert.deepEqual([first.status(), second.status()].sort(), [200, 201]);
+  const plainDocument = await first.json();
+  assert.equal((await second.json()).id, plainDocument.id);
+  assert.equal((await page.request.post(importer, {
+    headers: { ...importRequest, 'X-Ourdocs-Title': 'Different' }, data: plain,
+  })).status(), 409);
+
+  await page.goto('/documents/' + plainDocument.id);
+  let releaseTitle;
+  const titleDelay = new Promise(resolve => { releaseTitle = resolve; });
+  await page.route('/api/documents/' + plainDocument.id + '/title', async route => {
+    await titleDelay;
+    await route.continue();
+  });
+  const attemptedTitle = page.waitForRequest(request => request.method() === 'PUT' && request.url().endsWith('/title'));
+  await page.locator('.document-title-button').click();
+  await page.locator('#document-title-input').fill('New title');
+  await page.locator('#document-title-input').blur();
+  await attemptedTitle;
+  try {
+    const otherDocument = await openExport(page, imported.id);
+    await otherDocument.getByRole('button', { name: 'Download', exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    await otherDocument.waitFor({ state: 'hidden' });
+    const pendingDialog = await openExport(page, plainDocument.id);
+    await pendingDialog.getByText('This page has edits waiting to sync.', { exact: false }).waitFor();
+    assert.equal((await download(page, pendingDialog, 'Plain.md', 'Download synced version')).toString(), plain.toString());
+  } finally {
+    releaseTitle();
+  }
+  await page.locator('.document-save-status[data-save-status="saved"]').waitFor();
+
+  const badImage = makeZip([
+    ['Broken.md', '![Wrong data](assets/bad.png)'],
+    ['assets/bad.png', image.subarray(0, 8)],
+  ]);
+  const brokenPreview = await json(await page.request.post(importer + '/preview', {
+    headers: transferHeaders('Broken.zip'), data: badImage,
+  }));
+  const failed = await page.request.post(importer, {
+    headers: transferHeaders('Broken.zip', {
+      'X-Ourdocs-Title': 'Broken',
+      'X-Ourdocs-Import-Request': randomBytes(16).toString('hex'),
+      'X-Ourdocs-Import-Digest': brokenPreview.digest,
+    }),
+    data: badImage,
+  });
+  assert.equal((await json(failed, 422)).code, 'invalid_image');
+  const workspace = await json(await page.request.get('/api/spaces/product/documents'));
+  assert.ok(!workspace.documents.some(doc => doc.title === 'Broken'));
+
+  const viewer = await login('bob', { width: 360, height: 780 });
+  const viewerApi = documentApi + '/export';
+  assert.equal((await viewer.request.get(viewerApi)).status(), 404);
+  const share = await json(await page.request.post(documentApi + '/shares', {
+    headers: requestHeaders, data: { role: 'viewer' },
+  }), 201);
+  await json(await viewer.request.post('/api/document-shares/claim', {
+    headers: requestHeaders, data: { token: share.token },
+  }));
+  await viewer.goto('/documents/' + imported.id);
+  const viewerDialog = await openExport(viewer);
+  assert.ok(await viewerDialog.evaluate(element => {
+    const box = element.getBoundingClientRect();
+    return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight;
+  }));
+  await viewer.screenshot({ path: join(directory, 'export-mobile.png') });
+  await download(viewer, viewerDialog, 'Migration.zip');
+  const viewerPreview = await json(await viewer.request.get(viewerApi + '/preview'));
+  const user = await json(await viewer.request.get('/api/me'));
+  assert.equal((await page.request.delete(documentApi + '/shares/people/' + user.id, { headers: requestHeaders })).status(), 204);
+  assert.equal((await viewer.request.get(viewerApi, {
+    headers: { 'X-Ourdocs-Export-Version': viewerPreview.version },
+  })).status(), 404);
+  assert.equal((await viewer.request.post(importer + '/preview', {
+    headers: transferHeaders('Plain.md'), data: plain,
+  })).status(), 404);
+
+  assert.deepEqual(errors, []);
+  console.log('Document Markdown and ZIP transfer browser regression passed.');
+} finally {
+  if (browser) await closeBrowser(browser);
+  await stopChildServer(server);
+  await writeFile(join(directory, 'server.log'), log);
+}

@@ -32,6 +32,7 @@ RUN test -n "$OURDOCS_REVISION" \
     && mkdir -p /out/public \
     && install -m 755 _build/native/release/build/ourdocs/backend/server/server.exe /out/server.exe \
     && install -m 755 _build/native/release/build/ourdocs/backend/seed/seed.exe /out/seed.exe \
+    && install -m 755 _build/native/release/build/ourdocs/backend/comment_migration/comment_migration.exe /out/comment_migration.exe \
     && cp frontend/public/index.html frontend/public/styles.css frontend/public/favicon.svg frontend/public/offline-worker.js /out/public/ \
     && cp editor/theme.css /out/public/editor.css \
     && cp _build/js/release/build/ourdocs/frontend/main/main.js /out/public/app.js \

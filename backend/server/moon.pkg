@@ -3,6 +3,7 @@ import {
   "moonbit-community/email/transport" @mail_transport,
   "moonbitlang/x/crypto",
   "ourdocs/backend/attachment_storage",
+  "ourdocs/backend/transfer",
   "moonbitlang/async/fs",
   "ourdocs/blocks/sync",
   "ourdocs/blocks/collab",

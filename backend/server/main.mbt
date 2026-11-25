@@ -37,6 +37,19 @@ async fn main {
   )
   let db = @store.Store::open(db_path)
   defer db.close()
+  match @env.args() {
+    [_, "import-archive", directory] => {
+      import_archive(db, db_path, directory, apply=false)
+      return
+    }
+    [_, "import-archive", directory, "--apply"] => {
+      import_archive(db, db_path, directory, apply=true)
+      return
+    }
+    [_, ..] if @env.args().length() > 1 =>
+      fail("Usage: server.exe [import-archive directory [--apply]]")
+    _ => ()
+  }
   let port = @string.parse_uint(
     @env.get_env_var("OURDOCS_PORT").unwrap_or("4500"),
   )
@@ -496,6 +509,7 @@ async fn main {
       }
     })
     attachments.routes(ctx)
+    attachments.transfer_routes(ctx)
     account_routes(
       ctx,
       db,

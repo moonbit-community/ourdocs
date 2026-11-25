@@ -109,7 +109,7 @@ fn comment_list_page(
           ),
         [
           comment_message_view(thread.root, language, focus_timestamp=false),
-          if thread.target is Some(_) {
+          if !thread.quote.is_empty() {
             span(class="comment-list-quote", thread.quote)
           } else {
             nothing
@@ -366,9 +366,13 @@ fn comment_thread_view(
             nothing
           },
         ]),
-        if thread.target is Some(_) {
+        if thread.target is Some(_) || thread.source_url is Some(_) {
           div(class="comment-source", [
-            @html.blockquote(class="comment-quote", thread.quote),
+            if !thread.quote.is_empty() {
+              @html.blockquote(class="comment-quote", thread.quote)
+            } else {
+              nothing
+            },
             if has_range {
               button(
                 type_="button",
@@ -376,7 +380,7 @@ fn comment_thread_view(
                 on_click=emit(JumpToComment),
                 @i18n.text(language, "comments.jump"),
               )
-            } else {
+            } else if thread.target is Some(_) {
               p(
                 class="comment-panel-status",
                 @i18n.text(
@@ -388,6 +392,20 @@ fn comment_thread_view(
                   },
                 ),
               )
+            } else {
+              nothing
+            },
+            match thread.source_url {
+              Some(url) if url.has_prefix("https://") && @core.safe_link(url) =>
+                a(
+                  class="text-button",
+                  href=url,
+                  attrs=Attrs::build()
+                    .attribute("target", "_blank")
+                    .attribute("rel", "noopener noreferrer"),
+                  @i18n.text(language, "comments.openFeishuSource"),
+                )
+              _ => nothing
             },
           ])
         } else {

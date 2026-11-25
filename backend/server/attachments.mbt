@@ -3,6 +3,7 @@ struct AttachmentService {
   db : @store.Store
   config : @attachment_storage.Config
   uploads : @async.Semaphore
+  transfers : @async.Semaphore
 }
 
 ///|
@@ -23,6 +24,7 @@ async fn AttachmentService::new(
     db,
     config,
     uploads: @async.Semaphore(4),
+    transfers: @async.Semaphore(2),
   }
   config.clean_staging(@attachment_storage.now_seconds())
   service

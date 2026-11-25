@@ -9,6 +9,8 @@ import {
 // Values
 pub async fn decode_image(String, String, Int32) -> DecodedImage
 
+pub fn image_content_type(BytesView) -> String?
+
 pub fn new_staging_name() -> String
 
 pub fn now_seconds() -> Int64

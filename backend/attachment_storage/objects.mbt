@@ -5,19 +5,17 @@ pub(all) suberror UploadError {
 }
 
 ///|
-fn matches_type(prefix : Bytes, content_type : String) -> Bool {
-  match content_type {
-    "image/png" => prefix.length() >= 8 && prefix[:8] == b"\x89PNG\r\n\x1a\n"[:]
-    "image/jpeg" =>
-      prefix.length() >= 3 &&
-      prefix[0] == b'\xff' &&
-      prefix[1] == b'\xd8' &&
-      prefix[2] == b'\xff'
-    "image/webp" =>
-      prefix.length() >= 12 &&
-      prefix[:4] == b"RIFF"[:] &&
-      prefix[8:12] == b"WEBP"[:]
-    _ => false
+pub fn image_content_type(prefix : BytesView) -> String? {
+  if prefix.length() >= 8 && prefix[:8] == b"\x89PNG\r\n\x1a\n"[:] {
+    Some("image/png")
+  } else if prefix.length() >= 3 && prefix[:3] == b"\xff\xd8\xff"[:] {
+    Some("image/jpeg")
+  } else if prefix.length() >= 12 &&
+    prefix[:4] == b"RIFF"[:] &&
+    prefix[8:12] == b"WEBP"[:] {
+    Some("image/webp")
+  } else {
+    None
   }
 }
 
@@ -56,7 +54,7 @@ pub async fn receive(
   }
   guard size == expected_size &&
     @crypto.bytes_to_hex_string(digest.finalize()) == sha256 &&
-    matches_type(prefix.to_bytes(), content_type) else {
+    image_content_type(prefix.to_bytes()) == Some(content_type) else {
     raise UploadInvalid
   }
 }

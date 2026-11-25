@@ -116,6 +116,8 @@ With the editor playground running, `npm run test:editor:interactions` checks co
 
 Use `@` in the editor to [mention a collaborator](docs/mentions-and-notifications.md). The bell in the top bar opens the account’s notifications.
 
+Import and export individual documents as Markdown or ZIP files with images. See [Document import and export](docs/document-transfer.md).
+
 ## Deployment
 
 The development deployment is `https://ourdocs-dev.mooncakes.io` on `moonhub-web`. `.github/workflows/deploy.yml` runs on main pushes through MoonHub Pipelines: Runner checks/tests precede an SSM deployment of the captured commit. Pipeline status, logs and rerun controls are visible in the repository. The host builds an isolated Linux release, backs up SQLite and verifies the new revision before success; failed activation restores the old binary. The previous host watcher/timer is disabled. See [Workflow deployment](docs/deployment.md) for credentials, installation, logs, retries and recovery.

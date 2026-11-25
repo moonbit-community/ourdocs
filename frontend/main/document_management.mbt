@@ -545,6 +545,7 @@ fn document_actions(
   location : String,
   move_steps~ : Array[(String, Bool)] = [],
   file~ : @rabbita.Emit[(Document, String)]? = None,
+  export_emit? : @rabbita.Emit[ExportMsg],
 ) -> @html.Html {
   let id = "document-actions-" + location + "-" + doc.id
   workspace_item_actions(
@@ -556,6 +557,11 @@ fn document_actions(
         icon("document"),
         span(@i18n.text(language, "documents.open")),
       ]),
+      if export_emit is Some(export_emit) {
+        export_menu_action(doc.id, id + "-trigger", language, export_emit)
+      } else {
+        nothing
+      },
       ..move_steps.map(step => {
         let (direction, enabled) = step
         workspace_order_action(direction, enabled && !busy, language)

@@ -18,12 +18,14 @@ fn new_folder_button(
 ///|
 fn sidebar_create_actions(
   parent : String?,
+  destination : String,
   trigger : String,
   language : String,
   busy : Bool,
   create : CreateModel,
   create_emit : @rabbita.Emit[CreateMsg],
   folder_emit : @rabbita.Emit[FolderMsg],
+  import_emit : @rabbita.Emit[ImportMsg],
 ) -> Array[@html.Html] {
   [
     button(
@@ -44,6 +46,7 @@ fn sidebar_create_actions(
       ),
       [icon("folder-plus"), span(@i18n.text(language, "folders.new"))],
     ),
+    import_menu_action(parent, destination, trigger, language, import_emit),
   ]
 }
 

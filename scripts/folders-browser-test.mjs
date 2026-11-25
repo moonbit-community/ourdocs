@@ -903,6 +903,9 @@ try {
     .evaluate(button => button === document.activeElement), true);
   const rootNewFolder = rootMenu.getByRole('button', { name: 'New folder', exact: true });
   await alice.keyboard.press('End');
+  assert.equal(await rootMenu.getByRole('button', { name: 'Import Markdown', exact: true })
+    .evaluate(button => button === document.activeElement), true);
+  await alice.keyboard.press('ArrowUp');
   assert.equal(await rootNewFolder.evaluate(button => button === document.activeElement), true);
   if (process.env.OURDOCS_FOLDERS_CAPTURE === '1') {
     await alice.screenshot({ path: join(directory, 'sidebar-create-menu.png') });

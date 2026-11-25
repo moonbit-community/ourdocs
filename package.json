@@ -76,6 +76,7 @@
     "test:editor:syntax": "node scripts/editor-syntax-worker-browser-test.mjs",
     "test:persistence:browser": "moon build --release && node scripts/persistence-browser-test.mjs",
     "test:documents:browser": "moon build --release && node scripts/document-lifecycle-browser-test.mjs",
+    "test:documents:transfer": "moon build --release && node scripts/document-transfer-browser-test.mjs",
     "test:documents:mentions": "moon build --release && node scripts/document-mentions-browser-test.mjs",
     "test:documents:comments": "moon build --release && node scripts/document-comments-browser-test.mjs",
     "test:documents:outline": "node scripts/document-outline-browser-test.mjs",

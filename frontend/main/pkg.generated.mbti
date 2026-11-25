@@ -87,6 +87,14 @@ type DocumentManagementMsg
 #derive(Eq)
 type DraftBundle
 
+#derive(Eq)
+type ExportDraft
+
+type ExportMsg
+
+#derive(Eq, @json.FromJson)
+type ExportPreview
+
 #derive(Eq, @json.FromJson)
 type Folder
 
@@ -103,6 +111,14 @@ type FolderMsg
 
 #derive(Eq)
 type ImageViewer
+
+#derive(Eq)
+type ImportDraft
+
+type ImportMsg
+
+#derive(Eq, @json.FromJson)
+type ImportPreview
 
 type LiveMsg
 
@@ -223,6 +239,9 @@ type TitleDraft
 type TitleModel
 
 type TitleMsg
+
+#derive(Eq, @json.FromJson)
+type TransferWarning
 
 #derive(Eq, @json.FromJson)
 type TrashDocuments

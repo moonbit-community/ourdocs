@@ -38,6 +38,7 @@ priv struct CommentThread {
   id : String
   target : CommentTarget?
   quote : String
+  source_url : String?
   document_revision : Int32
   resolved : Bool
   root : CommentMessage
