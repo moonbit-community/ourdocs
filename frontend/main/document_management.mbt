@@ -106,6 +106,7 @@ fn document_management_component(
   expired : @rabbita.Cmd,
 ) -> (@rabbita.Val[DocumentManagement], @rabbita.Emit[DocumentManagementMsg]) {
   let generation : Ref[Int32] = { val: 0, }
+  let refreshing : Ref[Int32?] = { val: None, }
   let current : Ref[SpaceData?] = { val: None, }
   let previous : Ref[(String?, Array[String])] = { val: (None, []), }
   let (state, emit) = @rabbita.create_state_with_input(
@@ -379,8 +380,10 @@ fn document_management_component(
           generation.val += 1
           (state, refresh(Modify(change)))
         }
-        RefreshDocuments if !state.busy => {
+        RefreshDocuments if !state.busy &&
+          refreshing.val != Some(generation.val) => {
           let version = generation.val
+          refreshing.val = Some(version)
           (
             state,
             request(
@@ -392,8 +395,13 @@ fn document_management_component(
             ),
           )
         }
-        RefreshedDocuments(version, response) if !state.busy &&
-          version == generation.val => {
+        RefreshedDocuments(version, response) => {
+          if refreshing.val == Some(version) {
+            refreshing.val = None
+          }
+          if state.busy || version != generation.val {
+            return (state, @rabbita.none)
+          }
           if response.status == 401 {
             return (state, expired)
           }
@@ -455,7 +463,13 @@ fn document_management_component(
         _ => (state, @rabbita.none)
       }
     },
-    subscriptions=(_, _, emit) => @sub.every(10000, emit(RefreshDocuments)),
+    subscriptions=(_, _, emit) => {
+      foreground_refresh(
+        "space-documents:" + space,
+        20000,
+        emit.map(_ => RefreshDocuments),
+      )
+    },
   )
   (
     state.map2(data, (state, data) => {
