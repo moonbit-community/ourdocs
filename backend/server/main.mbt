@@ -532,10 +532,10 @@ async fn main {
         headers=private_headers(),
       )
     })
-    let assets = @static.new(
-      root=@env.get_env_var("OURDOCS_ASSETS").unwrap_or("../.preview/public"),
-      history_fallback=Some("/index.html"),
+    let root = @env.get_env_var("OURDOCS_ASSETS").unwrap_or(
+      "../.preview/public",
     )
+    let assets = @static.new(root~, history_fallback=Some("/index.html"))
     let serve_assets = assets.apply((_req, res) => {
       res.send_text("Not found", status=404)
     })
@@ -553,7 +553,7 @@ async fn main {
     ctx.get("/shared", serve_share)
     ctx.get("/shared/*path", serve_share)
     ctx.get("/", serve_assets)
-    ctx.get("/*path", serve_assets)
+    ctx.get("/*path", compressed_shell_assets(root, serve_assets))
   })
   defer app.close()
   let server = @moonback.listen(host="127.0.0.1", port=port.to_uint16())

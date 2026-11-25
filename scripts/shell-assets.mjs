@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Script } from 'node:vm';
+import { gzipSync } from 'node:zlib';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const syntaxPath = /^\/syntax\/v1\/[a-z-]+\.(js|mjs|wasm|scm)$/;
@@ -43,6 +44,9 @@ export async function shellAssets(destination) {
     const out = join(destination, prefix, path);
     await mkdir(resolve(out, '..'), { recursive: true });
     await writeFile(out, bytes);
+    if (bytes.length >= 65536 && /\.(?:js|mjs|css|wasm)$/.test(path)) {
+      await writeFile(out + '.gz', gzipSync(bytes));
+    }
   }
   const files = Object.fromEntries(required.map(path => [path, hash(resources.get(path))]));
   const manifest = { version: 3, build, files };
