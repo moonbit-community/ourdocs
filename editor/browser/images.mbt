@@ -108,7 +108,10 @@ fn render_image(
       )
     },
     if !display.url.is_empty() &&
-      ["uploading", "processing", "loading"].contains(display.status) {
+      (
+        ["uploading", "processing"].contains(display.status) ||
+        (display.status == "loading" && display.url.has_prefix("blob:"))
+      ) {
       @html.div(class="blocks-image-transfer", [
         @html.span(
           attrs=@html.Attrs::build().role("status"),
@@ -166,25 +169,51 @@ fn render_image(
     if !display.url.is_empty() {
       @html.div(class="blocks-image-actions", [
         @html.button(
+          type_="button",
           class="blocks-image-view",
           on_click=action(id, "view"),
-          attrs=@html.Attrs::build().data_set("image-view", id),
-          labels.view,
+          attrs=@html.Attrs::build()
+            .data_set("image-view", id)
+            .aria_label(labels.view)
+            .title(labels.view),
+          image_action_icon("M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"),
         ),
         @html.button(
+          type_="button",
           class="blocks-image-download",
           disabled=display.downloading || display.status != "ready",
           on_click=action(id, "download"),
           attrs=@html.Attrs::build()
             .data_set("image-download", id)
+            .aria_label(labels.download)
+            .title(labels.download)
             .aria_busy(display.downloading.to_string()),
-          labels.download,
+          image_action_icon("M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"),
         ),
       ])
     } else {
       @html.nothing
     },
   ])
+}
+
+///|
+fn image_action_icon(path : String) -> @html.Html {
+  @html.span(
+    attrs=@html.Attrs::build().aria_hidden("true"),
+    @svg.svg(
+      view_box="0 0 24 24",
+      width=18,
+      height=18,
+      attrs=@svg.Attrs::build()
+        .fill("none")
+        .stroke("currentColor")
+        .stroke_width("1.75")
+        .stroke_linecap("round")
+        .stroke_linejoin("round"),
+      [@svg.path(d=path)],
+    ),
+  )
 }
 
 ///|

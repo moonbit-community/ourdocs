@@ -39,7 +39,32 @@ try{
  await surface.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText('Reference images');await page.keyboard.press('Enter');
  await insert('wide-diagram.png',1800,1100);await insert('portrait.png',900,1400);
  check(await images.count()===2,'fixture includes two durably uploaded images');
+ if (engine === 'chromium') {
+   const imagePath = new URL(await images.first().locator('img').getAttribute('src'), baseURL).pathname;
+   const network = await context.newCDPSession(page);
+   await network.send('Network.enable');
+   const requests = new Set(), statuses = new Map();
+   network.on('Network.requestWillBeSent', ({ requestId, request }) => {
+     if (new URL(request.url).pathname === imagePath) requests.add(requestId);
+   });
+   network.on('Network.responseReceivedExtraInfo', ({ requestId, statusCode }) => {
+     statuses.set(requestId, statusCode);
+   });
+   await page.reload();
+   await images.first().scrollIntoViewIfNeeded();
+   await images.first().and(surface.locator('[data-image-status=ready]')).waitFor();
+   check([...requests].some(id => statuses.get(id) === 304),
+     'a normal refresh revalidates a cached prepared image without downloading its body again');
+   await network.detach();
+ }
  const before=await metadata(),first=await images.first().getAttribute('data-block-id'),second=await images.last().getAttribute('data-block-id');
+ for (const [selector, label] of [['[data-image-view]', 'View image'], ['[data-image-download]', 'Download']]) {
+   const action = images.first().getByRole('button', { name: label, exact: true });
+   check(await action.evaluate((button, { selector, label }) =>
+     button.matches(selector) && button.textContent.trim() === '' &&
+     button.title === label && !!button.querySelector('[aria-hidden="true"] svg'), { selector, label }),
+   label + ' is an icon button with an accessible name and hover label');
+ }
  await images.first().scrollIntoViewIfNeeded();await images.first().click();await frames();check(!(await viewer.evaluate(el=>el.open)),'single click retains atomic block selection without opening the viewer');
  await images.first().dblclick();await ready();
  check(await viewer.evaluate(el=>el.matches(':modal')),'double click opens a real native modal dialog');
@@ -67,6 +92,7 @@ try{
  await close();check(await page.evaluate(()=>document.activeElement?.matches('.blocks-surface')||!!document.activeElement?.closest('.blocks-surface')),'closing restores focus to the invoking editor');
  await images.first().hover();const downloadButton=images.first().getByRole('button',{name:'Download',exact:true});
  check(await downloadButton.evaluate(el=>getComputedStyle(el.parentElement).opacity==='1'),'hover reveals the image download action');
+ await images.first().screenshot({ path: join(directory, 'icon-actions.png') });
  const downloadEvent=page.waitForEvent('download');await downloadButton.click();const download=await downloadEvent;
  check(download.suggestedFilename()==='wide-diagram.png','download retains the original attachment filename');
  check((await readFile(await download.path())).equals(testPng(1800,1100)),'download contains original bytes instead of the prepared preview');
@@ -82,11 +108,42 @@ try{
  await page.setViewportSize({width:1440,height:1000});await images.first().click();
  const fragment=await images.first().evaluate(el=>{const data=new DataTransfer();el.dispatchEvent(new ClipboardEvent('copy',{clipboardData:data,bubbles:true,cancelable:true}));return JSON.parse(data.getData('application/x-ourdocs-fragment+json'));});
  const source=fragment.blocks[0],quoted=structuredClone(source),inside=structuredClone(source);quoted[1]='quoted-image';inside[1]='cell-image';
+ const description = '长图片描述里包含中文和较长的英文词。'.repeat(30) + 'UnbrokenDescription'.repeat(16);
+ quoted[2][1].alt = description;
  const table=['Table','fixture-table',{rows:['r'],columns:[{id:'c',width:720}],cells:{'fixture-table|r|c':[inside]},header_row:false,header_column:false,alignment:'Center',cell_styles:{},row_heights:{},merges:[]}];
  const nested={version:1,blocks:[['Quote','fixture-quote',[quoted]],table],open_start:false,open_end:false};
  await surface.focus();await page.keyboard.press('ControlOrMeta+a');await surface.evaluate((el,fragment)=>{const data=new DataTransfer();data.setData('application/x-ourdocs-fragment+json',JSON.stringify(fragment));el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));},nested);
  await page.waitForFunction(()=>document.querySelector('blockquote [data-image-attachment][data-image-status=ready]')&&document.querySelector('[data-table-cell] [data-image-attachment][data-image-status=ready]'));
- await surface.locator('blockquote [data-image-view]').click();await ready();check(await viewer.evaluate(el=>el.matches(':modal')&&getComputedStyle(el).opacity==='1'),'quoted images open in the top layer at full opacity');await close();
+ await surface.locator('blockquote [data-image-view]').click();await ready();
+ check(await viewer.evaluate(el=>el.matches(':modal')&&getComputedStyle(el).opacity==='1'),'quoted images open in the top layer at full opacity');
+ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
+   await page.setViewportSize(viewport);
+   await frames();
+   const geometry = await viewer.evaluate(el => {
+     const dialog = el.getBoundingClientRect(), stage = el.querySelector('[data-viewer-stage]').getBoundingClientRect();
+     const image = el.querySelector('[data-viewer-image]').getBoundingClientRect();
+     const controls = el.querySelector('.image-viewer-controls').getBoundingClientRect();
+     const close = el.querySelector('[data-viewer-action="close"]').getBoundingClientRect();
+     const title = el.querySelector('.image-viewer-title'), size = title.getBoundingClientRect();
+     return {
+       leftMargin: stage.left - dialog.left, rightMargin: dialog.right - stage.right,
+       imageOffset: image.left + image.width / 2 - (stage.left + stage.width / 2),
+       controlsOffset: controls.left + controls.width / 2 - (dialog.left + dialog.width / 2),
+       lines: size.height / parseFloat(getComputedStyle(title).lineHeight),
+       clipped: title.scrollHeight > title.clientHeight,
+       title: title.title, closeFits: close.left >= size.right && close.right <= dialog.right,
+     };
+   });
+   check(Math.abs(geometry.leftMargin - geometry.rightMargin) < 1 &&
+     Math.abs(geometry.imageOffset) < 1 && Math.abs(geometry.controlsOffset) < 1,
+   'the preview and toolbar stay centered with a long description at ' + viewport.width + 'px');
+   check(Math.abs(geometry.lines - 3) < .1 && geometry.clipped &&
+     geometry.title === description && geometry.closeFits,
+   'the long description keeps three visible lines and the close button stays in view at ' + viewport.width + 'px');
+   await page.screenshot({ path: join(directory, 'long-description-' + viewport.width + '.png') });
+ }
+ await close();
+ await page.setViewportSize({ width: 1440, height: 1000 });
  await surface.locator('[data-table-cell] [data-image-view]').click();await ready();check(await viewer.evaluate(el=>el.matches(':modal')),'table-cell images open without clipping to the cell');
  const nestedId=await viewer.getAttribute('data-image-viewer');await page.keyboard.press('ArrowLeft');await ready();check(await viewer.getAttribute('data-image-viewer')!==nestedId,'gallery navigation follows quote and table-cell images in document order');await close();
  await surface.locator('[data-table-cell] [data-image-view]').click();await ready();

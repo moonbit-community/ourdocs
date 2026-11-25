@@ -30,7 +30,12 @@ try{
  for(const [source,selector]of [['# ','h1'],['## ','h2'],['### ','h3'],['> ','blockquote p'],['- ','ul > li'],['1. ','ol > li']]){
   await reset();await typed(source);check(await surface.locator(selector).count()===1,'typed block prefix creates '+selector);check((await state()).text===''&&(await state()).focus===0,'block conversion removes marker and places caret');await undoSource(source);check(await surface.locator(selector).count()===1,'Redo restores '+selector);
  }
- for(const [name,language]of [['','text'],['moonbit','moonbit'],['js','javascript'],['ts','typescript'],['py','python'],['json','json'],['sh','bash']]){
+ for(const [name,language]of [
+  ['', 'text'], ['moonbit', 'moonbit'], ['js', 'javascript'], ['ts', 'typescript'],
+  ['py', 'python'], ['json', 'json'], ['sh', 'bash'], ['Rust', 'rust'],
+  ['c++', 'cpp'], ['c#', 'csharp'], ['OCaml', 'ocaml'], ['wat', 'wat'],
+  ['makefile', 'make'], ['assembly', 'asm'], ['lisp', 'commonlisp'], ['scheme', 'scheme'],
+ ]){
   const source=fence+name+'\n';await reset();await typed(source);check((await state()).leaves.length===1&&(await state()).leaves[0].language===language,'fence selects '+language);await undoSource(source);await page.keyboard.insertText('**literal**');await converge();check((await state()).text==='**literal**'&&await surface.locator('strong').count()===0,'code source stays literal after '+language+' fence');
  }
  await reset();await typed(tick.repeat(2));

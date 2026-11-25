@@ -220,12 +220,22 @@ try{
  await imageAction(alice,id,'delete');await alice.locator(`[data-image-attachment="${id}"]`).waitFor({state:'hidden'});
  await alice.keyboard.press('ControlOrMeta+z');await ready(alice,id);await ready(charlie,id);
  check(await image.count()===1,'undo restores image identity and content');
- let releaseAccess;
- const accessGate=new Promise(resolve=>{releaseAccess=resolve;});
- await alice.route('**/attachment-access',async route=>{await accessGate;await route.continue();});
- await saved(alice);await alice.reload();await image.waitFor();
- check(await image.locator('img').count()===0&&correctRatio(await imageGeometry(alice,id),600,240),'reload reserves the saved ratio before access metadata or image bytes arrive');
- releaseAccess();await ready(alice,id);await alice.unroute('**/attachment-access');
+ let releaseImage;
+ const imageGate = new Promise(resolve => { releaseImage = resolve; });
+ const preparedImagePath = `**/attachments/${id}/image`;
+ await alice.route(preparedImagePath, async route => { await imageGate; await route.continue(); });
+ await alice.route('**/attachment-access', route => route.abort());
+ try {
+   await saved(alice);await alice.reload();await image.waitFor();
+   check(await image.locator('img').count() === 1 &&
+     correctRatio(await imageGeometry(alice,id),600,240),
+   'reload starts the prepared image request and reserves its ratio before bytes arrive');
+   check(await image.locator('[role=progressbar]').count() === 0,
+     'normal image loading does not show the upload preparation overlay');
+ } finally { releaseImage(); }
+ await ready(alice,id);
+ await alice.unroute(preparedImagePath);
+ await alice.unroute('**/attachment-access');
  // Persisted dimensions from the document response take priority before image
  // access, including when a block came from an older image-v1 writer.
  await alice.route('**/api/documents/welcome',async route=>{
@@ -251,8 +261,11 @@ try{
  await alice.unroute(`**/attachments/${id}/image`);
  await alice.locator(`[data-image-attachment="${id}"]`).getByRole('button',{name:'Try again',exact:true}).click();await ready(alice,id);
  // Access requests interrupted by a network failure resume on reconnect.
- await alice.route('**/attachment-access',route=>route.abort());await alice.reload();
+ await alice.route('**/attachment-access',route=>route.abort());
+ await alice.route(preparedImagePath,route=>route.abort());
+ await alice.reload();
  await alice.locator(`[data-image-attachment="${id}"][data-image-status="failed"]`).waitFor();
+ await alice.unroute(preparedImagePath);
  await alice.unroute('**/attachment-access');await alice.evaluate(()=>window.dispatchEvent(new Event('online')));await ready(alice,id);
  check(await alice.locator(`[data-image-attachment="${id}"] img`).getAttribute('src')===source,'reconnect restores attachment access');
  await saved(alice);

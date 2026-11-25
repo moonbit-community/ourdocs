@@ -9,7 +9,7 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 export async function shellAssets(destination) {
   const syntax = JSON.parse(await readFile(join(destination, 'syntax/v1/manifest.json'), 'utf8'));
   const paths = ['/index.html', '/app.js', '/styles.css', '/editor.css', '/favicon.svg', '/syntax/v1/manifest.json', ...Object.keys(syntax)];
-  if (paths.length > 40 || Object.keys(syntax).some(path => !/^\/syntax\/v1\/[a-z-]+\.(js|mjs|wasm|scm)$/.test(path))) throw new Error('Invalid syntax manifest');
+  if (paths.length > 64 || Object.keys(syntax).some(path => !/^\/syntax\/v1\/[a-z-]+\.(js|mjs|wasm|scm)$/.test(path))) throw new Error('Invalid syntax manifest');
   const resources = new Map(await Promise.all(paths.map(async path => [path, await readFile(join(destination, path))])));
   new Script(resources.get('/app.js').toString(), { filename: 'app.js' });
   const template = resources.get('/index.html').toString()

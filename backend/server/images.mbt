@@ -129,6 +129,22 @@ fn AttachmentService::image_routes(
         return
       }
     }
-    self.content(res, object, image=true)
+    let etag = "\"\{object.sha256}\""
+    let headers = private_headers()
+    headers["Cache-Control"] = "private, no-cache"
+    headers["ETag"] = etag
+    headers["Vary"] = "Cookie"
+    if req.headers.get("If-None-Match") is Some(condition) &&
+      condition
+      .split(",")
+      .iter()
+      .any(tag => {
+        let tag = tag.trim()
+        tag == "*" || tag == etag || tag == "W/" + etag
+      }) {
+      res.respond(status=304, headers~) |> ignore
+      return
+    }
+    self.content(res, object, image=true, image_headers=headers)
   })
 }

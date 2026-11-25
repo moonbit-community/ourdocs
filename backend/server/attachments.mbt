@@ -269,10 +269,11 @@ async fn AttachmentService::content(
   object : @store.AttachmentObject,
   origin~ : Bool = false,
   image~ : Bool = false,
+  image_headers? : Map[String, String],
 ) -> Unit {
   let store = self.config.store(object.storage_id)
   store.read(object.object_key, object.size, reader => {
-    let headers = private_headers()
+    let headers = image_headers.unwrap_or_else(private_headers)
     headers["Content-Type"] = if image {
       "image/png"
     } else {

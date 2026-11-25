@@ -19,6 +19,8 @@ pub let max_list_depth : Int32
 
 pub fn mention_spans(Array[Run]) -> Array[(Int32, Int32, Mention)]
 
+pub fn normalize_code_language(String) -> String?
+
 pub fn project_mentions(Array[Run]) -> Array[Run]
 
 pub fn safe_link(String) -> Bool

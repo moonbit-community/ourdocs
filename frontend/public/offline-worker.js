@@ -22,7 +22,7 @@ function validate(manifest, expected) {
   if (manifest?.version !== 3 || !validBuild(manifest.build) || expected && manifest.build !== expected ||
       !manifest.files || Array.isArray(manifest.files)) throw new Error('Invalid application manifest');
   const entries = Object.entries(manifest.files);
-  if (entries.length > 40 || legacyFiles.some(path => !manifest.files[path]) ||
+  if (entries.length > 64 || legacyFiles.some(path => !manifest.files[path]) ||
       entries.some(([path, digest]) => !validPath(path) || !validBuild(digest))) throw new Error('Invalid application manifest');
   return manifest;
 }
@@ -59,7 +59,7 @@ async function installRelease(manifest) {
     if (!html.includes('name="ourdocs-build" content="' + manifest.build + '"')) throw new Error('Unbound application HTML');
     const syntax = await resources.find(([path]) => path === base + '/syntax/v1/manifest.json')[1].clone().json();
     const syntaxEntries = Object.entries(syntax);
-    if (!syntaxEntries.length || syntaxEntries.length > 32 ||
+    if (!syntaxEntries.length || syntaxEntries.length > 64 - legacyFiles.length ||
         syntaxEntries.some(([path, digest]) => !syntaxPath.test(path) || manifest.files[path] !== digest) ||
         Object.keys(manifest.files).some(path => syntaxPath.test(path) && syntax[path] !== manifest.files[path])) throw new Error('Incomplete syntax manifest');
     for (const [path, response] of resources) await cache.put(path, response);

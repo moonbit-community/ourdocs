@@ -145,20 +145,12 @@ fn MarkdownImport::blocks(
       let (language, _) = node.v.info_string
         .bind(info => @cmark.CodeBlock::language_of_info_string(info.v))
         .unwrap_or(("text", ""))
-      let language = match language.to_lower() {
-        "js" => "javascript"
-        "ts" => "typescript"
-        "py" => "python"
-        "sh" | "shell" => "bash"
-        name => name
-      }
-      if !@core.code_languages.contains(language) {
-        warn(self.warnings, "code_language")
-      }
-      let language = if @core.code_languages.contains(language) {
-        language
-      } else {
-        "text"
+      let language = match @core.normalize_code_language(language) {
+        Some(language) => language
+        None => {
+          warn(self.warnings, "code_language")
+          "text"
+        }
       }
       let code = node.v.code.iter().map(line => line.v).collect().join("\n")
       let kind : @core.TextKind = if block is ExtMathBlock(_) {

@@ -292,7 +292,7 @@ fn Images::viewer_view(
     [
       header(class="image-viewer-header", [
         div(class="image-viewer-description", [
-          span(class="image-viewer-title", alt),
+          span(class="image-viewer-title", attrs=Attrs::build().title(alt), alt),
           span(
             class="image-viewer-count",
             attrs=Attrs::build().aria_live("polite"),

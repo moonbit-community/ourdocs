@@ -827,15 +827,6 @@ fn image_component(
   @rabbita.Val[@html.Html],
 ) {
   let sources : Map[String, @browser.ImageDisplay] = Map([])
-  for id, size in dimensions {
-    if size.valid() {
-      sources[id] = {
-        ..@browser.ImageDisplay::empty(),
-        width: size.width,
-        height: size.height,
-      }
-    }
-  }
   let images : Images = {
     session,
     document_id,
@@ -852,6 +843,19 @@ fn image_component(
     viewer: ImageViewer::empty(),
     downloads: Set([]),
     previews: Map([]),
+  }
+  for id, size in dimensions {
+    if size.valid() {
+      // Known prepared images can load through the authorized proxy immediately.
+      // A failed GET still uses the regular access and retry path.
+      sources[id] = {
+        ..@browser.ImageDisplay::empty(),
+        url: images.path(id, "/image"),
+        width: size.width,
+        height: size.height,
+      }
+      images.entry(id).next_request = 1.0 / 0.0
+    }
   }
   let (state, emit) = @rabbita.create_state_with_init(
     init=_ => ((sources.copy(), "", images.viewer), @rabbita.none),
