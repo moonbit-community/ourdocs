@@ -108,7 +108,10 @@ fn render_image(
       )
     },
     if !display.url.is_empty() &&
-      ["uploading", "processing", "loading"].contains(display.status) {
+      (
+        ["uploading", "processing"].contains(display.status) ||
+        (display.status == "loading" && display.url.has_prefix("blob:"))
+      ) {
       @html.div(class="blocks-image-transfer", [
         @html.span(
           attrs=@html.Attrs::build().role("status"),

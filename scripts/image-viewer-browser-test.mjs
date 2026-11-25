@@ -39,6 +39,24 @@ try{
  await surface.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText('Reference images');await page.keyboard.press('Enter');
  await insert('wide-diagram.png',1800,1100);await insert('portrait.png',900,1400);
  check(await images.count()===2,'fixture includes two durably uploaded images');
+ if (engine === 'chromium') {
+   const imagePath = new URL(await images.first().locator('img').getAttribute('src'), baseURL).pathname;
+   const network = await context.newCDPSession(page);
+   await network.send('Network.enable');
+   const requests = new Set(), statuses = new Map();
+   network.on('Network.requestWillBeSent', ({ requestId, request }) => {
+     if (new URL(request.url).pathname === imagePath) requests.add(requestId);
+   });
+   network.on('Network.responseReceivedExtraInfo', ({ requestId, statusCode }) => {
+     statuses.set(requestId, statusCode);
+   });
+   await page.reload();
+   await images.first().scrollIntoViewIfNeeded();
+   await images.first().and(surface.locator('[data-image-status=ready]')).waitFor();
+   check([...requests].some(id => statuses.get(id) === 304),
+     'a normal refresh revalidates a cached prepared image without downloading its body again');
+   await network.detach();
+ }
  const before=await metadata(),first=await images.first().getAttribute('data-block-id'),second=await images.last().getAttribute('data-block-id');
  await images.first().scrollIntoViewIfNeeded();await images.first().click();await frames();check(!(await viewer.evaluate(el=>el.open)),'single click retains atomic block selection without opening the viewer');
  await images.first().dblclick();await ready();
