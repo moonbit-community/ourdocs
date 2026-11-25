@@ -14,7 +14,7 @@ jobs:
       - uses: moonhub/checkout@v1
       - uses: moonhub/setup-moonbit@v1
         with:
-          version: 0.10.21+cfd6c5d6c
+          version: 0.10.23+c329ad057
       - name: Resolve MoonBit dependencies
         run: moon update
       - name: Check MoonBit and formatting

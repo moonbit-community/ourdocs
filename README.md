@@ -13,7 +13,7 @@ A standalone `ourdocs/blocks` editor now provides rich text, a tree document mod
 
 ## Local preview
 
-Install FFmpeg (including FFprobe) for image preparation. Install the MoonBit toolchain (`moonc v0.10.21+cfd6c5d6c`, matching CI and the deployment build; tested with `moon 0.1.20261111`), a native C toolchain, and Node.js 22 or newer. Install the pinned npm dependencies for syntax-highlighting assets before running either preview. No external database is required. The first build downloads MoonBit dependencies.
+Install FFmpeg (including FFprobe) for image preparation. Install the MoonBit toolchain (`moonc v0.10.23+c329ad057`, matching CI and the deployment build, with `moon 0.1.20261120`), a native C toolchain, and Node.js 22 or newer. Install the pinned npm dependencies for syntax-highlighting assets before running either preview. No external database is required. The first build downloads MoonBit dependencies.
 
 ```sh
 npm ci --ignore-scripts
