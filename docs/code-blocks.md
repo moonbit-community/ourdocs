@@ -16,7 +16,7 @@ Internal clipboard fragments preserve code kinds, languages, filenames and embed
 
 ## Incremental worker
 
-`editor/highlight_worker` is a MoonBit JavaScript executable. Its JavaScript bridge binds Tree-sitter APIs; MoonBit owns revisions, sequential edit validation, UTF-16 positions, capture categories and overlapping highlight resolution. The browser sends at most one request per block at a time and queues subsequent committed changes. It applies returned ranges only to matching source revisions and viewport ranges. Scoped CSS Custom Highlights color source without token DOM nodes or CRDT syntax marks.
+`editor/highlight_worker` is a MoonBit JavaScript executable. Its JavaScript bridge binds Tree-sitter APIs. MoonBit owns revisions, sequential edit validation, UTF-16 positions, capture categories and overlapping highlight resolution. The browser sends at most one request per block at a time and queues subsequent committed changes. It applies returned ranges only to matching source revisions. Scoped CSS Custom Highlights color source without adding syntax nodes or CRDT marks.
 
 The code palettes adapt GitHub Light Default and GitHub Dark Default to the editor's token roles and follow the workspace appearance without reparsing.
 
@@ -24,7 +24,7 @@ The first `open` sends source once and creates a parser and tree. Later `edit` r
 
 The browser derives changed intervals from consecutive domain projections. Worker transport carries deltas, but the editor still projects complete text and Tree-sitter receives the worker's source string together with its edited old tree. Incremental parsing does not make projection, offset calculation or copying constant-cost.
 
-Only visible code receives syntax ranges, with an eight-line leading margin and an additional viewport margin. Scrolled-out idle parsers are released; revealing them requires a fresh parse. At most 16 blocks are open per editor. The worker independently limits documents to 32 and source to 2,097,152 UTF-16 units. Parsing has a 150 ms progress budget, querying a 200 ms budget, captures a 20,000 limit and transport a five-second watchdog. Missing resources, errors or exhausted budgets preserve editable source as plain text. Disposal terminates the worker, clears timers, removes styles and retires highlights.
+Code near the viewport receives syntax ranges before it enters view. Short source is highlighted as a whole, and short unwrapped blocks keep their line numbers ready. Longer source is queried with a margin around the visible range. Idle parsers outside the margin are released. At most 16 blocks are open per editor. The worker independently limits documents to 32 and source to 2,097,152 UTF-16 units. Parsing has a 150 ms progress budget, querying a 200 ms budget, captures a 20,000 limit and transport a five-second watchdog. Missing resources, errors or exhausted budgets preserve editable source as plain text. Disposal terminates the worker, clears timers, removes styles and retires highlights.
 
 MoonBit resolves overlapping captures with a sweep and priority queue in `O(n log n)`. Comments take precedence over tokens; tokens take precedence over broad string captures, preserving interpolation colors. Later captures win equal-priority ties. Results are sorted, non-overlapping and viewport-clipped; adjacent equal colors merge.
 

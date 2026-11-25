@@ -108,6 +108,39 @@ try {
   check([dark, light].every(theme => theme.header === theme.background && theme.minimum >= 4.5 && theme.selection >= 4.5),
     'source, syntax and selection are legible against their theme surfaces');
   assert.deepEqual(await stats(), initial, 'switching appearance preserves the existing parser and revision'); assertions++;
+  const scroll = await surface.evaluate(async (surface) => {
+    const code = surface.querySelector('.blocks-code-block');
+    const gutter = code.parentElement.querySelector('.blocks-code-gutter');
+    const spacer = document.createElement('div');
+    spacer.style.height = '1600px';
+    spacer.setAttribute('aria-hidden', 'true');
+    document.body.prepend(spacer);
+    const scrollFrom = window.scrollY;
+    const raf = () => new Promise(requestAnimationFrame);
+    const move = async (margin) => {
+      window.scrollBy(0, code.getBoundingClientRect().top - innerHeight - margin);
+      await raf(); await raf();
+      return {
+        outside: code.getBoundingClientRect().top > innerHeight,
+        numbers: gutter.childElementCount,
+        highlighted: [...CSS.highlights].some(([name, ranges]) => name.startsWith('syntax-' + surface.id + '-') &&
+          [...ranges].some(range => range.startContainer === code.firstChild)),
+      };
+    };
+    try {
+      const approaching = await move(60);
+      const returning = await move(-60);
+      return { approaching, returning };
+    } finally {
+      spacer.remove();
+      window.scrollTo(0, scrollFrom);
+    }
+  });
+  check(scroll.approaching.outside && scroll.approaching.numbers === 4 && scroll.approaching.highlighted,
+    'a short code block keeps its numbers and precomputed colors outside the viewport: ' + JSON.stringify(scroll));
+  check(!scroll.returning.outside && scroll.returning.numbers === 4 && scroll.returning.highlighted,
+    'rolling back onto the code block does not briefly drop its numbers or colors');
+  await frames();
   check(await panel.locator('[data-code-language-select]').count() === 1, 'code block exposes a language selector');
   const language = panel.locator('[data-code-language-select]');
   const languages = panel.getByRole('listbox', {name:'Code language'});
