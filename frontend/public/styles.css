@@ -75,11 +75,11 @@ h1, h2 { text-wrap: balance; }
 .ui-modal-actions button { min-block-size: 40px; padding-inline: 12px; }
 /* Image inspection inherits the document's restrained controls in a native modal. */
 .image-viewer { --viewer-paper:#171a20; --viewer-ink:#f4f5f7; --viewer-muted:#b8bec9; width:calc(100vw - 32px); height:calc(100dvh - 32px); max-width:none; max-height:none; margin:auto; padding:0; border:0; border-radius:12px; color:var(--viewer-ink); background:var(--viewer-paper); overflow:hidden; font:14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; }
-.image-viewer[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto; }
+.image-viewer[open] { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto; }
 .image-viewer::backdrop { background:rgb(15 19 26 / 88%); }
-.image-viewer-header { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 18px; min-height:72px; }
-.image-viewer-description { min-width:0; display:flex; flex-direction:column; gap:2px; }
-.image-viewer-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:550; }
+.image-viewer-header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding:14px 18px; min-height:72px; }
+.image-viewer-description { flex:1; min-inline-size:0; display:flex; flex-direction:column; gap:2px; }
+.image-viewer-title { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; line-clamp:3; overflow:hidden; overflow-wrap:anywhere; font-weight:550; }
 .image-viewer-count { color:var(--viewer-muted); font-size:12px; font-variant-numeric:tabular-nums; }
 .image-viewer-stage { position:relative; min-width:0; min-height:0; margin:0 16px; overflow:hidden; touch-action:none; user-select:none; }
 .image-viewer-image { position:absolute; top:50%; left:50%; display:block; max-width:none; max-height:none; transform-origin:center; user-select:none; }
