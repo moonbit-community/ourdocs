@@ -18,6 +18,8 @@ Internal clipboard fragments preserve code kinds, languages, filenames and embed
 
 `editor/highlight_worker` is a MoonBit JavaScript executable. Its JavaScript bridge binds Tree-sitter APIs; MoonBit owns revisions, sequential edit validation, UTF-16 positions, capture categories and overlapping highlight resolution. The browser sends at most one request per block at a time and queues subsequent committed changes. It applies returned ranges only to matching source revisions and viewport ranges. Scoped CSS Custom Highlights color source without token DOM nodes or CRDT syntax marks.
 
+The code palettes adapt GitHub Light Default and GitHub Dark Default to the editor's token roles and follow the workspace appearance without reparsing.
+
 The first `open` sends source once and creates a parser and tree. Later `edit` requests contain a base revision, a newer revision and sequential `{ start, end, text }` changes. Each change is relative to the preceding change's result. The worker validates the whole batch before committing it, rejecting invalid offsets, split surrogate pairs and oversized source. It calls `tree.edit` for every accepted change, then `parser.parse(source, oldTree)` once per batch and deletes the replaced tree. Viewport-only `query` requests and selection changes do not parse again. Changing language closes the old parser and starts a new generation.
 
 The browser derives changed intervals from consecutive domain projections. Worker transport carries deltas, but the editor still projects complete text and Tree-sitter receives the worker's source string together with its edited old tree. Incremental parsing does not make projection, offset calculation or copying constant-cost.

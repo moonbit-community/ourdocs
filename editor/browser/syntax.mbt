@@ -8,9 +8,11 @@ extern "js" fn syntax_bridge(id : String) -> SyntaxBridge =
   #|id => {
   #|  const blocks = new Map(), byKey = new Map();
   #|  let worker, frame = 0, disposed = false, generation = 0, serial = 0;
-  #|  const names = Array.from({length:7}, (_,i) => 'syntax-' + id + '-' + (i+1));
+  #|  // These roles follow the capture kinds in highlight_worker/highlights.mbt.
+  #|  const roles = ['comment', 'string', 'keyword', 'constant', 'type', 'function', 'punctuation'];
+  #|  const names = roles.map((_, i) => 'syntax-' + id + '-' + (i + 1));
   #|  const style = document.createElement('style');
-  #|  style.textContent = names.map((name,i) => '::highlight(' + name + '){color:' + ['#68737d','#22863a','#6f42c1','#b31d28','#b05a00','#005cc5','#586069'][i] + '}').join(' ');
+  #|  style.textContent = names.map((name, i) => '.blocks-code-block::highlight(' + name + ') { color: var(--blocks-syntax-' + roles[i] + '); }').join('\n');
   #|  document.head.append(style);
   #|  const packet = (kind,b) => ({kind,key:b.key,language:b.language,revision:b.revision,base:b.sentRevision||0,source:'',from:b.from||0,to:b.to||0,changes:[],request:++serial});
   #|  function retire(b) {
