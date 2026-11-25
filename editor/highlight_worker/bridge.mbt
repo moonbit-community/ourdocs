@@ -21,12 +21,26 @@ extern "js" fn create_parser(
   #|    await api.Parser.init({ locateFile: name => new URL(name, root).href });
   #|    return api;
   #|  });
+  #|  const registry = globalThis.ourdocsSyntaxRegistry ??= import(new URL('languages.mjs', root));
   #|  const assets = globalThis.ourdocsSyntaxAssets ??= new Map();
-  #|  if (!assets.has(language)) assets.set(language, runtime.then(async api => {
+  #|  if (!assets.has(language)) assets.set(language, Promise.all([runtime, registry]).then(async ([api, { default: integrity }]) => {
+  #|    if (Object.hasOwn(integrity, language)) {
+  #|      const path = '../languages/' + language;
+  #|      const [wasm, query] = await Promise.all([
+  #|        fetch(new URL(path + '.wasm', root), { integrity: integrity[language].wasm }),
+  #|        fetch(new URL(path + '.scm', root), { integrity: integrity[language].scm }),
+  #|      ]);
+  #|      if (!wasm.ok || !query.ok) throw new Error('Missing grammar or highlight query');
+  #|      const grammar = await api.Language.load(new Uint8Array(await wasm.arrayBuffer()));
+  #|      return { api, grammar, source: await query.text() };
+  #|    }
   #|    const grammar = await api.Language.load(new URL(language + '.wasm', root).href);
   #|    const response = await fetch(new URL(language + '.scm', root));
   #|    if (!response.ok) throw new Error('Missing highlight query');
-  #|    return {api,grammar,source:await response.text()};
+  #|    return { api, grammar, source: await response.text() };
+  #|  }).catch(error => {
+  #|    assets.delete(language);
+  #|    throw error;
   #|  }));
   #|  assets.get(language).then(({api,grammar,source}) => {
   #|    const parser = new api.Parser(); parser.setLanguage(grammar);
