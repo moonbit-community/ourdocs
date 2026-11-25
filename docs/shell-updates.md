@@ -20,7 +20,7 @@ Activation uses skipWaiting and clients.claim without reloading any editor. A ne
 
 ## Update action
 
-The app checks for a new release in the foreground and after reconnecting. It installs and verifies the new release in the background. After verification it tells the writer that the next ordinary refresh will use the new version and offers “Save and refresh.” The component keeps the current editor open until the writer refreshes.
+The app checks for a new release in the foreground and after reconnecting. A toast announces the start of the background installation. After verification the app tells the writer that the next ordinary refresh will use the new version and offers “Save and refresh.” The component keeps the current editor open until the writer refreshes.
 
 Both refresh actions ask mounted body and title components to use their existing save commands. They wait for the current tab's unsaved map to clear and check composition again at reload time. A 15-second deadline displays a retryable saving error. After the background installation fails, “Force refresh” unregisters the OurDocs service worker, removes its public resource caches and opens the same address from the network. Account cookies and local drafts are preserved. Other tabs keep their current page.
 

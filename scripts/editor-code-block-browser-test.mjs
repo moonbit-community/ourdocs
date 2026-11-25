@@ -80,6 +80,67 @@ try {
   check(first.leaves[0].language === 'moonbit', 'code block stores its selected language');
   check(first.leaves[0].text.includes('\n  println'), 'code block preserves embedded LF and indentation');
   check(initial.some(s => s.full === 1 && s.incremental >= 0), 'visible code keeps exactly one initial full syntax parse');
+  const palette = theme => panel.locator('.blocks-code-block').evaluate((code, theme) => {
+    document.documentElement.dataset.theme = theme;
+    const id = code.closest('.blocks-surface').id;
+    const body = code.closest('.blocks-code-body');
+    const header = code.closest('.blocks-code-container').querySelector('.blocks-code-controls');
+    const tokens = Array.from({ length: 7 }, (_, i) => getComputedStyle(code, `::highlight(syntax-${id}-${i + 1})`).color);
+    const selection = getComputedStyle(code, '::highlight(ourdocs-blocks-selection)');
+    const background = getComputedStyle(body).backgroundColor;
+    const text = getComputedStyle(code).color;
+    const luminance = color => {
+      const channels = color.match(/\d+/g).slice(0, 3).map(value => Number(value) / 255);
+      const [r, g, b] = channels.map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    return {
+      background, header: getComputedStyle(header).backgroundColor, keyword: tokens[2],
+      minimum: Math.min(...[...tokens, text].map(color => contrast(luminance(color), luminance(background)))),
+      selection: contrast(luminance(selection.color), luminance(selection.backgroundColor)),
+    };
+  }, theme);
+  const dark = await palette('dark');
+  const light = await palette('light');
+  check(dark.background === 'rgb(27, 32, 40)' && dark.keyword === 'rgb(255, 123, 114)', 'dark mode uses the dark code surface and syntax palette');
+  check(light.background === 'rgb(246, 248, 250)' && light.keyword === 'rgb(207, 34, 46)', 'light mode uses the light code surface and syntax palette');
+  check([dark, light].every(theme => theme.header === theme.background && theme.minimum >= 4.5 && theme.selection >= 4.5),
+    'source, syntax and selection are legible against their theme surfaces');
+  assert.deepEqual(await stats(), initial, 'switching appearance preserves the existing parser and revision'); assertions++;
+  const scroll = await surface.evaluate(async (surface) => {
+    const code = surface.querySelector('.blocks-code-block');
+    const gutter = code.parentElement.querySelector('.blocks-code-gutter');
+    const spacer = document.createElement('div');
+    spacer.style.height = '1600px';
+    spacer.setAttribute('aria-hidden', 'true');
+    document.body.prepend(spacer);
+    const scrollFrom = window.scrollY;
+    const raf = () => new Promise(requestAnimationFrame);
+    const move = async (margin) => {
+      window.scrollBy(0, code.getBoundingClientRect().top - innerHeight - margin);
+      await raf(); await raf();
+      return {
+        outside: code.getBoundingClientRect().top > innerHeight,
+        numbers: gutter.childElementCount,
+        highlighted: [...CSS.highlights].some(([name, ranges]) => name.startsWith('syntax-' + surface.id + '-') &&
+          [...ranges].some(range => range.startContainer === code.firstChild)),
+      };
+    };
+    try {
+      const approaching = await move(60);
+      const returning = await move(-60);
+      return { approaching, returning };
+    } finally {
+      spacer.remove();
+      window.scrollTo(0, scrollFrom);
+    }
+  });
+  check(scroll.approaching.outside && scroll.approaching.numbers === 4 && scroll.approaching.highlighted,
+    'a short code block keeps its numbers and precomputed colors outside the viewport: ' + JSON.stringify(scroll));
+  check(!scroll.returning.outside && scroll.returning.numbers === 4 && scroll.returning.highlighted,
+    'rolling back onto the code block does not briefly drop its numbers or colors');
+  await frames();
   check(await panel.locator('[data-code-language-select]').count() === 1, 'code block exposes a language selector');
   const language = panel.locator('[data-code-language-select]');
   const languages = panel.getByRole('listbox', {name:'Code language'});

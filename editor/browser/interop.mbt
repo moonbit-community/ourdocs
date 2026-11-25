@@ -269,24 +269,29 @@ extern "js" fn register(
   #|    };
   #|    const paintCodeNumbers = (leaf, source) => {
   #|      const gutter=source.parentElement.querySelector(':scope > .blocks-code-gutter');
-  #|      if(!gutter||!source.getClientRects().length||source.textContent!==leaf.text)return;
-  #|      const style=getComputedStyle(source),rect=source.getBoundingClientRect();
+  #|      if(!gutter||source.textContent!==leaf.text)return;
+  #|      const style=getComputedStyle(source);
   #|      const lineHeight=parseFloat(style.lineHeight),padding=parseFloat(style.paddingBlockStart);
   #|      const wrapped=source.dataset.wordWrap==='true';
-  #|      const viewport = codeScroll(source)?.getBoundingClientRect();
-  #|      const top = Math.max(0, viewport?.top ?? 0), bottom = Math.min(innerHeight, viewport?.bottom ?? innerHeight);
-  #|      const from=wrapped?0:Math.max(0,Math.floor((top-rect.top-padding)/lineHeight)-3);
-  #|      const to=wrapped?Infinity:Math.ceil((bottom-rect.top)/lineHeight)+3;
-  #|      const layout=[source.clientWidth,lineHeight,padding,wrapped,from,to].join(':');
-  #|      if(gutter.codeLayout===layout&&gutter.codeSource===leaf.text)return;
   #|      const lines=gutter.codeSource===leaf.text?gutter.codeLines:leaf.text.split('\n');
+  #|      let from = 0, to = lines.length;
+  #|      if (wrapped && !source.getClientRects().length) return;
+  #|      if (!wrapped && lines.length > 128) {
+  #|        const rect = source.getBoundingClientRect();
+  #|        const viewport = codeScroll(source)?.getBoundingClientRect();
+  #|        const top = Math.max(0, viewport?.top ?? 0), bottom = Math.min(innerHeight, viewport?.bottom ?? innerHeight);
+  #|        from = Math.min(lines.length, Math.max(0, Math.floor((top - rect.top - padding) / lineHeight) - 16));
+  #|        to = Math.max(from, Math.min(lines.length, Math.ceil((bottom - rect.top) / lineHeight) + 16));
+  #|      }
+  #|      const layout=[wrapped ? source.clientWidth : 0,lineHeight,padding,wrapped,from,to].join(':');
+  #|      if(gutter.codeLayout===layout&&gutter.codeSource===leaf.text)return;
   #|      gutter.codeLayout=layout;gutter.codeSource=leaf.text;gutter.codeLines=lines;
   #|      gutter.style.setProperty('--code-number-digits',String(lines.length).length);
   #|      const range=document.createRange(),node=source.firstChild;
   #|      const first=wrapped&&node?.nodeType===Node.TEXT_NODE&&node.length>0?(range.setStart(node,0),range.setEnd(node,1),range.getBoundingClientRect().top):null;
   #|      const fragment=document.createDocumentFragment();
   #|      let offset=0,previous=padding-lineHeight;
-  #|      for(let index=from;index<Math.min(to,lines.length);index++){
+  #|      for(let index=from;index<to;index++){
   #|        let top=padding+index*lineHeight;
   #|        if(first !== null){
   #|          let row;

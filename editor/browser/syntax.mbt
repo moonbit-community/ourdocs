@@ -8,15 +8,23 @@ extern "js" fn syntax_bridge(id : String) -> SyntaxBridge =
   #|id => {
   #|  const blocks = new Map(), byKey = new Map();
   #|  let worker, frame = 0, disposed = false, generation = 0, serial = 0;
-  #|  const names = Array.from({length:7}, (_,i) => 'syntax-' + id + '-' + (i+1));
+  #|  const preload = 480, shortSource = 16384, maxSource = 2097152, parserLimit = 16;
+  #|  // These roles follow the capture kinds in highlight_worker/highlights.mbt.
+  #|  const roles = ['comment', 'string', 'keyword', 'constant', 'type', 'function', 'punctuation'];
+  #|  const names = roles.map((_, i) => 'syntax-' + id + '-' + (i + 1));
   #|  const style = document.createElement('style');
-  #|  style.textContent = names.map((name,i) => '::highlight(' + name + '){color:' + ['#68737d','#22863a','#6f42c1','#b31d28','#b05a00','#005cc5','#586069'][i] + '}').join(' ');
+  #|  style.textContent = names.map((name, i) => '.blocks-code-block::highlight(' + name + ') { color: var(--blocks-syntax-' + roles[i] + '); }').join('\n');
   #|  document.head.append(style);
   #|  const packet = (kind,b) => ({kind,key:b.key,language:b.language,revision:b.revision,base:b.sentRevision||0,source:'',from:b.from||0,to:b.to||0,changes:[],request:++serial});
-  #|  function retire(b) {
-  #|    clearTimeout(b.timer); byKey.delete(b.key);
+  #|  function closeParser(b) {
+  #|    clearTimeout(b.timer);
   #|    if (b.open && worker) worker.postMessage(packet('close',b));
-  #|    b.open=false;b.flight=null;b.ranges=[];
+  #|    b.open = false;
+  #|    b.flight = null;
+  #|  }
+  #|  function retire(b) {
+  #|    closeParser(b);
+  #|    byKey.delete(b.key);
   #|  }
   #|  function stop(reason) {
   #|    worker?.terminate();worker=null;
@@ -40,7 +48,7 @@ extern "js" fn syntax_bridge(id : String) -> SyntaxBridge =
   #|          else {
   #|            current.sentRevision=data.revision;
   #|            current.stats={full:data.full,incremental:data.incremental,parseMs:data.parseMs};
-  #|            if(data.revision===current.revision&&sent.from===current.from&&sent.to===current.to)current.ranges=data.ranges;
+  #|            if(data.revision===current.revision)current.ranges=data.ranges;
   #|            current.appliedFrom=sent.from;current.appliedTo=sent.to;
   #|          }
   #|          flush(current);schedule();
@@ -51,9 +59,9 @@ extern "js" fn syntax_bridge(id : String) -> SyntaxBridge =
   #|    }catch(_){stop('Syntax worker unavailable');}
   #|  }
   #|  function flush(b) {
-  #|    if(b.flight||b.failed||!b.visible||b.text.length>2097152)return;
+  #|    if(b.flight||b.failed||!b.visible||b.text.length>maxSource)return;
   #|    if(!b.open) {
-  #|      if([...blocks.values()].filter(item=>item.open).length>=16)return;
+  #|      if([...blocks.values()].filter(item=>item.open).length>=parserLimit)return;
   #|      b.open=true;b.changes=[];send({...packet('open',b),source:b.text},b);
   #|    }else if(b.changes.length){const changes=b.changes;b.changes=[];send({...packet('edit',b),changes},b);}
   #|    else if(b.appliedFrom!==b.from||b.appliedTo!==b.to)send(packet('query',b),b);
@@ -77,7 +85,7 @@ extern "js" fn syntax_bridge(id : String) -> SyntaxBridge =
   #|      else if(b.text!==leaf.text) {
   #|        if(b.open)b.changes.push(diff(b.text,leaf.text));
   #|        b.text=leaf.text;b.revision++;b.ranges=[];
-  #|        if(b.text.length>2097152){retire(b);b.failed='Syntax size budget exceeded';}
+  #|        if(b.text.length>maxSource){retire(b);b.failed='Syntax size budget exceeded';}
   #|        flush(b);
   #|      }
   #|    }
@@ -100,27 +108,54 @@ extern "js" fn syntax_bridge(id : String) -> SyntaxBridge =
   #|  function paint() {
   #|    frame=0;if(disposed||typeof Highlight!=='function'||!CSS.highlights)return;const surface=document.getElementById(id);if(!surface)return;
   #|    const groups=names.map(()=>new Highlight());
-  #|    const elements=new Map([...surface.querySelectorAll('[data-block-id]')].map(el=>[el.dataset.blockId,el]));
+  #|    const elements=new Map([...surface.querySelectorAll('.blocks-code-block[data-block-id]')].map(el=>[el.dataset.blockId,el]));
+  #|    const pane = surface.closest('[data-editor-scrollport]')?.getBoundingClientRect();
+  #|    const paneTop = Math.max(0, pane?.top ?? 0), paneBottom = Math.min(innerHeight, pane?.bottom ?? innerHeight);
+  #|    const top = paneTop - preload, bottom = paneBottom + preload;
+  #|    const nearby = [];
   #|    for(const b of blocks.values()) {
-  #|      const el=elements.get(b.id);if(!el||el.textContent!==b.text)continue;
-  #|      const rect = el.getBoundingClientRect();
-  #|      const viewport = el.parentElement.dataset.codeScroll === 'true' ? el.parentElement.getBoundingClientRect() : null;
-  #|      const top = Math.max(0, viewport?.top ?? 0), bottom = Math.min(innerHeight, viewport?.bottom ?? innerHeight);
-  #|      b.visible = top < bottom && rect.bottom >= top && rect.top <= bottom;
-  #|      if(!b.visible){if(b.open&&!b.flight){retire(b);byKey.set(b.key,b);}continue;}
-  #|      const h = parseFloat(getComputedStyle(el).lineHeight) || 22;
+  #|      const el = elements.get(b.id);
+  #|      const viewport = el?.parentElement.dataset.codeScroll === 'true' ? el.parentElement.getBoundingClientRect() : null;
+  #|      const bounds = viewport ?? el?.getBoundingClientRect();
+  #|      b.visible = false;
+  #|      if (bounds?.height && bounds.bottom > top && bounds.top < bottom) {
+  #|        const distance = Math.max(0, paneTop - bounds.bottom, bounds.top - paneBottom);
+  #|        nearby.push({ b, el, viewport, bounds, distance });
+  #|      } else {
+  #|        if (b.open && !b.flight) closeParser(b);
+  #|        b.ranges = [];
+  #|      }
+  #|    }
+  #|    // Prefetch must not consume the slots needed for code inside the viewport.
+  #|    nearby.sort((a, b) => a.distance - b.distance);
+  #|    let slots = parserLimit;
+  #|    for (const { b, el } of nearby) {
+  #|      b.visible = slots > 0 && !b.failed && b.text.length <= maxSource && el.textContent === b.text;
+  #|      if (b.visible) slots--;
+  #|      else if (b.open && !b.flight) closeParser(b);
+  #|    }
+  #|    for (const { b, el, viewport, bounds } of nearby) {
+  #|      if (el.textContent !== b.text || (!b.visible && !b.ranges.length)) continue;
   #|      const node = el.firstChild;
   #|      let from = 0, to = 0;
-  #|      if (viewport && el.dataset.wordWrap === 'true' && node?.nodeType === Node.TEXT_NODE) {
-  #|        from = wrappedOffset(node, top - 8 * h);
-  #|        to = wrappedOffset(node, bottom + 8 * h);
+  #|      if (b.text.length <= shortSource) {
+  #|        to = b.text.length;
   #|      } else {
-  #|        const lines = b.text.split('\n');
-  #|        const first = Math.max(0, Math.floor((top - rect.top) / h) - 8);
-  #|        const last = Math.min(lines.length, Math.ceil((bottom - rect.top) / h) + 8);
-  #|        for (let i = 0; i < last; i++) {
-  #|          to += lines[i].length + 1;
-  #|          if (i < first) from += lines[i].length + 1;
+  #|        const rangeTop = Math.max(top, (viewport?.top ?? top) - 220);
+  #|        const rangeBottom = Math.min(bottom, (viewport?.bottom ?? bottom) + 220);
+  #|        const h = parseFloat(getComputedStyle(el).lineHeight) || 22;
+  #|        if (el.dataset.wordWrap === 'true' && node?.nodeType === Node.TEXT_NODE) {
+  #|          from = wrappedOffset(node, rangeTop - 8 * h);
+  #|          to = wrappedOffset(node, rangeBottom + 8 * h);
+  #|        } else {
+  #|          const rect = viewport ? el.getBoundingClientRect() : bounds;
+  #|          const lines = b.text.split('\n');
+  #|          const first = Math.max(0, Math.floor((rangeTop - rect.top) / h) - 8);
+  #|          const last = Math.min(lines.length, Math.ceil((rangeBottom - rect.top) / h) + 8);
+  #|          for (let i = 0; i < last; i++) {
+  #|            to += lines[i].length + 1;
+  #|            if (i < first) from += lines[i].length + 1;
+  #|          }
   #|        }
   #|      }
   #|      b.from = Math.min(from, b.text.length);

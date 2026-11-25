@@ -634,6 +634,7 @@ let zh_messages : Map[String, String] = {
   "editor.numberedListHint": "按顺序组织条目",
   "editor.writingHint": "💡 输入 / 添加块 · 选中文字设置格式",
   "editor.continueWriting": "💡 点击继续输入",
+  "update.installing": "发现新版本，正在后台更新…",
   "update.ready": "新版本已就绪，下次刷新时将使用新版本。",
   "update.refresh": "保存并刷新",
   "update.failed": "自动更新失败。",

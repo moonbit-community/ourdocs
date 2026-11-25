@@ -84,7 +84,7 @@ extern "js" fn prepare_offline_shell() -> Unit =
   #| }
   #| const pageBuild=document.querySelector('meta[name="ourdocs-build"]')?.content;
   #| if (/^[a-f0-9]{64}$/.test(pageBuild||'')) {
-  #|   const state=window[Symbol.for('ourdocs.shell-update')]={ready:'',failed:'',checking:false,resetting:false};
+  #|   const state=window[Symbol.for('ourdocs.shell-update')]={installing:'',ready:'',failed:'',checking:false,resetting:false};
   #|   let recheck=false, target='', attempted=false;
   #|   const check=async()=>{
   #|     if (document.hidden || state.resetting) return;
@@ -109,6 +109,7 @@ extern "js" fn prepare_offline_shell() -> Unit =
   #|       state.ready='';
   #|       if(state.resetting || attempted)return;
   #|       attempted=true;
+  #|       state.installing=build!==pageBuild ? build : '';
   #|       try {
   #|         const registration=await navigator.serviceWorker.register(workerUrl,{scope:'/',updateViaCache:'none'});
   #|         const candidate=registration.installing||registration.waiting||registration.active;
@@ -122,7 +123,7 @@ extern "js" fn prepare_offline_shell() -> Unit =
   #|         state.ready='';
   #|         state.failed=build!==pageBuild?build:'';
   #|       }
-  #|     }catch(_){}finally{state.checking=false;if(recheck){recheck=false;void check();}}
+  #|     }catch(_){}finally{state.installing='';state.checking=false;if(recheck){recheck=false;void check();}}
   #|   };
   #|   check();setInterval(check,60000);
   #|   addEventListener('online',check);

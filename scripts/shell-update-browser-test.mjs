@@ -125,7 +125,23 @@ try {
   const peer = await context.newPage(); await peer.goto(base + '/documents/welcome'); await surface(peer).waitFor(); await saved(peer);
   check(await build(page) === a.build && await build(peer) === a.build, 'both editors begin on release A');
   phase('checking initial update readiness');
-  const b = await publish('B'); await update(page);
+  const b = await publish('B');
+  await page.evaluate(build => {
+    const serviceWorker = navigator.serviceWorker;
+    const register = serviceWorker.register.bind(serviceWorker);
+    const pending = new Promise(resolve => { window.releaseShellRegistration = resolve; });
+    serviceWorker.register = async (url, options) => {
+      if (new URL(url, location.href).searchParams.get('release') === build) await pending;
+      return register(url, options);
+    };
+  }, b.build);
+  const installing = update(page);
+  const installingToast = page.locator('[data-toast-id="shell:update-installing"]');
+  await installingToast.getByText('New version found. Updating in the background…', { exact: true }).waitFor();
+  check(await page.locator('[data-shell-update]').count() === 0, 'only the toast is shown while background installation is pending');
+  await page.evaluate(() => window.releaseShellRegistration());
+  await installing;
+  await installingToast.waitFor({ state: 'hidden' });
   check(await build(page) === a.build && await build(peer) === a.build, 'showing update readiness never reloads either editor');
   check(await page.getByText('The new version is ready and will be used the next time you refresh.', { exact: true }).isVisible(), 'the ready prompt explains ordinary refresh');
   check(await page.getByRole('button', { name: 'Force refresh', exact: true }).count() === 0, 'successful verification offers the normal save and refresh action');

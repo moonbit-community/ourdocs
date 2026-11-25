@@ -5,35 +5,35 @@
 fn ordered_entries(store : Store, physical? : Array[Entry]) -> Array[Entry] {
   let physical = physical.unwrap_or_else(() => entries(store))
   let ids : Array[String] = []
+  let known : Set[String] = Set([])
   let events = store.order.to_array()
   for event in events {
     if event is Value(Array(base)) {
       for value in base {
-        if value is String(id) && !ids.contains(id) {
+        if value is String(id) && !known.contains(id) {
           ids.push(id)
+          known.add(id)
         }
       }
     }
   }
   // New physical leaves remain visible even before their ordering delta arrives.
+  let mut at = 0
   let mut previous : String? = None
   for item in physical {
-    if !ids.contains(item.id) {
-      let index = if previous is Some(previous) {
-        ids.filter(id => id != previous).length()
-      } else {
-        0
+    if known.contains(item.id) {
+      previous = Some(item.id)
+    } else {
+      if previous is Some(previous_id) {
+        at = ids
+          .search_by(id => id == previous_id)
+          .map_or(ids.length(), index => index + 1)
       }
-      let mut at = index
-      for i, id in ids {
-        if previous == Some(id) {
-          at = i + 1
-          break
-        }
-      }
-      ids.insert(at.min(ids.length()), item.id)
+      ids.insert(at, item.id)
+      known.add(item.id)
+      at += 1
+      previous = None
     }
-    previous = Some(item.id)
   }
   for event in events {
     if event is Value(Object(fields)) {
@@ -83,12 +83,13 @@ fn ordered_entries(store : Store, physical? : Array[Entry]) -> Array[Entry] {
       }
     }
   }
-  merge_fragments(
-    ids
-    .iter()
-    .filter_map(id => physical.iter().find_first(item => item.id == id))
-    .to_array(),
-  )
+  let by_id : Map[String, Entry] = Map([])
+  for item in physical {
+    if !by_id.contains(item.id) {
+      by_id[item.id] = item
+    }
+  }
+  merge_fragments(ids.iter().filter_map(id => by_id.get(id)).to_array())
 }
 
 ///|
@@ -366,54 +367,64 @@ fn replace_physical_range(
 
 ///|
 fn merge_fragments(items : Array[Entry]) -> Array[Entry] {
-  fn owner(id : String) -> String {
-    let mut id = id
+  if !items.any(item => item.parent is Some(_)) {
+    return items
+  }
+  let by_id : Map[String, Entry] = Map([])
+  for item in items {
+    if !by_id.contains(item.id) {
+      by_id[item.id] = item
+    }
+  }
+  fn owner(item : Entry) -> String {
+    let mut item = item
     let seen : Array[String] = []
     while true {
-      if seen.contains(id) {
+      if seen.contains(item.id) {
         seen.sort()
         return seen[0]
       }
-      seen.push(id)
-      let item = items.iter().find_first(item => item.id == id)
-      guard item is Some(item) &&
-        item.parent is Some(parent) &&
-        items.any(item => item.id == parent) else {
-        return id
+      seen.push(item.id)
+      guard item.parent is Some(parent) && by_id.get(parent) is Some(parent) else {
+        return item.id
       }
-      id = parent
+      item = parent
     } nobreak {
-      id
+      item.id
     }
   }
-  let result : Array[Entry] = []
+  let roots : Array[Entry] = []
+  let suffixes : Map[String, Array[Entry]] = Map([])
   for item in items {
-    let root = owner(item.id)
-    if item.id != root {
-      continue
+    let root = owner(by_id[item.id])
+    if item.id == root {
+      roots.push(item)
+    } else if suffixes.get(root) is Some(group) {
+      group.push(item)
+    } else {
+      suffixes[root] = [item]
     }
-    let canonical = item
+  }
+  roots.map(canonical => {
+    guard suffixes.get(canonical.id) is Some(fragments) else {
+      return canonical
+    }
     // The owning marker is always the prefix. A concurrent undo of ordering
     // can put a suffix marker physically before it, but cannot make that
     // suffix the logical prefix or move the owner inside its own tail.
-    let fragments = [canonical]
-    fragments.append(
-      items.filter(item => item.id != root && owner(item.id) == root),
-    )
-    let pieces = fragments.fold(init=[], (out, item) => {
+    let pieces = fragments.fold(init=canonical.pieces.copy(), (out, item) => {
       out.append(item.pieces)
       out
     })
-    result.push({
+    {
       ..canonical,
       runs: pieces.fold(init=[], (out, piece) => {
         out.append(piece.runs)
         out
       }),
       pieces,
-    })
-  }
-  result
+    }
+  })
 }
 
 ///|
