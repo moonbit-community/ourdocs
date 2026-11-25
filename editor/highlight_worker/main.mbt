@@ -171,9 +171,8 @@ fn receive(raw : String) -> Unit {
     return
   }
   if request.kind == "open" {
-    if !["moonbit", "javascript", "typescript", "json", "python", "bash"].contains(
-        request.language,
-      ) {
+    if request.language == "text" ||
+      !@core.code_languages.contains(request.language) {
       fail(
         request.key,
         request.revision,

@@ -152,27 +152,13 @@ fn markdown_block_rule(
       return Some(DividerRule)
     }
     if prefix.has_prefix("```") {
-      let language = markdown_language(prefix[3:].to_owned())
+      let language = normalize_code_language(prefix[3:].to_owned())
       if language is Some(language) {
         return Some(Kind(CodeBlock(language)))
       }
     }
   }
   None
-}
-
-///|
-fn markdown_language(value : String) -> String? {
-  match value {
-    "" | "text" | "txt" | "plain" => Some("text")
-    "moonbit" | "mbt" => Some("moonbit")
-    "javascript" | "js" => Some("javascript")
-    "typescript" | "ts" => Some("typescript")
-    "python" | "py" => Some("python")
-    "bash" | "sh" | "shell" => Some("bash")
-    "json" => Some("json")
-    _ => None
-  }
 }
 
 ///|

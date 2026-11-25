@@ -98,7 +98,15 @@ try {
   await languages.waitFor();
   await page.mouse.move(2, 2);
   check(await visible(), 'the language menu keeps its trigger and neighboring actions visible');
-  assert.deepEqual(await languages.getByRole('option').evaluateAll(options=>options.map(option=>[option.dataset.value,option.textContent])),[['text','Plain text'],['moonbit','MoonBit'],['javascript','JavaScript'],['typescript','TypeScript'],['json','JSON'],['python','Python'],['bash','Bash']],'language selector shows names while preserving parser identifiers');assertions++;
+  assert.deepEqual(await languages.getByRole('option').evaluateAll(options =>
+    options.map(option => [option.dataset.value, option.textContent])), [
+    ['text', 'Plain text'], ['moonbit', 'MoonBit'], ['javascript', 'JavaScript'],
+    ['typescript', 'TypeScript'], ['json', 'JSON'], ['python', 'Python'], ['bash', 'Bash'],
+    ['rust', 'Rust'], ['go', 'Go'], ['java', 'Java'], ['c', 'C'], ['cpp', 'C++'],
+    ['csharp', 'C#'], ['ruby', 'Ruby'], ['php', 'PHP'], ['ocaml', 'OCaml'], ['wat', 'WAT'],
+    ['make', 'Makefile'], ['asm', 'Assembly'], ['commonlisp', 'Common Lisp'], ['scheme', 'Scheme'],
+  ], 'language selector shows names while preserving parser identifiers');
+  assertions++;
   await language.press('Escape');
   check(await language.evaluate(button => button.matches(':focus-visible')) && await visible(),
     'keyboard focus reveals the header actions without pointer hover');

@@ -541,11 +541,7 @@ fn html_fragment(html : String) -> @core.Fragment? {
             .unwrap_or("text")
           })
           .unwrap_or("text")
-        let language = if @core.code_languages.contains(language) {
-          language
-        } else {
-          "text"
-        }
+        let language = @core.normalize_code_language(language).unwrap_or("text")
         let text = source(node.children)
           .replace_all(old="\r\n", new="\n")
           .replace_all(old="\r", new="\n")

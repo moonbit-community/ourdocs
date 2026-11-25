@@ -6,7 +6,34 @@ const page=await browser.newPage();
 try {
   await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');
   const result=await page.evaluate(async()=>{
-    const cases={moonbit:'fn main {\n let x = [1].map(value => value + 1)\n println("中文😀")\n}\n',javascript:'const f = x => x + 42; // comment 😀\n',typescript:'interface Item { name: string }\nconst x: Item = {name:"😀"};\n',python:'def f(x):\n    return f"value {x} 中文😀"\n',json:'{\n "x": "😀", "number": 42\n}\n',bash:'echo "中文😀"\ncat <<EOF\nvalue\nEOF\n'};
+    const cases = {
+      moonbit: 'fn main {\n let x = [1].map(value => value + 1)\n println("中文😀")\n}\n',
+      javascript: 'const f = x => x + 42; // comment 😀\n',
+      typescript: 'interface Item { name: string }\nconst x: Item = {name:"😀"};\n',
+      python: 'def f(x):\n    return f"value {x} 中文😀"\n',
+      json: '{\n "x": "😀", "number": 42\n}\n',
+      bash: 'echo "中文😀"\ncat <<EOF\nvalue\nEOF\n',
+      rust: 'pub fn double(value: i32) -> i32 { value * 2 } // 😀\n',
+      go: 'package main\nfunc double(n int) int { return n * 2 } // 😀\n',
+      java: 'class Example { int doubleValue(int n) { return n * 2; } } // 😀\n',
+      c: 'int double_value(int n) { return n * 2; } // 😀\n',
+      cpp: 'namespace math { auto twice(int n) { return n * 2; } } // 😀\n',
+      csharp: 'class Math { public static int Twice(int n) => n * 2; } // 😀\n',
+      ruby: 'def twice(n)\n  n * 2\nend # 😀\n',
+      php: 'function twice(int $n): int { return $n * 2; } // 😀\n',
+      ocaml: 'let twice n = n * 2 (* 😀 *)\n',
+      wat: '(module (func (result i32) i32.const 2)) ;; 😀\n',
+      make: 'OUT := result\nall:\n\t@echo $(OUT) # 😀\n',
+      asm: 'twice:\n    mov %rax, %rbx\n    ret\n    .ascii "😀"\n',
+      commonlisp: '(defun twice (n) (* n 2)) ; 😀\n',
+      scheme: '(define (twice n) (* n 2)) ; 😀\n',
+    };
+    const tokens = {
+      rust: ['fn', 3], go: ['func', 3], java: ['return', 3], c: ['return', 3],
+      cpp: ['namespace', 3], csharp: ['class', 3], ruby: ['def', 3],
+      php: ['return', 3], ocaml: ['let', 3], wat: ['module', 3],
+      make: ['OUT', 2], asm: ['mov', 6], commonlisp: ['defun', 6], scheme: ['define', 3],
+    };
     const worker=new Worker('/syntax/v1/worker.js'),pending=new Map();let serial=0;
     worker.onmessage=({data})=>{const p=pending.get(data.request);if(p){pending.delete(data.request);clearTimeout(p.timer);p.resolve(data);}};
     worker.onerror=event=>{for(const p of pending.values()){clearTimeout(p.timer);p.reject(new Error(event.message));}pending.clear();};
@@ -29,6 +56,11 @@ try {
         check(first.full===1&&first.incremental===0,language+' first parse counts');
         check(first.length===source.length,language+' UTF-16 length');
         check(!first.hasError,language+' supported sample has no syntax errors');
+        if (tokens[language]) {
+          const [token, kind] = tokens[language], start = source.indexOf(token);
+          check(first.ranges.some(r => r.kind === kind && r.start <= start &&
+            r.end >= start + token.length), language + ' highlights ' + token + ' with category ' + kind);
+        }
         const commands=[{start:0,end:0,text:' '},{start:1,end:1,text:'😀'},{start:0,end:3,text:''},{start:0,end:0,text:'/*'},{start:0,end:2,text:''}];
         for(const edit of commands){
           source=source.slice(0,edit.start)+edit.text+source.slice(edit.end);

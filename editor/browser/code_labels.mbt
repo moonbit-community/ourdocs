@@ -142,6 +142,20 @@ fn code_language_name(id : String, plain_text : String) -> String {
     "json" => "JSON"
     "python" => "Python"
     "bash" => "Bash"
+    "rust" => "Rust"
+    "go" => "Go"
+    "java" => "Java"
+    "c" => "C"
+    "cpp" => "C++"
+    "csharp" => "C#"
+    "ruby" => "Ruby"
+    "php" => "PHP"
+    "ocaml" => "OCaml"
+    "wat" => "WAT"
+    "make" => "Makefile"
+    "asm" => "Assembly"
+    "commonlisp" => "Common Lisp"
+    "scheme" => "Scheme"
     _ => id
   }
 }

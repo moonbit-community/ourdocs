@@ -88,6 +88,45 @@ test "Markdown image resolution and HTML conversion only use local package files
 }
 
 ///|
+test "Markdown transfer normalizes code aliases and preserves source" {
+  let cases = [
+    ("Rust", "rust"),
+    ("Go", "go"),
+    ("Java", "java"),
+    ("C", "c"),
+    ("C++", "cpp"),
+    ("C#", "csharp"),
+    ("rb", "ruby"),
+    ("PHP", "php"),
+    ("OCaml", "ocaml"),
+    ("WAT", "wat"),
+    ("Makefile", "make"),
+    ("Assembly", "asm"),
+    ("lisp", "commonlisp"),
+    ("Scheme", "scheme"),
+    ("unsupported-example", "text"),
+  ]
+  let source = "  exact source 😀\n\tindent"
+  let markdown = cases
+    .map(pair => "```" + pair.0 + "\n" + source + "\n```\n\n")
+    .join("")
+  let imported = import_markdown(@utf8.encode(markdown), _ => None)
+  assert_eq(imported.warnings.map(warning => warning.code), ["code_language"])
+  let expected = cases.map(pair => (@core.CodeBlock(pair.1), source))
+  assert_eq(
+    imported.document.leaves().map(leaf => (leaf.kind, leaf.text)),
+    expected,
+  )
+  let exported = export_markdown(imported.document, _ => (None, ""))
+  let round_trip = import_markdown(@utf8.encode(exported.markdown), _ => None)
+  assert_true(round_trip.warnings.is_empty())
+  assert_eq(
+    round_trip.document.leaves().map(leaf => (leaf.kind, leaf.text)),
+    expected,
+  )
+}
+
+///|
 test "unsafe and ambiguous archive paths fail before importing content" {
   for
     files in [

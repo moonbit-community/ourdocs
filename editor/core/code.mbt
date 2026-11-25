@@ -1,7 +1,39 @@
 ///|
 pub let code_languages : Array[String] = [
-  "text", "moonbit", "javascript", "typescript", "json", "python", "bash",
+  "text", "moonbit", "javascript", "typescript", "json", "python", "bash", "rust",
+  "go", "java", "c", "cpp", "csharp", "ruby", "php", "ocaml", "wat", "make", "asm",
+  "commonlisp", "scheme",
 ]
+
+///|
+/// Normalize language labels from Markdown fences and HTML clipboard input.
+pub fn normalize_code_language(label : String) -> String? {
+  let language = match label.trim().to_owned().to_lower() {
+    "" | "txt" | "plain" => "text"
+    "mbt" => "moonbit"
+    "js" => "javascript"
+    "ts" => "typescript"
+    "py" => "python"
+    "sh" | "shell" => "bash"
+    "rs" => "rust"
+    "golang" => "go"
+    "c++" | "cxx" => "cpp"
+    "c#" | "cs" | "c-sharp" | "c_sharp" => "csharp"
+    "rb" => "ruby"
+    "ml" => "ocaml"
+    "webassembly" => "wat"
+    "makefile" => "make"
+    "assembly" | "gas" => "asm"
+    "lisp" | "common-lisp" => "commonlisp"
+    "scm" => "scheme"
+    language => language
+  }
+  if code_languages.contains(language) {
+    Some(language)
+  } else {
+    None
+  }
+}
 
 ///|
 #derive(Eq, Debug, ToJson, FromJson)

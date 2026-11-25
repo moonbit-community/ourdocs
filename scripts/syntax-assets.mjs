@@ -3,6 +3,11 @@ import { resolve, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 const root = resolve(import.meta.dirname, '..');
+const npm = join(root, 'node_modules');
+const standaloneGrammars = ['javascript', 'typescript', 'python', 'json', 'bash', 'php'];
+const lumisGrammars = [
+  'rust', 'go', 'java', 'c', 'cpp', 'csharp', 'ruby', 'ocaml', 'wat', 'make', 'asm', 'commonlisp', 'scheme',
+];
 export const syntaxVersion = 'v1';
 export const moonbitSourceRevision = '389cc6c59c1da40e1be1d0e7c78a2546f642bce0';
 export async function syntaxAssets(destination) {
@@ -12,21 +17,39 @@ export async function syntaxAssets(destination) {
   const moonbit = await readFile(join(root, 'editor/syntax/moonbit.wasm'));
   if (createHash('sha256').update(moonbit).digest('hex') !== wasmHash) throw new Error('Vendored MoonBit grammar checksum mismatch');
   await writeFile(join(out, 'moonbit.wasm'), moonbit);
-  for (const language of ['javascript','typescript','python','json','bash']) {
-    const pkg = join(root, 'node_modules', 'tree-sitter-' + language);
-    await copyFile(join(pkg, 'tree-sitter-' + language + '.wasm'), join(out, language + '.wasm'));
+  for (const language of standaloneGrammars) {
+    const pkg = join(npm, 'tree-sitter-' + language);
+    // The PHP-only grammar accepts snippets with or without an opening tag.
+    const parser = language === 'php' ? 'php_only' : language;
+    await copyFile(join(pkg, 'tree-sitter-' + parser + '.wasm'), join(out, language + '.wasm'));
     let query = await readFile(join(pkg, 'queries/highlights.scm'), 'utf8');
-    if (language === 'typescript') query = await readFile(join(root, 'node_modules/tree-sitter-javascript/queries/highlights.scm'), 'utf8') + '\n' + query;
+    if (language === 'typescript') query = await readFile(join(npm, 'tree-sitter-javascript/queries/highlights.scm'), 'utf8') + '\n' + query;
     await writeFile(join(out, language + '.scm'), query);
     await copyFile(join(pkg, 'LICENSE'), join(out, language + '-LICENSE'));
   }
+  for (const language of lumisGrammars) {
+    const pkg = join(npm, '@lumis-sh', 'wasm-' + language);
+    const { languages, parser } = JSON.parse(await readFile(join(pkg, 'lumis.json'), 'utf8'));
+    const query = languages[language]?.highlights;
+    const wasm = await readFile(join(pkg, 'tree-sitter-' + language + '.wasm'));
+    if (!query || createHash('sha256').update(wasm).digest('hex') !== parser.sha256) {
+      throw new Error('Invalid parser or highlight query for ' + language);
+    }
+    await writeFile(join(out, language + '.wasm'), wasm);
+    await writeFile(join(out, language + '.scm'), query);
+  }
+  await copyFile(join(npm, '@lumis-sh/wasm-rust/LICENSE'), join(out, 'lumis-LICENSE'));
+  await copyFile(join(root, 'editor/syntax/GRAMMAR-NOTICES'), join(out, 'grammar-LICENSE'));
   await copyFile(join(root, 'editor/syntax/moonbit.scm'), join(out, 'moonbit.scm'));
   await copyFile(join(root, 'editor/syntax/MOONBIT-LICENSE'), join(out, 'moonbit-LICENSE'));
   await copyFile(join(root, 'node_modules/web-tree-sitter/web-tree-sitter.js'), join(out, 'runtime.mjs'));
   await copyFile(join(root, 'node_modules/web-tree-sitter/web-tree-sitter.wasm'), join(out, 'web-tree-sitter.wasm'));
   await copyFile(join(root, 'node_modules/web-tree-sitter/LICENSE'), join(out, 'runtime-LICENSE'));
   await copyFile(join(root, '_build/js/release/build/ourdocs/blocks/highlight_worker/highlight_worker.js'), join(out, 'worker.js'));
-  const files = ['worker.js', 'runtime.mjs', 'web-tree-sitter.wasm', ...['moonbit','javascript','typescript','python','json','bash'].flatMap(lang => [lang+'.wasm', lang+'.scm'])];
+  const files = [
+    'worker.js', 'runtime.mjs', 'web-tree-sitter.wasm',
+    ...['moonbit', ...standaloneGrammars, ...lumisGrammars].flatMap(lang => [lang + '.wasm', lang + '.scm']),
+  ];
   const manifest = {};
   for (const file of files) manifest['/syntax/'+syntaxVersion+'/'+file] = createHash('sha256').update(await readFile(join(out,file))).digest('hex');
   await writeFile(join(out, 'manifest.json'), JSON.stringify(manifest));

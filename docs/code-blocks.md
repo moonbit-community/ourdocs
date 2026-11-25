@@ -1,6 +1,6 @@
 # Code blocks and incremental syntax highlighting
 
-Code blocks retain a stable ID, language, optional filename and literal source, including embedded LF, indentation, trailing spaces and UTF-16 text. Code has no inline marks. Supported language IDs are `text`, `moonbit`, `javascript`, `typescript`, `json`, `python` and `bash`.
+Code blocks retain a stable ID, language, optional filename and literal source, including embedded LF, indentation, trailing spaces and UTF-16 text. Code has no inline marks. The picker includes plain text, MoonBit, JavaScript, TypeScript, JSON, Python, Bash, Rust, Go, Java, C, C++, C#, Ruby, PHP, OCaml, WAT, Makefile, Assembly, Common Lisp and Scheme. Assembly uses a generic assembly grammar.
 
 ## Editing
 
@@ -12,7 +12,7 @@ Cmd/Ctrl+A selects the current code block's source, or the block itself when emp
 
 Limit maximum height lets code scroll once the block reaches an 800:480 width-to-height ratio. Drag the bottom edge or use Up and Down on the focused resize handle to set the block height, including when the source is short. Double-click the edge or press Enter on the handle to restore automatic sizing. The limit and custom height are shared with collaborators and saved with the document. Read-only viewers see the saved height.
 
-Internal clipboard fragments preserve code kinds, languages, filenames and embedded LF independently of block separators. HTML exports `<pre><code class="language-…">`; importing `<pre>` preserves literal source and recognizes supported language classes on its `<code>` child. Unknown languages become plain text. Rich content pasted into existing code is inserted as source text.
+Internal clipboard fragments preserve code kinds, languages, filenames and embedded LF independently of block separators. HTML exports `<pre><code class="language-…">`. HTML paste and Markdown fences recognize supported language names and aliases such as `c++`, `makefile` and `lisp`, and preserve literal source. Imported code with an unknown language becomes plain text. Rich content pasted into existing code is inserted as source text.
 
 ## Incremental worker
 
@@ -30,7 +30,7 @@ This version does not add block or line virtualization, document search, languag
 
 ## Assets
 
-The npm lockfile pins `web-tree-sitter` 0.27.2 and JavaScript, TypeScript, Python, JSON and Bash grammars. Each worker shares loaded grammar assets by language while keeping block parsers, queries and trees independent. `scripts/syntax-assets.mjs` assembles `/syntax/v1/` for both previews, browser fixtures and production. TypeScript composes JavaScript and TypeScript highlight queries. Packaged resources include third-party licenses.
+The npm lockfile pins `web-tree-sitter` 0.27.2 and prebuilt grammar packages. Each worker shares grammar assets loaded on demand by language while keeping block parsers, queries and trees independent. `scripts/syntax-assets.mjs` assembles `/syntax/v1/` for previews, browser fixtures and production. TypeScript composes JavaScript and TypeScript highlight queries. The PHP grammar covers fenced code with or without opening tags. Packaged resources include third-party licenses and upstream grammar revisions.
 
 `editor/syntax/moonbit.wasm` vendors the official Tree-sitter MoonBit GitHub Pages build from source revision `389cc6c59c1da40e1be1d0e7c78a2546f642bce0`, under the accompanying `MOONBIT-LICENSE`. The assembler verifies SHA-256 `da01afaedb937841e1d93f9e5c8df3d0cb659d329d2f37444d27087dfb0b9e67` without fetching from the mutable Pages URL. `editor/syntax/moonbit.scm` matches this grammar's node names; when replacing the grammar, review the query together with the new binary and checksum.
 
@@ -46,4 +46,4 @@ The first accepted code save activates database version 6 and the schema-5 const
 
 Run `moon check`, `moon fmt --check`, `moon test` and `moon test --target native editor/core editor/collab editor/sync`. Start `npm run preview:editor`, then run `npm run test:editor:code-block` and `npm run test:editor:syntax`. Both accept `OURDOCS_EDITOR_BROWSER=webkit` and `PLAYWRIGHT_CHANNEL=chrome`; code-block acceptance also supports `OURDOCS_EDITOR_POLYFILL=1`. Editor CI includes both new suites.
 
-Worker acceptance compares incremental highlights and parse-error state with fresh parses in all six grammars, checks retained-tree counters, viewport queries, stale revisions, atomic batch rejection and multiline Unicode changes. Core/collaboration tests cover literal source, indentation, conversions, clipboard, undo, moves, concurrent language changes and rejoining. Backend tests verify transactional activation, old-writer rejection and recovery. `npm run test:persistence:browser` additionally checks exact source and highlighting after reload and native server restart. Captures remain under ignored `.preview/editor-code-*` and are included in CI evidence.
+Worker acceptance compares incremental highlights and parse-error state with fresh parses in every grammar, checks retained-tree counters, viewport queries, stale revisions, atomic batch rejection and multiline Unicode changes. Core/collaboration tests cover literal source, indentation, conversions, clipboard, undo, moves, concurrent language changes and rejoining. Backend tests verify transactional activation, old-writer rejection and recovery. `npm run test:persistence:browser` additionally checks exact source and highlighting after reload and native server restart. Captures remain under ignored `.preview/editor-code-*` and are included in CI evidence.
