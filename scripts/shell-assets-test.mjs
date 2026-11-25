@@ -98,7 +98,7 @@ test('shell readiness waits for the requested worker to activate and control the
     constructor() { this.port1 = { close() {} }; this.port2 = { reply: event => this.port1.onmessage?.(event) }; }
   }
   runInNewContext('(' + source + ')()', {
-    window, navigator: { serviceWorker }, crypto: { subtle: {} }, URL, AbortSignal,
+    window, navigator: { serviceWorker }, crypto: { subtle: {} }, URL, AbortSignal, location: { href: 'https://ourdocs.test/' },
     document: { querySelector: () => ({ content: previous }), addEventListener() {} },
     fetch: async () => ({ ok: true, json: async () => ({ version: 3, build: expected }) }),
     MessageChannel: Channel, addEventListener() {}, setInterval() {},
@@ -143,7 +143,7 @@ test('a reconnect during an in-flight shell check is retried after that check fi
   }
   const response = build => ({ ok: true, json: async () => ({ version: 3, build }) });
   runInNewContext('(' + source + ')()', {
-    window, navigator: { serviceWorker }, crypto: { subtle: {} }, URL, AbortSignal,
+    window, navigator: { serviceWorker }, crypto: { subtle: {} }, URL, AbortSignal, location: { href: 'https://ourdocs.test/' },
     document: { querySelector: () => ({ content: previous }), addEventListener() {} },
     fetch: async () => ++requests === 1 ? first : response(expected),
     MessageChannel: Channel, addEventListener: (name, callback) => events.set(name, callback),
@@ -155,4 +155,40 @@ test('a reconnect during an in-flight shell check is retried after that check fi
   assert.equal(requests, 2, 'coalesce wake events into one new manifest request');
   assert.equal(window[Symbol.for('ourdocs.shell-update')].ready, expected);
   assert.equal(window[Symbol.for('ourdocs.shell-update')].checking, false);
+});
+
+test('failed background registration offers recovery and caps retries for one version', async () => {
+  const moonbit = await readFile(new URL('../frontend/main/browser.mbt', import.meta.url), 'utf8');
+  const source = moonbit.split('extern "js" fn prepare_offline_shell() -> Unit =')[1].split('\n///|')[0]
+    .split('\n').filter(line => line.trimStart().startsWith('#|')).map(line => line.trimStart().slice(2)).join('\n');
+  const previous = 'a'.repeat(64), next = 'b'.repeat(64), events = new Map(), window = {};
+  let build = next, now = 0, registrations = 0;
+  const serviceWorker = { controller: null, register: async () => {
+    registrations++;
+    throw new Error('install failed');
+  } };
+  runInNewContext('(' + source + ')()', {
+    window, navigator: { serviceWorker }, crypto: { subtle: {} }, URL, AbortSignal,
+    location: { href: 'https://ourdocs.test/' },
+    document: { querySelector: () => ({ content: previous }), addEventListener() {} },
+    fetch: async () => ({ ok: true, json: async () => ({ version: 3, build }) }),
+    addEventListener: (name, callback) => events.set(name, callback), setInterval() {},
+    Date: { now: () => now },
+  });
+  const settle = () => new Promise(setImmediate);
+  await settle();
+  const state = window[Symbol.for('ourdocs.shell-update')];
+  assert.equal(state.failed, next);
+  assert.equal(state.ready, '');
+  for (const time of [30000, 60000, 120000, 360000, 720000]) {
+    now = time;
+    events.get('online')();
+    await settle();
+  }
+  assert.equal(registrations, 3);
+  build = 'c'.repeat(64);
+  events.get('online')();
+  await settle();
+  assert.equal(registrations, 4);
+  assert.equal(state.failed, build);
 });

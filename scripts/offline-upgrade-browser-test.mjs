@@ -171,7 +171,17 @@ try {
   await old.reload();
   check(await old.locator('[data-shell]').textContent() === 'release-B', 'a broken deployment keeps the previous complete shell');
   check(!await old.evaluate(() => window[Symbol.for('ourdocs.shell-update')]?.ready), 'an incomplete release is not offered as ready');
-  await old.waitForFunction(() => !window[Symbol.for('ourdocs.shell-update')]?.checking, null, { timeout: 25000 });
+  await old.waitForFunction(() => !!window[Symbol.for('ourdocs.shell-update')]?.failed, null, { timeout: 25000 });
+  await old.evaluate(async build => {
+    const cache = await caches.open('ourdocs-shell-routing-v1');
+    const key = '/__ourdocs_retry/' + build;
+    const current = await cache.match(key);
+    if (current) {
+      const retry = await current.json();
+      await cache.put(key, new Response(JSON.stringify({ ...retry, next: 0 })));
+    }
+  }, c.manifest.build);
+  await old.clock.install({ time: new Date(Date.now() + 60000) });
   broken = ''; await wake(old);
   await old.waitForFunction(() => !!window[Symbol.for('ourdocs.shell-update')]?.ready, null, { timeout: 20000 });
   await old.reload();

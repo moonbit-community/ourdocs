@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, copyFile, readFile, writeFile, readdir, unlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, copyFile, readFile, writeFile, readdir, rename, unlink } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { chromium } from 'playwright';
 import { syntaxAssets } from './syntax-assets.mjs';
@@ -127,6 +127,8 @@ try {
   phase('checking initial update readiness');
   const b = await publish('B'); await update(page);
   check(await build(page) === a.build && await build(peer) === a.build, 'showing update readiness never reloads either editor');
+  check(await page.getByText('The new version is ready and will be used the next time you refresh.', { exact: true }).isVisible(), 'the ready prompt explains ordinary refresh');
+  check(await page.getByRole('button', { name: 'Force refresh', exact: true }).count() === 0, 'successful verification offers the normal save and refresh action');
   await page.screenshot({ path: join(output, 'desktop-ready.png'), fullPage: true });
   await surface(page).focus(); await page.keyboard.press('ControlOrMeta+End');
   if (compatibility) {
@@ -222,6 +224,60 @@ try {
   await page.reload(); await surface(page).waitFor(); await saved(page);
   check(await build(page) === e.build, 'ordinary browser refresh loads E without closing the old peer');
   check(await build(peer) === a.build, 'all updates leave the untouched peer on A');
+  captureNavigation = false;
+  phase('checking recovery from a failed update');
+  const f = await publish('F');
+  const offlineHtml = join(assets, 'shell', f.build, 'index.html');
+  await rename(offlineHtml, offlineHtml + '.held');
+  await page.evaluate(async () => {
+    localStorage.setItem('ourdocs-refresh-test', 'keep-local-data');
+    await (await caches.open('unrelated-test-cache')).put('/keep', new Response('keep'));
+    await new Promise((resolve, reject) => {
+      const open = indexedDB.open('ourdocs-local-v1', 1);
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction('records', 'readwrite');
+        tx.objectStore('records').put('unsubmitted draft', 'body:refresh-test:unopened:record');
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onabort = () => { db.close(); reject(tx.error); };
+      };
+    });
+  });
+  await page.evaluate(() => dispatchEvent(new Event('online')));
+  const force = page.getByRole('button', { name: '强制刷新', exact: true });
+  await force.waitFor();
+  check(await page.getByText('自动更新失败。', { exact: true }).isVisible() && await build(page) === e.build,
+    'a failed background update shows Force refresh while leaving the current editor open');
+  await rename(offlineHtml + '.held', offlineHtml);
+  await page.evaluate(() => history.replaceState(history.state, '', location.pathname + '?keep=1'));
+  await force.click();
+  await page.waitForFunction(expected => document.querySelector('meta[name="ourdocs-build"]')?.content === expected, f.build);
+  await surface(page).waitFor(); await saved(page);
+  check(new URL(page.url()).search === '?keep=1', 'force refresh restores the same document and its public URL');
+  const recovery = await page.evaluate(async old => {
+    const draft = await new Promise((resolve, reject) => {
+      const open = indexedDB.open('ourdocs-local-v1', 1);
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const get = db.transaction('records').objectStore('records').get('body:refresh-test:unopened:record');
+        get.onsuccess = () => { db.close(); resolve(get.result); };
+        get.onerror = () => { db.close(); reject(get.error); };
+      };
+    });
+    return {
+      oldCache: (await caches.keys()).includes('ourdocs-shell-v3-' + old),
+      privateValue: localStorage.getItem('ourdocs-refresh-test'),
+      otherCache: await (await (await caches.open('unrelated-test-cache')).match('/keep'))?.text(),
+      account: (await fetch('/api/me')).status,
+      draft,
+    };
+  }, e.build);
+  check(!recovery.oldCache && recovery.otherCache === 'keep', 'force refresh clears OurDocs static caches and preserves unrelated caches');
+  check(recovery.privateValue === 'keep-local-data' && recovery.account === 200 && recovery.draft === 'unsubmitted draft',
+    'force refresh preserves local preferences, drafts and login');
+  check((await surface(page).textContent()).includes('Saved before update 中文😀 '), 'force refresh preserves saved document text');
   check(errors.length === 0, 'no uncaught page errors: ' + errors.join(', '));
   await writeFile(join(output, 'result.json'), JSON.stringify({ assertions, errors }, null, 2));
   console.log('Shell update UI acceptance passed (' + assertions + ' assertions' + (compatibility ? '; compatibility' : '') + '). Evidence: ' + output);
