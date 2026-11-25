@@ -30,7 +30,7 @@ This version does not add block or line virtualization, document search, languag
 
 ## Assets
 
-The npm lockfile pins `web-tree-sitter` 0.27.2 and prebuilt grammar packages. Each worker shares grammar assets loaded on demand by language while keeping block parsers, queries and trees independent. `scripts/syntax-assets.mjs` assembles `/syntax/v1/` for previews, browser fixtures and production. TypeScript composes JavaScript and TypeScript highlight queries. The PHP grammar covers fenced code with or without opening tags. Packaged resources include third-party licenses and upstream grammar revisions.
+The npm lockfile pins `web-tree-sitter` 0.27.2 and prebuilt grammar packages. Each worker shares grammar assets loaded on demand by language while keeping block parsers, queries and trees independent. `scripts/syntax-assets.mjs` assembles the required `/syntax/v1/` assets and the optional `/syntax/languages/` assets for previews, browser fixtures and production. TypeScript composes JavaScript and TypeScript highlight queries. The PHP grammar covers fenced code with or without opening tags. Packaged resources include third-party licenses and upstream grammar revisions.
 
 `editor/syntax/moonbit.wasm` vendors the official Tree-sitter MoonBit GitHub Pages build from source revision `389cc6c59c1da40e1be1d0e7c78a2546f642bce0`, under the accompanying `MOONBIT-LICENSE`. The assembler verifies SHA-256 `da01afaedb937841e1d93f9e5c8df3d0cb659d329d2f37444d27087dfb0b9e67` without fetching from the mutable Pages URL. `editor/syntax/moonbit.scm` matches this grammar's node names; when replacing the grammar, review the query together with the new binary and checksum.
 

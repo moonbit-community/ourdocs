@@ -32,6 +32,34 @@ test('shell publishing binds immutable HTML/assets and is deterministic', async 
   const next = await shellAssets(dir);
   assert.notEqual(next.build, manifest.build);
   assert.equal(await readFile(join(dir, 'shell', manifest.build, 'app.js'), 'utf8'), 'app');
+
+  await mkdir(join(dir, 'syntax/languages'));
+  const optional = {};
+  for (const lang of ['rust', 'go', 'java', 'c', 'cpp', 'csharp', 'ruby', 'php', 'ocaml', 'wat', 'make', 'asm', 'commonlisp', 'scheme']) {
+    for (const extension of ['wasm', 'scm']) {
+      const path = '/syntax/languages/' + lang + '.' + extension;
+      await writeFile(join(dir, path), grammar);
+      optional[path] = sha;
+    }
+  }
+  const syntaxIndex = join(dir, 'syntax/languages/manifest.json');
+  await writeFile(syntaxIndex, JSON.stringify(optional));
+  const withOptional = await shellAssets(dir);
+  assert.notEqual(withOptional.build, next.build);
+  assert.deepEqual(Object.keys(withOptional.files), Object.keys(next.files));
+  assert.deepEqual(withOptional.lazySyntax, optional);
+  const requiredSyntaxFiles = Object.keys(withOptional.files).filter(path => path.startsWith('/syntax/v1/') && !path.endsWith('/manifest.json'));
+  assert.ok(requiredSyntaxFiles.length <= 32, 'the required syntax cohort fits previous service-worker limits');
+  assert.ok(Object.keys(withOptional.files).length <= 40, 'the complete required cohort fits previous service-worker limits');
+  assert.ok(Object.keys(withOptional.lazySyntax).every(path => !Object.hasOwn(withOptional.files, path)));
+  const path = '/syntax/languages/ocaml.wasm';
+  assert.deepEqual(await readFile(join(dir, 'shell', withOptional.build, path)), grammar);
+  assert.deepEqual(await shellAssets(dir), withOptional);
+  await writeFile(join(dir, path), 'changed');
+  await assert.rejects(shellAssets(dir), /Syntax digest mismatch/);
+  optional[path] = createHash('sha256').update('changed').digest('hex');
+  await writeFile(syntaxIndex, JSON.stringify(optional));
+  assert.notEqual((await shellAssets(dir)).build, withOptional.build);
 });
 
 test('shell readiness waits for the requested worker to activate and control the page', async () => {

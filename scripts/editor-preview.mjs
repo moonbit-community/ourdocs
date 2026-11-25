@@ -25,7 +25,8 @@ const types = { 'playground.html': 'text/html; charset=utf-8', 'playground.css':
 const server = createServer(async (request, response) => {
   const path = new URL(request.url, `http://127.0.0.1:${port}`).pathname;
   const file = path === '/' ? 'playground.html' : path.slice(1);
-  const syntax = /^syntax\/v1\/[a-z-]+\.(js|mjs|wasm|scm|json)$/.test(file);
+  const syntax = /^syntax\/v1\/[a-z-]+\.(js|mjs|wasm|scm|json)$/.test(file) ||
+    /^syntax\/languages\/[a-z-]+\.(wasm|scm)$/.test(file);
   if (!Object.hasOwn(types, file) && !syntax) { response.writeHead(404).end('Not found'); return; }
   try {
     const body = await readFile(join(assets, file));

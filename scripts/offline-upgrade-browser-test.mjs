@@ -28,6 +28,7 @@ legacy.set('/syntax/v1/manifest.json', JSON.stringify(Object.fromEntries(
   [...legacy].filter(([path]) => path.startsWith('/syntax/')).map(([path, value]) => [path, hash(value)]),
 )));
 const known = new Map();
+const optionalPath = '/syntax/languages/ocaml.wasm';
 async function cohort(name) {
   const dir = await mkdtemp(join(output, 'cohort-'));
   const resources = new Map([
@@ -38,9 +39,13 @@ async function cohort(name) {
     ['/syntax/v1/runtime.mjs', '/* ' + name + ' runtime */'], ['/syntax/v1/moonbit.wasm', name + ' grammar'],
   ]);
   resources.set('/syntax/v1/manifest.json', JSON.stringify(Object.fromEntries([...resources].filter(([path]) => path.startsWith('/syntax/')).map(([path, value]) => [path, hash(value)]))));
+  resources.set(optionalPath, name + ' OCaml grammar');
+  resources.set('/syntax/languages/manifest.json', JSON.stringify({ [optionalPath]: hash(resources.get(optionalPath)) }));
   for (const [path, value] of resources) { await mkdir(resolve(dir, '.' + path, '..'), { recursive: true }); await writeFile(join(dir, path), value); }
   const manifest = await shellAssets(dir);
-  for (const path of Object.keys(manifest.files)) known.set('/shell/' + manifest.build + path, await readFile(join(dir, 'shell', manifest.build, path)));
+  for (const path of [...Object.keys(manifest.files), ...Object.keys(manifest.lazySyntax)]) {
+    known.set('/shell/' + manifest.build + path, await readFile(join(dir, 'shell', manifest.build, path)));
+  }
   known.set('/shell/' + manifest.build + '/shell.json', JSON.stringify(manifest));
   resources.set('/index.html', await readFile(join(dir, 'index.html')));
   resources.set('/shell.json', JSON.stringify(manifest));
@@ -120,7 +125,10 @@ try {
   })) === 'legacy grammar', 'a real old-page syntax worker inherits the legacy resource version');
   check(await draft(old) === 'unsynced draft retained', 'legacy migration retains IndexedDB drafts');
   const held = await context.newPage(); await held.goto(base + '/documents/held'); await controlled(held, 'modern');
-  deployed = b; await wake(old);
+  deployed = b;
+  const optionalUrl = '/shell/' + b.manifest.build + optionalPath;
+  broken = optionalUrl;
+  await wake(old);
   await old.waitForFunction(() => !!window[Symbol.for('ourdocs.shell-update')]?.ready, null, { timeout: 20000 });
   check(await held.locator('[data-shell]').textContent() === 'release-A', 'an open page keeps its original build when a new worker activates');
   check(await held.evaluate(async build => (await fetch('/shell/' + build + '/styles.css')).text(), a.manifest.build) === '/* release-A css */', 'old page versioned styles remain readable');
@@ -130,7 +138,14 @@ try {
     worker.onerror = reject; worker.postMessage('load');
   }), a.manifest.build) === 'release-A worker', 'a new lazy worker in an old page stays on the page build');
   await old.reload();
-  check(await old.locator('[data-shell]').textContent() === 'release-B', 'ordinary refresh loads a complete newer shell without closing its peer');
+  check(await old.locator('[data-shell]').textContent() === 'release-B', 'ordinary refresh loads the newer shell while an optional grammar is unavailable');
+  const optionalFetch = (page, build) => page.evaluate(async ({ url, integrity }) => {
+    const response = await fetch(url, { integrity });
+    return response.text();
+  }, { url: optionalUrl, integrity: 'sha256-' + Buffer.from(build.lazySyntax[optionalPath], 'hex').toString('base64') });
+  await assert.rejects(optionalFetch(old, b.manifest));
+  broken = '';
+  check(await optionalFetch(old, b.manifest) === 'release-B OCaml grammar', 'a verified optional grammar loads on first use');
   await held.reload();
   check(await held.locator('[data-shell]').textContent() === 'release-B', 'the second page independently refreshes to the new version');
   await old.evaluate(async id => {
@@ -142,6 +157,7 @@ try {
   await context.setOffline(true); await old.reload();
   check(await old.locator('[data-shell]').textContent() === 'release-B', 'offline refresh reopens the most recent complete cohort');
   check(await old.evaluate(async build => (await fetch('/shell/' + build + '/syntax/v1/moonbit.wasm')).text(), b.manifest.build) === 'release-B grammar', 'offline syntax matches the active shell');
+  check(await optionalFetch(old, b.manifest) === 'release-B OCaml grammar', 'the previously loaded optional grammar is available offline');
   check(await draft(old) === 'unsynced draft retained', 'offline refresh preserves draft storage');
   await old.evaluate(async id => {
     const cache = await caches.open('ourdocs-shell-v3-' + id);

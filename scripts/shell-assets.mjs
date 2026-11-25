@@ -5,12 +5,29 @@ import { pathToFileURL } from 'node:url';
 import { Script } from 'node:vm';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+const syntaxPath = /^\/syntax\/v1\/[a-z-]+\.(js|mjs|wasm|scm)$/;
+const lazySyntaxPath = /^\/syntax\/languages\/[a-z-]+\.(wasm|scm)$/;
+
 // Development/build tooling only: publish an immutable, verified public shell.
 export async function shellAssets(destination) {
-  const syntax = JSON.parse(await readFile(join(destination, 'syntax/v1/manifest.json'), 'utf8'));
-  const paths = ['/index.html', '/app.js', '/styles.css', '/editor.css', '/favicon.svg', '/syntax/v1/manifest.json', ...Object.keys(syntax)];
-  if (paths.length > 64 || Object.keys(syntax).some(path => !/^\/syntax\/v1\/[a-z-]+\.(js|mjs|wasm|scm)$/.test(path))) throw new Error('Invalid syntax manifest');
+  const syntax = Object.entries(JSON.parse(await readFile(join(destination, 'syntax/v1/manifest.json'), 'utf8')));
+  // Existing service workers accept at most 32 required syntax files.
+  if (!syntax.length || syntax.length > 32 || syntax.some(([path]) => !syntaxPath.test(path))) {
+    throw new Error('Invalid syntax manifest');
+  }
+  const optional = Object.entries(JSON.parse(await readFile(join(destination, 'syntax/languages/manifest.json'), 'utf8').catch(error => {
+    if (error.code === 'ENOENT') return '{}';
+    throw error;
+  })));
+  if (optional.length > 64 || optional.some(([path]) => !lazySyntaxPath.test(path))) {
+    throw new Error('Invalid optional syntax manifest');
+  }
+  const required = ['/index.html', '/app.js', '/styles.css', '/editor.css', '/favicon.svg', '/syntax/v1/manifest.json', ...syntax.map(([path]) => path)];
+  const paths = [...required, ...optional.map(([path]) => path)];
   const resources = new Map(await Promise.all(paths.map(async path => [path, await readFile(join(destination, path))])));
+  for (const [path, digest] of [...syntax, ...optional]) {
+    if (hash(resources.get(path)) !== digest) throw new Error('Syntax digest mismatch for ' + path);
+  }
   new Script(resources.get('/app.js').toString(), { filename: 'app.js' });
   const template = resources.get('/index.html').toString()
     .replace(/<meta name="ourdocs-build" content="[a-f0-9]{64}" \/>\n/g, '')
@@ -22,14 +39,14 @@ export async function shellAssets(destination) {
   const html = template.replace('</head>', '<meta name="ourdocs-build" content="' + build + '" />\n</head>')
     .replace(/(href|src)="\/(app\.js|styles\.css|editor\.css|favicon\.svg)"/g, (_, attr, file) => attr + '="' + prefix + '/' + file + '"');
   resources.set('/index.html', Buffer.from(html));
-  const files = {};
   for (const [path, bytes] of resources) {
     const out = join(destination, prefix, path);
     await mkdir(resolve(out, '..'), { recursive: true });
     await writeFile(out, bytes);
-    files[path] = hash(bytes);
   }
+  const files = Object.fromEntries(required.map(path => [path, hash(resources.get(path))]));
   const manifest = { version: 3, build, files };
+  if (optional.length) manifest.lazySyntax = Object.fromEntries(optional);
   await writeFile(join(destination, prefix, 'shell.json'), JSON.stringify(manifest));
   await writeFile(join(destination, 'index.html'), html);
   await writeFile(join(destination, 'shell.json'), JSON.stringify(manifest));

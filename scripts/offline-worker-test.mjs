@@ -49,7 +49,7 @@ function fixture({ maxUndrained = Infinity } = {}) {
     };
   }};
   let previous = null, clients = [];
-  function publish(name) {
+  function publish(name, lazySyntax = {}) {
     const id = build(name), base = '/shell/' + id, files = {};
     const resources = new Map([...server].filter(([path]) => !path.startsWith('/shell/') && path !== '/shell.json'));
     resources.set('/index.html', '<html><head><meta name="ourdocs-build" content="' + id + '" /></head><body>' + name + '</body></html>');
@@ -62,6 +62,10 @@ function fixture({ maxUndrained = Infinity } = {}) {
     resources.set('/syntax/v1/manifest.json', JSON.stringify(syntax));
     for (const [path, text] of resources) { files[path] = build(text); server.set(base + path, text); }
     const manifest = { version: 3, build: id, files };
+    for (const [path, text] of Object.entries(lazySyntax)) {
+      (manifest.lazySyntax ??= {})[path] = build(text);
+      server.set(base + path, text);
+    }
     server.set(base + '/shell.json', JSON.stringify(manifest));
     server.set('/shell.json', JSON.stringify(manifest));
     return manifest;
@@ -271,4 +275,30 @@ test('versioned lazy resources repair corruption from the same exact manifest', 
   await active.install(); app.publish('newer');
   app.stores.get('ourdocs-shell-v3-' + a.build).set('/shell/' + a.build + '/syntax/v1/moonbit.wasm', new Response('bad cached bytes'));
   assert.equal(await (await active.fetch('/shell/' + a.build + '/syntax/v1/moonbit.wasm')).text(), 'exact-repair/syntax/v1/moonbit.wasm');
+});
+
+test('optional grammars cannot block a release and end up cached only after verification', async () => {
+  const app = fixture(), a = app.publish('before-optional'), active = app.worker(a.build, true);
+  await active.install();
+  const path = '/syntax/languages/ocaml.wasm';
+  const b = app.publish('after-optional', { [path]: 'ocaml grammar' });
+  const url = '/shell/' + b.build + path;
+  app.fail(url);
+  assert.match(await (await active.fetch('/documents/one')).text(), /after-optional/);
+  assert.equal((await active.fetch(url)).type, 'error');
+  const cache = app.stores.get('ourdocs-shell-v3-' + b.build);
+  assert.equal(cache.has(url), false);
+
+  app.fail('');
+  app.server.set(url, 'mismatched grammar');
+  assert.equal((await active.fetch(url)).type, 'error');
+  assert.equal(cache.has(url), false);
+  app.server.set(url, 'ocaml grammar');
+  assert.equal(await (await active.fetch(url)).text(), 'ocaml grammar');
+  app.publish('newer', { [path]: 'new ocaml grammar' });
+  app.setOffline(true);
+  assert.equal(await (await active.fetch(url)).text(), 'ocaml grammar');
+  cache.set(url, new Response('corrupt cached grammar'));
+  assert.equal((await active.fetch(url)).type, 'error');
+  assert.match(await (await active.fetch('/documents/one')).text(), /after-optional/);
 });
