@@ -557,6 +557,9 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .comment-close { flex: none; padding: 0; }
 .document-panel-switcher { display: flex; gap: 4px; min-inline-size: 0; }
 .document-panel-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 6px 10px;
   border: 0;
   border-radius: var(--ui-menu-row-radius);
@@ -566,6 +569,19 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 }
 .document-panel-option:hover { background: var(--hover-surface); color: var(--text); }
 .document-panel-option[aria-pressed="true"] { background: var(--selected); color: var(--accent); }
+.document-panel-count {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 1.3em;
+  min-block-size: 16px;
+  padding-inline: 4px;
+  border-radius: 999px;
+  background: var(--hover-surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
 .comments-body, .document-share-body { min-block-size: 0; overflow: auto; overscroll-behavior: none; padding: 14px 18px 18px; }
 .comment-list-controls { display: flex; justify-content: flex-end; padding-block-end: 8px; border-block-end: 1px solid var(--border); }
 .comment-new { padding-inline: 8px; }

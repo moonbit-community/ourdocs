@@ -14,6 +14,19 @@ priv struct CommentAnchor {
 }
 
 ///|
+#derive(Eq, FromJson)
+priv struct CommentSummary {
+  anchors : Array[CommentAnchor]
+  unresolved_count : Int32
+}
+
+///|
+let empty_comment_summary : CommentSummary = {
+  anchors: [],
+  unresolved_count: 0,
+}
+
+///|
 #derive(ToJson)
 priv struct CommentMarker {
   id : String
@@ -161,9 +174,9 @@ priv struct Comments {
   cursor : String
   page : CommentPage?
   detail : CommentDetail?
-  anchors : Array[CommentAnchor]
-  anchor_ticket : Int32
-  anchors_loading : Bool
+  summary : CommentSummary
+  summary_ticket : Int32
+  summary_loading : Bool
   ticket : Int32
   loading : Bool
   load_error : String
@@ -193,7 +206,7 @@ priv enum CommentMsg {
   RefreshComments
   CommentsLoaded(Int32, Response)
   ResolvedCommentsLoaded(Int32, Response)
-  CommentAnchorsLoaded(Int32, Response)
+  CommentSummaryLoaded(Int32, Response)
   CommentInput(String)
   RemoveCommentTarget
   SubmitComment
@@ -203,20 +216,20 @@ priv enum CommentMsg {
 }
 
 ///|
-fn load_comment_anchors(
+fn load_comment_summary(
   state : Comments,
   path : String,
   owner : String,
   emit : @rabbita.Emit[CommentMsg],
 ) -> (Comments, @rabbita.Cmd) {
-  let ticket = state.anchor_ticket + 1
+  let ticket = state.summary_ticket + 1
   (
-    { ..state, anchor_ticket: ticket, anchors_loading: true, },
+    { ..state, summary_ticket: ticket, summary_loading: true, },
     request(
-      path + "?anchors=1",
+      path + "?anchors=1&summary=1",
       "GET",
       Json::null(),
-      emit.map(response => CommentAnchorsLoaded(ticket, response)),
+      emit.map(response => CommentSummaryLoaded(ticket, response)),
       owner~,
     ),
   )
@@ -561,28 +574,39 @@ fn update_comments(
         emit,
       )
     RefreshComments if !state.posting && comments_visible() => {
-      let (next, anchors) = if state.anchors_loading {
+      let (next, summary) = if state.summary_loading {
         (state, @rabbita.none)
       } else {
-        load_comment_anchors(state, path, owner, emit)
+        load_comment_summary(state, path, owner, emit)
       }
       if state.comments_open() {
         let (next, panel) = refresh_comment_panel(next, path, owner, emit)
-        (next, @rabbita.batch([anchors, panel]))
+        (next, @rabbita.batch([summary, panel]))
       } else {
-        (next, anchors)
+        (next, summary)
       }
     }
-    CommentAnchorsLoaded(ticket, response) if ticket == state.anchor_ticket => {
-      let next = { ..state, anchors_loading: false, }
+    CommentSummaryLoaded(ticket, response) if ticket == state.summary_ticket => {
+      let next = { ..state, summary_loading: false, }
       match response.status {
-        401 => ({ ..next, anchors: [], }, expired)
-        403 | 404 => ({ ..next, anchors: [], }, @rabbita.none)
+        401 => ({ ..next, summary: empty_comment_summary, }, expired)
+        403 | 404 =>
+          ({ ..next, summary: empty_comment_summary, }, @rabbita.none)
         200 => {
-          let anchors : Array[CommentAnchor] = @json.from_json(response.data) catch {
-            _ => state.anchors
+          let summary : CommentSummary = try {
+            match response.data {
+              // Earlier servers return the anchors array without a count.
+              Array(_) =>
+                {
+                  anchors: @json.from_json(response.data),
+                  unresolved_count: 0,
+                }
+              _ => @json.from_json(response.data)
+            }
+          } catch {
+            _ => state.summary
           }
-          ({ ..next, anchors, }, @rabbita.none)
+          ({ ..next, summary, }, @rabbita.none)
         }
         _ => (next, @rabbita.none)
       }
@@ -732,13 +756,11 @@ fn update_comments(
       )
     CommentWritten(response, resolved) if state.posting => {
       let next = { ..state, posting: false, pending_link: None, }
-      let (next, anchors) = if (
-          response.status == 201 &&
-          state.mode is WriteComment &&
-          state.new_draft.target is Some(_)
+      let (next, summary) = if (
+          response.status == 201 && state.mode is WriteComment
         ) ||
         (response.status == 204 && resolved is Some(_)) {
-        load_comment_anchors(next, path, owner, emit)
+        load_comment_summary(next, path, owner, emit)
       } else {
         (next, @rabbita.none)
       }
@@ -748,10 +770,10 @@ fn update_comments(
       if state.pending_link is Some(id) && response.status != 401 {
         (
           next,
-          @rabbita.batch([anchors, command, emit(OpenComment(id, CommentLink))]),
+          @rabbita.batch([summary, command, emit(OpenComment(id, CommentLink))]),
         )
       } else {
-        (next, @rabbita.batch([anchors, command]))
+        (next, @rabbita.batch([summary, command]))
       }
     }
     JumpToComment => {
@@ -815,13 +837,16 @@ fn finish_comment_write(
       ..detail,
       thread: { ..detail.thread, resolved, },
     })
-    let anchors = if resolved && state.mode is ReadThread(id) {
-      state.anchors.filter(anchor => anchor.id != id)
+    let summary = if resolved && state.mode is ReadThread(id) {
+      {
+        ..state.summary,
+        anchors: state.summary.anchors.filter(anchor => anchor.id != id),
+      }
     } else {
-      state.anchors
+      state.summary
     }
     return load_comments(
-      { ..state, detail, anchors, reveal: StayAtMarker, },
+      { ..state, detail, summary, reveal: StayAtMarker, },
       path,
       owner,
       emit,
@@ -905,9 +930,9 @@ fn document_panel_component(
         cursor: "",
         page: None,
         detail: None,
-        anchors: [],
-        anchor_ticket: 0,
-        anchors_loading: false,
+        summary: empty_comment_summary,
+        summary_ticket: 0,
+        summary_loading: false,
         ticket: 0,
         loading: false,
         load_error: "",
@@ -920,13 +945,13 @@ fn document_panel_component(
         reveal: FollowDiscussion,
         reveal_behind_drawer: false,
       }
-      let (state, anchors) = if comments_visible() {
-        load_comment_anchors(state, path, owner, emit)
+      let (state, summary) = if comments_visible() {
+        load_comment_summary(state, path, owner, emit)
       } else {
         (state, @rabbita.none)
       }
       if !state.open {
-        return (state, @rabbita.batch([anchors, remember]))
+        return (state, @rabbita.batch([summary, remember]))
       }
       let (state, load) = match panel {
         CommentsPanel => refresh_comment_panel(state, path, owner, emit)
@@ -936,7 +961,7 @@ fn document_panel_component(
       (
         state,
         @rabbita.batch([
-          anchors,
+          summary,
           load,
           remember,
           change_comments_dialog(id, true, take_focus=false),
@@ -1027,7 +1052,7 @@ fn document_panel_component(
     (share, toasts)
   })
   let marker_json = state
-    .map(state => state.anchors)
+    .map(state => state.summary.anchors)
     .map3(
       live.map(live => live.revision),
       editor.state.map(view => (view.snapshot.document, view.composing)),

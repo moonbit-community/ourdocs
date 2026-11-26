@@ -53,11 +53,12 @@ fn document_comment_routes(
     account_reply(res, () => {
       let document = req.params["id"].to_owned()
       if query.get("anchors") == Some("1") {
-        return (
-          @json.to_json(db.document_comment_anchors(user, document)),
-          200,
-          private_headers(),
-        )
+        let payload = if query.get("summary") == Some("1") {
+          @json.to_json(db.document_comment_summary(user, document))
+        } else {
+          @json.to_json(db.document_comment_anchors(user, document))
+        }
+        return (payload, 200, private_headers())
       }
       (
         @json.to_json(

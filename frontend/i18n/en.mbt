@@ -105,6 +105,8 @@ let en_messages : Map[String, String] = {
   "inbox.commentMention": "{name} mentioned you in a comment",
   "inbox.commentReply": "{name} replied to your comment",
   "comments.title": "Comments",
+  "comments.unresolvedCount.one": "{count} unresolved discussion",
+  "comments.unresolvedCount.other": "{count} unresolved discussions",
   "comments.close": "Close comments",
   "comments.addSelection": "Comment on selection",
   "comments.new": "New comment",

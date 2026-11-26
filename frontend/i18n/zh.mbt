@@ -105,6 +105,7 @@ let zh_messages : Map[String, String] = {
   "inbox.commentMention": "{name} 在评论中提及了你",
   "inbox.commentReply": "{name} 回复了你的评论",
   "comments.title": "评论",
+  "comments.unresolvedCount.other": "{count} 条待解决的讨论",
   "comments.close": "关闭评论",
   "comments.addSelection": "评论选中文字",
   "comments.new": "新建评论",
