@@ -30,6 +30,24 @@ async function register(page,username){
   const description=await field.evaluate(input => document.getElementById(input.getAttribute('aria-describedby'))?.textContent);
   check(description===help,'the input exposes its own registration guidance');
  }
+ for (const theme of ['light', 'dark']) {
+  await page.emulateMedia({ colorScheme: theme });
+  await page.waitForFunction(theme => document.documentElement.dataset.theme === theme, theme);
+  await usernameField.press('Tab');
+  check(await displayNameField.evaluate(input => {
+   const style = getComputedStyle(input);
+   const rgb = style.borderBottomColor.match(/\d+/g).map(Number);
+   return input === document.activeElement && input.matches(':focus-visible') &&
+    style.outlineOffset === '-1px' && style.outlineColor === 'rgba(0, 0, 0, 0)' &&
+    style.borderBottomWidth === '1px' && Math.max(...rgb) - Math.min(...rgb) <= 25;
+  }), `the ${theme} registration input keeps a quiet inset keyboard focus cue`);
+  await displayNameField.press('End');
+  await page.screenshot({path:join(directory,`register-focus-${theme}.png`),fullPage:true});
+ }
+ await page.emulateMedia({forcedColors:'active'});
+ check(await displayNameField.evaluate(input => getComputedStyle(input).outlineColor !== 'rgba(0, 0, 0, 0)'),
+  'forced colors restore a visible outline');
+ await page.emulateMedia({colorScheme:null,forcedColors:null});
  await page.getByLabel('Email',{exact:true}).fill(username+'@example.com');
  await page.getByLabel('New password',{exact:true}).fill('PasswordForTesting123!');
  await page.getByRole('button',{name:'Create account',exact:true}).click();

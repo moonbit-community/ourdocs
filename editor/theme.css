@@ -32,6 +32,7 @@
   --editor-chrome-border: #e4e7ed;
   --editor-chrome-hover: #f0f2f5;
   --editor-chrome-pressed: #eaf0ff;
+  --ui-field-focus-edge: #808997;
   --ui-overlay-background: #ffffff;
   --ui-overlay-border: #8a929e;
   --ui-overlay-hover: #f0f2f5;
@@ -74,6 +75,7 @@
   --editor-chrome-border: #565d68;
   --editor-chrome-hover: #353940;
   --editor-chrome-pressed: #303f5b;
+  --ui-field-focus-edge: #7c8593;
   --ui-overlay-background: #2b3039;
   --ui-overlay-border: #747d8b;
   --ui-overlay-hover: #3a404b;
@@ -313,8 +315,8 @@ button.blocks-todo-due:hover { color: var(--blocks-ink); background: var(--ui-ov
 }
 span.blocks-code-filename { max-inline-size: 28ch; white-space: nowrap; overflow: hidden; }
 input.blocks-code-filename::placeholder { color: var(--blocks-code-muted); opacity: 1; }
+input.blocks-code-filename { --ui-compact-field-surface: var(--blocks-code-background); }
 input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
-.blocks-code-filename:focus-visible { outline: 2px solid var(--blocks-accent); outline-offset: -1px; }
 .blocks-code-controls :is(.blocks-code-icon-button, .blocks-native-code-picker) { color: var(--blocks-code-muted); border: 0; background: transparent; font: inherit; padding: 3px 6px; }
 .blocks-code-controls :is(input.blocks-code-filename, .ui-select-trigger.compact, .blocks-native-code-picker) { min-block-size: var(--blocks-code-control-size); }
 .blocks-code-controls .ui-select-trigger.compact { color: var(--blocks-code-muted); }
@@ -673,7 +675,22 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 .ui-select-options[data-select-open] { display: flex; flex-direction: column; }
 .ui-select-list { min-block-size: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-gutter: auto; }
 .ui-select-search { flex: none; box-sizing: border-box; inline-size: 100%; min-block-size: var(--ui-menu-row-min); padding: 6px var(--ui-menu-row-inset); margin-block-end: var(--ui-menu-group-space); border: 0; border-block-end: 1px solid var(--editor-chrome-border); background: transparent; color: inherit; font: inherit; }
-.ui-select-search:focus-visible { outline: 2px solid var(--blocks-accent); outline-offset: -2px; }
+.ui-compact-field { caret-color: currentColor; }
+.ui-compact-field::placeholder { color: var(--editor-chrome-muted); opacity: 1; }
+.editor-emoji-picker .ui-compact-field { --ui-compact-field-surface: var(--blocks-paper); }
+input.ui-compact-field:focus {
+  background-color: var(--ui-compact-field-surface, var(--ui-overlay-background));
+  background-color: color-mix(in srgb, var(--ui-compact-field-surface, var(--ui-overlay-background)), currentColor 3%);
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+}
+input.ui-compact-field:focus-visible {
+  border-block-end-color: var(--ui-field-focus-edge);
+}
+input.blocks-code-filename:focus-visible { box-shadow: inset 0 -1px var(--ui-field-focus-edge); }
+@media (forced-colors: active) {
+  input.ui-compact-field:focus-visible { outline-color: Highlight; }
+}
 .ui-select-empty { margin: 0; padding: 8px var(--ui-menu-row-inset); color: var(--editor-chrome-muted); }
 @supports (position-area: block-end span-inline-end) and (position-try-fallbacks: flip-block) {
   .ui-select-options[data-select-anchor] {

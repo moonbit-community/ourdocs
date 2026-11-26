@@ -274,6 +274,13 @@ try {
   await languages.getByRole('option', { name: 'Zig', exact: true }).waitFor();
   await page.mouse.move(2, 2);
   check(await visible(), 'the language menu keeps its trigger and neighboring actions visible');
+  check(await search.evaluate(field => {
+    const style = getComputedStyle(field);
+    const rgb = getComputedStyle(document.documentElement).getPropertyValue('--ui-field-focus-edge').trim()
+      .slice(1).match(/../g).map(channel => parseInt(channel, 16)).join(', ');
+    return field === document.activeElement && style.outlineColor === 'rgba(0, 0, 0, 0)' &&
+      style.borderBottomColor === `rgb(${rgb})` && style.borderBottomWidth === '1px' && style.boxShadow === 'none';
+  }), 'the focused language search uses a single neutral bottom border');
   assert.deepEqual(await languages.getByRole('option').evaluateAll(options =>
     options.map(option => [option.dataset.value, option.textContent])),
     languageCatalog.map(({ id, label }) => [id, label]), 'language selector shows the whole catalog with stable IDs');
@@ -347,6 +354,11 @@ try {
   check(await filename.inputValue() === '' && await filename.getAttribute('placeholder') === null,
     'new code blocks show a blank filename field');
   await filename.fill('example.mbt');
+  check(await filename.evaluate(field => {
+    const style = getComputedStyle(field);
+    return field === document.activeElement && style.outlineColor === 'rgba(0, 0, 0, 0)' &&
+      style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.boxShadow.includes('0px -1px 0px 0px inset');
+  }), 'the focused filename uses a single inset bottom marker');
   const beforeFilenameSelection = await state();
   await filename.press('ControlOrMeta+a');
   const filenameSelection = await filename.evaluate(input => [input.selectionStart, input.selectionEnd]);
