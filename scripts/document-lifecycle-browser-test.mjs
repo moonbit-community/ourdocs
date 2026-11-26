@@ -97,6 +97,20 @@ try {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   const create = page.getByRole('button', { name: 'New document', exact: true });
   await create.waitFor();
+  const sidebarDocument = id => page.locator('.sidebar .document-link[href="/documents/' + id + '"]');
+  for (let iteration = 0; iteration < 3; iteration++) {
+    for (const [id, title] of [['welcome', 'Welcome to our shared space'], [apiDoc.id, 'API renamed']]) {
+      await sidebarDocument(id).click();
+      await titleButton(title).waitFor();
+      await page.locator('.blocks-surface').waitFor();
+      await page.reload();
+      await titleButton(title).waitFor();
+      await page.locator('.blocks-surface').waitFor();
+    }
+  }
+  check(true, 'opening a document from the sidebar and reloading settles on the correct document');
+  await workspaceLink.click();
+  await create.waitFor();
   await page.screenshot({ path: join(directory, 'workspace-desktop.png'), fullPage: true });
   const before = (await (await api.get('/api/spaces/product/documents')).json()).documents.length;
   let requests = 0;

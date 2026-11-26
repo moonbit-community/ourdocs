@@ -346,8 +346,11 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .breadcrumbs > ol > li[hidden] { display: none; }
 .breadcrumbs > ol[data-breadcrumb-measuring] > li { display: flex; position: absolute; inline-size: max-content; }
 .breadcrumbs > ol[data-breadcrumb-measuring] > .breadcrumb-current { max-inline-size: 55%; }
-.breadcrumbs > ol[data-breadcrumb-measuring] > [data-breadcrumb-title-hidden="true"] { display: none; }
-.breadcrumb-root:has(~ .breadcrumb-current:not([hidden])) { max-inline-size: min(22ch, 45%); }
+.workspace-topbar[data-document-title-visible="true"] .breadcrumbs > ol > [data-breadcrumb-document] {
+  display: none;
+}
+.workspace-topbar:not([data-document-title-visible="true"]) .breadcrumb-root:has(~ .breadcrumb-current),
+.breadcrumb-root:has(~ .breadcrumb-current:not([data-breadcrumb-document])) { max-inline-size: min(22ch, 45%); }
 .breadcrumb-ancestor { max-inline-size: 22ch; }
 .breadcrumbs li > a { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .breadcrumbs li > a span:not(.icon) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

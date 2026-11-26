@@ -106,6 +106,7 @@ fn workspace_component(
     path,
     language,
   ) => workspace_breadcrumb_data(id, data, shared, path, language))
+  let breadcrumbs = workspace_breadcrumbs_component(breadcrumb_data)
   let newly_created : Ref[String?] = { val: None, }
   let controls = spaces_navigation(
     user,
@@ -350,12 +351,6 @@ fn workspace_component(
     },
     by=current => current,
   )
-  let breadcrumbs = workspace_breadcrumbs_component(
-    breadcrumb_data.map2(page, (data, page) => {
-      ..data,
-      title_visible: page.title_visible,
-    }),
-  )
   let pending_document = page.map(page => page.pending_export)
   let export_dialog = export_state.view3(language, pending_document, (
     state,
@@ -467,6 +462,7 @@ fn workspace_component(
           account,
           inbox,
           page.document_tools,
+          page.title_visible,
         ),
         main_(
           class="main-panel",
@@ -499,10 +495,13 @@ fn workspace_header(
   account : @html.Html,
   inbox : @html.Html,
   document_tools : @html.Html,
+  title_visible : Bool,
 ) -> @html.Html {
   header(
     class="workspace-topbar",
-    attrs=Attrs::build().data_set("workspace-home", at_workspace.to_string()),
+    attrs=Attrs::build()
+      .data_set("workspace-home", at_workspace.to_string())
+      .data_set("document-title-visible", title_visible.to_string()),
     [
       if layout.collapsed {
         button(
