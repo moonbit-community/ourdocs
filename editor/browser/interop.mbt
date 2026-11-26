@@ -628,9 +628,10 @@ extern "js" fn register(
   #|      const activeAnnotation = (entry.annotation || entry.annotationStyle) && paintAnnotation(entry);
   #|      paintAnnotationLines(entry, activeAnnotation);
   #|      const caret = entry.element.parentElement.querySelector('[data-blocks-caret]');
-  #|      if (manager.active !== entry || entry.inputLocks.size) { clearBlockSelection(entry); if (caret) caret.hidden = true; return; }
+  #|      if (manager.active !== entry || entry.inputLocks.size) { entry.syntax.focusBracket('', 0); clearBlockSelection(entry); if (caret) caret.hidden = true; return; }
   #|      const { anchor, focus } = entry.state;
   #|      if (!matchesRender(entry)) {
+  #|        entry.syntax.focusBracket('', 0);
   #|        clearHighlights();
   #|        clearBlockSelection(entry);
   #|        // Model input is synchronous; Rabbita may render on a later frame.
@@ -639,6 +640,12 @@ extern "js" fn register(
   #|        return;
   #|      }
   #|      const start=Math.min(anchor,focus),end=Math.max(anchor,focus),showBlocks=(document.activeElement===entry.element||chromeOwnsFocus(entry))&&document.hasFocus();
+  #|      const bracketLeaf = anchor === focus && !manager.composing && !entry.state.composing &&
+  #|        !entry.state.readOnly && document.hasFocus() &&
+  #|        (document.activeElement === entry.element || manager.context?.ownsFocus?.(entry.element))
+  #|        ? entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length)
+  #|        : null;
+  #|      entry.syntax.focusBracket(bracketLeaf?.id ?? '', bracketLeaf ? focus - bracketLeaf.start : 0);
   #|      const selectedBlocks=new Set(), wholeCodes=new Set();
   #|      if(showBlocks&&entry.state.selectedCode){
   #|        const selected=leafElement(entry,entry.state.selectedCode)?.closest('.blocks-code-container');
@@ -743,6 +750,7 @@ extern "js" fn register(
   #|      }
   #|      const previous = manager.attached;
   #|      if (previous) finishComposition(previous);
+  #|      manager.active?.syntax.focusBracket('', 0);
   #|      manager.active = entry;
   #|      manager.attached = null;
   #|      if (previous) {
@@ -1267,6 +1275,7 @@ extern "js" fn register(
   #|        if(!manager.active||manager.active.inputLocks.size)return;
   #|        manager.owner = manager.active;
   #|        manager.composing = true;
+  #|        manager.owner.syntax.focusBracket('', 0);
   #|        // A full selection across a table would remove structure. Keep preedit
   #|        // in the input context so cancelling never commits that removal.
   #|        const {text,anchor,focus,blockCount}=manager.owner.state;
@@ -1323,6 +1332,7 @@ extern "js" fn register(
   #|            if (document.activeElement === element || manager.context.ownsFocus?.(element)) return;
   #|            endSelection();
   #|            finishComposition(entry);
+  #|            entry.syntax.focusBracket('', 0);
   #|            send(entry, 'blur');
   #|            if (manager.attached === entry) { detachContext(entry); manager.attached = null; }
   #|            const caret = element.parentElement?.querySelector('[data-blocks-caret]');
@@ -1627,6 +1637,7 @@ extern "js" fn register(
   #|        entry.inputRestore={focused:document.activeElement===entry.element||!!manager.context.ownsFocus?.(entry.element),editable:entry.element.getAttribute('contenteditable')};
   #|      }
   #|      entry.inputLocks.add(token);entry.element.dataset.inputSuspended='';entry.element.contentEditable='false';
+  #|      entry.syntax.focusBracket('', 0);
   #|      if(manager.attached===entry){detachContext(entry);manager.attached=null;}
   #|      if(manager.active===entry){manager.active=null;clearHighlights();}
   #|      if(document.activeElement===entry.element)entry.element.blur();

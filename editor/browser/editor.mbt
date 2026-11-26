@@ -28,6 +28,7 @@ priv struct WireLeaf {
   text : String
   list : Bool
   language : String
+  bracket_matching : Bool
   is_atom : Bool
   mention_spans : Array[(Int32, Int32)]
   inline_code_spans : Array[(Int32, Int32)]
@@ -114,6 +115,8 @@ fn wire(state : @collab.View) -> String {
       },
       inline_code_spans: @core.inline_code_spans(leaf.runs),
       language: leaf.kind.code_language().unwrap_or(""),
+      bracket_matching: leaf.kind.is_code() &&
+      leaf.kind.code_display().bracket_matching,
     }),
   }
   .to_json()
@@ -485,6 +488,7 @@ pub fn create(
         filename: "File name",
         settings: "Code settings",
         line_numbers: "Show line numbers",
+        bracket_matching: "Match brackets",
         limit_height: "Limit maximum height",
         resize_height: "Resize code block",
       }),
@@ -1015,6 +1019,7 @@ fn render_blocks(
       .class("blocks-code-block")
       .data_set("code-language", language)
       .data_set("word-wrap", code_display.word_wrap.to_string())
+      .data_set("bracket-matching", code_display.bracket_matching.to_string())
     } else {
       attrs
     }
@@ -1103,9 +1108,11 @@ fn render_blocks(
                 label: code_view_labels.settings,
                 wrap_label,
                 line_numbers_label: code_view_labels.line_numbers,
+                bracket_matching_label: code_view_labels.bracket_matching,
                 height_label: code_view_labels.limit_height,
                 wrapped: code_display.word_wrap,
                 line_numbers,
+                bracket_matching: code_display.bracket_matching,
                 height_limited: limited,
                 disabled: composing,
                 read_only,
@@ -1113,6 +1120,8 @@ fn render_blocks(
                   match option {
                     "word-wrap" => emit(Dispatch(ToggleCodeWordWrap(id)))
                     "line-numbers" => emit(Dispatch(ToggleCodeLineNumbers(id)))
+                    "bracket-matching" =>
+                      emit(Dispatch(ToggleCodeBracketMatching(id)))
                     "limit-height" => emit(Dispatch(ToggleCodeHeightLimit(id)))
                     _ => @rabbita.none
                   }

@@ -44,15 +44,37 @@ pub(all) struct CodeHeight {
 }
 
 ///|
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug, ToJson)
 pub(all) struct CodeDisplay {
   word_wrap : Bool
   line_numbers : Bool
+  bracket_matching : Bool
 }
 
 ///|
 pub fn CodeDisplay::default() -> CodeDisplay {
-  { word_wrap: false, line_numbers: true, }
+  { word_wrap: false, line_numbers: true, bracket_matching: true, }
+}
+
+///|
+pub impl @json.FromJson for CodeDisplay with fn from_json(json, path) {
+  guard json is Object(fields) else {
+    raise path.error("Expected an object for code display options")
+  }
+  {
+    word_wrap: @json.from_json(
+      fields.get("word_wrap").unwrap_or(Json::null()),
+      path=path.add_key("word_wrap"),
+    ),
+    line_numbers: @json.from_json(
+      fields.get("line_numbers").unwrap_or(Json::null()),
+      path=path.add_key("line_numbers"),
+    ),
+    bracket_matching: @json.from_json(
+      fields.get("bracket_matching").unwrap_or(Json::boolean(true)),
+      path=path.add_key("bracket_matching"),
+    ),
+  }
 }
 
 ///|
@@ -194,6 +216,14 @@ fn update_code_settings(state : State, id : String, command : Command) -> State 
         height,
         { ..display, line_numbers, },
         SetCodeLineNumbers(id, line_numbers),
+      )
+    }
+    ToggleCodeBracketMatching(_) => {
+      let bracket_matching = !display.bracket_matching
+      (
+        height,
+        { ..display, bracket_matching, },
+        SetCodeBracketMatching(id, bracket_matching),
       )
     }
     _ => return state

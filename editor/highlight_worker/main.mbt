@@ -27,6 +27,8 @@ struct BlockState {
   mut source : String
   mut revision : Int32
   mut tokenizer : Tokenizer?
+  mut brackets : BracketIndex?
+  mut bracket_scan_failed : Bool
   mut from : Int32
   mut to : Int32
   mut loading : Bool
@@ -35,6 +37,10 @@ struct BlockState {
 
 ///|
 let blocks : Map[String, BlockState] = Map([])
+
+///|
+// The latest queried block owns the index, bounded by the source size limit.
+let indexed_block : Ref[String?] = { val: None, }
 
 ///|
 fn splits_surrogate(text : String, offset : Int32) -> Bool {
@@ -63,11 +69,73 @@ fn fail(
 }
 
 ///|
+fn match_brackets(key : String, state : BlockState, request : Request) -> Unit {
+  let caret = request.from
+  guard caret >= 0 && caret <= state.source.length() else {
+    fail(
+      key,
+      state.revision,
+      "Invalid bracket position",
+      request=request.request,
+    )
+    return
+  }
+  if indexed_block.val != Some(key) {
+    if indexed_block.val is Some(previous) && blocks.get(previous) is Some(old) {
+      old.brackets = None
+      old.bracket_scan_failed = false
+    }
+    indexed_block.val = Some(key)
+  }
+  if state.brackets is None && !state.bracket_scan_failed {
+    let index = BracketIndex::new(state.source.length())
+    let stack : Array[Int32] = []
+    if state.language == "text" {
+      index.scan(stack, state.source, 0, state.source.length())
+      state.brackets = Some(index)
+    } else if state.tokenizer is Some(tokenizer) {
+      if scan_bracket_tokens(tokenizer, state.source.length(), (start, end) => {
+          index.scan(stack, state.source, start, end)
+        }) {
+        state.brackets = Some(index)
+      } else {
+        state.bracket_scan_failed = true
+      }
+    }
+  }
+  let mut offset = caret
+  let mut partner = -1
+  if state.brackets is Some(index) {
+    partner = index.match_at(offset)
+    if partner < 0 {
+      offset -= 1
+      partner = index.match_at(offset)
+    }
+  }
+  let value : Json = {
+    "key": key,
+    "revision": state.revision,
+    "request": request.request,
+    "offset": offset,
+    "partner": partner,
+  }
+  reply(value.stringify())
+}
+
+///|
 fn process(key : String, state : BlockState, edit? : Change) -> Unit {
   guard blocks.get(key) is Some(current) && physical_equal(current, state) else {
     return
   }
-  if state.tokenizer is Some(tokenizer) {
+  if state.language == "text" {
+    let value : Json = {
+      "key": key,
+      "revision": state.revision,
+      "request": state.request,
+      "ranges": [],
+    }
+    reply(value.stringify())
+  } else if state.tokenizer is Some(tokenizer) {
     let revision = state.revision
     let change = match edit {
       Some(edit) => @json.to_json(edit)
@@ -138,7 +206,7 @@ fn receive(raw : String) -> Unit {
     return
   }
   if request.kind == "open" {
-    if request.language == "text" || !@core.is_code_language(request.language) {
+    if !@core.is_code_language(request.language) {
       fail(
         request.key,
         request.revision,
@@ -174,6 +242,8 @@ fn receive(raw : String) -> Unit {
       source: request.source,
       revision: request.revision,
       tokenizer: None,
+      brackets: None,
+      bracket_scan_failed: false,
       from: request.from.max(0).min(request.source.length()),
       to: request.to.max(request.from.max(0)).min(request.source.length()),
       loading: false,
@@ -247,6 +317,10 @@ fn receive(raw : String) -> Unit {
         text: source[prefix:source.length() - suffix].to_owned(),
       })
     }
+    if source != state.source {
+      state.brackets = None
+      state.bracket_scan_failed = false
+    }
     state.source = source
     state.revision = request.revision
   }
@@ -257,6 +331,10 @@ fn receive(raw : String) -> Unit {
       "Syntax revision mismatch",
       request=request.request,
     )
+    return
+  }
+  if request.kind == "bracket" {
+    match_brackets(request.key, state, request)
     return
   }
   state.request = request.request

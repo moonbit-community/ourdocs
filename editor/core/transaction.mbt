@@ -951,7 +951,8 @@ fn State::apply_literal(self : State, command : Command) -> State {
     ToggleCodeHeightLimit(id)
     | ResizeCodeBlock(id, _)
     | ToggleCodeWordWrap(id)
-    | ToggleCodeLineNumbers(id) => update_code_settings(self, id, command)
+    | ToggleCodeLineNumbers(id)
+    | ToggleCodeBracketMatching(id) => update_code_settings(self, id, command)
     SetTodoChecked(id, checked) => {
       if self.composing {
         return self
@@ -1217,6 +1218,11 @@ fn State::apply_literal(self : State, command : Command) -> State {
               if display.line_numbers != previous.line_numbers {
                 operations.push(
                   SetCodeLineNumbers(leaf.id, display.line_numbers),
+                )
+              }
+              if display.bracket_matching != previous.bracket_matching {
+                operations.push(
+                  SetCodeBracketMatching(leaf.id, display.bracket_matching),
                 )
               }
             }

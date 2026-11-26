@@ -13,6 +13,8 @@ import {
 // Types and methods
 type BlockState
 
+type BracketIndex
+
 #derive(@json.FromJson)
 type Capture
 

@@ -375,6 +375,7 @@ let zh_messages : Map[String, String] = {
   "editor.codeFilename": "文件名",
   "editor.codeSettings": "代码块设置",
   "editor.codeLineNumbers": "显示行号",
+  "editor.codeBracketMatching": "括号匹配",
   "editor.codeLimitHeight": "限制最大高度",
   "editor.codeResizeHeight": "调整代码块高度",
   "editor.codeLanguage": "代码语言",

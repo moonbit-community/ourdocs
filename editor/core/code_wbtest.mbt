@@ -123,6 +123,19 @@ test "cross-block selections close code edges and preserve prose offsets" {
 }
 
 ///|
+test "historical code display options default to matching brackets" {
+  let display : CodeDisplay = @json.from_json({
+    "word_wrap": true,
+    "line_numbers": false,
+  })
+  assert_eq(display, {
+    word_wrap: true,
+    line_numbers: false,
+    bracket_matching: true,
+  })
+}
+
+///|
 test "the expanded language catalog preserves existing IDs and common aliases" {
   assert_true(code_languages.length() >= 154)
   for language in legacy_code_languages {

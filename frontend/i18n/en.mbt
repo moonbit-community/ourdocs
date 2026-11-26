@@ -376,6 +376,7 @@ let en_messages : Map[String, String] = {
   "editor.codeFilename": "File name",
   "editor.codeSettings": "Code settings",
   "editor.codeLineNumbers": "Show line numbers",
+  "editor.codeBracketMatching": "Match brackets",
   "editor.codeLimitHeight": "Limit maximum height",
   "editor.codeResizeHeight": "Resize code block",
   "editor.codeLanguage": "Code language",

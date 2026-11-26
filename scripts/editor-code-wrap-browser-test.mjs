@@ -9,6 +9,7 @@ const left=page.locator('[data-editor-panel="editor.left"]'),right=page.locator(
 const settings=left.locator('[data-code-settings]'),menu=left.locator('.blocks-code-settings-menu');
 const toggle=menu.getByRole('menuitemcheckbox',{name:'Word wrap',exact:true});
 const numbers=menu.getByRole('menuitemcheckbox',{name:'Show line numbers',exact:true});
+const brackets=menu.getByRole('menuitemcheckbox',{name:'Match brackets',exact:true});
 const gutter=left.locator('.blocks-code-gutter');
 const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 const state=()=>surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state);
@@ -173,6 +174,7 @@ try{
  await settings.press('ArrowDown');await menu.waitFor();
  check(await toggle.getAttribute('aria-checked')==='false'&&await code.getAttribute('data-word-wrap')==='false','code defaults to horizontal scrolling');
  check(await numbers.getAttribute('aria-checked')==='true'&&(await gutter.locator('span').allTextContents()).join() === '1,2','line numbers are on by default and number physical lines');
+ check(await brackets.getAttribute('aria-checked') === 'true', 'bracket matching is enabled by default');
  const original=await code.evaluate(el=>({height:el.getBoundingClientRect().height,width:el.clientWidth,overflow:el.scrollWidth}));check(original.overflow>original.width,'long code overflows horizontally before wrapping');
  const before=await state(),stats=await surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).syntax.stats());
  await menu.press('Space');await page.waitForFunction(()=>document.querySelector('[data-editor-panel="editor.left"] [data-menu-item="word-wrap"]')?.getAttribute('aria-checked')==='true');await frames();
@@ -186,9 +188,27 @@ try{
  await right.locator('.blocks-code-gutter').waitFor({state:'detached'});
  check(await numbers.getAttribute('aria-checked')==='false','collaborators see the saved line number setting');
  await numbers.click();await gutter.waitFor();
+ await brackets.click();
+ await right.locator('.blocks-code-block[data-bracket-matching="false"]').waitFor();
+ check(await brackets.getAttribute('aria-checked') === 'false', 'disabling bracket matching updates the other editor');
+ await menu.press('Escape');
+ const open = source.indexOf('('), close = source.lastIndexOf(')');
+ const matchName = 'syntax-' + await surface.getAttribute('id') + '-bracket';
+ await select(open);
+ check(!await page.evaluate(name => CSS.highlights.has(name), matchName), 'disabled brackets leave no matching highlight');
+ await settings.press('ArrowDown');
+ await brackets.click();
  await menu.press('Escape');await menu.waitFor({state:'hidden'});
  check(await settings.evaluate(button=>button===document.activeElement),'Escape returns focus to the settings button');
  const afterStats=await surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).syntax.stats());check(afterStats[0].full===stats[0].full&&afterStats[0].incremental===stats[0].incremental,'updating display settings does not reparse source');
+ await select(open);
+ await page.waitForFunction(({ name, open, close }) => {
+   const ranges = [...(CSS.highlights.get(name) || [])];
+   return ranges.length === 2 && ranges[0].startOffset === open && ranges[1].startOffset === close;
+ }, { name: matchName, open, close });
+ check(true, 'the caret paints both matching delimiters on the original text node');
+ await select(open, close);
+ check(!await page.evaluate(name => CSS.highlights.has(name), matchName), 'range selection clears the bracket highlight');
  await select(200);const caret=await left.locator('[data-blocks-caret]').boundingBox(),bounds=await code.boundingBox();check(caret.x>=bounds.x&&caret.x<bounds.x+bounds.width&&caret.y>bounds.y+20,'caret follows the wrapped visual row');
  await page.keyboard.press('ArrowUp');await frames();check((await state()).focus<200&&(await state()).text===source,'vertical navigation follows wrapped rows without editing code');
  await left.locator('[data-copy-code]').click();await page.waitForFunction(()=>window.__wrappedCopy.length>0);check(await page.evaluate(()=>window.__wrappedCopy.at(-1))===source,'wrapped code copies exact unmodified source');
@@ -196,12 +216,13 @@ try{
  await menu.press('Escape');
  await left.getByRole('button',{name:'Make read-only',exact:true}).click();await page.waitForFunction(()=>document.querySelector('[data-editor-panel="editor.left"] .blocks-surface')?.getAttribute('aria-readonly')==='true');
  await settings.click();await menu.waitFor();
- check(await toggle.isDisabled() && await numbers.isDisabled() && await toggle.getAttribute('aria-checked') === 'false',
+ check(await toggle.isDisabled() && await numbers.isDisabled() && await brackets.isDisabled() && await toggle.getAttribute('aria-checked') === 'false',
    'read-only readers can inspect the saved settings');
  await page.getByRole('button',{name:'中文',exact:true}).click();await menu.waitFor({state:'hidden'});
  await settings.click();const localizedWrap=menu.getByRole('menuitemcheckbox',{name:'自动换行',exact:true});
  await localizedWrap.waitFor();
  check(await localizedWrap.getAttribute('aria-checked')==='false','wrap toggle uses the locale catalog');
+ check(await menu.getByRole('menuitemcheckbox', { name: '括号匹配' }).count() === 1, 'bracket matching uses the locale catalog');
  check(await menu.getByRole('menuitemcheckbox', { name: '限制最大高度' }).count() === 1, 'height setting uses the locale catalog');
  await page.setViewportSize({width:390,height:844});await frames();check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'wrapped code controls fit a narrow screen');
  await checkHeightLimit();

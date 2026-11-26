@@ -31,6 +31,12 @@ fn code_setting_items(
       disabled~,
     ),
     @menu.Item::new(
+      "bracket-matching",
+      options.bracket_matching_label,
+      checked=Some(options.bracket_matching),
+      disabled~,
+    ),
+    @menu.Item::new(
       "limit-height",
       options.height_label,
       checked=Some(options.height_limited),

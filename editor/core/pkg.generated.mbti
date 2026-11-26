@@ -145,12 +145,14 @@ pub fn CellVerticalAlignment::not_equal(Self, Self) -> Bool
 pub fn CellVerticalAlignment::to_json(Self) -> @json.Json
 pub fn CellVerticalAlignment::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+#derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct CodeDisplay {
   word_wrap : Bool
   line_numbers : Bool
+  bracket_matching : Bool
 }
 pub fn CodeDisplay::default() -> Self
+pub impl @json.FromJson for CodeDisplay
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct CodeHeight {
@@ -180,6 +182,7 @@ pub(all) enum Command {
   ResizeCodeBlock(String, Int32?)
   ToggleCodeWordWrap(String)
   ToggleCodeLineNumbers(String)
+  ToggleCodeBracketMatching(String)
   SetTodoChecked(String, Bool)
   SetTodoDue(String, TodoDue?)
   InsertDivider
@@ -382,6 +385,7 @@ pub(all) enum Operation {
   SetCodeHeight(String, Int32?)
   SetCodeWordWrap(String, Bool)
   SetCodeLineNumbers(String, Bool)
+  SetCodeBracketMatching(String, Bool)
   SetListDepth(String, Int32)
   SetTodoChecked(String, Bool)
   SetTodoDue(String, TodoDue?)

@@ -10,6 +10,8 @@ Enter inserts LF and retains the current line's leading whitespace. Shift+Enter 
 
 Cmd/Ctrl+A selects the current code block's source, or the block itself when empty. Press it again to select the document.
 
+Match brackets is a saved code block option that starts enabled. It highlights matching parentheses, square brackets, and braces next to the caret. Comments, strings, and regular expressions are excluded when the lexer identifies them. Expressions embedded in strings can match their delimiters.
+
 Selections that cross block boundaries include whole code blocks. Text outside those blocks follows the selection endpoints, and selections within one code block use character offsets.
 
 Limit maximum height lets code scroll once the block reaches an 800:480 width-to-height ratio. Drag the bottom edge or use Up and Down on the focused resize handle to set the block height, including when the source is short. Double-click the edge or press Enter on the handle to restore automatic sizing. The limit and custom height are shared with collaborators and saved with the document. Read-only viewers see the saved height.
@@ -29,6 +31,8 @@ The browser derives changed intervals from consecutive domain projections. Worke
 Code near the viewport receives syntax ranges before it enters view. Short source is highlighted as a whole, and short unwrapped blocks keep their line numbers ready. Longer source is queried with a margin around the visible range. The editor releases idle tokenizers outside the margin and keeps at most 16 blocks open. The worker independently limits documents to 32 and source to 2,097,152 UTF-16 units. Tokenization has a 150 ms budget, queries have a 200 ms budget, captures have a 20,000 limit, and transport has a five-second watchdog. The worker checks elapsed time after the synchronous tokenizer returns. Errors or exhausted budgets preserve editable source as plain text.
 
 Pierre supplies ordered, disjoint token records. MoonBit clips and colors them in one pass, merging adjacent ranges of the same color.
+
+The first bracket query for the current block and source revision builds a pair index in a linear stack pass over the tokenized source. The worker retains one index and resolves further caret lookups in constant time. Source edits invalidate the index. The lookup includes pairs outside the syntax viewport, while plain text code uses its literal characters.
 
 This version does not add block or line virtualization, document search, language autodetection, an LSP or completion. Source remains in the normal document DOM and existing selection model.
 

@@ -405,6 +405,7 @@ try {
       ?.style.getPropertyValue('--blocks-code-height') === height, expected);
   const waitForCodeDisplay = page => page.waitForFunction(() =>
     document.querySelector('.blocks-code-block')?.dataset.wordWrap === 'true' &&
+    document.querySelector('.blocks-code-block')?.dataset.bracketMatching === 'false' &&
     document.querySelector('.blocks-code-body')?.dataset.lineNumbers === 'false' &&
     document.querySelector('.blocks-code-filename')?.value === 'example.mbt');
   const filename = surface(a).getByRole('textbox', { name: 'File name', exact: true });
@@ -414,6 +415,7 @@ try {
   const codeHeightLimit = a.getByRole('menuitemcheckbox', { name: 'Limit maximum height' });
   await a.getByRole('menuitemcheckbox', { name: 'Word wrap' }).click();
   await a.getByRole('menuitemcheckbox', { name: 'Show line numbers' }).click();
+  await a.getByRole('menuitemcheckbox', { name: 'Match brackets' }).click();
   await waitForCodeDisplay(a);
   await waitForCodeDisplay(b);
   check(true, 'filename, wrapping and line numbers are shared with the other session');

@@ -27,6 +27,7 @@ pub(all) struct CodeViewLabels {
   filename : String
   settings : String
   line_numbers : String
+  bracket_matching : String
   limit_height : String
   resize_height : String
 }
@@ -38,9 +39,11 @@ pub(all) struct CodeDisplayOptions {
   label : String
   wrap_label : String
   line_numbers_label : String
+  bracket_matching_label : String
   height_label : String
   wrapped : Bool
   line_numbers : Bool
+  bracket_matching : Bool
   height_limited : Bool
   disabled : Bool
   read_only : Bool
@@ -54,9 +57,11 @@ pub impl Eq for CodeDisplayOptions with fn equal(self, other) {
   self.label == other.label &&
   self.wrap_label == other.wrap_label &&
   self.line_numbers_label == other.line_numbers_label &&
+  self.bracket_matching_label == other.bracket_matching_label &&
   self.height_label == other.height_label &&
   self.wrapped == other.wrapped &&
   self.line_numbers == other.line_numbers &&
+  self.bracket_matching == other.bracket_matching &&
   self.height_limited == other.height_limited &&
   self.disabled == other.disabled &&
   self.read_only == other.read_only
@@ -110,6 +115,15 @@ fn native_code_display_options(options : CodeDisplayOptions) -> @html.Html {
             options.line_numbers.to_string(),
           ),
           options.line_numbers_label,
+        ),
+        @html.button(
+          type_="button",
+          disabled=locked,
+          on_click=(options.change)("bracket-matching"),
+          attrs=@html.Attrs::build().aria_pressed(
+            options.bracket_matching.to_string(),
+          ),
+          options.bracket_matching_label,
         ),
         @html.button(
           type_="button",

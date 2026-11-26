@@ -11,12 +11,26 @@ extern "js" fn prepare_tokenizer(
   #|  const module = globalThis.ourdocsPierre ??= import(new URL('pierre.mjs', self.location.href)).then(api => ({
   #|    LiveTokenizer: api.LiveTokenizer,
   #|    tokenNames: api.tokenNames,
+  #|    bracketIgnored: api.tokenNames.map(name =>
+  #|      /^(?:comment|string)(?:\.|$)/.test(name) || name === 'property.json_key'),
   #|    // Raw records carry roles. OurDocs applies its existing CSS palette.
   #|    theme: { name: 'OurDocs', appearance: 'light', style: { syntax: {} } },
   #|  }));
+  #|  function walkTokens(entry, line, visit) {
+  #|    const { data, format } = entry.tokenizer.getLineRecords(line);
+  #|    const base = entry.starts[line], wide = format === 'wide32';
+  #|    let start = base;
+  #|    for (let index = 0; index < data.length; index += wide ? 2 : 1) {
+  #|      const record = data[index];
+  #|      const end = base + (wide ? record : record & 0xffffff);
+  #|      const kind = wide ? data[index + 1] : record >>> 24;
+  #|      if (visit(start, end, kind) === false) break;
+  #|      start = end;
+  #|    }
+  #|  }
   #|  module.then(api => {
   #|    const lang = language === 'commonlisp' ? 'lisp' : language;
-  #|    callback({ ...api, lang, full: 0, incremental: 0 }, '');
+  #|    callback({ ...api, lang, walkTokens, full: 0, incremental: 0 }, '');
   #|  }, error => callback({}, String(error)));
   #|}
 
@@ -73,20 +87,13 @@ extern "js" fn tokenize(
   #|    const captures = [];
   #|    const first = lineAt(entry.starts, from), last = lineAt(entry.starts, to - 1);
   #|    for (let line = first; from < to && line <= last; line++) {
-  #|      const { data, format } = entry.tokenizer.getLineRecords(line);
-  #|      const base = entry.starts[line], wide = format === 'wide32';
-  #|      let start = base;
-  #|      for (let i = 0; i < data.length; i += wide ? 2 : 1) {
-  #|        const record = data[i];
-  #|        const end = base + (wide ? record : record & 0xffffff);
-  #|        const kind = wide ? data[i + 1] : record >>> 24;
+  #|      entry.walkTokens(entry, line, (start, end, kind) => {
   #|        if (kind && end > from && start < to) {
   #|          if (captures.length >= 20000) throw new Error('Syntax capture budget exceeded');
   #|          captures.push({ start, end, name: entry.tokenNames[kind] });
   #|        }
-  #|        start = end;
-  #|        if (start >= to) break;
-  #|      }
+  #|        return end < to;
+  #|      });
   #|      if (performance.now() - started > 200) throw new Error('Syntax query budget exceeded');
   #|    }
   #|    result = JSON.stringify({
@@ -98,6 +105,32 @@ extern "js" fn tokenize(
   #|    return;
   #|  }
   #|  callback(result, '');
+  #|}
+
+///|
+extern "js" fn scan_bracket_tokens(
+  tokenizer : Tokenizer,
+  length : Int32,
+  scan : (Int32, Int32) -> Unit,
+) -> Bool =
+  #|(entry, length, scan) => {
+  #|  const deadline = performance.now() + 150;
+  #|  let cursor = 0;
+  #|  try {
+  #|    for (let line = 0; line < entry.starts.length; line++) {
+  #|      entry.walkTokens(entry, line, (start, end, kind) => {
+  #|        if (entry.bracketIgnored[kind]) {
+  #|          if (cursor < start) scan(cursor, start);
+  #|          cursor = end;
+  #|        }
+  #|      });
+  #|      if (performance.now() > deadline) return false;
+  #|    }
+  #|    if (cursor < length) scan(cursor, length);
+  #|    return performance.now() <= deadline;
+  #|  } catch {
+  #|    return false;
+  #|  }
   #|}
 
 ///|

@@ -114,6 +114,7 @@ pub(all) enum Operation {
   SetCodeHeight(String, Int32?)
   SetCodeWordWrap(String, Bool)
   SetCodeLineNumbers(String, Bool)
+  SetCodeBracketMatching(String, Bool)
   SetListDepth(String, Int32)
   SetTodoChecked(String, Bool)
   SetTodoDue(String, TodoDue?)
@@ -188,6 +189,7 @@ pub(all) enum Command {
   ResizeCodeBlock(String, Int32?)
   ToggleCodeWordWrap(String)
   ToggleCodeLineNumbers(String)
+  ToggleCodeBracketMatching(String)
   SetTodoChecked(String, Bool)
   SetTodoDue(String, TodoDue?)
   InsertDivider

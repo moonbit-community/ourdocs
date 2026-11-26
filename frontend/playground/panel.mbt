@@ -15,6 +15,7 @@ fn editor_panel(
       filename: @i18n.text(language, "editor.codeFilename"),
       settings: @i18n.text(language, "editor.codeSettings"),
       line_numbers: @i18n.text(language, "editor.codeLineNumbers"),
+      bracket_matching: @i18n.text(language, "editor.codeBracketMatching"),
       limit_height: @i18n.text(language, "editor.codeLimitHeight"),
       resize_height: @i18n.text(language, "editor.codeResizeHeight"),
     }),

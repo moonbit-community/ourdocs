@@ -120,6 +120,46 @@ try {
         }
         close('interpolation');
       }
+      const bracket = (key, from, revision = 1) => request({ kind: 'bracket', key, from, revision });
+      for (const [language, source, pairs, ignored] of [
+        ['moonbit', 'fn f() {\n  println("😀 \\{items[0]} [text]")\n  // [comment]\n}', [
+          [source => source.indexOf('{'), source => source.lastIndexOf('}')],
+          [source => source.indexOf('[0]'), source => source.indexOf('[0]') + 2],
+          [source => source.indexOf('\\{') + 1, source => source.indexOf('} [text]')],
+        ], ['[text]', '[comment]']],
+        ['javascript', 'const x = [\n  /\\[notCode\\]/, "😀{literal}",\n  // (comment)\n  { value: 1 }\n];', [
+          [source => source.indexOf('['), source => source.lastIndexOf(']')],
+        ], ['{literal}', '(comment)', '[notCode']],
+        ['json', '{ "[key]": [1] }', [[source => source.indexOf('[1]'), source => source.indexOf('[1]') + 2]], ['[key]']],
+      ]) {
+        const key = 'brackets-' + language;
+        const opened = await request({ kind: 'open', key, language, source, to: 12 });
+        check(!opened.error, language + ' opens a partial syntax viewport for bracket matching');
+        for (const [open, closeAt] of pairs) {
+          const left = open(source), right = closeAt(source);
+          const forward = await bracket(key, left), backward = await bracket(key, right);
+          check(forward.offset === left && forward.partner === right, language + ' matches the opening bracket');
+          check(backward.offset === right && backward.partner === left, language + ' matches the closing bracket');
+        }
+        for (const value of ignored) {
+          const result = await bracket(key, source.indexOf(value));
+          check(result.partner === -1, language + ' skips bracket in ' + value);
+        }
+        const unchanged = await request({ key, language, to: 12 });
+        check(unchanged.full === 1 && unchanged.incremental === 0, language + ' caret lookups reuse syntax state');
+        close(key);
+      }
+      const text = 'x(😀[y])\n([)]\n{}\n';
+      const plain = await request({ kind: 'open', key: 'plain-brackets', source: text });
+      check(!plain.error && !plain.ranges.length, 'plain text opens without syntax coloring');
+      check((await bracket('plain-brackets', 1)).partner === text.indexOf(')'), 'plain text matches around UTF-16 input');
+      check((await bracket('plain-brackets', text.indexOf(')') + 1)).partner === 1, 'matching can use the bracket immediately before the caret');
+      check((await bracket('plain-brackets', text.indexOf('([)]'))).partner === -1, 'crossed delimiters remain unmatched');
+      const edited = await request({ kind: 'edit', key: 'plain-brackets', base: 1, revision: 2,
+        changes: [{ start: 0, end: 0, text: 'two ' }] });
+      check(!edited.error && !!(await bracket('plain-brackets', 1)).error, 'bracket requests reject stale revisions');
+      check((await bracket('plain-brackets', 5, 2)).partner === text.indexOf(')') + 4, 'edits rebuild the pair lookup at new offsets');
+      close('plain-brackets');
       for(const language of ['moonbit','javascript']){
         let source=Array.from({length:5000},(_,i)=>language==='moonbit'?`fn f${i}(x : Int) -> Int { x + ${i} }\n`:`function f${i}(x) { return x + ${i}; }\n`).join('');
         const stress=await request({kind:'open',key:'stress',language,source,from:0,to:2000});
