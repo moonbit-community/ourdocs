@@ -1258,6 +1258,7 @@ fn State::apply_literal(self : State, command : Command) -> State {
     InsertBlock(insertion) => insert_block(self, insertion)
     InsertDivider => insert_divider(self)
     InsertImage(attrs) => insert_image(self, attrs)
+    SetImageAlignment(id, _) => update_image_settings(self, id, command)
     EnsureTrailingParagraph => ensure_trailing_paragraph(self)
     IndentList if self.composing => self
     OutdentList if self.composing => self

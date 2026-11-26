@@ -109,6 +109,7 @@ pub(all) enum Operation {
   ReplaceRange(Point, Point, String, Array[Mark], Array[String])
   ReplaceParts(Point, Point, Array[String], Array[Mark], Array[String])
   SetBlockKind(String, TextKind)
+  SetImageAlignment(String, ImageAlignment)
   SetCodeFilename(String, String)
   SetCodeHeightLimit(String, Bool)
   SetCodeHeight(String, Int32?)
@@ -195,6 +196,7 @@ pub(all) enum Command {
   InsertDivider
   InsertBlock(BlockInsertion)
   InsertImage(ImageAttributes)
+  SetImageAlignment(String, ImageAlignment)
   EnsureTrailingParagraph
   IndentList
   OutdentList
@@ -475,11 +477,35 @@ pub extend Command with @debug.Debug::{to_repr}
 
 ///|
 #derive(Eq, Debug, ToJson, FromJson)
+pub(all) enum ImageAlignment {
+  Left
+  Center
+}
+
+///|
+#derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct ImageAttributes {
   attachment_id : String
   alt : String
   width_percent : Int32
   dimensions : ImageDimensions?
+  alignment : ImageAlignment?
+}
+
+///|
+pub fn ImageAttributes::new(
+  attachment_id : String,
+  alt : String,
+  dimensions? : ImageDimensions,
+) -> ImageAttributes {
+  { attachment_id, alt, width_percent: 100, dimensions, alignment: None, }
+}
+
+///|
+pub fn ImageAttributes::block_alignment(
+  self : ImageAttributes,
+) -> ImageAlignment {
+  self.alignment.unwrap_or(Center)
 }
 
 ///|
@@ -541,3 +567,15 @@ pub extend ImageDimensions with @json.FromJson::{from_json}
 
 ///|
 pub extend ImageAttributes with @debug.Debug::{to_repr}
+
+///|
+pub extend ImageAlignment with Eq::{equal, not_equal}
+
+///|
+pub extend ImageAlignment with ToJson::{to_json}
+
+///|
+pub extend ImageAlignment with FromJson::{from_json}
+
+///|
+pub extend ImageAlignment with @debug.Debug::{to_repr}

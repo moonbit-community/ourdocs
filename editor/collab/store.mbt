@@ -122,6 +122,28 @@ fn code_metadata_attributes(kind : @core.TextKind) -> Array[(String, @yrs.Any)] 
 }
 
 ///|
+fn image_alignment_attribute(alignment : @core.ImageAlignment) -> @yrs.Any {
+  if alignment is Left {
+    Bool(true)
+  } else {
+    Null
+  }
+}
+
+///|
+fn image_marker_attributes(kind : @core.TextKind) -> Array[(String, @yrs.Any)] {
+  if kind is Image(attrs) {
+    let metadata = { ..attrs, alignment: None, }
+    [
+      ("image", String(metadata.to_json().stringify())),
+      ("image-align-left", image_alignment_attribute(attrs.block_alignment())),
+    ]
+  } else {
+    [("image", Null), ("image-align-left", Null)]
+  }
+}
+
+///|
 /// Minimum reader capability for the shared state, including ordered fragments.
 pub fn Session::required_schema(self : Session) -> Int32 {
   let items = entries(self.store)
@@ -166,13 +188,7 @@ fn marker_attributes(
 ) -> Array[(String, @yrs.Any)] {
   [
     ("block-kind", kind_value(kind)),
-    (
-      "image",
-      match kind {
-        Image(attrs) => @yrs.String(attrs.to_json().stringify())
-        _ => Null
-      },
-    ),
+    ..image_marker_attributes(kind),
     (
       "code-language",
       match kind.code_language() {
@@ -230,6 +246,7 @@ fn inline_attributes(marks : Array[@core.Mark]) -> Array[(String, @yrs.Any)] {
     ("mention", Null),
     ("block-kind", Null),
     ("image", Null),
+    ("image-align-left", Null),
     ("code-language", Null),
     ("code-filename", Null),
     ("code-height-limited", Null),
@@ -315,6 +332,7 @@ fn entries(store : Store) -> Array[Entry] {
           let mut height : @core.CodeHeight = { limited: false, pixels: None, }
           let mut display = @core.CodeDisplay::default()
           let mut image : @core.ImageAttributes? = None
+          let mut image_align_left = false
           let mut is_image = false
           let mut checked = false
           let mut due : @core.TodoDue? = None
@@ -343,6 +361,7 @@ fn entries(store : Store) -> Array[Entry] {
                 image = Some(@json.from_json(@json.parse(value))) catch {
                   _ => None
                 }
+              ("image-align-left", Bool(true)) => image_align_left = true
               ("code-language", String(value)) => language = value
               ("code-filename", String(value)) => filename = value
               ("code-height-limited", Bool(value)) =>
@@ -372,16 +391,17 @@ fn entries(store : Store) -> Array[Entry] {
           output.push({
             id,
             kind: if is_image {
-              match image {
-                Some(attrs) => Image(attrs)
-                None =>
-                  Image({
-                    attachment_id: "",
-                    alt: "",
-                    width_percent: 100,
-                    dimensions: None,
-                  })
-              }
+              let attrs = image.unwrap_or_else(() => {
+                @core.ImageAttributes::new("", "")
+              })
+              Image({
+                ..attrs,
+                alignment: if image_align_left {
+                  Some(Left)
+                } else {
+                  None
+                },
+              })
             } else if kind.is_code() {
               @core.code_kind(language, filename, height~, display~)
             } else if kind.is_todo() {
@@ -895,25 +915,23 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
             }
             at += run.text.length()
           }
-          store.text.format(piece.marker, 1, [
-            ("block-kind", kind_value(kind)),
-            (
-              "todo-checked",
-              if kind.is_todo() {
-                @yrs.Bool(kind.todo_checked())
-              } else {
-                Null
-              },
-            ),
-            ("todo-due", todo_due_attribute(kind.todo_due())),
-            (
-              "image",
-              match kind {
-                Image(attrs) => @yrs.String(attrs.to_json().stringify())
-                _ => Null
-              },
-            ),
-          ])
+          store.text.format(
+            piece.marker,
+            1,
+            [
+              ("block-kind", kind_value(kind)),
+              (
+                "todo-checked",
+                if kind.is_todo() {
+                  @yrs.Bool(kind.todo_checked())
+                } else {
+                  Null
+                },
+              ),
+              ("todo-due", todo_due_attribute(kind.todo_due())),
+              ..image_marker_attributes(kind),
+            ],
+          )
           store.text.format(piece.marker, 1, [
             (
               "code-language",
@@ -932,6 +950,15 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
             ])
           }
         }
+      }
+    SetImageAlignment(id, alignment) =>
+      if ordered_entries(store)
+        .iter()
+        .find_first(item => item.id == id && item.kind is Image(_))
+        is Some(item) {
+        store.text.format(item.marker, 1, [
+          ("image-align-left", image_alignment_attribute(alignment)),
+        ])
       }
     SetCodeFilename(id, _)
     | SetCodeHeightLimit(id, _)
@@ -1202,6 +1229,7 @@ fn Store::commit(
       | MoveSectionBlocks(_, leaves, target, _, _) => [..leaves, target]
       SetBlockKind(id, _)
       | SetQuotePath(id, _)
+      | SetImageAlignment(id, _)
       | SetCodeFilename(id, _)
       | SetCodeHeightLimit(id, _)
       | SetCodeHeight(id, _)

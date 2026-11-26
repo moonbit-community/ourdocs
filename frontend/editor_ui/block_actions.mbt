@@ -22,6 +22,21 @@ fn block_action_commands(
       )
     }
   }
+  if action == "image-align-left" || action == "image-align-center" {
+    guard snapshot.document.block(block) is Some(Text(_, Image(_), _)) else {
+      return None
+    }
+    return Some([
+      SetImageAlignment(
+        block,
+        if action == "image-align-left" {
+          Left
+        } else {
+          Center
+        },
+      ),
+    ])
+  }
   if action == "move-up" || action == "move-down" {
     return Some(
       snapshot.document

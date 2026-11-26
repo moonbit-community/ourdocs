@@ -1,11 +1,6 @@
 ///|
 fn test_image_attrs() -> ImageAttributes {
-  {
-    attachment_id: "att-" + "a".repeat(32),
-    alt: "Diagram",
-    width_percent: 100,
-    dimensions: None,
-  }
+  ImageAttributes::new("att-" + "a".repeat(32), "Diagram")
 }
 
 ///|
@@ -130,6 +125,7 @@ test "image dimension hints are optional bounded and round-trip without a schema
     "width_percent": 100,
   })
   assert_true(legacy.dimensions is None)
+  assert_eq(legacy.block_alignment(), Center)
   assert_true(legacy.valid())
   let current = { ..legacy, dimensions: Some({ width: 600, height: 240, }), }
   assert_true(current.valid())

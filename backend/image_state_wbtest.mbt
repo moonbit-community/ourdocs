@@ -10,12 +10,7 @@ test "image document saves require same-document attachment identities and prote
   ).unwrap()
   defer session.destroy()
   session.dispatch(
-    InsertImage({
-      attachment_id: pending.id,
-      alt: "Diagram",
-      width_percent: 100,
-      dimensions: None,
-    }),
+    InsertImage(@core.ImageAttributes::new(pending.id, "Diagram")),
   )
   assert_eq(session.required_schema(), 7)
   assert_true(

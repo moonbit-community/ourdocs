@@ -712,6 +712,7 @@ let zh_messages : Map[String, String] = {
   "editor.tableHeaderRow": "标题行",
   "editor.tableHeaderColumn": "标题列",
   "editor.tableAlignment": "表格对齐",
+  "editor.imageAlignment": "图片对齐",
   "editor.tableColumnAlignment": "文字对齐",
   "editor.tableCellAlignment": "单元格对齐",
   "editor.alignTop": "顶部对齐",

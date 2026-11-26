@@ -75,6 +75,18 @@ async function imageGeometry(page, id) {
     return {width, height, blockHeight: block.getBoundingClientRect().height};
   });
 }
+async function imageGutters(image) {
+  return image.evaluate(img => {
+    const frame = img.closest('[data-image-attachment]').parentElement;
+    const bounds = frame.getBoundingClientRect();
+    const style = getComputedStyle(frame);
+    const rect = img.getBoundingClientRect();
+    return {
+      left: rect.left - bounds.left - parseFloat(style.paddingLeft),
+      right: bounds.right - parseFloat(style.paddingRight) - rect.right,
+    };
+  });
+}
 function correctRatio(box,width,height){return Math.abs(box.height-box.width*height/width)<1;}
 try{
  await start();
@@ -440,10 +452,27 @@ try{
    await tinyBlock.screenshot({path:join(directory, `small-image-${viewportWidth}.png`)});
  }
  await alice.setViewportSize({width:1440,height:1000});
+ const centeredGutters = await imageGutters(tinyPixels);
+ check(await tinyBlock.getAttribute('data-image-alignment') === 'center' &&
+   centeredGutters.left > 0 && Math.abs(centeredGutters.left - centeredGutters.right) < 1,
+ 'the image itself is centered by default even when the control area is wider');
+ const tinyBlockId = await tinyBlock.getAttribute('data-block-id');
+ await tinyPixels.click();
+ await openBlockActions(alice, tinyBlockId);
+ await alice.locator('[data-command-id=image-alignment]').hover();
+ const alignCenter = alice.getByRole('menuitemradio', {name:'Align center', exact:true});
+ await alignCenter.waitFor();
+ check(await alignCenter.getAttribute('aria-checked') === 'true', 'the alignment menu marks Center as selected');
+ await alice.getByRole('menuitemradio', {name:'Align left', exact:true}).click();
+ await alice.locator(`[data-image-attachment="${tinyId}"][data-image-alignment=left]`).waitFor();
+ await charlie.locator(`[data-image-attachment="${tinyId}"][data-image-alignment=left]`).waitFor();
+ check(Math.abs((await imageGutters(tinyPixels)).left) < 1, 'left alignment anchors the image at the content edge and syncs to collaborators');
+ await saved(alice);
  await stopChildServer(server);await start();await alice.reload();await ready(alice,id);await ready(alice,failedId);await ready(alice,deletedId);
  await ready(alice, tinyId);
  check(await tinyPixels.evaluate(img => img.getBoundingClientRect().width === 40),
    'a reload uses the prepared dimensions to retain the intrinsic width');
+ check(await tinyBlock.getAttribute('data-image-alignment') === 'left', 'alignment survives server restart and reload');
  const touch = await open('alice', {viewport:{width:390,height:844}, isMobile:true, hasTouch:true});
  await ready(touch, tinyId);
  const touchImage = touch.locator(`[data-image-attachment="${tinyId}"]`);

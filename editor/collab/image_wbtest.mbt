@@ -1,11 +1,9 @@
 ///|
 fn collab_image_attrs() -> @core.ImageAttributes {
-  {
-    attachment_id: "att-" + "b".repeat(32),
-    alt: "图示",
-    width_percent: 100,
-    dimensions: Some({ width: 600, height: 240, }),
-  }
+  @core.ImageAttributes::new("att-" + "b".repeat(32), "图示", dimensions={
+    width: 600,
+    height: 240,
+  })
 }
 
 ///|
@@ -93,4 +91,37 @@ test "selecting the preceding image is local and only its second Backspace is un
   alice.dispatch(Undo)
   assert_eq(alice.view().snapshot.document, initial)
   assert_eq(alice.required_schema(), 7)
+}
+
+///|
+test "image alignment is shared and supports undo without changing the attachment" {
+  let attrs = collab_image_attrs()
+  let alice = Session::new(client_id=731UL, initial={
+    blocks: [Text("image", Image(attrs), [])],
+  }).unwrap()
+  defer alice.destroy()
+  let bob = Session::join(client_id=732UL, alice.export_update()).unwrap()
+  defer bob.destroy()
+  let initial = alice.export_update()
+  alice.dispatch(SetImageAlignment("image", Center))
+  assert_eq(alice.export_update(), initial)
+  alice.dispatch(SetImageAlignment("image", Left))
+  bob.receive(alice.export_update()).unwrap()
+  assert_eq(
+    bob.view().snapshot.document.block("image"),
+    Some(Text("image", Image({ ..attrs, alignment: Some(Left), }), [])),
+  )
+  alice.dispatch(Undo)
+  bob.receive(alice.export_update()).unwrap()
+  assert_eq(
+    bob.view().snapshot.document.block("image"),
+    Some(Text("image", Image(attrs), [])),
+  )
+  alice.dispatch(Redo)
+  bob.receive(alice.export_update()).unwrap()
+  bob.dispatch(DuplicateBlock("image"))
+  for leaf in bob.view().snapshot.document.leaves() {
+    assert_true(leaf.kind is Image({ alignment: Some(Left), .. }))
+  }
+  assert_eq(bob.required_schema(), 7)
 }

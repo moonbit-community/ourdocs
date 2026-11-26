@@ -109,6 +109,7 @@ fn node_action_ids(
         "table-header-row", "table-header-column", "table-alignment", "table-reset-row-heights",
       ])
     Quote(_, _) => ids.push("unwrap")
+    Text(_, Image(_), _) => ids.push("image-alignment")
     Text(_, kind, _) => {
       if kind.is_todo() {
         ids.push("todo-due")
@@ -198,6 +199,30 @@ fn block_command_tree(
 }
 
 ///|
+fn block_alignment_choices(
+  language : String,
+  block_type : String,
+  centered : Bool,
+) -> Array[@menu.Item] {
+  [
+    @menu.Item::new(
+      block_type + "-align-left",
+      @i18n.text(language, "editor.alignLeft"),
+      icon="align-left",
+      checked=Some(!centered),
+      radio=true,
+    ),
+    @menu.Item::new(
+      block_type + "-align-center",
+      @i18n.text(language, "editor.alignCenter"),
+      icon="align-center",
+      checked=Some(centered),
+      radio=true,
+    ),
+  ]
+}
+
+///|
 fn command_choices(
   surface : Surface,
   choices : Array[Choice],
@@ -225,26 +250,20 @@ fn command_choices(
         None => []
       }
     } else if choice.id == "table-alignment" && surface is BlockMenu(block) {
-      match snapshot.document.table(block) {
-        Some(table) =>
-          [
-            @menu.Item::new(
-              "table-align-left",
-              @i18n.text(language, "editor.alignLeft"),
-              icon="align-left",
-              checked=Some(table.alignment is Left),
-              radio=true,
-            ),
-            @menu.Item::new(
-              "table-align-center",
-              @i18n.text(language, "editor.alignCenter"),
-              icon="align-center",
-              checked=Some(table.alignment is Center),
-              radio=true,
-            ),
-          ]
-        None => []
-      }
+      snapshot.document
+      .table(block)
+      .map(table => {
+        block_alignment_choices(language, "table", table.alignment is Center)
+      })
+      .unwrap_or([])
+    } else if choice.id == "image-alignment" &&
+      surface is BlockMenu(block) &&
+      snapshot.document.block(block) is Some(Text(_, Image(attrs), _)) {
+      block_alignment_choices(
+        language,
+        "image",
+        attrs.block_alignment() is Center,
+      )
     } else if choice.id == "insert" || choice.id == "insert-before" {
       block_choices(language, images~).map(item => {
         @menu.Item::new(

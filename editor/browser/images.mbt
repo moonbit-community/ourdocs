@@ -58,6 +58,14 @@ fn render_image(
     .data_set("block-id", id)
     .data_set("block-atomic", "image")
     .data_set("image-attachment", attrs.attachment_id)
+    .data_set(
+      "image-alignment",
+      if attrs.block_alignment() is Center {
+        "center"
+      } else {
+        "left"
+      },
+    )
     .data_set("image-status", display.status)
     .data_set("image-preview", display.url.has_prefix("blob:").to_string())
     .aria_busy(

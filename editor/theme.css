@@ -631,6 +631,8 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
   cursor:default;
 }
 .blocks-image[data-image-status="failed"] { min-block-size:96px; }
+.blocks-image[data-image-alignment="center"],
+.blocks-image[data-image-alignment="center"] > .blocks-image-media { margin-inline:auto; }
 .blocks-image-media {
   position:relative;
   inline-size:min(100%, var(--blocks-image-natural-width, 100%));
@@ -1095,6 +1097,8 @@ html.editor-resizing-table [data-hover-affordance]:not([data-hover-pinned=true])
   .blocks-image-actions { inset-block-end:16px; }
   .blocks-image-transfer { inset-block-end:4px; padding:4px 6px; gap:3px; }
   .blocks-image-placeholder { inset:auto 0 0; min-block-size:calc(var(--blocks-image-action-size) + 20px); place-items:center start; padding-block:4px; }
+  .blocks-image[data-image-alignment="center"] :is(.blocks-image-actions, .blocks-image-transfer) { inset-inline:0; inline-size:max-content; margin-inline:auto; }
+  .blocks-image[data-image-alignment="center"] .blocks-image-placeholder { place-items:center; }
   .blocks-image[data-image-status="failed"] .blocks-image-actions { position:relative; inset:auto; padding:4px; }
 }
 @media (prefers-reduced-motion:no-preference) {
