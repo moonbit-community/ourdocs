@@ -1,6 +1,6 @@
 # Image blocks
 
-Image blocks reference private document attachments. The domain model uses `Text(id, Image(attributes), [])`, where attributes contain `attachment_id`, `alt`, `width_percent` and optional `dimensions` (`width`/`height`). Dimension hints reserve layout space and do not authorize an image or replace validated attachment metadata. Original/derived object keys, binary contents, signed URLs, upload progress and decode state never enter the document, CRDT or undo history. Width defaults to 100% of the document column; this release does not expose resize handles or alt-text editing.
+Image blocks reference private document attachments. The domain model uses `Text(id, Image(attributes), [])`, where attributes contain `attachment_id`, `alt`, `width_percent` and optional `dimensions` (`width`/`height`). Dimension hints reserve layout space and do not authorize an image or replace validated attachment metadata. Original/derived object keys, binary contents, signed URLs, upload progress and decode state never enter the document, CRDT or undo history. The width setting defaults to 100% of the document column. Images shrink to fit that limit while keeping their aspect ratio, and their displayed width is capped at their intrinsic width. This release does not expose resize handles or alt-text editing.
 
 ## Insertion and editing
 
