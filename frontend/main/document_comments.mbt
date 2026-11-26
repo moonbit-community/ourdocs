@@ -127,6 +127,12 @@ priv enum DocumentPanel {
 }
 
 ///|
+priv struct DocumentPanelMemory {
+  current : @rabbita.Val[DocumentPanel?]
+  remember : @rabbita.Emit[DocumentPanel?]
+}
+
+///|
 fn DocumentPanel::trigger_id(self : DocumentPanel, dialog : String) -> String {
   dialog +
   (match self {
@@ -855,6 +861,7 @@ fn document_panel_component(
   owner : String,
   link : @rabbita.Val[(String, Int32)],
   expired : @rabbita.Cmd,
+  memory : DocumentPanelMemory,
 ) -> (@rabbita.Val[@html.Html], @rabbita.Val[@html.Html], @rabbita.Emit[Unit]) {
   let id = editor.id + "-comments"
   let path = "/api/documents/\{encoded(data.document.id)}/comments"
@@ -866,11 +873,26 @@ fn document_panel_component(
     (@rabbita.Val::constant(nothing), @rabbita.none)
   }
   let (state, emit) = @rabbita.create_state_with_input(
-    input=live.map2(link, (live, link) => (live, link)),
-    init=(emit, _) => {
+    input=live.map3(link, memory.current, (live, link, panel) => {
+      (live, link, panel)
+    }),
+    init=(emit, input) => {
+      let remembered = if comments_compact() { None } else { input.2 }
+      let panel = match remembered {
+        Some(SharingPanel) if !can_share => OutlinePanel
+        Some(panel) => panel
+        None => CommentsPanel
+      }
+      let open = remembered is Some(_)
+      let preferred = if open { Some(panel) } else { None }
+      let remember = if preferred != input.2 {
+        (memory.remember)(preferred)
+      } else {
+        @rabbita.none
+      }
       let state = {
-        open: false,
-        panel: CommentsPanel,
+        open,
+        panel,
         mode: BrowseComments,
         resolved: {
           expanded: false,
@@ -898,14 +920,31 @@ fn document_panel_component(
         reveal: FollowDiscussion,
         reveal_behind_drawer: false,
       }
-      if comments_visible() {
+      let (state, anchors) = if comments_visible() {
         load_comment_anchors(state, path, owner, emit)
       } else {
         (state, @rabbita.none)
       }
+      if !state.open {
+        return (state, @rabbita.batch([anchors, remember]))
+      }
+      let (state, load) = match panel {
+        CommentsPanel => refresh_comment_panel(state, path, owner, emit)
+        OutlinePanel => (state, @rabbita.none)
+        SharingPanel => (state, refresh_sharing)
+      }
+      (
+        state,
+        @rabbita.batch([
+          anchors,
+          load,
+          remember,
+          change_comments_dialog(id, true, take_focus=false),
+        ]),
+      )
     },
     update=(state, input, msg, emit) => {
-      update_comments(
+      let (next, command) = update_comments(
         state,
         input.0,
         msg,
@@ -918,9 +957,19 @@ fn document_panel_component(
         refresh_sharing,
         expired,
       )
+      let remember = if state.open && !next.open {
+        (memory.remember)(None)
+      } else if next.open &&
+        (!state.open || state.panel != next.panel) &&
+        !comments_compact() {
+        (memory.remember)(Some(next.panel))
+      } else {
+        @rabbita.none
+      }
+      (next, @rabbita.batch([command, remember]))
     },
     subscriptions=(_, input, emit) => {
-      let (live, (target, activation)) = input
+      let (live, (target, activation), _) = input
       @sub.batch([
         @sub.every(5000, emit(RefreshComments)),
         @sub.custom_sub(

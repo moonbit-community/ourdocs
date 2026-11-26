@@ -53,6 +53,7 @@ fn mounted_document_editor(
   fragment : @rabbita.Val[(String, Int32)],
   expired : @rabbita.Cmd,
   export_emit : @rabbita.Emit[ExportMsg],
+  panel_memory : DocumentPanelMemory,
 ) -> @rabbita.Val[WorkspacePage] {
   let initial = try {
     if data.content.schema_version < 1 ||
@@ -298,6 +299,7 @@ fn mounted_document_editor(
     owner,
     fragment.map(target => document_fragment(target, "comment-")),
     expired,
+    panel_memory,
   )
   let (picker, mention) = if read_only {
     (@rabbita.Val::constant(nothing), None)
@@ -534,6 +536,8 @@ fn mounted_document_editor(
     document_tools,
     show_document_breadcrumb: !visibility.1 &&
     !(data.shared_only() && saved.error == "save.access"),
+    document_panel_available: !(data.shared_only() &&
+    saved.error == "save.access"),
   })
 }
 

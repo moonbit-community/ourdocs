@@ -36,6 +36,7 @@ const current = page => outline(page).locator('[aria-current="location"]');
 const currentItem = (page, name) => current(page).and(item(page, name));
 const saved = page => page.locator('[data-connection-status="connected"][data-body-save-status="saved"]').waitFor();
 const scrollRange = pane => pane.evaluate(main => main.scrollHeight - main.clientHeight);
+const sidebarDocument = (page, path) => page.locator(`.sidebar .document-link[href="${path}"]`);
 
 async function login(username, options = {}) {
   const context = await browser.newContext({
@@ -401,6 +402,68 @@ try {
   await rightPanel.waitFor({ state: 'hidden' });
   await alice.waitForFunction(() => document.activeElement?.matches('.document-outline-trigger'));
   assert.equal(await trigger(alice).getAttribute('aria-expanded'), 'false');
+
+  const nextDocument = '/documents/product-notes';
+  const nextThread = await alice.request.post('/api' + nextDocument + '/comments', {
+    headers, data: { request_id: '0'.repeat(32), text: 'Product notes discussion' },
+  });
+  assert.equal(nextThread.status(), 201, await nextThread.text());
+  await trigger(alice).press('Enter');
+  await item(alice, 'Revised overview').waitFor();
+  const panelMargin = () => scrollport.evaluate(viewport => innerWidth - viewport.getBoundingClientRect().right);
+  const openMargin = await panelMargin();
+  assert.ok(openMargin > 0);
+  const { promise: nextGate, resolve: releaseNext } = Promise.withResolvers();
+  await alice.route('**/api' + nextDocument, async route => {
+    await nextGate;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await sidebarDocument(alice, nextDocument).press('Enter');
+    await scrollport.locator('.loading-state').waitFor();
+    assert.equal(await panelMargin(), openMargin, 'The desktop panel width is reserved while the new document loads');
+  } finally {
+    releaseNext();
+  }
+  await saved(alice);
+  await item(alice, 'The outcome we want').waitFor();
+  assert.equal(await item(alice, 'Revised overview').count(), 0);
+  assert.equal(await panelMargin(), openMargin);
+  assert.equal(await sidebarDocument(alice, nextDocument).evaluate(link => link === document.activeElement), true);
+  await rightPanel.getByRole('button', { name: 'Comments', exact: true }).click();
+  await comments.getByText('Product notes discussion', { exact: true }).waitFor();
+  await sidebarDocument(alice, documentUrl).press('Enter');
+  await saved(alice);
+  await comments.getByText('No open comments.', { exact: true }).waitFor();
+  assert.equal(await comments.getByText('Product notes discussion', { exact: true }).count(), 0);
+
+  await alice.setViewportSize({ width: 800, height: 900 });
+  await alice.locator('.comments-dialog:modal').waitFor();
+  await alice.goBack();
+  await alice.waitForURL('**' + nextDocument);
+  await saved(alice);
+  assert.equal(await alice.locator('.comments-dialog[open]').count(), 0, 'The compact panel closes on document navigation');
+  await alice.setViewportSize({ width: 1440, height: 900 });
+  assert.equal(await panelMargin(), 0, 'Widening the window leaves no gap for the closed panel');
+  await trigger(alice).press('Enter');
+  await rightPanel.waitFor();
+  await rightPanel.getByRole('button', { name: 'Close document outline' }).click();
+  await alice.locator('.comments-dialog[open]').waitFor({ state: 'detached' });
+  await sidebarDocument(alice, documentUrl).press('Enter');
+  await saved(alice);
+  assert.equal(await alice.locator('.comments-dialog[open]').count(), 0, 'An explicitly closed panel stays closed');
+
+  const bobDesktop = await login('bob');
+  await bobDesktop.goto('/documents/architecture');
+  await saved(bobDesktop);
+  await bobDesktop.locator('.document-panel-triggers').getByRole('button', { name: 'Share', exact: true }).click();
+  await bobDesktop.getByRole('dialog', { name: 'Share', exact: true }).waitFor();
+  await sidebarDocument(bobDesktop, documentUrl).press('Enter');
+  await bobDesktop.locator('.blocks-surface[aria-readonly="true"]').waitFor();
+  await item(bobDesktop, 'Revised overview').waitFor();
+  assert.equal(await outlinePanel(bobDesktop).getByRole('button', { name: 'Share', exact: true }).count(), 0,
+    'Navigating to a document without share permission falls back to Outline');
+
   assert.deepEqual(errors, []);
   console.log('Document outline acceptance passed. Evidence: ' + directory);
 } finally {

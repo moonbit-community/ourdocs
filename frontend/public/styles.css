@@ -656,13 +656,13 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
   initial-value: 0;
 }
 @media (width > 1050px) {
-  .main-panel:has(> .reading-area) {
+  .main-panel:is(:has(> .reading-area), [data-document-panel-retained="true"]) {
     --document-panel-width: 344px;
     --document-panel-open-progress: 0;
     --document-panel-motion-duration: var(--sidebar-collapse-duration);
     margin-inline-end: calc(var(--document-panel-width) * var(--document-panel-open-progress));
   }
-  .main-panel:has(> .reading-area > .comments-dialog[open]) {
+  .main-panel:is(:has(> .reading-area > .comments-dialog[open]), [data-document-panel-retained="true"]) {
     --document-panel-open-progress: 1;
     --document-panel-motion-duration: var(--sidebar-expand-duration);
   }
@@ -686,7 +686,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
   }
 }
 @media (width > 1050px) and (prefers-reduced-motion: no-preference) {
-  .main-panel:has(> .reading-area) {
+  .main-panel:is(:has(> .reading-area), [data-document-panel-retained="true"]) {
     transition: --document-panel-open-progress var(--document-panel-motion-duration) var(--sidebar-motion-easing);
   }
   /* Keep the closed dialog painted until its edge clears the viewport. */

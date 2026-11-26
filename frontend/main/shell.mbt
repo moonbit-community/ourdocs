@@ -17,6 +17,12 @@ fn authenticated_component(
     visit_notification,
   )
   let (layout, layout_emit) = sidebar_layout_component(user.id)
+  let closed_panel : DocumentPanel? = None
+  let (current_panel, set_panel) = @rabbita.create_variable(closed_panel)
+  let panel_memory : DocumentPanelMemory = {
+    current: current_panel,
+    remember: set_panel.map(panel => _ => panel),
+  }
   let join_invitation : Ref[SpaceJoinInvitation?] = { val: None, }
   let (selected_space, set_space) = @rabbita.create_variable(
     encoded(user.main_space_id),
@@ -32,7 +38,7 @@ fn authenticated_component(
     id => {
       workspace_component(
         id, user, session, emit, path, language, locale, set_space, apply_preferences,
-        layout, layout_emit, route, notifications, join_invitation,
+        layout, layout_emit, route, notifications, join_invitation, panel_memory,
       )
     },
     by=id => id,
@@ -55,6 +61,7 @@ fn workspace_component(
   route : @rabbita.Val[RouteLocation],
   notifications : @rabbita.Val[@html.Html],
   join_invitation : Ref[SpaceJoinInvitation?],
+  panel_memory : DocumentPanelMemory,
 ) -> @rabbita.Val[@html.Html] {
   let (data, refresh) : (@rabbita.Val[LoadState[SpaceData]], _) = resource_component(
     "/api/spaces/\{id}/documents",
@@ -260,6 +267,7 @@ fn workspace_component(
           }),
           join_invitation,
           export_emit,
+          panel_memory,
         )
       }
       let content = if document_share_path(current) {
@@ -347,7 +355,7 @@ fn workspace_component(
           )
         })
       }
-      content.map(workspace_page)
+      content.map(html => workspace_page(html))
     },
     by=current => current,
   )
@@ -373,7 +381,10 @@ fn workspace_component(
     },
   )
   let account = account_menu_component(session, language, path, emit(Logout))
-  let chrome = page.map7(
+  let page_layout = page.map2(panel_memory.current, (page, current_panel) => {
+    (page, current_panel is Some(_))
+  })
+  let chrome = page_layout.map7(
     account,
     notifications,
     folder_dialog,
@@ -393,7 +404,14 @@ fn workspace_component(
     chrome,
   ) => {
     let (data, controls, management, layout, shared, expanded, create) = data
-    let (page, account, inbox, dialog, import_dialog, export_dialog, breadcrumbs
+    let (
+      (page, panel_remembered),
+      account,
+      inbox,
+      dialog,
+      import_dialog,
+      export_dialog,
+      breadcrumbs,
     ) = chrome
     let (space, documents, folder_index) = match data {
       Ready(data) => (Some(data.space), data.documents, data.folder_index())
@@ -469,7 +487,11 @@ fn workspace_component(
           attrs=Attrs::build()
             .id("workspace-main")
             .tabindex(-1)
-            .data_set("editor-scrollport", ""),
+            .data_set("editor-scrollport", "")
+            .data_set(
+              "document-panel-retained",
+              (page.document_panel_available && panel_remembered).to_string(),
+            ),
           [
             error_banner(language, session.error),
             document_management_feedback(management, language, document_emit),
