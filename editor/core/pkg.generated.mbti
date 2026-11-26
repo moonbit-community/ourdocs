@@ -188,6 +188,8 @@ pub(all) enum Command {
   InsertDivider
   InsertBlock(BlockInsertion)
   InsertImage(ImageAttributes)
+  SetImageAlignment(String, ImageAlignment)
+  ToggleImageHiDpi(String)
   EnsureTrailingParagraph
   IndentList
   OutdentList
@@ -313,14 +315,30 @@ pub fn GridSelectionMode::to_json(Self) -> @json.Json
 pub fn GridSelectionMode::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum ImageAlignment {
+  Left
+  Center
+}
+pub fn ImageAlignment::equal(Self, Self) -> Bool
+pub fn ImageAlignment::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ImageAlignment::not_equal(Self, Self) -> Bool
+pub fn ImageAlignment::to_json(Self) -> @json.Json
+pub fn ImageAlignment::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ImageAttributes {
   attachment_id : String
   alt : String
   width_percent : Int32
   dimensions : ImageDimensions?
+  alignment : ImageAlignment?
+  hi_dpi : Bool?
 }
+pub fn ImageAttributes::block_alignment(Self) -> ImageAlignment
 pub fn ImageAttributes::equal(Self, Self) -> Bool
 pub fn ImageAttributes::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ImageAttributes::is_hi_dpi(Self) -> Bool
+pub fn ImageAttributes::new(String, String, dimensions? : ImageDimensions) -> Self
 pub fn ImageAttributes::not_equal(Self, Self) -> Bool
 pub fn ImageAttributes::to_json(Self) -> @json.Json
 pub fn ImageAttributes::to_repr(Self) -> @debug.Repr
@@ -380,6 +398,8 @@ pub(all) enum Operation {
   ReplaceRange(Point, Point, String, Array[Mark], Array[String])
   ReplaceParts(Point, Point, Array[String], Array[Mark], Array[String])
   SetBlockKind(String, TextKind)
+  SetImageAlignment(String, ImageAlignment)
+  SetImageHiDpi(String, Bool)
   SetCodeFilename(String, String)
   SetCodeHeightLimit(String, Bool)
   SetCodeHeight(String, Int32?)

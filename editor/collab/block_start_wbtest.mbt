@@ -69,12 +69,7 @@ test "divider boundary selection is local and only the second Backspace creates 
 
 ///|
 test "empty atomic followers and the selected atom delete as independent undo steps" {
-  let image : @core.ImageAttributes = {
-    attachment_id: "att-" + "a".repeat(32),
-    alt: "Image",
-    width_percent: 100,
-    dimensions: None,
-  }
+  let image = @core.ImageAttributes::new("att-" + "a".repeat(32), "Image")
   for kind in [@core.Divider, @core.Image(image)] {
     let doc : @core.Document = {
       blocks: [

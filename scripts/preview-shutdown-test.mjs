@@ -119,7 +119,7 @@ try {
   const opened = start();
   await ready(opened);
   await page.goto(origin + '/documents/welcome');
-  await page.getByLabel('Username', { exact: true }).fill('alice');
+  await page.getByLabel('Username or email', { exact: true }).fill('alice');
   await page.getByLabel('Password', { exact: true }).fill('Ourdocs123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await connected(page);

@@ -140,12 +140,7 @@ test "Backspace merges noninitial children while the first paragraph exits one c
 
 ///|
 test "Backspace at an atomic boundary selects before deleting for images and dividers" {
-  let image : ImageAttributes = {
-    attachment_id: "att-" + "a".repeat(32),
-    alt: "Image",
-    width_percent: 100,
-    dimensions: None,
-  }
+  let image = ImageAttributes::new("att-" + "a".repeat(32), "Image")
   for kind in [Divider, Image(image)] {
     for suffix in ["Keep", " "] {
       let state = State::new({

@@ -34,7 +34,7 @@ async function metadata(){return(await api.get('/api/documents/welcome')).json()
 try{
  server=spawn(join(root,'_build/native/release/build/ourdocs/backend/server/server.exe'),[],{env,stdio:['ignore','pipe','pipe']});for(const stream of [server.stdout,server.stderr])stream.on('data',value=>log+=value);
  for(let i=0;i<150;i++){if(server.exitCode!==null)throw Error(log);try{if((await fetch(baseURL+'/api/health')).ok)break;}catch{}await new Promise(done=>setTimeout(done,100));}
- await page.goto(baseURL+'/login');await page.getByLabel('Username',{exact:true}).fill('alice');await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('button',{name:'New document',exact:true}).waitFor();await page.goto(baseURL+'/documents/welcome');await surface.waitFor();
+ await page.goto(baseURL+'/login');await page.getByLabel('Username or email',{exact:true}).fill('alice');await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('button',{name:'New document',exact:true}).waitFor();await page.goto(baseURL+'/documents/welcome');await surface.waitFor();
  await api.post('/api/login',{data:{username:'alice',password:'Ourdocs123!'}});
  await surface.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText('Reference images');await page.keyboard.press('Enter');
  await insert('wide-diagram.png',1800,1100);await insert('portrait.png',900,1400);

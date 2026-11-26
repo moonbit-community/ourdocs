@@ -1,7 +1,7 @@
 ///|
 #derive(Eq)
 struct LoginModel {
-  username : String
+  identifier : String
   password : String
   busy : Bool
   error : String
@@ -9,7 +9,7 @@ struct LoginModel {
 
 ///|
 enum LoginMsg {
-  Username(String)
+  Identifier(String)
   Password(String)
   LoginSubmit
   LoginResponse(Response)
@@ -24,11 +24,11 @@ fn login_component(
 ) -> @rabbita.Val[@html.Html] {
   let (state, emit) = @rabbita.create_state_with_init(
     init=_ => {
-      ({ username: "", password: "", busy: false, error: "", }, @rabbita.none)
+      ({ identifier: "", password: "", busy: false, error: "", }, @rabbita.none)
     },
     update=(model, msg, emit) => {
       match msg {
-        Username(username) => ({ ..model, username, }, @rabbita.none)
+        Identifier(identifier) => ({ ..model, identifier, }, @rabbita.none)
         Password(password) => ({ ..model, password, }, @rabbita.none)
         LoginSubmit if model.busy => (model, @rabbita.none)
         LoginSubmit =>
@@ -37,7 +37,7 @@ fn login_component(
             request(
               "/api/login",
               "POST",
-              { "username": model.username, "password": model.password },
+              { "username": model.identifier, "password": model.password },
               emit.map(response => LoginResponse(response)),
             ),
           )
@@ -115,22 +115,20 @@ fn login_view(
             },
           ),
           [
-            label(for_="username", @i18n.text(language, "auth.username")),
+            label(for_="username", @i18n.text(language, "auth.identifier")),
             input(
               id="username",
               name="username",
               auto_complete="username",
               required=true,
               maxlength=254,
-              value=model.username,
-              placeholder=@i18n.text(language, "auth.usernamePlaceholder"),
-              on_input=emit.map(value => Username(value)),
+              value=model.identifier,
+              on_input=emit.map(value => Identifier(value)),
               attrs=Attrs::build()
                 .spellcheck(false)
                 .autocapitalize("none")
                 .attribute("autocorrect", "off"),
             ),
-            p(class="field-hint", @i18n.text(language, "account.loginHint")),
             label(for_="password", @i18n.text(language, "auth.password")),
             input(
               id="password",

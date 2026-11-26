@@ -35,10 +35,10 @@ const documentScroll = page => page.locator('[data-editor-scrollport]').evaluate
   x: pane.scrollLeft, y: pane.scrollTop,
 }));
 async function saved(page){await page.locator('[data-connection-status="connected"]').waitFor();await page.locator('[data-save-status="saved"]').waitFor();}
-async function open(username) {
+async function open(username, options = {}) {
   // Keep attachment requests visible to the test's page.route handlers.
   const context = await browser.newContext({
-    serviceWorkers: 'block', viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce',
+    serviceWorkers: 'block', viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce', ...options,
   });
   contexts.push(context);
   if (process.env.OURDOCS_FORCE_FALLBACK === '1') {
@@ -56,17 +56,37 @@ async function open(username) {
   });
   page.on('requestfailed', request => network.push({ path: new URL(request.url()).pathname, error: request.failure() }));
   await page.goto(baseURL + '/documents/welcome');
-  await page.getByLabel('Username', { exact: true }).fill(username);
+  await page.getByLabel('Username or email', { exact: true }).fill(username);
   await page.getByLabel('Password', { exact: true }).fill('Ourdocs123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await surface(page).waitFor();
   await saved(page);
   return page;
 }
-async function insertImage(page){const chooser=page.waitForEvent('filechooser');await chooseBlockType(page,'image');await(await chooser).setFiles(file);await page.locator('[data-image-attachment]').last().waitFor();}
+async function insertImage(page, asset = file) {
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), chooseBlockType(page, 'image')]);
+  await chooser.setFiles(asset);
+}
 async function ready(page,id){await page.locator(`[data-image-attachment="${id}"]`).scrollIntoViewIfNeeded();await page.locator(`[data-image-attachment="${id}"][data-image-status="ready"]`).waitFor();await page.waitForFunction(id=>{const img=document.querySelector(`[data-image-attachment="${id}"] img`);return img?.complete&&img.naturalWidth>0;},id);}
 async function imageAction(page,id,action){const blockId=await page.locator(`[data-image-attachment="${id}"]`).getAttribute('data-block-id');await openBlockActions(page,blockId);await page.locator(`[data-command-id="${action}"]`).click();await page.locator('[data-command-menu]').waitFor({state:'hidden'});}
-async function imageGeometry(page,id){return page.locator(`[data-image-attachment="${id}"]`).evaluate(el=>{const r=el.getBoundingClientRect();return {width:r.width,height:r.height,nextTop:el.nextElementSibling?.getBoundingClientRect().top,top:r.top};});}
+async function imageGeometry(page, id) {
+  return page.locator(`[data-image-attachment="${id}"]`).evaluate(block => {
+    const {width, height} = block.querySelector('.blocks-image-media').getBoundingClientRect();
+    return {width, height, blockHeight: block.getBoundingClientRect().height};
+  });
+}
+async function imageGutters(image) {
+  return image.evaluate(img => {
+    const frame = img.closest('[data-image-attachment]').parentElement;
+    const bounds = frame.getBoundingClientRect();
+    const style = getComputedStyle(frame);
+    const rect = img.getBoundingClientRect();
+    return {
+      left: rect.left - bounds.left - parseFloat(style.paddingLeft),
+      right: bounds.right - parseFloat(style.paddingRight) - rect.right,
+    };
+  });
+}
 function correctRatio(box,width,height){return Math.abs(box.height-box.width*height/width)<1;}
 try{
  await start();
@@ -102,12 +122,13 @@ try{
  const pending=await imageGeometry(alice,id);
  check(await image.locator('img').evaluate(img=>img.src.startsWith('blob:')&&img.complete&&img.naturalWidth>0),'selected image shows local pixels before upload completes');
  check(await image.locator('[role=progressbar]').count()===1,'upload progress overlays the local preview');
- check(correctRatio(pending,600,240),'upload placeholder reserves the selected image ratio before any bytes are uploaded');
+ check(Math.abs(pending.width - 600) < 1 && correctRatio(pending,600,240),'upload placeholder reserves the unscaled image size before any bytes are uploaded');
  await charlie.locator(`[data-image-attachment="${id}"]`).waitFor();
  check(correctRatio(await imageGeometry(charlie,id),600,240),'a collaborator uses the shared image dimensions before preparation');
  await alice.screenshot({path:join(directory,'image-placeholder-desktop.png'),fullPage:true});
  await alice.setViewportSize({width:390,height:844});await image.scrollIntoViewIfNeeded();
- check(correctRatio(await imageGeometry(alice,id),600,240),'narrow upload placeholder is not enlarged by minimum content height');
+ const narrow = await imageGeometry(alice,id);
+ check(narrow.width < pending.width && correctRatio(narrow,600,240),'narrow upload placeholder scales down while preserving the image ratio');
  await alice.screenshot({path:join(directory,'image-placeholder-mobile.png')});
  await alice.setViewportSize({width:1440,height:1000});
  releaseFirstUpload();
@@ -294,7 +315,7 @@ try{
  check(await wide.getByRole('button',{name:'Try again',exact:true}).evaluate(button=>{const block=button.closest('[data-image-attachment]').getBoundingClientRect(),r=button.getBoundingClientRect();return r.top>=block.top&&r.bottom<=block.bottom;}),'a shallow failed image still exposes its complete retry control');
  rejectPanorama=false;await wide.getByRole('button',{name:'Try again',exact:true}).click();
  await ready(alice,wideId);await alice.unroute(`**/attachments/${wideId}/image`);await alice.unroute('**/attachments/*/content');
- check(Math.abs((await imageGeometry(alice,wideId)).height-narrowWide.height)<1,'a wide image does not shift surrounding blocks when its pixels arrive');
+ check(Math.abs((await imageGeometry(alice,wideId)).blockHeight-narrowWide.blockHeight)<1,'a wide image does not shift surrounding blocks when its pixels arrive');
  await imageAction(alice,wideId,'delete');await alice.setViewportSize({width:1440,height:1000});
  // Fail one upload before it reaches the backend, then retry the same identity.
  await surface(alice).click();await alice.keyboard.press('ControlOrMeta+End');
@@ -386,7 +407,101 @@ try{
   await ready(alice,attachment.id);await ready(charlie,attachment.id);await saved(alice);
   check(await alice.locator(`[data-image-attachment="${attachment.id}"] img`).evaluate(img=>img.complete&&img.naturalWidth>0),'renamed image uploads, decodes and loads for '+fixture.name);
  }
+ // A compact image keeps its own pixel area, with space for the control row.
+ const tinyImage = {name:'small-diagram.png', mimeType:'image/png', buffer:testPng(40, 24)};
+ let releaseTinyUpload;
+ const tinyUpload = new Promise(resolve => { releaseTinyUpload = resolve; });
+ await alice.route('**/attachments/*/content', async route => {
+   if (route.request().method() === 'PUT') await tinyUpload;
+   await route.continue();
+ });
+ await surface(alice).focus();
+ await alice.keyboard.press('ControlOrMeta+Home');
+ await insertImage(alice, tinyImage);
+ const tiny = alice.locator('[data-image-status="uploading"]').last();
+ await tiny.waitFor();
+ const tinyId = await tiny.getAttribute('data-image-attachment');
+ const tinyBlock = alice.locator(`[data-image-attachment="${tinyId}"]`);
+ const tinyPixels = tinyBlock.locator('img');
+ await tinyPixels.evaluate(img => img.decode());
+ const tinyPending = await imageGeometry(alice, tinyId);
+ await charlie.locator(`[data-image-attachment="${tinyId}"]`).waitFor();
+ const peerPending = await imageGeometry(charlie, tinyId);
+ check(tinyPending.width === 40 && tinyPending.height === 24 && peerPending.width === 40 && peerPending.height === 24,
+   'the uploader and collaborator reserve the intrinsic size of a small image');
+ releaseTinyUpload();
+ await ready(alice, tinyId);
+ await saved(alice);
+ await alice.unroute('**/attachments/*/content');
+ check((await imageGeometry(alice, tinyId)).blockHeight === tinyPending.blockHeight,
+   'loading a small image preserves the reserved block height');
+
+ for (const viewportWidth of [1440, 390]) {
+   await alice.setViewportSize({width: viewportWidth, height: viewportWidth === 390 ? 844 : 1000});
+   await tinyBlock.scrollIntoViewIfNeeded();
+   await tinyBlock.hover();
+   check(await tinyBlock.evaluate(block => {
+     const image = block.querySelector('img');
+     const imageRect = image.getBoundingClientRect();
+     return imageRect.width === image.naturalWidth && imageRect.height === image.naturalHeight &&
+       [...block.querySelectorAll('.blocks-image-actions button')].every(button => {
+         const r = button.getBoundingClientRect();
+         return r.top > imageRect.bottom && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button') === button;
+       });
+   }), `the small image stays at 40 by 24 with usable actions below it at ${viewportWidth}px`);
+   await tinyBlock.screenshot({path:join(directory, `small-image-${viewportWidth}.png`)});
+ }
+ await alice.setViewportSize({width:1440,height:1000});
+ const centeredGutters = await imageGutters(tinyPixels);
+ check(await tinyBlock.getAttribute('data-image-alignment') === 'center' &&
+   centeredGutters.left > 0 && Math.abs(centeredGutters.left - centeredGutters.right) < 1,
+ 'the image itself is centered by default even when the control area is wider');
+ const tinyBlockId = await tinyBlock.getAttribute('data-block-id');
+ await tinyPixels.click();
+ await openBlockActions(alice, tinyBlockId);
+ await alice.locator('[data-command-id=image-alignment]').hover();
+ const alignCenter = alice.getByRole('menuitemradio', {name:'Align center', exact:true});
+ await alignCenter.waitFor();
+ check(await alignCenter.getAttribute('aria-checked') === 'true', 'the alignment menu marks Center as selected');
+ await alice.getByRole('menuitemradio', {name:'Align left', exact:true}).click();
+ await alice.locator(`[data-image-attachment="${tinyId}"][data-image-alignment=left]`).waitFor();
+ await charlie.locator(`[data-image-attachment="${tinyId}"][data-image-alignment=left]`).waitFor();
+ check(Math.abs((await imageGutters(tinyPixels)).left) < 1, 'left alignment anchors the image at the content edge and syncs to collaborators');
+ await saved(alice);
+ await saved(charlie);
+ await tinyPixels.click();
+ await openBlockActions(alice, tinyBlockId);
+ const highDpi = alice.getByRole('menuitemcheckbox', {name:'HiDPI 2×', exact:true});
+ check(await highDpi.getAttribute('aria-checked') === 'false', 'HiDPI starts off');
+ await highDpi.click();
+ await charlie.locator(`[data-image-attachment="${tinyId}"][data-image-hidpi=true]`).waitFor();
+ check(await tinyPixels.evaluate(img => {
+   const {width, height} = img.getBoundingClientRect();
+   return width === img.naturalWidth / 2 && height === img.naturalHeight / 2;
+ }) && Math.abs((await imageGutters(tinyPixels)).left) < 1,
+ 'HiDPI shows the image at half size and keeps its alignment');
+ await saved(alice);
  await stopChildServer(server);await start();await alice.reload();await ready(alice,id);await ready(alice,failedId);await ready(alice,deletedId);
+ await ready(alice, tinyId);
+ check(await tinyBlock.getAttribute('data-image-hidpi') === 'true' &&
+   await tinyPixels.evaluate(img => img.naturalWidth === 40 && img.getBoundingClientRect().width === 20),
+ 'HiDPI persists across a reload and leaves the original pixels available');
+ check(await tinyBlock.getAttribute('data-image-alignment') === 'left', 'alignment survives server restart and reload');
+ const touch = await open('alice', {viewport:{width:390,height:844}, isMobile:true, hasTouch:true});
+ await ready(touch, tinyId);
+ const touchImage = touch.locator(`[data-image-attachment="${tinyId}"]`);
+ check(await touchImage.locator('.blocks-image-actions').evaluate(actions =>
+   getComputedStyle(actions).opacity === '1' &&
+     [...actions.querySelectorAll('button')].every(button => button.offsetWidth >= 44 && button.offsetHeight >= 44),
+ ), 'small-image actions are visible and remain at least 44 pixels on touch');
+ await touchImage.getByRole('button',{name:'View image',exact:true}).tap();
+ const viewer = touch.locator('[data-image-viewer]:modal[data-viewer-ready="true"]');
+ await viewer.waitFor();
+ await viewer.getByRole('button',{name:'Actual size',exact:true}).tap();
+ check(await viewer.locator('[data-viewer-image]').evaluate(img =>
+   img.naturalWidth === 40 && Math.abs(img.getBoundingClientRect().width - 40) < 0.1,
+ ),
+   'the viewer can still show the HiDPI image at its original size');
  check(errors.length===0,'no browser exceptions: '+errors.join('; '));
  console.log(`Image blocks passed (${assertions} assertions${process.env.OURDOCS_FORCE_FALLBACK==='1'?'; compatibility':''}). Evidence: ${directory}`);
 }catch(error){console.error(log);console.error(network);for(const context of contexts)for(const page of context.pages()){console.error(await page.locator('body').innerText());console.error(await page.locator('[data-image-attachment]').evaluateAll(elements=>elements.map(el=>({id:el.dataset.imageAttachment,status:el.dataset.imageStatus,html:el.innerHTML}))));console.error('errors',errors);await page.screenshot({path:join(directory,'failure-'+contexts.indexOf(context)+'.png'),fullPage:true});}throw error;}finally{await writeFile(join(directory,'server.log'),log);for(const context of contexts)await context.close();await closeBrowser(browser);if(server)await stopChildServer(server);}

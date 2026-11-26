@@ -100,7 +100,7 @@ pub fn view(
             attrs
           }
           @html.input(
-            class="ui-select-search",
+            class="ui-select-search ui-compact-field",
             value=field.value,
             placeholder=field.label,
             on_input=field.change,

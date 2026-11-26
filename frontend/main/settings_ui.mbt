@@ -65,9 +65,13 @@ fn setting_input(
   value : String,
   change : @rabbita.Emit[String],
   password~ : Bool = false,
+  email~ : Bool = false,
   autocomplete~ : String = "off",
   maxlength~ : Int32 = 80,
   read_only~ : Bool = false,
+  required~ : Bool = false,
+  disabled~ : Bool = false,
+  attrs~ : Attrs = Attrs::build(),
 ) -> @html.Html {
   div(class="settings-field", [
     label(for_=id, label_text),
@@ -77,13 +81,23 @@ fn setting_input(
       value~,
       maxlength~,
       read_only~,
-      required=password,
-      input_type=if password { Password } else { Text },
+      required=required || password,
+      input_type=if password { Password } else if email { Email } else { Text },
       auto_complete=autocomplete,
+      attrs=attrs.disabled(disabled),
       on_input=change,
     ),
   ])
 }
+
+///|
+fn focus_settings_control(id : String) -> @rabbita.Cmd {
+  @cmd.custom_cmd(_ => focus_settings_element(id), kind=@cmd.after_render)
+}
+
+///|
+extern "js" fn focus_settings_element(id : String) -> Unit =
+  #|id=>document.getElementById(id)?.focus()
 
 ///|
 fn choice_picker(

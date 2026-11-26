@@ -450,7 +450,7 @@ fn mention_picker(
       div(class="mention-picker-label", label),
       if state.target is Some(_) {
         input(
-          class="mention-picker-search",
+          class="mention-picker-search ui-compact-field",
           value=state.search,
           maxlength=80,
           placeholder=@i18n.text(language, "mention.searchPeople"),

@@ -22,7 +22,7 @@ try{
 
 
 
- const page=await pageFor();await page.goto(baseURL+'/login');await page.getByLabel('Username',{exact:true}).fill('alice');await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();
+ const page=await pageFor();await page.goto(baseURL+'/login');await page.getByLabel('Username or email',{exact:true}).fill('alice');await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();
  const headers={'X-Ourdocs-Request':'1'},api=page.context().request;
  const pollingPage = await pageFor();
  const pollingLogin = await pollingPage.context().request.post(baseURL + '/api/login', {
@@ -167,7 +167,7 @@ try{
  check((await ids())[1]===order[0],'the sidebar menu moves a document without a drag gesture');
  const keyboardOrder=await ids();await page.route('**/documents/order',route=>route.fulfill({status:500,contentType:'application/json',body:'{"error":"server"}'}));await page.locator('.document-table tbody tr').first().locator('.document-grip').focus();await page.keyboard.press('ArrowDown');await page.getByRole('alert').waitFor();await page.waitForFunction(expected=>JSON.stringify([...document.querySelectorAll('.document-table tbody tr')].map(r=>r.dataset.sortId))===expected,JSON.stringify(keyboardOrder));check(true,'failed document-order save restores the previous order');await page.unroute('**/documents/order');
 
- const peer=await pageFor();await peer.goto(baseURL+'/login');await peer.getByLabel('Username',{exact:true}).fill('charlie');await peer.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await peer.getByRole('button',{name:'Sign in',exact:true}).click();await peer.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();await peer.goto(baseURL+'/documents/welcome');await peer.getByRole('heading',{name:'Welcome to our shared space',exact:true}).waitFor();await peer.locator('[data-save-status=saved]').waitFor();
+ const peer=await pageFor();await peer.goto(baseURL+'/login');await peer.getByLabel('Username or email',{exact:true}).fill('charlie');await peer.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await peer.getByRole('button',{name:'Sign in',exact:true}).click();await peer.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();await peer.goto(baseURL+'/documents/welcome');await peer.getByRole('heading',{name:'Welcome to our shared space',exact:true}).waitFor();await peer.locator('[data-save-status=saved]').waitFor();
  const welcomeRow = page.locator('.document-table [data-sort-id="welcome"]');
  const trashOpener = welcomeRow.getByRole('button',{name:'Actions for Welcome to our shared space',exact:true});
  const trashDialog = page.getByRole('dialog', { name: 'Move “Welcome to our shared space” to trash?', exact: true });

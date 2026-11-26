@@ -1,10 +1,14 @@
 # Image blocks
 
-Image blocks reference private document attachments. The domain model uses `Text(id, Image(attributes), [])`, where attributes contain `attachment_id`, `alt`, `width_percent` and optional `dimensions` (`width`/`height`). Dimension hints reserve layout space and do not authorize an image or replace validated attachment metadata. Original/derived object keys, binary contents, signed URLs, upload progress and decode state never enter the document, CRDT or undo history. Width defaults to 100% of the document column; this release does not expose resize handles or alt-text editing.
+Image blocks reference private document attachments. The domain model uses `Text(id, Image(attributes), [])`, where attributes contain `attachment_id`, `alt`, `width_percent` and optional `dimensions` (`width`/`height`). Dimension hints reserve layout space and do not authorize an image or replace validated attachment metadata. Original/derived object keys, binary contents, signed URLs, upload progress and decode state never enter the document, CRDT or undo history. The width setting defaults to 100% of the document column. Images shrink to fit that limit while keeping their aspect ratio, and their displayed width is capped at their intrinsic width. This release does not expose resize handles or alt-text editing.
 
 ## Insertion and editing
 
 Use `/image` at the start of a paragraph, or choose Image in the block menu's Insert block above/below submenu. Directly activating either insertion parent creates a paragraph. The standalone editor playground does not offer image uploads because it has no authenticated attachment service.
+
+Images are centered in their containing block by default. Use **Image alignment** in the image block menu to switch between left and center alignment. The setting is saved with the image block and supports undo.
+
+Enable **HiDPI 2×** in the same menu to display an image at half its intrinsic width and height. Narrow containers can shrink it further. The viewer still uses the original pixel dimensions for its Actual size control.
 
 Choose PNG, JPEG or WebP up to 10 MiB. The browser reads the selected image's dimensions, file header and digest before reserving a stable attachment ID, inserting a correctly proportioned image placeholder, and uploading the original. MoonBit identifies the supported format from the header bytes rather than the filename or browser MIME hint, so a WebP renamed with a PNG extension still uploads as WebP. The backend independently validates the upload and decodes its contents. Dimension hints survive reload, collaboration and undo. An empty insertion paragraph becomes the image; existing prose is preserved before a new image. A following paragraph receives the logical caret. A slash prefix is removed with insertion only if it still matches the captured text. Cancelling the file picker does not insert an image.
 

@@ -52,7 +52,7 @@ async function page() {
 
 async function login(page, username) {
   const form = page.locator('.login-panel form');
-  const user = form.getByLabel('Username', { exact: true });
+  const user = form.getByLabel('Username or email', { exact: true });
   const password = form.getByLabel('Password', { exact: true });
   await form.waitFor();
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -276,7 +276,7 @@ try {
   await bob.goto(editorLink);
   await bob.waitForURL(documentUrl);
   await bob.locator('.blocks-surface[aria-readonly=false]').waitFor();
-  assert.equal(await bob.getByLabel('Username', { exact: true }).count(), 0);
+  assert.equal(await bob.getByLabel('Username or email', { exact: true }).count(), 0);
   await body.press('ControlOrMeta+End');
   await bob.keyboard.insertText(' Shared edit');
   await aliceBody.getByText(/Shared edit/).waitFor();

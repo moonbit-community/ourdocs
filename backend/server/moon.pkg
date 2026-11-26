@@ -5,6 +5,7 @@ import {
   "ourdocs/backend/attachment_storage",
   "ourdocs/backend/transfer",
   "moonbitlang/async/fs",
+  "ourdocs/blocks/core",
   "ourdocs/blocks/sync",
   "ourdocs/blocks/collab",
   "moonbitlang/async/websocket",

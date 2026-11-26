@@ -16,6 +16,7 @@ enum SessionMsg {
   Expired
   RetrySession
   ProfileChanged(String, String)
+  UsernameChanged(String)
   VerifyIdentity(Bool)
   IdentityResponse(Int32, Response)
 }
@@ -42,6 +43,15 @@ fn session_component() -> (
     },
     update=(state, msg, emit) => {
       match msg {
+        UsernameChanged(username) =>
+          if state.user is Some(user) {
+            epoch.val += 1
+            let user = { ..user, username, }
+            persist_user(user)
+            ({ ..state, user: Some(user), }, @rabbita.none)
+          } else {
+            (state, @rabbita.none)
+          }
         ProfileChanged(name, version) =>
           if state.user is Some(user) {
             let user = {

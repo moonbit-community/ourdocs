@@ -16,6 +16,7 @@ async fn account_error(res : @moonback.Responder, error : Error) -> Unit {
   let (status, code) = match error {
     @store.AccountError::Invalid(field) => (400, "account.invalid." + field)
     @store.AccountError::Conflict => (409, "account.conflict")
+    @store.AccountError::ConflictOn(reason) => (409, "account." + reason)
     @store.AccountError::Limited => (429, "account.limited")
     @store.AccountError::Missing => (404, "missing")
     @store.AccountError::Forbidden => (403, "account.forbidden")

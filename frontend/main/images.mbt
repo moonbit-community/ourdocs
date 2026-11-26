@@ -442,12 +442,11 @@ fn Images::update(
         width: job.info.dimensions.width,
         height: job.info.dimensions.height,
       }
-      let attrs : @core.ImageAttributes = {
-        attachment_id: id,
-        alt: job.info.name,
-        width_percent: 100,
-        dimensions: Some(job.info.dimensions),
-      }
+      let attrs = @core.ImageAttributes::new(
+        id,
+        job.info.name,
+        dimensions=job.info.dimensions,
+      )
       let commands : Array[@core.Command] = []
       match job.placement {
         AtCursor(_) => {

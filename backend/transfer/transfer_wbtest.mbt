@@ -67,12 +67,7 @@ test "Markdown image resolution and HTML conversion only use local package files
     assert_eq(bytes.to_owned(), b"original image bytes") catch {
       _ => abort("Bad ZIP entry bytes")
     }
-    Some({
-      attachment_id: "att-" + "a".repeat(32),
-      alt: "",
-      width_percent: 100,
-      dimensions: None,
-    })
+    Some(@core.ImageAttributes::new("att-" + "a".repeat(32), ""))
   })
   let leaves = imported.document.leaves()
   assert_true(leaves[1].kind is Image({ alt: "diagram", .. }))

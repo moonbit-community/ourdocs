@@ -92,7 +92,7 @@ try {
   check((await api.put('/api/documents/' + apiDoc.id + '/title', { data: { title: 'Oversized', padding: 'x'.repeat(5000), title_revision: 2 } })).status() === 400, 'metadata request body is bounded');
   check((await api.put('/api/documents/' + apiDoc.id + '/title', { data: { title: 'Fractional', title_revision: 2.5 } })).status() === 400, 'fractional title revisions rejected');
   await page.goto(baseURL + '/login');
-  await page.getByLabel('Username', { exact: true }).fill('alice');
+  await page.getByLabel('Username or email', { exact: true }).fill('alice');
   await page.getByLabel('Password', { exact: true }).fill('Ourdocs123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   const create = page.getByRole('button', { name: 'New document', exact: true });

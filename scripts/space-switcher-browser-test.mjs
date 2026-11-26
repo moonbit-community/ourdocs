@@ -23,7 +23,7 @@ try{
  server=spawn(join(root,'_build/native/release/build/ourdocs/backend/server/server.exe'),[],{env,stdio:['ignore','pipe','pipe']});for(const stream of [server.stdout,server.stderr])stream.on('data',data=>log+=data);
  for(let i=0;i<100;i++){if(server.exitCode!==null)throw Error(log);try{if((await fetch(baseURL+'/api/health')).ok)break;}catch{}await new Promise(done=>setTimeout(done,100));}
 
- const page=await pageFor();await page.goto(baseURL+'/login');await page.getByLabel('Username',{exact:true}).fill('alice');await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();
+ const page=await pageFor();await page.goto(baseURL+'/login');await page.getByLabel('Username or email',{exact:true}).fill('alice');await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();
  const api=page.context().request,headers={'X-Ourdocs-Request':'1'};
  for(const [i,name]of ['Research notes','Design partners','Product archive'].entries()){const r=await api.post(baseURL+'/api/spaces',{headers,data:{request_id:String(i+1).repeat(32),name,description:''}});assert.equal(r.status(),201);}
  await page.reload();await page.waitForFunction(()=>document.querySelectorAll('.space-option').length===5);

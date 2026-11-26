@@ -23,7 +23,7 @@ async function capture(page, name) {
 }
 async function login(page, username) {
   await page.goto(`${baseURL}/login`);
-  await page.getByLabel('Username', { exact: true }).fill(username);
+  await page.getByLabel('Username or email', { exact: true }).fill(username);
   await page.getByLabel('Password', { exact: true }).fill('Ourdocs123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByRole('heading', { name: username === 'bob' ? 'Engineering' : 'Product & Design', exact: true }).waitFor();
@@ -67,18 +67,18 @@ try {
   await page.getByRole('heading', { name: '欢迎使用 ourdocs' }).waitFor();
   await capture(page, 'login-zh');
   await page.reload();
-  await page.getByLabel('用户名', { exact: true }).waitFor();
+  await page.getByLabel('用户名或邮箱', { exact: true }).waitFor();
   check(await page.locator('html').getAttribute('lang') === 'zh-CN', 'language survives reload');
   await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'English',exact:true}).click();
-  await page.getByLabel('Username', { exact: true }).fill('alice');
+  await page.getByLabel('Username or email', { exact: true }).fill('alice');
   await page.getByLabel('Password', { exact: true }).fill('wrong');
   await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'中文',exact:true}).click();
-  check(await page.getByLabel('用户名', { exact: true }).inputValue() === 'alice' && await page.getByLabel('密码', { exact: true }).inputValue() === 'wrong', 'locale changes preserve component-local form state');
+  check(await page.getByLabel('用户名或邮箱', { exact: true }).inputValue() === 'alice' && await page.getByLabel('密码', { exact: true }).inputValue() === 'wrong', 'locale changes preserve component-local form state');
   await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'English',exact:true}).click();
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await page.getByRole('alert').filter({ hasText: 'Incorrect username or password.' }).waitFor();
+  await page.getByRole('alert').filter({ hasText: 'Incorrect sign-in details.' }).waitFor();
   await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'中文',exact:true}).click();
-  await page.getByRole('alert').filter({ hasText: '用户名或密码不正确' }).waitFor();
+  await page.getByRole('alert').filter({ hasText: '登录信息不正确' }).waitFor();
   check(true, 'error messages change language with the interface');
   await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'English',exact:true}).click();
   await page.getByLabel('Password', { exact: true }).fill('Ourdocs123!');
@@ -173,14 +173,14 @@ try {
   await page.getByRole('heading', { name: 'Welcome to ourdocs' }).waitFor();
   check(await page.evaluate(() => window.__ourdocsLogout === true), 'sign out does not reload the application');
   check(new URL(page.url()).pathname === '/login', 'sign out updates the route');
-  check(await page.getByLabel('Username', { exact: true }).inputValue() === '' && await page.getByLabel('Password', { exact: true }).inputValue() === '', 'login component is recreated without old credentials after logout');
+  check(await page.getByLabel('Username or email', { exact: true }).inputValue() === '' && await page.getByLabel('Password', { exact: true }).inputValue() === '', 'login component is recreated without old credentials after logout');
   await page.goBack();
   await page.getByRole('heading', { name: 'Welcome to ourdocs' }).waitFor();
   check(await page.locator('[data-block-id]').count() === 0, 'browser Back after logout does not restore protected content');
   await capture(page, 'login-mobile');
   await page.goto(`${baseURL}/documents/welcome`);
   await page.getByRole('heading', { name: 'Welcome to ourdocs' }).waitFor();
-  await page.getByLabel('Username', { exact: true }).fill('alice');
+  await page.getByLabel('Username or email', { exact: true }).fill('alice');
   await page.getByLabel('Password', { exact: true }).fill('Ourdocs123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByRole('heading', { name: 'Welcome to our shared space', exact: true }).waitFor();

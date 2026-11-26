@@ -288,6 +288,7 @@ fn workspace_component(
           current,
           language,
           apply_preferences,
+          emit.map(username => UsernameChanged(username)),
           emit(Expired),
         )
       } else if current == "/spaces/new" {

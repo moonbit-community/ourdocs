@@ -73,18 +73,8 @@ test "image URLs reject active and unrelated same-origin resources" {
 
 ///|
 test "image instance display is isolated across duplicate blocks and attachment replacements" {
-  let first : @core.ImageAttributes = {
-    attachment_id: "att-" + "a".repeat(32),
-    alt: "First",
-    width_percent: 100,
-    dimensions: None,
-  }
-  let second : @core.ImageAttributes = {
-    attachment_id: "att-" + "b".repeat(32),
-    alt: "Second",
-    width_percent: 100,
-    dimensions: None,
-  }
+  let first = @core.ImageAttributes::new("att-" + "a".repeat(32), "First")
+  let second = @core.ImageAttributes::new("att-" + "b".repeat(32), "Second")
   let session = @collab.Session::new(client_id=901UL, initial={
     blocks: [Text("p", Image(first), []), Text("copy", Image(first), [])],
   }).unwrap()
@@ -149,12 +139,7 @@ test "image instance display is isolated across duplicate blocks and attachment 
 ///|
 test "stale access and metadata responses cannot replace local upload or retry state" {
   let id = "att-" + "c".repeat(32)
-  let attrs : @core.ImageAttributes = {
-    attachment_id: id,
-    alt: "Local image",
-    width_percent: 100,
-    dimensions: None,
-  }
+  let attrs = @core.ImageAttributes::new(id, "Local image")
   let session = @collab.Session::new(client_id=902UL, initial={
     blocks: [Text("image", Image(attrs), [])],
   }).unwrap()

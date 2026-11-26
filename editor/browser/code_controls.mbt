@@ -261,7 +261,7 @@ fn code_filename_field(
   }
   @html.input(
     input_type=Text,
-    class="blocks-code-filename",
+    class="blocks-code-filename ui-compact-field",
     value=filename,
     auto_complete="off",
     maxlength=255,

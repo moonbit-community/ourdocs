@@ -2,6 +2,8 @@
 #derive(Eq, @json.FromJson, @json.ToJson)
 struct AccountSettings {
   display_name : String
+  username : String?
+  can_change_username : Bool?
   email : String
   language : String
   timezone : String
@@ -15,6 +17,8 @@ struct AccountSettings {
 fn AccountSettings::initial(user : User) -> AccountSettings {
   {
     display_name: user.display_name,
+    username: Some(user.username),
+    can_change_username: None,
     email: "",
     language: saved_language(),
     timezone: "system",

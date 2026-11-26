@@ -72,7 +72,7 @@ async function open(origin, username) {
   page.setDefaultTimeout(20000);
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(origin + '/documents/welcome');
-  await page.getByLabel('Username', { exact: true }).fill(username);
+  await page.getByLabel('Username or email', { exact: true }).fill(username);
   await page.getByLabel('Password', { exact: true }).fill('Ourdocs123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.locator('.blocks-surface').waitFor();

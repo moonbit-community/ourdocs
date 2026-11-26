@@ -283,6 +283,8 @@ fn node_choices(
       "table-header-column" =>
         ("editor.tableHeaderColumn", "", "table-header-column")
       "table-alignment" => ("editor.tableAlignment", "", "align-left")
+      "image-alignment" => ("editor.imageAlignment", "", "align-left")
+      "image-hidpi" => ("editor.imageHiDpi", "", "fixed-width")
       "table-reset-row-heights" =>
         ("editor.tableResetAllRowHeights", "", "align-middle")
       "todo-due" => ("editor.setTodoDue", "", "calendar")

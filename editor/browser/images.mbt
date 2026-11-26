@@ -58,6 +58,15 @@ fn render_image(
     .data_set("block-id", id)
     .data_set("block-atomic", "image")
     .data_set("image-attachment", attrs.attachment_id)
+    .data_set("image-hidpi", attrs.is_hi_dpi().to_string())
+    .data_set(
+      "image-alignment",
+      if attrs.block_alignment() is Center {
+        "center"
+      } else {
+        "left"
+      },
+    )
     .data_set("image-status", display.status)
     .data_set("image-preview", display.url.has_prefix("blob:").to_string())
     .aria_busy(
@@ -70,42 +79,44 @@ fn render_image(
     .style("width", attrs.width_percent.to_string() + "%")
   let attributes = match dimensions {
     Some((width, height)) =>
-      attributes.style("aspect-ratio", "\{width} / \{height}")
+      attributes
+      .style("--blocks-image-natural-width", "\{width}px")
+      .style("--blocks-image-ratio", "\{width} / \{height}")
     None => attributes
   }
   @html.div(class="blocks-image", attrs=attributes, [
-    if display.url.is_empty() {
-      @html.div(class="blocks-image-placeholder", [
+    @html.div(
+      class="blocks-image-media",
+      if display.url.is_empty() {
+        @html.nothing
+      } else {
+        @html.img(
+          src=display.url,
+          alt=attrs.alt,
+          width=display.width,
+          height=display.height,
+          loading="lazy",
+          decoding="async",
+          attrs=@html.Attrs::build()
+            .draggable("false")
+            .data_set("image-source", attrs.attachment_id),
+        )
+      },
+    ),
+    if display.url.is_empty() && display.status != "failed" {
+      @html.div(
+        class="blocks-image-placeholder",
         @html.span(
           attrs=@html.Attrs::build().role("status"),
-          match display.status {
-            "failed" => labels.failed
-            "uploading" => labels.uploading
-            _ => labels.loading
+          if display.status == "uploading" {
+            labels.uploading
+          } else {
+            labels.loading
           },
         ),
-        if display.status == "failed" {
-          @html.button(
-            class="blocks-image-retry",
-            on_click=action(id, "retry"),
-            labels.retry,
-          )
-        } else {
-          @html.nothing
-        },
-      ])
-    } else {
-      @html.img(
-        src=display.url,
-        alt=attrs.alt,
-        width=display.width,
-        height=display.height,
-        loading="lazy",
-        decoding="async",
-        attrs=@html.Attrs::build()
-          .draggable("false")
-          .data_set("image-source", attrs.attachment_id),
       )
+    } else {
+      @html.nothing
     },
     if !display.url.is_empty() &&
       (
@@ -154,7 +165,7 @@ fn render_image(
     } else {
       @html.nothing
     },
-    if !display.url.is_empty() && display.status == "failed" {
+    if display.status == "failed" {
       @html.div(class="blocks-image-error", [
         @html.span(attrs=@html.Attrs::build().role("status"), labels.failed),
         @html.button(

@@ -204,8 +204,13 @@ h1, h2 { text-wrap: balance; }
 .panel-description { color: var(--muted); margin: 9px 0 34px; }
 .login-panel label { display: block; font-weight: 550; margin: 20px 0 8px; font-size: 13px; }
 .login-panel input { width: 100%; height: 44px; border: 1px solid var(--field-border); border-radius: 6px; padding: 0 12px; color: var(--text); background: var(--paper); transition: border-color .15s; }
-.login-panel input:hover { border-color: var(--muted); }
-.login-panel input:focus { border-color: var(--accent); }
+.login-panel input:hover:not(:focus) { border-color: var(--muted); }
+.login-panel input:focus { caret-color: currentColor; background-color: color-mix(in srgb, var(--paper), currentColor 3%); }
+.login-panel input:focus-visible {
+  border-color: var(--ui-field-focus-edge);
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+}
 .login-panel input::placeholder { color: var(--muted); font-size: 13px; }
 .primary-button { display: inline-flex; justify-content: center; align-items: center; background: var(--accent); color: var(--on-accent); min-height: 40px; padding: 10px 20px; border: 0; border-radius: 6px; font-weight: 550; transition: background .15s; }
 .primary-button:hover { background: var(--accent-hover); }
@@ -995,8 +1000,20 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .settings-mention-email-label:has(:disabled) { color: var(--muted); cursor: not-allowed; }
 .settings-mention-email .settings-description { margin-block-start: 0; margin-inline-start: calc(1.2em + 8px); }
 .settings-field > :is(input:not([type=file]),textarea) { width:100%; padding:9px 12px; border:1px solid var(--field-border); border-radius:6px; color:var(--text); background:var(--paper); font:inherit; min-block-size:44px; }
-.settings-field > :is(input:not([type=file]),textarea):hover { border-color:var(--muted); }
-.settings-field > :is(input:not([type=file]),textarea):focus-visible { border-color:var(--accent); outline:2px solid var(--accent); outline-offset:2px; }
+.settings-field > :is(input:not([type=file]),textarea):hover:not(:focus) { border-color:var(--muted); }
+.settings-field > :is(input:not([type=file]),textarea):focus {
+  caret-color: currentColor;
+  background-color: color-mix(in srgb, var(--paper), currentColor 3%);
+}
+.settings-field > :is(input:not([type=file]),textarea):focus-visible {
+  border-color: var(--ui-field-focus-edge);
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+}
+@media (forced-colors: active) {
+  .login-panel input:focus-visible,
+  .settings-field > :is(input:not([type=file]),textarea):focus-visible { outline-color: Highlight; }
+}
 .settings-field > :is(input:not([type=file]),textarea)[readonly] { color:var(--muted); background:var(--sidebar); }
 .settings-field > textarea { display:block; resize:vertical; line-height:1.55; }
 .settings-save-row { padding-block-start:16px; }
@@ -1005,6 +1022,16 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .settings-static-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); align-items:baseline; gap:12px; font-size:13px; margin-top:12px; }
 .settings-static-row > span { color:var(--muted); overflow-wrap:anywhere; }
 .settings-static-row strong { font-weight:500; overflow-wrap:anywhere; text-align:end; }
+.settings-inline-link { color:var(--muted); text-decoration:underline; text-underline-offset:3px; }
+.settings-inline-link:hover { color:var(--text); }
+.settings-identity-row { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px 16px; }
+.settings-identity-row > div { min-inline-size:0; overflow-wrap:anywhere; }
+.settings-identity-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.settings-email-list { max-inline-size:480px; list-style:none; margin:12px 0 0; padding:0; }
+.settings-email-list > li { padding-block:6px; min-block-size:44px; }
+.settings-email-list > li + li { border-block-start:1px solid var(--border); }
+.settings-email-primary { display:inline-block; margin-block-start:0; margin-inline-start:8px; font-size:12px; }
+.settings-email-form > div > .settings-description { margin-block-start:12px; overflow-wrap:anywhere; }
 .profile-photo-row { display:flex; align-items:center; gap:16px; margin-top:16px; }
 .profile-photo { display:grid; place-items:center; width:80px; height:80px; border-radius:50%; flex:none; object-fit:cover; overflow:hidden; background:var(--selected); color:var(--accent); font-size:28px; font-weight:600; }
 .profile-photo img,.user-avatar img { width:100%; height:100%; object-fit:cover; }

@@ -3,6 +3,7 @@
 pub(all) suberror AccountError {
   Invalid(String)
   Conflict
+  ConflictOn(String)
   Limited
   Missing
   Forbidden
@@ -66,6 +67,32 @@ fn valid_username(value : String) -> Bool {
 fn valid_account_code(code : String) -> Bool {
   code.length() == 32 &&
   code.iter().all(ch => ch.is_ascii_digit() || (ch >= 'a' && ch <= 'f'))
+}
+
+///|
+fn Store::verify_current_password(
+  self : Store,
+  user : User,
+  current : String,
+) -> Unit raise {
+  let password = @utf8.encode(current)
+  guard current.length() <= 100 &&
+    password.length() <= 72 &&
+    !current.contains("\u0000") else {
+    raise AccountError::Invalid("currentPassword")
+  }
+  let rows = self.db.query("SELECT password_hash FROM users WHERE id=?", [
+    Text(user.id),
+  ])
+  guard rows is [row] else { raise AccountError::Missing }
+  let valid = @bcrypt.verify(password~, hashed=row.text(0)) catch { _ => false }
+  guard valid else { raise AccountError::Invalid("currentPassword") }
+}
+
+///|
+/// Reserve the write transaction before checking account identities and limits.
+fn Store::begin_account_write(self : Store) -> Unit raise {
+  self.db.execute("BEGIN IMMEDIATE", []) |> ignore
 }
 
 ///|
@@ -146,15 +173,10 @@ pub fn Store::begin_registration(
     raise AccountError::Invalid("password")
   }
   let hash = password_hash(password)
-  self.db.begin()
+  self.begin_account_write()
   let mut committed = false
   defer (if !committed { self.db.rollback() catch { _ => () } })
-  if !self.db
-    .query(
-      "SELECT id FROM users WHERE username=? UNION ALL SELECT user_id FROM account_profiles WHERE email=?",
-      [Text(username), Text(email)],
-    )
-    .is_empty() {
+  if self.username_taken(username) || self.email_taken(email) {
     raise AccountError::Conflict
   }
   if !self.challenge_allowed(email, "register") {
@@ -227,7 +249,7 @@ pub fn Store::finish_registration(
   if !valid_account_code(code) {
     return None
   }
-  self.db.begin()
+  self.begin_account_write()
   let mut committed = false
   defer (if !committed { self.db.rollback() catch { _ => () } })
   let rows = self.db.query(
@@ -236,12 +258,7 @@ pub fn Store::finish_registration(
   )
   guard rows is [row] else { return None }
   let username = row.text_by("username")
-  if !self.db
-    .query(
-      "SELECT id FROM users WHERE username=? UNION ALL SELECT user_id FROM account_profiles WHERE email=?",
-      [Text(username), Text(email)],
-    )
-    .is_empty() {
+  if self.username_taken(username) || self.email_taken(email) {
     raise AccountError::Conflict
   }
   let id = "user-" + random_hex(16)
@@ -263,7 +280,10 @@ pub fn Store::finish_registration(
     [Text(id), Text(email)],
   )
   |> ignore
-  self.consume_challenges(email, "register")
+  self.consume_account_challenges("purpose='register' AND email=?", [
+    Text(email),
+  ])
+  self.consume_email_bindings("email=?", [Text(email)])
   let user = row_user(
     self.db.query("SELECT * FROM users WHERE id=?", [Text(id)])[0],
   )
@@ -273,19 +293,22 @@ pub fn Store::finish_registration(
 }
 
 ///|
-fn Store::consume_challenges(
+fn Store::consume_account_challenges(
   self : Store,
-  email : String,
-  purpose : String,
+  predicate : String,
+  values : Array[@moondb.Value],
 ) -> Unit raise {
   self.db.execute(
-    "UPDATE account_email_outbox SET body='',status=CASE WHEN status='pending' THEN 'cancelled' ELSE status END WHERE reference IN (SELECT id FROM account_challenges WHERE email=? AND purpose=?)",
-    [Text(email), Text(purpose)],
+    "UPDATE account_email_outbox SET body='',status=CASE WHEN status='pending' THEN 'cancelled' ELSE status END WHERE reference IN (SELECT id FROM account_challenges WHERE " +
+    predicate +
+    ")",
+    values,
   )
   |> ignore
   self.db.execute(
-    "UPDATE account_challenges SET used_at=unixepoch(),password_hash='' WHERE email=? AND purpose=? AND used_at IS NULL",
-    [Text(email), Text(purpose)],
+    "UPDATE account_challenges SET used_at=unixepoch(),password_hash='' WHERE used_at IS NULL AND " +
+    predicate,
+    values,
   )
   |> ignore
 }
@@ -299,14 +322,15 @@ pub fn Store::request_password_reset(
   if !valid_email(email) {
     raise AccountError::Invalid("email")
   }
-  self.db.begin()
+  self.begin_account_write()
   let mut committed = false
   defer (if !committed { self.db.rollback() catch { _ => () } })
-  let rows = self.db.query(
-    "SELECT user_id FROM account_profiles WHERE email=?",
-    [Text(email)],
-  )
-  if rows is [row] && self.challenge_allowed(email, "reset") {
+  let rows = self.db.query("SELECT user_id FROM account_emails WHERE email=?", [
+    Text(email),
+  ])
+  if rows is [row] &&
+    self.challenge_allowed(email, "reset") &&
+    self.account_limit("reset-user:" + row.text(0), 5, 3600) {
     let id = random_hex(16)
     let code = random_hex(16)
     self.db.execute(
@@ -346,11 +370,11 @@ pub fn Store::reset_password(
   if !valid_account_code(code) {
     return false
   }
-  self.db.begin()
+  self.begin_account_write()
   let mut committed = false
   defer (if !committed { self.db.rollback() catch { _ => () } })
   let rows = self.db.query(
-    "SELECT r.user_id FROM account_challenges r JOIN account_profiles p ON p.user_id=r.user_id AND p.email=r.email WHERE r.purpose='reset' AND r.email=? AND r.token_hash=? AND r.used_at IS NULL AND r.expires_at>unixepoch()",
+    "SELECT r.user_id FROM account_challenges r JOIN account_emails p ON p.user_id=r.user_id AND p.email=r.email WHERE r.purpose='reset' AND r.email=? AND r.token_hash=? AND r.used_at IS NULL AND r.expires_at>unixepoch()",
     [Text(email), Text(token_hash(code))],
   )
   guard rows is [row] else { return false }
@@ -362,7 +386,7 @@ pub fn Store::reset_password(
   |> ignore
   self.db.execute("DELETE FROM sessions WHERE user_id=?", [Text(user)])
   |> ignore
-  self.consume_challenges(email, "reset")
+  self.consume_password_challenges(user)
   self.queue_account_email(
     email, "Your Ourdocs password was changed", "Your password was reset and all previous sessions were signed out. If this was not you, contact the site administrator immediately.",
     "password-changed", user,
@@ -375,7 +399,10 @@ pub fn Store::reset_password(
 ///|
 pub fn Store::user_email(self : Store, user : User) -> String? raise {
   self.db
-  .query("SELECT email FROM account_profiles WHERE user_id=?", [Text(user.id)])
+  .query(
+    "SELECT email FROM account_profiles WHERE user_id=? AND verified_at>0",
+    [Text(user.id)],
+  )
   .get(0)
   .map(row => row.text(0))
 }

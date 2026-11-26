@@ -246,15 +246,41 @@ try {
   check(await actions.evaluateAll(buttons => buttons.every(button => getComputedStyle(button).opacity === '0')),
     'code actions are hidden when the pointer is outside the block');
   const idleHeader = await header.boundingBox();
-  await panel.locator('.blocks-code-block').hover();
-  check(await visible(), 'hovering the code body reveals every header action');
+  const codeBody = panel.locator('.blocks-code-block');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await language.evaluate(button => {
+    window.codeActionFades = [];
+    button.addEventListener('transitionend', event => {
+      if (event.target !== button || event.propertyName !== 'opacity') return;
+      window.codeActionFades.push([getComputedStyle(button).opacity, event.elapsedTime]);
+    });
+  });
+  await codeBody.hover();
+  await page.waitForFunction(() => window.codeActionFades.length >= 1);
+  check(await visible(), 'the hover fade reveals every header action');
   assert.deepEqual(await header.boundingBox(), idleHeader, 'revealing the code actions preserves the header layout');
   assertions++;
+  await page.mouse.move(2, 2);
+  await page.waitForFunction(() => window.codeActionFades.length >= 2);
+  const [[shown, durationIn], [hidden, durationOut]] = await page.evaluate(() => window.codeActionFades);
+  check(shown === '1' && hidden === '0' && durationIn > durationOut && durationOut > 0,
+    'code actions fade in and fade out, with a quicker exit');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await codeBody.hover();
+  check(await visible() && await language.evaluate(button => getComputedStyle(button).transitionDuration === '0s'),
+    'reduced motion reveals code actions immediately');
   await language.click();
   await languages.waitFor();
   await languages.getByRole('option', { name: 'Zig', exact: true }).waitFor();
   await page.mouse.move(2, 2);
   check(await visible(), 'the language menu keeps its trigger and neighboring actions visible');
+  check(await search.evaluate(field => {
+    const style = getComputedStyle(field);
+    const rgb = getComputedStyle(document.documentElement).getPropertyValue('--ui-field-focus-edge').trim()
+      .slice(1).match(/../g).map(channel => parseInt(channel, 16)).join(', ');
+    return field === document.activeElement && style.outlineColor === 'rgba(0, 0, 0, 0)' &&
+      style.borderBottomColor === `rgb(${rgb})` && style.borderBottomWidth === '1px' && style.boxShadow === 'none';
+  }), 'the focused language search uses a single neutral bottom border');
   assert.deepEqual(await languages.getByRole('option').evaluateAll(options =>
     options.map(option => [option.dataset.value, option.textContent])),
     languageCatalog.map(({ id, label }) => [id, label]), 'language selector shows the whole catalog with stable IDs');
@@ -328,6 +354,11 @@ try {
   check(await filename.inputValue() === '' && await filename.getAttribute('placeholder') === null,
     'new code blocks show a blank filename field');
   await filename.fill('example.mbt');
+  check(await filename.evaluate(field => {
+    const style = getComputedStyle(field);
+    return field === document.activeElement && style.outlineColor === 'rgba(0, 0, 0, 0)' &&
+      style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.boxShadow.includes('0px -1px 0px 0px inset');
+  }), 'the focused filename uses a single inset bottom marker');
   const beforeFilenameSelection = await state();
   await filename.press('ControlOrMeta+a');
   const filenameSelection = await filename.evaluate(input => [input.selectionStart, input.selectionEnd]);

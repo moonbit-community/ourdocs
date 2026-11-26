@@ -52,12 +52,7 @@ fn AttachmentService::import_plan(
         asset
       }
     }
-    Some({
-      attachment_id: asset.id,
-      alt: "",
-      width_percent: 100,
-      dimensions: None,
-    })
+    Some(@core.ImageAttributes::new(asset.id, ""))
   })
   guard !too_large else { raise @transfer.TooLarge }
   guard !invalid_image else { raise @attachment_storage.UploadInvalid }

@@ -66,6 +66,7 @@ fn emoji_picker(
     @html.form(on_submit=submit, [
       if inline_at is None {
         @html.input(
+          class="ui-compact-field",
           value=query,
           placeholder=search,
           on_input=emit.map(value => InlineText(value)),
