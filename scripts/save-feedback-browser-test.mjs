@@ -48,7 +48,7 @@ try{
   server=spawn(join(root,'_build/native/release/build/ourdocs/backend/server/server.exe'),[],{env,stdio:['ignore','pipe','pipe']});
   for(const stream of [server.stdout,server.stderr])stream.on('data',value=>log+=value);
   for(let i=0;i<100;i++){if(server.exitCode!==null)throw Error(log);try{if((await fetch(base+'/api/health')).ok)break;}catch{}await new Promise(done=>setTimeout(done,100));}
-  await page.goto(base+'/documents/welcome');await page.getByLabel('Username',{exact:true}).fill('alice');await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');
+  await page.goto(base+'/documents/welcome');await page.getByLabel('Username or email',{exact:true}).fill('alice');await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');
   await page.getByRole('button',{name:'Sign in',exact:true}).click();await surface.waitFor();await saved();
   check(await status.count()===1&&await status.locator('svg').count()===1,'one icon and text replace the separate connection and save labels');
   check(await status.innerText()==='All changes saved','the confirmed document uses one saved status');

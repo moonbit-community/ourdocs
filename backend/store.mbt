@@ -67,6 +67,7 @@ pub fn Store::open(path : String) -> Store raise {
   db.exec_script(attachment_schema)
   db.exec_script(accounts_schema)
   db.exec_script(account_username_schema)
+  db.exec_script(account_emails_schema)
   db.exec_script(settings_schema)
   db.exec_script(document_management_schema)
   db.exec_script(folder_schema)
@@ -139,14 +140,14 @@ fn row_document(row : @moondb.Row) -> Document raise {
 ///|
 pub fn Store::login(
   self : Store,
-  username : String,
+  identity : String,
   password : String,
 ) -> (User, String)? raise {
   // bcrypt accepts at most 72 password bytes; reject instead of truncating.
   guard @utf8.encode(password).length() <= 72 else { return None }
-  let identifier = username.trim().to_owned()
+  let identifier = identity.trim().to_owned()
   let rows = self.db.query(
-    "SELECT u.* FROM users u LEFT JOIN account_profiles p ON p.user_id=u.id WHERE u.username = ? OR p.email = ?",
+    "SELECT * FROM users WHERE username=? OR id=(SELECT user_id FROM account_emails WHERE email=?)",
     [Text(identifier), Text(normalize_email(identifier))],
   )
   guard rows.length() == 1 else { return None }

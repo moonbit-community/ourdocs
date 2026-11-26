@@ -36,7 +36,7 @@ try{
  for(let i=0;i<100;i++){if(server.exitCode!==null)throw Error(log);try{if((await fetch(baseURL+'/api/health')).ok)break;}catch{}await new Promise(done=>setTimeout(done,100));}
 
 
- const page=await pageFor();await page.goto(baseURL+'/login');await page.getByLabel('Username',{exact:true}).fill('alice');await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();
+ const page=await pageFor();await page.goto(baseURL+'/login');await page.getByLabel('Username or email',{exact:true}).fill('alice');await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();
  const headers={'X-Ourdocs-Request':'1'},api=page.context().request;
  const success=text=>page.getByRole('region',{name:'Notifications',exact:true}).locator('[data-toast-tone="success"]').getByText(text,{exact:true});
  await page.locator('#account-menu-trigger').click();await page.getByRole('menuitem',{name:'Personal settings',exact:true}).click();await page.getByLabel('Display name',{exact:true}).waitFor();check(page.url().endsWith('/settings/profile'),'profile is reachable from the user avatar');
@@ -103,7 +103,7 @@ try{
  await page.setViewportSize({width:1440,height:1000});
  const memberPage = await pageFor();
  await memberPage.goto(baseURL + '/login');
- await memberPage.getByLabel('Username', { exact: true }).fill('charlie');
+ await memberPage.getByLabel('Username or email', { exact: true }).fill('charlie');
  await memberPage.getByLabel('Password', { exact: true }).fill('Ourdocs123!');
  await memberPage.getByRole('button', { name: 'Sign in', exact: true }).click();
  await memberPage.waitForURL('**/spaces/product');

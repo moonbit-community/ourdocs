@@ -112,8 +112,7 @@ async fn main {
       res.send_json({ "status": "ok" }, headers=private_headers())
     })
     ctx.post("/api/login", (req, res) => {
-      // A non-simple header prevents cross-origin form/fetch session mutations.
-      guard req.headers.get("X-Ourdocs-Request") == Some("1") else {
+      guard account_source(req) else {
         res.send_json(
           {
             "message": "Invalid request source. Reload the page and try again.",
@@ -137,19 +136,19 @@ async fn main {
         return
       }
       guard body
-        is { "username": String(username), "password": String(password), .. } &&
-        username.length() <= 254 &&
+        is { "username": String(identifier), "password": String(password), .. } &&
+        identifier.length() <= 254 &&
         password.length() <= 100 else {
         res.send_json(
-          { "message": "Enter a username and password." },
+          { "message": "Enter a username or email address and your password." },
           status=400,
           headers=private_headers(),
         )
         return
       }
-      guard db.login(username, password) is Some((user, token)) else {
+      guard db.login(identifier, password) is Some((user, token)) else {
         res.send_json(
-          { "message": "Incorrect username or password." },
+          { "message": "Incorrect sign-in details." },
           status=401,
           headers=private_headers(),
         )
@@ -519,7 +518,7 @@ async fn main {
       trust_account_proxy,
     )
     settings_routes(ctx, db, attachments)
-    account_identity_routes(ctx, db)
+    account_identity_routes(ctx, db, mail_enabled=!(mail is Disabled))
     document_management_routes(ctx, db, rooms)
     folder_routes(ctx, db)
     document_sharing_routes(ctx, db, rooms)

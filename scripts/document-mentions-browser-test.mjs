@@ -54,7 +54,7 @@ async function page(username, options = {}) {
   const form = page.locator('.login-panel form');
   await form.waitFor();
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await form.getByLabel('Username', { exact: true }).fill(username);
+  await form.getByLabel('Username or email', { exact: true }).fill(username);
   await form.getByLabel('Password', { exact: true }).fill('Ourdocs123!');
   const [response] = await Promise.all([
     page.waitForResponse(r => new URL(r.url()).pathname === '/api/login' && r.request().method() === 'POST'),

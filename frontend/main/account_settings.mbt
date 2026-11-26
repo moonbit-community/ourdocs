@@ -323,6 +323,8 @@ fn personal_settings_component(
       renamed,
       expired,
     )
+  } else if path == "/settings/security" {
+    email_settings_component(user, language, expired)
   } else {
     @rabbita.Val::constant(nothing)
   }
@@ -338,6 +340,7 @@ fn personal_settings_component(
         div(class="settings-content", [
           if path == "/settings/security" {
             div([
+              identity,
               section(class="settings-section", [
                 h2(@i18n.text(language, "settings.password")),
                 p(
@@ -488,10 +491,14 @@ fn personal_settings_component(
                     ),
                   ]),
                   div(class="settings-static-row", [
-                    span(@i18n.text(language, "account.email")),
+                    a(
+                      class="settings-inline-link",
+                      href="/settings/security",
+                      @i18n.text(language, "settings.manageEmails"),
+                    ),
                     @html.strong(
                       if profile.email.is_empty() {
-                        @i18n.text(language, "settings.demoEmail")
+                        @i18n.text(language, "settings.noEmailAddresses")
                       } else {
                         profile.email
                       },

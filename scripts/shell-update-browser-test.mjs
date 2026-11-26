@@ -116,7 +116,7 @@ try {
     await compressed.text() === await identity.text(), 'compressed and identity responses have the same source');
   phase('opening seeded document');
   await page.goto(base + '/documents/welcome');
-  await page.getByLabel('Username', { exact: true }).fill('alice');
+  await page.getByLabel('Username or email', { exact: true }).fill('alice');
   await page.getByLabel('Password', { exact: true }).fill('Ourdocs123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await surface(page).waitFor(); await saved(page);

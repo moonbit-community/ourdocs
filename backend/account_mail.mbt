@@ -27,6 +27,11 @@ pub fn Store::next_account_mail(
   )
   |> ignore
   self.db.execute(
+    "UPDATE account_email_outbox SET status=CASE WHEN status='pending' THEN 'cancelled' ELSE status END,body='' WHERE purpose='bind-email' AND (status='pending' OR (status='failed' AND body!='')) AND NOT EXISTS(SELECT 1 FROM account_email_challenges c WHERE c.id=reference AND c.used_at IS NULL AND c.expires_at>unixepoch())",
+    [],
+  )
+  |> ignore
+  self.db.execute(
     "UPDATE account_email_outbox SET status='cancelled',body='' WHERE status='pending' AND purpose='invitation' AND NOT EXISTS (SELECT 1 FROM space_invitations i WHERE i.id=reference AND i.status='pending' AND i.expires_at>unixepoch())",
     [],
   )

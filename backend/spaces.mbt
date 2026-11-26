@@ -247,7 +247,7 @@ pub fn Store::invite_to_space(
   let name = self.space(user, space).unwrap().name
   if !self.db
     .query(
-      "SELECT 1 FROM space_members m JOIN account_profiles p ON p.user_id=m.user_id WHERE m.space_id=? AND p.email=?",
+      "SELECT 1 FROM space_members m JOIN account_emails p ON p.user_id=m.user_id WHERE m.space_id=? AND p.email=?",
       [Text(space), Text(email)],
     )
     .is_empty() {
@@ -312,12 +312,10 @@ pub fn Store::invitation_space(
   user : User,
   code : String,
 ) -> Space? raise {
-  guard valid_account_code(code) && self.user_email(user) is Some(email) else {
-    return None
-  }
+  guard valid_account_code(code) else { return None }
   let rows = self.db.query(
-    "SELECT s.* FROM space_invitations i JOIN spaces s ON s.id=i.space_id WHERE i.token_hash=? AND i.email=? AND i.status='pending' AND i.expires_at>unixepoch()",
-    [Text(token_hash(code)), Text(email)],
+    "SELECT s.* FROM space_invitations i JOIN spaces s ON s.id=i.space_id JOIN account_emails e ON e.email=i.email WHERE i.token_hash=? AND e.user_id=? AND i.status='pending' AND i.expires_at>unixepoch()",
+    [Text(token_hash(code)), Text(user.id)],
   )
   rows
   .get(0)

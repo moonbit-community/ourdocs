@@ -74,7 +74,7 @@ async function toggleAtMidpoint(button){
 try{
  server=spawn(join(root,'_build/native/release/build/ourdocs/backend/server/server.exe'),[],{env,stdio:['ignore','pipe','pipe']});for(const stream of [server.stdout,server.stderr])stream.on('data',value=>log+=value);
  for(let i=0;i<100;i++){if(server.exitCode!==null)throw Error(log);try{if((await fetch(base+'/api/health')).ok)break;}catch{}await new Promise(done=>setTimeout(done,100));}
- await page.goto(base+'/documents/welcome');await page.getByLabel('Username',{exact:true}).fill('alice');await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await surface.waitFor();await page.locator('[data-save-status=saved]').waitFor();
+ await page.goto(base+'/documents/welcome');await page.getByLabel('Username or email',{exact:true}).fill('alice');await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await surface.waitFor();await page.locator('[data-save-status=saved]').waitFor();
  check(await width()===420,'desktop starts with a sidebar one quarter of the viewport');
  check(await resize.getAttribute('aria-valuemax')==='480'&&await resize.getAttribute('aria-valuenow')==='420','separator announces the actual width and cap on mount');
  for(const available of [830,840,1000,1132,1280,1440,1683,1920,2560]){

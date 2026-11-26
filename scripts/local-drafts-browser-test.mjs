@@ -73,7 +73,7 @@ const titleButton = title => page.getByRole('button', { name: 'Edit title: ' + t
 async function saved() { await page.locator('[data-save-status="saved"]').waitFor(); }
 async function login(target, username = 'alice') {
   await target.goto(baseURL + '/login');
-  await target.getByLabel('Username', { exact: true }).fill(username);
+  await target.getByLabel('Username or email', { exact: true }).fill(username);
   await target.getByLabel('Password', { exact: true }).fill('Ourdocs123!');
   await target.getByRole('button', { name: 'Sign in', exact: true }).click();
   await target.locator('.workspace-content').waitFor();

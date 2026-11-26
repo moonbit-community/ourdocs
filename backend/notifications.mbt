@@ -99,7 +99,7 @@ pub fn Store::mention_candidates(
   }
   self.db
   .query(
-    "WITH target AS (SELECT id, space_id FROM documents WHERE id = ?), audience(id) AS (SELECT m.user_id FROM target d JOIN space_members m ON m.space_id = d.space_id UNION SELECT g.user_id FROM target d JOIN document_share_grants g ON g.document_id = d.id UNION SELECT p.user_id FROM target d JOIN space_invitations i ON i.space_id = d.space_id JOIN account_profiles p ON p.email = i.email WHERE " +
+    "WITH target AS (SELECT id, space_id FROM documents WHERE id = ?), audience(id) AS (SELECT m.user_id FROM target d JOIN space_members m ON m.space_id = d.space_id UNION SELECT g.user_id FROM target d JOIN document_share_grants g ON g.document_id = d.id UNION SELECT p.user_id FROM target d JOIN space_invitations i ON i.space_id = d.space_id JOIN account_emails p ON p.email = i.email WHERE " +
     active_mention_invitation +
     ") SELECT u.id, u.display_name, u.username FROM audience a JOIN users u ON u.id = a.id WHERE (instr(lower(u.display_name), lower(?)) > 0 OR instr(lower(u.username), lower(?)) > 0) ORDER BY (instr(lower(u.display_name), lower(?)) = 1) DESC, u.display_name COLLATE NOCASE, u.id LIMIT 8",
     [Text(id), Text(query), Text(query), Text(query)],
@@ -123,7 +123,7 @@ let mention_profile_scope : String = " FROM users u JOIN documents d ON d.id = ?
   document_audience_sql("viewer.id") +
   " AND ((" +
   document_audience_sql("u.id") +
-  ") OR EXISTS(SELECT 1 FROM space_invitations i JOIN account_profiles p ON p.email = i.email WHERE i.space_id = d.space_id AND p.user_id = u.id AND " +
+  ") OR EXISTS(SELECT 1 FROM space_invitations i JOIN account_emails p ON p.email = i.email WHERE i.space_id = d.space_id AND p.user_id = u.id AND " +
   active_mention_invitation +
   "))"
 

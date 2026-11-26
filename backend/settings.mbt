@@ -45,7 +45,7 @@ pub fn Store::account_settings(
   user : User,
 ) -> AccountSettings raise {
   let rows = self.db.query(
-    "SELECT u.display_name,u.username,NOT EXISTS(SELECT 1 FROM account_username_changes c WHERE c.user_id=u.id) AS can_change_username,COALESCE(p.email,'') AS email,COALESCE(s.language,'en') AS language,COALESCE(s.timezone,'system') AS timezone,COALESCE(s.appearance,'system') AS appearance,COALESCE(s.bio,'') AS bio,COALESCE(a.version,'') AS avatar_version, EXISTS(SELECT 1 FROM mention_email_preferences m WHERE m.user_id=u.id AND p.verified_at>0) AS email_missed_mentions FROM users u LEFT JOIN account_profiles p ON p.user_id=u.id LEFT JOIN user_settings s ON s.user_id=u.id LEFT JOIN user_avatars a ON a.user_id=u.id WHERE u.id=?",
+    "SELECT u.display_name,u.username,NOT EXISTS(SELECT 1 FROM account_username_changes c WHERE c.user_id=u.id) AS can_change_username,COALESCE(p.email,'') AS email,COALESCE(s.language,'en') AS language,COALESCE(s.timezone,'system') AS timezone,COALESCE(s.appearance,'system') AS appearance,COALESCE(s.bio,'') AS bio,COALESCE(a.version,'') AS avatar_version, EXISTS(SELECT 1 FROM mention_email_preferences m WHERE m.user_id=u.id) AS email_missed_mentions FROM users u LEFT JOIN account_profiles p ON p.user_id=u.id AND p.verified_at>0 LEFT JOIN user_settings s ON s.user_id=u.id LEFT JOIN user_avatars a ON a.user_id=u.id WHERE u.id=?",
     [Text(user.id)],
   )
   guard rows is [row] else { raise AccountError::Missing }
@@ -59,7 +59,8 @@ pub fn Store::account_settings(
     appearance: row.text_by("appearance"),
     bio: row.text_by("bio"),
     avatar_version: row.text_by("avatar_version"),
-    email_missed_mentions: row.int_by("email_missed_mentions") == 1,
+    email_missed_mentions: !row.text_by("email").is_empty() &&
+    row.int_by("email_missed_mentions") == 1,
   }
 }
 
@@ -191,27 +192,18 @@ pub fn Store::change_password(
   if !valid_password(password) {
     raise AccountError::Invalid("password")
   }
-  guard current.length() <= 100 && @utf8.encode(current).length() <= 72 else {
-    raise AccountError::Invalid("currentPassword")
-  }
-  self.db.begin()
+  self.begin_account_write()
   let mut committed = false
   defer (if !committed { self.db.rollback() catch { _ => () } })
-  let rows = self.db.query("SELECT password_hash FROM users WHERE id=?", [
-    Text(user.id),
-  ])
-  guard rows is [row] &&
-    @bcrypt.verify(password=@utf8.encode(current), hashed=row.text(0)) else {
-    raise AccountError::Invalid("currentPassword")
-  }
+  self.verify_current_password(user, current)
   self.db.execute("UPDATE users SET password_hash=? WHERE id=?", [
     Text(password_hash(password)),
     Text(user.id),
   ])
   |> ignore
   self.revoke_other_sessions(user, token)
+  self.consume_password_challenges(user.id)
   if self.user_email(user) is Some(email) {
-    self.consume_challenges(email, "reset")
     self.queue_account_email(
       email,
       "Your Ourdocs password was changed",

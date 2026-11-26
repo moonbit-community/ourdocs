@@ -57,7 +57,7 @@ try {
   await api.post('/api/login', {data:{username:'alice',password:'Ourdocs123!'}});
   const response=await api.post('/api/spaces/product/documents',{data:{request_id:'abcdef0123456789abcdef0123456789',title:'Table persistence'}});
   assert.ok(response.ok(),await response.text());const document=await response.json();
-  await page.goto(baseURL+'/login');await page.getByLabel('Username',{exact:true}).fill('alice');await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('button',{name:'New document',exact:true}).waitFor();
+  await page.goto(baseURL+'/login');await page.getByLabel('Username or email',{exact:true}).fill('alice');await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('button',{name:'New document',exact:true}).waitFor();
   await page.goto(baseURL+'/documents/'+document.id);const surface=page.locator('.blocks-surface'),table=surface.locator('[data-table-content]');await surface.click();await page.keyboard.insertText('/table');await page.locator('[data-command-id=table]').click();await table.waitFor();
   await page.keyboard.insertText('Persisted header');await page.keyboard.press('Tab');await page.keyboard.insertText('中文 😀');
   await page.waitForFunction(()=>document.querySelector('[data-save-status="saved"]'));
