@@ -39,9 +39,9 @@ try{
  const page=await pageFor();await page.goto(baseURL+'/login');await page.getByLabel('Username',{exact:true}).fill('alice');await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();
  const headers={'X-Ourdocs-Request':'1'},api=page.context().request;
  const success=text=>page.getByRole('region',{name:'Notifications',exact:true}).locator('[data-toast-tone="success"]').getByText(text,{exact:true});
- await page.locator('#account-menu-trigger').click();await page.getByRole('menuitem',{name:'Personal settings',exact:true}).click();await page.getByLabel('Your name',{exact:true}).waitFor();check(page.url().endsWith('/settings/profile'),'profile is reachable from the user avatar');
+ await page.locator('#account-menu-trigger').click();await page.getByRole('menuitem',{name:'Personal settings',exact:true}).click();await page.getByLabel('Display name',{exact:true}).waitFor();check(page.url().endsWith('/settings/profile'),'profile is reachable from the user avatar');
  check(await page.locator('select').count()===0,'settings use custom pickers without native select widgets');
- await page.getByLabel('Your name',{exact:true}).fill('Alice Studio');await page.getByLabel('About you',{exact:true}).fill('Notes, decisions, and ideas.');
+ await page.getByLabel('Display name',{exact:true}).fill('Alice Studio');await page.getByLabel('About you',{exact:true}).fill('Notes, decisions, and ideas.');
  const settingsPath='**/api/account/settings';
  await page.route(settingsPath,route=>route.fulfill({status:400,json:{error:'account.invalid.settings'}}));
  await page.getByRole('button',{name:'Save changes',exact:true}).click();

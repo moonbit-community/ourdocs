@@ -38,10 +38,21 @@ fn auth_form_field(
   value : String,
   autocomplete : String,
   emit : @rabbita.Emit[AccountFormMsg],
+  hint? : String,
   password~ : Bool = false,
   email~ : Bool = false,
   show~ : Bool = false,
 ) -> @html.Html {
+  let hint_id = id + "-hint"
+  let attrs = Attrs::build()
+    .spellcheck(false)
+    .autocapitalize("none")
+    .attribute("autocorrect", "off")
+  let attrs = if hint is Some(_) {
+    attrs.aria_describedby(hint_id)
+  } else {
+    attrs
+  }
   div(class="account-field", [
     label(for_=id, @i18n.text(language, key)),
     input(
@@ -58,12 +69,14 @@ fn auth_form_field(
         Text
       },
       maxlength=if password { 100 } else if email { 254 } else { 80 },
-      attrs=Attrs::build()
-        .spellcheck(false)
-        .autocapitalize("none")
-        .attribute("autocorrect", "off"),
+      attrs~,
       on_input=emit.map(value => Field(id, value)),
     ),
+    if hint is Some(key) {
+      p(id=hint_id, class="field-hint", @i18n.text(language, key))
+    } else {
+      nothing
+    },
   ])
 }
 
@@ -239,6 +252,7 @@ fn account_forms_component(
                     state.username,
                     "username",
                     emit,
+                    hint="account.registerUsernameHint",
                   )
                 } else {
                   nothing
@@ -251,6 +265,7 @@ fn account_forms_component(
                     state.display_name,
                     "name",
                     emit,
+                    hint="account.registerDisplayNameHint",
                   )
                 } else {
                   nothing
