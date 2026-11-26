@@ -363,7 +363,7 @@ extern "js" fn observe_breadcrumb_layout(
   #|        childList: true, subtree: true, characterData: true,
   #|        attributeFilter: ['data-breadcrumb-path'],
   #|      });
-  #|      content.observe(nav.closest('.workspace-topbar'), { attributeFilter: ['data-document-title-visible'] });
+  #|      content.observe(nav.closest('.workspace-topbar'), { attributeFilter: ['data-show-document-breadcrumb'] });
   #|    }
   #|    const ancestors = [...list.querySelectorAll(':scope > .breadcrumb-ancestor')];
   #|    let count = 0;
@@ -376,8 +376,8 @@ extern "js" fn observe_breadcrumb_layout(
   #|      const width = item => item.getBoundingClientRect().width;
   #|      const root = list.querySelector(':scope > .breadcrumb-root');
   #|      const current = list.querySelector(':scope > .breadcrumb-current');
-  #|      const titleVisible = nav.closest('.workspace-topbar').dataset.documentTitleVisible === 'true';
-  #|      const currentWidth = current && !(titleVisible && current.hasAttribute('data-breadcrumb-document'))
+  #|      const showDocument = nav.closest('.workspace-topbar').dataset.showDocumentBreadcrumb === 'true';
+  #|      const currentWidth = current && (showDocument || !current.hasAttribute('data-breadcrumb-document'))
   #|        ? gap + width(current) : 0;
   #|      const more = list.querySelector(':scope > .breadcrumb-overflow');
   #|      const widths = ancestors.map(item => width(item) + gap);

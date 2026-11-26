@@ -98,6 +98,23 @@ try {
   const create = page.getByRole('button', { name: 'New document', exact: true });
   await create.waitFor();
   const sidebarDocument = id => page.locator('.sidebar .document-link[href="/documents/' + id + '"]');
+  const firstDocumentApi = '**/api/documents/welcome';
+  const { promise: documentGate, resolve: releaseDocument } = Promise.withResolvers();
+  await page.route(firstDocumentApi, async route => {
+    await documentGate;
+    await route.continue();
+  }, { times: 1 });
+  const documentBreadcrumb = page.locator('[data-breadcrumb-title]');
+  try {
+    await sidebarDocument('welcome').click();
+    await page.locator('.main-panel .loading-state').waitFor();
+    await documentBreadcrumb.waitFor({ state: 'attached' });
+    check(!await documentBreadcrumb.isVisible(), 'the last breadcrumb stays hidden while the document loads');
+  } finally {
+    releaseDocument();
+  }
+  await titleButton('Welcome to our shared space').waitFor();
+  check(!await documentBreadcrumb.isVisible(), 'mounting the visible title keeps the last breadcrumb hidden');
   for (let iteration = 0; iteration < 3; iteration++) {
     for (const [id, title] of [['welcome', 'Welcome to our shared space'], [apiDoc.id, 'API renamed']]) {
       await sidebarDocument(id).click();

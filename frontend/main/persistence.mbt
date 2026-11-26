@@ -531,7 +531,7 @@ fn mounted_document_editor(
       None
     },
     document_tools,
-    title_visible: visibility.1 &&
+    show_document_breadcrumb: !visibility.1 &&
     !(data.shared_only() && saved.error == "save.access"),
   })
 }

@@ -462,7 +462,7 @@ fn workspace_component(
           account,
           inbox,
           page.document_tools,
-          page.title_visible,
+          page.show_document_breadcrumb,
         ),
         main_(
           class="main-panel",
@@ -495,13 +495,16 @@ fn workspace_header(
   account : @html.Html,
   inbox : @html.Html,
   document_tools : @html.Html,
-  title_visible : Bool,
+  show_document_breadcrumb : Bool,
 ) -> @html.Html {
   header(
     class="workspace-topbar",
     attrs=Attrs::build()
       .data_set("workspace-home", at_workspace.to_string())
-      .data_set("document-title-visible", title_visible.to_string()),
+      .data_set(
+        "show-document-breadcrumb",
+        show_document_breadcrumb.to_string(),
+      ),
     [
       if layout.collapsed {
         button(
