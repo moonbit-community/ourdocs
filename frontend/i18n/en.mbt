@@ -379,6 +379,8 @@ let en_messages : Map[String, String] = {
   "editor.codeLimitHeight": "Limit maximum height",
   "editor.codeResizeHeight": "Resize code block",
   "editor.codeLanguage": "Code language",
+  "editor.searchCodeLanguages": "Search languages",
+  "editor.noCodeLanguages": "No matching languages",
   "editor.codeCopied": "Copied",
   "editor.codeCopyFailed": "Copy failed. Try again or select the code and copy it.",
   "editor.copyCode": "Copy code",

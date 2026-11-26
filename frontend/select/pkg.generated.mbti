@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn view(String, String, String, Array[(String, String)], @cmd.Emit[String], disabled? : Bool, compact? : Bool, prefix? : @html.Html, chevron? : @html.Html, show_value? : Bool, search? : Search, attrs? : @html.Attrs) -> @html.Html
+pub fn view(String, String, String, Array[(String, String)], @cmd.Emit[String], disabled? : Bool, compact? : Bool, prefix? : @html.Html, chevron? : @html.Html, show_value? : Bool, search? : Search, search_options? : Array[(String, String)], search_focus? : @cmd.Emit[Bool], attrs? : @html.Attrs) -> @html.Html
 
 // Errors
 

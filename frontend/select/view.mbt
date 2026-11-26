@@ -20,6 +20,8 @@ pub fn view(
   chevron? : @html.Html,
   show_value~ : Bool = true,
   search? : Search,
+  search_options? : Array[(String, String)],
+  search_focus? : @rabbita.Emit[Bool],
   attrs~ : @html.Attrs = @html.Attrs::build(),
 ) -> @html.Html {
   let list = id + "-options"
@@ -29,7 +31,9 @@ pub fn view(
     .find_first(entry => entry.0 == value)
     .map(entry => entry.1)
     .unwrap_or(value)
-  let visible = if search is Some(field) {
+  let visible = if search_options is Some(results) {
+    results
+  } else if search is Some(field) {
     let query = field.value.to_lower()
     options
     .iter()
@@ -83,18 +87,24 @@ pub fn view(
         .popover("manual"),
       [
         if search is Some(field) {
+          let attrs = @html.Attrs::build()
+            .data_set("ui-select-search", "")
+            .role("combobox")
+            .aria_label(field.label)
+            .aria_autocomplete("list")
+            .aria_expanded("false")
+            .aria_controls(list)
+          let attrs = if search_focus is Some(emit) {
+            attrs.on_focus(_ => emit(true)).on_blur(_ => emit(false))
+          } else {
+            attrs
+          }
           @html.input(
             class="ui-select-search",
             value=field.value,
             placeholder=field.label,
             on_input=field.change,
-            attrs=@html.Attrs::build()
-              .data_set("ui-select-search", "")
-              .role("combobox")
-              .aria_label(field.label)
-              .aria_autocomplete("list")
-              .aria_expanded("true")
-              .aria_controls(list),
+            attrs~,
           )
         } else {
           @html.nothing
@@ -125,7 +135,9 @@ pub fn view(
             )
           }),
         ),
-        if search is Some(field) && visible.is_empty() {
+        if search is Some(field) &&
+          visible.is_empty() &&
+          (search_focus is None || !field.value.is_empty()) {
           @html.p(
             class="ui-select-empty",
             attrs=@html.Attrs::build().role("status"),

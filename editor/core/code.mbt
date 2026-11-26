@@ -1,34 +1,35 @@
 ///|
-pub let code_languages : Array[String] = [
+let legacy_code_languages : Set[String] = Set([
   "text", "moonbit", "javascript", "typescript", "json", "python", "bash", "rust",
   "go", "java", "c", "cpp", "csharp", "ruby", "php", "ocaml", "wat", "make", "asm",
   "commonlisp", "scheme",
-]
+])
+
+///|
+pub fn is_code_language(language : String) -> Bool {
+  code_language_labels.contains(language)
+}
+
+///|
+pub fn is_legacy_code_language(language : String) -> Bool {
+  legacy_code_languages.contains(language)
+}
+
+///|
+pub fn code_language_label(language : String) -> String {
+  code_language_labels.get(language).unwrap_or(language)
+}
 
 ///|
 /// Normalize language labels from Markdown fences and HTML clipboard input.
 pub fn normalize_code_language(label : String) -> String? {
-  let language = match label.trim().to_owned().to_lower() {
-    "" | "txt" | "plain" => "text"
-    "mbt" => "moonbit"
-    "js" => "javascript"
-    "ts" => "typescript"
-    "py" => "python"
-    "sh" | "shell" => "bash"
-    "rs" => "rust"
-    "golang" => "go"
-    "c++" | "cxx" => "cpp"
-    "c#" | "cs" | "c-sharp" | "c_sharp" => "csharp"
-    "rb" => "ruby"
-    "ml" => "ocaml"
-    "webassembly" => "wat"
-    "makefile" => "make"
-    "assembly" | "gas" => "asm"
-    "lisp" | "common-lisp" => "commonlisp"
-    "scm" => "scheme"
-    language => language
+  let label = label.trim().to_owned().to_lower()
+  let language = if label.is_empty() {
+    "text"
+  } else {
+    code_language_aliases.get(label).unwrap_or(label)
   }
-  if code_languages.contains(language) {
+  if is_code_language(language) {
     Some(language)
   } else {
     None

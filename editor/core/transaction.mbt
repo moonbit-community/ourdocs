@@ -1128,10 +1128,7 @@ fn State::apply_literal(self : State, command : Command) -> State {
       if kind is Image(attrs) {
         return insert_image(self, attrs)
       }
-      if (
-          kind.code_language() is Some(language) &&
-          !code_languages.contains(language)
-        ) ||
+      if (kind.code_language() is Some(language) && !is_code_language(language)) ||
         !valid_code_filename(kind.code_filename()) ||
         !kind.code_height().valid() {
         return self

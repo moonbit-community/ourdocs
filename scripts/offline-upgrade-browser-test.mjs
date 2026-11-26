@@ -29,21 +29,28 @@ legacy.set('/syntax/v1/manifest.json', JSON.stringify(Object.fromEntries(
 )));
 const known = new Map();
 const optionalPath = '/syntax/languages/ocaml.wasm';
-async function cohort(name) {
+async function cohort(name, { pierre = false } = {}) {
   const dir = await mkdtemp(join(output, 'cohort-'));
   const resources = new Map([
     ['/index.html', '<!doctype html><html><head><title>Upgrade</title><link rel="stylesheet" href="/styles.css"><script src="/app.js" defer></script></head><body><p data-shell>' + name + '</p></body></html>'],
     ['/app.js', '(' + registration + ')();'], ['/styles.css', '/* ' + name + ' css */'],
     ['/editor.css', '/* ' + name + ' editor */'], ['/favicon.svg', '<svg/>'],
     ['/syntax/v1/worker.js', 'self.onmessage=()=>postMessage("' + name + ' worker");'],
-    ['/syntax/v1/runtime.mjs', '/* ' + name + ' runtime */'], ['/syntax/v1/moonbit.wasm', name + ' grammar'],
   ]);
+  if (pierre) {
+    resources.set('/syntax/v1/pierre.mjs', '/* ' + name + ' Pierre bundle */');
+  } else {
+    resources.set('/syntax/v1/runtime.mjs', '/* ' + name + ' runtime */');
+    resources.set('/syntax/v1/moonbit.wasm', name + ' grammar');
+  }
   resources.set('/syntax/v1/manifest.json', JSON.stringify(Object.fromEntries([...resources].filter(([path]) => path.startsWith('/syntax/')).map(([path, value]) => [path, hash(value)]))));
-  resources.set(optionalPath, name + ' OCaml grammar');
-  resources.set('/syntax/languages/manifest.json', JSON.stringify({ [optionalPath]: hash(resources.get(optionalPath)) }));
+  if (!pierre) {
+    resources.set(optionalPath, name + ' OCaml grammar');
+    resources.set('/syntax/languages/manifest.json', JSON.stringify({ [optionalPath]: hash(resources.get(optionalPath)) }));
+  }
   for (const [path, value] of resources) { await mkdir(resolve(dir, '.' + path, '..'), { recursive: true }); await writeFile(join(dir, path), value); }
   const manifest = await shellAssets(dir);
-  for (const path of [...Object.keys(manifest.files), ...Object.keys(manifest.lazySyntax)]) {
+  for (const path of [...Object.keys(manifest.files), ...Object.keys(manifest.lazySyntax ?? {})]) {
     known.set('/shell/' + manifest.build + path, await readFile(join(dir, 'shell', manifest.build, path)));
   }
   known.set('/shell/' + manifest.build + '/shell.json', JSON.stringify(manifest));
@@ -51,7 +58,8 @@ async function cohort(name) {
   resources.set('/shell.json', JSON.stringify(manifest));
   return { resources, manifest };
 }
-const a = await cohort('release-A'), b = await cohort('release-B'), c = await cohort('release-C'), d = await cohort('release-D');
+const a = await cohort('release-A'), b = await cohort('release-B'), c = await cohort('release-C');
+const d = await cohort('release-D', { pierre: true });
 let deployed = null, broken = '';
 const server = createServer((request, response) => {
   const url = new URL(request.url, 'http://localhost'), path = url.pathname;
@@ -179,7 +187,15 @@ try {
   await wake(old);
   await old.waitForFunction(() => !!window[Symbol.for('ourdocs.shell-update')]?.ready, null, { timeout: 20000 });
   await old.reload();
-  check(await old.locator('[data-shell]').textContent() === 'release-D', 'a newer deployment becomes refreshable');
+  check(await old.locator('[data-shell]').textContent() === 'release-D', 'a Pierre-only deployment upgrades from the older syntax assets');
+  check(await held.locator('[data-shell]').textContent() === 'release-B', 'the open page keeps its older syntax build');
+  check(await optionalFetch(held, b.manifest) === 'release-B OCaml grammar', 'the open page can still read its older optional grammar');
+  await context.setOffline(true);
+  await old.reload();
+  check(await old.locator('[data-shell]').textContent() === 'release-D', 'the Pierre-only build loads offline');
+  const bundle = await old.evaluate(async id => (await fetch('/shell/' + id + '/syntax/v1/pierre.mjs')).text(), d.manifest.build);
+  check(bundle === '/* release-D Pierre bundle */', 'the Pierre bundle is cached with the new build');
+  check(await draft(old) === 'unsynced draft retained', 'the Pierre-only upgrade retains the original draft');
   check(errors.length === 0, 'no uncaught page errors: ' + errors.join(', '));
   await writeFile(join(output, 'result.json'), JSON.stringify({ assertions, errors }, null, 2));
   console.log('Offline shell upgrade acceptance passed (' + assertions + ' assertions).');

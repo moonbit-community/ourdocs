@@ -35,9 +35,11 @@ extern "js" fn bind_select_events() -> Unit =
   #|    query = '';
   #|    active?.removeAttribute('data-active');
   #|    trigger.setAttribute('aria-expanded', 'false');
+  #|    search?.setAttribute('aria-expanded', 'false');
   #|    (search || trigger).removeAttribute('aria-activedescendant');
   #|    panel.removeAttribute('data-select-open');
   #|    if (nativePopover && panel.matches(':popover-open')) panel.hidePopover();
+  #|    if (search && document.activeElement === search) search.blur();
   #|  }
   #|
   #|  function position() {
@@ -63,7 +65,8 @@ extern "js" fn bind_select_events() -> Unit =
   #|  const observer = new MutationObserver(records => {
   #|    position();
   #|    if (open?.search && records.some(record => open.list.contains(record.target))) {
-  #|      highlight(options()[0]);
+  #|      const items = options();
+  #|      highlight((!open.search.value && items.find(option => option.getAttribute('aria-selected') === 'true')) || items[0]);
   #|    }
   #|  });
   #|
@@ -82,15 +85,16 @@ extern "js" fn bind_select_events() -> Unit =
   #|    if (nativePopover) panel.showPopover({ source: trigger });
   #|    panel.setAttribute('data-select-open', '');
   #|    trigger.setAttribute('aria-expanded', 'true');
+  #|    search?.setAttribute('aria-expanded', 'true');
   #|    open = { trigger, panel, list, search, active: null };
   #|    position();
   #|    const items = options();
   #|    highlight(items.find(option => option.getAttribute('aria-selected') === 'true')
   #|      || (fromEnd ? items.at(-1) : items[0]));
-  #|    search?.focus({ preventScroll: true });
   #|    observer.observe(list, { childList: true, subtree: true, characterData: true });
   #|    observer.observe(trigger, { attributes: true, attributeFilter: ['disabled'] });
   #|    observer.observe(document.body, { childList: true, subtree: true });
+  #|    search?.focus({ preventScroll: true });
   #|  }
   #|
   #|  document.addEventListener('click', event => {

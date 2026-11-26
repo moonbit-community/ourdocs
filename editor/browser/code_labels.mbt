@@ -11,6 +11,17 @@ pub(all) struct CodeLanguagePicker {
 }
 
 ///|
+pub(all) struct CodeLanguageRenderer {
+  identity : (String, String, String)
+  render : (CodeLanguagePicker) -> @html.Html
+}
+
+///|
+pub impl Eq for CodeLanguageRenderer with fn equal(self, other) {
+  self.identity == other.identity
+}
+
+///|
 #derive(Eq)
 pub(all) struct CodeViewLabels {
   filename : String
@@ -134,28 +145,9 @@ fn native_code_language_picker(picker : CodeLanguagePicker) -> @html.Html {
 ///|
 /// Display names are independent of persisted parser identifiers.
 fn code_language_name(id : String, plain_text : String) -> String {
-  match id {
-    "text" => plain_text
-    "moonbit" => "MoonBit"
-    "javascript" => "JavaScript"
-    "typescript" => "TypeScript"
-    "json" => "JSON"
-    "python" => "Python"
-    "bash" => "Bash"
-    "rust" => "Rust"
-    "go" => "Go"
-    "java" => "Java"
-    "c" => "C"
-    "cpp" => "C++"
-    "csharp" => "C#"
-    "ruby" => "Ruby"
-    "php" => "PHP"
-    "ocaml" => "OCaml"
-    "wat" => "WAT"
-    "make" => "Makefile"
-    "asm" => "Assembly"
-    "commonlisp" => "Common Lisp"
-    "scheme" => "Scheme"
-    _ => id
+  if id == "text" {
+    plain_text
+  } else {
+    @core.code_language_label(id)
   }
 }

@@ -293,7 +293,7 @@ test "state authorization and invalid saves do not mutate durable content" {
     store.save_document_state(alice, "missing", initial.state, 1, 1) is Missing,
   )
   assert_true(
-    store.save_document_state(alice, "welcome", initial.state, 13, 1) is Invalid,
+    store.save_document_state(alice, "welcome", initial.state, 14, 1) is Invalid,
   )
   assert_true(
     store.save_document_state(alice, "welcome", "!not base64", 1, 1) is Invalid,

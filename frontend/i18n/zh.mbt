@@ -378,6 +378,8 @@ let zh_messages : Map[String, String] = {
   "editor.codeLimitHeight": "限制最大高度",
   "editor.codeResizeHeight": "调整代码块高度",
   "editor.codeLanguage": "代码语言",
+  "editor.searchCodeLanguages": "搜索语言",
+  "editor.noCodeLanguages": "没有匹配的语言",
   "editor.codeCopied": "已复制",
   "editor.codeCopyFailed": "复制失败，请重试或选中代码后复制。",
   "editor.copyCode": "复制代码",

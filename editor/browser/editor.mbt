@@ -331,6 +331,7 @@ pub fn create(
   on_change? : @rabbita.Emit[@core.Document],
   code_language? : @rabbita.Val[String],
   code_language_picker~ : (CodeLanguagePicker) -> @html.Html = native_code_language_picker,
+  code_language_renderer? : @rabbita.Val[CodeLanguageRenderer],
   code_display_options? : @rabbita.Val[CodeSettingsRenderer],
   copy_code? : @rabbita.Val[String],
   copy_feedback? : @rabbita.Val[CodeCopyLabels],
@@ -394,7 +395,7 @@ pub fn create(
         CodeFilename(block, filename) =>
           session.dispatch(RenameCodeBlock(block, filename.trim().to_owned()))
         CodeLanguage(block, language) =>
-          if @core.code_languages.contains(language) &&
+          if @core.is_code_language(language) &&
             !previous.composing &&
             !previous.read_only {
             let doc = session.view().snapshot.document
@@ -547,15 +548,23 @@ pub fn create(
   let fold_labels = heading_fold_labels.unwrap_or(
     label.map(_ => { collapse: "Collapse section", expand: "Expand section", }),
   )
-  let render_state = editor_state.map3(copies, fold_labels, (
+  let language_picker = code_language_renderer.unwrap_or(
+    @rabbita.Val::constant({
+      identity: ("", "", ""),
+      render: code_language_picker,
+    }),
+  )
+  let render_state = editor_state.map4(copies, fold_labels, language_picker, (
     model,
     copies,
     fold_labels,
+    picker,
   ) => {
     (
       model.0,
       copies,
       HeadingFolds::{ collapsed: model.1, labels: fold_labels, },
+      picker,
     )
   })
   let view = render_state.view6(
@@ -565,7 +574,7 @@ pub fn create(
     images,
     image_labels,
     (state, label, unsupported, labels, images, image_labels) => {
-      let (state, copies, folds) = state
+      let (state, copies, folds, picker) = state
       let ((labels, todo_label), todo_due_badge) = labels
       let (
         (
@@ -623,7 +632,7 @@ pub fn create(
                 snapshot.document.blocks,
                 emit,
                 code_labels,
-                code_language_picker,
+                picker.render,
                 state.read_only,
                 images,
                 image_labels,
@@ -926,6 +935,9 @@ fn render_blocks(
   empty_inline_codes : Array[(@core.Point, Bool)],
 ) -> Map[String, @html.Html] {
   let disabled = read_only || composing
+  let language_choices = @core.code_languages.map(value => {
+    (value, code_language_name(value, labels.2))
+  })
   let output : Map[String, @html.Html] = Map([])
   let mut cursor = 0
   fn content(
@@ -1079,9 +1091,7 @@ fn render_blocks(
                   block: id,
                   label: labels.0,
                   value: language,
-                  options: @core.code_languages.map(value => {
-                    (value, code_language_name(value, labels.2))
-                  }),
+                  options: language_choices,
                   change: emit.map(value => CodeLanguage(id, value)),
                   disabled,
                 })

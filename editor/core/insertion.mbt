@@ -18,10 +18,7 @@ fn insert_block(state : State, insertion : BlockInsertion) -> State {
   guard doc.block(insertion.reference) is Some(source) else { return state }
   let kind = insertion.kind
   if (kind is Heading(level) && (level < 1 || level > 4)) ||
-    (
-      kind.code_language() is Some(language) &&
-      !code_languages.contains(language)
-    ) ||
+    (kind.code_language() is Some(language) && !is_code_language(language)) ||
     !valid_code_filename(kind.code_filename()) ||
     !kind.code_height().valid() ||
     (kind is Image(attrs) && !attrs.valid()) ||

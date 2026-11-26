@@ -121,7 +121,12 @@ fn code_metadata_attributes(kind : @core.TextKind) -> Array[(String, @yrs.Any)] 
 /// Minimum reader capability for the shared state, including ordered fragments.
 pub fn Session::required_schema(self : Session) -> Int32 {
   let items = entries(self.store)
-  if items.any(item => item.kind.todo_due() is Some(_)) {
+  if items.any(item => {
+      item.kind.code_language() is Some(language) &&
+      !@core.is_legacy_code_language(language)
+    }) {
+    13
+  } else if items.any(item => item.kind.todo_due() is Some(_)) {
     12
   } else if items.any(item => {
       item.runs.any(run => run.marks.any(mark => mark is Mention(_)))

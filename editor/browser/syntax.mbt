@@ -37,7 +37,8 @@ extern "js" fn syntax_bridge(id : String) -> SyntaxBridge =
   #|      if(!worker) {
   #|        const build=document.querySelector('meta[name="ourdocs-build"]')?.content;
   #|        const prefix=/^[a-f0-9]{64}$/.test(build||'')?'/shell/'+build:'';
-  #|        worker=new Worker(prefix+'/syntax/v1/worker.js');const owner=worker;
+  #|        worker = new Worker(prefix + '/syntax/v1/worker.js');
+  #|        const owner=worker;
   #|        worker.onerror=()=>{if(worker===owner)stop('Syntax worker unavailable');};
   #|        worker.onmessage=({data})=>{
   #|          if(disposed||worker!==owner)return;
@@ -47,7 +48,7 @@ extern "js" fn syntax_bridge(id : String) -> SyntaxBridge =
   #|          if(data.error||data.revision!==sent.revision){current.failed=data.error||'Syntax revision mismatch';current.ranges=[];}
   #|          else {
   #|            current.sentRevision=data.revision;
-  #|            current.stats={full:data.full,incremental:data.incremental,parseMs:data.parseMs};
+  #|            current.stats={full:data.full,incremental:data.incremental,parseMs:data.parseMs,engine:data.engine};
   #|            if(data.revision===current.revision)current.ranges=data.ranges;
   #|            current.appliedFrom=sent.from;current.appliedTo=sent.to;
   #|          }

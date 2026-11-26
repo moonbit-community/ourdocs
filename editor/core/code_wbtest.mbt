@@ -87,3 +87,26 @@ test "partial code clipboard uses soft lines in prose and literal source in code
     .snapshot().document
   assert_eq(code.leaves()[0].text, "a\nb\n")
 }
+
+///|
+test "the expanded language catalog preserves existing IDs and common aliases" {
+  assert_true(code_languages.length() >= 154)
+  for language in legacy_code_languages {
+    assert_eq(normalize_code_language(language), Some(language))
+  }
+  for
+    (label, canonical) in [
+      (" C++ ", "cpp"),
+      ("LISP", "commonlisp"),
+      ("scm", "scheme"),
+      ("webassembly", "wat"),
+      ("gas", "asm"),
+      ("yml", "yaml"),
+      ("kt", "kotlin"),
+      ("ps1", "powershell"),
+      ("tf", "terraform"),
+    ] {
+    assert_eq(normalize_code_language(label), Some(canonical))
+  }
+  assert_eq(normalize_code_language("ourdocs-unknown-language"), None)
+}

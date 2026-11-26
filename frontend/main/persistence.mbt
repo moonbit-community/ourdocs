@@ -194,7 +194,7 @@ fn mounted_document_editor(
     code_language=language.map(language => {
       @i18n.text(language, "editor.codeLanguage")
     }),
-    code_language_picker=@editor_ui.code_language_picker,
+    code_language_renderer=@editor_ui.code_language_picker(language),
     code_display_options=@editor_ui.code_display_options(),
     code_view_labels=language.map(language => {
       filename: @i18n.text(language, "editor.codeFilename"),

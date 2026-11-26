@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { languageCatalog } from './code-language-catalog.mjs';
 
 const engine = process.env.OURDOCS_EDITOR_BROWSER || 'chromium';
 const browser = await ({ chromium, webkit }[engine]).launch({ headless: true, ...(engine === 'chromium' && process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}) });
@@ -144,6 +145,7 @@ try {
   check(await panel.locator('[data-code-language-select]').count() === 1, 'code block exposes a language selector');
   const language = panel.locator('[data-code-language-select]');
   const languages = panel.getByRole('listbox', {name:'Code language'});
+  const search = panel.getByRole('combobox', {name:'Search languages'});
   const header = panel.locator('.blocks-code-controls');
   const actions = header.locator('[data-code-language-select], [data-copy-code], [data-code-settings]');
   const visible = () => actions.evaluateAll(buttons => buttons.every(button => getComputedStyle(button).opacity === '1'));
@@ -157,18 +159,27 @@ try {
   assertions++;
   await language.click();
   await languages.waitFor();
+  await languages.getByRole('option', { name: 'Zig', exact: true }).waitFor();
   await page.mouse.move(2, 2);
   check(await visible(), 'the language menu keeps its trigger and neighboring actions visible');
   assert.deepEqual(await languages.getByRole('option').evaluateAll(options =>
-    options.map(option => [option.dataset.value, option.textContent])), [
-    ['text', 'Plain text'], ['moonbit', 'MoonBit'], ['javascript', 'JavaScript'],
-    ['typescript', 'TypeScript'], ['json', 'JSON'], ['python', 'Python'], ['bash', 'Bash'],
-    ['rust', 'Rust'], ['go', 'Go'], ['java', 'Java'], ['c', 'C'], ['cpp', 'C++'],
-    ['csharp', 'C#'], ['ruby', 'Ruby'], ['php', 'PHP'], ['ocaml', 'OCaml'], ['wat', 'WAT'],
-    ['make', 'Makefile'], ['asm', 'Assembly'], ['commonlisp', 'Common Lisp'], ['scheme', 'Scheme'],
-  ], 'language selector shows names while preserving parser identifiers');
+    options.map(option => [option.dataset.value, option.textContent])),
+    languageCatalog.map(({ id, label }) => [id, label]), 'language selector shows the whole catalog with stable IDs');
   assertions++;
-  await language.press('Escape');
+  await search.fill('tf');
+  await page.waitForFunction(() => {
+    const menu = document.querySelector('[data-select-open]');
+    const options = menu?.querySelectorAll('[role=option]');
+    return options?.length < 10 && options[0]?.dataset.value === 'terraform' &&
+      menu.querySelector('[role=option][data-active]')?.dataset.value === 'terraform';
+  });
+  check(await languages.getByRole('option', { name: 'Terraform / HCL', exact: true }).isVisible(), 'language search recognizes aliases');
+  await search.fill('not-a-real-language');
+  await panel.getByText('No matching languages', { exact: true }).waitFor();
+  await search.press('Escape');
+  await frames();
+  check(await panel.locator('.ui-select-option').count() < languageCatalog.length,
+    'closing the picker releases its option nodes');
   check(await language.evaluate(button => button.matches(':focus-visible')) && await visible(),
     'keyboard focus reveals the header actions without pointer hover');
 
@@ -177,10 +188,10 @@ try {
   check(await page.evaluate(()=>window.__copiedCode.at(-1))===first.text,'copy action copies exact source without controls');
   await insertBelowCode();
   check((await stats())[0].full === initial[0].full && (await stats())[0].incremental === initial[0].incremental,
-    'inserting and undoing a paragraph below code reuses its syntax tree without reparsing');
+    'inserting and undoing a paragraph below code preserves the current tokenization');
   await select(first.focus);
   const before = first.leaves[0].text; await page.keyboard.type('x'); await settle(); const after = await stats();
-  check(after.some(s => s.incremental >= 1), 'editing an open code block reuses the existing syntax tree incrementally');
+  check(after.some(s => s.engine === 'pierre' && s.incremental >= 1), 'editing an open code block reuses the Pierre tokenizer');
   check((await state()).leaves[0].text.includes('x'), 'incremental edit retains the domain source');
   await page.keyboard.press('Tab'); await settle();
   check((await state()).leaves[0].text.includes('  '), 'Tab inserts code indentation without changing block type');
@@ -234,8 +245,9 @@ try {
   await page.waitForFunction(()=>document.querySelector('[data-editor-panel="editor.right"] [data-code-filename]')?.value==='example.mbt');
   check(await filename.inputValue()==='example.mbt', 'a filename is committed separately from source');
   await language.press('Enter');
-  await language.press('j');
-  await language.press('Enter'); await settle();
+  await search.fill('javascript');
+  await page.waitForFunction(() => document.querySelector('[data-select-open] [role=option][data-active]')?.dataset.value === 'javascript');
+  await search.press('Enter'); await settle();
   check((await state()).leaves[0].language === 'javascript'&&await filename.inputValue()==='example.mbt'&&await panel.locator('[data-code-file-icon=javascript]').count()===1, 'language changes update the file icon and preserve the shared filename');
   await surface.focus(); await page.keyboard.press('ControlOrMeta+z'); await settle();
   check((await state()).leaves[0].language === 'moonbit', 'language change is undoable');
@@ -243,7 +255,7 @@ try {
   check((await stats())[0].incremental===beforeNavigation,'selection-only navigation does not reparse code');
   await select(0);await page.keyboard.type('// rapid input abcdefghijklmnopqrstuvwxyz');await waitSyntax();await converge();
   check((await state()).leaves[0].text.startsWith('// rapid input abcdefghijklmnopqrstuvwxyz'),'rapid input retains every character');
-  check((await stats())[0].full===1&&(await stats())[0].incremental>beforeNavigation,'rapid updates retain the original tree');
+  check((await stats())[0].full===1&&(await stats())[0].incremental>beforeNavigation,'rapid updates retain the original tokenizer');
   await select(0);await panel.getByRole('button',{name:'Make read-only',exact:true}).click();
   await page.waitForFunction(id=>document.getElementById(id).getAttribute('aria-readonly')==='true',await surface.getAttribute('id'));await frames();
   check(await panel.locator('[data-code-language-select]').count()===0&&await panel.locator('.blocks-code-language').textContent()==='MoonBit','read-only shows the language without an editor control');
@@ -252,7 +264,13 @@ try {
   await panel.getByRole('button',{name:'Enable editing',exact:true}).click();
   await page.waitForFunction(id=>document.getElementById(id).getAttribute('aria-readonly')==='false',await surface.getAttribute('id'));await frames();
   await page.getByRole('button',{name:'中文',exact:true}).click();await frames();
-  check(await panel.getByRole('combobox',{name:'代码语言',exact:true}).count()===1&&await panel.getByRole('button',{name:'复制代码',exact:true}).count()===1,'code controls follow locale catalogs');
+  const localizedPicker = panel.getByRole('button', { name: '代码语言', exact: true });
+  check(await localizedPicker.count() === 1 && await panel.getByRole('button', { name: '复制代码', exact: true }).count() === 1,
+    'code controls follow locale catalogs');
+  await localizedPicker.press('Enter');
+  const localizedSearch = panel.getByRole('combobox', { name: '搜索语言', exact: true });
+  check(await localizedSearch.isVisible(), 'language search follows the locale catalog');
+  await localizedSearch.press('Escape');
   await page.getByRole('button',{name:'English',exact:true}).click();await frames();
   const rightId=await page.locator('[data-editor-panel="editor.right"] .blocks-surface').getAttribute('id');
   await page.evaluate(id=>window.__retiredCodeHighlights=[...CSS.highlights].filter(([name])=>name.startsWith('syntax-'+id+'-')).map(([,value])=>value),rightId);

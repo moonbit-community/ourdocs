@@ -1,7 +1,6 @@
 import {
   "ourdocs/blocks/core",
   "moonbitlang/core/json",
-  "moonbitlang/core/priority_queue",
 }
 
 supported_targets = "js"

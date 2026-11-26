@@ -15,7 +15,7 @@ pub fn code_copy_button(@browser.CodeCopyButton) -> @html.Html
 
 pub fn code_display_options() -> @rabbita.Val[@browser.CodeSettingsRenderer]
 
-pub fn code_language_picker(@browser.CodeLanguagePicker) -> @html.Html
+pub fn code_language_picker(@rabbita.Val[String]) -> @rabbita.Val[@browser.CodeLanguageRenderer]
 
 pub fn todo_due_badge(@rabbita.Val[String]) -> @rabbita.Val[@browser.TodoDueRenderer]
 
