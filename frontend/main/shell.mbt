@@ -106,7 +106,6 @@ fn workspace_component(
     path,
     language,
   ) => workspace_breadcrumb_data(id, data, shared, path, language))
-  let breadcrumbs = workspace_breadcrumbs_component(breadcrumb_data)
   let newly_created : Ref[String?] = { val: None, }
   let controls = spaces_navigation(
     user,
@@ -350,6 +349,12 @@ fn workspace_component(
       content.map(workspace_page)
     },
     by=current => current,
+  )
+  let breadcrumbs = workspace_breadcrumbs_component(
+    breadcrumb_data.map2(page, (data, page) => {
+      ..data,
+      title_visible: page.title_visible,
+    }),
   )
   let pending_document = page.map(page => page.pending_export)
   let export_dialog = export_state.view3(language, pending_document, (

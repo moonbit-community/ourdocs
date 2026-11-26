@@ -6,6 +6,7 @@ priv struct BreadcrumbData {
   document : Document?
   folders : Array[Folder]
   at_workspace : Bool
+  title_visible : Bool
   language : String
 }
 
@@ -37,6 +38,7 @@ fn workspace_breadcrumb_data(
     path,
     space,
     document,
+    title_visible: false,
     folders: index.trail(current_folder),
     at_workspace: path == "/" ||
     path == "/login" ||
@@ -283,17 +285,25 @@ fn workspace_breadcrumbs(
   ]
   if data.document is Some(document) {
     items.push(
-      @html.li(class="breadcrumb-current", [
-        icon("arrow"),
-        a(
-          href="/documents/" + encoded(document.id),
-          attrs=Attrs::build()
-            .aria_current("page")
-            .data_set("breadcrumb-title", "")
-            .data_set("tooltip", document.title),
-          span(document.title),
+      @html.li(
+        class="breadcrumb-current",
+        hidden=data.title_visible,
+        attrs=Attrs::build().data_set(
+          "breadcrumb-title-hidden",
+          data.title_visible.to_string(),
         ),
-      ]),
+        [
+          icon("arrow"),
+          a(
+            href="/documents/" + encoded(document.id),
+            attrs=Attrs::build()
+              .aria_current("page")
+              .data_set("breadcrumb-title", "")
+              .data_set("tooltip", document.title),
+            span(document.title),
+          ),
+        ],
+      ),
     )
   }
   nav(
@@ -357,7 +367,7 @@ extern "js" fn observe_breadcrumb_layout(
   #|      content.disconnect();
   #|      content.observe(nav, {
   #|        childList: true, subtree: true, characterData: true,
-  #|        attributeFilter: ['data-breadcrumb-path'],
+  #|        attributeFilter: ['data-breadcrumb-path', 'data-breadcrumb-title-hidden'],
   #|      });
   #|    }
   #|    const ancestors = [...list.querySelectorAll(':scope > .breadcrumb-ancestor')];
@@ -370,7 +380,7 @@ extern "js" fn observe_breadcrumb_layout(
   #|      list.toggleAttribute('data-breadcrumb-measuring', true);
   #|      const width = item => item.getBoundingClientRect().width;
   #|      const root = list.querySelector(':scope > .breadcrumb-root');
-  #|      const current = list.querySelector(':scope > .breadcrumb-current');
+  #|      const current = list.querySelector(':scope > .breadcrumb-current:not([data-breadcrumb-title-hidden="true"])');
   #|      const more = list.querySelector(':scope > .breadcrumb-overflow');
   #|      const widths = ancestors.map(item => width(item) + gap);
   #|      let required = width(root) + (current ? gap + width(current) : 0) +

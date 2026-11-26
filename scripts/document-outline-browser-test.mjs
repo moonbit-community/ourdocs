@@ -176,12 +176,20 @@ try {
   const inlineTools = alice.locator('.document-paper-tools');
   const dockedTools = alice.locator('.workspace-topbar .topbar-document-tools');
   const breadcrumb = alice.locator('.workspace-topbar .breadcrumbs');
+  const documentBreadcrumb = breadcrumb.locator('[data-breadcrumb-title]');
+  assert.equal(await documentBreadcrumb.isVisible(), false, 'The visible page title takes the place of the final breadcrumb');
   const inlineBounds = await inlineTools.boundingBox();
   const breadcrumbWidth = (await breadcrumb.boundingBox()).width;
   await trigger(alice).focus();
   await scrollport.evaluate(main => {
+    const title = main.querySelector('.document-page-title');
+    main.scrollTop += title.getBoundingClientRect().bottom - main.getBoundingClientRect().top + 4;
+  });
+  await documentBreadcrumb.waitFor();
+  assert.equal(await dockedTools.count(), 0, 'The title breadcrumb returns while the document buttons are still visible');
+  await scrollport.evaluate(main => {
     const tools = main.querySelector('.document-paper-tools');
-    main.scrollTop = tools.getBoundingClientRect().bottom - main.getBoundingClientRect().top + 32;
+    main.scrollTop += tools.getBoundingClientRect().bottom - main.getBoundingClientRect().top + 32;
   });
   await dockedTools.waitFor();
   assert.deepEqual(await dockedTools.getByRole('button').evaluateAll(buttons =>
@@ -223,6 +231,7 @@ try {
   await scrollport.evaluate(main => { main.scrollTop = 0; });
   await dockedTools.waitFor({ state: 'detached' });
   await inlineTools.getByRole('button', { name: 'Document outline' }).waitFor();
+  await documentBreadcrumb.waitFor({ state: 'hidden' });
   await alice.waitForFunction(() => document.activeElement?.matches('.document-paper-tools .reader-actions-trigger'));
   await collapse(alice, 'Follow-up');
   await collapse(alice, 'Delivery plan');

@@ -1,6 +1,6 @@
 ///|
 priv suberror DocumentToolsBinding {
-  DocumentToolsBinding(String, @rabbita.Emit[(Bool, String)])
+  DocumentToolsBinding(String, @rabbita.Emit[(Bool, Bool, String)])
 }
 
 ///|
@@ -10,8 +10,8 @@ fn load_document_tools_binding(
 ) -> @sub.RunningSub? {
   guard payload is DocumentToolsBinding(id, emit) else { return None }
   let mut tagger = emit
-  let stop = observe_document_tools(id, (docked, focused) => {
-    scheduler.add(tagger((docked, focused)))
+  let stop = observe_document_tools(id, (docked, title_visible, focused) => {
+    scheduler.add(tagger((docked, title_visible, focused)))
   })
   Some({
     unload: _ => stop(),
@@ -24,13 +24,13 @@ fn load_document_tools_binding(
 }
 
 ///|
-fn document_tools_dock(id : String) -> @rabbita.Val[Bool] {
-  let (docked, _) = @rabbita.create_state_with_init(
-    init=_ => (false, @rabbita.none),
-    update=(_, change : (Bool, String), _) => {
-      let (docked, focused) = change
+fn document_heading_visibility(id : String) -> @rabbita.Val[(Bool, Bool)] {
+  let (visibility, _) = @rabbita.create_state_with_init(
+    init=_ => ((false, true), @rabbita.none),
+    update=(_, change : (Bool, Bool, String), _) => {
+      let (docked, title_visible, focused) = change
       (
-        docked,
+        (docked, title_visible),
         if focused.is_empty() {
           @rabbita.none
         } else {
@@ -50,35 +50,44 @@ fn document_tools_dock(id : String) -> @rabbita.Val[Bool] {
       )
     },
   )
-  docked
+  visibility
 }
 
 ///|
 extern "js" fn observe_document_tools(
   id : String,
-  changed : (Bool, String) -> Unit,
+  changed : (Bool, Bool, String) -> Unit,
 ) -> () -> Unit =
   #|(id, changed) => {
-  #|  let observer, docked = false;
+  #|  let observer, docked = false, titleVisible = true;
   #|  const mounting = new MutationObserver(mount);
   #|  function mount() {
   #|    const slot = document.getElementById(id);
+  #|    const title = slot?.closest('.document-heading')?.querySelector('.document-page-title');
   #|    const root = slot?.closest('[data-editor-scrollport]');
-  #|    if (!root) return;
+  #|    if (!root || !title) return;
   #|    mounting.disconnect();
   #|    observer = new IntersectionObserver(entries => {
-  #|      const entry = entries.at(-1);
-  #|      if (!slot.isConnected || !entry?.rootBounds) return;
-  #|      const next = !entry.isIntersecting && entry.boundingClientRect.bottom <= entry.rootBounds.top;
-  #|      if (next === docked) return;
-  #|      docked = next;
+  #|      if (!slot.isConnected) return;
+  #|      const before = docked, beforeTitle = titleVisible;
+  #|      for (const entry of entries) {
+  #|        if (!entry.rootBounds) continue;
+  #|        if (entry.target === slot) docked = !entry.isIntersecting && entry.boundingClientRect.bottom <= entry.rootBounds.top;
+  #|        else titleVisible = entry.isIntersecting;
+  #|      }
+  #|      if (docked === before && titleVisible === beforeTitle) return;
   #|      const active = document.activeElement;
-  #|      const focused = active?.closest('[data-document-toolbar]')?.dataset.documentToolbar === id
+  #|      const focused = docked !== before && active?.closest('[data-document-toolbar]')?.dataset.documentToolbar === id
   #|        ? active.id || active.closest('.document-actions')?.querySelector('[data-document-menu-trigger]')?.id
   #|        : '';
-  #|      changed(docked, focused || '');
+  #|      if (titleVisible && !beforeTitle && active?.matches('[data-breadcrumb-title]')) {
+  #|        const control = title.querySelector('button, textarea');
+  #|        (control || title).focus({ preventScroll: true });
+  #|      }
+  #|      changed(docked, titleVisible, focused || '');
   #|    }, { root });
   #|    observer.observe(slot);
+  #|    observer.observe(title);
   #|  }
   #|  mounting.observe(document.getElementById('app'), { childList: true, subtree: true });
   #|  mount();

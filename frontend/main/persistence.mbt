@@ -367,7 +367,8 @@ fn mounted_document_editor(
     ])
   })
   let tools_id = editor.id + "-paper-tools"
-  let docked = document_tools_dock(tools_id)
+  let heading_visibility = document_heading_visibility(tools_id)
+  let docked = heading_visibility.map(value => value.0)
   let tool_count = if data.access is Some({ can_share: true, .. }) {
     4
   } else {
@@ -474,7 +475,11 @@ fn mounted_document_editor(
             class="document-heading",
             attrs=Attrs::build().id("document-heading").tabindex(-1),
             [
-              title,
+              div(
+                class="document-page-title",
+                attrs=Attrs::build().tabindex(-1),
+                title,
+              ),
               div(class="document-heading-details", [
                 div(class="document-meta", [
                   presence_view(doc, saved, language, owner),
@@ -512,7 +517,13 @@ fn mounted_document_editor(
       ])
     },
   )
-  content.map3(export_pending, topbar_tools, (content, pending, document_tools) => {
+  content.map5(export_pending, topbar_tools, heading_visibility, saved, (
+    content,
+    pending,
+    document_tools,
+    visibility,
+    saved,
+  ) => {
     content,
     pending_export: if pending {
       Some(data.document.id)
@@ -520,6 +531,8 @@ fn mounted_document_editor(
       None
     },
     document_tools,
+    title_visible: visibility.1 &&
+    !(data.shared_only() && saved.error == "save.access"),
   })
 }
 

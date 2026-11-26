@@ -4,11 +4,17 @@ priv struct WorkspacePage {
   content : @html.Html
   pending_export : String?
   document_tools : @html.Html
+  title_visible : Bool
 }
 
 ///|
 fn workspace_page(content : @html.Html) -> WorkspacePage {
-  { content, pending_export: None, document_tools: nothing, }
+  {
+    content,
+    pending_export: None,
+    document_tools: nothing,
+    title_visible: false,
+  }
 }
 
 ///|
