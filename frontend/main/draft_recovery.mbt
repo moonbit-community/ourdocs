@@ -59,7 +59,7 @@ fn document_editor_component(
   fragment : @rabbita.Val[(String, Int32)],
   expired : @rabbita.Cmd,
   export_emit : @rabbita.Emit[ExportMsg],
-) -> @rabbita.Val[(@html.Html, String?)] {
+) -> @rabbita.Val[WorkspacePage] {
   if !data.can_edit() {
     return mounted_document_editor(
       data,
@@ -89,7 +89,8 @@ fn document_editor_component(
   records.switch_by(
     records => {
       match records {
-        None => language.map(language => (loading_view(language, false), None))
+        None =>
+          language.map(language => workspace_page(loading_view(language, false)))
         Some(records) =>
           mounted_document_editor(
             data, language, on_saved, metadata_changed, focus_new, owner, records,

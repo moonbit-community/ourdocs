@@ -347,11 +347,11 @@ fn workspace_component(
           )
         })
       }
-      content.map(html => (html, None))
+      content.map(workspace_page)
     },
     by=current => current,
   )
-  let pending_document = page.map(page => page.1)
+  let pending_document = page.map(page => page.pending_export)
   let export_dialog = export_state.view3(language, pending_document, (
     state,
     language,
@@ -381,15 +381,7 @@ fn workspace_component(
     export_dialog,
     breadcrumbs,
     (page, account, inbox, dialog, import_dialog, export_dialog, breadcrumbs) => {
-      (
-        page.0,
-        account,
-        inbox,
-        dialog,
-        import_dialog,
-        export_dialog,
-        breadcrumbs,
-      )
+      (page, account, inbox, dialog, import_dialog, export_dialog, breadcrumbs)
     },
   )
   sidebar_data.view6(path, language, locale, session, chrome, (
@@ -401,14 +393,7 @@ fn workspace_component(
     chrome,
   ) => {
     let (data, controls, management, layout, shared, expanded, create) = data
-    let (
-      content,
-      account,
-      inbox,
-      dialog,
-      import_dialog,
-      export_dialog,
-      breadcrumbs,
+    let (page, account, inbox, dialog, import_dialog, export_dialog, breadcrumbs
     ) = chrome
     let (space, documents, folder_index) = match data {
       Ready(data) => (Some(data.space), data.documents, data.folder_index())
@@ -468,8 +453,15 @@ fn workspace_component(
           layout_emit,
         ),
         workspace_header(
-          breadcrumbs, language, at_workspace, locale, layout, layout_emit, account,
+          breadcrumbs,
+          language,
+          at_workspace,
+          locale,
+          layout,
+          layout_emit,
+          account,
           inbox,
+          page.document_tools,
         ),
         main_(
           class="main-panel",
@@ -480,7 +472,7 @@ fn workspace_component(
           [
             error_banner(language, session.error),
             document_management_feedback(management, language, document_emit),
-            content,
+            page.content,
             dialog,
             import_dialog,
             export_dialog,
@@ -501,6 +493,7 @@ fn workspace_header(
   layout_emit : @rabbita.Emit[SidebarMsg],
   account : @html.Html,
   inbox : @html.Html,
+  document_tools : @html.Html,
 ) -> @html.Html {
   header(
     class="workspace-topbar",
@@ -523,7 +516,7 @@ fn workspace_header(
         nothing
       },
       breadcrumbs,
-      div(class="topbar-actions", [locale, inbox, account]),
+      div(class="topbar-actions", [document_tools, locale, inbox, account]),
     ],
   )
 }

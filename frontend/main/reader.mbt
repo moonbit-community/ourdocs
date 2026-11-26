@@ -1,4 +1,17 @@
 ///|
+#derive(Eq)
+priv struct WorkspacePage {
+  content : @html.Html
+  pending_export : String?
+  document_tools : @html.Html
+}
+
+///|
+fn workspace_page(content : @html.Html) -> WorkspacePage {
+  { content, pending_export: None, document_tools: nothing, }
+}
+
+///|
 fn reader_component(
   id : String,
   language : @rabbita.Val[String],
@@ -12,7 +25,7 @@ fn reader_component(
   fragment : @rabbita.Val[(String, Int32)],
   pending_invitation : Ref[SpaceJoinInvitation?],
   export_emit : @rabbita.Emit[ExportMsg],
-) -> @rabbita.Val[(@html.Html, String?)] {
+) -> @rabbita.Val[WorkspacePage] {
   let (data, refresh) : (@rabbita.Val[LoadState[DocumentData]], _) = resource_component(
     "/api/documents/\{id}",
     expired,
@@ -32,7 +45,7 @@ fn reader_component(
     data => {
       match data {
         Pending =>
-          language.map(language => (loading_view(language, false), None))
+          language.map(language => workspace_page(loading_view(language, false)))
         Ready(data) => {
           let body = document_editor_component(
             data,
@@ -54,7 +67,8 @@ fn reader_component(
                 invitation, owner, language, expired,
               )
               return body.map2(dialog, (body, dialog) => {
-                (@html.fragment([body.0, dialog]), body.1)
+                ..body,
+                content: @html.fragment([body.content, dialog]),
               })
             }
           }
@@ -62,7 +76,7 @@ fn reader_component(
         }
         Unavailable(error) =>
           language.map(language => {
-            (failure_view(language, error, refresh(Refresh)), None)
+            workspace_page(failure_view(language, error, refresh(Refresh)))
           })
       }
     },

@@ -53,7 +53,7 @@ fn mounted_document_editor(
   fragment : @rabbita.Val[(String, Int32)],
   expired : @rabbita.Cmd,
   export_emit : @rabbita.Emit[ExportMsg],
-) -> @rabbita.Val[(@html.Html, String?)] {
+) -> @rabbita.Val[WorkspacePage] {
   let initial = try {
     if data.content.schema_version < 1 ||
       data.content.schema_version > @sync.schema_capability(@sync.capabilities) {
@@ -63,7 +63,7 @@ fn mounted_document_editor(
   } catch {
     _ =>
       return language.map(language => {
-        (failure_view(language, "server", @nav.load(pathname())), None)
+        workspace_page(failure_view(language, "server", @nav.load(pathname())))
       })
   }
   let replica = client_id()
@@ -71,7 +71,7 @@ fn mounted_document_editor(
     Ok(session) => session
     Err(_) =>
       return language.map(language => {
-        (failure_view(language, "server", @nav.load(pathname())), None)
+        workspace_page(failure_view(language, "server", @nav.load(pathname())))
       })
   }
   let key = "document:\{data.document.id}:\{replica}"
@@ -366,6 +366,38 @@ fn mounted_document_editor(
       ),
     ])
   })
+  let tools_id = editor.id + "-paper-tools"
+  let docked = document_tools_dock(tools_id)
+  let tool_count = if data.access is Some({ can_share: true, .. }) {
+    4
+  } else {
+    3
+  }
+  let paper_tools = panel_triggers.view2(docked, (tools, docked) => {
+    div(
+      id=tools_id,
+      class="document-paper-tools",
+      attrs=Attrs::build()
+        .data_set("document-toolbar", tools_id)
+        .style("--document-tool-count", tool_count.to_string()),
+      if docked {
+        nothing
+      } else {
+        tools
+      },
+    )
+  })
+  let topbar_tools = panel_triggers.view3(docked, saved, (tools, docked, saved) => {
+    if docked && !(data.shared_only() && saved.error == "save.access") {
+      div(
+        class="topbar-document-tools",
+        attrs=Attrs::build().data_set("document-toolbar", tools_id),
+        tools,
+      )
+    } else {
+      nothing
+    }
+  })
   let shortcut = if read_only {
     language.view(_ => nothing)
   } else {
@@ -429,9 +461,9 @@ fn mounted_document_editor(
     language,
     saved,
     heading,
-    panel_triggers,
+    paper_tools,
     panel,
-    (body, status, language, saved, heading, panel_triggers, panel) => {
+    (body, status, language, saved, heading, paper_tools, panel) => {
       if data.shared_only() && saved.error == "save.access" {
         return failure_view(language, "missing", @nav.load(pathname()))
       }
@@ -470,7 +502,7 @@ fn mounted_document_editor(
                     },
                   ]),
                 ]),
-                div(class="document-paper-tools", panel_triggers),
+                paper_tools,
               ]),
             ],
           ),
@@ -480,8 +512,14 @@ fn mounted_document_editor(
       ])
     },
   )
-  content.map2(export_pending, (html, pending) => {
-    (html, if pending { Some(data.document.id) } else { None })
+  content.map3(export_pending, topbar_tools, (content, pending, document_tools) => {
+    content,
+    pending_export: if pending {
+      Some(data.document.id)
+    } else {
+      None
+    },
+    document_tools,
   })
 }
 

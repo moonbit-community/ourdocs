@@ -173,6 +173,57 @@ try {
   await heading(alice, 'Milestones').waitFor();
   assert.ok(await scrollRange(scrollport) > 0, 'A long document can still scroll with the sidebar closed');
   await saved(alice);
+  const inlineTools = alice.locator('.document-paper-tools');
+  const dockedTools = alice.locator('.workspace-topbar .topbar-document-tools');
+  const breadcrumb = alice.locator('.workspace-topbar .breadcrumbs');
+  const inlineBounds = await inlineTools.boundingBox();
+  const breadcrumbWidth = (await breadcrumb.boundingBox()).width;
+  await trigger(alice).focus();
+  await scrollport.evaluate(main => {
+    const tools = main.querySelector('.document-paper-tools');
+    main.scrollTop = tools.getBoundingClientRect().bottom - main.getBoundingClientRect().top + 32;
+  });
+  await dockedTools.waitFor();
+  assert.deepEqual(await dockedTools.getByRole('button').evaluateAll(buttons =>
+    buttons.map(button => button.getAttribute('aria-label'))),
+  ['Document outline', 'Comments', 'Share', 'Document actions']);
+  assert.equal(await inlineTools.getByRole('button').count(), 0);
+  assert.equal((await inlineTools.boundingBox()).width, inlineBounds.width,
+    'Docking reserves the original toolbar width so document content stays put');
+  await alice.waitForFunction(() => document.activeElement?.matches('.topbar-document-tools .document-outline-trigger'));
+  for (const width of [1440, 650, 390]) {
+    await alice.setViewportSize({ width, height: 900 });
+    assert.ok(await dockedTools.evaluate(tools => {
+      const bar = tools.closest('.workspace-topbar');
+      const crumb = bar.querySelector('.breadcrumbs').getBoundingClientRect();
+      const bounds = tools.getBoundingClientRect();
+      const account = bar.querySelector('.account-menu-trigger').getBoundingClientRect();
+      return bounds.left - crumb.right >= 5 && bounds.right < account.left &&
+        account.right <= bar.getBoundingClientRect().right &&
+        getComputedStyle(tools).borderInlineEndWidth === '1px';
+    }), 'The docked tools and the breadcrumb stay separated at width ' + width);
+    if (width === 1440) assert.ok((await breadcrumb.boundingBox()).width < breadcrumbWidth);
+  }
+  await alice.setViewportSize({ width: 1440, height: 900 });
+  await dockedTools.getByRole('button', { name: 'Document outline' }).press('Enter');
+  await rightPanel.waitFor();
+  await alice.keyboard.press('Escape');
+  await outline(alice).waitFor({ state: 'hidden' });
+  assert.ok(await trigger(alice).evaluate(button => button === document.activeElement),
+    'Closing the outline restores focus to the docked trigger');
+  const more = dockedTools.getByRole('button', { name: 'Document actions' });
+  await more.press('ArrowDown');
+  const exportItem = dockedTools.getByRole('button', { name: 'Export Markdown' });
+  await exportItem.press('Enter');
+  const exportDialog = alice.getByRole('dialog', { name: 'Export Markdown' });
+  await exportDialog.waitFor();
+  await alice.keyboard.press('Escape');
+  await exportDialog.waitFor({ state: 'hidden' });
+  await alice.waitForFunction(() => document.activeElement?.matches('.topbar-document-tools .reader-actions-trigger'));
+  await scrollport.evaluate(main => { main.scrollTop = 0; });
+  await dockedTools.waitFor({ state: 'detached' });
+  await inlineTools.getByRole('button', { name: 'Document outline' }).waitFor();
+  await alice.waitForFunction(() => document.activeElement?.matches('.document-paper-tools .reader-actions-trigger'));
   await collapse(alice, 'Follow-up');
   await collapse(alice, 'Delivery plan');
   await collapse(alice, 'Overview');
@@ -339,7 +390,7 @@ try {
   const close = rightPanel.getByRole('button', { name: 'Close document outline' });
   await close.click();
   await rightPanel.waitFor({ state: 'hidden' });
-  assert.ok(await trigger(alice).evaluate(button => button === document.activeElement));
+  await alice.waitForFunction(() => document.activeElement?.matches('.document-outline-trigger'));
   assert.equal(await trigger(alice).getAttribute('aria-expanded'), 'false');
   assert.deepEqual(errors, []);
   console.log('Document outline acceptance passed. Evidence: ' + directory);
