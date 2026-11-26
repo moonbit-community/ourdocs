@@ -110,6 +110,7 @@ pub(all) enum Operation {
   ReplaceParts(Point, Point, Array[String], Array[Mark], Array[String])
   SetBlockKind(String, TextKind)
   SetImageAlignment(String, ImageAlignment)
+  SetImageHiDpi(String, Bool)
   SetCodeFilename(String, String)
   SetCodeHeightLimit(String, Bool)
   SetCodeHeight(String, Int32?)
@@ -197,6 +198,7 @@ pub(all) enum Command {
   InsertBlock(BlockInsertion)
   InsertImage(ImageAttributes)
   SetImageAlignment(String, ImageAlignment)
+  ToggleImageHiDpi(String)
   EnsureTrailingParagraph
   IndentList
   OutdentList
@@ -490,6 +492,7 @@ pub(all) struct ImageAttributes {
   width_percent : Int32
   dimensions : ImageDimensions?
   alignment : ImageAlignment?
+  hi_dpi : Bool?
 }
 
 ///|
@@ -498,7 +501,14 @@ pub fn ImageAttributes::new(
   alt : String,
   dimensions? : ImageDimensions,
 ) -> ImageAttributes {
-  { attachment_id, alt, width_percent: 100, dimensions, alignment: None, }
+  {
+    attachment_id,
+    alt,
+    width_percent: 100,
+    dimensions,
+    alignment: None,
+    hi_dpi: None,
+  }
 }
 
 ///|
@@ -506,6 +516,11 @@ pub fn ImageAttributes::block_alignment(
   self : ImageAttributes,
 ) -> ImageAlignment {
   self.alignment.unwrap_or(Center)
+}
+
+///|
+pub fn ImageAttributes::is_hi_dpi(self : ImageAttributes) -> Bool {
+  self.hi_dpi.unwrap_or(false)
 }
 
 ///|

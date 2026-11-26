@@ -718,6 +718,7 @@ let en_messages : Map[String, String] = {
   "editor.tableHeaderColumn": "Header column",
   "editor.tableAlignment": "Table alignment",
   "editor.imageAlignment": "Image alignment",
+  "editor.imageHiDpi": "HiDPI 2×",
   "editor.tableColumnAlignment": "Text alignment",
   "editor.tableCellAlignment": "Cell alignment",
   "editor.alignTop": "Align top",

@@ -125,3 +125,32 @@ test "image alignment is shared and supports undo without changing the attachmen
   }
   assert_eq(bob.required_schema(), 7)
 }
+
+///|
+test "concurrent alignment and HiDPI changes merge independently" {
+  let attrs = collab_image_attrs()
+  let alice = Session::new(client_id=741UL, initial={
+    blocks: [Text("image", Image(attrs), [])],
+  }).unwrap()
+  defer alice.destroy()
+  let bob = Session::join(client_id=742UL, alice.export_update()).unwrap()
+  defer bob.destroy()
+  alice.dispatch(SetImageAlignment("image", Left))
+  bob.dispatch(ToggleImageHiDpi("image"))
+  alice.receive(bob.export_update()).unwrap()
+  bob.receive(alice.export_update()).unwrap()
+  let combined = { ..attrs, alignment: Some(Left), hi_dpi: Some(true), }
+  let expected : @core.Block? = Some(Text("image", Image(combined), []))
+  assert_eq(alice.view().snapshot.document.block("image"), expected)
+  assert_eq(bob.view().snapshot.document.block("image"), expected)
+  bob.dispatch(Undo)
+  alice.receive(bob.export_update()).unwrap()
+  assert_eq(
+    alice.view().snapshot.document.block("image"),
+    Some(Text("image", Image({ ..combined, hi_dpi: None, }), [])),
+  )
+  bob.dispatch(Redo)
+  let restored = Session::join(client_id=743UL, bob.export_update()).unwrap()
+  defer restored.destroy()
+  assert_eq(restored.view().snapshot.document.block("image"), expected)
+}

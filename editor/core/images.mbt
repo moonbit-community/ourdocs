@@ -20,6 +20,11 @@ fn update_image_settings(
         SetImageAlignment(id, alignment),
       )
     }
+    ToggleImageHiDpi(_) => {
+      let enabled = !attrs.is_hi_dpi()
+      let hi_dpi = if enabled { Some(true) } else { None }
+      ({ ..attrs, hi_dpi, }, SetImageHiDpi(id, enabled))
+    }
     _ => return state
   }
   let document = {

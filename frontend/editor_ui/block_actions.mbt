@@ -22,20 +22,17 @@ fn block_action_commands(
       )
     }
   }
-  if action == "image-align-left" || action == "image-align-center" {
+  let image_command : @core.Command? = match action {
+    "image-align-left" => Some(SetImageAlignment(block, Left))
+    "image-align-center" => Some(SetImageAlignment(block, Center))
+    "image-hidpi" => Some(ToggleImageHiDpi(block))
+    _ => None
+  }
+  if image_command is Some(command) {
     guard snapshot.document.block(block) is Some(Text(_, Image(_), _)) else {
       return None
     }
-    return Some([
-      SetImageAlignment(
-        block,
-        if action == "image-align-left" {
-          Left
-        } else {
-          Center
-        },
-      ),
-    ])
+    return Some([command])
   }
   if action == "move-up" || action == "move-down" {
     return Some(

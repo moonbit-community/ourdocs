@@ -189,6 +189,7 @@ pub(all) enum Command {
   InsertBlock(BlockInsertion)
   InsertImage(ImageAttributes)
   SetImageAlignment(String, ImageAlignment)
+  ToggleImageHiDpi(String)
   EnsureTrailingParagraph
   IndentList
   OutdentList
@@ -331,10 +332,12 @@ pub(all) struct ImageAttributes {
   width_percent : Int32
   dimensions : ImageDimensions?
   alignment : ImageAlignment?
+  hi_dpi : Bool?
 }
 pub fn ImageAttributes::block_alignment(Self) -> ImageAlignment
 pub fn ImageAttributes::equal(Self, Self) -> Bool
 pub fn ImageAttributes::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ImageAttributes::is_hi_dpi(Self) -> Bool
 pub fn ImageAttributes::new(String, String, dimensions? : ImageDimensions) -> Self
 pub fn ImageAttributes::not_equal(Self, Self) -> Bool
 pub fn ImageAttributes::to_json(Self) -> @json.Json
@@ -396,6 +399,7 @@ pub(all) enum Operation {
   ReplaceParts(Point, Point, Array[String], Array[Mark], Array[String])
   SetBlockKind(String, TextKind)
   SetImageAlignment(String, ImageAlignment)
+  SetImageHiDpi(String, Bool)
   SetCodeFilename(String, String)
   SetCodeHeightLimit(String, Bool)
   SetCodeHeight(String, Int32?)

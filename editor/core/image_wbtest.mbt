@@ -126,6 +126,7 @@ test "image dimension hints are optional bounded and round-trip without a schema
   })
   assert_true(legacy.dimensions is None)
   assert_eq(legacy.block_alignment(), Center)
+  assert_false(legacy.is_hi_dpi())
   assert_true(legacy.valid())
   let current = { ..legacy, dimensions: Some({ width: 600, height: 240, }), }
   assert_true(current.valid())

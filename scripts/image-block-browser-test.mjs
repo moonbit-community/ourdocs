@@ -468,10 +468,24 @@ try{
  await charlie.locator(`[data-image-attachment="${tinyId}"][data-image-alignment=left]`).waitFor();
  check(Math.abs((await imageGutters(tinyPixels)).left) < 1, 'left alignment anchors the image at the content edge and syncs to collaborators');
  await saved(alice);
+ await saved(charlie);
+ await tinyPixels.click();
+ await openBlockActions(alice, tinyBlockId);
+ const highDpi = alice.getByRole('menuitemcheckbox', {name:'HiDPI 2×', exact:true});
+ check(await highDpi.getAttribute('aria-checked') === 'false', 'HiDPI starts off');
+ await highDpi.click();
+ await charlie.locator(`[data-image-attachment="${tinyId}"][data-image-hidpi=true]`).waitFor();
+ check(await tinyPixels.evaluate(img => {
+   const {width, height} = img.getBoundingClientRect();
+   return width === img.naturalWidth / 2 && height === img.naturalHeight / 2;
+ }) && Math.abs((await imageGutters(tinyPixels)).left) < 1,
+ 'HiDPI shows the image at half size and keeps its alignment');
+ await saved(alice);
  await stopChildServer(server);await start();await alice.reload();await ready(alice,id);await ready(alice,failedId);await ready(alice,deletedId);
  await ready(alice, tinyId);
- check(await tinyPixels.evaluate(img => img.getBoundingClientRect().width === 40),
-   'a reload uses the prepared dimensions to retain the intrinsic width');
+ check(await tinyBlock.getAttribute('data-image-hidpi') === 'true' &&
+   await tinyPixels.evaluate(img => img.naturalWidth === 40 && img.getBoundingClientRect().width === 20),
+ 'HiDPI persists across a reload and leaves the original pixels available');
  check(await tinyBlock.getAttribute('data-image-alignment') === 'left', 'alignment survives server restart and reload');
  const touch = await open('alice', {viewport:{width:390,height:844}, isMobile:true, hasTouch:true});
  await ready(touch, tinyId);
@@ -481,7 +495,13 @@ try{
      [...actions.querySelectorAll('button')].every(button => button.offsetWidth >= 44 && button.offsetHeight >= 44),
  ), 'small-image actions are visible and remain at least 44 pixels on touch');
  await touchImage.getByRole('button',{name:'View image',exact:true}).tap();
- await touch.locator('[data-image-viewer]:modal').waitFor();
+ const viewer = touch.locator('[data-image-viewer]:modal[data-viewer-ready="true"]');
+ await viewer.waitFor();
+ await viewer.getByRole('button',{name:'Actual size',exact:true}).tap();
+ check(await viewer.locator('[data-viewer-image]').evaluate(img =>
+   img.naturalWidth === 40 && Math.abs(img.getBoundingClientRect().width - 40) < 0.1,
+ ),
+   'the viewer can still show the HiDPI image at its original size');
  check(errors.length===0,'no browser exceptions: '+errors.join('; '));
  console.log(`Image blocks passed (${assertions} assertions${process.env.OURDOCS_FORCE_FALLBACK==='1'?'; compatibility':''}). Evidence: ${directory}`);
 }catch(error){console.error(log);console.error(network);for(const context of contexts)for(const page of context.pages()){console.error(await page.locator('body').innerText());console.error(await page.locator('[data-image-attachment]').evaluateAll(elements=>elements.map(el=>({id:el.dataset.imageAttachment,status:el.dataset.imageStatus,html:el.innerHTML}))));console.error('errors',errors);await page.screenshot({path:join(directory,'failure-'+contexts.indexOf(context)+'.png'),fullPage:true});}throw error;}finally{await writeFile(join(directory,'server.log'),log);for(const context of contexts)await context.close();await closeBrowser(browser);if(server)await stopChildServer(server);}

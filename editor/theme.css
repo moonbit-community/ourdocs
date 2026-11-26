@@ -623,19 +623,21 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 /* Reserve the fitted image area and give its controls room independently. */
 .blocks-image {
   --blocks-image-action-size: 32px;
+  --blocks-image-fit-width: var(--blocks-image-natural-width, 100%);
   container: image-block / inline-size;
   position:relative;
-  max-inline-size:min(100%, max(108px, var(--blocks-image-natural-width, 100%)));
+  max-inline-size:min(100%, max(108px, var(--blocks-image-fit-width)));
   min-block-size:calc(var(--blocks-image-action-size) + 16px);
   border-radius:4px;
   cursor:default;
 }
 .blocks-image[data-image-status="failed"] { min-block-size:96px; }
+.blocks-image[data-image-hidpi="true"][data-image-sized="true"] { --blocks-image-fit-width:calc(var(--blocks-image-natural-width) / 2); }
 .blocks-image[data-image-alignment="center"],
 .blocks-image[data-image-alignment="center"] > .blocks-image-media { margin-inline:auto; }
 .blocks-image-media {
   position:relative;
-  inline-size:min(100%, var(--blocks-image-natural-width, 100%));
+  inline-size:min(100%, var(--blocks-image-fit-width));
   aspect-ratio:var(--blocks-image-ratio, auto);
   border-radius:inherit;
   overflow:clip;

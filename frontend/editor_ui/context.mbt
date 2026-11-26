@@ -109,7 +109,7 @@ fn node_action_ids(
         "table-header-row", "table-header-column", "table-alignment", "table-reset-row-heights",
       ])
     Quote(_, _) => ids.push("unwrap")
-    Text(_, Image(_), _) => ids.push("image-alignment")
+    Text(_, Image(_), _) => ids.append(["image-alignment", "image-hidpi"])
     Text(_, kind, _) => {
       if kind.is_todo() {
         ids.push("todo-due")
@@ -283,6 +283,9 @@ fn command_choices(
       icon=choice.icon,
       children~,
       checked=match surface {
+        BlockMenu(block) if choice.id == "image-hidpi" &&
+          snapshot.document.block(block) is Some(Text(_, Image(attrs), _)) =>
+          Some(attrs.is_hi_dpi())
         BlockMenu(block) =>
           snapshot.document
           .table(block)

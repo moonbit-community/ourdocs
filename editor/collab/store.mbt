@@ -131,15 +131,26 @@ fn image_alignment_attribute(alignment : @core.ImageAlignment) -> @yrs.Any {
 }
 
 ///|
+fn image_hi_dpi_attribute(enabled : Bool) -> @yrs.Any {
+  if enabled {
+    Bool(true)
+  } else {
+    Null
+  }
+}
+
+///|
 fn image_marker_attributes(kind : @core.TextKind) -> Array[(String, @yrs.Any)] {
   if kind is Image(attrs) {
-    let metadata = { ..attrs, alignment: None, }
+    // Each display option has its own CRDT attribute so concurrent edits merge.
+    let metadata = { ..attrs, alignment: None, hi_dpi: None, }
     [
       ("image", String(metadata.to_json().stringify())),
       ("image-align-left", image_alignment_attribute(attrs.block_alignment())),
+      ("image-hi-dpi", image_hi_dpi_attribute(attrs.is_hi_dpi())),
     ]
   } else {
-    [("image", Null), ("image-align-left", Null)]
+    [("image", Null), ("image-align-left", Null), ("image-hi-dpi", Null)]
   }
 }
 
@@ -247,6 +258,7 @@ fn inline_attributes(marks : Array[@core.Mark]) -> Array[(String, @yrs.Any)] {
     ("block-kind", Null),
     ("image", Null),
     ("image-align-left", Null),
+    ("image-hi-dpi", Null),
     ("code-language", Null),
     ("code-filename", Null),
     ("code-height-limited", Null),
@@ -333,6 +345,7 @@ fn entries(store : Store) -> Array[Entry] {
           let mut display = @core.CodeDisplay::default()
           let mut image : @core.ImageAttributes? = None
           let mut image_align_left = false
+          let mut image_hi_dpi = false
           let mut is_image = false
           let mut checked = false
           let mut due : @core.TodoDue? = None
@@ -362,6 +375,7 @@ fn entries(store : Store) -> Array[Entry] {
                   _ => None
                 }
               ("image-align-left", Bool(true)) => image_align_left = true
+              ("image-hi-dpi", Bool(true)) => image_hi_dpi = true
               ("code-language", String(value)) => language = value
               ("code-filename", String(value)) => filename = value
               ("code-height-limited", Bool(value)) =>
@@ -398,6 +412,11 @@ fn entries(store : Store) -> Array[Entry] {
                 ..attrs,
                 alignment: if image_align_left {
                   Some(Left)
+                } else {
+                  None
+                },
+                hi_dpi: if image_hi_dpi {
+                  Some(true)
                 } else {
                   None
                 },
@@ -951,14 +970,19 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
           }
         }
       }
-    SetImageAlignment(id, alignment) =>
+    SetImageAlignment(id, _) | SetImageHiDpi(id, _) =>
       if ordered_entries(store)
         .iter()
         .find_first(item => item.id == id && item.kind is Image(_))
         is Some(item) {
-        store.text.format(item.marker, 1, [
-          ("image-align-left", image_alignment_attribute(alignment)),
-        ])
+        let attribute = match operation {
+          SetImageAlignment(_, alignment) =>
+            ("image-align-left", image_alignment_attribute(alignment))
+          SetImageHiDpi(_, enabled) =>
+            ("image-hi-dpi", image_hi_dpi_attribute(enabled))
+          _ => abort("Expected an image block attribute operation")
+        }
+        store.text.format(item.marker, 1, [attribute])
       }
     SetCodeFilename(id, _)
     | SetCodeHeightLimit(id, _)
@@ -1230,6 +1254,7 @@ fn Store::commit(
       SetBlockKind(id, _)
       | SetQuotePath(id, _)
       | SetImageAlignment(id, _)
+      | SetImageHiDpi(id, _)
       | SetCodeFilename(id, _)
       | SetCodeHeightLimit(id, _)
       | SetCodeHeight(id, _)
