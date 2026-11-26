@@ -37,6 +37,7 @@ const currentItem = (page, name) => current(page).and(item(page, name));
 const saved = page => page.locator('[data-connection-status="connected"][data-body-save-status="saved"]').waitFor();
 const scrollRange = pane => pane.evaluate(main => main.scrollHeight - main.clientHeight);
 const sidebarDocument = (page, path) => page.locator(`.sidebar .document-link[href="${path}"]`);
+const documentHeading = (page, name) => page.locator('#document-heading').getByRole('heading', { name, exact: true });
 
 async function login(username, options = {}) {
   const context = await browser.newContext({
@@ -441,6 +442,8 @@ try {
   await alice.locator('.comments-dialog:modal').waitFor();
   await alice.goBack();
   await alice.waitForURL('**' + nextDocument);
+  // History changes the URL before the new document replaces the old editor.
+  await documentHeading(alice, 'Product direction and our first milestone').waitFor();
   await saved(alice);
   assert.equal(await alice.locator('.comments-dialog[open]').count(), 0, 'The compact panel closes on document navigation');
   await alice.setViewportSize({ width: 1440, height: 900 });
@@ -450,6 +453,7 @@ try {
   await rightPanel.getByRole('button', { name: 'Close document outline' }).click();
   await alice.locator('.comments-dialog[open]').waitFor({ state: 'detached' });
   await sidebarDocument(alice, documentUrl).press('Enter');
+  await documentHeading(alice, 'Welcome to our shared space').waitFor();
   await saved(alice);
   assert.equal(await alice.locator('.comments-dialog[open]').count(), 0, 'An explicitly closed panel stays closed');
 
