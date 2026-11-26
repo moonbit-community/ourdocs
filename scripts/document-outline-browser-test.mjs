@@ -36,6 +36,8 @@ const current = page => outline(page).locator('[aria-current="location"]');
 const currentItem = (page, name) => current(page).and(item(page, name));
 const saved = page => page.locator('[data-connection-status="connected"][data-body-save-status="saved"]').waitFor();
 const scrollRange = pane => pane.evaluate(main => main.scrollHeight - main.clientHeight);
+const sidebarDocument = (page, path) => page.locator(`.sidebar .document-link[href="${path}"]`);
+const documentHeading = (page, name) => page.locator('#document-heading').getByRole('heading', { name, exact: true });
 
 async function login(username, options = {}) {
   const context = await browser.newContext({
@@ -173,6 +175,66 @@ try {
   await heading(alice, 'Milestones').waitFor();
   assert.ok(await scrollRange(scrollport) > 0, 'A long document can still scroll with the sidebar closed');
   await saved(alice);
+  const inlineTools = alice.locator('.document-paper-tools');
+  const dockedTools = alice.locator('.workspace-topbar .topbar-document-tools');
+  const breadcrumb = alice.locator('.workspace-topbar .breadcrumbs');
+  const documentBreadcrumb = breadcrumb.locator('[data-breadcrumb-title]');
+  assert.equal(await documentBreadcrumb.isVisible(), false, 'The visible page title takes the place of the final breadcrumb');
+  const inlineBounds = await inlineTools.boundingBox();
+  const breadcrumbWidth = (await breadcrumb.boundingBox()).width;
+  await trigger(alice).focus();
+  await scrollport.evaluate(main => {
+    const title = main.querySelector('.document-page-title');
+    main.scrollTop += title.getBoundingClientRect().bottom - main.getBoundingClientRect().top + 4;
+  });
+  await documentBreadcrumb.waitFor();
+  assert.equal(await dockedTools.count(), 0, 'The title breadcrumb returns while the document buttons are still visible');
+  await scrollport.evaluate(main => {
+    const tools = main.querySelector('.document-paper-tools');
+    main.scrollTop += tools.getBoundingClientRect().bottom - main.getBoundingClientRect().top + 32;
+  });
+  await dockedTools.waitFor();
+  assert.deepEqual(await dockedTools.getByRole('button').evaluateAll(buttons =>
+    buttons.map(button => button.getAttribute('aria-label'))),
+  ['Document outline', 'Comments', 'Share', 'Document actions']);
+  assert.equal(await inlineTools.getByRole('button').count(), 0);
+  assert.equal((await inlineTools.boundingBox()).width, inlineBounds.width,
+    'Docking reserves the original toolbar width so document content stays put');
+  await alice.waitForFunction(() => document.activeElement?.matches('.topbar-document-tools .document-outline-trigger'));
+  for (const width of [1440, 650, 390]) {
+    await alice.setViewportSize({ width, height: 900 });
+    assert.ok(await dockedTools.evaluate(tools => {
+      const bar = tools.closest('.workspace-topbar');
+      const crumb = bar.querySelector('.breadcrumbs').getBoundingClientRect();
+      const bounds = tools.getBoundingClientRect();
+      const account = bar.querySelector('.account-menu-trigger').getBoundingClientRect();
+      return bounds.left - crumb.right >= 5 && bounds.right < account.left &&
+        account.right <= bar.getBoundingClientRect().right &&
+        getComputedStyle(tools).borderInlineEndWidth === '1px';
+    }), 'The docked tools and the breadcrumb stay separated at width ' + width);
+    if (width === 1440) assert.ok((await breadcrumb.boundingBox()).width < breadcrumbWidth);
+  }
+  await alice.setViewportSize({ width: 1440, height: 900 });
+  await dockedTools.getByRole('button', { name: 'Document outline' }).press('Enter');
+  await rightPanel.waitFor();
+  await alice.keyboard.press('Escape');
+  await outline(alice).waitFor({ state: 'hidden' });
+  assert.ok(await trigger(alice).evaluate(button => button === document.activeElement),
+    'Closing the outline restores focus to the docked trigger');
+  const more = dockedTools.getByRole('button', { name: 'Document actions' });
+  await more.press('ArrowDown');
+  const exportItem = dockedTools.getByRole('button', { name: 'Export Markdown' });
+  await exportItem.press('Enter');
+  const exportDialog = alice.getByRole('dialog', { name: 'Export Markdown' });
+  await exportDialog.waitFor();
+  await alice.keyboard.press('Escape');
+  await exportDialog.waitFor({ state: 'hidden' });
+  await alice.waitForFunction(() => document.activeElement?.matches('.topbar-document-tools .reader-actions-trigger'));
+  await scrollport.evaluate(main => { main.scrollTop = 0; });
+  await dockedTools.waitFor({ state: 'detached' });
+  await inlineTools.getByRole('button', { name: 'Document outline' }).waitFor();
+  await documentBreadcrumb.waitFor({ state: 'hidden' });
+  await alice.waitForFunction(() => document.activeElement?.matches('.document-paper-tools .reader-actions-trigger'));
   await collapse(alice, 'Follow-up');
   await collapse(alice, 'Delivery plan');
   await collapse(alice, 'Overview');
@@ -339,8 +401,73 @@ try {
   const close = rightPanel.getByRole('button', { name: 'Close document outline' });
   await close.click();
   await rightPanel.waitFor({ state: 'hidden' });
-  assert.ok(await trigger(alice).evaluate(button => button === document.activeElement));
+  await alice.waitForFunction(() => document.activeElement?.matches('.document-outline-trigger'));
   assert.equal(await trigger(alice).getAttribute('aria-expanded'), 'false');
+
+  const nextDocument = '/documents/product-notes';
+  const nextThread = await alice.request.post('/api' + nextDocument + '/comments', {
+    headers, data: { request_id: '0'.repeat(32), text: 'Product notes discussion' },
+  });
+  assert.equal(nextThread.status(), 201, await nextThread.text());
+  await trigger(alice).press('Enter');
+  await item(alice, 'Revised overview').waitFor();
+  const panelMargin = () => scrollport.evaluate(viewport => innerWidth - viewport.getBoundingClientRect().right);
+  const openMargin = await panelMargin();
+  assert.ok(openMargin > 0);
+  const { promise: nextGate, resolve: releaseNext } = Promise.withResolvers();
+  await alice.route('**/api' + nextDocument, async route => {
+    await nextGate;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await sidebarDocument(alice, nextDocument).press('Enter');
+    await scrollport.locator('.loading-state').waitFor();
+    assert.equal(await panelMargin(), openMargin, 'The desktop panel width is reserved while the new document loads');
+  } finally {
+    releaseNext();
+  }
+  await saved(alice);
+  await item(alice, 'The outcome we want').waitFor();
+  assert.equal(await item(alice, 'Revised overview').count(), 0);
+  assert.equal(await panelMargin(), openMargin);
+  assert.equal(await sidebarDocument(alice, nextDocument).evaluate(link => link === document.activeElement), true);
+  await rightPanel.getByRole('button', { name: 'Comments', exact: true }).click();
+  await comments.getByText('Product notes discussion', { exact: true }).waitFor();
+  await sidebarDocument(alice, documentUrl).press('Enter');
+  await saved(alice);
+  await comments.getByText('No open comments.', { exact: true }).waitFor();
+  assert.equal(await comments.getByText('Product notes discussion', { exact: true }).count(), 0);
+
+  await alice.setViewportSize({ width: 800, height: 900 });
+  await alice.locator('.comments-dialog:modal').waitFor();
+  await alice.goBack();
+  await alice.waitForURL('**' + nextDocument);
+  // History changes the URL before the new document replaces the old editor.
+  await documentHeading(alice, 'Product direction and our first milestone').waitFor();
+  await saved(alice);
+  assert.equal(await alice.locator('.comments-dialog[open]').count(), 0, 'The compact panel closes on document navigation');
+  await alice.setViewportSize({ width: 1440, height: 900 });
+  assert.equal(await panelMargin(), 0, 'Widening the window leaves no gap for the closed panel');
+  await trigger(alice).press('Enter');
+  await rightPanel.waitFor();
+  await rightPanel.getByRole('button', { name: 'Close document outline' }).click();
+  await alice.locator('.comments-dialog[open]').waitFor({ state: 'detached' });
+  await sidebarDocument(alice, documentUrl).press('Enter');
+  await documentHeading(alice, 'Welcome to our shared space').waitFor();
+  await saved(alice);
+  assert.equal(await alice.locator('.comments-dialog[open]').count(), 0, 'An explicitly closed panel stays closed');
+
+  const bobDesktop = await login('bob');
+  await bobDesktop.goto('/documents/architecture');
+  await saved(bobDesktop);
+  await bobDesktop.locator('.document-panel-triggers').getByRole('button', { name: 'Share', exact: true }).click();
+  await bobDesktop.getByRole('dialog', { name: 'Share', exact: true }).waitFor();
+  await sidebarDocument(bobDesktop, documentUrl).press('Enter');
+  await bobDesktop.locator('.blocks-surface[aria-readonly="true"]').waitFor();
+  await item(bobDesktop, 'Revised overview').waitFor();
+  assert.equal(await outlinePanel(bobDesktop).getByRole('button', { name: 'Share', exact: true }).count(), 0,
+    'Navigating to a document without share permission falls back to Outline');
+
   assert.deepEqual(errors, []);
   console.log('Document outline acceptance passed. Evidence: ' + directory);
 } finally {

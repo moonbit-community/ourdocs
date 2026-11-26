@@ -1,34 +1,35 @@
 ///|
-pub let code_languages : Array[String] = [
+let legacy_code_languages : Set[String] = Set([
   "text", "moonbit", "javascript", "typescript", "json", "python", "bash", "rust",
   "go", "java", "c", "cpp", "csharp", "ruby", "php", "ocaml", "wat", "make", "asm",
   "commonlisp", "scheme",
-]
+])
+
+///|
+pub fn is_code_language(language : String) -> Bool {
+  code_language_labels.contains(language)
+}
+
+///|
+pub fn is_legacy_code_language(language : String) -> Bool {
+  legacy_code_languages.contains(language)
+}
+
+///|
+pub fn code_language_label(language : String) -> String {
+  code_language_labels.get(language).unwrap_or(language)
+}
 
 ///|
 /// Normalize language labels from Markdown fences and HTML clipboard input.
 pub fn normalize_code_language(label : String) -> String? {
-  let language = match label.trim().to_owned().to_lower() {
-    "" | "txt" | "plain" => "text"
-    "mbt" => "moonbit"
-    "js" => "javascript"
-    "ts" => "typescript"
-    "py" => "python"
-    "sh" | "shell" => "bash"
-    "rs" => "rust"
-    "golang" => "go"
-    "c++" | "cxx" => "cpp"
-    "c#" | "cs" | "c-sharp" | "c_sharp" => "csharp"
-    "rb" => "ruby"
-    "ml" => "ocaml"
-    "webassembly" => "wat"
-    "makefile" => "make"
-    "assembly" | "gas" => "asm"
-    "lisp" | "common-lisp" => "commonlisp"
-    "scm" => "scheme"
-    language => language
+  let label = label.trim().to_owned().to_lower()
+  let language = if label.is_empty() {
+    "text"
+  } else {
+    code_language_aliases.get(label).unwrap_or(label)
   }
-  if code_languages.contains(language) {
+  if is_code_language(language) {
     Some(language)
   } else {
     None
@@ -43,15 +44,37 @@ pub(all) struct CodeHeight {
 }
 
 ///|
-#derive(Eq, Debug, ToJson, FromJson)
+#derive(Eq, Debug, ToJson)
 pub(all) struct CodeDisplay {
   word_wrap : Bool
   line_numbers : Bool
+  bracket_matching : Bool
 }
 
 ///|
 pub fn CodeDisplay::default() -> CodeDisplay {
-  { word_wrap: false, line_numbers: true, }
+  { word_wrap: false, line_numbers: true, bracket_matching: true, }
+}
+
+///|
+pub impl @json.FromJson for CodeDisplay with fn from_json(json, path) {
+  guard json is Object(fields) else {
+    raise path.error("Expected an object for code display options")
+  }
+  {
+    word_wrap: @json.from_json(
+      fields.get("word_wrap").unwrap_or(Json::null()),
+      path=path.add_key("word_wrap"),
+    ),
+    line_numbers: @json.from_json(
+      fields.get("line_numbers").unwrap_or(Json::null()),
+      path=path.add_key("line_numbers"),
+    ),
+    bracket_matching: @json.from_json(
+      fields.get("bracket_matching").unwrap_or(Json::boolean(true)),
+      path=path.add_key("bracket_matching"),
+    ),
+  }
 }
 
 ///|
@@ -193,6 +216,14 @@ fn update_code_settings(state : State, id : String, command : Command) -> State 
         height,
         { ..display, line_numbers, },
         SetCodeLineNumbers(id, line_numbers),
+      )
+    }
+    ToggleCodeBracketMatching(_) => {
+      let bracket_matching = !display.bracket_matching
+      (
+        height,
+        { ..display, bracket_matching, },
+        SetCodeBracketMatching(id, bracket_matching),
       )
     }
     _ => return state

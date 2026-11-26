@@ -97,6 +97,37 @@ try {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   const create = page.getByRole('button', { name: 'New document', exact: true });
   await create.waitFor();
+  const sidebarDocument = id => page.locator('.sidebar .document-link[href="/documents/' + id + '"]');
+  const firstDocumentApi = '**/api/documents/welcome';
+  const { promise: documentGate, resolve: releaseDocument } = Promise.withResolvers();
+  await page.route(firstDocumentApi, async route => {
+    await documentGate;
+    await route.continue();
+  }, { times: 1 });
+  const documentBreadcrumb = page.locator('[data-breadcrumb-title]');
+  try {
+    await sidebarDocument('welcome').click();
+    await page.locator('.main-panel .loading-state').waitFor();
+    await documentBreadcrumb.waitFor({ state: 'attached' });
+    check(!await documentBreadcrumb.isVisible(), 'the last breadcrumb stays hidden while the document loads');
+  } finally {
+    releaseDocument();
+  }
+  await titleButton('Welcome to our shared space').waitFor();
+  check(!await documentBreadcrumb.isVisible(), 'mounting the visible title keeps the last breadcrumb hidden');
+  for (let iteration = 0; iteration < 3; iteration++) {
+    for (const [id, title] of [['welcome', 'Welcome to our shared space'], [apiDoc.id, 'API renamed']]) {
+      await sidebarDocument(id).click();
+      await titleButton(title).waitFor();
+      await page.locator('.blocks-surface').waitFor();
+      await page.reload();
+      await titleButton(title).waitFor();
+      await page.locator('.blocks-surface').waitFor();
+    }
+  }
+  check(true, 'opening a document from the sidebar and reloading settles on the correct document');
+  await workspaceLink.click();
+  await create.waitFor();
   await page.screenshot({ path: join(directory, 'workspace-desktop.png'), fullPage: true });
   const before = (await (await api.get('/api/spaces/product/documents')).json()).documents.length;
   let requests = 0;

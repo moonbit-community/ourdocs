@@ -147,7 +147,7 @@ pub fn Document::validate(self : Document) -> String? {
             return Some("Heading levels must be between 1 and 4.")
           }
           if kind.code_language() is Some(language) &&
-            !code_languages.contains(language) {
+            !is_code_language(language) {
             return Some("Unsupported code language.")
           }
           if !valid_code_filename(kind.code_filename()) {

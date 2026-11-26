@@ -289,13 +289,16 @@ button.blocks-todo-due:hover { color: var(--blocks-ink); background: var(--ui-ov
   white-space: normal;
 }
 .blocks-code-file { display: flex; align-items: center; gap: 4px; flex: 1 1 8.5em; min-inline-size: 0; }
-.blocks-code-file-icon { flex: none; display: grid; place-items: center; color: var(--blocks-code-muted); }
-.blocks-code-file-icon[data-code-file-icon="moonbit"] { color: var(--blocks-accent); }
-.blocks-code-file-icon[data-code-file-icon="javascript"] { color: var(--blocks-syntax-type); }
-.blocks-code-file-icon[data-code-file-icon="typescript"],
-.blocks-code-file-icon[data-code-file-icon="python"] { color: var(--blocks-syntax-constant); }
-.blocks-code-file-icon[data-code-file-icon="json"] { color: var(--blocks-syntax-function); }
-.blocks-code-file-icon[data-code-file-icon="bash"] { color: var(--blocks-syntax-string); }
+.blocks-code-file-icon {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  background: var(--code-icon-light, var(--code-icon)) center / contain no-repeat;
+}
+[data-theme="dark"] .blocks-code-file-icon { background-image: var(--code-icon); }
+@media (forced-colors: active) {
+  .blocks-code-file-icon { forced-color-adjust: none; }
+}
 .blocks-code-filename {
   box-sizing: border-box;
   flex: 1 1 0;
@@ -316,6 +319,7 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 .blocks-code-controls :is(input.blocks-code-filename, .ui-select-trigger.compact, .blocks-native-code-picker) { min-block-size: var(--blocks-code-control-size); }
 .blocks-code-controls .ui-select-trigger.compact { color: var(--blocks-code-muted); }
 .blocks-code-controls .ui-select-trigger.compact:hover { background: var(--blocks-code-hover); }
+.blocks-code-controls .ui-select-options:has([data-ui-select-search]) { min-inline-size: min(210px, calc(100vw - 16px)); }
 .blocks-native-code-picker { max-inline-size: 100%; }
 .blocks-code-language { color: var(--blocks-code-muted); padding: 3px 6px; }
 .blocks-code-controls :is(.blocks-code-icon-button, .blocks-native-code-picker):focus-visible { outline: 2px solid var(--blocks-accent); outline-offset: 1px; }

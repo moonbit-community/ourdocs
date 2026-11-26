@@ -22,30 +22,13 @@ struct Request {
 }
 
 ///|
-#derive(ToJson)
-struct Position {
-  row : Int32
-  column : Int32
-}
-
-///|
-#derive(ToJson)
-struct Edit {
-  startIndex : Int32
-  oldEndIndex : Int32
-  newEndIndex : Int32
-  startPosition : Position
-  oldEndPosition : Position
-  newEndPosition : Position
-}
-
-///|
 struct BlockState {
   language : String
   mut source : String
   mut revision : Int32
-  mut parser : Parser?
-  edits : Array[Edit]
+  mut tokenizer : Tokenizer?
+  mut brackets : BracketIndex?
+  mut bracket_scan_failed : Bool
   mut from : Int32
   mut to : Int32
   mut loading : Bool
@@ -56,19 +39,8 @@ struct BlockState {
 let blocks : Map[String, BlockState] = Map([])
 
 ///|
-fn position(text : String, offset : Int32) -> Position {
-  let mut row = 0
-  let mut column = 0
-  for i in 0..<offset {
-    if text.unsafe_get(i) == 10 {
-      row += 1
-      column = 0
-    } else {
-      column += 1
-    }
-  }
-  { row, column, }
-}
+// The latest queried block owns the index, bounded by the source size limit.
+let indexed_block : Ref[String?] = { val: None, }
 
 ///|
 fn splits_surrogate(text : String, offset : Int32) -> Bool {
@@ -97,23 +69,88 @@ fn fail(
 }
 
 ///|
-fn process(key : String, state : BlockState) -> Unit {
+fn match_brackets(key : String, state : BlockState, request : Request) -> Unit {
+  let caret = request.from
+  guard caret >= 0 && caret <= state.source.length() else {
+    fail(
+      key,
+      state.revision,
+      "Invalid bracket position",
+      request=request.request,
+    )
+    return
+  }
+  if indexed_block.val != Some(key) {
+    if indexed_block.val is Some(previous) && blocks.get(previous) is Some(old) {
+      old.brackets = None
+      old.bracket_scan_failed = false
+    }
+    indexed_block.val = Some(key)
+  }
+  if state.brackets is None && !state.bracket_scan_failed {
+    let index = BracketIndex::new(state.source.length())
+    let stack : Array[Int32] = []
+    if state.language == "text" {
+      index.scan(stack, state.source, 0, state.source.length())
+      state.brackets = Some(index)
+    } else if state.tokenizer is Some(tokenizer) {
+      if scan_bracket_tokens(tokenizer, state.source.length(), (start, end) => {
+          index.scan(stack, state.source, start, end)
+        }) {
+        state.brackets = Some(index)
+      } else {
+        state.bracket_scan_failed = true
+      }
+    }
+  }
+  let mut offset = caret
+  let mut partner = -1
+  if state.brackets is Some(index) {
+    partner = index.match_at(offset)
+    if partner < 0 {
+      offset -= 1
+      partner = index.match_at(offset)
+    }
+  }
+  let value : Json = {
+    "key": key,
+    "revision": state.revision,
+    "request": request.request,
+    "offset": offset,
+    "partner": partner,
+  }
+  reply(value.stringify())
+}
+
+///|
+fn process(key : String, state : BlockState, edit? : Change) -> Unit {
   guard blocks.get(key) is Some(current) && physical_equal(current, state) else {
     return
   }
-  if state.parser is Some(parser) {
+  if state.language == "text" {
+    let value : Json = {
+      "key": key,
+      "revision": state.revision,
+      "request": state.request,
+      "ranges": [],
+    }
+    reply(value.stringify())
+  } else if state.tokenizer is Some(tokenizer) {
     let revision = state.revision
-    safe_parse(
-      parser,
+    let change = match edit {
+      Some(edit) => @json.to_json(edit)
+      None => Json::null()
+    }
+    tokenize(
+      tokenizer,
       state.source,
-      edits_json(state.edits),
+      change.stringify(),
       state.from,
       state.to,
       (raw, error) => {
-        state.edits.clear()
         if !error.is_empty() {
-          destroy(parser)
-          state.parser = None
+          dispose_tokenizer(tokenizer)
+          state.tokenizer = None
           fail(key, revision, error, request=state.request)
         } else {
           let result = match (try! @json.parse(raw)) {
@@ -127,7 +164,7 @@ fn process(key : String, state : BlockState) -> Unit {
           }
           result.remove("captures") |> ignore
           result["ranges"] = @json.to_json(
-            color_ranges(captures, state.from, state.to),
+            color_token_ranges(captures, state.from, state.to),
           )
           result["key"] = Json::string(key)
           result["revision"] = Json::number(revision.to_double())
@@ -138,19 +175,18 @@ fn process(key : String, state : BlockState) -> Unit {
     )
   } else if !state.loading {
     state.loading = true
-    create_parser(state.language, (parser, error) => {
+    prepare_tokenizer(state.language, (tokenizer, error) => {
       if blocks.get(key) is Some(current) && physical_equal(current, state) {
         state.loading = false
         if !error.is_empty() {
           fail(key, state.revision, error, request=state.request)
         } else {
-          state.parser = Some(parser)
-          // Initial parse reads the latest committed source, not its pending edits.
-          state.edits.clear()
+          state.tokenizer = Some(tokenizer)
+          // The first tokenization reads the latest committed source.
           process(key, state)
         }
       } else if error.is_empty() {
-        destroy(parser)
+        dispose_tokenizer(tokenizer)
       }
     })
   }
@@ -162,21 +198,28 @@ fn receive(raw : String) -> Unit {
     _ => return
   }
   if request.kind == "close" {
-    if blocks.get(request.key) is Some(state) {
-      if state.parser is Some(parser) {
-        destroy(parser)
-      }
+    if blocks.get(request.key) is Some(state) &&
+      state.tokenizer is Some(tokenizer) {
+      dispose_tokenizer(tokenizer)
     }
     blocks.remove(request.key) |> ignore
     return
   }
   if request.kind == "open" {
-    if request.language == "text" ||
-      !@core.code_languages.contains(request.language) {
+    if !@core.is_code_language(request.language) {
       fail(
         request.key,
         request.revision,
         "Unsupported syntax language",
+        request=request.request,
+      )
+      return
+    }
+    if request.source.contains("\r") {
+      fail(
+        request.key,
+        request.revision,
+        "Invalid code line ending",
         request=request.request,
       )
       return
@@ -191,17 +234,16 @@ fn receive(raw : String) -> Unit {
       )
       return
     }
-    if blocks.get(request.key) is Some(old) {
-      if old.parser is Some(parser) {
-        destroy(parser)
-      }
+    if blocks.get(request.key) is Some(old) && old.tokenizer is Some(tokenizer) {
+      dispose_tokenizer(tokenizer)
     }
     let state : BlockState = {
       language: request.language,
       source: request.source,
       revision: request.revision,
-      parser: None,
-      edits: [],
+      tokenizer: None,
+      brackets: None,
+      bracket_scan_failed: false,
       from: request.from.max(0).min(request.source.length()),
       to: request.to.max(request.from.max(0)).min(request.source.length()),
       loading: false,
@@ -220,6 +262,7 @@ fn receive(raw : String) -> Unit {
     )
     return
   }
+  let mut edit = None
   if request.kind == "edit" {
     if request.base != state.revision || request.revision <= request.base {
       fail(
@@ -232,13 +275,15 @@ fn receive(raw : String) -> Unit {
     }
     // Validate the whole sequential batch before changing the retained source.
     let mut source = state.source
-    let edits = []
+    let mut prefix = source.length()
+    let mut suffix = source.length()
     for change in request.changes {
       if change.start < 0 ||
         change.end < change.start ||
         change.end > source.length() ||
         splits_surrogate(source, change.start) ||
-        splits_surrogate(source, change.end) {
+        splits_surrogate(source, change.end) ||
+        change.text.contains("\r") {
         fail(
           request.key,
           request.revision,
@@ -259,18 +304,24 @@ fn receive(raw : String) -> Unit {
         )
         return
       }
-      edits.push({
-        startIndex: change.start,
-        oldEndIndex: change.end,
-        newEndIndex: change.start + change.text.length(),
-        startPosition: position(source, change.start),
-        oldEndPosition: position(source, change.end),
-        newEndPosition: position(next, change.start + change.text.length()),
-      })
+      prefix = prefix.min(change.start)
+      suffix = suffix.min(source.length() - change.end)
       source = next
     }
+    if !request.changes.is_empty() {
+      // Pierre reads ranges from the original revision. Coalesce our
+      // sequential edits around the unchanged prefix and suffix.
+      edit = Some({
+        start: prefix,
+        end: state.source.length() - suffix,
+        text: source[prefix:source.length() - suffix].to_owned(),
+      })
+    }
+    if source != state.source {
+      state.brackets = None
+      state.bracket_scan_failed = false
+    }
     state.source = source
-    state.edits.append(edits)
     state.revision = request.revision
   }
   if request.revision != state.revision {
@@ -282,20 +333,25 @@ fn receive(raw : String) -> Unit {
     )
     return
   }
+  if request.kind == "bracket" {
+    match_brackets(request.key, state, request)
+    return
+  }
   state.request = request.request
   state.from = request.from.max(0).min(state.source.length())
   state.to = request.to.max(state.from).min(state.source.length())
-  process(request.key, state)
+  process(request.key, state, edit?)
 }
+
+///|
+extern "js" fn listen(callback : (String) -> Unit) -> Unit =
+  #|callback => { self.onmessage = e => callback(JSON.stringify(e.data)); }
+
+///|
+extern "js" fn reply(raw : String) -> Unit =
+  #|raw => self.postMessage(JSON.parse(raw))
 
 ///|
 fn main {
-  expose(parse)
   listen(receive)
-}
-
-///|
-fn edits_json(edits : Array[Edit]) -> String {
-  let value : Json = @json.to_json(edits)
-  value.stringify()
 }

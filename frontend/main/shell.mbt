@@ -17,6 +17,12 @@ fn authenticated_component(
     visit_notification,
   )
   let (layout, layout_emit) = sidebar_layout_component(user.id)
+  let closed_panel : DocumentPanel? = None
+  let (current_panel, set_panel) = @rabbita.create_variable(closed_panel)
+  let panel_memory : DocumentPanelMemory = {
+    current: current_panel,
+    remember: set_panel.map(panel => _ => panel),
+  }
   let join_invitation : Ref[SpaceJoinInvitation?] = { val: None, }
   let (selected_space, set_space) = @rabbita.create_variable(
     encoded(user.main_space_id),
@@ -32,7 +38,7 @@ fn authenticated_component(
     id => {
       workspace_component(
         id, user, session, emit, path, language, locale, set_space, apply_preferences,
-        layout, layout_emit, route, notifications, join_invitation,
+        layout, layout_emit, route, notifications, join_invitation, panel_memory,
       )
     },
     by=id => id,
@@ -55,6 +61,7 @@ fn workspace_component(
   route : @rabbita.Val[RouteLocation],
   notifications : @rabbita.Val[@html.Html],
   join_invitation : Ref[SpaceJoinInvitation?],
+  panel_memory : DocumentPanelMemory,
 ) -> @rabbita.Val[@html.Html] {
   let (data, refresh) : (@rabbita.Val[LoadState[SpaceData]], _) = resource_component(
     "/api/spaces/\{id}/documents",
@@ -260,6 +267,7 @@ fn workspace_component(
           }),
           join_invitation,
           export_emit,
+          panel_memory,
         )
       }
       let content = if document_share_path(current) {
@@ -347,11 +355,11 @@ fn workspace_component(
           )
         })
       }
-      content.map(html => (html, None))
+      content.map(html => workspace_page(html))
     },
     by=current => current,
   )
-  let pending_document = page.map(page => page.1)
+  let pending_document = page.map(page => page.pending_export)
   let export_dialog = export_state.view3(language, pending_document, (
     state,
     language,
@@ -373,7 +381,10 @@ fn workspace_component(
     },
   )
   let account = account_menu_component(session, language, path, emit(Logout))
-  let chrome = page.map7(
+  let page_layout = page.map2(panel_memory.current, (page, current_panel) => {
+    (page, current_panel is Some(_))
+  })
+  let chrome = page_layout.map7(
     account,
     notifications,
     folder_dialog,
@@ -381,15 +392,7 @@ fn workspace_component(
     export_dialog,
     breadcrumbs,
     (page, account, inbox, dialog, import_dialog, export_dialog, breadcrumbs) => {
-      (
-        page.0,
-        account,
-        inbox,
-        dialog,
-        import_dialog,
-        export_dialog,
-        breadcrumbs,
-      )
+      (page, account, inbox, dialog, import_dialog, export_dialog, breadcrumbs)
     },
   )
   sidebar_data.view6(path, language, locale, session, chrome, (
@@ -402,7 +405,7 @@ fn workspace_component(
   ) => {
     let (data, controls, management, layout, shared, expanded, create) = data
     let (
-      content,
+      (page, panel_remembered),
       account,
       inbox,
       dialog,
@@ -468,19 +471,31 @@ fn workspace_component(
           layout_emit,
         ),
         workspace_header(
-          breadcrumbs, language, at_workspace, locale, layout, layout_emit, account,
+          breadcrumbs,
+          language,
+          at_workspace,
+          locale,
+          layout,
+          layout_emit,
+          account,
           inbox,
+          page.document_tools,
+          page.show_document_breadcrumb,
         ),
         main_(
           class="main-panel",
           attrs=Attrs::build()
             .id("workspace-main")
             .tabindex(-1)
-            .data_set("editor-scrollport", ""),
+            .data_set("editor-scrollport", "")
+            .data_set(
+              "document-panel-retained",
+              (page.document_panel_available && panel_remembered).to_string(),
+            ),
           [
             error_banner(language, session.error),
             document_management_feedback(management, language, document_emit),
-            content,
+            page.content,
             dialog,
             import_dialog,
             export_dialog,
@@ -501,10 +516,17 @@ fn workspace_header(
   layout_emit : @rabbita.Emit[SidebarMsg],
   account : @html.Html,
   inbox : @html.Html,
+  document_tools : @html.Html,
+  show_document_breadcrumb : Bool,
 ) -> @html.Html {
   header(
     class="workspace-topbar",
-    attrs=Attrs::build().data_set("workspace-home", at_workspace.to_string()),
+    attrs=Attrs::build()
+      .data_set("workspace-home", at_workspace.to_string())
+      .data_set(
+        "show-document-breadcrumb",
+        show_document_breadcrumb.to_string(),
+      ),
     [
       if layout.collapsed {
         button(
@@ -523,7 +545,7 @@ fn workspace_header(
         nothing
       },
       breadcrumbs,
-      div(class="topbar-actions", [locale, inbox, account]),
+      div(class="topbar-actions", [document_tools, locale, inbox, account]),
     ],
   )
 }

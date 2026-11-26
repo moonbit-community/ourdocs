@@ -114,6 +114,7 @@ pub(all) enum Operation {
   SetCodeHeight(String, Int32?)
   SetCodeWordWrap(String, Bool)
   SetCodeLineNumbers(String, Bool)
+  SetCodeBracketMatching(String, Bool)
   SetListDepth(String, Int32)
   SetTodoChecked(String, Bool)
   SetTodoDue(String, TodoDue?)
@@ -188,6 +189,7 @@ pub(all) enum Command {
   ResizeCodeBlock(String, Int32?)
   ToggleCodeWordWrap(String)
   ToggleCodeLineNumbers(String)
+  ToggleCodeBracketMatching(String)
   SetTodoChecked(String, Bool)
   SetTodoDue(String, TodoDue?)
   InsertDivider
@@ -299,7 +301,7 @@ pub fn State::refresh(
   selection : Selection,
   empty_inline_code_points? : Array[Point?],
 ) -> State {
-  let selection = mention_selection(document, selection)
+  let selection = snap_selection(document, selection, whole_code=true)
   let empty_inline_codes = match empty_inline_code_points {
     None => self.empty_inline_codes
     Some(points) =>

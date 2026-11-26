@@ -89,7 +89,7 @@ fn exit_atomic(state : State) -> State {
 }
 
 ///|
-fn atomic_to_paragraph(state : State, id : String) -> State {
+fn block_to_paragraph(state : State, id : String) -> State {
   let document : Document = {
     blocks: set_kind(state.current.document.blocks, Set([id]), Paragraph),
   }

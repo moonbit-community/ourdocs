@@ -135,11 +135,30 @@ extern "js" fn register(
   #|      });
   #|    };
   #|    const highlightRange = (entry, start, end) => staticRange(range(entry, start, end));
-  #|    // Replaced image elements must not enter text highlights: Chromium can
-  #|    // paint their entire rectangle with the opaque selection background.
-  #|    const highlightRanges = (entry, start, end) => {
+  #|    const wholeCodeBlock = (leaf, start, end) => {
+  #|      if (!leaf?.language) return false;
+  #|      const last = leaf.start + leaf.text.length;
+  #|      return start <= leaf.start && last <= end && (start < leaf.start || last < end);
+  #|    };
+  #|    const highlightRanges = (entry, start, end, wholeCodes = null) => {
   #|      const ranges=[];
-  #|      if(entry.element.querySelector('[data-table-id]')){for(const leaf of entry.state.leaves){if(leaf.is_atom)continue;const left=Math.max(start,leaf.start),right=Math.min(end,leaf.start+leaf.text.length);if(right>left){const value=highlightRange(entry,left,right);if(value)ranges.push(value);}}return ranges;}
+  #|      // A DOM range spanning a code block would also color its header
+  #|      // and gutter. Split mixed selections at the text-bearing leaves.
+  #|      if (wholeCodes?.size || entry.element.querySelector('[data-table-id]')) {
+  #|        for (const leaf of entry.state.leaves) {
+  #|          if (leaf.start >= end) break;
+  #|          if (leaf.is_atom || wholeCodes?.has(leaf.id)) continue;
+  #|          const left = Math.max(start - leaf.start, 0);
+  #|          const right = Math.min(end - leaf.start, leaf.text.length);
+  #|          const element = right > left && leafElement(entry, leaf.id);
+  #|          if (element) {
+  #|            ranges.push(staticRange(rangeBetween(textLocation(element, left, false), textLocation(element, right, false))));
+  #|          }
+  #|        }
+  #|        return ranges;
+  #|      }
+  #|      // Replaced image elements must not enter text highlights: Chromium can
+  #|      // paint their entire rectangle with the opaque selection background.
   #|      let cursor=start;
   #|      for(const leaf of entry.state.leaves){
   #|        if(!leaf.is_atom||leaf.start+1<=cursor||leaf.start>=end)continue;
@@ -609,9 +628,10 @@ extern "js" fn register(
   #|      const activeAnnotation = (entry.annotation || entry.annotationStyle) && paintAnnotation(entry);
   #|      paintAnnotationLines(entry, activeAnnotation);
   #|      const caret = entry.element.parentElement.querySelector('[data-blocks-caret]');
-  #|      if (manager.active !== entry || entry.inputLocks.size) { clearBlockSelection(entry); if (caret) caret.hidden = true; return; }
+  #|      if (manager.active !== entry || entry.inputLocks.size) { entry.syntax.focusBracket('', 0); clearBlockSelection(entry); if (caret) caret.hidden = true; return; }
   #|      const { anchor, focus } = entry.state;
   #|      if (!matchesRender(entry)) {
+  #|        entry.syntax.focusBracket('', 0);
   #|        clearHighlights();
   #|        clearBlockSelection(entry);
   #|        // Model input is synchronous; Rabbita may render on a later frame.
@@ -620,15 +640,27 @@ extern "js" fn register(
   #|        return;
   #|      }
   #|      const start=Math.min(anchor,focus),end=Math.max(anchor,focus),showBlocks=(document.activeElement===entry.element||chromeOwnsFocus(entry))&&document.hasFocus();
-  #|      const selectedBlocks=new Set();
+  #|      const bracketLeaf = anchor === focus && !manager.composing && !entry.state.composing &&
+  #|        !entry.state.readOnly && document.hasFocus() &&
+  #|        (document.activeElement === entry.element || manager.context?.ownsFocus?.(entry.element))
+  #|        ? entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length)
+  #|        : null;
+  #|      entry.syntax.focusBracket(bracketLeaf?.id ?? '', bracketLeaf ? focus - bracketLeaf.start : 0);
+  #|      const selectedBlocks=new Set(), wholeCodes=new Set();
   #|      if(showBlocks&&entry.state.selectedCode){
   #|        const selected=leafElement(entry,entry.state.selectedCode)?.closest('.blocks-code-container');
   #|        if(selected)selectedBlocks.add(selected);
   #|      }
-  #|      if(showBlocks&&start!==end){
-  #|        const tableBounds=new Map(),rendered=leaves(entry);
+  #|      if(start!==end){
+  #|        const tableBounds=new Map();
   #|        for(const [index,leaf] of entry.state.leaves.entries()){
   #|          const el=rendered[index],last=leaf.start+leaf.text.length;
+  #|          if (wholeCodeBlock(leaf, start, end)) {
+  #|            wholeCodes.add(leaf.id);
+  #|            const code = el.closest('.blocks-code-container');
+  #|            if (showBlocks && code) selectedBlocks.add(code);
+  #|          }
+  #|          if (!showBlocks) continue;
   #|          if(leaf.is_atom&&start<=leaf.start&&end>=last)selectedBlocks.add(el);
   #|          for(let table=el.closest('[data-table-id]');table;table=table.parentElement.closest('[data-table-id]')){
   #|            const bounds=tableBounds.get(table);
@@ -640,7 +672,7 @@ extern "js" fn register(
   #|      for(const el of entry.element.querySelectorAll('[data-block-selected]'))if(!selectedBlocks.has(el))el.removeAttribute('data-block-selected');
   #|      for(const el of selectedBlocks)el.setAttribute('data-block-selected','');
   #|      if (anchor !== focus && !manager.composing) {
-  #|        replaceHighlight(selectionName, highlightRanges(entry, Math.min(anchor, focus), Math.max(anchor, focus)));
+  #|        replaceHighlight(selectionName, highlightRanges(entry, start, end, wholeCodes));
   #|      } else {
   #|        clearHighlight(selectionName);
   #|      }
@@ -718,6 +750,7 @@ extern "js" fn register(
   #|      }
   #|      const previous = manager.attached;
   #|      if (previous) finishComposition(previous);
+  #|      manager.active?.syntax.focusBracket('', 0);
   #|      manager.active = entry;
   #|      manager.attached = null;
   #|      if (previous) {
@@ -1026,6 +1059,11 @@ extern "js" fn register(
   #|      }
   #|      send(entry, 'select', { anchor, focus, inside_code: anchor === focus ? insideCode ?? undefined : undefined,
   #|        empty_code_side: anchor === focus ? emptyCodeSide ?? undefined : undefined });
+  #|      // Keep the original code offset so reversing a cross-block selection
+  #|      // can return to the word or caret where the gesture began.
+  #|      entry.codeSelectionAnchor = anchor !== entry.state.anchor &&
+  #|        entry.state.leaves.some(leaf => leaf.language && leaf.start <= anchor &&
+  #|          anchor <= leaf.start + leaf.text.length) ? anchor : null;
   #|    };
   #|    const crossInlineCodeBoundary = (entry, backwards) => {
   #|      const { anchor, focus, caretInCode } = entry.state;
@@ -1146,6 +1184,9 @@ extern "js" fn register(
   #|        let insideCode = null;
   #|        let emptyCodeSide = null;
   #|        const backwards = event.key === 'ArrowLeft';
+  #|        const up = event.key === 'ArrowUp';
+  #|        const navigationFocus = event.shiftKey && event.key.startsWith('Arrow') && wholeCodeBlock(codeLeaf, start, end)
+  #|          ? codeLeaf.start + (backwards || up ? 0 : codeLeaf.text.length) : focus;
   #|        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
   #|          const side = entry.state.emptyInlineCodeSide;
   #|          if (side && !modifier && !event.altKey && !event.shiftKey) {
@@ -1157,7 +1198,7 @@ extern "js" fn register(
   #|            }
   #|          }
   #|          if (!modifier && !event.altKey && !event.shiftKey && crossInlineCodeBoundary(entry, backwards)) return;
-  #|          next = !event.shiftKey && start !== end ? backwards ? start : end : step(entry, focus, backwards ? -1 : 1, modifier || event.altKey);
+  #|          next = !event.shiftKey && start !== end ? backwards ? start : end : step(entry, navigationFocus, backwards ? -1 : 1, modifier || event.altKey);
   #|          const edge = inlineCodeBoundary(entry, next);
   #|          if (edge) insideCode = next === focus && start === end ? entry.state.caretInCode : edge.atStart === backwards;
   #|          if (entry.state.emptyInlineCodes.includes(next)) emptyCodeSide = next === focus && side ? side : backwards ? 'after' : 'before';
@@ -1174,7 +1215,7 @@ extern "js" fn register(
   #|          }
   #|          else{const direction=event.key==='ArrowUp'?-1:1,adjacent=visibleLeaf(entry,index+direction,direction);if(adjacent)next=adjacent.start+Math.min(focus-line.start,adjacent.text.length);}
   #|        } else {
-  #|          const rect = caretRect(entry, focus);
+  #|          const rect = caretRect(entry, navigationFocus);
   #|          const line = entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length) || entry.state.leaves.at(-1);
   #|          if (event.key === 'Home' || event.key === 'End') {
   #|            const rows = visualRows(entry, line), center = rect.top + rect.height / 2;
@@ -1191,7 +1232,7 @@ extern "js" fn register(
   #|            }
   #|          } else {
   #|            verticalX = entry.preferredX ?? rect.left;
-  #|            const target = verticalTarget(entry, focus, verticalX, event.key === 'ArrowUp' ? -1 : 1);
+  #|            const target = verticalTarget(entry, navigationFocus, verticalX, up ? -1 : 1);
   #|            next = target.offset; affinity = target.affinity;
   #|            insideCode = target.insideCode ?? null;
   #|            emptyCodeSide = target.emptyCodeSide ?? null;
@@ -1216,7 +1257,7 @@ extern "js" fn register(
   #|        const atom=entry.state.leaves.find(leaf=>leaf.is_atom&&(next===leaf.start||next===leaf.start+1));
   #|        if(atom&&!event.shiftKey&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)&&!(start===atom.start&&end===atom.start+1)){
   #|          select(entry,atom.start,atom.start+1);
-  #|        }else select(entry, event.shiftKey ? anchor : next, next, {affinity, insideCode, emptyCodeSide});
+  #|        }else select(entry, event.shiftKey ? entry.codeSelectionAnchor ?? anchor : next, next, {affinity, insideCode, emptyCodeSide});
   #|        entry.preferredX = verticalX;
   #|      }
   #|    };
@@ -1234,6 +1275,7 @@ extern "js" fn register(
   #|        if(!manager.active||manager.active.inputLocks.size)return;
   #|        manager.owner = manager.active;
   #|        manager.composing = true;
+  #|        manager.owner.syntax.focusBracket('', 0);
   #|        // A full selection across a table would remove structure. Keep preedit
   #|        // in the input context so cancelling never commits that removal.
   #|        const {text,anchor,focus,blockCount}=manager.owner.state;
@@ -1290,6 +1332,7 @@ extern "js" fn register(
   #|            if (document.activeElement === element || manager.context.ownsFocus?.(element)) return;
   #|            endSelection();
   #|            finishComposition(entry);
+  #|            entry.syntax.focusBracket('', 0);
   #|            send(entry, 'blur');
   #|            if (manager.attached === entry) { detachContext(entry); manager.attached = null; }
   #|            const caret = element.parentElement?.querySelector('[data-blocks-caret]');
@@ -1407,7 +1450,7 @@ extern "js" fn register(
   #|          element.focus({ preventScroll: true });
   #|          activate(entry);
   #|          const offset = clickedAtom?.start??offsetAt(entry, event.clientX, event.clientY);
-  #|          let anchor = event.shiftKey ? entry.state.anchor : offset;
+  #|          let anchor = event.shiftKey ? entry.codeSelectionAnchor ?? entry.state.anchor : offset;
   #|          let focus = offset;
   #|          const granularity = clicks >= 3 ? 'paragraph' : clicks === 2 ? 'word' : 'character';
   #|          const atom=entry.state.leaves.find(leaf=>leaf.is_atom&&offset===leaf.start);
@@ -1529,6 +1572,7 @@ extern "js" fn register(
   #|      if (entry.state.text !== next.text) { entry.caretAffinity = null; entry.preferredX = null; }
   #|      const selectionChanged = entry.state.anchor !== next.anchor || entry.state.focus !== next.focus || next.caretInCode !== entry.state.caretInCode ||
   #|        next.emptyInlineCodeSide !== entry.state.emptyInlineCodeSide;
+  #|      if (selectionChanged || entry.state.text !== next.text) entry.codeSelectionAnchor = null;
   #|      if (manager.active === entry && entry.state.focus !== next.focus) entry.revealCodeFocus = true;
   #|      if (manager.active === entry && (entry.state.text !== next.text || selectionChanged && (next.anchor === next.focus || manager.composing))) clearHighlights();
   #|      entry.state = next;
@@ -1593,6 +1637,7 @@ extern "js" fn register(
   #|        entry.inputRestore={focused:document.activeElement===entry.element||!!manager.context.ownsFocus?.(entry.element),editable:entry.element.getAttribute('contenteditable')};
   #|      }
   #|      entry.inputLocks.add(token);entry.element.dataset.inputSuspended='';entry.element.contentEditable='false';
+  #|      entry.syntax.focusBracket('', 0);
   #|      if(manager.attached===entry){detachContext(entry);manager.attached=null;}
   #|      if(manager.active===entry){manager.active=null;clearHighlights();}
   #|      if(document.activeElement===entry.element)entry.element.blur();

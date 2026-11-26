@@ -328,10 +328,12 @@ test "code display settings persist independently and only affect their own bloc
   assert_eq(b.view().snapshot.document.leaves()[0].kind.code_display(), {
     word_wrap: false,
     line_numbers: true,
+    bracket_matching: true,
   })
 
   a.dispatch(ToggleCodeWordWrap("code"))
   b.dispatch(ToggleCodeLineNumbers("code"))
+  b.dispatch(ToggleCodeBracketMatching("code"))
   b.dispatch(RenameCodeBlock("code", "example.js"))
   exchange(a, b)
   a.dispatch(SetKind(CodeBlock("javascript")))
@@ -342,7 +344,11 @@ test "code display settings persist independently and only affect their own bloc
   assert_eq(saved, b.view().snapshot.document)
   assert_eq(kind.code_language(), Some("javascript"))
   assert_eq(kind.code_filename(), "example.js")
-  assert_eq(kind.code_display(), { word_wrap: true, line_numbers: false, })
+  assert_eq(kind.code_display(), {
+    word_wrap: true,
+    line_numbers: false,
+    bracket_matching: false,
+  })
   assert_true(kind.code_height().limited)
   assert_eq(saved.leaves()[0].text, "let x = 1")
   assert_eq(saved.leaves()[1].kind, CodeBlock("text"))
@@ -354,6 +360,7 @@ test "code display settings persist independently and only affect their own bloc
   reopened.dispatch(SetReadOnly(true))
   reopened.dispatch(ToggleCodeWordWrap("code"))
   reopened.dispatch(ToggleCodeLineNumbers("code"))
+  reopened.dispatch(ToggleCodeBracketMatching("code"))
   assert_eq(reopened.view().snapshot.document, saved)
   reopened.dispatch(SetReadOnly(false))
   reopened.dispatch(ToggleCodeLineNumbers("code"))

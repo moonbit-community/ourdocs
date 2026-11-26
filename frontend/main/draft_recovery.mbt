@@ -59,7 +59,8 @@ fn document_editor_component(
   fragment : @rabbita.Val[(String, Int32)],
   expired : @rabbita.Cmd,
   export_emit : @rabbita.Emit[ExportMsg],
-) -> @rabbita.Val[(@html.Html, String?)] {
+  panel_memory : DocumentPanelMemory,
+) -> @rabbita.Val[WorkspacePage] {
   if !data.can_edit() {
     return mounted_document_editor(
       data,
@@ -73,6 +74,7 @@ fn document_editor_component(
       fragment,
       expired,
       export_emit,
+      panel_memory,
     )
   }
   let (records, _) = @rabbita.create_state_with_init(
@@ -89,11 +91,17 @@ fn document_editor_component(
   records.switch_by(
     records => {
       match records {
-        None => language.map(language => (loading_view(language, false), None))
+        None =>
+          language.map(language => {
+            workspace_page(
+              loading_view(language, false),
+              document_panel_available=true,
+            )
+          })
         Some(records) =>
           mounted_document_editor(
             data, language, on_saved, metadata_changed, focus_new, owner, records,
-            access_lost, fragment, expired, export_emit,
+            access_lost, fragment, expired, export_emit, panel_memory,
           )
       }
     },

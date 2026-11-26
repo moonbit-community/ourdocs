@@ -753,7 +753,8 @@ try {
   assert.ok(await more.evaluate(element => element === document.activeElement));
   await more.press('ArrowDown');
   await menu.waitFor();
-  await charlie.setViewportSize({ width: 1800, height: 920 });
+  // Give the full trail room even with the desktop sidebar, controls, and platform fonts.
+  await charlie.setViewportSize({ width: 2400, height: 920 });
   await more.waitFor({ state: 'hidden' });
   assert.ok(await currentLink.evaluate(element => element === document.activeElement));
   for (const name of breadcrumbNames) {
@@ -882,9 +883,12 @@ try {
 
   const breadcrumbDocument = await addDocument(parent, 'Release notes');
   await charlie.goto('/documents/' + breadcrumbDocument.id);
+  await charlie.locator('#document-heading').waitFor();
   await more.waitFor();
-  const documentCrumb = trail.getByRole('link', { name: 'Release notes', exact: true });
+  const documentCrumb = trail.locator('[data-breadcrumb-title]');
+  await documentCrumb.waitFor({ state: 'attached' });
   assert.equal(await documentCrumb.getAttribute('aria-current'), 'page');
+  assert.equal(await documentCrumb.isVisible(), false, 'A visible document title keeps its final breadcrumb hidden');
   await more.tap();
   await menu.getByRole('menuitem', { name: 'Release checklist', exact: true }).tap();
   await charlie.waitForURL('**' + deep);

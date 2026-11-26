@@ -266,6 +266,12 @@ pub(all) struct DocumentAccess {
 pub fn DocumentAccess::to_json(Self) -> @json.Json
 
 #derive(@json.ToJson)
+pub(all) struct DocumentCommentSummary {
+  anchors : Array[CommentAnchor]
+  unresolved_count : Int32
+}
+
+#derive(@json.ToJson)
 pub(all) struct DocumentContributor {
   id : String
   name : String
@@ -454,6 +460,7 @@ pub fn Store::document(Self, User, String) -> (Document, Array[Block])? raise
 pub fn Store::document_access(Self, User, String) -> DocumentAccess? raise
 pub fn Store::document_comment(Self, User, String, String, Int64) -> CommentDetail raise
 pub fn Store::document_comment_anchors(Self, User, String) -> Array[CommentAnchor] raise
+pub fn Store::document_comment_summary(Self, User, String) -> DocumentCommentSummary raise
 pub fn Store::document_comments(Self, User, String, Bool, Int64) -> CommentPage raise
 pub fn Store::document_contributors(Self, User, String) -> DocumentContributors? raise
 pub fn Store::document_contributors_version(Self, String) -> Int32 raise

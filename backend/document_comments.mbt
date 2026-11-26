@@ -51,6 +51,13 @@ pub(all) struct CommentAnchor {
 
 ///|
 #derive(ToJson)
+pub(all) struct DocumentCommentSummary {
+  anchors : Array[CommentAnchor]
+  unresolved_count : Int32
+}
+
+///|
+#derive(ToJson)
 pub(all) struct CommentMessage {
   id : String
   author : String
@@ -114,6 +121,30 @@ pub fn Store::document_comment_anchors(
   guard self.document_access(user, document) is Some(_) else {
     raise AccountError::Missing
   }
+  self.unresolved_comment_anchors(document)
+}
+
+///|
+pub fn Store::document_comment_summary(
+  self : Store,
+  user : User,
+  document : String,
+) -> DocumentCommentSummary raise {
+  guard self.document_access(user, document) is Some(_) else {
+    raise AccountError::Missing
+  }
+  let unresolved_count = self.db.query(
+    "SELECT count(*) FROM document_comment_threads WHERE document_id = ? AND resolved = 0",
+    [Text(document)],
+  )[0].int(0)
+  { anchors: self.unresolved_comment_anchors(document), unresolved_count, }
+}
+
+///|
+fn Store::unresolved_comment_anchors(
+  self : Store,
+  document : String,
+) -> Array[CommentAnchor] raise {
   self.db
   .query(
     "SELECT id, anchor, focus, document_revision FROM document_comment_threads WHERE document_id = ? AND resolved = 0 AND anchor <> '' ORDER BY rowid DESC",

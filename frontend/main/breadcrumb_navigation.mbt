@@ -283,17 +283,21 @@ fn workspace_breadcrumbs(
   ]
   if data.document is Some(document) {
     items.push(
-      @html.li(class="breadcrumb-current", [
-        icon("arrow"),
-        a(
-          href="/documents/" + encoded(document.id),
-          attrs=Attrs::build()
-            .aria_current("page")
-            .data_set("breadcrumb-title", "")
-            .data_set("tooltip", document.title),
-          span(document.title),
-        ),
-      ]),
+      @html.li(
+        class="breadcrumb-current",
+        attrs=Attrs::build().data_set("breadcrumb-document", ""),
+        [
+          icon("arrow"),
+          a(
+            href="/documents/" + encoded(document.id),
+            attrs=Attrs::build()
+              .aria_current("page")
+              .data_set("breadcrumb-title", "")
+              .data_set("tooltip", document.title),
+            span(document.title),
+          ),
+        ],
+      ),
     )
   }
   nav(
@@ -359,6 +363,7 @@ extern "js" fn observe_breadcrumb_layout(
   #|        childList: true, subtree: true, characterData: true,
   #|        attributeFilter: ['data-breadcrumb-path'],
   #|      });
+  #|      content.observe(nav.closest('.workspace-topbar'), { attributeFilter: ['data-show-document-breadcrumb'] });
   #|    }
   #|    const ancestors = [...list.querySelectorAll(':scope > .breadcrumb-ancestor')];
   #|    let count = 0;
@@ -371,9 +376,12 @@ extern "js" fn observe_breadcrumb_layout(
   #|      const width = item => item.getBoundingClientRect().width;
   #|      const root = list.querySelector(':scope > .breadcrumb-root');
   #|      const current = list.querySelector(':scope > .breadcrumb-current');
+  #|      const showDocument = nav.closest('.workspace-topbar').dataset.showDocumentBreadcrumb === 'true';
+  #|      const currentWidth = current && (showDocument || !current.hasAttribute('data-breadcrumb-document'))
+  #|        ? gap + width(current) : 0;
   #|      const more = list.querySelector(':scope > .breadcrumb-overflow');
   #|      const widths = ancestors.map(item => width(item) + gap);
-  #|      let required = width(root) + (current ? gap + width(current) : 0) +
+  #|      let required = width(root) + currentWidth +
   #|        widths.reduce((sum, value) => sum + value, 0);
   #|      if (required > available + 0.5) {
   #|        required += width(more) + gap;

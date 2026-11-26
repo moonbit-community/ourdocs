@@ -505,6 +505,18 @@ fn document_panel_view(
         @rabbita.none
       }
     })
+  let unresolved = state.summary.unresolved_count
+  let comments_tab = Attrs::build().aria_pressed(
+    (state.panel is CommentsPanel).to_string(),
+  )
+  let comments_tab = if unresolved > 0 {
+    comments_tab.attribute(
+      "aria-description",
+      @i18n.text(language, "comments.unresolvedCount", count=unresolved),
+    )
+  } else {
+    comments_tab
+  }
   @modal.view(
     id,
     class="comments-dialog",
@@ -540,11 +552,20 @@ fn document_panel_view(
             button(
               type_="button",
               class="document-panel-option",
-              attrs=Attrs::build().aria_pressed(
-                (state.panel is CommentsPanel).to_string(),
-              ),
+              attrs=comments_tab,
               on_click=emit(SelectDocumentPanel(CommentsPanel)),
-              @i18n.text(language, "comments.title"),
+              [
+                span(@i18n.text(language, "comments.title")),
+                if unresolved > 0 {
+                  span(
+                    class="document-panel-count",
+                    attrs=Attrs::build().aria_hidden("true"),
+                    unresolved.to_string(),
+                  )
+                } else {
+                  nothing
+                },
+              ],
             ),
             if can_share {
               button(

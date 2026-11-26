@@ -13,6 +13,7 @@ fn change_comments_dialog(
   compose~ : Bool = false,
   from_marker~ : Bool = false,
   opener~ : String = "",
+  take_focus~ : Bool = true,
 ) -> @rabbita.Cmd {
   if !open {
     return @modal.close(id)
@@ -24,7 +25,7 @@ fn change_comments_dialog(
         id,
         true,
         modal=compact,
-        opener=if !compose && !from_marker {
+        opener=if take_focus && !compose && !from_marker {
           if opener.is_empty() {
             id + "-trigger"
           } else {
@@ -33,9 +34,9 @@ fn change_comments_dialog(
         } else {
           ""
         },
-        preserve_focus=from_marker,
+        preserve_focus=from_marker || !take_focus,
       )
-      if !from_marker || compact {
+      if take_focus && (!from_marker || compact) {
         focus_comments_slot(
           id,
           if compose {

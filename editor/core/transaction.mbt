@@ -6,11 +6,20 @@ fn selected_bounds(snapshot : Snapshot) -> (Int32, Int32) {
 }
 
 ///|
-fn select(snapshot : Snapshot, anchor : Int32, focus : Int32) -> Snapshot {
-  let selection = mention_selection(snapshot.document, {
-    anchor: snapshot.document.point_at(anchor),
-    focus: snapshot.document.point_at(focus),
-  })
+fn select(
+  snapshot : Snapshot,
+  anchor : Int32,
+  focus : Int32,
+  whole_code~ : Bool = false,
+) -> Snapshot {
+  let selection = snap_selection(
+    snapshot.document,
+    {
+      anchor: snapshot.document.point_at(anchor),
+      focus: snapshot.document.point_at(focus),
+    },
+    whole_code~,
+  )
   {
     ..snapshot,
     selection,
@@ -108,7 +117,7 @@ fn State::reconcile_empty_inline_codes(self : State) -> State {
       kind.supports_inline_formatting() &&
       code.point.offset <=
       runs.fold(init=0, (length, run) => length + run.text.length()) &&
-      snap_mention_point(document, code.point, 0) == code.point &&
+      snap_selection_point(document, code.point, 0) == code.point &&
       !codes.any(other => other.point == code.point) {
       codes.push(code)
     }
@@ -312,7 +321,7 @@ fn replace_text(
   insert_marks? : Array[Mark],
 ) -> State {
   let doc = state.current.document
-  let { anchor: left, focus: right, } = mention_selection(doc, {
+  let { anchor: left, focus: right, } = snap_selection(doc, {
     anchor: doc.point_at(start.min(end)),
     focus: doc.point_at(start.max(end)),
   })
@@ -362,7 +371,18 @@ fn replace_text(
     right.offset == 1 {
     return delete_block(state, first.id)
   }
-  if first.kind.is_atomic() {
+  let selection = state.current.selection
+  // A nonempty replacement between code endpoints retains the source kind,
+  // including typing immediately after converting several selected blocks.
+  let selected_code = first.kind.is_code() &&
+    left.block != right.block &&
+    left.offset == 0 &&
+    (value.is_empty() || !last.kind.is_code()) &&
+    (
+      (selection.anchor == left && selection.focus == right) ||
+      (selection.focus == left && selection.anchor == right)
+    )
+  if first.kind.is_atomic() || selected_code {
     let selected = { ..state, current: select(state.current, start, end), }
     if start == end && !value.is_empty() {
       let paragraph = insert_sibling(
@@ -380,7 +400,7 @@ fn replace_text(
         operations: [..paragraph.operations, ..next.operations],
       }
     }
-    let paragraph = atomic_to_paragraph(selected, first.id)
+    let paragraph = block_to_paragraph(selected, first.id)
     let (a, b) = selected_bounds(paragraph.current)
     let next = replace_text(paragraph, a, b, value, parts?)
     return { ..next, operations: [..paragraph.operations, ..next.operations], }
@@ -874,7 +894,7 @@ fn State::apply_literal(self : State, command : Command) -> State {
     Select(anchor, focus) => {
       let next = {
         ..self,
-        current: select(self.current, anchor, focus),
+        current: select(self.current, anchor, focus, whole_code=true),
         empty_inline_code_side: None,
       }
       next.reconcile_empty_inline_codes()
@@ -931,7 +951,8 @@ fn State::apply_literal(self : State, command : Command) -> State {
     ToggleCodeHeightLimit(id)
     | ResizeCodeBlock(id, _)
     | ToggleCodeWordWrap(id)
-    | ToggleCodeLineNumbers(id) => update_code_settings(self, id, command)
+    | ToggleCodeLineNumbers(id)
+    | ToggleCodeBracketMatching(id) => update_code_settings(self, id, command)
     SetTodoChecked(id, checked) => {
       if self.composing {
         return self
@@ -1128,10 +1149,7 @@ fn State::apply_literal(self : State, command : Command) -> State {
       if kind is Image(attrs) {
         return insert_image(self, attrs)
       }
-      if (
-          kind.code_language() is Some(language) &&
-          !code_languages.contains(language)
-        ) ||
+      if (kind.code_language() is Some(language) && !is_code_language(language)) ||
         !valid_code_filename(kind.code_filename()) ||
         !kind.code_height().valid() {
         return self
@@ -1200,6 +1218,11 @@ fn State::apply_literal(self : State, command : Command) -> State {
               if display.line_numbers != previous.line_numbers {
                 operations.push(
                   SetCodeLineNumbers(leaf.id, display.line_numbers),
+                )
+              }
+              if display.bracket_matching != previous.bracket_matching {
+                operations.push(
+                  SetCodeBracketMatching(leaf.id, display.bracket_matching),
                 )
               }
             }

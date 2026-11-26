@@ -26,6 +26,7 @@ const url = '/documents/welcome';
 const api = '/api' + url;
 const comments = api + '/comments';
 const anchors = comments + '?anchors=1';
+const summary = anchors + '&summary=1';
 const notifications = '/api/notifications';
 const commentInbox = notifications + '?comments=1';
 const headers = { 'X-Ourdocs-Request': '1' };
@@ -82,6 +83,21 @@ async function login(username, options = {}) {
 async function responseJson(response, status = 200) {
   assert.equal(response.status(), status, await response.text());
   return response.json();
+}
+
+async function expectUnresolvedCount(page, count) {
+  const tab = page.locator('.comments-dialog[open] .document-panel-switcher')
+    .getByRole('button', { name: 'Comments', exact: true });
+  await tab.waitFor();
+  const badge = tab.locator('.document-panel-count');
+  if (count === 0) {
+    await badge.waitFor({ state: 'detached' });
+    assert.equal(await tab.getAttribute('aria-description'), null);
+  } else {
+    await badge.filter({ hasText: new RegExp('^' + count + '$') }).waitFor();
+    assert.equal(await tab.getAttribute('aria-description'),
+      count + (count === 1 ? ' unresolved discussion' : ' unresolved discussions'));
+  }
 }
 
 async function selectTail(page, value, trailing = '') {
@@ -170,6 +186,7 @@ try {
   });
   assert.equal((await bob.request.get(comments)).status(), 404);
   assert.equal((await bob.request.get(anchors)).status(), 404);
+  assert.equal((await bob.request.get(summary)).status(), 404);
   await alice.goto(url);
   await charlie.goto(url);
   await saved(alice);
@@ -178,6 +195,8 @@ try {
   await open(alice);
   await open(charlie);
   await panel(charlie).getByText('No open comments.').waitFor();
+  await expectUnresolvedCount(charlie, 0);
+  assert.deepEqual(await responseJson(await alice.request.get(summary)), { anchors: [], unresolved_count: 0 });
   const emptyResolved = resolvedList(charlie);
   await emptyResolved.locator('summary').click();
   await emptyResolved.getByText('No resolved comments.').waitFor();
@@ -226,7 +245,10 @@ try {
   await panel(alice).getByText('Can we review this together? @charlie @charlie', { exact: true }).waitFor();
   const list = await responseJson(await alice.request.get(comments));
   assert.equal(list.threads.length, 1, 'retry after a lost response creates one thread');
+  await expectUnresolvedCount(alice, 1);
+  assert.deepEqual(await responseJson(await alice.request.get(summary)), { anchors: [], unresolved_count: 1 });
   await panel(charlie).getByRole('button', { name: /Can we review this together/ }).waitFor();
+  await expectUnresolvedCount(charlie, 1);
   const commentRow = panel(charlie).locator('[data-comment-thread="' + thread + '"]');
   const commentDate = commentRow.locator('time');
   assert.equal(await commentDate.textContent(), 'Just now');
@@ -257,12 +279,15 @@ try {
   assert.equal(await reply.inputValue(), 'Reviewed. Looks good to me.');
   await panel(charlie).getByRole('button', { name: 'Reply', exact: true }).click();
   await panel(alice).getByText('Reviewed. Looks good to me.').waitFor();
+  await expectUnresolvedCount(alice, 1);
+  assert.equal((await responseJson(await alice.request.get(summary))).unresolved_count, 1);
   const aliceInbox = await responseJson(await alice.request.get(commentInbox));
   assert.deepEqual(aliceInbox.items.map(item => [item.thread_id, item.comment_kind]), [[thread, 'reply']]);
   const afterComments = await responseJson(await alice.request.get(api));
   assert.equal(afterComments.content.revision, initial.content.revision);
   await panel(alice).getByRole('button', { name: 'Resolve', exact: true }).click();
   await panel(alice).getByRole('button', { name: 'Reopen', exact: true }).waitFor();
+  await expectUnresolvedCount(alice, 0);
   await panel(alice).getByRole('button', { name: 'All comments' }).click();
   await panel(alice).getByText('No open comments.').waitFor();
   const resolvedSummary = resolvedList(alice).locator('summary');
@@ -278,6 +303,7 @@ try {
   await resolvedThread.click();
   await panel(alice).getByRole('button', { name: 'Reopen', exact: true }).click();
   await panel(alice).getByRole('button', { name: 'Resolve', exact: true }).waitFor();
+  await expectUnresolvedCount(alice, 1);
   const aliceReply = panel(alice).getByRole('textbox', { name: 'Reply', exact: true });
   const unsentReply = 'I will add a second pass.';
   await aliceReply.fill(unsentReply);
@@ -311,9 +337,12 @@ try {
   assert.ok(detail.thread.target.anchor && detail.thread.target.focus);
   assert.equal(await aliceReply.inputValue(), '', 'a second thread has its own reply draft');
   await expectMarkers(alice, [anchorText]);
-  assert.deepEqual(await responseJson(await alice.request.get(anchors)), [{
+  const expectedAnchors = [{
     id: anchored, target: detail.thread.target, document_revision: detail.thread.document_revision,
-  }]);
+  }];
+  assert.deepEqual(await responseJson(await alice.request.get(anchors)), expectedAnchors);
+  assert.deepEqual(await responseJson(await alice.request.get(summary)), { anchors: expectedAnchors, unresolved_count: 2 });
+  await expectUnresolvedCount(alice, 2);
 
   await selectTail(alice, secondQuote, '. ' + anchorText);
   await alice.keyboard.press('ControlOrMeta+Alt+m');
@@ -434,6 +463,7 @@ try {
   await bob.touchscreen.tap(touch.x, touch.y);
   await panel(bob).getByText('Can we document the retention policy?').waitFor();
   assert.equal(await panel(bob).evaluate(dialog => dialog.matches(':modal')), true);
+  await expectUnresolvedCount(bob, 3);
   assert.equal(await panel(bob).getByRole('textbox').count(), 0);
   assert.equal(await panel(bob).getByRole('button', { name: 'Resolve', exact: true }).count(), 0);
   assert.equal((await bob.request.post(comments, { headers, data: { text: 'no', request_id: 'c'.repeat(32) } })).status(), 403);
@@ -545,6 +575,7 @@ try {
   }
   assert.ok((await responseJson(await alice.request.get(anchors))).length > 20);
   await expectMarkers(alice, [secondQuote, codeQuote, ...Array(25 - openPage.threads.length).fill(secondQuote)]);
+  await expectUnresolvedCount(alice, 25);
   for (const item of (await responseJson(await alice.request.get(comments))).threads.slice(0, 4)) {
     assert.equal((await charlie.request.put(comments + '/' + item.id, {
       headers, data: { resolved: true },
@@ -569,6 +600,7 @@ try {
   const resolvedThreadRow = resolvedList(alice).locator('[data-comment-thread="' + thread + '"]');
   await resolvedThreadRow.waitFor();
   assert.equal(await openRows(alice).count(), 20, 'Resolved threads appear below the open list without replacing it');
+  await expectUnresolvedCount(alice, 20);
   await charlie.goto(url);
   await saved(charlie);
   await open(charlie);
@@ -589,6 +621,7 @@ try {
   assert.equal((await alice.request.delete(api + '/shares/people/bob', { headers })).status(), 204);
   assert.equal((await bob.request.get(comments)).status(), 404);
   assert.equal((await bob.request.get(anchors)).status(), 404);
+  assert.equal((await bob.request.get(summary)).status(), 404);
   assert.equal((await bob.request.get(comments + '/' + anchored)).status(), 404);
   assert.equal((await alice.request.delete(api, { headers })).status(), 204);
   assert.equal((await charlie.request.get(comments)).status(), 404);

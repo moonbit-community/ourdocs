@@ -13,6 +13,8 @@ import {
 // Types and methods
 type BlockState
 
+type BracketIndex
+
 #derive(@json.FromJson)
 type Capture
 
@@ -22,16 +24,10 @@ type Change
 #derive(Eq, @debug.Debug, @json.ToJson)
 type ColorRange
 
-#derive(@json.ToJson)
-type Edit
-
-type Parser
-
-#derive(@json.ToJson)
-type Position
-
 #derive(@json.FromJson)
 type Request
+
+type Tokenizer
 
 // Type aliases
 

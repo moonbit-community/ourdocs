@@ -87,3 +87,73 @@ test "partial code clipboard uses soft lines in prose and literal source in code
     .snapshot().document
   assert_eq(code.leaves()[0].text, "a\nb\n")
 }
+
+///|
+test "cross-block selections close code edges and preserve prose offsets" {
+  let source = "fn main {\n  println(42)\n}"
+  let doc : Document = {
+    blocks: [
+      Block::paragraph("before", "Before"),
+      Text("code", CodeBlock("moonbit"), [{ text: source, marks: [], }]),
+      Text("after", Paragraph, [{ text: "After", marks: [Bold], }]),
+    ],
+  }
+  let state = State::new(doc).unwrap()
+  guard doc.leaves() is [_, code, after] else { fail("Missing fixture blocks") }
+  let forward = state.apply(Select(2, code.start + 3)).snapshot()
+  assert_eq(forward.selection.anchor, { block: "before", offset: 2, })
+  assert_eq(forward.selection.focus, { block: "code", offset: source.length(), })
+  let fragment = forward.fragment().unwrap()
+  assert_true(fragment.open_start)
+  assert_false(fragment.open_end)
+  assert_true(fragment.blocks[1] is Text(_, CodeBlock("moonbit"), _))
+  assert_eq(fragment.plain_text(), "fore\n" + source)
+
+  let reverse = state.apply(Select(after.start + 2, code.start + 3))
+  assert_eq(reverse.snapshot().selection.anchor, { block: "after", offset: 2, })
+  assert_eq(reverse.snapshot().selection.focus, { block: "code", offset: 0, })
+  let surviving = reverse.apply(Backspace).snapshot().document.leaves()
+  assert_eq(surviving.length(), 2)
+  assert_eq(surviving[1].kind, Paragraph)
+  assert_eq(surviving[1].runs, [{ text: "ter", marks: [Bold], }])
+
+  let within = state.apply(Select(code.start + 1, code.start + 3)).snapshot()
+  assert_eq(within.selection.anchor, { block: "code", offset: 1, })
+  assert_eq(within.selection.focus, { block: "code", offset: 3, })
+}
+
+///|
+test "historical code display options default to matching brackets" {
+  let display : CodeDisplay = @json.from_json({
+    "word_wrap": true,
+    "line_numbers": false,
+  })
+  assert_eq(display, {
+    word_wrap: true,
+    line_numbers: false,
+    bracket_matching: true,
+  })
+}
+
+///|
+test "the expanded language catalog preserves existing IDs and common aliases" {
+  assert_true(code_languages.length() >= 154)
+  for language in legacy_code_languages {
+    assert_eq(normalize_code_language(language), Some(language))
+  }
+  for
+    (label, canonical) in [
+      (" C++ ", "cpp"),
+      ("LISP", "commonlisp"),
+      ("scm", "scheme"),
+      ("webassembly", "wat"),
+      ("gas", "asm"),
+      ("yml", "yaml"),
+      ("kt", "kotlin"),
+      ("ps1", "powershell"),
+      ("tf", "terraform"),
+    ] {
+    assert_eq(normalize_code_language(label), Some(canonical))
+  }
+  assert_eq(normalize_code_language("ourdocs-unknown-language"), None)
+}

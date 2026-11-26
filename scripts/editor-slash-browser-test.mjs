@@ -199,7 +199,9 @@ try{
  await emoji.getByRole('button',{name:/^flag: japan$/i}).waitFor();
  check((await state()).text==='Ship :'&&await categories.getByRole('button',{name:'Flags'}).getAttribute('aria-pressed')==='true','category browsing leaves the text and caret in the editor');
  await page.keyboard.type('rocket');
+ await surface.getByText('Ship :rocket',{exact:true}).waitFor();
  await emoji.getByText('Search results',{exact:true}).waitFor();
+ await emoji.locator('[data-emoji-value]').first().and(emoji.getByRole('button',{name:/^rocket$/i})).waitFor();
  check(!(await categories.count()),'inline search replaces categories with a compact result grid');
  check(Math.abs((await emoji.boundingBox()).x-browseLeft)<2,'inline search stays aligned with the trigger');
  await page.keyboard.press('Enter');await surface.getByText('Ship 🚀',{exact:true}).waitFor();

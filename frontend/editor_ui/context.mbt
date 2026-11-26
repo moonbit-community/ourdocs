@@ -14,12 +14,16 @@ fn selection_context(snapshot : @core.Snapshot) -> SelectionContext {
     return Caret
   }
   let leaves = snapshot.selected_leaves()
+  let crosses_blocks = snapshot.selection.anchor.block !=
+    snapshot.selection.focus.block
   if snapshot.supports_inline_formatting() {
     RichText
+  } else if leaves.all(leaf => {
+      leaf.kind.is_atomic() || (crosses_blocks && leaf.kind.is_code())
+    }) {
+    Objects
   } else if leaves.all(leaf => leaf.kind.is_code()) {
     SourceText
-  } else if leaves.all(leaf => leaf.kind.is_atomic()) {
-    Objects
   } else {
     Mixed
   }

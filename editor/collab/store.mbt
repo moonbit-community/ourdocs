@@ -114,6 +114,10 @@ fn code_metadata_attributes(kind : @core.TextKind) -> Array[(String, @yrs.Any)] 
       "code-line-numbers",
       code_flag_attribute(display.line_numbers, defaults.line_numbers),
     ),
+    (
+      "code-bracket-matching",
+      code_flag_attribute(display.bracket_matching, defaults.bracket_matching),
+    ),
   ]
 }
 
@@ -121,7 +125,12 @@ fn code_metadata_attributes(kind : @core.TextKind) -> Array[(String, @yrs.Any)] 
 /// Minimum reader capability for the shared state, including ordered fragments.
 pub fn Session::required_schema(self : Session) -> Int32 {
   let items = entries(self.store)
-  if items.any(item => item.kind.todo_due() is Some(_)) {
+  if items.any(item => {
+      item.kind.code_language() is Some(language) &&
+      !@core.is_legacy_code_language(language)
+    }) {
+    13
+  } else if items.any(item => item.kind.todo_due() is Some(_)) {
     12
   } else if items.any(item => {
       item.runs.any(run => run.marks.any(mark => mark is Mention(_)))
@@ -227,6 +236,7 @@ fn inline_attributes(marks : Array[@core.Mark]) -> Array[(String, @yrs.Any)] {
     ("code-height", Null),
     ("code-word-wrap", Null),
     ("code-line-numbers", Null),
+    ("code-bracket-matching", Null),
     ("list-depth", Null),
     ("todo-checked", Null),
     ("quote-path", Null),
@@ -344,6 +354,8 @@ fn entries(store : Store) -> Array[Entry] {
                 display = { ..display, word_wrap: value, }
               ("code-line-numbers", Bool(value)) =>
                 display = { ..display, line_numbers: value, }
+              ("code-bracket-matching", Bool(value)) =>
+                display = { ..display, bracket_matching: value, }
               ("quote-path", Array(values)) =>
                 path = values
                   .iter()
@@ -925,7 +937,8 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
     | SetCodeHeightLimit(id, _)
     | SetCodeHeight(id, _)
     | SetCodeWordWrap(id, _)
-    | SetCodeLineNumbers(id, _) =>
+    | SetCodeLineNumbers(id, _)
+    | SetCodeBracketMatching(id, _) =>
       if ordered_entries(store)
         .iter()
         .find_first(item => item.id == id && item.kind.is_code())
@@ -944,6 +957,11 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
             (
               "code-line-numbers",
               code_flag_attribute(value, defaults.line_numbers),
+            )
+          SetCodeBracketMatching(_, value) =>
+            (
+              "code-bracket-matching",
+              code_flag_attribute(value, defaults.bracket_matching),
             )
           _ => abort("Expected a code block attribute operation")
         }
@@ -1188,7 +1206,8 @@ fn Store::commit(
       | SetCodeHeightLimit(id, _)
       | SetCodeHeight(id, _)
       | SetCodeWordWrap(id, _)
-      | SetCodeLineNumbers(id, _) => [id]
+      | SetCodeLineNumbers(id, _)
+      | SetCodeBracketMatching(id, _) => [id]
       FormatRange(left, right, _, _)
       | ReplaceRange(left, right, _, _, _)
       | ReplaceParts(left, right, _, _, _) => [left.block, right.block]

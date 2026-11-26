@@ -53,7 +53,8 @@ fn mounted_document_editor(
   fragment : @rabbita.Val[(String, Int32)],
   expired : @rabbita.Cmd,
   export_emit : @rabbita.Emit[ExportMsg],
-) -> @rabbita.Val[(@html.Html, String?)] {
+  panel_memory : DocumentPanelMemory,
+) -> @rabbita.Val[WorkspacePage] {
   let initial = try {
     if data.content.schema_version < 1 ||
       data.content.schema_version > @sync.schema_capability(@sync.capabilities) {
@@ -63,7 +64,7 @@ fn mounted_document_editor(
   } catch {
     _ =>
       return language.map(language => {
-        (failure_view(language, "server", @nav.load(pathname())), None)
+        workspace_page(failure_view(language, "server", @nav.load(pathname())))
       })
   }
   let replica = client_id()
@@ -71,7 +72,7 @@ fn mounted_document_editor(
     Ok(session) => session
     Err(_) =>
       return language.map(language => {
-        (failure_view(language, "server", @nav.load(pathname())), None)
+        workspace_page(failure_view(language, "server", @nav.load(pathname())))
       })
   }
   let key = "document:\{data.document.id}:\{replica}"
@@ -194,12 +195,13 @@ fn mounted_document_editor(
     code_language=language.map(language => {
       @i18n.text(language, "editor.codeLanguage")
     }),
-    code_language_picker=@editor_ui.code_language_picker,
+    code_language_renderer=@editor_ui.code_language_picker(language),
     code_display_options=@editor_ui.code_display_options(),
     code_view_labels=language.map(language => {
       filename: @i18n.text(language, "editor.codeFilename"),
       settings: @i18n.text(language, "editor.codeSettings"),
       line_numbers: @i18n.text(language, "editor.codeLineNumbers"),
+      bracket_matching: @i18n.text(language, "editor.codeBracketMatching"),
       limit_height: @i18n.text(language, "editor.codeLimitHeight"),
       resize_height: @i18n.text(language, "editor.codeResizeHeight"),
     }),
@@ -297,6 +299,7 @@ fn mounted_document_editor(
     owner,
     fragment.map(target => document_fragment(target, "comment-")),
     expired,
+    panel_memory,
   )
   let (picker, mention) = if read_only {
     (@rabbita.Val::constant(nothing), None)
@@ -366,6 +369,39 @@ fn mounted_document_editor(
       ),
     ])
   })
+  let tools_id = editor.id + "-paper-tools"
+  let heading_visibility = document_heading_visibility(tools_id)
+  let docked = heading_visibility.map(value => value.0)
+  let tool_count = if data.access is Some({ can_share: true, .. }) {
+    4
+  } else {
+    3
+  }
+  let paper_tools = panel_triggers.view2(docked, (tools, docked) => {
+    div(
+      id=tools_id,
+      class="document-paper-tools",
+      attrs=Attrs::build()
+        .data_set("document-toolbar", tools_id)
+        .style("--document-tool-count", tool_count.to_string()),
+      if docked {
+        nothing
+      } else {
+        tools
+      },
+    )
+  })
+  let topbar_tools = panel_triggers.view3(docked, saved, (tools, docked, saved) => {
+    if docked && !(data.shared_only() && saved.error == "save.access") {
+      div(
+        class="topbar-document-tools",
+        attrs=Attrs::build().data_set("document-toolbar", tools_id),
+        tools,
+      )
+    } else {
+      nothing
+    }
+  })
   let shortcut = if read_only {
     language.view(_ => nothing)
   } else {
@@ -429,9 +465,9 @@ fn mounted_document_editor(
     language,
     saved,
     heading,
-    panel_triggers,
+    paper_tools,
     panel,
-    (body, status, language, saved, heading, panel_triggers, panel) => {
+    (body, status, language, saved, heading, paper_tools, panel) => {
       if data.shared_only() && saved.error == "save.access" {
         return failure_view(language, "missing", @nav.load(pathname()))
       }
@@ -442,7 +478,11 @@ fn mounted_document_editor(
             class="document-heading",
             attrs=Attrs::build().id("document-heading").tabindex(-1),
             [
-              title,
+              div(
+                class="document-page-title",
+                attrs=Attrs::build().tabindex(-1),
+                title,
+              ),
               div(class="document-heading-details", [
                 div(class="document-meta", [
                   presence_view(doc, saved, language, owner),
@@ -470,7 +510,7 @@ fn mounted_document_editor(
                     },
                   ]),
                 ]),
-                div(class="document-paper-tools", panel_triggers),
+                paper_tools,
               ]),
             ],
           ),
@@ -480,8 +520,24 @@ fn mounted_document_editor(
       ])
     },
   )
-  content.map2(export_pending, (html, pending) => {
-    (html, if pending { Some(data.document.id) } else { None })
+  content.map5(export_pending, topbar_tools, heading_visibility, saved, (
+    content,
+    pending,
+    document_tools,
+    visibility,
+    saved,
+  ) => {
+    content,
+    pending_export: if pending {
+      Some(data.document.id)
+    } else {
+      None
+    },
+    document_tools,
+    show_document_breadcrumb: !visibility.1 &&
+    !(data.shared_only() && saved.error == "save.access"),
+    document_panel_available: !(data.shared_only() &&
+    saved.error == "save.access"),
   })
 }
 
