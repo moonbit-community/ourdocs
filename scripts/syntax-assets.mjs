@@ -38,6 +38,7 @@ export async function syntaxAssets(destination) {
       );
     }
     await copyFile(join(root, 'editor/browser/code_file_icons.LICENSE'), join(out, 'material-icon-theme-LICENSE'));
+    await copyFile(join(root, 'editor/browser/assets/moonbit-vscode-file.LICENSE'), join(out, 'moonbit-vscode-file-LICENSE'));
     const manifest = {};
     for (const file of ['worker.js', 'pierre.mjs']) {
       const digest = createHash('sha256').update(await readFile(join(out, file))).digest('hex');

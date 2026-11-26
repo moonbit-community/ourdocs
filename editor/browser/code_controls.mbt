@@ -208,49 +208,19 @@ fn code_file_icon(language : String, filename : String) -> @html.Html {
   let icon = icon_from_filename(filename).unwrap_or_else(() => {
     code_file_icons_by_language.get(language).unwrap_or("file")
   })
+  let format = if icon == "moonbit" { "png" } else { "svg+xml" }
+  let image = code_file_icons_by_image[icon]
   let attrs = @html.Attrs::build()
     .aria_hidden("true")
     .data_set("code-file-icon", icon)
-  if icon != "moonbit" {
-    let image = code_file_icons_by_svg[icon]
-    let attrs = attrs.style(
-      "--code-icon",
-      "url(data:image/svg+xml;base64," + image + ")",
-    )
-    let attrs = if code_file_icons_by_light.get(icon) is Some(variant) {
-      let light = code_file_icons_by_svg[variant]
-      attrs.style(
-        "--code-icon-light",
-        "url(data:image/svg+xml;base64," + light + ")",
-      )
-    } else {
-      attrs
-    }
-    return @html.span(
-      class="blocks-code-file-icon blocks-code-file-icon-material",
-      attrs~,
-      @html.nothing,
-    )
+    .style("--code-icon", "url(data:image/\{format};base64,\{image})")
+  let attrs = if code_file_icons_by_light.get(icon) is Some(variant) {
+    let light = code_file_icons_by_image[variant]
+    attrs.style("--code-icon-light", "url(data:image/svg+xml;base64,\{light})")
+  } else {
+    attrs
   }
-  @html.span(
-    class="blocks-code-file-icon",
-    attrs~,
-    @svg.svg(
-      view_box="0 0 24 24",
-      width=18,
-      height=18,
-      attrs=@svg.Attrs::build()
-        .fill("none")
-        .stroke("currentColor")
-        .stroke_width("1.6")
-        .stroke_linecap("round")
-        .stroke_linejoin("round"),
-      [
-        @svg.path(d="M5 3h9l5 5v13H5z M14 3v5h5"),
-        @svg.path(d="M13.9 17.5a3.1 3.1 0 0 1-3.2-4.3 3.1 3.1 0 1 0 3.2 4.3Z"),
-      ],
-    ),
-  )
+  @html.span(class="blocks-code-file-icon", attrs~, @html.nothing)
 }
 
 ///|

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { languageCatalog } from './code-language-catalog.mjs';
 
@@ -360,7 +360,23 @@ try {
   await showFileIcon('package.json', 'nodejs');
   await showFileIcon('Dockerfile', 'docker');
   await showFileIcon('no-known-extension', 'moonbit');
-  await showFileIcon('example.mbt', 'moonbit');
+  const moonbitIcon = await showFileIcon('example.mbt', 'moonbit');
+  const moonbitFileIcon = await readFile(new URL('../editor/browser/assets/moonbit-vscode-file.png', import.meta.url));
+  const moonbitBackground = 'url("data:image/png;base64,' + moonbitFileIcon.toString('base64') + '")';
+  check(await moonbitIcon.evaluate(icon => {
+    const root = document.documentElement;
+    const theme = root.getAttribute('data-theme');
+    try {
+      root.dataset.theme = 'light';
+      const light = getComputedStyle(icon).backgroundImage;
+      root.dataset.theme = 'dark';
+      return icon.getAttribute('aria-hidden') === 'true' &&
+        light === getComputedStyle(icon).backgroundImage ? light : '';
+    } finally {
+      if (theme === null) root.removeAttribute('data-theme');
+      else root.dataset.theme = theme;
+    }
+  }) === moonbitBackground, 'MoonBit source files use the extension file icon in both themes');
   check(true, 'exact filenames take precedence and unknown filenames fall back to the code language');
   await select(0);const beforeNavigation=(await stats())[0].incremental;await page.keyboard.press('ArrowRight');await frames();
   check((await stats())[0].incremental===beforeNavigation,'selection-only navigation does not reparse code');
