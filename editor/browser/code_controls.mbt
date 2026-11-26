@@ -182,22 +182,59 @@ fn builtin_code_copy_view(
 }
 
 ///|
-fn code_file_icon(language : String) -> @html.Html {
-  let detail = match language {
-    "moonbit" => "M13.9 17.5a3.1 3.1 0 0 1-3.2-4.3 3.1 3.1 0 1 0 3.2 4.3Z"
-    "javascript" => "M10.5 12.5v4a1.5 1.5 0 0 1-3 0"
-    "typescript" => "M8 13h7m-3.5 0v5"
-    "json" => "M10 12H9v2l-1.5 1L9 16v2h1m4-6h1v2l1.5 1L15 16v2h-1"
-    "python" =>
-      "M8 14v-1a1 1 0 0 1 1-1h4v3H9a1 1 0 0 0-1 1v1m8-2v1a1 1 0 0 1-1 1h-4v-2"
-    "bash" => "m8 13 2 2-2 2m4 0h4"
-    _ => "M8 13h8m-8 4h5"
+fn icon_from_filename(filename : String) -> String? {
+  let basename = filename
+    .replace_all(old="\\", new="/")
+    .split("/")
+    .last()
+    .unwrap_or("")
+    .to_owned()
+    .to_lower()
+  if code_file_icons_by_name.get(basename) is Some(icon) {
+    return Some(icon)
+  }
+  let mut suffix = basename[:]
+  while suffix.find(".") is Some(dot) {
+    suffix = suffix[dot + 1:]
+    if code_file_icons_by_extension.get(suffix.to_owned()) is Some(icon) {
+      return Some(icon)
+    }
+  }
+  None
+}
+
+///|
+fn code_file_icon(language : String, filename : String) -> @html.Html {
+  let icon = icon_from_filename(filename).unwrap_or_else(() => {
+    code_file_icons_by_language.get(language).unwrap_or("file")
+  })
+  let attrs = @html.Attrs::build()
+    .aria_hidden("true")
+    .data_set("code-file-icon", icon)
+  if icon != "moonbit" {
+    let image = code_file_icons_by_svg[icon]
+    let attrs = attrs.style(
+      "--code-icon",
+      "url(data:image/svg+xml;base64," + image + ")",
+    )
+    let attrs = if code_file_icons_by_light.get(icon) is Some(variant) {
+      let light = code_file_icons_by_svg[variant]
+      attrs.style(
+        "--code-icon-light",
+        "url(data:image/svg+xml;base64," + light + ")",
+      )
+    } else {
+      attrs
+    }
+    return @html.span(
+      class="blocks-code-file-icon blocks-code-file-icon-material",
+      attrs~,
+      @html.nothing,
+    )
   }
   @html.span(
     class="blocks-code-file-icon",
-    attrs=@html.Attrs::build()
-      .aria_hidden("true")
-      .data_set("code-file-icon", language),
+    attrs~,
     @svg.svg(
       view_box="0 0 24 24",
       width=18,
@@ -208,7 +245,10 @@ fn code_file_icon(language : String) -> @html.Html {
         .stroke_width("1.6")
         .stroke_linecap("round")
         .stroke_linejoin("round"),
-      [@svg.path(d="M5 3h9l5 5v13H5z M14 3v5h5"), @svg.path(d=detail)],
+      [
+        @svg.path(d="M5 3h9l5 5v13H5z M14 3v5h5"),
+        @svg.path(d="M13.9 17.5a3.1 3.1 0 0 1-3.2-4.3 3.1 3.1 0 1 0 3.2 4.3Z"),
+      ],
     ),
   )
 }

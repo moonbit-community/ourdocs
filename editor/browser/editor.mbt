@@ -1075,7 +1075,7 @@ fn render_blocks(
           attrs=@html.Attrs::build().contenteditable("false"),
           [
             @html.div(class="blocks-code-file", [
-              code_file_icon(language),
+              code_file_icon(language, filename),
               code_filename_field(
                 id,
                 filename,

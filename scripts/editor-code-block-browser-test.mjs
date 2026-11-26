@@ -341,9 +341,27 @@ try {
   await search.fill('javascript');
   await page.waitForFunction(() => document.querySelector('[data-select-open] [role=option][data-active]')?.dataset.value === 'javascript');
   await search.press('Enter'); await settle();
-  check((await state()).leaves[0].language === 'javascript'&&await filename.inputValue()==='example.mbt'&&await panel.locator('[data-code-file-icon=javascript]').count()===1, 'language changes update the file icon and preserve the shared filename');
+  check((await state()).leaves[0].language === 'javascript' && await filename.inputValue() === 'example.mbt' &&
+    await panel.locator('[data-code-file-icon=moonbit]').count() === 1,
+    'the filename icon takes priority over the syntax language');
   await surface.focus(); await page.keyboard.press('ControlOrMeta+z'); await settle();
   check((await state()).leaves[0].language === 'moonbit', 'language change is undoable');
+  const showFileIcon = async (name, icon) => {
+    await filename.fill(name);
+    await filename.press('Enter');
+    const glyph = panel.locator('[data-code-file-icon=' + icon + ']');
+    await glyph.waitFor();
+    return glyph;
+  };
+  const jsIcon = await showFileIcon('examples/Example.JS', 'javascript');
+  check(await jsIcon.evaluate(icon => icon.getAttribute('aria-hidden') === 'true' &&
+    getComputedStyle(icon).backgroundImage.startsWith('url("data:image/svg+xml;base64,')),
+    'an uppercase filename extension loads a bundled Material icon');
+  await showFileIcon('package.json', 'nodejs');
+  await showFileIcon('Dockerfile', 'docker');
+  await showFileIcon('no-known-extension', 'moonbit');
+  await showFileIcon('example.mbt', 'moonbit');
+  check(true, 'exact filenames take precedence and unknown filenames fall back to the code language');
   await select(0);const beforeNavigation=(await stats())[0].incremental;await page.keyboard.press('ArrowRight');await frames();
   check((await stats())[0].incremental===beforeNavigation,'selection-only navigation does not reparse code');
   await select(0);await page.keyboard.type('// rapid input abcdefghijklmnopqrstuvwxyz');await waitSyntax();await converge();

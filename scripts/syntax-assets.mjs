@@ -4,12 +4,13 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { verifyCodeLanguageCatalog } from './code-language-catalog.mjs';
+import { verifyCodeFileIcons } from './code-file-icons.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const syntaxVersion = 'v1';
 
 export async function syntaxAssets(destination) {
-  await verifyCodeLanguageCatalog();
+  await Promise.all([verifyCodeLanguageCatalog(), verifyCodeFileIcons()]);
   await mkdir(destination, { recursive: true });
   const staging = await mkdtemp(join(destination, '.syntax-'));
   const out = join(staging, syntaxVersion);
@@ -36,6 +37,7 @@ export async function syntaxAssets(destination) {
         join(out, 'pierre-' + name),
       );
     }
+    await copyFile(join(root, 'editor/browser/code_file_icons.LICENSE'), join(out, 'material-icon-theme-LICENSE'));
     const manifest = {};
     for (const file of ['worker.js', 'pierre.mjs']) {
       const digest = createHash('sha256').update(await readFile(join(out, file))).digest('hex');

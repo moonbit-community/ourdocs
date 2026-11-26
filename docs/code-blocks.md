@@ -12,6 +12,8 @@ Cmd/Ctrl+A selects the current code block's source, or the block itself when emp
 
 Match brackets is a saved code block option that starts enabled. It highlights matching parentheses, square brackets, and braces next to the caret. Comments, strings, and regular expressions are excluded when the lexer identifies them. Expressions embedded in strings can match their delimiters.
 
+File icons use the MIT-licensed Material Icon Theme, with a dedicated MoonBit icon. Exact filenames and recognized suffixes take priority over the selected language. The bundled icons work offline and use the theme's light variants when available.
+
 Selections that cross block boundaries include whole code blocks. Text outside those blocks follows the selection endpoints, and selections within one code block use character offsets.
 
 Limit maximum height lets code scroll once the block reaches an 800:480 width-to-height ratio. Drag the bottom edge or use Up and Down on the focused resize handle to set the block height, including when the source is short. Double-click the edge or press Enter on the handle to restore automatic sizing. The limit and custom height are shared with collaborators and saved with the document. Read-only viewers see the saved height.

@@ -291,11 +291,15 @@ button.blocks-todo-due:hover { color: var(--blocks-ink); background: var(--ui-ov
 .blocks-code-file { display: flex; align-items: center; gap: 4px; flex: 1 1 8.5em; min-inline-size: 0; }
 .blocks-code-file-icon { flex: none; display: grid; place-items: center; color: var(--blocks-code-muted); }
 .blocks-code-file-icon[data-code-file-icon="moonbit"] { color: var(--blocks-accent); }
-.blocks-code-file-icon[data-code-file-icon="javascript"] { color: var(--blocks-syntax-type); }
-.blocks-code-file-icon[data-code-file-icon="typescript"],
-.blocks-code-file-icon[data-code-file-icon="python"] { color: var(--blocks-syntax-constant); }
-.blocks-code-file-icon[data-code-file-icon="json"] { color: var(--blocks-syntax-function); }
-.blocks-code-file-icon[data-code-file-icon="bash"] { color: var(--blocks-syntax-string); }
+.blocks-code-file-icon-material {
+  inline-size: 18px;
+  block-size: 18px;
+  background: var(--code-icon-light, var(--code-icon)) center / contain no-repeat;
+}
+[data-theme="dark"] .blocks-code-file-icon-material { background-image: var(--code-icon); }
+@media (forced-colors: active) {
+  .blocks-code-file-icon-material { forced-color-adjust: none; }
+}
 .blocks-code-filename {
   box-sizing: border-box;
   flex: 1 1 0;
