@@ -251,11 +251,14 @@ fn paste_fragment(
       allow_mentions~,
     )
   }
-  if first.kind.is_atomic() {
+  let selected_code = first.kind.is_code() &&
+    left.offset == 0 &&
+    left.block != right.block
+  if first.kind.is_atomic() || selected_code {
     let paragraph = if start == end {
       insert_sibling(state, first.id, Paragraph, left.offset == 1)
     } else {
-      atomic_to_paragraph(state, first.id)
+      block_to_paragraph(state, first.id)
     }
     let next = paste_fragment(paragraph, fragment, allow_mentions~)
     return { ..next, operations: [..paragraph.operations, ..next.operations], }

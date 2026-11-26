@@ -299,7 +299,7 @@ pub fn State::refresh(
   selection : Selection,
   empty_inline_code_points? : Array[Point?],
 ) -> State {
-  let selection = mention_selection(document, selection)
+  let selection = snap_selection(document, selection, whole_code=true)
   let empty_inline_codes = match empty_inline_code_points {
     None => self.empty_inline_codes
     Some(points) =>

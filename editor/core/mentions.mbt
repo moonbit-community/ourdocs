@@ -93,11 +93,29 @@ pub fn mention_spans(runs : Array[Run]) -> Array[(Int32, Int32, Mention)] {
 }
 
 ///|
-// A caret snaps to its nearest side; range endpoints expand outwards.
-fn snap_mention_point(doc : Document, point : Point, side : Int32) -> Point {
-  guard doc.block(point.block) is Some(Text(_, kind, runs)) && !kind.is_code() else {
+fn snap_selection_point(
+  doc : Document,
+  point : Point,
+  side : Int32,
+  whole_code~ : Bool = false,
+) -> Point {
+  guard doc.block(point.block) is Some(Text(_, kind, runs)) else {
     return point
   }
+  if kind.is_code() {
+    if whole_code {
+      return {
+        ..point,
+        offset: if side < 0 {
+          0
+        } else {
+          runs.fold(init=0, (length, run) => length + run.text.length())
+        },
+      }
+    }
+    return point
+  }
+  // A caret snaps to its nearest side; range endpoints expand outwards.
   for span in mention_spans(runs) {
     let (start, end, _) = span
     if start < point.offset && point.offset < end {
@@ -116,9 +134,13 @@ fn snap_mention_point(doc : Document, point : Point, side : Int32) -> Point {
 }
 
 ///|
-fn mention_selection(doc : Document, selection : Selection) -> Selection {
+fn snap_selection(
+  doc : Document,
+  selection : Selection,
+  whole_code~ : Bool = false,
+) -> Selection {
   if selection.anchor == selection.focus {
-    let caret = snap_mention_point(doc, selection.focus, 0)
+    let caret = snap_selection_point(doc, selection.focus, 0)
     return { anchor: caret, focus: caret, }
   }
   let direction = if doc.offset_of(selection.anchor) <
@@ -127,9 +149,10 @@ fn mention_selection(doc : Document, selection : Selection) -> Selection {
   } else {
     -1
   }
+  let whole_code = whole_code && selection.anchor.block != selection.focus.block
   {
-    anchor: snap_mention_point(doc, selection.anchor, -direction),
-    focus: snap_mention_point(doc, selection.focus, direction),
+    anchor: snap_selection_point(doc, selection.anchor, -direction, whole_code~),
+    focus: snap_selection_point(doc, selection.focus, direction, whole_code~),
   }
 }
 

@@ -61,6 +61,99 @@ async function insertBelowCode(fromMenu = false) {
   await page.keyboard.press('ControlOrMeta+z'); await settle(); await converge();
   assert.deepEqual((await state()).leaves, before.leaves, 'undo after redo restores the original neighboring blocks'); assertions++;
 }
+async function checkCrossBlockSelection() {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.reload();
+  await surface.waitFor();
+  await select(0, (await state()).text.length);
+  const source = 'fn main {\n  println(42)\n}';
+  await surface.evaluate((element, source) => {
+    const clipboard = new DataTransfer();
+    clipboard.setData('text/html', '<p>Before paragraph</p><pre><code class="language-moonbit">' +
+      source + '</code></pre><p><strong>After paragraph</strong></p>');
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', { value: clipboard });
+    element.dispatchEvent(event);
+  }, source);
+  const content = surface.locator('[data-block-id]');
+  await content.nth(2).waitFor();
+  await converge();
+  const [before, code, after] = (await state()).leaves;
+  assert.equal(code.text, source);
+  const position = (index, offset) => content.nth(index).evaluate((element, offset) => {
+    const node = document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode();
+    const range = new Range();
+    range.setStart(node, offset);
+    range.collapse(true);
+    const rect = range.getBoundingClientRect();
+    return { x: rect.left + 0.2, y: rect.top + rect.height / 2 };
+  }, offset);
+  const start = await position(0, 3);
+  const middle = await position(1, 4);
+  const inside = await position(1, 6);
+  const end = await position(2, 2);
+  const selected = surface.locator('.blocks-code-container[data-block-selected]');
+  const move = p => page.mouse.move(p.x, p.y, { steps: 4 });
+  await move(start);
+  await page.mouse.down();
+  await move(middle);
+  await page.mouse.up();
+  await frames();
+  check((await state()).anchor === before.start + 3 &&
+    (await state()).focus === code.start + source.length && await selected.count() === 1,
+    'dragging from prose into code selects the complete code block');
+  const painted = await page.evaluate(() => [...CSS.highlights.get('ourdocs-blocks-selection')].map(value => {
+    const range = new Range();
+    range.setStart(value.startContainer, value.startOffset);
+    range.setEnd(value.endContainer, value.endOffset);
+    return range.toString();
+  }));
+  check(painted.length === 1 && painted[0] === 'ore paragraph',
+    'only the selected prose characters receive text selection paint');
+  const copied = await surface.evaluate(element => {
+    const clipboard = new DataTransfer();
+    const event = new Event('copy', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', { value: clipboard });
+    element.dispatchEvent(event);
+    return clipboard.getData('text/html');
+  });
+  check(copied.includes('<pre><code class="language-moonbit">' + source + '</code></pre>'),
+    'copy preserves the complete fenced code source');
+
+  await move(middle);
+  await page.mouse.down();
+  await move(start);
+  await frames();
+  check((await state()).anchor === code.start + source.length &&
+    (await state()).focus === before.start + 3 && await selected.count() === 1,
+    'dragging backwards out of code selects its entire container');
+  await move(inside);
+  await frames();
+  check((await state()).anchor === code.start + 4 && (await state()).focus === code.start + 6 &&
+    await selected.count() === 0, 'returning inside the code restores the original character anchor');
+  await move(end);
+  await page.mouse.up();
+  check((await state()).anchor === code.start && (await state()).focus === after.start + 2 &&
+    await selected.count() === 1, 'dragging down out of code selects from the block start');
+  await page.keyboard.press('Backspace');
+  await converge();
+  check(await surface.locator('.blocks-code-block').count() === 0 &&
+    await surface.locator('strong').textContent() === 'ter paragraph',
+    'deleting the selected block keeps the unselected rich-text suffix');
+  await page.keyboard.press('ControlOrMeta+z');
+  await converge();
+  check(await surface.locator('.blocks-code-block').textContent() === source, 'one undo restores the whole code block');
+
+  await select(before.start + before.text.length);
+  await page.keyboard.press('Shift+ArrowRight');
+  await frames();
+  check(await selected.count() === 1, 'keyboard selection immediately expands on entering a code block');
+  await page.keyboard.press('Shift+ArrowLeft');
+  await frames();
+  check(await selected.count() === 0 && (await state()).anchor === (await state()).focus,
+    'the opposite arrow deselects the whole block in one step');
+}
+
 try {
   await page.goto(process.env.OURDOCS_EDITOR_URL || 'http://127.0.0.1:4501'); await surface.waitFor();
   await reset('/code'); await page.waitForFunction(id=>{const e=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(id);return e.state.text==='/code'&&e.state.anchor===5&&e.state.focus===5;},await surface.getAttribute('id'));
@@ -286,6 +379,7 @@ try {
   await insertBelowCode();
   await page.screenshot({path:resolve(output,'narrow.png'),fullPage:true});
   const finalStats=await stats();
+  await checkCrossBlockSelection();
   // The unsupported-browser scenario is independent. Release both live
   // editors and their workers before allocating its separate browser context.
   await context.close();

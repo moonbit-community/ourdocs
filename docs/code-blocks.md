@@ -10,6 +10,8 @@ Enter inserts LF and retains the current line's leading whitespace. Shift+Enter 
 
 Cmd/Ctrl+A selects the current code block's source, or the block itself when empty. Press it again to select the document.
 
+Selections that cross block boundaries include whole code blocks. Text outside those blocks follows the selection endpoints, and selections within one code block use character offsets.
+
 Limit maximum height lets code scroll once the block reaches an 800:480 width-to-height ratio. Drag the bottom edge or use Up and Down on the focused resize handle to set the block height, including when the source is short. Double-click the edge or press Enter on the handle to restore automatic sizing. The limit and custom height are shared with collaborators and saved with the document. Read-only viewers see the saved height.
 
 Internal clipboard fragments preserve code kinds, languages, filenames and embedded LF independently of block separators. HTML exports `<pre><code class="language-…">`. HTML paste and Markdown fences recognize supported language names and aliases such as `c++`, `makefile` and `lisp`, and preserve literal source. Imported code with an unknown language becomes plain text. Rich content pasted into existing code is inserted as source text.

@@ -64,7 +64,7 @@ fn move_text(state : State, from : Int32, to : Int32, target : Int32) -> State {
   guard target >= 0 && target <= text.length() else { return state }
   let source = select(snapshot, from, to)
   let (start, end) = selected_bounds(source)
-  let point = snap_mention_point(doc, doc.point_at(target), 0)
+  let point = snap_selection_point(doc, doc.point_at(target), 0)
   let target = doc.offset_of(point)
   guard (target < start || target > end) &&
     source.text_move_fragment() is Some(fragment) &&
