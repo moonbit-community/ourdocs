@@ -898,6 +898,15 @@ dialog:not(:modal) > .ui-toast-region { display: none; }
     opacity: 0;
   }
 }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .blocks-code-container:hover .blocks-code-actions {
+    --blocks-code-action-fade: var(--editor-reveal-duration, 160ms);
+  }
+  .blocks-code-actions:not(:has(:focus-visible))
+    :is(.ui-select-trigger, .blocks-native-code-picker, .blocks-code-icon-button) {
+    transition: opacity var(--blocks-code-action-fade, var(--editor-feedback-duration, 110ms)) ease-out;
+  }
+}
 .blocks-code-icon-button[aria-expanded="true"] { color: var(--blocks-accent); background: var(--editor-chrome-pressed); }
 .blocks-code-settings-menu { width: min(224px, calc(100vw - 16px)); }
 .blocks-code-fallback-settings { padding: var(--ui-menu-inset); color: var(--blocks-ink); border: 0; border-radius: var(--ui-menu-panel-radius); background: var(--ui-overlay-background); box-shadow: var(--ui-overlay-shadow); }

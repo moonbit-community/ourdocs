@@ -246,10 +246,29 @@ try {
   check(await actions.evaluateAll(buttons => buttons.every(button => getComputedStyle(button).opacity === '0')),
     'code actions are hidden when the pointer is outside the block');
   const idleHeader = await header.boundingBox();
-  await panel.locator('.blocks-code-block').hover();
-  check(await visible(), 'hovering the code body reveals every header action');
+  const codeBody = panel.locator('.blocks-code-block');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await language.evaluate(button => {
+    window.codeActionFades = [];
+    button.addEventListener('transitionend', event => {
+      if (event.target !== button || event.propertyName !== 'opacity') return;
+      window.codeActionFades.push([getComputedStyle(button).opacity, event.elapsedTime]);
+    });
+  });
+  await codeBody.hover();
+  await page.waitForFunction(() => window.codeActionFades.length >= 1);
+  check(await visible(), 'the hover fade reveals every header action');
   assert.deepEqual(await header.boundingBox(), idleHeader, 'revealing the code actions preserves the header layout');
   assertions++;
+  await page.mouse.move(2, 2);
+  await page.waitForFunction(() => window.codeActionFades.length >= 2);
+  const [[shown, durationIn], [hidden, durationOut]] = await page.evaluate(() => window.codeActionFades);
+  check(shown === '1' && hidden === '0' && durationIn > durationOut && durationOut > 0,
+    'code actions fade in and fade out, with a quicker exit');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await codeBody.hover();
+  check(await visible() && await language.evaluate(button => getComputedStyle(button).transitionDuration === '0s'),
+    'reduced motion reveals code actions immediately');
   await language.click();
   await languages.waitFor();
   await languages.getByRole('option', { name: 'Zig', exact: true }).waitFor();
