@@ -26,6 +26,7 @@ pub fn valid_timezone(String) -> Bool
 pub(all) suberror AccountError {
   Invalid(String)
   Conflict
+  ConflictOn(String)
   Limited
   Missing
   Forbidden
@@ -65,6 +66,8 @@ pub(all) struct AccountMail {
 #derive(@json.ToJson)
 pub(all) struct AccountSettings {
   display_name : String
+  username : String
+  can_change_username : Bool
   email : String
   language : String
   timezone : String
@@ -440,6 +443,7 @@ pub fn Store::begin_image_upload(Self, User, String, String, String, Int64) -> A
 pub fn Store::begin_registration(Self, String, String, String, String) -> Unit raise
 pub fn Store::cancel_attachment(Self, User, String, String, Int64) -> Attachment raise
 pub fn Store::change_password(Self, User, String, String, String) -> Unit raise
+pub fn Store::change_username(Self, User, String, String) -> User raise
 pub fn Store::check_import_target(Self, User, String, String?) -> Unit raise
 pub fn Store::claim_document_share(Self, User, String) -> String raise
 pub fn Store::claim_document_space_share(Self, User, String, Bool) -> @json.Json? raise

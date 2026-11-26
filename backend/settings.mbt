@@ -2,6 +2,8 @@
 #derive(ToJson)
 pub(all) struct AccountSettings {
   display_name : String
+  username : String
+  can_change_username : Bool
   email : String
   language : String
   timezone : String
@@ -43,12 +45,14 @@ pub fn Store::account_settings(
   user : User,
 ) -> AccountSettings raise {
   let rows = self.db.query(
-    "SELECT u.display_name,COALESCE(p.email,'') AS email,COALESCE(s.language,'en') AS language,COALESCE(s.timezone,'system') AS timezone,COALESCE(s.appearance,'system') AS appearance,COALESCE(s.bio,'') AS bio,COALESCE(a.version,'') AS avatar_version, EXISTS(SELECT 1 FROM mention_email_preferences m WHERE m.user_id=u.id AND p.verified_at>0) AS email_missed_mentions FROM users u LEFT JOIN account_profiles p ON p.user_id=u.id LEFT JOIN user_settings s ON s.user_id=u.id LEFT JOIN user_avatars a ON a.user_id=u.id WHERE u.id=?",
+    "SELECT u.display_name,u.username,NOT EXISTS(SELECT 1 FROM account_username_changes c WHERE c.user_id=u.id) AS can_change_username,COALESCE(p.email,'') AS email,COALESCE(s.language,'en') AS language,COALESCE(s.timezone,'system') AS timezone,COALESCE(s.appearance,'system') AS appearance,COALESCE(s.bio,'') AS bio,COALESCE(a.version,'') AS avatar_version, EXISTS(SELECT 1 FROM mention_email_preferences m WHERE m.user_id=u.id AND p.verified_at>0) AS email_missed_mentions FROM users u LEFT JOIN account_profiles p ON p.user_id=u.id LEFT JOIN user_settings s ON s.user_id=u.id LEFT JOIN user_avatars a ON a.user_id=u.id WHERE u.id=?",
     [Text(user.id)],
   )
   guard rows is [row] else { raise AccountError::Missing }
   {
     display_name: row.text_by("display_name"),
+    username: row.text_by("username"),
+    can_change_username: row.int_by("can_change_username") == 1,
     email: row.text_by("email"),
     language: row.text_by("language"),
     timezone: row.text_by("timezone"),

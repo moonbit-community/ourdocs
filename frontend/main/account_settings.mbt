@@ -38,6 +38,7 @@ fn personal_settings_component(
   path : String,
   language : @rabbita.Val[String],
   apply : @rabbita.Emit[AccountSettings],
+  renamed : @rabbita.Emit[String],
   expired : @rabbita.Cmd,
 ) -> @rabbita.Val[@html.Html] {
   let (state, emit) = @rabbita.create_state_with_input(
@@ -314,7 +315,18 @@ fn personal_settings_component(
       )
     },
   )
-  state.view2(language, (state, language) => {
+  let identity = if path == "/settings/profile" {
+    username_settings_component(
+      user,
+      state.map(state => state.profile),
+      language,
+      renamed,
+      expired,
+    )
+  } else {
+    @rabbita.Val::constant(nothing)
+  }
+  state.view3(language, identity, (state, language, identity) => {
     let profile = state.profile
     section(class="workspace-content settings-page", [
       h1(@i18n.text(language, "settings.personal")),
@@ -476,10 +488,6 @@ fn personal_settings_component(
                     ),
                   ]),
                   div(class="settings-static-row", [
-                    span(@i18n.text(language, "auth.username")),
-                    @html.strong("@" + user.username),
-                  ]),
-                  div(class="settings-static-row", [
                     span(@i18n.text(language, "account.email")),
                     @html.strong(
                       if profile.email.is_empty() {
@@ -616,6 +624,11 @@ fn personal_settings_component(
                 ),
               ),
             ])
+          },
+          if path == "/settings/profile" {
+            identity
+          } else {
+            nothing
           },
           error_banner(language, state.error),
         ])

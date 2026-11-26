@@ -3,6 +3,7 @@
 pub(all) suberror AccountError {
   Invalid(String)
   Conflict
+  ConflictOn(String)
   Limited
   Missing
   Forbidden
@@ -66,6 +67,32 @@ fn valid_username(value : String) -> Bool {
 fn valid_account_code(code : String) -> Bool {
   code.length() == 32 &&
   code.iter().all(ch => ch.is_ascii_digit() || (ch >= 'a' && ch <= 'f'))
+}
+
+///|
+fn Store::verify_current_password(
+  self : Store,
+  user : User,
+  current : String,
+) -> Unit raise {
+  let password = @utf8.encode(current)
+  guard current.length() <= 100 &&
+    password.length() <= 72 &&
+    !current.contains("\u0000") else {
+    raise AccountError::Invalid("currentPassword")
+  }
+  let rows = self.db.query("SELECT password_hash FROM users WHERE id=?", [
+    Text(user.id),
+  ])
+  guard rows is [row] else { raise AccountError::Missing }
+  let valid = @bcrypt.verify(password~, hashed=row.text(0)) catch { _ => false }
+  guard valid else { raise AccountError::Invalid("currentPassword") }
+}
+
+///|
+/// Reserve the write transaction before checking account identities and limits.
+fn Store::begin_account_write(self : Store) -> Unit raise {
+  self.db.execute("BEGIN IMMEDIATE", []) |> ignore
 }
 
 ///|

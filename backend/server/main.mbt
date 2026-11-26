@@ -519,6 +519,7 @@ async fn main {
       trust_account_proxy,
     )
     settings_routes(ctx, db, attachments)
+    account_identity_routes(ctx, db)
     document_management_routes(ctx, db, rooms)
     folder_routes(ctx, db)
     document_sharing_routes(ctx, db, rooms)

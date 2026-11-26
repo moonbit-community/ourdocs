@@ -251,6 +251,11 @@ type TrashDocuments
 #derive(Eq, @json.FromJson, @json.ToJson)
 type User
 
+#derive(Eq)
+type UsernameSettings
+
+type UsernameSettingsMsg
+
 #derive(@json.FromJson)
 type ViewerInput
 

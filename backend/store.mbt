@@ -66,6 +66,7 @@ pub fn Store::open(path : String) -> Store raise {
   db.exec_script(schema)
   db.exec_script(attachment_schema)
   db.exec_script(accounts_schema)
+  db.exec_script(account_username_schema)
   db.exec_script(settings_schema)
   db.exec_script(document_management_schema)
   db.exec_script(folder_schema)

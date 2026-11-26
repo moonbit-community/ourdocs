@@ -82,6 +82,44 @@ try{
  const outsider=await request.newContext({baseURL,extraHTTPHeaders:{'X-Ourdocs-Request':'1'}});await outsider.post('/api/login',{data:{username:'bob',password:'Ourdocs123!'}});check((await outsider.get('/api/spaces/'+space+'/documents')).status()===404,'space access stays private from demo outsiders');check((await outsider.post('/api/spaces/'+space+'/invitations',{data:{email:'outside@example.com'}})).status()===403,'invitation API enforces owner authorization');await outsider.dispose();
  await owner.locator('#account-menu-trigger').click();await owner.getByRole('menuitem',{name:'Sign out',exact:true}).click();await owner.getByRole('link',{name:'Forgot password?',exact:true}).click();await owner.getByLabel('Email',{exact:true}).fill('new-owner@example.com');await owner.getByRole('button',{name:'Send reset code',exact:true}).click();await owner.getByLabel('Verification code',{exact:true}).waitFor();const reset=await email('new-owner@example.com','Reset your Ourdocs password');await owner.getByLabel('Verification code',{exact:true}).fill(reset.match(/code is: ([a-f0-9]{32})/)[1]);await owner.getByLabel('New password',{exact:true}).fill('NewAccountPassword123!');await owner.getByRole('button',{name:'Reset password',exact:true}).click();await owner.getByRole('heading',{name:'Your password has been reset',exact:true}).waitFor();await owner.getByRole('link',{name:'Sign in',exact:true}).click();await owner.getByLabel('Username',{exact:true}).fill('new-owner@example.com');await owner.getByLabel('Password',{exact:true}).fill('NewAccountPassword123!');await owner.getByRole('button',{name:'Sign in',exact:true}).click();await owner.getByRole('button',{name:'New document',exact:true}).waitFor();check(true,'email login works after password reset');
 
+ const headers = {'X-Ourdocs-Request':'1'};
+ const password = 'NewAccountPassword123!';
+ const identity = await request.newContext({baseURL, extraHTTPHeaders:headers});
+ const initialUser = await (await owner.request.get(baseURL + '/api/me')).json();
+ for (const endpoint of ['username']) {
+  check((await owner.request.post(baseURL + '/api/account/' + endpoint, {data:{}})).status() === 403,
+   `${endpoint} requires the guarded mutation header`);
+ }
+ await owner.locator('#account-menu-trigger').click();
+ await owner.getByRole('menuitem',{name:'Personal settings',exact:true}).click();
+ const editUsername = owner.getByRole('button',{name:'Change username',exact:true});
+ await editUsername.click();
+ const newUsername = owner.getByLabel('New username',{exact:true});
+ check(await newUsername.evaluate(input => input === document.activeElement), 'the username form moves focus to its first field');
+ await newUsername.fill('atlas-owner');
+ await owner.getByLabel('Current password',{exact:true}).fill('IncorrectPassword');
+ const saveUsername = owner.getByRole('button',{name:'Save new username',exact:true});
+ await saveUsername.click();
+ await owner.getByRole('alert').getByText('The current password is incorrect.',{exact:true}).waitFor();
+ await owner.getByLabel('Current password',{exact:true}).fill(password);
+ await saveUsername.click();
+ await owner.locator('#current-username').getByText('@atlas-owner',{exact:true}).waitFor();
+ const renamedUser = await (await owner.request.get(baseURL + '/api/me')).json();
+ check(renamedUser.id === initialUser.id && renamedUser.username === 'atlas-owner', 'renaming preserves the session and account ID');
+ await owner.reload();
+ await owner.getByText('You’ve used your one username change.',{exact:true}).waitFor();
+ check(await editUsername.count() === 0,'the edit is unavailable after reload');
+ const secondChange = await owner.request.post(baseURL + '/api/account/username', {
+  headers,data:{username:'another-owner',current:password},
+ });
+ check(secondChange.status() === 409 && (await secondChange.json()).error === 'account.usernameAlreadyChanged',
+  'a second change is rejected by the API');
+ check((await identity.post('/api/login',{data:{username:'new-owner',password}})).status() === 401,
+  'the old username no longer signs in to the renamed account');
+ check((await identity.post('/api/login',{data:{username:'atlas-owner',password}})).status() === 200,
+  'the new username signs in with the same password');
+ await identity.dispose();
+
  await owner.screenshot({path:join(directory,'workspace.png'),fullPage:true});await owner.goto(baseURL+'/register');await owner.locator('#account-menu-trigger').click();await owner.getByRole('menuitem',{name:'Sign out',exact:true}).click();await owner.goto(baseURL+'/register');await owner.screenshot({path:join(directory,'register-desktop.png'),fullPage:true});await owner.setViewportSize({width:390,height:844});await owner.screenshot({path:join(directory,'register-mobile.png'),fullPage:true});
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Account and space flows passed ('+checks+' assertions). Evidence: '+directory);
 }catch(error){console.error(log);console.error(errors);for(const [index,context]of contexts.entries())for(const page of context.pages()){console.error(await page.locator('body').innerText());await page.screenshot({path:join(directory,'failure-'+index+'.png'),fullPage:true});}throw error;}finally{await writeFile(join(directory,'server.log'),log);for(const context of contexts)await context.close();await closeBrowser(browser);if(server)await stopChildServer(server);}
