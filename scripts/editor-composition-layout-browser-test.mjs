@@ -23,5 +23,23 @@ try{
   await frames();check(await surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.text.endsWith('就')),'candidate confirmation still commits source');
   check(Math.abs(await surface.evaluate(el=>el.getBoundingClientRect().bottom)-before.bottom)<=1,'composition completion preserves the whitespace layout');
  }
+ if(compatibility){
+  const result=await surface.evaluate(el=>{
+   const manager=document[Symbol.for('ourdocs.blocks.input.v1')];
+   const input=el.shadowRoot.querySelector('textarea'),entry=manager.entries.get(el.id);
+   const before=entry.state.text;
+   input.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true,composed:true}));
+   input.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,composed:true,data:'候選'}));
+   const confirm=new KeyboardEvent('keydown',{key:'Enter',keyCode:229,bubbles:true,composed:true,cancelable:true});
+   input.dispatchEvent(confirm);
+   const confirmed=entry.state.text;
+   input.dispatchEvent(new InputEvent('beforeinput',{inputType:'insertLineBreak',isComposing:true,bubbles:true,composed:true,cancelable:true}));
+   return {before,confirmed,after:entry.state.text,cancelled:confirm.defaultPrevented};
+  });
+  check(result.confirmed===result.before+'候選'&&!result.cancelled,'IME confirmation after compositionend commits the candidate without inserting a newline');
+  check(result.after===result.confirmed,'beforeinput marked as composing does not insert a newline');
+  await page.keyboard.press('Enter');
+  check(await surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.text)===result.after+'\n','ordinary Enter following IME confirmation still inserts one newline');
+ }
  await cdp?.detach();console.log(`Composition layout passed (${assertions} assertions; ${engine}${compatibility?'; compatibility':''}).`);
 }finally{await context.close();await browser.close();}

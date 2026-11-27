@@ -1098,7 +1098,8 @@ extern "js" fn register(
   #|      if(event.target.closest?.(codeChrome))return;
   #|      if(event.target.closest?.(".blocks-todo-control,.blocks-todo-due,.blocks-image button,[data-table-axis],[data-table-cell-select],[data-table-insert],[data-resize-column],[data-resize-row],[data-heading-toggle]"))return;
   #|      if (manager.active === entry && !entry.state.readOnly) manager.context.focus?.();
-  #|      if (event.isComposing || manager.composing) return;
+  #|      // WebKit can deliver the confirming Enter after compositionend.
+  #|      if (event.isComposing || manager.composing || (event.key === 'Enter' && event.keyCode === 229)) return;
   #|      const modifier = event.metaKey || event.ctrlKey;
   #|      const { anchor, focus, text, readOnly } = entry.state;
   #|      const start = Math.min(anchor, focus), end = Math.max(anchor, focus);
@@ -1376,7 +1377,7 @@ extern "js" fn register(
   #|          }
   #|          if (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') {
   #|            event.preventDefault();
-  #|            if (!entry.state.readOnly && !manager.composing) send(entry, 'enter');
+  #|            if (!entry.state.readOnly && !manager.composing && !event.isComposing) send(entry, 'enter');
   #|          }
   #|        }, options);
   #|        // Pointer activation waits until release; keyboard activation does not use drag state.
