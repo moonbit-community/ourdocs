@@ -63,19 +63,40 @@ test "todo Enter split uses unchecked state in physical and ordered storage" {
 }
 
 ///|
-test "todo markdown conversion undo restores literal prefix before redoing" {
-  let a = Session::new(client_id=1821UL, initial=@core.Document::empty()).unwrap()
-  defer a.destroy()
-  for ch in "- [x] " {
-    a.dispatch(Insert(ch.to_string()))
+test "task Markdown undo restores the original kind and complete prefix before redoing" {
+  for kind in [@core.Paragraph, Heading(2), BulletedList, NestedList(true, 1)] {
+    for (source, checked) in [("[ ] ", false), ("[x] ", true)] {
+      let a = Session::new(client_id=1821UL, initial={
+        blocks: [
+          Text("parent", NumberedList, [{ text: "P", marks: [], }]),
+          Text("item", kind, [{ text: "Keep", marks: [Bold], }]),
+        ],
+      }).unwrap()
+      defer a.destroy()
+      let b = Session::join(client_id=1822UL, a.export_update()).unwrap()
+      defer b.destroy()
+      a.dispatch(Select(2, 2))
+      for ch in source {
+        a.dispatch(Insert(ch.to_string()))
+      }
+      let converted = a.view().snapshot.document
+      let leaf = converted.leaves()[1]
+      assert_eq(leaf.kind, @core.Todo(checked, kind.list_depth()))
+      assert_eq(leaf.text, "Keep")
+      assert_eq(leaf.id, "item")
+      assert_eq(leaf.runs[0].marks, [Bold])
+      exchange(a, b)
+      assert_eq(b.view().snapshot.document, converted)
+      a.dispatch(Undo)
+      let raw = a.view().snapshot.document.leaves()[1]
+      assert_eq(raw.kind, kind)
+      assert_eq(raw.text, source + "Keep")
+      a.dispatch(Redo)
+      exchange(a, b)
+      assert_eq(a.view().snapshot.document, converted)
+      assert_eq(b.view().snapshot.document, converted)
+    }
   }
-  assert_eq(a.view().snapshot.document.leaves()[0].kind, @core.Todo(true, 0))
-  assert_eq(a.view().snapshot.document.plain_text(), "")
-  a.dispatch(Undo)
-  assert_eq(a.view().snapshot.document.leaves()[0].kind, @core.BulletedList)
-  assert_eq(a.view().snapshot.document.plain_text(), "[x] ")
-  a.dispatch(Redo)
-  assert_eq(a.view().snapshot.document.leaves()[0].kind, @core.Todo(true, 0))
 }
 
 ///|

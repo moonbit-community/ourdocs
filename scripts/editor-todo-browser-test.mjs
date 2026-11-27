@@ -30,17 +30,33 @@ try{
  await page.keyboard.press('End');await page.keyboard.press('Enter');await page.keyboard.press('Enter');await converge();check(await boxes.count()===2&&await surface.locator(':scope > p').count()===1,'Enter on an empty task exits to a paragraph');
  await caret(first,0);await page.keyboard.press('Backspace');await converge();check(await boxes.count()===1&&await surface.locator('p[data-block-id='+JSON.stringify(first)+']').textContent()==='Ship the release','Backspace at task start removes only its list type');
  await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();check(await boxes.first().isChecked(),'undo restores completion when the marker returns');
- for(const [prefix,checked] of [['- [ ] ',false],['- [x] ',true]]){
-  await fresh();await surface.pressSequentially(prefix+'Markdown task');await converge();check(await boxes.count()===1&&(await boxes.first().isChecked())===checked&&await tasks.first().textContent()==='Markdown task','typed '+prefix+' converts through the reversible Markdown rule');
+ for (const [html, selector, prefix, checked] of [
+  ['<p><strong>Markdown task</strong></p>', 'p', '[ ] ', false],
+  ['<h3><strong>Markdown task</strong></h3>', 'h3', '[x] ', true],
+  ['<ul><li><strong>Markdown task</strong></li></ul>', 'ul li [data-block-id]', '[ ] ', false],
+  ['<ol><li>Parent<ol><li><strong>Markdown task</strong></li></ol></li></ol>', 'ol ol li [data-block-id]', '[x] ', true],
+ ]) {
+  await fresh();
+  await paste(html);
+  const block = surface.locator(selector).filter({ hasText: 'Markdown task' });
+  const id = await block.getAttribute('data-block-id');
+  const depth = await block.getAttribute('data-list-depth') ?? '0';
+  await caret(id);
+  await surface.pressSequentially(prefix);
+  await converge();
+  check(await boxes.count() === 1 && (await boxes.first().isChecked()) === checked &&
+    await tasks.first().getAttribute('data-block-id') === id && await tasks.first().getAttribute('data-list-depth') === depth &&
+    await tasks.first().locator('strong').textContent() === 'Markdown task', 'typed checkbox prefix converts the current block in place');
+  await page.keyboard.press('ControlOrMeta+z');
+  await converge();
+  check(await boxes.count() === 0 && await block.textContent() === prefix + 'Markdown task', 'Undo restores the original block type and literal prefix');
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await converge();
+  check(await boxes.count() === 1 && (await boxes.first().isChecked()) === checked, 'Redo restores the checkbox');
  }
- for(const literal of ['[] ','[ ] ','[x] ','* [ ] ','+ [x] ']){await fresh();await surface.pressSequentially(literal);await converge();check(await boxes.count()===0,'unsupported '+literal+' never becomes a task');}
- for(const interruption of ['caret','blur','fast-blur','history']){
-  await fresh();await surface.pressSequentially('- [');
-  if(interruption==='caret'){await page.keyboard.press('ArrowLeft');await page.keyboard.press('ArrowRight');}
-  else if(interruption==='blur'){await page.getByRole('button',{name:'Pause sync',exact:true}).focus();await surface.focus();}
-  else if(interruption==='fast-blur'){await surface.evaluate(el=>{[...document.querySelectorAll('button')].find(button=>button.textContent==='Pause sync').focus();el.focus();});}
-  else{await page.keyboard.press('ControlOrMeta+z');await page.keyboard.press('ControlOrMeta+Shift+z');}
-  await surface.pressSequentially('x] ');await converge();check(await boxes.count()===0,'interrupted '+interruption+' input does not revive a task shortcut');
+ for (const literal of ['[] ', '[X] ', 'Text [ ] ']) {
+  await fresh(); await surface.pressSequentially(literal); await converge();
+  check(await boxes.count() === 0, 'unsupported marker text stays literal');
  }
  await fresh();await paste('<ul><li data-ourdocs-todo="true" data-checked="false"><input type="checkbox" disabled>Parent<ul><li data-ourdocs-todo="true" data-checked="true"><input type="checkbox" checked disabled>Child</li></ul></li><li data-ourdocs-todo="true" data-checked="true"><input type="checkbox" checked disabled>Done</li></ul>');
  check(await boxes.count()===3&&!(await boxes.first().isChecked())&&await boxes.nth(1).isChecked()&&await boxes.last().isChecked(),'HTML paste preserves mixed completion and nested list structure');

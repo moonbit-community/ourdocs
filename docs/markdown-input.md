@@ -6,7 +6,8 @@ The editor converts completed Markdown input into existing domain block kinds an
 
 | Typed input | Trigger | Result |
 | --- | --- | --- |
-| `#`, `##`, `###` at the start of a paragraph | Space | Heading levels 1–3 |
+| `#`, `##`, `###`, `####` at the start of a paragraph or heading | Space | Heading levels 1–4 |
+| `[ ]` or `[x]` at the start of a paragraph, heading, or ordinary list item | Space | Unchecked or checked to-do item |
 | `>` at the start of a paragraph | Space | One quote level around the paragraph |
 | `-`, `*`, `+` at the start of a paragraph | Space | Bulleted list |
 | `1.`, `a.`, `i.` at the start of a paragraph | Space | Numbered list, retaining the existing alphabetic-prefix aliases |
@@ -18,7 +19,7 @@ The editor converts completed Markdown input into existing domain block kinds an
 | Two adjacent backticks after text on the same line | Second backtick | Empty inline code with the caret inside |
 | `[text](URL)` | Closing parenthesis | Link with the existing safe-URL policy |
 
-Block rules match a plain paragraph's complete prefix before the input point. Heading/list/quote conversion can retain an existing suffix. Fences and dividers require the entire paragraph to contain the marker. Quotes add one level and retain surrounding ancestry, bounded by the existing 32-level limit. Enter after conversion follows each existing block's editing rules.
+Block rules match the complete prefix before the input point. Heading, list, quote, and to-do conversions can retain an existing suffix. Fences and dividers require the entire paragraph to contain the marker. Quotes add one level and retain surrounding ancestry, bounded by the existing 32-level limit. Enter after conversion follows each existing block's editing rules.
 
 Supported fence names are `text`, `moonbit`, `javascript`, `typescript`, `python`, `json` and `bash`; aliases include `txt`, `plain`, `mbt`, `js`, `ts`, `py`, `sh` and `shell`. An empty fence selects plain text. Unknown languages remain literal prose rather than silently selecting an unrelated grammar. Fence-created code uses the existing incremental syntax worker.
 

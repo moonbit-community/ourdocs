@@ -867,19 +867,7 @@ fn exit_empty_quote(state : State) -> State? {
 ///|
 fn State::apply_literal(self : State, command : Command) -> State {
   let selected_empty_code = self.selected_empty_code
-  let self = {
-    ..self,
-    operations: [],
-    selected_empty_code: None,
-    markdown_task: match command {
-      Insert(_) | InputText(_, _, _) => self.markdown_task
-      Select(anchor, focus) if anchor == focus &&
-        self.current.selection.anchor == self.current.selection.focus &&
-        focus == self.current.document.offset_of(self.current.selection.focus) =>
-        self.markdown_task
-      _ => None
-    },
-  }
+  let self = { ..self, operations: [], selected_empty_code: None, }
   match command {
     Select(anchor, focus) => {
       let next = {

@@ -485,7 +485,6 @@ pub struct State {
   next_id : Int32
   prefix : String
   read_only : Bool
-  markdown_task : String?
   selected_empty_code : String?
   empty_inline_codes : Array[EmptyInlineCode]
   empty_inline_code_side : EmptyInlineCodeSide?
