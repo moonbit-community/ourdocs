@@ -16,6 +16,7 @@ extern "js" fn register(
   #|    const selectionName = 'ourdocs-blocks-selection';
   #|    const imeName = 'ourdocs-blocks-ime';
   #|    const dragSourceName = 'ourdocs-blocks-drag-source';
+  #|    const macOS = /Mac/i.test(navigator.userAgentData?.platform || navigator.platform || '');
   #|    const manager = { entries: new Map(), active: null, attached: null, context: null, composing: false, owner: null };
   #|    const available = () => typeof Highlight === 'function' && !!globalThis.CSS?.highlights;
   #|    const send = (entry, kind, values = {}) => {
@@ -1187,10 +1188,16 @@ extern "js" fn register(
   #|        let insideCode = null;
   #|        let emptyCodeSide = null;
   #|        const backwards = event.key === 'ArrowLeft';
+  #|        const horizontal = backwards || event.key === 'ArrowRight';
+  #|        const paragraphEdge = horizontal && macOS && event.metaKey && !event.ctrlKey && !event.altKey;
   #|        const up = event.key === 'ArrowUp';
   #|        const navigationFocus = event.shiftKey && event.key.startsWith('Arrow') && wholeCodeBlock(codeLeaf, start, end)
   #|          ? codeLeaf.start + (backwards || up ? 0 : codeLeaf.text.length) : focus;
-  #|        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+  #|        if (paragraphEdge) {
+  #|          const paragraph = entry.state.leaves.find(leaf => navigationFocus <= leaf.start + leaf.text.length) || entry.state.leaves.at(-1);
+  #|          next = paragraph.start + (backwards ? 0 : paragraph.text.length);
+  #|          if (inlineCodeBoundary(entry, next)) insideCode = false;
+  #|        } else if (horizontal) {
   #|          const side = entry.state.emptyInlineCodeSide;
   #|          if (side && !modifier && !event.altKey && !event.shiftKey) {
   #|            const leaving = backwards ? 'before' : 'after';
@@ -1255,7 +1262,7 @@ extern "js" fn register(
   #|          emptyCodeSide=null;
   #|        }
   #|        if (!emptyCodeSide && entry.state.emptyInlineCodes.includes(next)) {
-  #|          emptyCodeSide = event.key === 'End' ? 'after' : 'before';
+  #|          emptyCodeSide = event.key === 'End' || paragraphEdge && !backwards ? 'after' : 'before';
   #|        }
   #|        const atom=entry.state.leaves.find(leaf=>leaf.is_atom&&(next===leaf.start||next===leaf.start+1));
   #|        if(atom&&!event.shiftKey&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)&&!(start===atom.start&&end===atom.start+1)){
