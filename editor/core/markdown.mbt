@@ -98,7 +98,11 @@ fn markdown_block_rule(
   offset : Int32,
   text : String,
 ) -> MarkdownBlockRule? {
-  guard (leaf.kind == Paragraph || leaf.kind.list_base() == BulletedList) &&
+  guard (
+      leaf.kind == Paragraph ||
+      leaf.kind is Heading(_) ||
+      leaf.kind.list_base() == BulletedList
+    ) &&
     (text == " " || text == "\n") &&
     offset <= 32 else {
     return None
@@ -108,6 +112,18 @@ fn markdown_block_rule(
   }
   let prefix = leaf.text[:offset].to_owned()
   if text == " " {
+    let heading : TextKind? = match prefix {
+      "#" => Some(Heading(1))
+      "##" => Some(Heading(2))
+      "###" => Some(Heading(3))
+      "####" => Some(Heading(4))
+      _ => None
+    }
+    if (leaf.kind == Paragraph || leaf.kind is Heading(_)) &&
+      heading is Some(kind) &&
+      kind != leaf.kind {
+      return Some(Kind(kind))
+    }
     if leaf.kind == Paragraph {
       if prefix == "- [ ]" {
         return Some(Kind(Todo(false, 0)))
@@ -115,7 +131,8 @@ fn markdown_block_rule(
       if prefix == "- [x]" {
         return Some(Kind(Todo(true, 0)))
       }
-    } else if state.markdown_task == Some(leaf.id) {
+    } else if leaf.kind.list_base() == BulletedList &&
+      state.markdown_task == Some(leaf.id) {
       if prefix == "[ ]" {
         return Some(Kind(Todo(false, leaf.kind.list_depth())))
       }
@@ -130,10 +147,6 @@ fn markdown_block_rule(
   }
   if text == " " {
     let rule : MarkdownBlockRule? = match prefix {
-      "#" => Some(Kind(Heading(1)))
-      "##" => Some(Kind(Heading(2)))
-      "###" => Some(Kind(Heading(3)))
-      "####" => Some(Kind(Heading(4)))
       ">" =>
         if state.current.document.quote_paths()[leaf.id].length() < 32 {
           Some(QuoteRule)

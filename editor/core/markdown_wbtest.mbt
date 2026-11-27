@@ -168,6 +168,32 @@ test "Markdown block prefixes preserve identity suffix and ancestry" {
 }
 
 ///|
+test "Markdown heading prefixes change an existing heading level and keep rich text" {
+  let runs = [{ text: "Keep 中文😀", marks: [Bold], }]
+  for (prefix, level) in [("#", 1), ("##", 2), ("###", 3), ("####", 4)] {
+    let original_level = if level == 4 { 1 } else { 4 }
+    let original : Document = {
+      blocks: [Quote("quote", [Text("heading", Heading(original_level), runs)])],
+    }
+    let changed = type_markdown(
+      prefix + " ",
+      state=State::new(original).unwrap(),
+    ).snapshot()
+    assert_eq(changed.document.blocks, [
+      Quote("quote", [Text("heading", Heading(level), runs)]),
+    ])
+    let point = Point::{ block: "heading", offset: 0, }
+    assert_eq(changed.selection, { anchor: point, focus: point, })
+  }
+  for prefix in ["##", "-", ">", "#####"] {
+    let original = State::new({ blocks: [Text("heading", Heading(2), [])], }).unwrap()
+    let leaf = type_markdown(prefix + " ", state=original).snapshot().document.leaves()[0]
+    assert_eq(leaf.kind, Heading(2))
+    assert_eq(leaf.text, prefix + " ")
+  }
+}
+
+///|
 test "Markdown quote adds one level and fences choose supported languages" {
   let quote = type_markdown("> ").snapshot().document
   assert_eq(quote.leaves()[0].text, "")
