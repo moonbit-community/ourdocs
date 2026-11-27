@@ -6,11 +6,11 @@ The editor supports bulleted and numbered lists with up to nine levels. Create t
 
 | Gesture | Result |
 | --- | --- |
-| Tab | Nest the selected items and their descendants under the preceding item; the first item cannot create an orphan level |
-| Shift+Tab | Promote the selected items and their descendants one level; a top-level item becomes a paragraph |
+| Tab | Nest the current or selected list items and their descendants under the preceding item; the first item cannot create an orphan level |
+| Shift+Tab | Promote the current or selected list items and their descendants one level; a top-level item becomes a paragraph |
 | Enter | Continue a nonempty item at its current level; an empty item exits one level at a time, then becomes a paragraph |
 | Shift+Enter | Insert a soft line break within the same item, without another marker |
-| Backspace at the item start | Promote one level without deleting text; a top-level item becomes a paragraph |
+| Backspace at the item start | Delete an empty item that follows another list item and put the caret at the end of the previous item. A top-level item otherwise becomes a paragraph. Use Shift+Tab to outdent a nonempty nested item. |
 | Ctrl/Cmd+Shift+7 or 8 | Convert the selected leaves to numbered or bulleted items while retaining their levels |
 | Alt+Shift+ArrowUp/Down | Move the focused item and its descendants past the preceding/following sibling |
 
@@ -44,4 +44,4 @@ Run `npm run test:editor:lists` and `npm run test:editor:nested-lists`. Both acc
 
 ## To-do items
 
-[To-do list items](todo-lists.md) share the list hierarchy and structural editing rules, with independent per-item completion, native checkbox controls, and reversible `- [ ] ` / `- [x] ` shortcuts.
+[To-do list items](todo-lists.md) share the list hierarchy and structural editing rules, with independent per-item completion, native checkbox controls, and reversible `[ ]` and `[x]` shortcuts.

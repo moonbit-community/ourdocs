@@ -50,7 +50,25 @@ fn backspace_boundary(state : State) -> State? {
       return Some(state.apply(SetKind(Paragraph)))
     }
     if leaf.kind.is_list() {
-      return Some(indent_list(state, true))
+      if leaf.text.is_empty() &&
+        leaves.get(index - 1) is Some(previous) &&
+        previous.kind.is_list() &&
+        document.same_editing_scope(leaf.id, previous.id) {
+        return Some(
+          navigate_block_boundary(
+            delete_block(state, leaf.id, with_descendants=false),
+            previous.id,
+            true,
+          ),
+        )
+      }
+      return Some(
+        if leaf.kind.list_depth() == 0 {
+          indent_list(state, true)
+        } else {
+          state
+        },
+      )
     }
     let scope = document.editing_scope(leaf.id)
     if leaf.kind == Paragraph &&

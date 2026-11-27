@@ -1125,16 +1125,18 @@ extern "js" fn register(
   #|      if (command) { event.preventDefault(); if (!readOnly) send(entry, command); return; }
   #|      const codeLeaf = entry.state.leaves.find(leaf => leaf.language && focus >= leaf.start && focus <= leaf.start + leaf.text.length);
   #|      const cell=leafElement(entry,entry.state.leaves.find(leaf=>focus<=leaf.start+leaf.text.length)?.id)?.closest('[data-table-cell]');
-  #|      if(cell&&!modifier&&!event.altKey&&event.key==='Tab'){event.preventDefault();if(!readOnly)send(entry,event.shiftKey?'table-previous':'table-next');return;}
   #|      if(cell&&modifier&&!event.altKey&&!event.shiftKey&&event.key==='Enter'){const leaf=leafElement(entry,entry.state.leaves.find(leaf=>focus<=leaf.start+leaf.text.length)?.id);if(leaf?.parentElement?.classList.contains('blocks-table-cell-content')){event.preventDefault();if(!readOnly)send(entry,'table-submit');return;}}
-  #|      if(codeLeaf && !readOnly && !modifier && !event.altKey && event.key === "Tab"){ event.preventDefault(); send(entry,event.shiftKey?"outdent-code":"indent-code"); return; }
+  #|      if(codeLeaf && !cell && !readOnly && !modifier && !event.altKey && event.key === "Tab"){ event.preventDefault(); send(entry,event.shiftKey?"outdent-code":"indent-code"); return; }
   #|      if(codeLeaf && !readOnly && modifier && event.key === "Enter"){ event.preventDefault(); send(entry,"exit-code"); return; }
   #|      if (event.key === 'Tab' && !modifier && !event.altKey && !readOnly) {
-  #|        const selected = start === end ? entry.state.leaves.filter(leaf => focus >= leaf.start && focus <= leaf.start + leaf.text.length) : entry.state.leaves.filter(leaf => leaf.start < end && leaf.start + leaf.text.length >= start);
+  #|        const selected = start === end
+  #|          ? entry.state.leaves.filter(leaf => focus >= leaf.start && focus <= leaf.start + leaf.text.length)
+  #|          : entry.state.leaves.filter(leaf => leaf.start < end && leaf.start + leaf.text.length >= start);
   #|        if (selected.length && selected.every(leaf => leaf.list)) {
   #|          event.preventDefault(); send(entry, event.shiftKey ? 'outdent-list' : 'indent-list'); return;
   #|        }
   #|      }
+  #|      if(cell&&!modifier&&!event.altKey&&event.key==='Tab'){event.preventDefault();if(!readOnly)send(entry,event.shiftKey?'table-previous':'table-next');return;}
   #|      if (event.key === 'Enter') { event.preventDefault(); if (!readOnly) send(entry, event.shiftKey ? 'soft-enter' : 'enter'); return; }
   #|      if (event.key === 'Backspace' || event.key === 'Delete') {
   #|        event.preventDefault();

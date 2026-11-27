@@ -52,11 +52,31 @@ test "list type conversion continuation and empty item exit preserve nested leve
     Paragraph,
   )
   let backspace = nested.apply(Backspace)
-  assert_eq(backspace.current.document.leaves()[1].kind, NumberedList)
   assert_eq(
     backspace.current.document.plain_text(),
     nested.current.document.plain_text(),
   )
+  assert_eq(backspace.current.document, nested.current.document)
+}
+
+///|
+test "Backspace removes an empty list item and preserves its neighbors and children" {
+  let state = State::new({
+    blocks: [
+      Text("root", BulletedList, [{ text: "Parent", marks: [], }]),
+      Text("before", NestedList(false, 1), [{ text: "Before", marks: [], }]),
+      Text("empty", NestedList(false, 1), []),
+      Text("child", NestedList(false, 2), [{ text: "Child", marks: [Bold], }]),
+      Text("after", NestedList(false, 1), [{ text: "After", marks: [], }]),
+    ],
+  }).unwrap()
+  let at = state.current.document.leaves()[2].start
+  let deleted = state.apply(Select(at, at)).apply(Backspace)
+  let leaves = deleted.current.document.leaves()
+  assert_eq(leaves.map(leaf => leaf.id), ["root", "before", "child", "after"])
+  assert_eq(leaves.map(leaf => leaf.kind.list_depth()), [0, 1, 2, 1])
+  assert_eq(deleted.current.selection.focus, { block: "before", offset: 6, })
+  assert_eq(deleted.operations(), [RemoveTextBlock("empty")])
 }
 
 ///|

@@ -1,7 +1,11 @@
 ///|
 /// A block removal owns its contents, not the surrounding editing container.
 /// If the removal empties that scope, reuse the target as an empty paragraph.
-fn delete_block(state : State, id : String) -> State {
+fn delete_block(
+  state : State,
+  id : String,
+  with_descendants~ : Bool = true,
+) -> State {
   let doc = state.current.document
   if doc.block(id) is Some(Quote(_, _) | Table(_, _)) {
     return delete_container(state, id)
@@ -11,7 +15,7 @@ fn delete_block(state : State, id : String) -> State {
     return state
   }
   let target = leaves[target_index]
-  let group = doc.list_subtree(id)
+  let group = if with_descendants { doc.list_subtree(id) } else { [id] }
   let mut retained = false
   fn walk(blocks : Array[Block]) -> Array[Block] {
     blocks
