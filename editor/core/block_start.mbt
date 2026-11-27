@@ -1,6 +1,6 @@
 ///|
 /// A single block-boundary policy serves all input paths and atomic block kinds.
-/// An empty sibling takes precedence over a formatted block's start action.
+/// For headings and code blocks, remove a preceding empty sibling first.
 /// Empty paragraphs after an atom are removed before selecting that atom.
 fn backspace_boundary(state : State) -> State? {
   let snapshot = state.current
@@ -16,8 +16,7 @@ fn backspace_boundary(state : State) -> State? {
   let leaf = leaves[index]
   let offset = snapshot.selection.focus.offset
   if offset == 0 {
-    if leaf.kind != Paragraph &&
-      !leaf.kind.is_atomic() &&
+    if (leaf.kind is Heading(_) || leaf.kind.is_code()) &&
       leaves.get(index - 1) is Some(previous) &&
       previous.kind == Paragraph &&
       previous.text.is_empty() &&
@@ -37,7 +36,8 @@ fn backspace_boundary(state : State) -> State? {
         },
       )
     }
-    if document.table_location(leaf.id) is Some((table, row, column)) &&
+    if !(leaf.kind.is_list() && leaf.text.is_empty()) &&
+      document.table_location(leaf.id) is Some((table, row, column)) &&
       document.table(table) is Some(data) {
       let cell = Document::{ blocks: data.cell(table, row, column), }.leaves()
       if cell[0].id == leaf.id {
@@ -51,7 +51,50 @@ fn backspace_boundary(state : State) -> State? {
       return Some(state.apply(SetKind(Paragraph)))
     }
     if leaf.kind.is_list() {
-      return Some(indent_list(state, true))
+      let depth = leaf.kind.list_depth()
+      let paths = document.quote_paths()
+      let path = paths[leaf.id]
+      fn in_list(item : Leaf) -> Bool {
+        item.kind.is_list() && paths[item.id] == path
+      }
+      let list_continues = leaves.get(index + 1) is Some(next) && in_list(next)
+      if leaf.text.is_empty() {
+        if !list_continues {
+          return Some(state.apply(SetKind(Paragraph)))
+        }
+        if leaves.get(index - 1) is Some(previous) && in_list(previous) {
+          return Some(
+            navigate_block_boundary(
+              delete_block(state, leaf.id, with_descendants=false),
+              previous.id,
+              true,
+            ),
+          )
+        }
+      }
+      if leaves.get(index - 1) is Some(previous) && in_list(previous) {
+        return Some(
+          if previous.kind.list_depth() == depth &&
+            previous.kind.list_family() == leaf.kind.list_family() {
+            replace_text(
+              state,
+              previous.start + previous.text.length(),
+              leaf.start,
+              "",
+              preserve_empty_code=true,
+            )
+          } else {
+            state
+          },
+        )
+      }
+      return Some(
+        if leaf.kind.list_depth() == 0 {
+          indent_list(state, true)
+        } else {
+          state
+        },
+      )
     }
     let scope = document.editing_scope(leaf.id)
     if leaf.kind == Paragraph &&

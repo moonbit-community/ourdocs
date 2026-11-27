@@ -166,16 +166,25 @@ fn load_binding(
           scheduler.add(tagger(RevealHeading(event.text)))
           return
         }
-        if event.kind == "backspace-start" &&
-          backspace_at_start is Some(move_focus) {
-          let view = session.view()
-          let { document, selection, .. } = view.snapshot
+        let before_backspace = if event.kind == "backspace-start" &&
+          backspace_at_start is Some(_) {
+          Some(session.view())
+        } else {
+          None
+        }
+        // EditContext and rapid key events need the new logical selection before
+        // the next animation frame. Rabbita renders the committed session later.
+        apply_input(session, event)
+        if before_backspace is Some(before) &&
+          backspace_at_start is Some(move_focus) &&
+          !before.read_only &&
+          !before.composing &&
+          session.view().snapshot == before.snapshot {
+          // Fall back to the title only after the editor's block-start rules.
+          let { document, selection, .. } = before.snapshot
           // Keep the editor's required paragraph when the body is empty.
-          if !view.read_only &&
-            !view.composing &&
-            document.blocks is [first, _, ..] &&
+          if document.blocks is [first, _, ..] &&
             first.is_empty_paragraph() &&
-            selection.anchor == selection.focus &&
             selection.focus == { block: first.id(), offset: 0, } {
             session.dispatch(DeleteBlock(first.id()))
             sync_bridge(id, wire(session.view()))
@@ -184,9 +193,6 @@ fn load_binding(
           scheduler.add(move_focus())
           return
         }
-        // EditContext and rapid key events need the new logical selection before
-        // the next animation frame. Rabbita renders the committed session later.
-        apply_input(session, event)
         // Establish composition ownership before the first text update without
         // writing the old projection into the browser-owned IME buffer.
         if event.kind != "compositionstart" {

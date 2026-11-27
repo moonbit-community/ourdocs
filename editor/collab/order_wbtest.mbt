@@ -225,3 +225,58 @@ test "interleaved concurrent moves joins splits and deletes keep a valid converg
     assert_eq(a.view().snapshot.document.validate(), None)
   }
 }
+
+///|
+test "Enter inside a heading keeps its type and marks through replication and undo" {
+  for ordered in [false, true] {
+    for
+      (start, end, prefix, suffix) in [
+        (0, 0, "", "Alpha"),
+        (2, 2, "Al", "pha"),
+        (1, 3, "A", "ha"),
+        (5, 5, "Alpha", ""),
+      ] {
+      let a = Session::new(client_id=611UL, initial={
+        blocks: [
+          Text("heading", Heading(2), [{ text: "Alpha", marks: [Bold], }]),
+          @core.Block::paragraph("next", "Bravo"),
+        ],
+      }).unwrap()
+      defer a.destroy()
+      if ordered {
+        a.dispatch(MoveBlock("heading", "next", true))
+      }
+      let initial = a.view().snapshot.document
+      let heading = initial
+        .leaves()
+        .iter()
+        .find_first(leaf => leaf.id == "heading")
+        .unwrap()
+      let b = Session::join(client_id=612UL, a.export_update()).unwrap()
+      defer b.destroy()
+      a.dispatch_group([
+        Select(heading.start + start, heading.start + end),
+        Insert("\n"),
+      ])
+      let { document, selection, .. } = a.view().snapshot
+      let leaves = document.leaves()
+      let index = leaves.search_by(leaf => leaf.id == "heading").unwrap()
+      let continuation = leaves[index + 1]
+      assert_eq((leaves[index].kind, leaves[index].text), (Heading(2), prefix))
+      assert_eq(continuation.text, suffix)
+      if suffix.is_empty() {
+        assert_eq(continuation.kind, Paragraph)
+      } else {
+        assert_eq(continuation.kind, Heading(2))
+        assert_eq(continuation.runs[0].marks, [Bold])
+      }
+      assert_eq(selection.focus, { block: continuation.id, offset: 0, })
+      b.receive(a.export_update()).unwrap()
+      assert_eq(b.view().snapshot.document, document)
+      a.dispatch(Undo)
+      assert_eq(a.view().snapshot.document, initial)
+      a.dispatch(Redo)
+      assert_eq(a.view().snapshot.document, document)
+    }
+  }
+}

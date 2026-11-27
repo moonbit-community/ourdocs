@@ -851,9 +851,9 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
           ])
         }
       }
-    RemoveTextBlock(id) =>
-      if ordered_entries(store).iter().find_first(item => item.id == id)
-        is Some(item) {
+    RemoveTextBlock(id) => {
+      let ordered = ordered_entries(store)
+      if ordered.iter().find_first(item => item.id == id) is Some(item) {
         let ranges = item.pieces.map(piece => {
           (piece.marker, 1 + piece.runs.map(run => run.text).join("").length())
         })
@@ -861,7 +861,11 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
         for (at, length) in ranges {
           store.text.remove_range(at, length)
         }
+        if store.order.length() > 0 {
+          preserve_order_after_removal(store, ordered, id)
+        }
       }
+    }
     DuplicateTextBlock(source, id) =>
       if ordered_entries(store).iter().find_first(item => item.id == source)
         is Some(item) {

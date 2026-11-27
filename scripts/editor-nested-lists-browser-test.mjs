@@ -58,15 +58,15 @@ try {
   await reset('Plan together\nCapture ideas with enough room for a long item to wrap naturally on a narrow screen\n讨论方案 👩🏽‍💻\nChoose the next step\nShip the plan');
   await waitDepths([0, 0, 0, 0, 0]);
   const identities = await surface(left).locator('[data-block-id]').evaluateAll(nodes => nodes.map(node => node.dataset.blockId));
-  await select(1); await page.keyboard.press('Tab'); await waitDepths([0, 1, 0, 0, 0]);
+  await select(1, 4); await page.keyboard.press('Tab'); await waitDepths([0, 1, 0, 0, 0]);
   check(await surface(left).locator('ol > li > ol > li').count() === 1, 'Tab creates a semantic nested list under the preceding item');
-  await select(2); await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await waitDepths([0, 1, 2, 0, 0]);
+  await select(2, 2); await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await waitDepths([0, 1, 2, 0, 0]);
   const markers = await surface(left).locator('ol').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).listStyleType));
   check(JSON.stringify(markers) === JSON.stringify(['decimal', 'lower-alpha', 'lower-roman']), 'ordered levels rotate decimal alphabetic and roman markers');
   check(JSON.stringify(await surface(left).locator('[data-block-id]').evaluateAll(nodes => nodes.map(node => node.dataset.blockId))) === JSON.stringify(identities), 'indentation retains every block identity');
   await page.keyboard.press('Shift+Tab'); await waitDepths([0, 1, 1, 0, 0]);
   await undo([0, 1, 2, 0, 0]);
-  check(true, 'Shift Tab promotes one level and is one local undo item');
+  check(true, 'Tab and Shift+Tab work in the middle of list text, and outdent is one local undo item');
   await select(1); await page.keyboard.press('Shift+Tab'); await waitDepths([0, 0, 1, 0, 0]);
   await undo([0, 1, 2, 0, 0]);
   check(true, 'parent indentation carries descendants while retaining relative depth');
@@ -96,10 +96,17 @@ try {
   await select(1); await chooseBlockType(left, 'delete'); await waitDepths([0, 0, 0]);
   await undo([0, 1, 2, 0, 0]);
   check(true, 'parent deletion and undo restore nested formatting on both replicas');
-  await select(0, 'Plan together'.length); await page.keyboard.press('Enter'); await waitDepths([0, 1, 2, 0, 0, 0]);
-  check(await surface(left).locator('[data-block-id]').nth(3).textContent() === '' &&
-    await surface(left).locator('ol > li').first().locator('ol > li').count() === 2,
-  'Enter at a parent end creates a sibling after its descendants');
+  await select(0, 'Plan together'.length); await page.keyboard.press('Enter'); await waitDepths([0, 0, 1, 2, 0, 0]);
+  const parentItems = surface(left).locator(':scope > ol > li');
+  check(await parentItems.first().locator('ol').count() === 0 &&
+    await parentItems.nth(1).locator('ol li').count() === 2 &&
+    await parentItems.nth(1).locator(':scope > [data-block-id]').textContent() === '',
+  'Enter at a parent end creates the next sibling before the descendants');
+  const siblingCaret = await surface(left).evaluate(element => {
+    const state = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id).state;
+    return state.anchor === state.leaves[1].start && state.focus === state.anchor;
+  });
+  check(siblingCaret, 'the new list item receives the caret');
   await undo([0, 1, 2, 0, 0]);
   const blocks = surface(left).locator('[data-block-id]');
   await blocks.first().hover();
@@ -117,14 +124,48 @@ try {
   await page.mouse.up(); await waitDepths([0, 0, 1, 2, 0]);
   check(await blocks.first().textContent() === 'Choose the next step', 'pointer sorting moves descendants with the parent');
   await undo([0, 1, 2, 0, 0]);
-  await select(2); await page.keyboard.press('Backspace'); await waitDepths([0, 1, 1, 0, 0]);
-  await undo([0, 1, 2, 0, 0]);
-  check(true, 'Backspace at a nested item start promotes instead of merging');
   await select(2); await page.keyboard.press('End'); await page.keyboard.press('Enter'); await waitDepths([0, 1, 2, 2, 0, 0]);
-  await page.keyboard.press('Enter'); await waitDepths([0, 1, 2, 1, 0, 0]);
-  await page.keyboard.press('Enter'); await waitDepths([0, 1, 2, 0, 0, 0]);
-  await page.keyboard.press('Enter'); await waitDepths([0, 1, 2, -1, 0, 0]);
-  check(true, 'Enter continues nested items then exits one level at a time');
+  await page.keyboard.insertText('Another nested sibling');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Enter'); await waitDepths([0, 1, 2, 2, 2, 0, 0]);
+  const withBlank = await blocks.evaluateAll(nodes => nodes.map(node => node.dataset.blockId));
+  await select(3);
+  await page.keyboard.press('Backspace'); await waitDepths([0, 1, 2, 2, 0, 0]);
+  check(await blocks.nth(3).textContent() === 'Another nested sibling', 'Backspace deletes a middle empty item and preserves the next nested sibling');
+  assert.deepEqual(await blocks.evaluateAll(nodes => nodes.map(node => node.dataset.blockId)), withBlank.filter((_, index) => index !== 3));
+  await undo([0, 1, 2, 2, 2, 0, 0]);
+  assert.deepEqual(await blocks.evaluateAll(nodes => nodes.map(node => node.dataset.blockId)), withBlank);
+  await undo([0, 1, 2, 2, 0, 0]);
+  await undo([0, 1, 2, 2, 0, 0]);
+  await frames();
+  check(await blocks.nth(3).textContent() === '', 'undo restores the empty sibling for the Enter test');
+  await select(3);
+  await page.keyboard.press('Enter'); await waitDepths([0, 1, 2, 2, 2, 0, 0]);
+  await page.keyboard.insertText('New nested item');
+  await blocks.nth(4).filter({ hasText: 'New nested item' }).waitFor();
+  check(await blocks.nth(3).textContent() === '', 'Enter on an empty nested item creates a sibling and moves the caret into it');
+  await select(2);
+  await page.keyboard.press('Backspace');
+  await frames();
+  check(await blocks.nth(2).textContent() === '讨论方案 👩🏽‍💻', 'the first nested item keeps its own text');
+  await select(3);
+  await page.keyboard.type('Middle');
+  await blocks.nth(3).filter({ hasText: 'Middle' }).waitFor();
+  await select(3);
+  await page.keyboard.press('Backspace'); await waitDepths([0, 1, 2, 2, 0, 0]);
+  check(await blocks.nth(2).textContent() === '讨论方案 👩🏽‍💻Middle', 'Backspace joins a middle item to the preceding sibling');
+  await select(3, 'New nested item'.length);
+  await page.keyboard.press('Enter'); await waitDepths([0, 1, 2, 2, 2, 0, 0]);
+  await page.keyboard.press('Backspace'); await waitDepths([0, 1, 2, 2, 0, 0]);
+  check(await blocks.nth(4).textContent() === 'Choose the next step', 'a shallower following item keeps the preceding blank inside the overall list');
+  await select(3);
+  await page.keyboard.press('Backspace'); await waitDepths([0, 1, 2, 0, 0]);
+  check(await blocks.nth(2).textContent() === '讨论方案 👩🏽‍💻MiddleNew nested item', 'Backspace joins the last sibling at its depth to the preceding adjacent item');
+  await undo([0, 1, 2, 2, 0, 0]);
+  await select(4);
+  await page.keyboard.press('Backspace'); await frames();
+  assert.deepEqual(await depths(left), [0, 1, 2, 2, 0, 0]);
+  check(await blocks.nth(4).textContent() === 'Choose the next step', 'Backspace does not merge across intervening nested items');
   await reset('Plan together\nCapture ideas with enough room for a long item to wrap naturally on a narrow screen\n讨论方案 👩🏽‍💻\nChoose the next step\nShip the plan');
   await select(1); await page.keyboard.press('Tab'); await select(2); await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
   await waitDepths([0, 1, 2, 0, 0]);
@@ -151,6 +192,21 @@ try {
   await left.getByRole('button', { name: 'Make read-only', exact: true }).click();
   await surface(left).focus(); await page.keyboard.press('Tab'); await frames();
   check(JSON.stringify(await depths(left)) === '[0,0]', 'read-only Tab cannot change list structure');
+  await left.getByRole('button', { name: 'Enable editing', exact: true }).click();
+  await select(0); await page.keyboard.press('ControlOrMeta+a');
+  await surface(left).evaluate(element => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/html', '<table><tr><td><ul><li>Parent</li><li>Middle words</li></ul></td><td>Next cell</td></tr></table>');
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  });
+  await waitDepths([0, 0, -1]);
+  await select(1, 4); await page.keyboard.press('Tab'); await waitDepths([0, 1, -1]);
+  await page.keyboard.press('Shift+Tab'); await waitDepths([0, 0, -1]);
+  const caret = await surface(left).evaluate(element => {
+    const state = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id).state;
+    return state.focus - state.leaves[1].start;
+  });
+  check(caret === 4, 'list indentation inside a table preserves the caret within text');
   check(errors.length === 0, 'no browser errors: ' + errors.join(', '));
   console.log('Nested lists passed (' + assertions + ' assertions; ' + engine + (compatibility ? ', compatibility' : '') + '). Evidence: ' + output);
 } catch (error) {

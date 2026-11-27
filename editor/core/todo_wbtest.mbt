@@ -76,10 +76,13 @@ test "todo Enter retains completion only on the original item" {
     Todo(false, 0),
   ])
   assert_eq(split.current.document.plain_text(), "Task\n body")
-  let exited = State::new({ blocks: [Text("a", Todo(true, 0), [])], })
+  let continued = State::new({ blocks: [Text("a", Todo(true, 0), [])], })
     .unwrap()
     .apply(Insert("\n"))
-  assert_eq(exited.current.document.leaves()[0].kind, Paragraph)
+  assert_eq(continued.current.document.leaves().map(leaf => leaf.kind), [
+    Todo(true, 0),
+    Todo(false, 0),
+  ])
   let stepped = state.apply(Backspace)
   assert_eq(stepped.current.document.leaves()[0].kind, Paragraph)
   assert_eq(stepped.current.document.plain_text(), "Task body")
@@ -89,33 +92,64 @@ test "todo Enter retains completion only on the original item" {
     .apply(Insert("\n"))
   assert_eq(parent.current.document.leaves().map(leaf => leaf.kind), [
     Todo(true, 0),
-    Todo(true, 1),
     Todo(false, 0),
+    Todo(true, 1),
     Paragraph,
   ])
 }
 
 ///|
-test "todo Markdown supports only hyphen task prefixes and their list continuation" {
-  for (prefix, checked) in [("- [ ]", false), ("- [x]", true)] {
-    let next = type_markdown(prefix + " " + "Task").snapshot()
-    assert_eq(next.document.leaves()[0].kind, Todo(checked, 0))
-    assert_eq(next.document.plain_text(), "Task")
+test "task shortcuts convert prose headings and list items while retaining text and depth" {
+  let runs = [{ text: "Task 中文", marks: [Bold], }]
+  for
+    kind in [
+      Paragraph,
+      Heading(3),
+      BulletedList,
+      NumberedList,
+      NestedList(true, 1),
+    ] {
+    for (marker, checked) in [("[ ] ", false), ("[x] ", true)] {
+      let state = State::new({
+        blocks: [
+          Text("parent", NumberedList, [{ text: "Parent", marks: [], }]),
+          Text("item", kind, runs),
+        ],
+      }).unwrap()
+      let at = state.snapshot().document.leaves()[1].start
+      let next = type_markdown(marker, state=state.apply(Select(at, at))).snapshot()
+      let leaf = next.document.leaves()[1]
+      assert_eq(leaf.id, "item")
+      assert_eq(leaf.kind, Todo(checked, kind.list_depth()))
+      assert_eq(leaf.runs, runs)
+      assert_eq(next.selection.focus, { block: "item", offset: 0, })
+    }
   }
-  for literal in ["[] ", "[ ] ", "[x] ", "- [X] ", "- [] ", "* [ ] ", "+ [x] "] {
-    assert_false(
-      type_markdown(literal).snapshot().document.leaves()[0].kind is Todo(_, _),
-    )
+}
+
+///|
+test "task shortcut leaves malformed prefixes pasted text and code literal" {
+  for literal in ["[] ", "[X] ", "Text [ ] "] {
+    assert_eq(type_markdown(literal).snapshot().document.plain_text(), literal)
+  }
+  for old_prefix in ["- [ ]", "- [x]"] {
+    let state = State::new(Document::empty())
+      .unwrap()
+      .apply(PasteText(old_prefix))
+    let snapshot = type_markdown(" ", state~).snapshot()
+    assert_eq(snapshot.document.leaves()[0].kind, Paragraph)
+    assert_eq(snapshot.document.plain_text(), old_prefix + " ")
   }
   let pasted = State::new(Document::empty())
     .unwrap()
-    .apply(PasteText("- [x] Task"))
+    .apply(PasteText("[x] Task"))
   assert_eq(pasted.current.document.leaves()[0].kind, Paragraph)
-  let code = State::new({ blocks: [Text("code", CodeBlock("text"), [])], }).unwrap()
-  assert_eq(
-    type_markdown("- [x] ", state=code).snapshot().document.leaves()[0].kind,
-    CodeBlock("text"),
-  )
+  for kind in [CodeBlock("text"), Todo(true, 0)] {
+    let state = State::new({ blocks: [Text("item", kind, [])], }).unwrap()
+    let leaf = type_markdown("[ ] ", state~).snapshot().document.leaves()[0]
+    assert_eq(leaf.kind, kind)
+    assert_eq(leaf.text, "[ ] ")
+  }
 }
 
 ///|
@@ -142,18 +176,7 @@ test "todo conversion clipboard and moves share existing list structure" {
 }
 
 ///|
-test "task Markdown does not reinterpret a preexisting bullet item" {
-  let state = State::new({ blocks: [Text("a", BulletedList, [])], }).unwrap()
-  assert_eq(
-    type_markdown("[ ] ", state~).snapshot().document.leaves()[0].kind,
-    BulletedList,
-  )
-  let started = type_markdown("- ")
-  let edited = type_markdown(
-    "[ ] ",
-    state=started.apply(SetKind(Paragraph)).apply(SetKind(BulletedList)),
-  )
-  assert_eq(edited.snapshot().document.leaves()[0].kind, BulletedList)
+test "task clipboard exports readable checkbox prefixes" {
   let fragment : Fragment = {
     version: 1,
     blocks: [
@@ -164,27 +187,4 @@ test "task Markdown does not reinterpret a preexisting bullet item" {
     open_end: false,
   }
   assert_eq(fragment.plain_text(), "- [ ] One\n- [x] Two")
-}
-
-///|
-test "todo review cancels a typed task prefix when the caret interrupts it" {
-  let prefix = type_markdown("- ")
-  let edited = type_markdown("long body", state=prefix)
-  let interrupted = type_markdown("[x] ", state=edited.apply(Select(0, 0)))
-  assert_eq(interrupted.snapshot().document.leaves()[0].kind, BulletedList)
-  let partial = type_markdown("- [")
-  let moved = partial.apply(Select(0, 0)).apply(Select(1, 1))
-  assert_eq(
-    type_markdown("x] ", state=moved).snapshot().document.leaves()[0].kind,
-    BulletedList,
-  )
-}
-
-///|
-test "todo review does not revive an interrupted prefix through history or focus" {
-  let prefix = type_markdown("- ")
-  assert_eq(
-    type_markdown("[x] ", state=prefix.end_input_sequence()).snapshot().document.leaves()[0].kind,
-    BulletedList,
-  )
 }

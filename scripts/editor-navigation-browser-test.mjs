@@ -9,6 +9,12 @@ const browser = await ({ chromium, webkit }[engine]).launch({
   ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH } : {}),
 });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
+await context.addInitScript(() => {
+  Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });
+  if (navigator.userAgentData) {
+    Object.defineProperty(navigator.userAgentData, 'platform', { value: 'macOS' });
+  }
+});
 if (process.env.OURDOCS_EDITOR_POLYFILL === '1') {
   await context.addInitScript(() => Object.defineProperty(window, 'EditContext', { value: undefined, configurable: true }));
 }
@@ -88,6 +94,19 @@ try {
   await page.waitForFunction(id => document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id)?.element === document.getElementById(id), await surface.getAttribute('id'));
   await replace('First paragraph.\nSecond paragraph.\nThird paragraph.');
   const paragraphs = (await state()).leaves;
+  const paragraphStart = paragraphs[1].start;
+  const paragraphEnd = paragraphStart + paragraphs[1].text.length;
+  const withinParagraph = paragraphStart + 9;
+  await select(withinParagraph);
+  await press('Meta+ArrowLeft'); await at(paragraphStart, 'Command Left moves to the current paragraph start');
+  await press('Meta+ArrowRight'); await at(paragraphEnd, 'Command Right moves to the current paragraph end');
+  await select(withinParagraph);
+  await press('Meta+Shift+ArrowRight'); await at(paragraphEnd, 'Command Shift Right selects to the paragraph end', withinParagraph);
+  await press('Meta+Shift+ArrowLeft'); await at(paragraphStart, 'Command Shift Left keeps the original selection anchor', withinParagraph);
+  for (const modifier of ['Alt', 'Control']) {
+    await select(withinParagraph);
+    await press(modifier + '+ArrowLeft'); await at(paragraphStart + 7, modifier + ' Left keeps word navigation');
+  }
   await select(paragraphs[2].start);
   await press('ArrowUp'); await at(paragraphs[1].start, 'Up from the third paragraph visits the second paragraph');
   await press('ArrowUp'); await at(0, 'a second Up reaches the first paragraph');
@@ -153,6 +172,10 @@ try {
   await press('ArrowUp');
   const wrappedStart = await state();
   check(wrappedStart.focus >= rows[1].start && wrappedStart.focus < rows[2].start, 'Up at the start of a wrapped row visits the preceding row');
+  await select(wrapped);
+  await press('Meta+ArrowLeft'); await at(0, 'Command Left crosses wrapped rows to the start of the paragraph');
+  await select(wrapped);
+  await press('Meta+ArrowRight'); await at((await state()).leaves[0].text.length, 'Command Right crosses wrapped rows to the end of the paragraph');
 
   const longParagraph = 'mmmmmmmmmm '.repeat(18).trim();
   await replace(`First paragraph.\n${longParagraph}\nThird paragraph.`);

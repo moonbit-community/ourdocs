@@ -39,24 +39,82 @@ test "Tab indents siblings with descendants and Shift Tab restores the subtree" 
 }
 
 ///|
-test "list type conversion continuation and empty item exit preserve nested levels" {
+test "list type conversion and empty item continuation preserve nested levels" {
   let nested = nested_fixture().apply(Select(6, 6)).apply(IndentList)
   let converted = nested.apply(SetKind(BulletedList))
   assert_eq(converted.current.document.leaves()[1].kind, NestedList(false, 1))
   let split = converted.apply(Select(11, 11)).apply(Insert("\n"))
   assert_eq(split.current.document.leaves()[2].kind, NestedList(false, 1))
-  let outdent = split.apply(Insert("\n"))
-  assert_eq(outdent.current.document.leaves()[2].kind, BulletedList)
+  let continued = split.apply(Insert("\n"))
+  assert_eq(continued.current.document.leaves()[1:4].map(leaf => leaf.kind), [
+    NestedList(false, 1),
+    NestedList(false, 1),
+    NestedList(false, 1),
+  ])
   assert_eq(
-    outdent.apply(Insert("\n")).current.document.leaves()[2].kind,
-    Paragraph,
+    continued.current.selection.focus.block,
+    continued.current.document.leaves()[3].id,
   )
   let backspace = nested.apply(Backspace)
-  assert_eq(backspace.current.document.leaves()[1].kind, NumberedList)
   assert_eq(
     backspace.current.document.plain_text(),
     nested.current.document.plain_text(),
   )
+  assert_eq(backspace.current.document, nested.current.document)
+}
+
+///|
+test "Backspace removes an empty list item and preserves its neighbors and children" {
+  let state = State::new({
+    blocks: [
+      Text("root", BulletedList, [{ text: "Parent", marks: [], }]),
+      Text("before", NestedList(false, 1), [{ text: "Before", marks: [], }]),
+      Text("empty", NestedList(false, 1), []),
+      Text("child", NestedList(false, 2), [{ text: "Child", marks: [Bold], }]),
+      Text("after", NestedList(false, 1), [{ text: "After", marks: [], }]),
+    ],
+  }).unwrap()
+  let at = state.current.document.leaves()[2].start
+  let deleted = state.apply(Select(at, at)).apply(Backspace)
+  let leaves = deleted.current.document.leaves()
+  assert_eq(leaves.map(leaf => leaf.id), ["root", "before", "child", "after"])
+  assert_eq(leaves.map(leaf => leaf.kind.list_depth()), [0, 1, 2, 1])
+  assert_eq(deleted.current.selection.focus, { block: "before", offset: 6, })
+  assert_eq(deleted.operations(), [RemoveTextBlock("empty")])
+}
+
+///|
+test "Backspace treats an empty nested item before shallower items as a middle item" {
+  let before = Text("before", NestedList(false, 2), [
+    { text: "Before", marks: [], },
+  ])
+  let state = State::new({
+    blocks: [
+      Text("root", BulletedList, [{ text: "Parent", marks: [], }]),
+      Text("branch", NestedList(false, 1), [{ text: "Branch", marks: [], }]),
+      before,
+      Text("empty", NestedList(false, 2), []),
+      Text("next", NestedList(false, 1), [{ text: "Next", marks: [], }]),
+      Text("final", BulletedList, []),
+    ],
+  }).unwrap()
+  let leaves = state.snapshot().document.leaves()
+  let deleted = state
+    .apply(Select(leaves[3].start, leaves[3].start))
+    .apply(Backspace)
+  assert_eq(deleted.operations(), [RemoveTextBlock("empty")])
+  assert_eq(
+    deleted.snapshot().document.blocks,
+    [
+      ..state.snapshot().document.blocks[:3],
+      ..state.snapshot().document.blocks[4:],
+    ],
+  )
+  assert_eq(deleted.snapshot().selection.focus, { block: "before", offset: 6, })
+  let end = deleted.snapshot().document.leaves().last().unwrap().start
+  let converted = deleted.apply(Select(end, end)).apply(Backspace)
+  assert_eq(converted.operations(), [SetBlockKind("final", Paragraph)])
+  assert_eq(converted.snapshot().selection.focus, { block: "final", offset: 0, })
 }
 
 ///|
@@ -128,17 +186,16 @@ test "orphan projection and maximum list depth remain bounded without repair ope
 }
 
 ///|
-test "Enter at a parent end continues after its existing descendants" {
+test "Enter at a parent end inserts the sibling before its existing descendants" {
   let state = nested_fixture().apply(Select(6, 6)).apply(IndentList)
   let next = state.apply(Select(5, 5)).apply(Insert("\n"))
   assert_eq(
     next.current.document.plain_text(),
-    "Alpha\nBravo\n\nCharlie\nDelta",
+    "Alpha\n\nBravo\nCharlie\nDelta",
   )
-  assert_eq(next.current.document.list_subtree("a"), ["a", "b"])
-  assert_eq(next.current.document.leaves()[2].kind, NumberedList)
-  assert_eq(
-    next.current.selection.focus.block,
-    next.current.document.leaves()[2].id,
-  )
+  let sibling = next.current.document.leaves()[1]
+  assert_eq(next.current.document.list_subtree("a"), ["a"])
+  assert_eq(next.current.document.list_subtree(sibling.id), [sibling.id, "b"])
+  assert_eq(sibling.kind, NumberedList)
+  assert_eq(next.current.selection.focus, { block: sibling.id, offset: 0, })
 }

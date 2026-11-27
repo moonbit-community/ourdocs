@@ -16,6 +16,7 @@ extern "js" fn register(
   #|    const selectionName = 'ourdocs-blocks-selection';
   #|    const imeName = 'ourdocs-blocks-ime';
   #|    const dragSourceName = 'ourdocs-blocks-drag-source';
+  #|    const macOS = /Mac/i.test(navigator.userAgentData?.platform || navigator.platform || '');
   #|    const manager = { entries: new Map(), active: null, attached: null, context: null, composing: false, owner: null };
   #|    const available = () => typeof Highlight === 'function' && !!globalThis.CSS?.highlights;
   #|    const send = (entry, kind, values = {}) => {
@@ -1098,8 +1099,8 @@ extern "js" fn register(
   #|      if(event.target.closest?.(codeChrome))return;
   #|      if(event.target.closest?.(".blocks-todo-control,.blocks-todo-due,.blocks-image button,[data-table-axis],[data-table-cell-select],[data-table-insert],[data-resize-column],[data-resize-row],[data-heading-toggle]"))return;
   #|      if (manager.active === entry && !entry.state.readOnly) manager.context.focus?.();
-  #|      // WebKit can deliver the confirming Enter after compositionend.
-  #|      if (event.isComposing || manager.composing || (event.key === 'Enter' && event.keyCode === 229)) return;
+  #|      // WebKit can deliver an IME-handled keydown after compositionend.
+  #|      if (event.isComposing || manager.composing || event.keyCode === 229) return;
   #|      const modifier = event.metaKey || event.ctrlKey;
   #|      const { anchor, focus, text, readOnly } = entry.state;
   #|      const start = Math.min(anchor, focus), end = Math.max(anchor, focus);
@@ -1125,16 +1126,18 @@ extern "js" fn register(
   #|      if (command) { event.preventDefault(); if (!readOnly) send(entry, command); return; }
   #|      const codeLeaf = entry.state.leaves.find(leaf => leaf.language && focus >= leaf.start && focus <= leaf.start + leaf.text.length);
   #|      const cell=leafElement(entry,entry.state.leaves.find(leaf=>focus<=leaf.start+leaf.text.length)?.id)?.closest('[data-table-cell]');
-  #|      if(cell&&!modifier&&!event.altKey&&event.key==='Tab'){event.preventDefault();if(!readOnly)send(entry,event.shiftKey?'table-previous':'table-next');return;}
   #|      if(cell&&modifier&&!event.altKey&&!event.shiftKey&&event.key==='Enter'){const leaf=leafElement(entry,entry.state.leaves.find(leaf=>focus<=leaf.start+leaf.text.length)?.id);if(leaf?.parentElement?.classList.contains('blocks-table-cell-content')){event.preventDefault();if(!readOnly)send(entry,'table-submit');return;}}
-  #|      if(codeLeaf && !readOnly && !modifier && !event.altKey && event.key === "Tab"){ event.preventDefault(); send(entry,event.shiftKey?"outdent-code":"indent-code"); return; }
+  #|      if(codeLeaf && !cell && !readOnly && !modifier && !event.altKey && event.key === "Tab"){ event.preventDefault(); send(entry,event.shiftKey?"outdent-code":"indent-code"); return; }
   #|      if(codeLeaf && !readOnly && modifier && event.key === "Enter"){ event.preventDefault(); send(entry,"exit-code"); return; }
   #|      if (event.key === 'Tab' && !modifier && !event.altKey && !readOnly) {
-  #|        const selected = start === end ? entry.state.leaves.filter(leaf => focus >= leaf.start && focus <= leaf.start + leaf.text.length) : entry.state.leaves.filter(leaf => leaf.start < end && leaf.start + leaf.text.length >= start);
+  #|        const selected = start === end
+  #|          ? entry.state.leaves.filter(leaf => focus >= leaf.start && focus <= leaf.start + leaf.text.length)
+  #|          : entry.state.leaves.filter(leaf => leaf.start < end && leaf.start + leaf.text.length >= start);
   #|        if (selected.length && selected.every(leaf => leaf.list)) {
   #|          event.preventDefault(); send(entry, event.shiftKey ? 'outdent-list' : 'indent-list'); return;
   #|        }
   #|      }
+  #|      if(cell&&!modifier&&!event.altKey&&event.key==='Tab'){event.preventDefault();if(!readOnly)send(entry,event.shiftKey?'table-previous':'table-next');return;}
   #|      if (event.key === 'Enter') { event.preventDefault(); if (!readOnly) send(entry, event.shiftKey ? 'soft-enter' : 'enter'); return; }
   #|      if (event.key === 'Backspace' || event.key === 'Delete') {
   #|        event.preventDefault();
@@ -1185,10 +1188,16 @@ extern "js" fn register(
   #|        let insideCode = null;
   #|        let emptyCodeSide = null;
   #|        const backwards = event.key === 'ArrowLeft';
+  #|        const horizontal = backwards || event.key === 'ArrowRight';
+  #|        const paragraphEdge = horizontal && macOS && event.metaKey && !event.ctrlKey && !event.altKey;
   #|        const up = event.key === 'ArrowUp';
   #|        const navigationFocus = event.shiftKey && event.key.startsWith('Arrow') && wholeCodeBlock(codeLeaf, start, end)
   #|          ? codeLeaf.start + (backwards || up ? 0 : codeLeaf.text.length) : focus;
-  #|        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+  #|        if (paragraphEdge) {
+  #|          const paragraph = entry.state.leaves.find(leaf => navigationFocus <= leaf.start + leaf.text.length) || entry.state.leaves.at(-1);
+  #|          next = paragraph.start + (backwards ? 0 : paragraph.text.length);
+  #|          if (inlineCodeBoundary(entry, next)) insideCode = false;
+  #|        } else if (horizontal) {
   #|          const side = entry.state.emptyInlineCodeSide;
   #|          if (side && !modifier && !event.altKey && !event.shiftKey) {
   #|            const leaving = backwards ? 'before' : 'after';
@@ -1253,7 +1262,7 @@ extern "js" fn register(
   #|          emptyCodeSide=null;
   #|        }
   #|        if (!emptyCodeSide && entry.state.emptyInlineCodes.includes(next)) {
-  #|          emptyCodeSide = event.key === 'End' ? 'after' : 'before';
+  #|          emptyCodeSide = event.key === 'End' || paragraphEdge && !backwards ? 'after' : 'before';
   #|        }
   #|        const atom=entry.state.leaves.find(leaf=>leaf.is_atom&&(next===leaf.start||next===leaf.start+1));
   #|        if(atom&&!event.shiftKey&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)&&!(start===atom.start&&end===atom.start+1)){

@@ -6,9 +6,7 @@ A task is a list item with an independent completion value. It uses the same doc
 
 Insert To-do list from the slash menu (`/todo`, `/task`, or `/checklist` search), convert a text block through Turn into, or choose it from the shared Insert above/below submenu. Conversion retains text, marks, block identity, and existing list depth.
 
-Typing `- [ ] ` or `- [x] ` at the start of a paragraph converts it into an unchecked or checked task. The final space triggers conversion. The existing hyphen-list shortcut may first remove `- `; a local, nonpersistent input state associates the following checkbox prefix with that typed hyphen. Standalone brackets, existing bullet items, `*`/`+` list prefixes, uppercase `X`, pasted text, inline-code prefixes, and code blocks never trigger task conversion. Undo restores the literal checkbox prefix; redo restores the task.
-
-The pending shortcut recognizes only continuous input at the end of that prefix. Editing ordinary text, moving the caret, leaving the editor, navigating history, or receiving an edit to the prefix block cancels it. Unrelated remote edits and duplicate updates do not interrupt typing.
+Type `[ ]` or `[x]` followed by Space at the start of a paragraph, heading, or ordinary list item to create an unchecked or checked task. The shortcut keeps the block's text, inline formatting, and existing list depth. One Undo restores the previous block type and the literal prefix with its trailing space. Redo restores the task.
 
 Each native checkbox has an accessible name from its task text, with a localized fallback for an empty item. Pointer clicks and Space change completion without replacing the text or logical selection. Native focus indication is preserved. Read-only and composition disable completion changes. Checked text is muted and struck through without modifying stored inline marks; nested children keep their independent appearance and completion.
 
@@ -16,7 +14,7 @@ Use `/due` inside a task or **Set due date** in its block menu. The `/date` form
 
 A date-only deadline includes the entire day in the saved time zone. A deadline with a time stores a fixed instant and displays the original date and time. The form shows the time zone and asks for a different time when the chosen minute is skipped or repeated at a clock change. Deadline changes have local undo history, and updates to the text and completion can merge independently.
 
-Enter splits or continues a task with a new unchecked item. The original item retains its completion, and continuing a parent inserts after its complete child subtree. Enter in an empty item and Backspace at its first position use ordinary list outdent/exit behavior. Tab and Shift+Tab share list indentation. Completing a parent never completes its children automatically.
+Enter splits or continues a task with a new unchecked item. The original item retains its completion. Splitting a parent places its existing children beneath the new item. Empty tasks follow the same Backspace rules as ordinary [list items](list-blocks.md). Tab and Shift+Tab share list indentation. Completing a parent never completes its children automatically.
 
 Checked and unchecked siblings render in one native unordered list. Mixed task, bulleted, and numbered children retain their own families. Moving or deleting a parent uses the complete list subtree. Tasks inside quotes and table cells use the same rules and input root.
 

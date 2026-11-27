@@ -202,6 +202,10 @@ try {
   await page.keyboard.press('Enter');
   await frames();
   check(await surface(left).locator('[data-block-id]').count() === 3, 'Enter splits a block');
+  assert.deepEqual(await surface(left).locator('blockquote h2').allTextContents(), ['Alpha', ' beta']);
+  await page.keyboard.press('Backspace');
+  await frames();
+  check(await surface(left).locator('blockquote p').textContent() === ' beta', 'Backspace first removes the new heading format');
   await page.keyboard.press('Backspace');
   await frames();
   check(await text(left) === 'Alpha beta\nGamma delta'&&await surface(left).locator('blockquote [data-block-id]').count()===1,'Backspace joins quoted siblings within their container');

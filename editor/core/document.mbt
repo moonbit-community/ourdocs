@@ -403,7 +403,6 @@ pub fn State::new(
     next_id: 1,
     prefix,
     read_only,
-    markdown_task: None,
     selected_empty_code: None,
     empty_inline_codes: [],
     empty_inline_code_side: None,

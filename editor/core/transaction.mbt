@@ -319,6 +319,7 @@ fn replace_text(
   parts? : Array[String],
   preserve_empty_code~ : Bool = false,
   insert_marks? : Array[Mark],
+  split_heading~ : Bool = false,
 ) -> State {
   let doc = state.current.document
   let { anchor: left, focus: right, } = snap_selection(doc, {
@@ -447,13 +448,20 @@ fn replace_text(
     state.current.marks
   }
   let marks = if first.kind.is_code() { [] } else { typing_marks.copy() }
+  let keep_heading = split_heading &&
+    first.kind is Heading(_) &&
+    left.block == right.block &&
+    right.offset < first.text.length()
   let replacements : Array[Block] = []
+  let new_ids : Array[String] = []
   let mut next_id = state.next_id
   for index, part in parts {
     let (id, next) = if index == 0 {
       (first.id, next_id)
     } else {
-      fresh_id(doc, next_id, state.prefix)
+      let (id, next) = fresh_id(doc, next_id, state.prefix)
+      new_ids.push(id)
+      (id, next)
     }
     next_id = next
     let runs : Array[Run] = if index == 0 {
@@ -470,7 +478,7 @@ fn replace_text(
     replacements.push(
       Text(
         id,
-        if index == 0 {
+        if index == 0 || keep_heading {
           first.kind
         } else {
           first.kind.continuation_kind()
@@ -512,6 +520,16 @@ fn replace_text(
   } else {
     None
   }
+  let replacement : Operation = if first.kind.is_code() ||
+    parts.any(part => part.contains("\n")) {
+    ReplaceParts(left, right, parts, marks, new_ids)
+  } else {
+    ReplaceRange(left, right, inserted, marks, new_ids)
+  }
+  let operations = [replacement]
+  if keep_heading && new_ids is [id] {
+    operations.push(SetBlockKind(id, first.kind))
+  }
   let next = record(
     { ..state, empty_inline_codes: rebased, empty_inline_code_side: side, },
     {
@@ -520,35 +538,7 @@ fn replace_text(
       marks: typing_marks,
     },
     next_id,
-    [
-      if first.kind.is_code() || parts.any(part => part.contains("\n")) {
-        ReplaceParts(
-          left,
-          right,
-          parts,
-          marks,
-          replacements.filter_map(block => {
-            match block {
-              Text(id, _, _) if id != first.id => Some(id)
-              _ => None
-            }
-          }),
-        )
-      } else {
-        ReplaceRange(
-          left,
-          right,
-          inserted,
-          marks,
-          replacements.filter_map(block => {
-            match block {
-              Text(id, _, _) if id != first.id => Some(id)
-              _ => None
-            }
-          }),
-        )
-      },
-    ],
+    operations,
   )
   if empties_inline_code {
     next.open_empty_inline_code(point, typing_marks)
@@ -877,19 +867,7 @@ fn exit_empty_quote(state : State) -> State? {
 ///|
 fn State::apply_literal(self : State, command : Command) -> State {
   let selected_empty_code = self.selected_empty_code
-  let self = {
-    ..self,
-    operations: [],
-    selected_empty_code: None,
-    markdown_task: match command {
-      Insert(_) | InputText(_, _, _) => self.markdown_task
-      Select(anchor, focus) if anchor == focus &&
-        self.current.selection.anchor == self.current.selection.focus &&
-        focus == self.current.document.offset_of(self.current.selection.focus) =>
-        self.markdown_task
-      _ => None
-    },
-  }
+  let self = { ..self, operations: [], selected_empty_code: None, }
   match command {
     Select(anchor, focus) => {
       let next = {
@@ -1035,9 +1013,7 @@ fn State::apply_literal(self : State, command : Command) -> State {
         return exit_atomic(self)
       }
       if text == "\n" && start == end {
-        let leaf = self.current.document
-          .leaves()
-          .filter(leaf => leaf.id == self.current.selection.focus.block)[0]
+        let leaf = active
         if leaf.kind.is_code() {
           let offset = self.current.selection.focus.offset
           let prefix = leaf.text[:offset]
@@ -1062,23 +1038,14 @@ fn State::apply_literal(self : State, command : Command) -> State {
             "\n" + prefix[:indent].to_owned(),
           )
         }
-        if leaf.text.is_empty() && leaf.kind.is_list() {
-          return indent_list(self, true)
-        }
-        if continue_parent_list(self) is Some(next) {
+        if !leaf.kind.is_list() && exit_empty_quote(self) is Some(next) {
           return next
         }
-        if exit_empty_quote(self) is Some(next) {
-          return next
-        }
-        let leaf = self.current.document
-          .leaves()
-          .filter(leaf => leaf.id == self.current.selection.focus.block)[0]
-        if leaf.text.is_empty() && leaf.kind != Paragraph {
+        if leaf.text.is_empty() && leaf.kind is Heading(_) {
           return self.apply(SetKind(Paragraph))
         }
       }
-      replace_text(self, start, end, text)
+      replace_text(self, start, end, text, split_heading=text == "\n")
     }
     Backspace | DeleteForward => {
       match (self.empty_inline_code_side, command) {

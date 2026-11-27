@@ -54,62 +54,6 @@ test "todo review keeps every local command projection consistent with storage" 
 }
 
 ///|
-test "task shortcut provenance ends on focus loss and history navigation" {
-  for interruption in ["blur", "undo-redo"] {
-    let a = Session::new(client_id=1911UL, initial=@core.Document::empty()).unwrap()
-    defer a.destroy()
-    a.set_focused(true)
-    a.dispatch(Insert("-"))
-    a.dispatch(Insert(" "))
-    if interruption == "blur" {
-      a.set_focused(false)
-      a.set_focused(true)
-    } else {
-      a.dispatch(Undo)
-      a.dispatch(Redo)
-    }
-    for ch in "[x] " {
-      a.dispatch(Insert(ch.to_string()))
-    }
-    assert_eq(a.view().snapshot.document.leaves()[0].kind, @core.BulletedList)
-    assert_eq(a.view().snapshot.document.plain_text(), "[x] ")
-  }
-}
-
-///|
-test "remote content cannot complete a locally armed task shortcut" {
-  let a = Session::new(client_id=1921UL, initial=@core.Document::empty()).unwrap()
-  defer a.destroy()
-  for ch in "- " {
-    a.dispatch(Insert(ch.to_string()))
-  }
-  let b = Session::join(client_id=1922UL, a.export_update()).unwrap()
-  defer b.destroy()
-  b.dispatch(Insert("[x]"))
-  a.receive(b.export_update()).unwrap()
-  a.dispatch(Insert(" "))
-  assert_eq(a.view().snapshot.document.leaves()[0].kind, @core.BulletedList)
-}
-
-///|
-test "remote task prefix edits end local shortcut recognition" {
-  let a = Session::new(client_id=1931UL, initial=@core.Document::empty()).unwrap()
-  defer a.destroy()
-  for ch in "- [ ]" {
-    a.dispatch(Insert(ch.to_string()))
-  }
-  let b = Session::join(client_id=1932UL, a.export_update()).unwrap()
-  defer b.destroy()
-  b.dispatch(Select(1, 2))
-  b.dispatch(Insert("x"))
-  a.receive(b.export_update()).unwrap()
-  assert_eq(a.view().snapshot.selection.focus.offset, 3)
-  a.dispatch(Insert(" "))
-  assert_eq(a.view().snapshot.document.leaves()[0].kind, @core.BulletedList)
-  assert_eq(a.view().snapshot.document.plain_text(), "[x] ")
-}
-
-///|
 test "unrelated remote edits and duplicate updates preserve a local task prefix" {
   let a = Session::new(client_id=1941UL, initial={
     blocks: [
@@ -118,7 +62,7 @@ test "unrelated remote edits and duplicate updates preserve a local task prefix"
     ],
   }).unwrap()
   defer a.destroy()
-  for ch in "- [x]" {
+  for ch in "[x]" {
     a.dispatch(Insert(ch.to_string()))
   }
   let b = Session::join(client_id=1942UL, a.export_update()).unwrap()

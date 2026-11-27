@@ -161,7 +161,6 @@ pub struct State {
   next_id : Int32
   prefix : String
   read_only : Bool
-  markdown_task : String?
   selected_empty_code : String?
   empty_inline_codes : Array[EmptyInlineCode]
   empty_inline_code_side : EmptyInlineCodeSide?
@@ -280,11 +279,10 @@ pub fn State::empty_inline_code_side(self : State) -> EmptyInlineCodeSide? {
 }
 
 ///|
-/// Focus loss and history navigation end transient typed-prefix recognition.
+/// Focus loss and history navigation clear temporary code selections.
 pub fn State::end_input_sequence(self : State) -> State {
   {
     ..self,
-    markdown_task: None,
     selected_empty_code: None,
     empty_inline_code_side: if self.empty_inline_code_side is Some(Selected) {
       Some(Inside)
@@ -295,8 +293,7 @@ pub fn State::end_input_sequence(self : State) -> State {
 }
 
 ///|
-/// Refresh from the committed store. A typed prefix survives only when its
-/// block and selection are unchanged; anchors recover selection after imports.
+/// Refresh from the committed store. Anchors recover selection after imports.
 /// Empty code points, when supplied, are resolved in the order returned by
 /// `empty_inline_code_points()`.
 pub fn State::refresh(
@@ -324,18 +321,10 @@ pub fn State::refresh(
       })
       .filter_map(code => code)
   }
-  let markdown_task = if self.markdown_task is Some(id) &&
-    self.current.selection == selection &&
-    self.current.document.block(id) == document.block(id) {
-    Some(id)
-  } else {
-    None
-  }
   let refreshed = {
     ..self,
     current: { ..self.current, document, selection, },
     operations: [],
-    markdown_task,
     empty_inline_codes,
     selected_empty_code: self.selected_empty_code.filter(id => {
       selection.anchor == selection.focus &&

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium, webkit } from 'playwright';
-import { chooseBlockType } from './editor-test-actions.mjs';
+import { chooseBlockType, openBlockActions } from './editor-test-actions.mjs';
 
 const engine = process.env.OURDOCS_EDITOR_BROWSER || 'chromium';
 const compatibility = process.env.OURDOCS_EDITOR_POLYFILL === '1';
@@ -63,24 +63,40 @@ try {
   await waitTags(['LI', 'LI', 'LI']);
   check(await surface(left).locator('ul').count() === 1 && await surface(left).locator('ul > li').count() === 3, 'Enter continues one list without typed bullet characters');
   await page.keyboard.press('Enter');
-  await waitTags(['LI', 'LI', 'P']);
-  check(await surface(left).locator('li > [data-block-id]').first().getAttribute('data-block-id') === original, 'continuing and exiting retain the original item identity');
-  check(await surface(left).locator('p').textContent() === '', 'Enter on an empty item exits into a paragraph');
-  await synced('First item\nSecond item\n');
+  await waitTags(['LI', 'LI', 'LI', 'LI']);
+  check(await surface(left).locator('li > [data-block-id]').first().getAttribute('data-block-id') === original, 'continuing the list retains the original item identity');
+  await synced('First item\nSecond item\n\n');
   await page.keyboard.press('ControlOrMeta+z');
   await waitTags(['LI', 'LI', 'LI']);
   await page.keyboard.press('ControlOrMeta+Shift+z');
+  await waitTags(['LI', 'LI', 'LI', 'LI']);
+  check(true, 'Enter continues an empty item in one undoable step');
+  await page.keyboard.press('Backspace');
+  await waitTags(['LI', 'LI', 'LI', 'P']);
+  await synced('First item\nSecond item\n\n');
+  await page.keyboard.press('Backspace');
+  await waitTags(['LI', 'LI', 'LI']);
+  await select(2);
+  await page.keyboard.press('Backspace');
   await waitTags(['LI', 'LI', 'P']);
-  check(true, 'list exit is a single undoable action');
 
   await select(0);
   await page.keyboard.press('Backspace');
   await waitTags(['P', 'LI', 'P']);
   check(await surface(left).locator('p').first().textContent() === 'First item', 'Backspace at the first item removes its list marker without deleting text');
   await page.keyboard.press('ControlOrMeta+z'); await waitTags(['LI', 'LI', 'P']);
-  await select(1); await page.keyboard.press('Backspace'); await waitTags(['LI', 'P', 'P']);
-  check(await surface(left).locator('p').first().textContent() === 'Second item', 'Backspace at another item preserves it as a separate paragraph');
+  await select(1); await page.keyboard.press('Backspace'); await waitTags(['LI', 'P']);
+  await synced('First itemSecond item\n');
+  check(await surface(left).locator('li > [data-block-id]').first().textContent() === 'First itemSecond item', 'Backspace joins the last nonempty item to the adjacent list item');
   await page.keyboard.press('ControlOrMeta+z'); await waitTags(['LI', 'LI', 'P']);
+
+  await select(1);
+  await openBlockActions(left, await surface(left).locator('[data-block-id]').nth(1).getAttribute('data-block-id'));
+  const menu = left.locator('[data-command-menu]');
+  await menu.locator('[data-tip-active="true"]').filter({ hasText: 'Press Tab to indent or Shift+Tab to outdent' }).waitFor();
+  check(await menu.locator('[data-tip-active="true"]').isVisible(), 'list block actions display the indentation tip');
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'hidden' });
 
   await select(0, 0, 5); await left.getByRole('toolbar').waitFor();
   await left.getByRole('button', { name: 'Bold', exact: true }).click();

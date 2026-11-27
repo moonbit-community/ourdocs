@@ -103,6 +103,30 @@ fn record_move(
 }
 
 ///|
+/// A removed marker can change the replay position of entries that were
+/// initially placed next to it in physical order. Keep the surviving order.
+fn preserve_order_after_removal(
+  store : Store,
+  before : Array[Entry],
+  removed : String,
+) -> Unit {
+  let mut actual = ordered_entries(store).map(item => item.id)
+  let surviving = Set::from_array(actual)
+  let expected = before
+    .filter(item => item.id != removed && surviving.contains(item.id))
+    .map(item => item.id)
+  if expected.length() != actual.length() {
+    return
+  }
+  for index, id in expected {
+    if actual[index] != id {
+      record_move(store, id, actual[index], false)
+      actual = ordered_entries(store).map(item => item.id)
+    }
+  }
+}
+
+///|
 /// A container owns its dormant cells as well as currently visible leaves.
 /// Rebase and move the complete historical subtree in the same transaction so
 /// deleted-axis markers cannot pin its projection to an earlier parent.

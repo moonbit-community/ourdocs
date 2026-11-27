@@ -55,6 +55,17 @@ try{
  }
  await reset('before 中文😀 ');await typed('**word**');check((await state()).text==='before 中文😀 word'&&await surface.locator('strong').textContent()==='word','Unicode prefix preserves UTF-16 caret and marks');await undoSource('before 中文😀 **word**');
  await reset('##suffix');await select(2);await typed(' ');check(await surface.locator('h2').textContent()==='suffix'&&(await state()).focus===0,'heading conversion preserves suffix when typing at its prefix');
+ await reset();
+ await typed('### ');
+ await page.keyboard.insertText('Keep this heading');
+ await select(0);
+ const headingId = (await state()).leaves[0].id;
+ await typed('## ');
+ const heading = surface.locator('h2[data-block-id=' + JSON.stringify(headingId) + ']');
+ await heading.waitFor();
+ check(await heading.textContent() === 'Keep this heading' && (await state()).focus === 0, 'a typed prefix changes the existing heading level in place');
+ await undoSource('## Keep this heading');
+ check(await heading.count() === 1, 'redo restores the changed heading');
  await reset();await typed('---\n');check(await surface.locator('[data-block-atomic]').count()===1,'divider uses the unified typed rule');await undoSource('---\n');
  await reset();await paste('# title **literal**');check(await surface.locator('h1,strong').count()===0&&(await state()).text==='# title **literal**','plain clipboard paste bypasses all Markdown rules');
  await reset('Before ');await paste(tick.repeat(2));check((await state()).text==='Before '+tick.repeat(2)&&await emptyCode.count()===0,'pasting the pair leaves the backticks literal');

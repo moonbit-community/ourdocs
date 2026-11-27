@@ -91,6 +91,7 @@ pub fn chrome(
       Some(Text(_, Paragraph, _)) => Some("editor.textTipDrop")
       Some(Text(_, Heading(_), _)) if document.heading_section(block).length() >
         1 => Some("editor.headingTipMoveSection")
+      Some(Text(_, kind, _)) if kind.is_list() => Some("editor.listTipIndent")
       _ => None
     }
   })

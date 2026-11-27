@@ -30,25 +30,23 @@ test "list splits and multiline replacements retain kind identity marks and quot
 }
 
 ///|
-test "empty list Enter exits the list before its surrounding quote" {
+test "Enter continues an empty list item inside its surrounding quote" {
   for kind in [BulletedList, NumberedList] {
     let state = State::new({
       blocks: [Quote("quote", [Text("item", kind, [])])],
     }).unwrap()
-    let exited = state.apply(Insert("\n"))
-    assert_eq(exited.current.document.blocks, [
-      Quote("quote", [Text("item", Paragraph, [])]),
+    let continued = state.apply(Insert("\n")).snapshot()
+    let next = continued.selection.focus.block
+    assert_true(next != "item")
+    assert_eq(continued.document.blocks, [
+      Quote("quote", [Text("item", kind, []), Text(next, kind, [])]),
     ])
-    assert_eq(exited.operations, [SetBlockKind("item", Paragraph)])
-    assert_eq(exited.current.selection, state.current.selection)
-    assert_eq(exited.apply(Insert("\n")).current.document.blocks, [
-      Text("item", Paragraph, []),
-    ])
+    assert_eq(continued.selection.focus.offset, 0)
   }
 }
 
 ///|
-test "Backspace at a list start removes its marker without merging or deleting text" {
+test "Backspace removes the first list marker and joins adjacent items of the same kind" {
   let initial : Document = {
     blocks: [
       Text("a", BulletedList, [{ text: "One", marks: [Italic], }]),
@@ -60,12 +58,12 @@ test "Backspace at a list start removes its marker without merging or deleting t
   assert_eq(first.current.document.leaves()[0].kind, Paragraph)
   assert_eq(first.current.document.plain_text(), "One\nTwo")
   let second = state.apply(Select(4, 4)).apply(Backspace)
-  assert_eq(second.current.document.leaves().map(leaf => leaf.id), ["a", "b"])
-  assert_eq(second.current.document.leaves().map(leaf => leaf.kind), [
-    BulletedList,
-    Paragraph,
-  ])
-  assert_eq(second.current.document.plain_text(), "One\nTwo")
+  assert_eq(second.current.document.leaves().map(leaf => leaf.id), ["a"])
+  assert_eq(second.current.document.leaves()[0].kind, BulletedList)
+  assert_eq(second.current.document.plain_text(), "OneTwo")
+  assert_eq(second.current.selection.focus, { block: "a", offset: 3, })
+  let mixed = state.apply(Select(4, 4)).apply(SetKind(NumberedList))
+  assert_eq(mixed.apply(Backspace).snapshot(), mixed.snapshot())
   let joined = state.apply(Select(3, 3)).apply(DeleteForward)
   assert_eq(joined.current.document.plain_text(), "OneTwo")
   assert_eq(joined.current.document.leaves()[0].kind, BulletedList)
