@@ -1098,8 +1098,8 @@ extern "js" fn register(
   #|      if(event.target.closest?.(codeChrome))return;
   #|      if(event.target.closest?.(".blocks-todo-control,.blocks-todo-due,.blocks-image button,[data-table-axis],[data-table-cell-select],[data-table-insert],[data-resize-column],[data-resize-row],[data-heading-toggle]"))return;
   #|      if (manager.active === entry && !entry.state.readOnly) manager.context.focus?.();
-  #|      // WebKit can deliver the confirming Enter after compositionend.
-  #|      if (event.isComposing || manager.composing || (event.key === 'Enter' && event.keyCode === 229)) return;
+  #|      // WebKit can deliver an IME-handled keydown after compositionend.
+  #|      if (event.isComposing || manager.composing || event.keyCode === 229) return;
   #|      const modifier = event.metaKey || event.ctrlKey;
   #|      const { anchor, focus, text, readOnly } = entry.state;
   #|      const start = Math.min(anchor, focus), end = Math.max(anchor, focus);

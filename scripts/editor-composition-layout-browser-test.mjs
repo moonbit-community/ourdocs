@@ -40,6 +40,26 @@ try{
   check(result.after===result.confirmed,'beforeinput marked as composing does not insert a newline');
   await page.keyboard.press('Enter');
   check(await surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.text)===result.after+'\n','ordinary Enter following IME confirmation still inserts one newline');
+
+  await page.keyboard.insertText('Z');
+  const cancellation = await surface.evaluate(element => {
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
+    const input = element.shadowRoot.querySelector('textarea');
+    const before = entry.state.text;
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, composed: true }));
+    input.value += 'j';
+    input.setSelectionRange(input.value.length, input.value.length);
+    input.dispatchEvent(new InputEvent('input', { inputType: 'insertCompositionText', data: 'j', isComposing: true, bubbles: true, composed: true }));
+    const preedit = entry.state.text;
+    input.dispatchEvent(new CompositionEvent('compositionend', { data: '', bubbles: true, composed: true }));
+    const backspace = new KeyboardEvent('keydown', { key: 'Backspace', keyCode: 229, bubbles: true, composed: true, cancelable: true });
+    input.dispatchEvent(backspace);
+    return { before, preedit, after: entry.state.text, focus: entry.state.focus, prevented: backspace.defaultPrevented };
+  });
+  check(cancellation.preedit === cancellation.before + 'j', 'the last IME letter is present before cancellation');
+  check(cancellation.after === cancellation.before && cancellation.focus === cancellation.before.length && !cancellation.prevented, 'IME-handled Backspace cancels the preedit without deleting committed text or moving the caret');
+  await page.keyboard.press('Backspace');
+  check(await surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.text)===cancellation.before.slice(0, -1),'a separate Backspace deletes one character normally');
  }
  await cdp?.detach();console.log(`Composition layout passed (${assertions} assertions; ${engine}${compatibility?'; compatibility':''}).`);
 }finally{await context.close();await browser.close();}
