@@ -136,7 +136,7 @@ test "split and merge keep marks and create unique IDs across edits" {
   let state = make().apply(Select(8, 8)).apply(Insert("\n"))
   assert_eq(state.current.document.plain_text(), "Hello\nwo\nrld\nlast")
   assert_eq(state.current.document.leaves()[1].id, "b")
-  assert_eq(state.current.document.leaves()[2].kind, Paragraph)
+  assert_eq(state.current.document.leaves()[2].kind, Heading(2))
   assert_eq(state.current.document.leaves()[2].runs[0].marks, [Bold])
   assert_eq(
     state.apply(Replace(8, 9, "")).current.document,
