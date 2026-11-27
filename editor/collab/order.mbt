@@ -1,4 +1,11 @@
 ///|
+priv struct CellPlacement {
+  table : String
+  cell : String
+  reference : String
+}
+
+///|
 /// Ordering is a separate CRDT sequence of intentions. Moving a leaf never
 /// deletes/reinserts its characters, so concurrent text edits and sticky indices
 /// continue to address the same shared items. Replay order is deterministic.
@@ -35,12 +42,15 @@ fn ordered_entries(store : Store, physical? : Array[Entry]) -> Array[Entry] {
       previous = None
     }
   }
+  let cell_placements : Map[String, CellPlacement] = Map([])
   for event in events {
     if event is Value(Object(fields)) {
       let mut source = ""
       let mut target = ""
       let mut group : Array[String] = []
       let mut after = false
+      let mut table = ""
+      let mut cell = ""
       for (key, value) in fields {
         match (key, value) {
           ("source", String(id)) => source = id
@@ -56,11 +66,16 @@ fn ordered_entries(store : Store, physical? : Array[Entry]) -> Array[Entry] {
               })
               .to_array()
           ("after", Bool(value)) => after = value
+          ("table", String(id)) => table = id
+          ("cell", String(id)) => cell = id
           _ => ()
         }
       }
       if source.is_empty() || target.is_empty() || source == target {
         continue
+      }
+      if !table.is_empty() && !cell.is_empty() {
+        cell_placements[cell] = { table, cell, reference: target, }
       }
       if !ids.contains(target) {
         ids.push(target)
@@ -89,7 +104,44 @@ fn ordered_entries(store : Store, physical? : Array[Entry]) -> Array[Entry] {
       by_id[item.id] = item
     }
   }
-  merge_fragments(ids.iter().filter_map(id => by_id.get(id)).to_array())
+  let mut ordered = ids.iter().filter_map(id => by_id.get(id)).to_array()
+  for _, placement in cell_placements {
+    ordered = place_table_cell(ordered, placement)
+  }
+  merge_fragments(ordered)
+}
+
+///|
+/// A table move can be concurrent with a cell's first marker. Keep the entire
+/// cell with its table after replay, including its descendants in cell order.
+fn place_table_cell(
+  ordered : Array[Entry],
+  placement : CellPlacement,
+) -> Array[Entry] {
+  guard ordered.iter().find_first(item => item.id == placement.reference)
+    is Some(reference) &&
+    reference.path.search(placement.table) is Some(depth) &&
+    depth + 1 < reference.path.length() &&
+    reference.path[depth + 1] != placement.cell else {
+    return ordered
+  }
+  let parent = reference.path[:depth]
+  let siblings : Array[Entry] = []
+  let cell : Array[Entry] = []
+  let mut at = 0
+  for item in ordered {
+    if item.path.search(placement.table) is Some(index) &&
+      index + 1 < item.path.length() &&
+      item.path[index + 1] == placement.cell {
+      cell.push({ ..item, path: [..parent, ..item.path[index:]], })
+    } else {
+      siblings.push(item)
+      if item.id == reference.id {
+        at = siblings.length()
+      }
+    }
+  }
+  [..siblings[:at], ..cell, ..siblings[at:]]
 }
 
 ///|
@@ -156,6 +208,7 @@ fn record_group_move(
   ids : Array[String],
   target : String,
   after : Bool,
+  cell_placement? : (String, String),
 ) -> Unit {
   if ids.is_empty() || ids.contains(target) {
     return
@@ -187,19 +240,20 @@ fn record_group_move(
   // Canonical IDs determine visible block positions. Suffix fragments may be
   // nonadjacent after concurrent edits/undo, so targeting a suffix instead of
   // its owner could place a duplicate or moved block on the wrong side.
-  store.order.push_back(
-    Value(
-      Object([
-        ("source", String(id)),
-        ("target", String(target)),
-        ("after", Bool(after)),
-        (
-          "group",
-          Array(ReadOnlyArray::from_array(group.map(id => @yrs.String(id))[:])),
-        ),
-      ]),
+  let fields : Array[(String, @yrs.Any)] = [
+    ("source", String(id)),
+    ("target", String(target)),
+    ("after", Bool(after)),
+    (
+      "group",
+      Array(ReadOnlyArray::from_array(group.map(id => @yrs.String(id))[:])),
     ),
-  )
+  ]
+  if cell_placement is Some((table, cell)) {
+    fields.push(("table", String(table)))
+    fields.push(("cell", String(cell)))
+  }
+  store.order.push_back(Value(Object(ReadOnlyArray::from_array(fields[:]))))
   |> ignore
 }
 

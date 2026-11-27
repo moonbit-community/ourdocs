@@ -218,15 +218,33 @@ fn edit_table(store : Store, id : String, edit : @core.TableEdit) -> Unit {
 /// identities. Materialization changes no visible document and is idempotent
 /// after projection combines concurrent markers for that same identity.
 fn ensure_table_paragraph(store : Store, point : @core.Point) -> Unit {
-  if entries(store).any(item => item.id == point.block) {
+  let physical = entries(store)
+  if physical.any(item => item.id == point.block) {
     return
   }
   let document = store.document()
-  guard document.table_location(point.block) is Some(_) else { return }
+  guard document.table_location(point.block) is Some((table, row, column)) else {
+    return
+  }
   let path = document.quote_paths()[point.block]
+  let leaves = Set::from_array(
+    document.block_leaves(table).map(leaf => leaf.id),
+  )
+  let reference = ordered_entries(store, physical~)
+    .iter()
+    .find_first(item => leaves.contains(item.id))
   try! store.doc.transact(
     _ => {
       put_marker(store.text, store.text.length(), point.block, Paragraph, path)
+      if reference is Some(item) {
+        record_group_move(
+          store,
+          [point.block],
+          item.id,
+          true,
+          cell_placement=(table, @core.table_cell_id(table, row, column)),
+        )
+      }
     },
     origin=b"cell-materialization",
   )
