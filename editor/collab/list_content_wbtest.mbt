@@ -159,7 +159,7 @@ test "only the last direct block overrides the code exit shortcut" {
 }
 
 ///|
-test "Backspace removes an empty nested item after a sibling with list content" {
+test "Backspace removes an empty nested item and returns to the end of list content" {
   let content = @core.list_content_id("before")
   let initial : @core.Document = {
     blocks: [
@@ -170,7 +170,10 @@ test "Backspace removes an empty nested item after a sibling with list content" 
       Text("before", NestedList(false, 2), [
         { text: "Previous item", marks: [], },
       ]),
-      Quote(content, [@core.Block::paragraph("details", "jj")]),
+      Quote(content, [
+        @core.Block::paragraph("first-details", "Earlier content"),
+        @core.Block::paragraph("last-details", "jj"),
+      ]),
       Text("empty", NestedList(false, 2), []),
       Text("after", NestedList(false, 2), [{ text: "Next item", marks: [], }]),
     ],
@@ -185,7 +188,7 @@ test "Backspace removes an empty nested item after a sibling with list content" 
   exchange(a, b)
   let snapshot = a.view().snapshot
   assert_eq(snapshot.document.blocks, [..initial.blocks[:4], initial.blocks[5]])
-  assert_eq(snapshot.selection.focus, { block: "before", offset: 13, })
+  assert_eq(snapshot.selection.focus, { block: "last-details", offset: 2, })
   a.dispatch(Undo)
   exchange(a, b)
   assert_eq(a.view().snapshot.document, initial)

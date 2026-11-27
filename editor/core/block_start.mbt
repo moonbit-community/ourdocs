@@ -76,10 +76,14 @@ fn backspace_boundary(state : State) -> State? {
         if document.previous_list_sibling(leaf.id)
           is Some(Text(previous, kind, _)) &&
           kind.is_list() {
+          let destination = document
+            .block_leaves(list_content_id(previous))
+            .last()
+            .map_or(previous, block => block.id)
           return Some(
             navigate_block_boundary(
               delete_block(state, leaf.id, with_descendants=false),
-              previous,
+              destination,
               true,
             ),
           )
