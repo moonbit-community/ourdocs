@@ -271,6 +271,39 @@ try {
   check(wire.some(value => value.direction === 'out' && value.kind === 2 && value.size < Buffer.from(full.state, 'base64').length), 'normal edits send binary incremental updates smaller than the full document');
   check(httpSaves === 0, 'live editing has one WebSocket persistence path, not competing HTTP autosaves');
 
+  // Deliver a real peer update, then type while the document paint is pending.
+  await surface(b).focus();
+  await b.keyboard.press('ControlOrMeta+Home');
+  await b.keyboard.press('ArrowRight');
+  await b.keyboard.press('ArrowRight');
+  await b.evaluate(() => { window.__holdFrames = true; });
+  await insert(a, 'Peer ');
+  await b.waitForFunction(() => window.__heldFrames.some(([, data]) => new Uint8Array(data)[3] === 4));
+  await b.evaluate(async () => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const requestFrame = window.requestAnimationFrame, cancelFrame = window.cancelAnimationFrame;
+    const pending = new Map();
+    let token = 0;
+    window.requestAnimationFrame = callback => { pending.set(--token, callback); return token; };
+    window.cancelAnimationFrame = id => id < 0 ? pending.delete(id) : cancelFrame(id);
+    window.__resumeFrames = () => {
+      delete window.__resumeFrames;
+      window.requestAnimationFrame = requestFrame;
+      window.cancelAnimationFrame = cancelFrame;
+      pending.forEach(callback => requestFrame(callback));
+    };
+    window.__holdFrames = false;
+    for (const [socket, data] of window.__heldFrames.splice(0)) socket.dispatchEvent(new MessageEvent('message', { data }));
+  });
+  try {
+    check(!(await surface(b).textContent()).includes('Peer '), 'peer text is not yet painted when the next keystroke arrives');
+    await b.keyboard.insertText('!');
+  } finally {
+    await b.evaluate(() => window.__resumeFrames());
+  }
+  await converged(a, b);
+  check((await surface(b).textContent()).includes('Peer Re!altime'), 'typing uses the rebased caret before the peer edit is painted');
+
   // A socket is not ready for incremental broadcasts until its initial sync.
   await a.evaluate(() => new Promise((resolve, reject) => {
     const socket = new WebSocket(new URL('/api/documents/welcome/sync', location.href).href.replace(/^http/, 'ws'));

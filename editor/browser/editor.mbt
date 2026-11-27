@@ -233,15 +233,13 @@ fn load_binding(
 
 ///|
 fn synchronize(id : String, session : @collab.Session) -> @rabbita.Cmd {
-  // Pointer input updates the session synchronously. An older render command
-  // must not restore its captured caret over a newer in-progress drag.
-  @cmd.custom_cmd(
-    _ => {
-      sync_bridge(id, wire(session.view()))
-      notify_view_update(id)
-    },
-    kind=@cmd.after_render,
-  )
+  // Peer edits rebase the model selection immediately. Advance the browser
+  // input buffer before the next keystroke, even when paint is still pending.
+  // Read the live session so a queued command cannot restore an older caret.
+  @rabbita.batch([
+    @cmd.custom_cmd(_ => sync_bridge(id, wire(session.view()))),
+    @cmd.custom_cmd(_ => notify_view_update(id), kind=@cmd.after_render),
+  ])
 }
 
 ///|
