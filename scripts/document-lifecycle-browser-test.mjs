@@ -218,6 +218,15 @@ try {
   await saved();
   await body.focus(); await page.keyboard.press('ControlOrMeta+Home');
   const bodyBeforeBackspace = await body.textContent();
+  await page.keyboard.type('## ');
+  const firstHeading = body.locator('h2[data-block-id]').first();
+  await firstHeading.filter({ hasText: 'A new shared document' }).waitFor();
+  const firstHeadingId = await firstHeading.getAttribute('data-block-id');
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.press('Backspace');
+  const restoredParagraph = body.locator('p[data-block-id=' + JSON.stringify(firstHeadingId) + ']');
+  await restoredParagraph.waitFor();
+  check(await body.textContent() === bodyBeforeBackspace && await body.evaluate(element => document.activeElement === element), 'Backspace at the first heading removes its format and keeps the text and focus in the body');
   await page.keyboard.press('Backspace');
   await titleCaretAtEnd();
   check(await body.textContent() === bodyBeforeBackspace, 'Backspace at the start of the body focuses the end of the title without changing the body');
