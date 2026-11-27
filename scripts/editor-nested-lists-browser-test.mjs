@@ -96,10 +96,17 @@ try {
   await select(1); await chooseBlockType(left, 'delete'); await waitDepths([0, 0, 0]);
   await undo([0, 1, 2, 0, 0]);
   check(true, 'parent deletion and undo restore nested formatting on both replicas');
-  await select(0, 'Plan together'.length); await page.keyboard.press('Enter'); await waitDepths([0, 1, 2, 0, 0, 0]);
-  check(await surface(left).locator('[data-block-id]').nth(3).textContent() === '' &&
-    await surface(left).locator('ol > li').first().locator('ol > li').count() === 2,
-  'Enter at a parent end creates a sibling after its descendants');
+  await select(0, 'Plan together'.length); await page.keyboard.press('Enter'); await waitDepths([0, 0, 1, 2, 0, 0]);
+  const parentItems = surface(left).locator(':scope > ol > li');
+  check(await parentItems.first().locator('ol').count() === 0 &&
+    await parentItems.nth(1).locator('ol li').count() === 2 &&
+    await parentItems.nth(1).locator(':scope > [data-block-id]').textContent() === '',
+  'Enter at a parent end creates the next sibling before the descendants');
+  const siblingCaret = await surface(left).evaluate(element => {
+    const state = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id).state;
+    return state.anchor === state.leaves[1].start && state.focus === state.anchor;
+  });
+  check(siblingCaret, 'the new list item receives the caret');
   await undo([0, 1, 2, 0, 0]);
   const blocks = surface(left).locator('[data-block-id]');
   await blocks.first().hover();

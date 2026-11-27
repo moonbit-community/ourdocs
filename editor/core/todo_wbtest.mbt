@@ -92,8 +92,8 @@ test "todo Enter retains completion only on the original item" {
     .apply(Insert("\n"))
   assert_eq(parent.current.document.leaves().map(leaf => leaf.kind), [
     Todo(true, 0),
-    Todo(true, 1),
     Todo(false, 0),
+    Todo(true, 1),
     Paragraph,
   ])
 }

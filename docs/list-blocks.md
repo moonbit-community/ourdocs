@@ -8,7 +8,7 @@ The editor supports bulleted and numbered lists with up to nine levels. Create t
 | --- | --- |
 | Tab | Nest the current or selected list items and their descendants under the preceding item; the first item cannot create an orphan level |
 | Shift+Tab | Promote the current or selected list items and their descendants one level; a top-level item becomes a paragraph |
-| Enter | Continue the list at the current level, including from an empty item |
+| Enter | Split or continue the item at the current level, including from an empty item. Existing children follow the new item. |
 | Shift+Enter | Insert a soft line break within the same item, without another marker |
 | Backspace at the item start | Join a nonempty item to the immediately preceding item of the same depth and list type. Remove an empty middle item and return the caret to the preceding item. Turn an empty item at the end of the entire list into a paragraph in place. Use Shift+Tab to outdent. |
 | Ctrl/Cmd+Shift+7 or 8 | Convert the selected leaves to numbered or bulleted items while retaining their levels |

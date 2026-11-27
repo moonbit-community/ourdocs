@@ -14,7 +14,7 @@ Use `/due` inside a task or **Set due date** in its block menu. The `/date` form
 
 A date-only deadline includes the entire day in the saved time zone. A deadline with a time stores a fixed instant and displays the original date and time. The form shows the time zone and asks for a different time when the chosen minute is skipped or repeated at a clock change. Deadline changes have local undo history, and updates to the text and completion can merge independently.
 
-Enter splits or continues a task with a new unchecked item. The original item retains its completion, and continuing a parent inserts after its complete child subtree. Empty tasks follow the same Backspace rules as ordinary [list items](list-blocks.md). Tab and Shift+Tab share list indentation. Completing a parent never completes its children automatically.
+Enter splits or continues a task with a new unchecked item. The original item retains its completion. Splitting a parent places its existing children beneath the new item. Empty tasks follow the same Backspace rules as ordinary [list items](list-blocks.md). Tab and Shift+Tab share list indentation. Completing a parent never completes its children automatically.
 
 Checked and unchecked siblings render in one native unordered list. Mixed task, bulleted, and numbered children retain their own families. Moving or deleting a parent uses the complete list subtree. Tasks inside quotes and table cells use the same rules and input root.
 

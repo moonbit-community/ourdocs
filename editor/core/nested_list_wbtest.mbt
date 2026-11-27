@@ -186,17 +186,16 @@ test "orphan projection and maximum list depth remain bounded without repair ope
 }
 
 ///|
-test "Enter at a parent end continues after its existing descendants" {
+test "Enter at a parent end inserts the sibling before its existing descendants" {
   let state = nested_fixture().apply(Select(6, 6)).apply(IndentList)
   let next = state.apply(Select(5, 5)).apply(Insert("\n"))
   assert_eq(
     next.current.document.plain_text(),
-    "Alpha\nBravo\n\nCharlie\nDelta",
+    "Alpha\n\nBravo\nCharlie\nDelta",
   )
-  assert_eq(next.current.document.list_subtree("a"), ["a", "b"])
-  assert_eq(next.current.document.leaves()[2].kind, NumberedList)
-  assert_eq(
-    next.current.selection.focus.block,
-    next.current.document.leaves()[2].id,
-  )
+  let sibling = next.current.document.leaves()[1]
+  assert_eq(next.current.document.list_subtree("a"), ["a"])
+  assert_eq(next.current.document.list_subtree(sibling.id), [sibling.id, "b"])
+  assert_eq(sibling.kind, NumberedList)
+  assert_eq(next.current.selection.focus, { block: sibling.id, offset: 0, })
 }

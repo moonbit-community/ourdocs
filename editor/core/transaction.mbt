@@ -1038,9 +1038,6 @@ fn State::apply_literal(self : State, command : Command) -> State {
             "\n" + prefix[:indent].to_owned(),
           )
         }
-        if continue_parent_list(self) is Some(next) {
-          return next
-        }
         if !leaf.kind.is_list() && exit_empty_quote(self) is Some(next) {
           return next
         }

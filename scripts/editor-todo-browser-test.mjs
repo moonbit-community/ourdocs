@@ -91,6 +91,29 @@ try{
  await mkdir('.preview/todos',{recursive:true});await page.screenshot({path:'.preview/todos/'+engine+(fallback?'-fallback':'')+'.png',fullPage:true});
 
  await fresh();
+ await paste('<ul><li>jjj<ul><li><input type="checkbox" checked>jh</li><li><input type="checkbox">jjj</li><li><input type="checkbox">jjjj</li></ul></li></ul>');
+ const mixedParent = surface.locator(':scope > ul > li > [data-block-id]').first();
+ const parentId = await mixedParent.getAttribute('data-block-id');
+ const childIds = await tasks.evaluateAll(nodes => nodes.map(node => node.dataset.blockId));
+ await caret(parentId, 3);
+ await page.keyboard.press('Enter');
+ await converge();
+ const outer = surface.locator(':scope > ul > li');
+ const continuation = outer.nth(1).locator(':scope > [data-block-id]');
+ check(await outer.count() === 2 && await continuation.textContent() === '' &&
+   await outer.first().locator('[data-todo-content]').count() === 0 &&
+   await outer.nth(1).locator('[data-todo-content]').count() === 3,
+ 'Enter puts the new bullet before the three tasks and makes them its children');
+ assert.deepEqual(await tasks.evaluateAll(nodes => nodes.map(node => node.dataset.blockId)), childIds);
+ check(await boxes.first().isChecked() && (await state()).focus === 4, 'task completion and the caret are preserved at the new item');
+ await page.keyboard.press('ControlOrMeta+z');
+ await converge();
+ check(await outer.count() === 1 && await outer.first().locator('[data-todo-content]').count() === 3, 'Undo restores the tasks to the original parent');
+ await page.keyboard.press('ControlOrMeta+Shift+z');
+ await converge();
+ check(await outer.nth(1).locator('[data-todo-content]').count() === 3, 'Redo restores the new parent');
+
+ await fresh();
  await page.clock.setFixedTime(new Date('2026-11-24T15:30:00Z'));
  await page.evaluate(()=>{window[Symbol.for('ourdocs.timezone')]='Asia/Shanghai';});
  await paste('<ul><li><input type="checkbox">Ship release</li><li><input type="checkbox">Review</li></ul>');
