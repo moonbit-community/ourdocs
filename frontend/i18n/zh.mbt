@@ -516,6 +516,7 @@ let zh_messages : Map[String, String] = {
   "editor.expandSection": "展开章节",
   "editor.headingTipMoveSection": "折叠标题后，拖动标题即可移动整个章节。",
   "editor.listTipIndent": "编辑列表项时，按 Tab 增加缩进，按 Shift+Tab 减少缩进。",
+  "editor.listTipContent": "按 ⌘/Ctrl+Enter 在列表项内添加内容块。在内容区的最后一个直接子块中再次按下，可回到列表并新建一项。",
   "editor.bold": "粗体",
   "editor.italic": "斜体",
   "editor.underline": "下划线",

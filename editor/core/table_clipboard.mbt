@@ -43,9 +43,10 @@ pub fn TableData::fragment(
   for r, row in rows {
     for c, column in columns {
       if self.cell_visible(row, column.id) {
-        cells[table_cell_id(key, new_rows[r], new_columns[c].id)] = self
-          .cell(table, row, column.id)
-          .map(block => rekey_block(block, identity))
+        cells[table_cell_id(key, new_rows[r], new_columns[c].id)] = rekey_blocks(
+          self.cell(table, row, column.id),
+          identity,
+        )
       }
     }
   }
@@ -141,9 +142,7 @@ fn paste_table_cells(
         reserved = { blocks: [..reserved.blocks, Block::paragraph(id, "")], }
         id
       }
-      let copied : Document = {
-        blocks: content.map(block => rekey_block(block, identity)),
-      }
+      let copied : Document = { blocks: rekey_blocks(content, identity), }
       operations.append(table_creation_operations(copied))
       let local_paths = copied.quote_paths()
       let mut reference = old[0].id

@@ -15,7 +15,21 @@ fn delete_block(
     return state
   }
   let target = leaves[target_index]
-  let group = if with_descendants { doc.list_subtree(id) } else { [id] }
+  let owners = if with_descendants { doc.list_subtree(id) } else { [id] }
+  let group = Set::from_array(owners)
+  let paths = doc.quote_paths()
+  let tables : Set[String] = Set([])
+  for owner in owners {
+    if doc.block(list_content_id(owner)) is Some(content) {
+      let attached : Document = { blocks: [content], }
+      for leaf in attached.leaves() {
+        group.add(leaf.id)
+      }
+      for table, _ in attached.table_definitions() {
+        tables.add(table)
+      }
+    }
+  }
   let mut retained = false
   fn walk(blocks : Array[Block]) -> Array[Block] {
     blocks
@@ -23,6 +37,8 @@ fn delete_block(
     .filter_map(block => {
       match block {
         Text(key, _, _) if group.contains(key) => None
+        Quote(key, _) if list_content_owner(key) is Some(owner) &&
+          group.contains(owner) => None
         Quote(key, children) => Some(Quote(key, walk(children)))
         Table(key, data) => Some(Table(key, data.map_cells(key, walk)))
         _ => Some(block)
@@ -37,7 +53,7 @@ fn delete_block(
   let point = if retained {
     Point::{ block: id, offset: 0, }
   } else {
-    let path = doc.quote_paths()[id]
+    let path = paths[id]
     let point = if path.is_empty() {
       document.point_at(target.start)
     } else {
@@ -51,10 +67,24 @@ fn delete_block(
         })
       match candidates.iter().find_first(leaf => leaf.start >= target.start) {
         Some(next) => Point::{ block: next.id, offset: 0, }
-        None => {
-          let previous = candidates.last().unwrap()
-          Point::{ block: previous.id, offset: previous.text.length(), }
-        }
+        None =>
+          match candidates.last() {
+            Some(previous) =>
+              Point::{ block: previous.id, offset: previous.text.length(), }
+            None =>
+              match
+                path
+                .last()
+                .bind(list_content_owner)
+                .bind(owner => document.block(owner)) {
+                Some(Text(owner, _, runs)) =>
+                  Point::{
+                    block: owner,
+                    offset: runs.map(run => run.text).join("").length(),
+                  }
+                _ => document.point_at(target.start)
+              }
+          }
       }
     }
     // Removing the divider can leave a table cell at its old text offset.
@@ -87,9 +117,12 @@ fn delete_block(
       operations.push(SetBlockKind(id, Paragraph))
     }
   }
-  for key in group {
-    if !retained || key != id {
-      operations.push(RemoveTextBlock(key))
+  for table in tables {
+    operations.push(EditTable(table, Remove))
+  }
+  for leaf in leaves {
+    if group.contains(leaf.id) && (!retained || leaf.id != id) {
+      operations.push(RemoveTextBlock(leaf.id))
     }
   }
   record(state, { document, selection, marks: [], }, state.next_id, operations)
@@ -104,6 +137,10 @@ fn duplicate_block(state : State, id : String) -> State {
   }
   guard doc.leaves().iter().find_first(leaf => leaf.id == id) is Some(leaf) else {
     return state
+  }
+  let sources = doc.list_item_blocks(id)
+  if sources.any(block => list_content_owner(block.id()) is Some(_)) {
+    return duplicate_siblings(state, sources)
   }
   let group = doc.list_subtree(id)
   let copies : Map[String, String] = Map([])

@@ -85,25 +85,23 @@ pub fn chrome(
     }),
   )
   let block_tip = state.map2(editor.state, (state, view) => {
-    guard state.surface is BlockMenu(block) else { return None }
+    guard state.surface is BlockMenu(block) else { return [] }
     let document = view.snapshot.document
     match document.block(block) {
-      Some(Text(_, Paragraph, _)) => Some("editor.textTipDrop")
+      Some(Text(_, Paragraph, _)) => ["editor.textTipDrop"]
       Some(Text(_, Heading(_), _)) if document.heading_section(block).length() >
-        1 => Some("editor.headingTipMoveSection")
-      Some(Text(_, kind, _)) if kind.is_list() => Some("editor.listTipIndent")
-      _ => None
+        1 => ["editor.headingTipMoveSection"]
+      Some(Text(_, kind, _)) if kind.is_list() =>
+        ["editor.listTipIndent", "editor.listTipContent"]
+      _ => []
     }
   })
   let block_tips = @tips.view(
     editor.id + "-block-tips",
     language.map2(block_tip, (language, tip) => {
-      match tip {
-        Some(key) => [@html.text(@i18n.text(language, key))]
-        None => []
-      }
+      tip.map(key => @html.text(@i18n.text(language, key)))
     }),
-    block_tip.map(tip => tip is Some(_)),
+    block_tip.map(tip => !tip.is_empty()),
     language.map(language => @i18n.text(language, "editor.previousTip")),
     language.map(language => {
       (

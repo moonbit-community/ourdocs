@@ -222,6 +222,7 @@ pub(all) enum Command {
   FormatTableCells(String, Array[String], Array[String], Mark, Bool)
   NavigateTable(Bool)
   SubmitTableCell
+  ModifiedEnter
   Undo
   Redo
   BeginComposition

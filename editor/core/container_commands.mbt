@@ -73,6 +73,13 @@ fn delete_container(state : State, id : String) -> State {
 fn duplicate_container(state : State, id : String) -> State {
   let doc = state.current.document
   guard doc.block(id) is Some(source) else { return state }
+  duplicate_siblings(state, [source])
+}
+
+///|
+fn duplicate_siblings(state : State, sources : Array[Block]) -> State {
+  let doc = state.current.document
+  let id = sources.last().unwrap().id()
   let mut next = state.next_id
   let mut reserved = doc
   let ids : Map[String, String] = Map([])
@@ -83,12 +90,15 @@ fn duplicate_container(state : State, id : String) -> State {
     ids[old] = key
     key
   }
-  let duplicate = rekey_block(source, identity)
+  let duplicate = rekey_blocks(sources, identity)
   fn insert(blocks : Array[Block]) -> Array[Block] {
     let out = []
     for block in blocks {
       match block {
-        _ if block.id() == id => out.append([block, duplicate])
+        _ if block.id() == id => {
+          out.push(block)
+          out.append(duplicate)
+        }
         Quote(key, children) => out.push(Quote(key, insert(children)))
         Table(key, data) => out.push(Table(key, data.map_cells(key, insert)))
         _ => out.push(block)
@@ -97,7 +107,7 @@ fn duplicate_container(state : State, id : String) -> State {
     out
   }
   let document : Document = { blocks: insert(doc.blocks), }
-  let leaves = doc.block_leaves(id)
+  let leaves = Document::{ blocks: sources, }.leaves()
   let operations : Array[Operation] = []
   for table, data in document.table_definitions() {
     if doc.table(table) is None {

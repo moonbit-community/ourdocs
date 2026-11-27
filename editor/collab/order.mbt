@@ -108,7 +108,63 @@ fn ordered_entries(store : Store, physical? : Array[Entry]) -> Array[Entry] {
   for _, placement in cell_placements {
     ordered = place_table_cell(ordered, placement)
   }
-  merge_fragments(ordered)
+  place_list_content(merge_fragments(ordered))
+}
+
+///|
+/// Content follows its owner through list splits and concurrent block moves.
+fn place_list_content(ordered : Array[Entry]) -> Array[Entry] {
+  if !ordered.any(item => {
+      item.path.any(id => @core.list_content_owner(id) is Some(_))
+    }) {
+    return ordered
+  }
+  let ids = Set::from_array(ordered.map(item => item.id))
+  let attached : Map[String, Array[(Entry, Int32)]] = Map([])
+  let roots : Array[Entry] = []
+  for item in ordered {
+    let mut owner : (String, Int32)? = None
+    for index, id in item.path {
+      if @core.list_content_owner(id) is Some(key) &&
+        ids.contains(key) &&
+        key != item.id {
+        owner = Some((key, index))
+      }
+    }
+    if owner is Some((key, index)) {
+      if !attached.contains(key) {
+        attached[key] = []
+      }
+      attached[key].push((item, index))
+    } else {
+      roots.push(item)
+    }
+  }
+  if attached.is_empty() {
+    return ordered
+  }
+  let result : Array[Entry] = []
+  let emitted : Set[String] = Set([])
+  fn append(item : Entry) {
+    if emitted.contains(item.id) {
+      return
+    }
+    emitted.add(item.id)
+    result.push(item)
+    if attached.get(item.id) is Some(children) {
+      for (child, index) in children {
+        let start = if item.kind.is_list() { index } else { index + 1 }
+        append({ ..child, path: [..item.path, ..child.path[start:]], })
+      }
+    }
+  }
+  for item in roots {
+    append(item)
+  }
+  for item in ordered {
+    append(item)
+  }
+  result
 }
 
 ///|
@@ -394,7 +450,11 @@ pub fn Session::has_block_order(self : Session) -> Bool {
 fn uses_ordered_ranges(store : Store) -> Bool {
   // A remote join can survive undoing the first move (including its basis).
   // Fragment ownership still requires logical ranges when that log is empty.
-  store.order.length() > 0 || entries(store).any(item => item.parent is Some(_))
+  store.order.length() > 0 ||
+  entries(store).any(item => {
+    item.parent is Some(_) ||
+    item.path.any(id => @core.list_content_owner(id) is Some(_))
+  })
 }
 
 ///|

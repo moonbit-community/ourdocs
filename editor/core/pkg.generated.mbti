@@ -21,6 +21,10 @@ pub fn is_code_language(String) -> Bool
 
 pub fn is_legacy_code_language(String) -> Bool
 
+pub fn list_content_id(String) -> String
+
+pub fn list_content_owner(String) -> String?
+
 pub let max_list_depth : Int32
 
 pub fn mention_spans(Array[Run]) -> Array[(Int32, Int32, Mention)]
@@ -214,6 +218,7 @@ pub(all) enum Command {
   FormatTableCells(String, Array[String], Array[String], Mark, Bool)
   NavigateTable(Bool)
   SubmitTableCell
+  ModifiedEnter
   Undo
   Redo
   BeginComposition

@@ -9,9 +9,10 @@ fn retain_empty_containers(
     if blocks.is_empty() {
       return [paragraph(path)]
     }
-    blocks.map(block => {
+    blocks.filter_map(block => {
       match block {
-        Quote(id, children) => Quote(id, walk(children, [..path, id]))
+        Quote(id, []) if list_content_owner(id) is Some(_) => None
+        Quote(id, children) => Some(Quote(id, walk(children, [..path, id])))
         Table(id, data) => {
           let cells = Map([])
           for row in data.rows {
@@ -26,9 +27,9 @@ fn retain_empty_containers(
               )
             }
           }
-          Table(id, { ..data, cells, })
+          Some(Table(id, { ..data, cells, }))
         }
-        _ => block
+        _ => Some(block)
       }
     })
   }
@@ -45,43 +46,57 @@ pub fn Block::id(self : Block) -> String {
 ///|
 /// Copy one structural subtree with fresh block, axis and cell identities.
 /// Clipboard, duplication and cell filling use the same recursive model.
-fn rekey_block(block : Block, identity : (String) -> String) -> Block {
-  let key = identity(block.id())
-  match block {
-    Text(_, kind, runs) =>
-      Text(key, kind, runs.map(run => run.without_mention()))
-    Quote(_, children) =>
-      Quote(key, children.map(child => rekey_block(child, identity)))
-    Table(old, data) => {
-      let rows = data.rows.mapi((i, _) => key + ":r\{i}")
-      let columns = data.columns.mapi((i, column) => {
-        ..column,
-        id: key + ":c\{i}",
-      })
-      let cells = Map([])
-      for r, row in data.rows {
-        for c, column in data.columns {
-          if data.cell_visible(row, column.id) {
-            cells[table_cell_id(key, rows[r], columns[c].id)] = data
-              .cell(old, row, column.id)
-              .map(child => rekey_block(child, identity))
+fn rekey_blocks(
+  blocks : Array[Block],
+  identity : (String) -> String,
+) -> Array[Block] {
+  let owners : Map[String, String] = Map([])
+  fn rekey(block : Block) -> Block {
+    let key = match
+      list_content_owner(block.id()).bind(owner => owners.get(owner)) {
+      Some(owner) => list_content_id(owner)
+      None => identity(block.id())
+    }
+    match block {
+      Text(_, kind, runs) => {
+        if kind.is_list() {
+          owners[block.id()] = key
+        }
+        Text(key, kind, runs.map(run => run.without_mention()))
+      }
+      Quote(_, children) => Quote(key, children.map(rekey))
+      Table(old, data) => {
+        let rows = data.rows.mapi((i, _) => key + ":r\{i}")
+        let columns = data.columns.mapi((i, column) => {
+          ..column,
+          id: key + ":c\{i}",
+        })
+        let cells = Map([])
+        for r, row in data.rows {
+          for c, column in data.columns {
+            if data.cell_visible(row, column.id) {
+              cells[table_cell_id(key, rows[r], columns[c].id)] = data
+                .cell(old, row, column.id)
+                .map(rekey)
+            }
           }
         }
+        Table(key, {
+          ..data,
+          rows,
+          columns,
+          cells,
+          fill_column: data.fill_column.bind(id => {
+            data.columns.search_by(c => c.id == id).map(i => columns[i].id)
+          }),
+          cell_styles: data.rekey_alignments(old, key, rows, columns),
+          row_heights: data.rekey_row_heights(rows),
+          merges: data.rekey_merges(rows, columns),
+        })
       }
-      Table(key, {
-        ..data,
-        rows,
-        columns,
-        cells,
-        fill_column: data.fill_column.bind(id => {
-          data.columns.search_by(c => c.id == id).map(i => columns[i].id)
-        }),
-        cell_styles: data.rekey_alignments(old, key, rows, columns),
-        row_heights: data.rekey_row_heights(rows),
-        merges: data.rekey_merges(rows, columns),
-      })
     }
   }
+  blocks.map(rekey)
 }
 
 ///|
@@ -160,6 +175,9 @@ pub fn Document::block_move_target(
     let step = if after { 1 } else { -1 }
     for i = index + step; i >= 0 && i < blocks.length(); i = i + step {
       let candidate = blocks[i]
+      if list_content_owner(candidate.id()) is Some(_) {
+        continue
+      }
       let candidate_level = depth(candidate)
       if candidate_level < level {
         return None

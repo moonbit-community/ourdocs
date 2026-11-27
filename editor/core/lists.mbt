@@ -56,7 +56,25 @@ pub fn TextKind::continuation_kind(self : TextKind) -> TextKind {
 pub fn Document::normalize_lists(self : Document) -> Document {
   fn walk(blocks : Array[Block]) -> Array[Block] {
     let levels : Array[Int32] = []
-    blocks.map(block => {
+    let children : Map[String, Block] = Map([])
+    let owners = Set::from_array(
+      blocks.filter_map(block => {
+        if block is Text(id, kind, _) && kind.is_list() {
+          Some(id)
+        } else {
+          None
+        }
+      }),
+    )
+    for block in blocks {
+      if block is Quote(id, _) &&
+        list_content_owner(id) is Some(owner) &&
+        owners.contains(owner) {
+        children[owner] = block
+      }
+    }
+    let result : Array[Block] = []
+    for block in blocks {
       match block {
         Text(id, kind, runs) if kind.is_list() => {
           let raw = kind.list_depth()
@@ -65,47 +83,80 @@ pub fn Document::normalize_lists(self : Document) -> Document {
           }
           levels.push(raw)
           let depth = levels.length() - 1
-          Text(id, kind.with_list_depth(depth), runs)
+          result.push(Text(id, kind.with_list_depth(depth), runs))
+          if children.get(id) is Some(Quote(key, content)) {
+            result.push(Quote(key, walk(content)))
+          }
         }
+        Quote(id, content) if list_content_owner(id) is Some(owner) =>
+          if !owners.contains(owner) {
+            levels.clear()
+            result.append(walk(content))
+          }
         Quote(id, children) => {
           levels.clear()
-          Quote(id, walk(children))
+          result.push(Quote(id, walk(children)))
         }
         Table(id, data) => {
           levels.clear()
-          Table(id, data.map_cells(id, walk))
+          result.push(Table(id, data.map_cells(id, walk)))
         }
         _ => {
           levels.clear()
-          block
+          result.push(block)
         }
       }
-    })
+    }
+    result
   }
   { blocks: walk(self.blocks), }
 }
 
 ///|
 pub fn Document::list_subtree(self : Document, id : String) -> Array[String] {
-  let leaves = self.leaves()
-  let paths = self.quote_paths()
-  let result = []
-  let mut root : Leaf? = None
-  for leaf in leaves {
-    if leaf.id == id {
-      root = Some(leaf)
-      result.push(id)
-    } else if root is Some(parent) {
-      if !parent.kind.is_list() ||
-        !leaf.kind.is_list() ||
-        leaf.kind.list_depth() <= parent.kind.list_depth() ||
-        paths[leaf.id] != paths[id] {
-        break
+  let scope = self.editing_scope(id)
+  guard scope.search_by(block => block.id() == id) is Some(index) &&
+    scope[index] is Text(_, kind, _) else {
+    return []
+  }
+  let result = [id]
+  if kind.is_list() {
+    for block in scope[index + 1:] {
+      match block {
+        Quote(container, _) if list_content_owner(container) is Some(_) => ()
+        Text(child, child_kind, _) if child_kind.is_list() &&
+          child_kind.list_depth() > kind.list_depth() => result.push(child)
+        _ => break
       }
-      result.push(leaf.id)
     }
   }
   result
+}
+
+///|
+fn Document::list_item_blocks(self : Document, id : String) -> Array[Block] {
+  let owners = Set::from_array(self.list_subtree(id))
+  self
+  .editing_scope(id)
+  .filter(block => {
+    owners.contains(block.id()) ||
+    (list_content_owner(block.id()) is Some(owner) && owners.contains(owner))
+  })
+}
+
+///|
+fn Document::previous_list_sibling(self : Document, id : String) -> Block? {
+  let scope = self.editing_scope(id)
+  guard scope.search_by(block => block.id() == id) is Some(index) else {
+    return None
+  }
+  for i = index - 1; i >= 0; i = i - 1 {
+    let block = scope[i]
+    if list_content_owner(block.id()) is None {
+      return Some(block)
+    }
+  }
+  None
 }
 
 ///|
@@ -127,8 +178,6 @@ fn indent_list(state : State, outdent : Bool) -> State {
   let leaves = doc.leaves()
   let selected = selected_ids(state.current)
   let changed : Set[String] = Set([])
-  let paths = doc.quote_paths()
-  let mut previous : Leaf? = None
   for leaf in leaves {
     if selected.contains(leaf.id) && !changed.contains(leaf.id) {
       if !leaf.kind.is_list() {
@@ -136,10 +185,9 @@ fn indent_list(state : State, outdent : Bool) -> State {
       }
       let group = doc.list_subtree(leaf.id)
       if !outdent {
-        guard previous is Some(parent) &&
-          parent.kind.is_list() &&
-          parent.kind.list_depth() >= leaf.kind.list_depth() &&
-          paths[parent.id] == paths[leaf.id] else {
+        guard doc.previous_list_sibling(leaf.id) is Some(Text(_, parent, _)) &&
+          parent.is_list() &&
+          parent.list_depth() >= leaf.kind.list_depth() else {
           return state
         }
         if leaves.any(item => {
@@ -152,7 +200,6 @@ fn indent_list(state : State, outdent : Bool) -> State {
         changed.add(id)
       }
     }
-    previous = Some(leaf)
   }
   let operations : Array[Operation] = []
   fn walk(blocks : Array[Block]) -> Array[Block] {
@@ -188,16 +235,13 @@ pub fn Document::can_indent_list(self : Document, id : String) -> Bool {
   guard leaves.iter().find_first(leaf => leaf.id == id) is Some(leaf) else {
     return false
   }
-  let index = leaves.filter(item => item.start < leaf.start).length()
-  if index == 0 {
+  guard self.previous_list_sibling(id) is Some(Text(_, previous, _)) else {
     return false
   }
-  let previous = leaves[index - 1]
   let group = self.list_subtree(id)
   leaf.kind.is_list() &&
-  previous.kind.is_list() &&
-  previous.kind.list_depth() >= leaf.kind.list_depth() &&
-  self.quote_paths()[previous.id] == self.quote_paths()[id] &&
+  previous.is_list() &&
+  previous.list_depth() >= leaf.kind.list_depth() &&
   !leaves.any(item => {
     group.contains(item.id) && item.kind.list_depth() >= max_list_depth
   })
