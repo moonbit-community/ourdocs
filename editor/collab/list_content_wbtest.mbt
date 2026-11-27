@@ -157,3 +157,37 @@ test "only the last direct block overrides the code exit shortcut" {
     )
   }
 }
+
+///|
+test "Backspace removes an empty nested item after a sibling with list content" {
+  let content = @core.list_content_id("before")
+  let initial : @core.Document = {
+    blocks: [
+      Text("root", BulletedList, [{ text: "Parent", marks: [], }]),
+      Text("branch", NestedList(false, 1), [
+        { text: "Nested parent", marks: [], },
+      ]),
+      Text("before", NestedList(false, 2), [
+        { text: "Previous item", marks: [], },
+      ]),
+      Quote(content, [@core.Block::paragraph("details", "jj")]),
+      Text("empty", NestedList(false, 2), []),
+      Text("after", NestedList(false, 2), [{ text: "Next item", marks: [], }]),
+    ],
+  }
+  let a = Session::new(client_id=1108UL, initial~).unwrap()
+  defer a.destroy()
+  let b = Session::join(client_id=1109UL, a.export_update()).unwrap()
+  defer b.destroy()
+  let at = initial.offset_of({ block: "empty", offset: 0, })
+  a.dispatch(Select(at, at))
+  a.dispatch(Backspace)
+  exchange(a, b)
+  let snapshot = a.view().snapshot
+  assert_eq(snapshot.document.blocks, [..initial.blocks[:4], initial.blocks[5]])
+  assert_eq(snapshot.selection.focus, { block: "before", offset: 13, })
+  a.dispatch(Undo)
+  exchange(a, b)
+  assert_eq(a.view().snapshot.document, initial)
+  assert_eq(a.view().snapshot.selection.focus, { block: "empty", offset: 0, })
+}

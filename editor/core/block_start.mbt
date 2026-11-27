@@ -16,7 +16,8 @@ fn backspace_boundary(state : State) -> State? {
   let leaf = leaves[index]
   let offset = snapshot.selection.focus.offset
   if offset == 0 {
-    let path = document.quote_paths()[leaf.id]
+    let paths = document.quote_paths()
+    let path = paths[leaf.id]
     if path.last().bind(list_content_owner) is Some(owner) &&
       document.editing_scope(leaf.id).get(0) is Some(Text(first, _, _)) &&
       first == leaf.id {
@@ -64,8 +65,6 @@ fn backspace_boundary(state : State) -> State? {
     }
     if leaf.kind.is_list() {
       let depth = leaf.kind.list_depth()
-      let paths = document.quote_paths()
-      let path = paths[leaf.id]
       fn in_list(item : Leaf) -> Bool {
         item.kind.is_list() && paths[item.id] == path
       }
@@ -74,11 +73,13 @@ fn backspace_boundary(state : State) -> State? {
         if !list_continues {
           return Some(state.apply(SetKind(Paragraph)))
         }
-        if leaves.get(index - 1) is Some(previous) && in_list(previous) {
+        if document.previous_list_sibling(leaf.id)
+          is Some(Text(previous, kind, _)) &&
+          kind.is_list() {
           return Some(
             navigate_block_boundary(
               delete_block(state, leaf.id, with_descendants=false),
-              previous.id,
+              previous,
               true,
             ),
           )
@@ -112,7 +113,7 @@ fn backspace_boundary(state : State) -> State? {
     if leaf.kind == Paragraph &&
       scope.get(0) is Some(Text(first, _, _)) &&
       first == leaf.id &&
-      !document.quote_paths()[leaf.id].is_empty() {
+      !path.is_empty() {
       return Some(exit_quote_block(state, leaf.id))
     }
     if index == 0 {
