@@ -1,6 +1,6 @@
 ///|
 /// A single block-boundary policy serves all input paths and atomic block kinds.
-/// An empty sibling takes precedence over a formatted block's start action.
+/// For headings and code blocks, remove a preceding empty sibling first.
 /// Empty paragraphs after an atom are removed before selecting that atom.
 fn backspace_boundary(state : State) -> State? {
   let snapshot = state.current
@@ -16,8 +16,7 @@ fn backspace_boundary(state : State) -> State? {
   let leaf = leaves[index]
   let offset = snapshot.selection.focus.offset
   if offset == 0 {
-    if leaf.kind != Paragraph &&
-      !leaf.kind.is_atomic() &&
+    if (leaf.kind is Heading(_) || leaf.kind.is_code()) &&
       leaves.get(index - 1) is Some(previous) &&
       previous.kind == Paragraph &&
       previous.text.is_empty() &&

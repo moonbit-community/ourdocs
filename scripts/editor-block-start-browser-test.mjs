@@ -61,6 +61,30 @@ try{
  await frames();
  assert.deepEqual(blockIds(await state()), blockIds(original));
 
+ await surface.focus();
+ await page.keyboard.press('ControlOrMeta+a');
+ await surface.evaluate(element => {
+  const clipboardData = new DataTransfer();
+  clipboardData.setData('text/html', '<p>Before list</p><p><br></p><ul><li><strong>Keep this item</strong></li></ul>');
+  element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+ });
+ const item = surface.locator('li [data-block-id]').filter({ hasText: 'Keep this item' });
+ await item.waitFor();
+ const listBefore = await state();
+ const itemId = await item.getAttribute('data-block-id');
+ const itemStart = listBefore.leaves.find(leaf => leaf.id === itemId).start;
+ await item.click();
+ await page.keyboard.press('Home');
+ await page.keyboard.press('Backspace');
+ await frames();
+ assert.deepEqual(blockIds(await state()), blockIds(listBefore));
+ const exitedItem = surface.locator('p[data-block-id=' + JSON.stringify(itemId) + ']');
+ check(await exitedItem.locator('strong').textContent() === 'Keep this item' && (await state()).focus === itemStart,
+  'Backspace exits the list before deleting the blank above and keeps the caret and inline formatting');
+ await page.keyboard.press('ControlOrMeta+z');
+ await item.waitFor();
+ assert.deepEqual(blockIds(await state()), blockIds(listBefore));
+
  await surface.focus();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText('Keep code');
  await chooseBlockType(panel,'code-block');await frames();
  const code=surface.locator('.blocks-code-block'),selected=surface.locator('.blocks-code-container[data-block-selected]');
