@@ -51,6 +51,111 @@ test "list continuation round trips through physical and moved shared ranges" {
 }
 
 ///|
+test "Backspace joins adjacent list siblings regardless of later items" {
+  for
+    (with_child, after_kind) in [
+      (false, Some(@core.NestedList(false, 1))),
+      (true, Some(@core.NestedList(false, 1))),
+      (false, Some(@core.BulletedList)),
+      (true, Some(@core.BulletedList)),
+      (false, None),
+      (true, None),
+    ] {
+    let kind = @core.NestedList(false, 1)
+    let child = @core.NestedList(false, 2)
+    let blocks : Array[@core.Block] = [
+      Text("root", BulletedList, [{ text: "Root", marks: [], }]),
+      Text("before", kind, [{ text: "Before", marks: [], }]),
+    ]
+    if with_child {
+      blocks.push(
+        Text("before-child", child, [{ text: "First child", marks: [], }]),
+      )
+    }
+    blocks.push(Text("current", kind, [{ text: "Current", marks: [Bold], }]))
+    if after_kind is Some(after_kind) {
+      blocks.append([
+        Text("current-child", child, [{ text: "Second child", marks: [], }]),
+        Text("after", after_kind, [{ text: "After", marks: [], }]),
+      ])
+    }
+    let a = Session::new(client_id=613UL, initial={ blocks, }).unwrap()
+    defer a.destroy()
+    let b = Session::join(client_id=614UL, a.export_update()).unwrap()
+    defer b.destroy()
+    let initial = a.view().snapshot.document
+    let at = initial.offset_of({ block: "current", offset: 0, })
+    a.dispatch(Select(at, at))
+    let planned = a.state.apply(Backspace).snapshot()
+    a.dispatch(Backspace)
+    let merged = a.view().snapshot
+    assert_eq(merged, planned)
+    if with_child {
+      assert_eq(merged.document, initial)
+      assert_eq(merged.selection.focus, { block: "current", offset: 0, })
+      assert_false(a.view().can_undo)
+      continue
+    }
+    let leaves = merged.document.leaves()
+    assert_eq(
+      leaves.map(leaf => leaf.id),
+      initial.leaves().filter(leaf => leaf.id != "current").map(leaf => leaf.id),
+    )
+    assert_eq(leaves[1].text, "BeforeCurrent")
+    assert_eq(leaves[1].runs[1].marks, [Bold])
+    if after_kind is Some(after_kind) {
+      assert_eq(leaves[2].kind, child)
+      assert_eq(leaves.last().unwrap().kind, after_kind)
+    }
+    assert_eq(merged.selection.focus, { block: "before", offset: 6, })
+    exchange(a, b)
+    assert_eq(b.view().snapshot.document, merged.document)
+    a.dispatch(Undo)
+    exchange(a, b)
+    assert_eq(a.view().snapshot.document, initial)
+    assert_eq(b.view().snapshot.document, initial)
+    a.dispatch(Redo)
+    exchange(a, b)
+    assert_eq(a.view().snapshot.document, merged.document)
+    assert_eq(b.view().snapshot.document, merged.document)
+  }
+}
+
+///|
+test "Backspace converts the last empty list item in place before deleting it" {
+  for kind in [@core.BulletedList, NestedList(true, 1), Todo(false, 1)] {
+    let a = Session::new(client_id=619UL, initial={
+      blocks: [
+        Text("before", BulletedList, [{ text: "Before", marks: [], }]),
+        Text("empty", kind, []),
+        @core.Block::paragraph("after", "After"),
+      ],
+    }).unwrap()
+    defer a.destroy()
+    let initial = a.view().snapshot.document
+    a.dispatch(Select(7, 7))
+    a.dispatch(Backspace)
+    let changed = a.view().snapshot
+    assert_eq(changed.document.blocks, [
+      initial.blocks[0],
+      @core.Block::paragraph("empty", ""),
+      initial.blocks[2],
+    ])
+    assert_eq(changed.selection.focus, { block: "empty", offset: 0, })
+    a.dispatch(Backspace)
+    assert_eq(a.view().snapshot.document.blocks, [
+      initial.blocks[0],
+      initial.blocks[2],
+    ])
+    assert_eq(a.view().snapshot.selection.focus, { block: "before", offset: 6, })
+    a.dispatch(Undo)
+    assert_eq(a.view().snapshot.document, changed.document)
+    a.dispatch(Undo)
+    assert_eq(a.view().snapshot.document, initial)
+  }
+}
+
+///|
 test "concurrent list conversion edits and reordering converge with local undo" {
   for (first, second) in [(701UL, 702UL), (702UL, 701UL)] {
     let a = Session::new(client_id=first, initial={

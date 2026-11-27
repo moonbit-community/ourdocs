@@ -36,7 +36,8 @@ fn backspace_boundary(state : State) -> State? {
         },
       )
     }
-    if document.table_location(leaf.id) is Some((table, row, column)) &&
+    if !(leaf.kind.is_list() && leaf.text.is_empty()) &&
+      document.table_location(leaf.id) is Some((table, row, column)) &&
       document.table(table) is Some(data) {
       let cell = Document::{ blocks: data.cell(table, row, column), }.leaves()
       if cell[0].id == leaf.id {
@@ -50,16 +51,41 @@ fn backspace_boundary(state : State) -> State? {
       return Some(state.apply(SetKind(Paragraph)))
     }
     if leaf.kind.is_list() {
-      if leaf.text.is_empty() &&
-        leaves.get(index - 1) is Some(previous) &&
-        previous.kind.is_list() &&
-        document.same_editing_scope(leaf.id, previous.id) {
+      let depth = leaf.kind.list_depth()
+      let paths = document.quote_paths()
+      let path = paths[leaf.id]
+      fn in_list(item : Leaf) -> Bool {
+        item.kind.is_list() && paths[item.id] == path
+      }
+      let list_continues = leaves.get(index + 1) is Some(next) && in_list(next)
+      if leaf.text.is_empty() {
+        if !list_continues {
+          return Some(state.apply(SetKind(Paragraph)))
+        }
+        if leaves.get(index - 1) is Some(previous) && in_list(previous) {
+          return Some(
+            navigate_block_boundary(
+              delete_block(state, leaf.id, with_descendants=false),
+              previous.id,
+              true,
+            ),
+          )
+        }
+      }
+      if leaves.get(index - 1) is Some(previous) && in_list(previous) {
         return Some(
-          navigate_block_boundary(
-            delete_block(state, leaf.id, with_descendants=false),
-            previous.id,
-            true,
-          ),
+          if previous.kind.list_depth() == depth &&
+            previous.kind.list_family() == leaf.kind.list_family() {
+            replace_text(
+              state,
+              previous.start + previous.text.length(),
+              leaf.start,
+              "",
+              preserve_empty_code=true,
+            )
+          } else {
+            state
+          },
         )
       }
       return Some(

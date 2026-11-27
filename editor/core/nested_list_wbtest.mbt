@@ -84,6 +84,40 @@ test "Backspace removes an empty list item and preserves its neighbors and child
 }
 
 ///|
+test "Backspace treats an empty nested item before shallower items as a middle item" {
+  let before = Text("before", NestedList(false, 2), [
+    { text: "Before", marks: [], },
+  ])
+  let state = State::new({
+    blocks: [
+      Text("root", BulletedList, [{ text: "Parent", marks: [], }]),
+      Text("branch", NestedList(false, 1), [{ text: "Branch", marks: [], }]),
+      before,
+      Text("empty", NestedList(false, 2), []),
+      Text("next", NestedList(false, 1), [{ text: "Next", marks: [], }]),
+      Text("final", BulletedList, []),
+    ],
+  }).unwrap()
+  let leaves = state.snapshot().document.leaves()
+  let deleted = state
+    .apply(Select(leaves[3].start, leaves[3].start))
+    .apply(Backspace)
+  assert_eq(deleted.operations(), [RemoveTextBlock("empty")])
+  assert_eq(
+    deleted.snapshot().document.blocks,
+    [
+      ..state.snapshot().document.blocks[:3],
+      ..state.snapshot().document.blocks[4:],
+    ],
+  )
+  assert_eq(deleted.snapshot().selection.focus, { block: "before", offset: 6, })
+  let end = deleted.snapshot().document.leaves().last().unwrap().start
+  let converted = deleted.apply(Select(end, end)).apply(Backspace)
+  assert_eq(converted.operations(), [SetBlockKind("final", Paragraph)])
+  assert_eq(converted.snapshot().selection.focus, { block: "final", offset: 0, })
+}
+
+///|
 test "multi item indentation is atomic and excludes the selection end boundary" {
   let indented = nested_fixture().apply(Select(6, 20)).apply(IndentList)
   assert_eq(

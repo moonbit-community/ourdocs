@@ -71,10 +71,13 @@ try {
   await page.keyboard.press('ControlOrMeta+Shift+z');
   await waitTags(['LI', 'LI', 'LI', 'LI']);
   check(true, 'Enter continues an empty item in one undoable step');
-  await select(3);
+  await page.keyboard.press('Backspace');
+  await waitTags(['LI', 'LI', 'LI', 'P']);
+  await synced('First item\nSecond item\n\n');
   await page.keyboard.press('Backspace');
   await waitTags(['LI', 'LI', 'LI']);
-  await page.keyboard.press('Shift+Tab');
+  await select(2);
+  await page.keyboard.press('Backspace');
   await waitTags(['LI', 'LI', 'P']);
 
   await select(0);
@@ -82,8 +85,9 @@ try {
   await waitTags(['P', 'LI', 'P']);
   check(await surface(left).locator('p').first().textContent() === 'First item', 'Backspace at the first item removes its list marker without deleting text');
   await page.keyboard.press('ControlOrMeta+z'); await waitTags(['LI', 'LI', 'P']);
-  await select(1); await page.keyboard.press('Backspace'); await waitTags(['LI', 'P', 'P']);
-  check(await surface(left).locator('p').first().textContent() === 'Second item', 'Backspace at another item preserves it as a separate paragraph');
+  await select(1); await page.keyboard.press('Backspace'); await waitTags(['LI', 'P']);
+  await synced('First itemSecond item\n');
+  check(await surface(left).locator('li > [data-block-id]').first().textContent() === 'First itemSecond item', 'Backspace joins the last nonempty item to the adjacent list item');
   await page.keyboard.press('ControlOrMeta+z'); await waitTags(['LI', 'LI', 'P']);
 
   await select(1);
