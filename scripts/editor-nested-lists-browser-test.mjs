@@ -133,10 +133,10 @@ try {
   await frames();
   check(await blocks.nth(3).textContent() === '', 'undo restores the empty sibling for the Enter test');
   await select(3);
-  await page.keyboard.press('Enter'); await waitDepths([0, 1, 2, 1, 0, 0]);
-  await page.keyboard.press('Enter'); await waitDepths([0, 1, 2, 0, 0, 0]);
-  await page.keyboard.press('Enter'); await waitDepths([0, 1, 2, -1, 0, 0]);
-  check(true, 'Enter continues nested items then exits one level at a time');
+  await page.keyboard.press('Enter'); await waitDepths([0, 1, 2, 2, 2, 0, 0]);
+  await page.keyboard.insertText('New nested item');
+  await blocks.nth(4).filter({ hasText: 'New nested item' }).waitFor();
+  check(await blocks.nth(3).textContent() === '', 'Enter on an empty nested item creates a sibling and moves the caret into it');
   await reset('Plan together\nCapture ideas with enough room for a long item to wrap naturally on a narrow screen\n讨论方案 👩🏽‍💻\nChoose the next step\nShip the plan');
   await select(1); await page.keyboard.press('Tab'); await select(2); await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
   await waitDepths([0, 1, 2, 0, 0]);

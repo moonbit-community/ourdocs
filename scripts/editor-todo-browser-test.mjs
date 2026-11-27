@@ -27,7 +27,8 @@ try{
  check(await tasks.count()===2&&!(await boxes.last().isChecked())&&await boxes.first().isChecked(),'Enter continues with an unchecked task');
  await page.keyboard.press('Tab');await converge();check(await tasks.last().getAttribute('data-list-depth')==='1','Tab uses shared list nesting');
  await page.keyboard.press('Shift+Tab');await converge();check(await tasks.last().getAttribute('data-list-depth')==='0','Shift+Tab outdents through the same list command');
- await page.keyboard.press('End');await page.keyboard.press('Enter');await page.keyboard.press('Enter');await converge();check(await boxes.count()===2&&await surface.locator(':scope > p').count()===1,'Enter on an empty task exits to a paragraph');
+ await page.keyboard.press('End');await page.keyboard.press('Enter');await page.keyboard.press('Enter');await converge();check(await boxes.count()===4&&!(await boxes.last().isChecked()),'Enter on an empty task continues with another unchecked task');
+ await page.keyboard.press('ControlOrMeta+z');await page.keyboard.press('ControlOrMeta+z');await converge();
  await caret(first,0);await page.keyboard.press('Backspace');await converge();check(await boxes.count()===1&&await surface.locator('p[data-block-id='+JSON.stringify(first)+']').textContent()==='Ship the release','Backspace at task start removes only its list type');
  await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();check(await boxes.first().isChecked(),'undo restores completion when the marker returns');
  for (const [html, selector, prefix, checked] of [

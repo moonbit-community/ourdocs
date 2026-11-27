@@ -8,13 +8,13 @@ The editor supports bulleted and numbered lists with up to nine levels. Create t
 | --- | --- |
 | Tab | Nest the current or selected list items and their descendants under the preceding item; the first item cannot create an orphan level |
 | Shift+Tab | Promote the current or selected list items and their descendants one level; a top-level item becomes a paragraph |
-| Enter | Continue a nonempty item at its current level; an empty item exits one level at a time, then becomes a paragraph |
+| Enter | Continue the list at the current level, including from an empty item |
 | Shift+Enter | Insert a soft line break within the same item, without another marker |
 | Backspace at the item start | Delete an empty item that follows another list item and put the caret at the end of the previous item. A top-level item otherwise becomes a paragraph. Use Shift+Tab to outdent a nonempty nested item. |
 | Ctrl/Cmd+Shift+7 or 8 | Convert the selected leaves to numbered or bulleted items while retaining their levels |
 | Alt+Shift+ArrowUp/Down | Move the focused item and its descendants past the preceding/following sibling |
 
-Indentation is one local undo item. Multi-item selections exclude an item whose start is exactly the selection's end. A blocked indent or an indent beyond level nine leaves the whole selection unchanged. The block menu also offers Indent and Outdent for pointer and touch users. Read-only and composition state prevent structural mutation.
+Indentation is one local undo item. Multi-item selections exclude an item whose start is exactly the selection's end. A blocked indent or an indent beyond level nine leaves the whole selection unchanged. The list block menu shows a shortcut tip and offers Indent and Outdent for pointer and touch users. Read-only and composition state prevent structural mutation.
 
 Parent duplication, deletion and sorting include all contiguous descendants. Duplication assigns fresh identities while retaining rich runs and relative levels. Moving a subtree retains existing identities, adopts the destination quote ancestry and adjusts the root to the destination item's level. A drop inside the source's own descendants is rejected. Existing block actions remain available for flat items.
 
@@ -38,9 +38,9 @@ After nesting activates version 5, recovery requires a version-5-capable server.
 
 ## Verification
 
-Core and collaboration tests cover multi-item indentation, depth bounds, mixed kinds, rich splits, empty-item exit, read-only/composition guards, subtree operations, concurrent type/text edits, orphan repair, and local/remote undo. Store tests cover activation, rollback, metadata preservation and legacy-writer rejection. Realtime acceptance covers two-user delivery, isolation of older readers, snapshot rejection and restart/reload recovery.
+Core and collaboration tests cover multi-item indentation, depth bounds, mixed kinds, rich splits, empty-item continuation, read-only/composition guards, subtree operations, concurrent type/text edits, orphan repair, and local/remote undo. Store tests cover activation, rollback, metadata preservation and legacy-writer rejection. Realtime acceptance covers two-user delivery, isolation of older readers, snapshot rejection and restart/reload recovery.
 
-Run `npm run test:editor:lists` and `npm run test:editor:nested-lists`. Both accept `OURDOCS_EDITOR_BROWSER=webkit`, `OURDOCS_EDITOR_POLYFILL=1`, `PLAYWRIGHT_CHANNEL=chrome` and `OURDOCS_EDITOR_URL`. The Editor CI matrix runs both suites in Chromium native and compatibility input modes. Nested acceptance exercises keyboard and menu indentation, three marker levels, wrapped CJK/emoji content, navigation, soft breaks, subtree actions, stepwise exit, Markdown prefixes and narrow-screen layout. Captures stay under ignored `.preview/editor-nested-lists-*` and are included in CI evidence.
+Run `npm run test:editor:lists` and `npm run test:editor:nested-lists`. Both accept `OURDOCS_EDITOR_BROWSER=webkit`, `OURDOCS_EDITOR_POLYFILL=1`, `PLAYWRIGHT_CHANNEL=chrome` and `OURDOCS_EDITOR_URL`. The Editor CI matrix runs both suites in Chromium native and compatibility input modes. Nested acceptance exercises keyboard and menu indentation, three marker levels, wrapped CJK/emoji content, navigation, soft breaks, subtree actions, same-level continuation, Markdown prefixes and narrow-screen layout. Captures stay under ignored `.preview/editor-nested-lists-*` and are included in CI evidence.
 
 ## To-do items
 

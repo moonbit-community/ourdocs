@@ -518,6 +518,7 @@ let en_messages : Map[String, String] = {
   "editor.collapseSection": "Collapse section",
   "editor.expandSection": "Expand section",
   "editor.headingTipMoveSection": "Collapse the heading, then drag it to move the entire section.",
+  "editor.listTipIndent": "Press Tab to indent or Shift+Tab to outdent while editing a list item.",
   "editor.bold": "Bold",
   "editor.italic": "Italic",
   "editor.underline": "Underline",

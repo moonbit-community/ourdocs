@@ -39,17 +39,21 @@ test "Tab indents siblings with descendants and Shift Tab restores the subtree" 
 }
 
 ///|
-test "list type conversion continuation and empty item exit preserve nested levels" {
+test "list type conversion and empty item continuation preserve nested levels" {
   let nested = nested_fixture().apply(Select(6, 6)).apply(IndentList)
   let converted = nested.apply(SetKind(BulletedList))
   assert_eq(converted.current.document.leaves()[1].kind, NestedList(false, 1))
   let split = converted.apply(Select(11, 11)).apply(Insert("\n"))
   assert_eq(split.current.document.leaves()[2].kind, NestedList(false, 1))
-  let outdent = split.apply(Insert("\n"))
-  assert_eq(outdent.current.document.leaves()[2].kind, BulletedList)
+  let continued = split.apply(Insert("\n"))
+  assert_eq(continued.current.document.leaves()[1:4].map(leaf => leaf.kind), [
+    NestedList(false, 1),
+    NestedList(false, 1),
+    NestedList(false, 1),
+  ])
   assert_eq(
-    outdent.apply(Insert("\n")).current.document.leaves()[2].kind,
-    Paragraph,
+    continued.current.selection.focus.block,
+    continued.current.document.leaves()[3].id,
   )
   let backspace = nested.apply(Backspace)
   assert_eq(

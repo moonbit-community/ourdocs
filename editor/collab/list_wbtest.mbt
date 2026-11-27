@@ -1,5 +1,5 @@
 ///|
-test "list continuation and exit round trip through physical and moved shared ranges" {
+test "list continuation round trips through physical and moved shared ranges" {
   for ordered in [false, true] {
     for kind in [@core.BulletedList, @core.NumberedList] {
       let a = Session::new(client_id=601UL, initial={
@@ -24,14 +24,27 @@ test "list continuation and exit round trip through physical and moved shared ra
       a.dispatch(Undo)
       assert_eq(a.view().snapshot.document, initial)
       a.dispatch_group([Select(0, 0), Insert("\n")])
-      a.dispatch_group([Select(0, 0), Insert("\n")])
-      assert_eq(a.view().snapshot.document.leaves()[0].kind, @core.Paragraph)
+      a.dispatch(Select(0, 0))
+      let empty_first = a.view().snapshot.document
+      a.dispatch(Insert("\n"))
+      let continued = a.view().snapshot
+      assert_eq(continued.document.leaves().map(leaf => leaf.kind), [
+        kind, kind, kind, kind,
+      ])
+      assert_eq(
+        continued.document.plain_text(),
+        "\n" + empty_first.plain_text(),
+      )
+      assert_eq(
+        continued.selection.focus.block,
+        continued.document.leaves()[1].id,
+      )
       assert_eq(a.required_schema(), 3)
       b.receive(a.export_update()).unwrap()
       assert_eq(a.view().snapshot.document, b.view().snapshot.document)
       a.dispatch(Undo)
       b.receive(a.export_update()).unwrap()
-      assert_eq(a.view().snapshot.document.leaves()[0].kind, kind)
+      assert_eq(a.view().snapshot.document, empty_first)
       assert_eq(a.view().snapshot.document, b.view().snapshot.document)
     }
   }

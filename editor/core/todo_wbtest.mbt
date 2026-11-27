@@ -76,10 +76,13 @@ test "todo Enter retains completion only on the original item" {
     Todo(false, 0),
   ])
   assert_eq(split.current.document.plain_text(), "Task\n body")
-  let exited = State::new({ blocks: [Text("a", Todo(true, 0), [])], })
+  let continued = State::new({ blocks: [Text("a", Todo(true, 0), [])], })
     .unwrap()
     .apply(Insert("\n"))
-  assert_eq(exited.current.document.leaves()[0].kind, Paragraph)
+  assert_eq(continued.current.document.leaves().map(leaf => leaf.kind), [
+    Todo(true, 0),
+    Todo(false, 0),
+  ])
   let stepped = state.apply(Backspace)
   assert_eq(stepped.current.document.leaves()[0].kind, Paragraph)
   assert_eq(stepped.current.document.plain_text(), "Task body")

@@ -30,20 +30,18 @@ test "list splits and multiline replacements retain kind identity marks and quot
 }
 
 ///|
-test "empty list Enter exits the list before its surrounding quote" {
+test "Enter continues an empty list item inside its surrounding quote" {
   for kind in [BulletedList, NumberedList] {
     let state = State::new({
       blocks: [Quote("quote", [Text("item", kind, [])])],
     }).unwrap()
-    let exited = state.apply(Insert("\n"))
-    assert_eq(exited.current.document.blocks, [
-      Quote("quote", [Text("item", Paragraph, [])]),
+    let continued = state.apply(Insert("\n")).snapshot()
+    let next = continued.selection.focus.block
+    assert_true(next != "item")
+    assert_eq(continued.document.blocks, [
+      Quote("quote", [Text("item", kind, []), Text(next, kind, [])]),
     ])
-    assert_eq(exited.operations, [SetBlockKind("item", Paragraph)])
-    assert_eq(exited.current.selection, state.current.selection)
-    assert_eq(exited.apply(Insert("\n")).current.document.blocks, [
-      Text("item", Paragraph, []),
-    ])
+    assert_eq(continued.selection.focus.offset, 0)
   }
 }
 
