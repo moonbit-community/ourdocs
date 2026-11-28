@@ -174,7 +174,7 @@
 .blocks-divider { display: flex; align-items: center; min-height: 30px; cursor: default; }
 .blocks-divider hr { width: 100%; margin: 0; border: 0; border-block-start: 1px solid var(--blocks-divider, #c4cad4); pointer-events: none; }
 .blocks-divider[data-block-selected] { background: #eaf0ff; outline: 2px solid var(--blocks-accent, #245bdb); outline-offset: 2px; }
-.blocks-surface ul, .blocks-surface ol { --blocks-list-gutter: 26px; margin: 0; padding-inline-start: var(--blocks-list-gutter); white-space: normal; }
+.blocks-surface ul, .blocks-surface ol { --blocks-list-gutter: 26px; --blocks-list-marker-center: .9375em; margin: 0; padding-inline-start: var(--blocks-list-gutter); white-space: normal; }
 .blocks-surface li { min-height: calc(var(--blocks-line-height, 1.6) * 1em); margin-bottom: var(--blocks-text-block-gap, 12px); white-space: break-spaces; }
 .blocks-surface li:last-child { margin-bottom: 0; }
 .blocks-surface li > [data-block-id] { min-height: calc(var(--blocks-line-height, 1.6) * 1em); }
@@ -212,7 +212,7 @@ button.blocks-todo-due:hover { color: var(--blocks-ink); background: var(--ui-ov
   content: '';
   position: absolute;
   inset-block: 0;
-  inset-inline-end: calc(100% + var(--blocks-list-gutter) / 2 - 1px);
+  inset-inline-end: calc(100% + var(--blocks-list-marker-center) - 1px);
   inline-size: 2px;
   background: var(--blocks-quote-border);
   visibility: hidden;
@@ -224,30 +224,31 @@ button.blocks-todo-due:hover { color: var(--blocks-ink); background: var(--ui-ov
 @media (hover: none) {
   .blocks-list-content::before { visibility: visible; }
 }
-/* Lists with a content rule center their markers in the same gutter. */
-.blocks-surface [data-list-family="text"]:has(> li > .blocks-list-content) > li { position: relative; list-style-type: none; }
-.blocks-surface [data-list-family="text"]:has(> li > .blocks-list-content) > li::before {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: 100%;
-  inline-size: var(--blocks-list-gutter);
-  text-align: center;
-  line-height: var(--blocks-line-height, 1.6);
-  pointer-events: none;
-}
-.blocks-surface ul[data-list-family="text"]:has(> li > .blocks-list-content) > li::before { content: '•'; }
-.blocks-surface ul[data-list-family="text"][data-list-style="1"]:has(> li > .blocks-list-content) > li::before { content: '◦'; }
-.blocks-surface ul[data-list-family="text"][data-list-style="2"]:has(> li > .blocks-list-content) > li::before { content: '▪'; }
-.blocks-surface ol:has(> li > .blocks-list-content) > li::before { content: counter(list-item) '.'; }
-.blocks-surface ol[data-list-style="1"]:has(> li > .blocks-list-content) > li::before { content: counter(list-item, lower-alpha) '.'; }
-.blocks-surface ol[data-list-style="2"]:has(> li > .blocks-list-content) > li::before { content: counter(list-item, lower-roman) '.'; }
 .blocks-surface ul { list-style-type: disc; }
-.blocks-surface ol { list-style-type: decimal; }
+.blocks-surface ol { --blocks-list-counter: decimal; --blocks-list-marker-center: .75em; list-style-type: var(--blocks-list-counter); }
 .blocks-surface ul[data-list-style="1"] { list-style-type: circle; }
 .blocks-surface ul[data-list-style="2"] { list-style-type: square; }
-.blocks-surface ol[data-list-style="1"] { list-style-type: lower-alpha; }
-.blocks-surface ol[data-list-style="2"] { list-style-type: lower-roman; }
-.blocks-surface ul[data-list-family="todo"] { list-style: none; }
+.blocks-surface ol[data-list-style="1"] { --blocks-list-counter: lower-alpha; }
+.blocks-surface ol[data-list-style="2"] { --blocks-list-counter: lower-roman; }
+.blocks-surface ul[data-list-family="todo"] { --blocks-list-marker-center: calc(var(--blocks-list-gutter) / 2); list-style: none; }
+/* Size the rule to the ordinal without replacing or announcing the marker. */
+@supports (content: counter(list-item) '.' / '') {
+  .blocks-surface ol > li > .blocks-list-content::before {
+    content: counter(list-item, var(--blocks-list-counter)) '.' / '';
+    inset-inline-end: calc(100% + .25em);
+    inline-size: max-content;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    color: transparent;
+    background: linear-gradient(var(--blocks-quote-border), var(--blocks-quote-border)) center / 2px 100% no-repeat;
+  }
+}
+@media (forced-colors: active) {
+  .blocks-list-content::before {
+    --blocks-quote-border: CanvasText;
+    forced-color-adjust: none;
+  }
+}
 .blocks-surface :is(h1, h2, h3, h4) { line-height: 1.35; font-weight: 650; letter-spacing: -.025em; margin: 0; }
 .blocks-surface > :first-child { margin-top: 0; }
 .blocks-surface h1 { font-size: var(--blocks-heading-1-size); }

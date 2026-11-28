@@ -64,6 +64,15 @@ try {
   const markers = await surface(left).locator('ol').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).listStyleType));
   check(JSON.stringify(markers) === JSON.stringify(['decimal', 'lower-alpha', 'lower-roman']), 'ordered levels rotate decimal alphabetic and roman markers');
   check(JSON.stringify(await surface(left).locator('[data-block-id]').evaluateAll(nodes => nodes.map(node => node.dataset.blockId))) === JSON.stringify(identities), 'indentation retains every block identity');
+  await select(1); await page.keyboard.press('ControlOrMeta+Enter'); await waitDepths([0, 1, -1, 2, 0, 0]);
+  const content = surface(left).locator('[data-list-content]');
+  check(await content.evaluate(area => {
+    const item = area.parentElement;
+    return getComputedStyle(item).listStyleType === 'lower-alpha' &&
+      area.getBoundingClientRect().left === item.firstElementChild.getBoundingClientRect().left;
+  }), 'a content area keeps the native alphabetic marker and the item text alignment');
+  await undo([0, 1, 2, 0, 0]);
+  await select(2, 2);
   await page.keyboard.press('Shift+Tab'); await waitDepths([0, 1, 1, 0, 0]);
   await undo([0, 1, 2, 0, 0]);
   check(true, 'Tab and Shift+Tab work in the middle of list text, and outdent is one local undo item');
@@ -79,6 +88,12 @@ try {
   await select(0); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.press('ControlOrMeta+Shift+Digit8'); await frames();
   const bullets = await surface(left).locator('ul').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).listStyleType));
   check(JSON.stringify(bullets) === JSON.stringify(['disc', 'circle', 'square']), 'bulleted levels rotate disc circle and square markers');
+  await select(3); await page.keyboard.press('Tab'); await waitDepths([0, 1, 2, 1, 0]);
+  await select(1); await page.keyboard.press('ControlOrMeta+Enter'); await waitDepths([0, 1, -1, 2, 1, 0]);
+  const nestedItems = surface(left).locator('ul[data-list-style="1"] > li');
+  check(await nestedItems.count() === 2 && await nestedItems.evaluateAll(items => items.every(item => getComputedStyle(item).listStyleType === 'circle')), 'adding a content area keeps native hollow circles on the item and its sibling');
+  await undo([0, 1, 2, 1, 0]);
+  await undo([0, 1, 2, 0, 0]);
   await select(0); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.press('ControlOrMeta+Shift+Digit7');
   await select(2); await page.keyboard.press('ArrowUp'); await frames();
   const focus = await surface(left).evaluate(element => document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id).state.focus);

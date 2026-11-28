@@ -1300,7 +1300,11 @@ fn render_blocks(
       } else {
         "ul"
       },
-      attrs.role("list"),
+      if kind.is_todo() {
+        attrs.role("list")
+      } else {
+        attrs
+      },
       items,
     )
   }
