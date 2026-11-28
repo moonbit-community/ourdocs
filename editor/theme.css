@@ -174,7 +174,7 @@
 .blocks-divider { display: flex; align-items: center; min-height: 30px; cursor: default; }
 .blocks-divider hr { width: 100%; margin: 0; border: 0; border-block-start: 1px solid var(--blocks-divider, #c4cad4); pointer-events: none; }
 .blocks-divider[data-block-selected] { background: #eaf0ff; outline: 2px solid var(--blocks-accent, #245bdb); outline-offset: 2px; }
-.blocks-surface ul, .blocks-surface ol { --blocks-list-gutter: 26px; --blocks-list-marker-center: .9375em; margin: 0; padding-inline-start: var(--blocks-list-gutter); white-space: normal; }
+.blocks-surface ul, .blocks-surface ol { --blocks-list-gutter: 26px; --blocks-list-marker-center: .875em; margin: 0; padding-inline-start: var(--blocks-list-gutter); white-space: normal; }
 .blocks-surface li { min-height: calc(var(--blocks-line-height, 1.6) * 1em); margin-bottom: var(--blocks-text-block-gap, 12px); white-space: break-spaces; }
 .blocks-surface li:last-child { margin-bottom: 0; }
 .blocks-surface li > [data-block-id] { min-height: calc(var(--blocks-line-height, 1.6) * 1em); }
