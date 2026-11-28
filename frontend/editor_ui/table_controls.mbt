@@ -1099,6 +1099,14 @@ extern "js" fn attach_tables(
   #| // Ownership follows the DOM mutation synchronously, before the hover lock
   #| // can paint. Geometry may wait for a frame; retained controls must not.
   #| const retainAxes=()=>{const root=owner();if(!root)return;const tools=root.closest('[data-editor-ui]')?.querySelectorAll('[data-retain-table-axes]')||[],tables=[...tools].flatMap(tool=>JSON.parse(tool.dataset.retainTableAxes));if(resize)tables.push(resize.table);for(const button of root.querySelectorAll('[data-table-axis]')){const pinned=String(tables.includes(button.dataset.tableOwner));if(button.dataset.hoverPinned!==pinned)button.dataset.hoverPinned=pinned;}};
+  #| const pinBlockHandle=()=>{
+  #|   const root=owner();if(!root)return;
+  #|   const target=root.closest('[data-editor-ui]')?.querySelector('[data-command-menu][data-menu-anchor="trigger"]')?.dataset.menuTarget;
+  #|   for(const button of root.querySelectorAll('[data-table-block-handle]')){
+  #|     const pinned=String(button.dataset.blockDrag===target);
+  #|     if(button.dataset.hoverPinned!==pinned){button.dataset.hoverPinned=pinned;button.setAttribute('aria-expanded',pinned);}
+  #|   }
+  #| };
   #| const paint=()=>{
   #|   const root=owner();if(!root)return;if(!chrome()){root.dataset.gridTable='';root.dataset.gridTarget='';root.dataset.gridAxis='';}const table=root.dataset.gridTable,target=root.dataset.gridTarget,axis=root.dataset.gridAxis;
   #|   const grid=[...root.querySelectorAll('[data-table-id]')].find(el=>el.dataset.tableId===table)?.querySelector('table');
@@ -1116,6 +1124,7 @@ extern "js" fn attach_tables(
   #|     for(const edge of ['top','bottom','left','right'])cell.toggleAttribute('data-selection-'+edge,active&&!adjoining(edge));
   #|   }
   #|   retainAxes();
+  #|   pinBlockHandle();
   #|   for(const button of root.querySelectorAll('[data-table-axis]'))button.setAttribute('aria-pressed',String(button.dataset.tableOwner===table&&(button.dataset.tableAxis==='table'?axis==='table':axis==='table'||button.dataset.tableAxis===axis&&(axis==='column'?selectedColumns:selectedRows).includes(button.dataset.tableTarget))));
   #|   if(!hoverAllowed()&&!selecting&&!axisDrag&&!resize&&!fillDrag){hoverBoundary(null);insertGuide.hidden=true;}
   #|   place();

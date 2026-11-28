@@ -351,6 +351,7 @@ pub fn create(
   paragraph_placeholder? : @rabbita.Val[String],
   heading_fold_labels? : @rabbita.Val[HeadingFoldLabels],
   table_labels? : @rabbita.Val[TableLabels],
+  table_block_actions? : @rabbita.Val[String],
   todo_label? : @rabbita.Val[String],
   todo_due_badge? : @rabbita.Val[TodoDueRenderer],
   images? : @rabbita.Val[Map[String, ImageDisplay]],
@@ -512,7 +513,7 @@ pub fn create(
     paragraph_placeholder.unwrap_or(label.map(_ => "")),
     (labels, placeholder) => (labels, placeholder),
   )
-  let labels = labels.map2(
+  let labels = labels.map3(
     table_labels.unwrap_or(
       label.map(_ => {
         table: "Table",
@@ -526,7 +527,8 @@ pub fn create(
         cell: "Select cell",
       }),
     ),
-    (labels, table) => (labels, table),
+    table_block_actions.unwrap_or(label.map(_ => "")),
+    (labels, table, actions) => (labels, table, actions),
   )
   let images_enabled = images is Some(_)
   let labels = labels.map2(todo_label.unwrap_or(label.map(_ => "Task")), (
@@ -597,6 +599,7 @@ pub fn create(
           placeholder,
         ),
         table_labels,
+        table_block_actions,
       ) = labels
       if !supported() {
         @html.div(
@@ -676,6 +679,7 @@ pub fn create(
                 (wrap_label, code_view_labels, code_display_options.render),
                 state.composing,
                 table_labels,
+                table_block_actions,
                 todo_label,
                 todo_due_badge.render,
                 folds,
@@ -940,6 +944,7 @@ fn render_blocks(
   code_options : (String, CodeViewLabels, (CodeDisplayOptions) -> @html.Html),
   composing : Bool,
   table_labels : TableLabels,
+  table_block_actions : String,
   todo_label : String,
   todo_due_badge : (String, @core.TodoDue, Bool, Bool) -> @html.Html,
   folds : HeadingFolds,
@@ -1249,9 +1254,9 @@ fn render_blocks(
         @core.list_content_owner(key) == Some(id) {
         let rendered = render_blocks(
           owner, nested, emit, labels, code_language_picker, disabled, images, image_labels,
-          image_action, code_copy, code_options, composing, table_labels, todo_label,
-          todo_due_badge, folds, paragraph_placeholder, placeholder_block, empty_inline_codes,
-          selection_path,
+          image_action, code_copy, code_options, composing, table_labels, table_block_actions,
+          todo_label, todo_due_badge, folds, paragraph_placeholder, placeholder_block,
+          empty_inline_codes, selection_path,
         )
         children.push(
           @html.div(
@@ -1430,6 +1435,7 @@ fn render_blocks(
               code_options,
               composing,
               table_labels,
+              table_block_actions,
               todo_label,
               todo_due_badge,
               folds,
@@ -1553,7 +1559,9 @@ fn render_blocks(
             if disabled {
               @html.nothing
             } else {
-              table_axis_controls(owner, id, data, table_labels)
+              table_axis_controls(
+                owner, id, data, table_labels, table_block_actions,
+              )
             },
           ],
         )
@@ -1563,8 +1571,8 @@ fn render_blocks(
         let content = render_blocks(
           owner, children, emit, labels, code_language_picker, disabled, images,
           image_labels, image_action, code_copy, code_options, composing, table_labels,
-          todo_label, todo_due_badge, folds, paragraph_placeholder, placeholder_block,
-          empty_inline_codes, selection_path,
+          table_block_actions, todo_label, todo_due_badge, folds, paragraph_placeholder,
+          placeholder_block, empty_inline_codes, selection_path,
         )
         // Decoration owns a real hit region without adding a document block.
         content["chrome:hover"] = @html.span(

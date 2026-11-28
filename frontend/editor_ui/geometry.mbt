@@ -162,7 +162,7 @@ extern "js" fn attach_chrome(
   #|      if(link)emit('edit-focused-link',linkData(link));else emit('link');
   #|      return;
   #|    }
-  #|    if ((surface()?.contains(event.target)||event.target.closest?.('.editor-rail-button')||menu?.contains(event.target))&&event.altKey&&event.shiftKey&&['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit(event.key==='ArrowUp'?'moveup':'movedown',{block:event.target.closest?.('[data-block-rail]')?.dataset.blockRail||menu?.dataset.menuTarget||''});return;}
+  #|    if ((surface()?.contains(event.target)||event.target.closest?.('.editor-rail-button')||menu?.contains(event.target))&&event.altKey&&event.shiftKey&&['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit(event.key==='ArrowUp'?'moveup':'movedown',{block:event.target.closest?.('[data-table-block-handle]')?.dataset.blockDrag||event.target.closest?.('[data-block-rail]')?.dataset.blockRail||menu?.dataset.menuTarget||''});return;}
   #|    if(menu)return;
   #|    if(event.key==='Escape'&&document.querySelector(`[data-table-selection="${id}"]`))return;
   #|    if(event.key==='Escape'&&(document.documentElement.classList.contains('editor-resizing-table')||document.documentElement.classList.contains('editor-filling-table')))return;
@@ -171,6 +171,8 @@ extern "js" fn attach_chrome(
   #|  };
   #|  document.addEventListener('keydown',keys,{...options,capture:true});
   #|  document.addEventListener('click',event=>{
+  #|    const tableHandle=event.target.closest?.('[data-table-block-handle]');
+  #|    if(tableHandle?.dataset.editorOwner===id){emit('table-block-actions',{block:tableHandle.dataset.blockDrag});return;}
   #|    const badge=event.target.closest?.('button[data-todo-due]');
   #|    if(badge&&surface()?.contains(badge))emit('todo-due',{block:badge.dataset.todoDue});
   #|  },options);
@@ -186,7 +188,7 @@ extern "js" fn attach_chrome(
   #|  document.addEventListener('pointerdown',event=>{
   #|    cancelLink();
   #|    const chrome = root();
-  #|    if (chrome?.contains(event.target)) {
+  #|    if (chrome?.contains(event.target)||event.target.closest?.('[data-table-block-handle]')?.dataset.editorOwner===id) {
   #|      // Keep mouse focus in the editor without canceling WebKit's touch click.
   #|      if (event.pointerType==='mouse' && event.target.closest('button') && !event.target.closest('[data-link-dialog]')) event.preventDefault();
   #|      return;

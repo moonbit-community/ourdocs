@@ -71,6 +71,7 @@ fn table_axis_controls(
   table : String,
   data : @core.TableData,
   labels : TableLabels,
+  block_actions : String,
 ) -> @html.Html {
   let zones = [
     ..["column", "row"].map(zone => {
@@ -87,6 +88,41 @@ fn table_axis_controls(
   ]
   let controls : Map[String, @html.Html] = Map([])
   let columns : Map[String, @html.Html] = Map([])
+  if !block_actions.is_empty() {
+    controls["block-handle"] = @html.button(
+      class="blocks-table-block-handle",
+      attrs=@html.Attrs::build()
+        .contenteditable("false")
+        .aria_label(block_actions)
+        .aria_haspopup("menu")
+        .aria_expanded("false")
+        .aria_keyshortcuts("Alt+Shift+ArrowUp Alt+Shift+ArrowDown")
+        .data_set("table-block-handle", "")
+        .data_set("block-drag", table)
+        .data_set("editor-owner", owner)
+        .data_set("block-type", "table")
+        .data_set("menu-trigger", "\{owner}-commands")
+        .data_set("menu-open-on", "click")
+        .data_set("menu-target", table)
+        .data_set("hover-affordance", "")
+        .data_set("tooltip", block_actions),
+      @svg.svg(
+        view_box="0 0 24 24",
+        width=16,
+        height=16,
+        attrs=@svg.Attrs::build()
+          .fill("none")
+          .stroke("currentColor")
+          .stroke_width("2.5")
+          .stroke_linecap("round"),
+        [
+          @svg.path(
+            d="M9 5h.01 M15 5h.01 M9 12h.01 M15 12h.01 M9 19h.01 M15 19h.01",
+          ),
+        ],
+      ),
+    )
+  }
   controls["corner"] = @html.button(
     class="blocks-table-corner-select",
     attrs=@html.Attrs::build()

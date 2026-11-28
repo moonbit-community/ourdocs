@@ -1097,7 +1097,7 @@ extern "js" fn register(
   #|      if(entry.inputLocks.size){event.preventDefault();return;}
   #|      if(event.target.closest?.('a[data-block-link],[data-mention-id]'))return;
   #|      if(event.target.closest?.(codeChrome))return;
-  #|      if(event.target.closest?.(".blocks-todo-control,.blocks-todo-due,.blocks-image button,[data-table-axis],[data-table-cell-select],[data-table-insert],[data-resize-column],[data-resize-row],[data-heading-toggle]"))return;
+  #|      if(event.target.closest?.(".blocks-todo-control,.blocks-todo-due,.blocks-image button,[data-table-block-handle],[data-table-axis],[data-table-cell-select],[data-table-insert],[data-resize-column],[data-resize-row],[data-heading-toggle]"))return;
   #|      if (manager.active === entry && !entry.state.readOnly) manager.context.focus?.();
   #|      // WebKit can deliver an IME-handled keydown after compositionend.
   #|      if (event.isComposing || manager.composing || event.keyCode === 229) return;
@@ -1488,7 +1488,7 @@ extern "js" fn register(
   #|        };
   #|        element.addEventListener('pointerdown', event => {
   #|          consumedLinkPress=false;
-  #|          if(event.target.closest?.('.blocks-image button,.blocks-todo-control,.blocks-todo-due,[data-heading-toggle]'))return;
+  #|          if(event.target.closest?.('.blocks-image button,.blocks-todo-control,.blocks-todo-due,[data-heading-toggle],[data-table-block-handle]'))return;
   #|          if(event.target.closest?.(codeChrome))return;
   #|          if (event.button !== 0) return;
   #|          // pointerdown.detail is zero. Keep mouse compatibility events so
@@ -1498,7 +1498,7 @@ extern "js" fn register(
   #|          beginSelection(event, event.pointerId, 1);
   #|        }, options);
   #|        element.addEventListener('mousedown', event => {
-  #|          if(event.target.closest?.('.blocks-image button,.blocks-todo-control,.blocks-todo-due,[data-heading-toggle]'))return;
+  #|          if(event.target.closest?.('.blocks-image button,.blocks-todo-control,.blocks-todo-due,[data-heading-toggle],[data-table-block-handle]'))return;
   #|          if(event.target.closest?.(codeChrome))return;
   #|          if (event.button !== 0 || mousePointer === null) return;
   #|          event.preventDefault();
