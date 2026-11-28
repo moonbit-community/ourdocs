@@ -11,9 +11,11 @@ const browser = await ({ chromium, webkit }[engine]).launch({
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
 await context.addInitScript(() => {
   Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });
-  if (navigator.userAgentData) {
-    Object.defineProperty(navigator.userAgentData, 'platform', { value: 'macOS' });
-  }
+  const userAgentData = navigator.userAgentData;
+  if (!userAgentData) return;
+  // Chromium returns a fresh object on each access to the native getter.
+  Object.defineProperty(userAgentData, 'platform', { value: 'macOS' });
+  Object.defineProperty(navigator, 'userAgentData', { value: userAgentData });
 });
 if (process.env.OURDOCS_EDITOR_POLYFILL === '1') {
   await context.addInitScript(() => Object.defineProperty(window, 'EditContext', { value: undefined, configurable: true }));

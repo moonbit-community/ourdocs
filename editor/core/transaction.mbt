@@ -833,7 +833,7 @@ fn exit_empty_quote(state : State) -> State? {
     let result : Array[Block] = []
     for block in blocks {
       match block {
-        Quote(id, children) =>
+        Quote(id, children) if list_content_owner(id) is None =>
           if children.last() is Some(Text(last, _, _)) && last == point.block {
             let rest = children.copy()
             rest.pop() |> ignore
@@ -845,6 +845,7 @@ fn exit_empty_quote(state : State) -> State? {
           } else {
             result.push(Quote(id, walk(children)))
           }
+        Quote(id, children) => result.push(Quote(id, walk(children)))
         _ => result.push(block)
       }
     }
@@ -1047,6 +1048,7 @@ fn State::apply_literal(self : State, command : Command) -> State {
       }
       replace_text(self, start, end, text, split_heading=text == "\n")
     }
+    ModifiedEnter => modified_enter(self)
     Backspace | DeleteForward => {
       match (self.empty_inline_code_side, command) {
         (Some(Inside), _) => return self.select_empty_inline_code(Selected)

@@ -316,6 +316,7 @@ fn apply_input(session : @collab.Session, event : InputEvent) -> Unit {
     "table-next" => session.dispatch(NavigateTable(false))
     "table-previous" => session.dispatch(NavigateTable(true))
     "table-submit" => session.dispatch(SubmitTableCell)
+    "list-content-enter" => session.dispatch(ModifiedEnter)
     "bulleted-list" => session.dispatch(SetKind(BulletedList))
     "numbered-list" => session.dispatch(SetKind(NumberedList))
     "bold" => session.dispatch(ToggleMark(Bold))
@@ -696,6 +697,10 @@ pub fn create(
                     snapshot.selection.focus == point,
                   )
                 }),
+                snapshot.document
+                .quote_paths()
+                .get(snapshot.selection.focus.block)
+                .unwrap_or([]),
               )
               if !state.read_only {
                 children["trailing:"] = @html.div(
@@ -941,6 +946,7 @@ fn render_blocks(
   paragraph_placeholder : String,
   placeholder_block : String,
   empty_inline_codes : Array[(@core.Point, Bool)],
+  selection_path : Array[String],
 ) -> Map[String, @html.Html] {
   let disabled = read_only || composing
   let language_choices = @core.code_languages.map(value => {
@@ -1239,6 +1245,28 @@ fn render_blocks(
       if item_kind.todo_due() is Some(due) {
         children.push(todo_due_badge(id, due, checked, disabled))
       }
+      if blocks.get(cursor) is Some(Quote(key, nested)) &&
+        @core.list_content_owner(key) == Some(id) {
+        let rendered = render_blocks(
+          owner, nested, emit, labels, code_language_picker, disabled, images, image_labels,
+          image_action, code_copy, code_options, composing, table_labels, todo_label,
+          todo_due_badge, folds, paragraph_placeholder, placeholder_block, empty_inline_codes,
+          selection_path,
+        )
+        children.push(
+          @html.div(
+            class="blocks-list-content blocks-flow",
+            attrs=@html.Attrs::build()
+              .data_set("list-content", id)
+              .data_set(
+                "list-content-active",
+                selection_path.contains(key).to_string(),
+              ),
+            rendered,
+          ),
+        )
+        cursor += 1
+      }
       while cursor < blocks.length() {
         guard blocks[cursor] is Text(_, child_kind, _) &&
           child_kind.is_list() &&
@@ -1272,11 +1300,7 @@ fn render_blocks(
       } else {
         "ul"
       },
-      if kind.is_todo() {
-        attrs.role("list")
-      } else {
-        attrs
-      },
+      attrs.role("list"),
       items,
     )
   }
@@ -1408,6 +1432,7 @@ fn render_blocks(
               "",
               placeholder_block,
               empty_inline_codes,
+              selection_path,
             )
             cells[column.id] = @html.node(
               if head {
@@ -1535,7 +1560,7 @@ fn render_blocks(
           owner, children, emit, labels, code_language_picker, disabled, images,
           image_labels, image_action, code_copy, code_options, composing, table_labels,
           todo_label, todo_due_badge, folds, paragraph_placeholder, placeholder_block,
-          empty_inline_codes,
+          empty_inline_codes, selection_path,
         )
         // Decoration owns a real hit region without adding a document block.
         content["chrome:hover"] = @html.span(

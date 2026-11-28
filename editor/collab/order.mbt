@@ -1,4 +1,11 @@
 ///|
+priv struct CellPlacement {
+  table : String
+  cell : String
+  reference : String
+}
+
+///|
 /// Ordering is a separate CRDT sequence of intentions. Moving a leaf never
 /// deletes/reinserts its characters, so concurrent text edits and sticky indices
 /// continue to address the same shared items. Replay order is deterministic.
@@ -35,12 +42,15 @@ fn ordered_entries(store : Store, physical? : Array[Entry]) -> Array[Entry] {
       previous = None
     }
   }
+  let cell_placements : Map[String, CellPlacement] = Map([])
   for event in events {
     if event is Value(Object(fields)) {
       let mut source = ""
       let mut target = ""
       let mut group : Array[String] = []
       let mut after = false
+      let mut table = ""
+      let mut cell = ""
       for (key, value) in fields {
         match (key, value) {
           ("source", String(id)) => source = id
@@ -56,11 +66,16 @@ fn ordered_entries(store : Store, physical? : Array[Entry]) -> Array[Entry] {
               })
               .to_array()
           ("after", Bool(value)) => after = value
+          ("table", String(id)) => table = id
+          ("cell", String(id)) => cell = id
           _ => ()
         }
       }
       if source.is_empty() || target.is_empty() || source == target {
         continue
+      }
+      if !table.is_empty() && !cell.is_empty() {
+        cell_placements[cell] = { table, cell, reference: target, }
       }
       if !ids.contains(target) {
         ids.push(target)
@@ -89,7 +104,100 @@ fn ordered_entries(store : Store, physical? : Array[Entry]) -> Array[Entry] {
       by_id[item.id] = item
     }
   }
-  merge_fragments(ids.iter().filter_map(id => by_id.get(id)).to_array())
+  let mut ordered = ids.iter().filter_map(id => by_id.get(id)).to_array()
+  for _, placement in cell_placements {
+    ordered = place_table_cell(ordered, placement)
+  }
+  place_list_content(merge_fragments(ordered))
+}
+
+///|
+/// Content follows its owner through list splits and concurrent block moves.
+fn place_list_content(ordered : Array[Entry]) -> Array[Entry] {
+  if !ordered.any(item => {
+      item.path.any(id => @core.list_content_owner(id) is Some(_))
+    }) {
+    return ordered
+  }
+  let ids = Set::from_array(ordered.map(item => item.id))
+  let attached : Map[String, Array[(Entry, Int32)]] = Map([])
+  let roots : Array[Entry] = []
+  for item in ordered {
+    let mut owner : (String, Int32)? = None
+    for index, id in item.path {
+      if @core.list_content_owner(id) is Some(key) &&
+        ids.contains(key) &&
+        key != item.id {
+        owner = Some((key, index))
+      }
+    }
+    if owner is Some((key, index)) {
+      if !attached.contains(key) {
+        attached[key] = []
+      }
+      attached[key].push((item, index))
+    } else {
+      roots.push(item)
+    }
+  }
+  if attached.is_empty() {
+    return ordered
+  }
+  let result : Array[Entry] = []
+  let emitted : Set[String] = Set([])
+  fn append(item : Entry) {
+    if emitted.contains(item.id) {
+      return
+    }
+    emitted.add(item.id)
+    result.push(item)
+    if attached.get(item.id) is Some(children) {
+      for (child, index) in children {
+        let start = if item.kind.is_list() { index } else { index + 1 }
+        append({ ..child, path: [..item.path, ..child.path[start:]], })
+      }
+    }
+  }
+  for item in roots {
+    append(item)
+  }
+  for item in ordered {
+    append(item)
+  }
+  result
+}
+
+///|
+/// A table move can be concurrent with a cell's first marker. Keep the entire
+/// cell with its table after replay, including its descendants in cell order.
+fn place_table_cell(
+  ordered : Array[Entry],
+  placement : CellPlacement,
+) -> Array[Entry] {
+  guard ordered.iter().find_first(item => item.id == placement.reference)
+    is Some(reference) &&
+    reference.path.search(placement.table) is Some(depth) &&
+    depth + 1 < reference.path.length() &&
+    reference.path[depth + 1] != placement.cell else {
+    return ordered
+  }
+  let parent = reference.path[:depth]
+  let siblings : Array[Entry] = []
+  let cell : Array[Entry] = []
+  let mut at = 0
+  for item in ordered {
+    if item.path.search(placement.table) is Some(index) &&
+      index + 1 < item.path.length() &&
+      item.path[index + 1] == placement.cell {
+      cell.push({ ..item, path: [..parent, ..item.path[index:]], })
+    } else {
+      siblings.push(item)
+      if item.id == reference.id {
+        at = siblings.length()
+      }
+    }
+  }
+  [..siblings[:at], ..cell, ..siblings[at:]]
 }
 
 ///|
@@ -156,6 +264,7 @@ fn record_group_move(
   ids : Array[String],
   target : String,
   after : Bool,
+  cell_placement? : (String, String),
 ) -> Unit {
   if ids.is_empty() || ids.contains(target) {
     return
@@ -187,19 +296,20 @@ fn record_group_move(
   // Canonical IDs determine visible block positions. Suffix fragments may be
   // nonadjacent after concurrent edits/undo, so targeting a suffix instead of
   // its owner could place a duplicate or moved block on the wrong side.
-  store.order.push_back(
-    Value(
-      Object([
-        ("source", String(id)),
-        ("target", String(target)),
-        ("after", Bool(after)),
-        (
-          "group",
-          Array(ReadOnlyArray::from_array(group.map(id => @yrs.String(id))[:])),
-        ),
-      ]),
+  let fields : Array[(String, @yrs.Any)] = [
+    ("source", String(id)),
+    ("target", String(target)),
+    ("after", Bool(after)),
+    (
+      "group",
+      Array(ReadOnlyArray::from_array(group.map(id => @yrs.String(id))[:])),
     ),
-  )
+  ]
+  if cell_placement is Some((table, cell)) {
+    fields.push(("table", String(table)))
+    fields.push(("cell", String(cell)))
+  }
+  store.order.push_back(Value(Object(ReadOnlyArray::from_array(fields[:]))))
   |> ignore
 }
 
@@ -340,7 +450,11 @@ pub fn Session::has_block_order(self : Session) -> Bool {
 fn uses_ordered_ranges(store : Store) -> Bool {
   // A remote join can survive undoing the first move (including its basis).
   // Fragment ownership still requires logical ranges when that log is empty.
-  store.order.length() > 0 || entries(store).any(item => item.parent is Some(_))
+  store.order.length() > 0 ||
+  entries(store).any(item => {
+    item.parent is Some(_) ||
+    item.path.any(id => @core.list_content_owner(id) is Some(_))
+  })
 }
 
 ///|

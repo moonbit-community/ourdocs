@@ -1125,7 +1125,15 @@ extern "js" fn register(
   #|      }
   #|      if (command) { event.preventDefault(); if (!readOnly) send(entry, command); return; }
   #|      const codeLeaf = entry.state.leaves.find(leaf => leaf.language && focus >= leaf.start && focus <= leaf.start + leaf.text.length);
-  #|      const cell=leafElement(entry,entry.state.leaves.find(leaf=>focus<=leaf.start+leaf.text.length)?.id)?.closest('[data-table-cell]');
+  #|      const focusedLeaf=entry.state.leaves.find(leaf=>focus>=leaf.start&&focus<=leaf.start+leaf.text.length);
+  #|      const focusedElement=leafElement(entry,focusedLeaf?.id);
+  #|      const cell=focusedElement?.closest('[data-table-cell]');
+  #|      if (modifier && !event.altKey && !event.shiftKey && event.key === 'Enter' &&
+  #|          (focusedLeaf?.list || focusedElement?.closest('[data-list-content],[data-quote-id],[data-table-cell]')?.hasAttribute('data-list-content'))) {
+  #|        event.preventDefault();
+  #|        if (!readOnly && !event.repeat) send(entry, 'list-content-enter');
+  #|        return;
+  #|      }
   #|      if(cell&&modifier&&!event.altKey&&!event.shiftKey&&event.key==='Enter'){const leaf=leafElement(entry,entry.state.leaves.find(leaf=>focus<=leaf.start+leaf.text.length)?.id);if(leaf?.parentElement?.classList.contains('blocks-table-cell-content')){event.preventDefault();if(!readOnly)send(entry,'table-submit');return;}}
   #|      if(codeLeaf && !cell && !readOnly && !modifier && !event.altKey && event.key === "Tab"){ event.preventDefault(); send(entry,event.shiftKey?"outdent-code":"indent-code"); return; }
   #|      if(codeLeaf && !readOnly && modifier && event.key === "Enter"){ event.preventDefault(); send(entry,"exit-code"); return; }

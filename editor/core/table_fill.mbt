@@ -43,7 +43,7 @@ fn fill_table_cells(
         copies[old] = id
         id
       }
-      let content = source.map(block => rekey_block(block, identity))
+      let content = rekey_blocks(source, identity)
       let next_doc : Document = { blocks: content, }
       operations.append(table_creation_operations(next_doc))
       let local_paths = next_doc.quote_paths()

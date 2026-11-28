@@ -16,6 +16,19 @@ fn backspace_boundary(state : State) -> State? {
   let leaf = leaves[index]
   let offset = snapshot.selection.focus.offset
   if offset == 0 {
+    let paths = document.quote_paths()
+    let path = paths[leaf.id]
+    if path.last().bind(list_content_owner) is Some(owner) &&
+      document.editing_scope(leaf.id).get(0) is Some(Text(first, _, _)) &&
+      first == leaf.id {
+      return Some(
+        if leaf.text.is_empty() {
+          delete_block(state, leaf.id)
+        } else {
+          navigate_block_boundary(state, owner, true)
+        },
+      )
+    }
     if (leaf.kind is Heading(_) || leaf.kind.is_code()) &&
       leaves.get(index - 1) is Some(previous) &&
       previous.kind == Paragraph &&
@@ -52,8 +65,6 @@ fn backspace_boundary(state : State) -> State? {
     }
     if leaf.kind.is_list() {
       let depth = leaf.kind.list_depth()
-      let paths = document.quote_paths()
-      let path = paths[leaf.id]
       fn in_list(item : Leaf) -> Bool {
         item.kind.is_list() && paths[item.id] == path
       }
@@ -62,11 +73,17 @@ fn backspace_boundary(state : State) -> State? {
         if !list_continues {
           return Some(state.apply(SetKind(Paragraph)))
         }
-        if leaves.get(index - 1) is Some(previous) && in_list(previous) {
+        if document.previous_list_sibling(leaf.id)
+          is Some(Text(previous, kind, _)) &&
+          kind.is_list() {
+          let destination = document
+            .block_leaves(list_content_id(previous))
+            .last()
+            .map_or(previous, block => block.id)
           return Some(
             navigate_block_boundary(
               delete_block(state, leaf.id, with_descendants=false),
-              previous.id,
+              destination,
               true,
             ),
           )
@@ -100,7 +117,7 @@ fn backspace_boundary(state : State) -> State? {
     if leaf.kind == Paragraph &&
       scope.get(0) is Some(Text(first, _, _)) &&
       first == leaf.id &&
-      !document.quote_paths()[leaf.id].is_empty() {
+      !path.is_empty() {
       return Some(exit_quote_block(state, leaf.id))
     }
     if index == 0 {

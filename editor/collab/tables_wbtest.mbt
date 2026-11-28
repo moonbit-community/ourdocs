@@ -333,6 +333,103 @@ test "Tab exits the final cell while submit inserts after any row boundary" {
 }
 
 ///|
+test "submitting a cell preserves the table's root position after sync" {
+  let a = Session::new(client_id=951UL, initial={
+    blocks: [
+      @core.Block::paragraph("intro", "Before the table"),
+      @core.Block::paragraph("obsolete", "Temporary move target"),
+    ],
+  }).unwrap()
+  defer a.destroy()
+  a.dispatch(InsertTable("intro", false))
+  let id = a.view().snapshot.document.blocks[0].id()
+  a.dispatch(MoveBlockTo("intro", After("obsolete")))
+  a.dispatch(MoveBlockTo(id, After("intro")))
+  a.dispatch(DeleteBlock("obsolete"))
+  let before = a.view().snapshot.document
+  assert_eq(before.blocks.map(block => block.id()), ["intro", id])
+  let b = Session::join(client_id=952UL, a.export_update()).unwrap()
+  defer b.destroy()
+  let data = before.table(id).unwrap()
+  let edge = @core.table_cell_id(id, data.rows[1], data.columns[2].id) + "|p"
+  let at = before.offset_of({ block: edge, offset: 0, })
+  a.dispatch(Select(at, at))
+  a.dispatch(SubmitTableCell)
+  let submitted = a.view().snapshot
+  let after = submitted.document
+  assert_eq(after.blocks.map(block => block.id()), ["intro", id])
+  let rows = after.table(id).unwrap().rows
+  assert_eq(rows.length(), 4)
+  assert_eq(rows[3], data.rows[2])
+  let point : @core.Point = {
+    block: @core.table_cell_id(id, rows[2], data.columns[0].id) + "|p",
+    offset: 0,
+  }
+  assert_eq(submitted.selection.focus, point)
+  a.selection_anchors() |> ignore
+  exchange(a, b)
+  assert_eq(a.view().snapshot, submitted)
+  let reload = Session::join(client_id=953UL, a.export_update()).unwrap()
+  defer reload.destroy()
+  assert_eq(reload.view().snapshot.document, after)
+  a.dispatch(Undo)
+  exchange(a, b)
+  assert_eq(a.view().snapshot.document, before)
+  a.dispatch(Redo)
+  exchange(a, b)
+  assert_eq(a.view().snapshot.document, after)
+}
+
+///|
+test "submitting a cell follows a concurrently moved table" {
+  for
+    (client_id, peer_id, into_quote) in [
+      (954UL, 955UL, false),
+      (956UL, 953UL, false),
+      (958UL, 959UL, true),
+      (960UL, 957UL, true),
+    ] {
+    let tail = @core.Block::paragraph("tail", "After the table")
+    let a = Session::new(client_id~, initial={
+      blocks: [
+        @core.Block::paragraph("intro", "Before the table"),
+        if into_quote {
+          @core.Quote("quote", [tail])
+        } else {
+          tail
+        },
+      ],
+    }).unwrap()
+    defer a.destroy()
+    a.dispatch(InsertTable("intro", true))
+    let before = a.view().snapshot.document
+    let id = before.blocks[1].id()
+    let b = Session::join(client_id=peer_id, a.export_update()).unwrap()
+    defer b.destroy()
+    let data = before.table(id).unwrap()
+    let edge = @core.table_cell_id(id, data.rows[1], data.columns[2].id) + "|p"
+    let at = before.offset_of({ block: edge, offset: 0, })
+    a.dispatch(Select(at, at))
+    a.dispatch(SubmitTableCell)
+    let point = a.view().snapshot.selection.focus
+    a.selection_anchors() |> ignore
+    a.dispatch(Insert("In the new row"))
+    b.dispatch(MoveBlockTo(id, After("tail")))
+    exchange(a, b)
+    let after = a.view().snapshot.document
+    let expected = if into_quote {
+      ["intro", "quote"]
+    } else {
+      ["intro", "tail", id]
+    }
+    assert_eq(after.blocks.map(block => block.id()), expected)
+    let path = after.quote_paths()[point.block]
+    assert_eq(path[0], if into_quote { "quote" } else { id })
+    assert_eq(after.block_leaves(point.block)[0].text, "In the new row")
+  }
+}
+
+///|
 test "grid formatting applies once to chosen cells and preserves neighboring content" {
   let a = table_fixture()
   defer a.destroy()

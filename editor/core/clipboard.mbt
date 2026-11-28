@@ -107,14 +107,26 @@ pub fn Snapshot::fragment(self : Snapshot) -> Fragment? {
   let doc = Document::{ blocks: slice(self.document.blocks), }.normalize_lists()
   // Clipboard IDs only describe this fragment's local quote topology.
   let mut counter = 0
+  let owners : Map[String, String] = Map([])
   fn rekey(blocks : Array[Block]) -> Array[Block] {
     blocks.map(block => {
       let id = "clip:\{counter}"
       counter += 1
       match block {
-        Text(_, kind, runs) =>
+        Text(old, kind, runs) => {
+          if kind.is_list() {
+            owners[old] = id
+          }
           Text(id, kind, normalize_runs(runs.map(run => run.without_mention())))
-        Quote(_, children) => Quote(id, rekey(children))
+        }
+        Quote(old, children) =>
+          Quote(
+            list_content_owner(old)
+            .bind(owner => owners.get(owner))
+            .map(list_content_id)
+            .unwrap_or(id),
+            rekey(children),
+          )
         Table(old, data) => {
           let cells = Map([])
           for row in data.rows {
@@ -338,9 +350,17 @@ fn paste_fragment(
   let mut counter = next.next_id
   let mut reserved = next.current.document
   let quotes : Map[String, String] = Map([])
+  let targets = Map::from_array(
+    incoming.mapi((index, leaf) => {
+      (leaf.id, leaves[first_index + offset + index].id)
+    }),
+  )
   for leaf in incoming {
     for quote in source_paths[leaf.id] {
-      if !quotes.contains(quote) {
+      if list_content_owner(quote).bind(owner => targets.get(owner))
+        is Some(owner) {
+        quotes[quote] = list_content_id(owner)
+      } else if !quotes.contains(quote) {
         let (id, n) = fresh_id(reserved, counter, state.prefix)
         counter = n
         quotes[quote] = id

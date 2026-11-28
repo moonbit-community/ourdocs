@@ -40,8 +40,29 @@ fn move_block_to(
   }
   let section_doc : Document = { blocks: section_blocks, }
   let section_ids = section_blocks.map(block => block.id())
+  let list_blocks = if source is Text(_, kind, _) && kind.is_list() {
+    doc.list_item_blocks(id)
+  } else {
+    []
+  }
+  let attached = list_blocks.filter_map(block => {
+    if list_content_owner(block.id()) is Some(_) {
+      Some(block.id())
+    } else {
+      None
+    }
+  })
+  let list_ids = list_blocks.filter_map(block => {
+    if block is Text(key, _, _) {
+      Some(key)
+    } else {
+      None
+    }
+  })
   let source_leaves = if section {
     section_doc.leaves()
+  } else if !attached.is_empty() {
+    Document::{ blocks: list_blocks, }.leaves()
   } else {
     doc.block_leaves(id)
   }
@@ -63,7 +84,8 @@ fn move_block_to(
   if !section &&
     source is Text(_, _, _) &&
     source_leaves.any(leaf => {
-      leaf.kind.is_list() && leaf.kind.list_depth() + delta > max_list_depth
+      list_ids.contains(leaf.id) &&
+      leaf.kind.list_depth() + delta > max_list_depth
     }) {
     return state
   }
@@ -72,6 +94,7 @@ fn move_block_to(
     let out = []
     for block in blocks {
       if section_ids.contains(block.id()) ||
+        attached.contains(block.id()) ||
         (block.id() == id && block is (Quote(_, _) | Table(_, _))) {
         moved.push(block)
       } else {
@@ -159,6 +182,14 @@ fn move_block_to(
       let path = document.quote_paths()[group[0]]
       let root = path.search(id).unwrap()
       MoveContainerBlock(id, group, anchor, after, path[:root].to_owned())
+    } else if !attached.is_empty() {
+      MoveSectionBlocks(
+        attached,
+        group,
+        anchor,
+        after,
+        document.quote_paths()[id],
+      )
     } else if group.length() == 1 {
       MoveTextBlock(group[0], anchor, after)
     } else {
@@ -167,7 +198,7 @@ fn move_block_to(
   ]
   if !section && source is Text(_, _, _) {
     for leaf in source_leaves {
-      if leaf.kind.is_list() && delta != 0 {
+      if list_ids.contains(leaf.id) && delta != 0 {
         operations.push(SetListDepth(leaf.id, leaf.kind.list_depth() + delta))
       }
     }
