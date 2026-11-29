@@ -321,6 +321,46 @@ fn Store::comment_quote(
 }
 
 ///|
+fn Store::insert_comment_thread(
+  self : Store,
+  id : String,
+  document : String,
+  anchor : String,
+  focus : String,
+  quote : String,
+  revision : Int32,
+) -> Unit raise {
+  self.db.execute(
+    "INSERT INTO document_comment_threads(id, document_id, anchor, focus, quote, document_revision) VALUES (?, ?, ?, ?, ?, ?)",
+    [
+      Text(id),
+      Text(document),
+      Text(anchor),
+      Text(focus),
+      Text(quote),
+      Int(revision),
+    ],
+  )
+  |> ignore
+}
+
+///|
+fn Store::insert_comment_message(
+  self : Store,
+  id : String,
+  thread : String,
+  author : String,
+  request : String,
+  body : String,
+) -> Unit raise {
+  self.db.execute(
+    "INSERT INTO document_comment_messages(id, thread_id, author_id, request_id, body) VALUES (?, ?, ?, ?, ?)",
+    [Text(id), Text(thread), Text(author), Text(request), Text(body)],
+  )
+  |> ignore
+}
+
+///|
 /// One request key identifies one message, including retries after a lost reply.
 pub fn Store::post_document_comment(
   self : Store,
@@ -387,26 +427,11 @@ pub fn Store::post_document_comment(
         Some(target) => self.comment_quote(document, target)
         None => ("", 0)
       }
-      self.db.execute(
-        "INSERT INTO document_comment_threads(id, document_id, anchor, focus, quote, document_revision) VALUES (?, ?, ?, ?, ?, ?)",
-        [
-          Text(id),
-          Text(document),
-          Text(anchor),
-          Text(focus),
-          Text(quote),
-          Int(revision),
-        ],
-      )
-      |> ignore
+      self.insert_comment_thread(id, document, anchor, focus, quote, revision)
       id
     }
   }
-  self.db.execute(
-    "INSERT INTO document_comment_messages(id, thread_id, author_id, request_id, body) VALUES (?, ?, ?, ?, ?)",
-    [Text(id), Text(thread_id), Text(user.id), Text(request_id), Text(text)],
-  )
-  |> ignore
+  self.insert_comment_message(id, thread_id, user.id, request_id, text)
   self.record_comment_notifications(user, document, thread_id, id, text)
   self.db.commit()
   committed = true

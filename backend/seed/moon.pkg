@@ -1,6 +1,10 @@
 import {
   "ourdocs/backend" @store,
   "moonbitlang/core/env",
+  "ourdocs/backend/attachment_storage",
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/x/crypto",
 }
 
 pkgtype(kind: "executable")

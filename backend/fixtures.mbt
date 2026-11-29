@@ -1,6 +1,15 @@
 ///|
-pub fn Store::seed(self : Store, rich_documents~ : Bool = false) -> Unit raise {
-  self.seed_with_password_hasher(password_hash, rich_documents~)
+pub fn Store::seed(
+  self : Store,
+  rich_documents~ : Bool = false,
+  preview_image? : ImportImage,
+) -> Unit raise {
+  self.seed_with_password_hasher(password_hash, rich_documents~, preview_image?)
+}
+
+///|
+pub fn Store::needs_seed(self : Store) -> Bool raise {
+  self.db.query("SELECT id FROM users LIMIT 1", []).is_empty()
 }
 
 ///|
@@ -8,11 +17,10 @@ fn Store::seed_with_password_hasher(
   self : Store,
   hash_password : (String) -> String raise,
   rich_documents~ : Bool,
+  preview_image? : ImportImage,
 ) -> Unit raise {
   // Import only into an empty database. Never reset passwords on a restart.
-  guard self.db.query("SELECT id FROM users LIMIT 1", []).is_empty() else {
-    return
-  }
+  guard self.needs_seed() else { return }
   let alice_hash = hash_password("Ourdocs123!")
   let bob_hash = hash_password("Ourdocs123!")
   let charlie_hash = hash_password("Ourdocs123!")
@@ -105,6 +113,7 @@ fn Store::seed_with_password_hasher(
       summary,
       paragraphs,
       rich_documents~,
+      preview_image=if id == "design-principles" { preview_image } else { None },
     )
   }
   self.seed_document(
@@ -135,6 +144,7 @@ fn Store::seed_document(
   summary : String,
   paragraphs : Array[String],
   rich_documents~ : Bool,
+  preview_image~ : ImportImage? = None,
 ) -> Unit raise {
   self.db.execute(
     "INSERT INTO documents(id, space_id, title, summary, author_id) VALUES (?, ?, ?, ?, ?)",
@@ -142,7 +152,11 @@ fn Store::seed_document(
   )
   |> ignore
   let initial = if rich_documents {
-    preview_document(id, paragraphs)
+    preview_document(
+      id,
+      paragraphs,
+      image=preview_image.map(image => image.attachment),
+    )
   } else {
     @core.Document::{
       blocks: paragraphs.mapi((i, text) => {
@@ -176,5 +190,12 @@ fn Store::seed_document(
       [Text(id), Blob(session.export_update()), Int(schema_version)],
     )
     |> ignore
+    if id == "weekly-notes" {
+      self.seed_preview_discussion(session)
+    }
+    if preview_image is Some(image) {
+      let now = self.db.query("SELECT unixepoch()", [])[0].int64(0)
+      self.publish_import_image(id, author, image, now)
+    }
   }
 }
