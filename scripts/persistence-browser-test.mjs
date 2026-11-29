@@ -55,8 +55,8 @@ const errors = [];
 const surface = page => page.locator('.blocks-surface');
 const status = page => page.locator('[data-save-status]');
 async function saved(page) {
-  await page.locator('[data-connection-status="connected"]').waitFor();
-  await page.locator('[data-save-status="saved"]').waitFor();
+  await page.locator('[data-connection-status="connected"]').waitFor({ state: 'attached' });
+  await page.locator('[data-save-status="saved"]').waitFor({ state: 'attached' });
 }
 async function hasText(page, text) { await page.waitForFunction(text => document.querySelector('.blocks-surface')?.textContent.includes(text), text); }
 async function insert(page, text) {
@@ -102,7 +102,7 @@ async function open(username = 'alice') {
   await page.getByLabel('Password', { exact: true }).fill('Ourdocs123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await surface(page).waitFor();
-  await page.locator('[data-connection-status="connected"]').waitFor();
+  await page.locator('[data-connection-status="connected"]').waitFor({ state: 'attached' });
   await saved(page);
   return page;
 }
@@ -245,7 +245,7 @@ try {
   await insert(a, 'In flight one ');
   await a.waitForFunction(() => window.__heldAcks.length > 0);
   await insert(a, 'In flight two ');
-  await a.locator('[data-save-status="editing"]').waitFor();
+  await a.locator('[data-save-status="editing"]').waitFor({ state: 'attached' });
   check(await status(a).getAttribute('data-body-save-status') === 'saving', 'new edits show Editing without acknowledging an in-flight save');
   await a.evaluate(() => {
     window.__holdAcks = false;
@@ -265,7 +265,7 @@ try {
     }
   });
   await insert(a, 'Retry content ');
-  await a.locator('[data-save-status="error"]').waitFor();
+  await a.locator('[data-save-status="error"]').waitFor({ state: 'attached' });
   check((await surface(a).textContent()).includes('Retry content '), 'connection policy error preserves local edits');
   a.once('dialog', dialog => dialog.dismiss());
   await a.getByRole('link', { name: 'Design principles: let the content lead', exact: true }).click();

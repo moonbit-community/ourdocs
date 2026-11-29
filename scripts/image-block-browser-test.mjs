@@ -34,7 +34,7 @@ const surface=page=>page.locator('.blocks-surface');
 const documentScroll = page => page.locator('[data-editor-scrollport]').evaluate(pane => ({
   x: pane.scrollLeft, y: pane.scrollTop,
 }));
-async function saved(page){await page.locator('[data-connection-status="connected"]').waitFor();await page.locator('[data-save-status="saved"]').waitFor();}
+async function saved(page){await page.locator('[data-connection-status="connected"]').waitFor({ state: 'attached' });await page.locator('[data-save-status="saved"]').waitFor({ state: 'attached' });}
 async function open(username, options = {}) {
   // Keep attachment requests visible to the test's page.route handlers.
   const context = await browser.newContext({

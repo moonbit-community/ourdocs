@@ -90,7 +90,7 @@ let assertions = 0;
 const check = (value, message) => { assert.ok(value, message); assertions++; };
 const build = tab => tab.locator('meta[name="ourdocs-build"]').getAttribute('content');
 const surface = tab => tab.locator('.blocks-surface');
-async function saved(tab) { await tab.locator('[data-save-status="saved"]').waitFor(); }
+async function saved(tab) { await tab.locator('[data-save-status="saved"]').waitFor({ state: 'attached' }); }
 async function update(tab) {
   await tab.evaluate(() => dispatchEvent(new Event('online')));
   await tab.locator('[data-shell-update]').waitFor({ timeout: 25000 });

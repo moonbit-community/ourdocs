@@ -57,7 +57,7 @@ const titleButton = title => page.getByRole('button', { name: 'Edit title: ' + t
 const retryTitle = () => page.locator('.document-title-actions').getByRole('button', { name: 'Retry saving', exact: true });
 const discardTitle = () => page.getByRole('button', { name: 'Discard title draft', exact: true });
 const workspaceLink = page.locator('.breadcrumbs').getByRole('link', { name: 'Product & Design', exact: true });
-async function saved() { await page.locator('[data-save-status="saved"]').waitFor(); }
+async function saved() { await page.locator('[data-save-status="saved"]').waitFor({ state: 'attached' }); }
 async function titleCaretAtEnd() {
   await page.waitForFunction(() => {
     const title = document.getElementById('document-title-input');

@@ -51,8 +51,8 @@ const errors = [];
 const surface = page => page.locator('.blocks-surface');
 const status = page => page.locator('[data-save-status]');
 async function saved(page) {
-  await page.locator('[data-connection-status="connected"]').waitFor();
-  await page.locator('[data-save-status="saved"]').waitFor();
+  await page.locator('[data-connection-status="connected"]').waitFor({ state: 'attached' });
+  await page.locator('[data-save-status="saved"]').waitFor({ state: 'attached' });
 }
 async function hasText(page, text) { await page.waitForFunction(text => document.querySelector('.blocks-surface')?.textContent.includes(text), text); }
 async function insert(page, text) {
@@ -99,7 +99,7 @@ async function open(username = 'alice') {
   await page.getByLabel('Password', { exact: true }).fill('Ourdocs123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await surface(page).waitFor();
-  await page.locator('[data-connection-status="connected"]').waitFor();
+  await page.locator('[data-connection-status="connected"]').waitFor({ state: 'attached' });
   await saved(page);
   return page;
 }
@@ -406,7 +406,7 @@ try {
   await b.locator('[data-presence-count="1"]').waitFor();
   check(true, 'disconnect removes stale online members');
   await a.context().setOffline(false);
-  await a.locator('[data-connection-status="connected"]').waitFor();
+  await a.locator('[data-connection-status="connected"]').waitFor({ state: 'attached' });
   await hasText(a, 'Remote online ');
   await hasText(b, 'Offline local ');
   await converged(a, b);
@@ -534,8 +534,8 @@ try {
   await stop();
   await insert(a, 'Server down ');
   await start();
-  await a.locator('[data-connection-status="connected"]').waitFor();
-  await b.locator('[data-connection-status="connected"]').waitFor();
+  await a.locator('[data-connection-status="connected"]').waitFor({ state: 'attached' });
+  await b.locator('[data-connection-status="connected"]').waitFor({ state: 'attached' });
   await hasText(b, 'Server down '); await converged(a, b);
   check((await surface(a).textContent()).includes(beforeRestart.slice(-30)), 'server restart and reconnect preserve durable history plus unacknowledged local edits');
   await a.reload(); await hasText(a, 'Server down '); await saved(a);
@@ -662,7 +662,7 @@ try {
   });
   const unconfirmedPage = await legacyServerContext.newPage();
   await unconfirmedPage.goto(`${baseURL}/documents/welcome`);
-  await unconfirmedPage.locator('[data-save-status="error"]').waitFor();
+  await unconfirmedPage.locator('[data-save-status="error"]').waitFor({ state: 'attached' });
   check(await unconfirmedPage.evaluate(() => window.__unconfirmedUpdates) === 0, 'new clients require server order confirmation before writing');
   await legacyServerContext.close();
 
@@ -690,7 +690,7 @@ try {
   // A revoked session cannot keep reading room broadcasts.
   await b.request.post(`${baseURL}/api/logout`, { headers });
   await insert(a, 'After revoke '); await saved(a);
-  await b.locator('[data-save-status="error"]').waitFor();
+  await b.locator('[data-save-status="error"]').waitFor({ state: 'attached' });
   await a.locator('[data-presence-count="1"]').waitFor();
   check(await b.locator('[data-presence-user]').count() === 0, 'revocation clears the roster and removes the unauthorized peer');
   check(!(await surface(b).textContent()).includes('After revoke '), 'session revocation stops broadcasts before disclosing new content');

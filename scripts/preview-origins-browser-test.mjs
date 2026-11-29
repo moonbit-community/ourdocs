@@ -62,8 +62,8 @@ async function handshake(origin, cookie, path = '/api/documents/welcome/sync?own
   });
 }
 
-const connected = page => page.locator('[data-connection-status="connected"]').waitFor();
-const saved = async page => { await connected(page); await page.locator('[data-save-status="saved"]').waitFor(); };
+const connected = page => page.locator('[data-connection-status="connected"]').waitFor({ state: 'attached' });
+const saved = async page => { await connected(page); await page.locator('[data-save-status="saved"]').waitFor({ state: 'attached' }); };
 const hasText = (page, text) => page.waitForFunction(text => document.querySelector('.blocks-surface')?.textContent.includes(text), text);
 async function open(origin, username) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -101,7 +101,7 @@ try {
   const alice = await open(loopback, 'alice');
   await saved(alice);
   const charlie = await open(localhost, 'charlie');
-  await charlie.locator('[data-connection-status="offline"]').waitFor();
+  await charlie.locator('[data-connection-status="offline"]').waitFor({ state: 'attached' });
   check(await handshake(localhost) === 403, 'reproduce localhost rejection with the direct backend exact-origin policy');
   const pending = 'Localhost pending edit 中文 ';
   await insert(charlie, pending);
@@ -143,7 +143,7 @@ try {
   console.log('Origin, session, account and document authorization checks passed.');
 
   await stopChildServer(preview.child);
-  await charlie.locator('[data-connection-status="offline"]').waitFor();
+  await charlie.locator('[data-connection-status="offline"]').waitFor({ state: 'attached' });
   const reconnectEdit = 'Retained during server restart ';
   await insert(charlie, reconnectEdit);
   await charlie.locator('[data-body-local-status="saved"]').waitFor({ state: 'attached' });

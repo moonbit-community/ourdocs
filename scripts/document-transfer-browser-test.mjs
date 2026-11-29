@@ -260,7 +260,7 @@ try {
   } finally {
     releaseTitle();
   }
-  await page.locator('.document-save-status[data-save-status="saved"]').waitFor();
+  await page.locator('.document-save-status[data-save-status="saved"]').waitFor({ state: 'attached' });
 
   const badImage = makeZip([
     ['Broken.md', '![Wrong data](assets/bad.png)'],

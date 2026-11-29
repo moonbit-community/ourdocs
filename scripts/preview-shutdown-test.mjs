@@ -74,8 +74,8 @@ async function stop(server, signal, { group = false, runner = true } = {}) {
   console.log(`${runner ? 'Preview runner' : 'Native backend'} ${signal}${group ? ' (terminal group)' : ''}: ${Date.now() - started}ms`);
 }
 
-const saved = page => page.locator('[data-save-status="saved"]').waitFor();
-const connected = page => page.locator('[data-connection-status="connected"]').waitFor();
+const saved = page => page.locator('[data-save-status="saved"]').waitFor({ state: 'attached' });
+const connected = page => page.locator('[data-connection-status="connected"]').waitFor({ state: 'attached' });
 async function content(page) {
   return page.evaluate(async () => (await (await fetch('/api/documents/welcome')).json()).content);
 }

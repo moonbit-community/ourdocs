@@ -44,7 +44,7 @@ const panel = page => page.getByRole('dialog', { name: 'Comments', exact: true }
 const trigger = page => page.locator('.document-panel-triggers').getByRole('button', { name: 'Comments', exact: true });
 const resolvedList = page => panel(page).locator('.comment-resolved');
 const openRows = page => panel(page).locator('.comments-body > .comment-list [data-comment-thread]');
-const saved = page => page.locator('[data-connection-status="connected"][data-body-save-status="saved"]').waitFor();
+const saved = page => page.locator('[data-connection-status="connected"][data-body-save-status="saved"]').waitFor({ state: 'attached' });
 const open = async page => {
   if (await trigger(page).isVisible()) return trigger(page).click();
   await page.getByRole('button', { name: 'Document actions', exact: true }).click();

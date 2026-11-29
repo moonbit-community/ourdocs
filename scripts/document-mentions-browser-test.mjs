@@ -42,7 +42,7 @@ const inbox = page => page.locator('#notification-inbox');
 const picker = page => page.locator('.mention-picker');
 const profile = page => page.locator('.mention-profile');
 const wakeInbox = page => page.evaluate(() => window.dispatchEvent(new Event('focus')));
-const saved = page => page.locator('[data-connection-status="connected"][data-body-save-status="saved"]').waitFor();
+const saved = page => page.locator('[data-connection-status="connected"][data-body-save-status="saved"]').waitFor({ state: 'attached' });
 
 async function page(username, options = {}) {
   const context = await browser.newContext({ baseURL, viewport: { width: 1400, height: 900 }, ...options });

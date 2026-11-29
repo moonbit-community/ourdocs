@@ -70,7 +70,7 @@ const api = await request.newContext({ baseURL, extraHTTPHeaders: { 'X-Ourdocs-R
 const unprotected = await request.newContext({ baseURL });
 const titleInput = () => page.getByRole('textbox', { name: 'Document title', exact: true });
 const titleButton = title => page.getByRole('button', { name: 'Edit title: ' + title, exact: true });
-async function saved() { await page.locator('[data-save-status="saved"]').waitFor(); }
+async function saved() { await page.locator('[data-save-status="saved"]').waitFor({ state: 'attached' }); }
 async function login(target, username = 'alice') {
   await target.goto(baseURL + '/login');
   await target.getByLabel('Username or email', { exact: true }).fill(username);
@@ -110,8 +110,8 @@ async function records(target, prefix = '') {
 }
 async function bodyLocal(target = page) { await target.waitForFunction(() => document.querySelector('[data-body-local-status]')?.dataset.bodyLocalStatus === 'saved'); }
 async function bodySynced(target = page) {
-  await target.locator('[data-connection-status="connected"]').waitFor();
-  await target.locator('[data-body-save-status="saved"]').waitFor();
+  await target.locator('[data-connection-status="connected"]').waitFor({ state: 'attached' });
+  await target.locator('[data-body-save-status="saved"]').waitFor({ state: 'attached' });
 }
 async function reconnect() {
   await context.setOffline(false);
@@ -122,7 +122,7 @@ async function disconnect() {
   await context.setOffline(true);
   for (const target of context.pages()) {
     await target.evaluate(() => { for (const socket of window.__draftSockets || []) socket.close(); });
-    if (await target.locator('.blocks-surface').count()) await target.locator('[data-connection-status="offline"]').waitFor();
+    if (await target.locator('.blocks-surface').count()) await target.locator('[data-connection-status="offline"]').waitFor({ state: 'attached' });
   }
 }
 let other;
@@ -174,7 +174,7 @@ try {
   await remote.getByRole('textbox', { name: 'Document title', exact: true }).fill('Remote renamed title');
   await remote.getByRole('textbox', { name: 'Document title', exact: true }).blur();
   await remote.getByRole('button', { name: 'Edit title: Remote renamed title', exact: true }).waitFor();
-  await remote.locator('[data-save-status="saved"]').waitFor();
+  await remote.locator('[data-save-status="saved"]').waitFor({ state: 'attached' });
   await context.setOffline(false);
   await page.keyboard.press('ControlOrMeta+s');
   await page.waitForFunction(() => {
