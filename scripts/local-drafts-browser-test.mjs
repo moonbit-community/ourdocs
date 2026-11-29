@@ -311,7 +311,7 @@ try {
     };
   });
   await disconnect(); await insert(page, 'QUOTA PRESERVED IN MEMORY ');
-  await page.locator('[data-body-local-status="error"]').waitFor();
+  await page.locator('[data-body-local-status="error"]').waitFor({ state: 'attached' });
   check((await page.locator('.blocks-surface').textContent()).includes('QUOTA PRESERVED IN MEMORY'), 'storage failure preserves the in-memory editor and shows a local-save error');
   await page.evaluate(() => { IDBObjectStore.prototype.put = window.__originalPut; });
   await bodyLocal();
@@ -329,7 +329,7 @@ try {
     };
   }));
   await page.reload(); await page.locator('.blocks-surface').waitFor();
-  await page.locator('[data-body-local-status="error"]').waitFor();
+  await page.locator('[data-body-local-status="error"]').waitFor({ state: 'attached' });
   check(await page.getByRole('button', { name: 'Recover title: First tab title draft', exact: true }).count() <= 1, 'identical title recovery candidates are shown once even when multiple writer records remain');
   check((await records(page, 'body:alice:welcome:corrupt')).length === 1, 'a malformed recovery record is retained rather than deleted after a server acknowledgement');
   check((await records(page, 'title:alice:welcome:corrupt')).length === 1, 'a malformed title record is retained without replacing valid candidates');
