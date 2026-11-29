@@ -15,6 +15,8 @@ pub fn code_language_label(String) -> String
 
 pub let code_languages : Array[String]
 
+pub let default_table_column_width : Int32
+
 pub fn inline_code_spans(Array[Run]) -> Array[(Int32, Int32)]
 
 pub fn is_code_language(String) -> Bool

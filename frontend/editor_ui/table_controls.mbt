@@ -272,7 +272,7 @@ fn grid_action(
         TableAction(
           state.table,
           if column {
-            ResizeColumn(target, 160)
+            ResizeColumn(target, @core.default_table_column_width)
           } else {
             SetRowHeight(target, None)
           },
@@ -415,7 +415,7 @@ fn grid_action(
         (if action == "after" { columns.last() } else { columns.get(0) }).unwrap_or(
           state.target,
         ),
-        { id: fresh, width: 160, },
+        { id: fresh, width: @core.default_table_column_width, },
         action == "after",
       )
     } else {
@@ -734,7 +734,14 @@ fn table_controls(
                     },
                   )
                 } else {
-                  ResizeColumn(event.target, event.width)
+                  ResizeColumn(
+                    event.target,
+                    if event.kind == "resize" {
+                      event.width
+                    } else {
+                      @core.default_table_column_width
+                    },
+                  )
                 },
               ),
             ]
@@ -1288,7 +1295,7 @@ extern "js" fn attach_tables(
   #|   if(chrome())emit('outside');
   #| },{...options,capture:true});
   #| document.addEventListener('pointermove',event=>{tableHover(event);if(fillDrag){event.preventDefault();trackGesture(event);paintFill(event);return;}if(selecting){event.preventDefault();trackGesture(event);paintSelection(event);return;}if(axisDrag){event.preventDefault();trackGesture(event);paintAxis(event.clientX,event.clientY);return;}if(!resize){if(!event.buttons)hoverBoundary(boundaryAt(event));return;}event.preventDefault();const column=resize.axis==='column',delta=(column?event.clientX:event.clientY)-resize.start;resize.moved ||= Math.abs(delta)>=2;resize.width=Math.max(column?80:45,Math.min(1600,Math.round(resize.initial+delta)));resize.node.style[resize.property]=resize.width+'px';if(column){const fixed=resize.fixed+(resize.wasFill?resize.width:resize.width-resize.initial);resize.grid.style.width=resize.hasFill&&!resize.wasFill?'max(100%, '+(fixed+80)+'px)':fixed+'px';resize.tracks.style.gridTemplateColumns=tableNodes(resize.element,'col').map(col=>col===resize.node?resize.width+'px':col.hasAttribute('data-fill-column')?'minmax(80px, 1fr)':col.style.width).join(' ');}placeBoundary(resize.guide,axisLayout(resize.element.closest('[data-table-id]')),resize.axis,resize.target);},{...options,capture:true});
-  #| document.addEventListener('dblclick',event=>{const selector=event.target.closest?.('[data-table-axis]'),state=document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id)?.state;if(selector?.dataset.tableAxis==='table')return;if(selector&&owner()?.contains(selector)&&!state?.readOnly&&!state?.composing){event.preventDefault();event.stopImmediatePropagation();hoverBoundary(null);emit(selector.dataset.tableAxis==='column'?'reset-fill':'reset-size',{table:selector.dataset.tableOwner,target:selector.dataset.tableTarget,axis:selector.dataset.tableAxis,width:160});return;}const hit=boundaryAt(event);if(!hit)return;event.preventDefault();event.stopImmediatePropagation();hoverBoundary(null);emit('reset-size',{table:hit.block.dataset.tableId,target:hit.target,axis:hit.axis,width:160});},{...options,capture:true});
+  #| document.addEventListener('dblclick',event=>{const selector=event.target.closest?.('[data-table-axis]'),state=document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id)?.state;if(selector?.dataset.tableAxis==='table')return;if(selector&&owner()?.contains(selector)&&!state?.readOnly&&!state?.composing){event.preventDefault();event.stopImmediatePropagation();hoverBoundary(null);emit(selector.dataset.tableAxis==='column'?'reset-fill':'reset-size',{table:selector.dataset.tableOwner,target:selector.dataset.tableTarget,axis:selector.dataset.tableAxis});return;}const hit=boundaryAt(event);if(!hit)return;event.preventDefault();event.stopImmediatePropagation();hoverBoundary(null);emit('reset-size',{table:hit.block.dataset.tableId,target:hit.target,axis:hit.axis});},{...options,capture:true});
   #| document.addEventListener('pointerup',event=>{stopGestureScroll();if(fillDrag){event.preventDefault();event.stopImmediatePropagation();paintFill(event);finishFill();return;}if(selecting){selecting=null;return;}if(axisDrag){paintAxis(event.clientX,event.clientY);const value=axisDrag;cancelAxis();if(value?.active&&value.target&&value.target!==value.source){event.preventDefault();event.stopImmediatePropagation();emit('move',{table:value.table,source:value.source,target:value.target,axis:value.axis,after:value.after});}return;}finish();},options);document.addEventListener('pointercancel',()=>{stopGestureScroll();selecting=null;finish(true);finishFill(true);cancelAxis();},options);window.addEventListener('blur',()=>{stopGestureScroll();selecting=null;finish(true);finishFill(true);cancelAxis();},options);
   #| document.addEventListener('keydown',event=>{
   #|   if((event.metaKey||event.ctrlKey)&&!event.altKey&&!event.shiftKey&&event.key.toLowerCase()==='a'&&!event.isComposing){
@@ -1325,7 +1332,7 @@ extern "js" fn attach_tables(
   #|   if(resize){if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();finish(true);}return;}
   #|   const insert=event.target.closest?.('[data-table-insert]');if(insert&&owner()?.contains(insert)&&['Enter',' '].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit(insert.dataset.insertAfter==='true'?'insert-after':'insert-before',{table:insert.dataset.tableOwner,target:insert.dataset.tableTarget,axis:insert.dataset.tableInsert});return;}
   #|   const axis=event.target.closest?.('[data-table-axis]');if(axis&&owner()?.contains(axis)&&['Enter',' ','ArrowDown'].includes(event.key)){owner().dataset.gridInput='false';event.preventDefault();event.stopImmediatePropagation();const layout=axisLayout(axis.closest('[data-table-id]'));if(axis.dataset.tableAxis==='table'){emit('select',{table:axis.dataset.tableOwner,target:axis.dataset.tableOwner,axis:'table',anchor_row:layout.rows[0].id,anchor_column:layout.columns[0].id,focus_row:layout.rows.at(-1).id,focus_column:layout.columns.at(-1).id});return;}const row=axis.dataset.tableAxis==='row'?axis.dataset.tableTarget:layout.rows[0].id,column=axis.dataset.tableAxis==='column'?axis.dataset.tableTarget:layout.columns[0].id;emit('select',{table:axis.dataset.tableOwner,target:axis.dataset.tableTarget,axis:axis.dataset.tableAxis,anchor_row:row,anchor_column:column,focus_row:row,focus_column:column});return;}
-  #|   const grip=event.target.closest?.('[data-resize-column],[data-resize-row]');if(grip&&owner()?.contains(grip)){const column=grip.hasAttribute('data-resize-column'),axis=column?'column':'row',target=grip.dataset.resizeColumn||grip.dataset.resizeRow,keys=column?['ArrowLeft','ArrowRight']:['ArrowUp','ArrowDown'];if(keys.includes(event.key)||['Backspace','Delete'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();if(['Backspace','Delete'].includes(event.key))emit('reset-size',{table:grip.dataset.tableOwner,target,axis,width:160});else{const layout=axisLayout(grip.closest('[data-table-id]')),box=(column?layout.columns:layout.rows).find(value=>value.id===target),width=Math.round(column?box.width:box.height)+(event.key===keys[0]?-10:10);emit('resize',{table:grip.dataset.tableOwner,target,axis,width:Math.max(column?80:45,Math.min(1600,width))});}return;}}
+  #|   const grip=event.target.closest?.('[data-resize-column],[data-resize-row]');if(grip&&owner()?.contains(grip)){const column=grip.hasAttribute('data-resize-column'),axis=column?'column':'row',target=grip.dataset.resizeColumn||grip.dataset.resizeRow,keys=column?['ArrowLeft','ArrowRight']:['ArrowUp','ArrowDown'];if(keys.includes(event.key)||['Backspace','Delete'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();if(['Backspace','Delete'].includes(event.key))emit('reset-size',{table:grip.dataset.tableOwner,target,axis});else{const layout=axisLayout(grip.closest('[data-table-id]')),box=(column?layout.columns:layout.rows).find(value=>value.id===target),width=Math.round(column?box.width:box.height)+(event.key===keys[0]?-10:10);emit('resize',{table:grip.dataset.tableOwner,target,axis,width:Math.max(column?80:45,Math.min(1600,width))});}return;}}
   #|   if(event.key==='Escape'&&chrome()&&!chrome().querySelector('[data-menu-component]')){event.preventDefault();event.stopImmediatePropagation();emit('escape');return;}
   #|   const toolbar=chrome()?.querySelector('[data-grid-toolbar]');if(toolbar){toolbar.dataset.pointerSelection='false';if(owner())owner().dataset.gridInput='false';}
   #|   if(toolbar?.contains(event.target)&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();const buttons=[...toolbar.querySelectorAll('button:not(:disabled)')].filter(button=>button.getClientRects().length),index=buttons.indexOf(document.activeElement),next=event.key==='Home'?0:event.key==='End'?buttons.length-1:(index+(event.key==='ArrowLeft'?buttons.length-1:1))%buttons.length;buttons[next]?.focus({preventScroll:true});return;}

@@ -1,4 +1,7 @@
 ///|
+pub let default_table_column_width : Int32 = 120
+
+///|
 #derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct TableColumn {
   id : String
@@ -599,9 +602,9 @@ fn insert_table(state : State, reference : String, after : Bool) -> State {
   let (id, counter) = fresh_id(doc, state.next_id, state.prefix)
   let rows = [id + ":r1", id + ":r2", id + ":r3"]
   let columns = [
-    TableColumn::{ id: id + ":c1", width: 160, },
-    { id: id + ":c2", width: 160, },
-    { id: id + ":c3", width: 160, },
+    TableColumn::{ id: id + ":c1", width: default_table_column_width, },
+    { id: id + ":c2", width: default_table_column_width, },
+    { id: id + ":c3", width: default_table_column_width, },
   ]
   let cells = Map([])
   for row in rows {

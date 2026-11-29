@@ -263,7 +263,7 @@ fn MarkdownImport::table(
   let row_ids = Array::makei(rows.length(), index => "row-\{index}")
   let columns : Array[@core.TableColumn] = Array::makei(table.col_count, index => {
     id: "column-\{index}",
-    width: 160,
+    width: @core.default_table_column_width,
   })
   let cells = Map([])
   let styles : Map[String, @core.CellStyle] = Map([])

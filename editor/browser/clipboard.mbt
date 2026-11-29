@@ -450,7 +450,7 @@ fn html_fragment(html : String) -> @core.Fragment? {
               width: if valid && width >= 80 && width <= 1600 {
                 width
               } else {
-                160
+                @core.default_table_column_width
               },
             }
           })
