@@ -1436,6 +1436,14 @@ extern "js" fn register(
   #|          let url;try{url=new URL(link.href);}catch{return;}
   #|          if(['http:','https:','mailto:'].includes(url.protocol))window.open(url.href,'_blank','noopener,noreferrer');
   #|        };
+  #|        const suppressCompositionControl = event => {
+  #|          if (!(entry.state.composing || (manager.composing && manager.owner === entry))) return;
+  #|          if (!event.target.closest?.('.blocks-todo-control, [data-heading-toggle]')) return;
+  #|          event.preventDefault();
+  #|          event.stopPropagation();
+  #|        };
+  #|        element.addEventListener('pointerdown', suppressCompositionControl, { ...options, capture: true });
+  #|        element.addEventListener('click', suppressCompositionControl, { ...options, capture: true });
   #|        element.addEventListener('click', event => {
   #|          const link=event.target.closest?.('a[data-block-link]');
   #|          if(!link)return;

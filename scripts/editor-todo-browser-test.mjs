@@ -85,6 +85,34 @@ try{
  const label=tasks.first().locator('..').locator(':scope > .blocks-todo-control');const target=await label.boundingBox();check(target.width>=24&&target.height>=24,'task marker has a usable native pointer target');
  await surface.evaluate(el=>el.dataset.theme='dark');await boxes.first().focus();check(await boxes.first().evaluate(el=>getComputedStyle(el).outlineStyle!=='none'),'keyboard task focus remains visible in the dark theme');
  await surface.evaluate(el=>delete el.dataset.theme);
+ await fresh();
+ await paste('<blockquote><h2>Nested heading</h2><ul><li><input type="checkbox">Nested task</li></ul></blockquote>');
+ const taskId=await tasks.first().getAttribute('data-block-id');
+ await caret(taskId,3);
+ const toggle=surface.locator('[data-heading-toggle]');
+ const controlStyles=()=>surface.evaluate(el=>Array.from(el.querySelectorAll('[data-heading-toggle],[data-todo-checkbox]'),control=>{
+  const style=getComputedStyle(control);
+  return [control.disabled,style.opacity,style.color,style.accentColor];
+ }));
+ const beforeComposition=await controlStyles();
+ const compose=type=>surface.evaluate((el,type)=>{
+  const input=el.editContext||el.shadowRoot.querySelector('textarea');
+  input.dispatchEvent(new CompositionEvent(type,{bubbles:true,composed:true}));
+ },type);
+ await compose('compositionstart');
+ await toggle.locator('xpath=self::*[@aria-disabled="true"]').waitFor({state:'attached'});
+ check(await boxes.first().getAttribute('aria-disabled')==='true'&&
+  JSON.stringify(await controlStyles())===JSON.stringify(beforeComposition),
+  'composition preserves the appearance of nested heading and task controls');
+ await surface.evaluate(el=>{
+  el.querySelector('[data-heading-toggle]').click();
+  el.querySelector('.blocks-todo-control').click();
+ });
+ check(await toggle.getAttribute('aria-expanded')==='true'&&!(await boxes.first().isChecked()),
+  'composition still prevents folding and checkbox activation');
+ await compose('compositionend');
+ await boxes.first().check();
+ check(await boxes.first().isChecked(),'checkbox activation resumes after composition');
  await mkdir('.preview/todos',{recursive:true});await page.screenshot({path:'.preview/todos/list-'+engine+(fallback?'-fallback':'')+'.png',fullPage:true});
  await fresh();await paste('<table><tr><td><ul><li><input type="checkbox" checked>Cell task</li></ul></td></tr></table>');
  check(await surface.locator('[data-table-cell] [data-todo-checkbox]').isChecked(),'tasks use the same editing root inside table cells');await boxes.first().uncheck();await page.waitForFunction(()=>[...document.querySelectorAll('[data-editor-panel] [data-todo-content]')].every(el=>el.dataset.todoChecked==='false'));await converge();check(!(await peer.locator('[data-table-cell] [data-todo-checkbox]').isChecked()),'task completion inside a cell synchronizes');

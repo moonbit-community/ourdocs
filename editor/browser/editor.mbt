@@ -1233,7 +1233,7 @@ fn render_blocks(
               checked~,
               class="blocks-todo-checkbox",
               attrs=@html.Attrs::build()
-                .disabled(disabled)
+                .aria_disabled(composing.to_string())
                 .data_set("todo-checkbox", id)
                 .aria_label(todo_label)
                 .aria_labelledby(
@@ -1259,7 +1259,7 @@ fn render_blocks(
       if blocks.get(cursor) is Some(Quote(key, nested)) &&
         @core.list_content_owner(key) == Some(id) {
         let rendered = render_blocks(
-          owner, nested, emit, labels, code_language_picker, disabled, images, image_labels,
+          owner, nested, emit, labels, code_language_picker, read_only, images, image_labels,
           image_action, code_copy, code_options, composing, table_chrome, todo_label,
           todo_due_badge, folds, paragraph_placeholder, placeholder_block, empty_inline_codes,
           selection_path,
@@ -1434,7 +1434,7 @@ fn render_blocks(
               emit,
               labels,
               code_language_picker,
-              disabled,
+              read_only,
               images,
               image_labels,
               image_action,
@@ -1573,7 +1573,7 @@ fn render_blocks(
       }
       Quote(id, children) => {
         let content = render_blocks(
-          owner, children, emit, labels, code_language_picker, disabled, images,
+          owner, children, emit, labels, code_language_picker, read_only, images,
           image_labels, image_action, code_copy, code_options, composing, table_chrome,
           todo_label, todo_due_badge, folds, paragraph_placeholder, placeholder_block,
           empty_inline_codes, selection_path,

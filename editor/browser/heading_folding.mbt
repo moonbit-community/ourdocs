@@ -27,13 +27,13 @@ fn heading_fold_button(
   @html.button(
     type_="button",
     class="blocks-heading-toggle",
-    disabled=composing,
     on_click=emit(SetHeadingFold(id, !collapsed)),
     attrs=@html.Attrs::build()
       .contenteditable("false")
       .data_set("heading-toggle", id)
       .data_set("tooltip", label)
       .aria_label(label)
+      .aria_disabled(composing.to_string())
       .aria_expanded((!collapsed).to_string()),
     @html.nothing,
   )
