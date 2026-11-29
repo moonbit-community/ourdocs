@@ -1082,10 +1082,26 @@ extern "js" fn attach_tables(
   #| // Every grid gesture crosses the next axis midpoint before changing its endpoint.
   #| const midpointEndpoint=(axes,current,position,horizontal)=>{let index=axes.findIndex(axis=>axis.id===current);if(index<0)return current;const midpoint=axis=>horizontal?(axis.left+axis.right)/2:(axis.top+axis.bottom)/2;while(index+1<axes.length&&position>midpoint(axes[index+1]))index++;while(index>0&&position<midpoint(axes[index-1]))index--;return axes[index].id;};
   #| const dragEndpoint=(layout,mode,row,column,event)=>({row:mode==='column'?row:midpointEndpoint(layout.rows,row,event.clientY,false),column:mode==='row'?column:midpointEndpoint(layout.columns,column,event.clientX,true)});
+  #| const compactToolbar = matchMedia('(max-width: 600px)');
   #| const place=()=>{
   #|   const root=owner(),toolbar=chrome()?.querySelector('[data-grid-toolbar]'),cells=[...(root?.querySelectorAll('[data-cell-selected]')||[])];
   #|   if(!toolbar||!cells.length){anchor?.remove();anchor=null;lastToolbar=null;return;}
   #|   const fill=chrome()?.querySelector('[data-grid-fill]');if(fill){const cell=cells[0].getBoundingClientRect();set(fill,'left',cell.right-4+'px');set(fill,'top',cell.bottom-4+'px');}
+  #|   if (compactToolbar.matches) {
+  #|     anchor?.remove();
+  #|     anchor = null;
+  #|     toolbar.dataset.positioning = 'docked';
+  #|     toolbar.style.removeProperty('left');
+  #|     toolbar.style.removeProperty('top');
+  #|     const colors = chrome()?.querySelector('[data-grid-colors]');
+  #|     if (colors) {
+  #|       colors.dataset.positioning = 'docked';
+  #|       colors.style.removeProperty('left');
+  #|       colors.style.removeProperty('top');
+  #|       set(colors, '--editor-docked-toolbar-height', `${toolbar.offsetHeight}px`);
+  #|       colors.style.visibility = 'visible';
+  #|     }
+  #|   } else {
   #|   const selectors=[...root.querySelectorAll('[data-table-axis][aria-pressed=true]')],rects=[...cells,...((root.dataset.gridAxis==='column'||root.dataset.gridAxis==='table')?selectors:[])].map(cell=>cell.getBoundingClientRect()),rect={left:Math.min(...rects.map(r=>r.left)),top:Math.min(...rects.map(r=>r.top)),right:Math.max(...rects.map(r=>r.right)),bottom:Math.max(...rects.map(r=>r.bottom))},parent=root.closest('[data-editor-ui]'),base=parent.getBoundingClientRect(),name=`--${id}-grid-selection`;
   #|   if(!anchor?.isConnected){anchor=document.createElement('span');anchor.className='editor-grid-anchor';anchor.setAttribute('aria-hidden','true');anchor.style.anchorName=name;parent.prepend(anchor);}
   #|   for(const [key,value] of Object.entries({left:rect.left-base.left+parent.scrollLeft,top:rect.top-base.top+parent.scrollTop,width:rect.right-rect.left,height:rect.bottom-rect.top}))set(anchor,key,`${value}px`);
@@ -1093,6 +1109,7 @@ extern "js" fn attach_tables(
   #|   if(!native){const host=toolbar.offsetParent,origin=host.getBoundingClientRect(),top=rect.top-box.height-8>=8?rect.top-box.height-8:rect.bottom+box.height+12<=innerHeight?rect.bottom+12:Math.max(8,rect.top-box.height-8);set(toolbar,'left',`${Math.max(8,Math.min(rect.left,innerWidth-box.width-8))-origin.left+host.scrollLeft}px`);set(toolbar,'top',`${top-origin.top+host.scrollTop}px`);}
   #|   const colors=chrome()?.querySelector('[data-grid-colors]');
   #|   if(colors){colors.dataset.positioning=native?'anchor':'fallback';if(!native){const c=colors.getBoundingClientRect(),t=toolbar.getBoundingClientRect(),trigger=toolbar.querySelector('.editor-color-split').getBoundingClientRect(),host=colors.offsetParent,origin=host.getBoundingClientRect();set(colors,'left',(Math.max(8,Math.min(trigger.left,innerWidth-c.width-8))-origin.left+host.scrollLeft)+'px');set(colors,'top',((t.bottom+c.height+6<=innerHeight?t.bottom+6:Math.max(8,t.top-c.height-6))-origin.top+host.scrollTop)+'px');}colors.style.visibility='visible';}
+  #|   }
   #|   toolbar.dataset.pointerSelection=root.dataset.gridInput||'true';toolbar.style.visibility='visible';
   #|   if(toolbar!==lastToolbar){lastToolbar=toolbar;if(root.dataset.gridInput==='false')toolbar.querySelector('button')?.focus({preventScroll:true});else toolbar.focus({preventScroll:true});}
   #| };

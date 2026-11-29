@@ -10,6 +10,8 @@ extern "js" fn attach_floating(
   #| const placements=document[key] ||= new Map();
   #| const abort=new AbortController(),options={signal:abort.signal};
   #| const native=CSS.supports('anchor-name','--editor-anchor')&&CSS.supports('anchor-scope','--editor-color-toolbar')&&CSS.supports('position-anchor','--editor-anchor')&&CSS.supports('position-area','bottom span-left')&&CSS.supports('top','anchor(bottom)')&&CSS.supports('position-try-fallbacks','flip-block');
+  #| const compact = matchMedia('(max-width: 600px)');
+  #| const viewport = window.visualViewport;
   #| const name=`--${id}-floating`;
   #| let anchor=null,frame=0,disposed=false,rails=new Map(),railCounter=0;
   #| const set=(element,key,value)=>{if(element.style.getPropertyValue(key)!==value)element.style.setProperty(key,value);};
@@ -77,6 +79,11 @@ extern "js" fn attach_floating(
   #|   placeRail(owner,root,state);
   #|   refreshDragSourcePreview();
   #|   const panel=root?.querySelector('[data-floating-panel]');
+  #|   if (root && compact.matches) {
+  #|     const bottom = viewport ? Math.max(0, innerHeight - viewport.offsetTop - viewport.height) : 0;
+  #|     set(root, '--editor-viewport-inset', `${bottom}px`);
+  #|     root.toggleAttribute('data-editor-keyboard-inset', bottom > 0);
+  #|   }
   #|   if(!owner||!state||state.readOnly||state.composing||!panel){anchor?.remove();anchor=null;return;}
   #|   const results = panel.querySelector('[data-emoji-results]');
   #|   if (results && results.dataset.emojiResults !== results.dataset.scrollView) {
@@ -84,6 +91,23 @@ extern "js" fn attach_floating(
   #|     results.scrollTop = 0;
   #|   }
   #|   if(panel.dataset.menuAnchor==='trigger'){anchor?.remove();anchor=null;return;}
+  #|   if (compact.matches && panel.dataset.floatingPanel === 'selection') {
+  #|     anchor?.remove();
+  #|     anchor = null;
+  #|     panel.dataset.positioning = 'docked';
+  #|     panel.style.removeProperty('left');
+  #|     panel.style.removeProperty('top');
+  #|     panel.style.visibility = 'visible';
+  #|     const colors = root.querySelector('[data-color-dialog]');
+  #|     if (colors) {
+  #|       colors.dataset.positioning = 'docked';
+  #|       colors.style.removeProperty('left');
+  #|       colors.style.removeProperty('top');
+  #|       set(colors, '--editor-docked-toolbar-height', `${panel.offsetHeight}px`);
+  #|       colors.style.visibility = 'visible';
+  #|     }
+  #|     return;
+  #|   }
   #|   const block=panel.dataset.anchorBlock;
   #|   const target=block?[...owner.querySelectorAll('[data-block-id]')].find(element=>element.dataset.blockId===block):null;
   #|   const link=panel.dataset.linkBlock&&[...owner.querySelectorAll('a[data-block-link]')].find(a=>a.dataset.blockLink===panel.dataset.linkOffset&&a.closest('[data-block-id]')?.dataset.blockId===panel.dataset.linkBlock);
@@ -138,6 +162,9 @@ extern "js" fn attach_floating(
   #| const schedule=()=>{if(!frame&&!disposed)frame=requestAnimationFrame(()=>{frame=0;place();});};
   #| if(!native)window.addEventListener('scroll',schedule,{...options,capture:true,passive:true});
   #| window.addEventListener('resize',schedule,options);
+  #| compact.addEventListener('change', schedule, options);
+  #| viewport?.addEventListener('resize', schedule, options);
+  #| viewport?.addEventListener('scroll', schedule, options);
   #| const resize=new ResizeObserver(schedule);
   #| let observed=null,observedPanel=null,observedColors=null;
   #| const refresh=()=>{const element=document.getElementById(id),root=document.querySelector(`[data-editor-chrome="${id}"]`),panel=root?.querySelector('[data-floating-panel]'),colors=root?.querySelector('[data-color-dialog]');if(element!==observed||panel!==observedPanel||colors!==observedColors){resize.disconnect();observed=element;observedPanel=panel;observedColors=colors;if(element)resize.observe(element);if(panel)resize.observe(panel);if(colors&&!native)resize.observe(colors);}place();};
