@@ -27,7 +27,16 @@ try{
   check(await grip.isVisible()&&await handle.locator('.editor-rail-type').isVisible(),kind+' draggable block shows the type icon and a six-dot grip');
   const type = await handle.locator('.editor-rail-type').boundingBox();
   check((await grip.boundingBox()).x < type.x, kind+' grip sits to the left of the block type icon');
-  check(Math.abs(box.y-leaf.y)<.1&&Math.abs(box.height-leaf.height)<.1,kind+' handle aligns with the paragraph line');
+  const lineAlignment = await child.evaluate((element, id) => {
+    const button = document.querySelector(
+      '[data-block-rail='+JSON.stringify(id)+'] [data-drag-handle]',
+    );
+    const text = element.getBoundingClientRect();
+    const handle = button.getBoundingClientRect();
+    return { top: handle.top - text.top, height: handle.height, lineHeight: parseFloat(getComputedStyle(element).lineHeight) };
+  }, id);
+  check(Math.abs(lineAlignment.top)<.1&&Math.abs(lineAlignment.height-lineAlignment.lineHeight)<.1,
+    kind+' handle aligns with the first line: '+JSON.stringify(lineAlignment));
   if(kind==='outside')topLevelWidth=box.width;
   else check(Math.abs(box.width-topLevelWidth)<.1,kind+' handle matches the top-level handle width');
   await handle.hover();
