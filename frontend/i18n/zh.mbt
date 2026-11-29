@@ -699,6 +699,8 @@ let zh_messages : Map[String, String] = {
   "editor.copyTip": "复制提示",
   "editor.tipCopied": "已复制提示",
   "editor.tableFillCells": "拖动复制单元格内容",
+  "editor.adjustSelectionStart": "调整选区起点",
+  "editor.adjustSelectionEnd": "调整选区终点",
   "editor.tableTipSelect": "拖动行、列或单元格选择 handle 扩展选区，也可以按住 Shift 点击。",
   "editor.tableTipResize": "拖动任意可见单元格边框调整尺寸。行高是最小高度，内容可以继续撑开。",
   "editor.tableTipReset": "双击边框重置尺寸。双击列选择 handle 填充剩余宽度，双击行选择 handle 清除行高。",

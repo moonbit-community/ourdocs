@@ -157,7 +157,7 @@
 /* The library styles only its own rendering and input layers. */
 .blocks-editor { position: relative; color: var(--blocks-ink, #1f2329); background: var(--blocks-paper, #fff); }
 /* EditContext can retain a native DOM caret; the positioned caret owns painting. */
-.blocks-surface { min-height: 420px; padding: 36px; outline: none; cursor: text; caret-color: transparent; user-select: none; white-space: break-spaces; overflow-wrap: anywhere; font: var(--blocks-font-size)/var(--blocks-line-height, 1.6) -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+.blocks-surface { min-height: 420px; padding: 36px; outline: none; cursor: text; caret-color: transparent; touch-action: manipulation; -webkit-user-select: none; user-select: none; white-space: break-spaces; overflow-wrap: anywhere; font: var(--blocks-font-size)/var(--blocks-line-height, 1.6) -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
 /* The trailing affordance reserves writing space independently of line height. */
 .blocks-trailing-area { position: relative; min-height: 72px; margin-bottom: 0; }
 .blocks-trailing-area { white-space: normal; }
@@ -433,6 +433,49 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 .blocks-caret { position: absolute; z-index: 5; width: 1.5px; background: var(--blocks-accent, #245bdb); pointer-events: none; animation: blocks-blink 1.1s step-end infinite; }
 .blocks-caret[data-inactive] { background: var(--editor-chrome-muted, #646a73); animation: none; }
 .blocks-caret[hidden] { display: none; }
+.blocks-selection-handle {
+  position: absolute;
+  z-index: 6;
+  width: 28px;
+  height: 28px;
+  translate: -4px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--blocks-accent);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: grab;
+}
+.blocks-selection-handle[data-selection-handle="start"] { translate: calc(-100% + 4px) 0; }
+.blocks-selection-handle::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: 3px;
+  width: 2px;
+  height: 8px;
+  background: currentColor;
+  pointer-events: none;
+}
+.blocks-selection-handle::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: -1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+  pointer-events: none;
+}
+.blocks-selection-handle[data-selection-handle="start"]::before { left: auto; right: 3px; }
+.blocks-selection-handle[data-selection-handle="start"]::after { left: auto; right: -1px; }
+.blocks-selection-handle[data-dragging] { pointer-events: none; }
+.blocks-selection-handle:focus-visible { outline: 2px solid currentColor; }
+.blocks-selection-handle[hidden] { display: none; }
 .blocks-unsupported { padding: 36px; line-height: 1.7; background: #f7f8fa; color: #646a73; }
 ::highlight(ourdocs-blocks-selection) { color: #172c57; background-color: #c9dbff; }
 .blocks-code-block::highlight(ourdocs-blocks-selection) { color: var(--blocks-code-selection-text); background-color: var(--blocks-code-selection); }

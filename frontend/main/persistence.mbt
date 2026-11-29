@@ -246,6 +246,12 @@ fn mounted_document_editor(
       collapse: @i18n.text(language, "editor.collapseSection"),
       expand: @i18n.text(language, "editor.expandSection"),
     }),
+    selection_handle_labels=language.map(language => {
+      (
+        @i18n.text(language, "editor.adjustSelectionStart"),
+        @i18n.text(language, "editor.adjustSelectionEnd"),
+      )
+    }),
     label=language.map(language => @i18n.text(language, "save.body")),
     unsupported=language.map(language => {
       @i18n.text(language, "editor.unsupported")

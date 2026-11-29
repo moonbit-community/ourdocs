@@ -350,6 +350,7 @@ pub fn create(
   continue_writing? : @rabbita.Val[String],
   paragraph_placeholder? : @rabbita.Val[String],
   heading_fold_labels? : @rabbita.Val[HeadingFoldLabels],
+  selection_handle_labels? : @rabbita.Val[(String, String)],
   table_labels? : @rabbita.Val[TableLabels],
   table_block_actions? : @rabbita.Val[String],
   table_fill_column_label? : @rabbita.Val[String],
@@ -588,12 +589,20 @@ pub fn create(
     )
   })
   let view = render_state.view6(
-    label,
+    label.map2(
+      selection_handle_labels.unwrap_or(
+        @rabbita.Val::constant(
+          ("Adjust selection start", "Adjust selection end"),
+        ),
+      ),
+      (label, handles) => (label, handles),
+    ),
     unsupported,
     labels,
     images,
     image_labels,
-    (state, label, unsupported, labels, images, image_labels) => {
+    (state, text_labels, unsupported, labels, images, image_labels) => {
+      let (label, (selection_start, selection_end)) = text_labels
       let (state, copies, folds, picker) = state
       let ((labels, todo_label), todo_due_badge) = labels
       let (
@@ -617,6 +626,21 @@ pub fn create(
         )
       } else {
         let snapshot = state.snapshot
+        let selection_handles = [
+          ("start", selection_start),
+          ("end", selection_end),
+        ].map(pair => {
+          let (handle, caption) = pair
+          @html.button(
+            type_="button",
+            class="blocks-selection-handle",
+            attrs=@html.Attrs::build()
+              .hidden(true)
+              .data_set("selection-handle", handle)
+              .aria_label(caption),
+            @html.nothing,
+          )
+        })
         @html.div(class="blocks-editor", [
           @html.div(
             id~,
@@ -733,6 +757,7 @@ pub fn create(
               .aria_hidden("true"),
             @html.nothing,
           ),
+          @html.fragment(selection_handles),
         ])
       }
     },

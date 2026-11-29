@@ -704,6 +704,8 @@ let en_messages : Map[String, String] = {
   "editor.copyTip": "Copy tip",
   "editor.tipCopied": "Tip copied",
   "editor.tableFillCells": "Drag to copy cell contents",
+  "editor.adjustSelectionStart": "Adjust selection start",
+  "editor.adjustSelectionEnd": "Adjust selection end",
   "editor.tableTipSelect": "Drag a row, column, or cell selector to extend the selection. Shift-click extends it too.",
   "editor.tableTipResize": "Drag any visible cell border to resize. Row heights are minimums; content can grow.",
   "editor.tableTipReset": "Double-click a border to reset size. Double-click a column selector to fill remaining width.",

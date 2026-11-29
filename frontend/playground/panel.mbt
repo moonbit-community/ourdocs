@@ -60,6 +60,12 @@ fn editor_panel(
       collapse: @i18n.text(language, "editor.collapseSection"),
       expand: @i18n.text(language, "editor.expandSection"),
     }),
+    selection_handle_labels=language.map(language => {
+      (
+        @i18n.text(language, "editor.adjustSelectionStart"),
+        @i18n.text(language, "editor.adjustSelectionEnd"),
+      )
+    }),
     label=language.map(language => @i18n.text(language, title)),
     unsupported=language.map(language => {
       @i18n.text(language, "editor.unsupported")
