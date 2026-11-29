@@ -616,6 +616,8 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 [data-drag-source="true"] { opacity: .45; }
 .editor-drag-preview { position: fixed; z-index: 120; pointer-events: none; box-sizing: border-box; max-width: calc(100vw - 16px); max-height: 160px; overflow: hidden; overflow-wrap: anywhere; padding: 10px 12px; color: var(--blocks-ink); background: var(--ui-overlay-background); border: 1px solid transparent; border-radius: 6px; box-shadow: var(--ui-overlay-shadow); font: 14px/1.6 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; opacity: .78; }
 .editor-drag-preview p, .editor-drag-preview li { margin: 0; }
+.editor-drag-image { inline-size: max-content; }
+.editor-drag-image > img { display: block; max-inline-size: calc(100dvw - 42px); block-size: auto; }
 .editor-drag-preview[data-drag-preview="text"] { max-inline-size: min(280px, calc(100vw - 16px)); white-space: pre-wrap; }
 .editor-text-drop-caret { position: fixed; z-index: 130; inline-size: 2px; background: var(--blocks-accent, #245bdb); pointer-events: none; }
 .editor-text-drop-caret[hidden] { display: none; }

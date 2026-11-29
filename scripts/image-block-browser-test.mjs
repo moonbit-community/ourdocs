@@ -211,6 +211,14 @@ try{
  await alice.mouse.move(from.x+from.width/2,from.y+from.height/2);await alice.mouse.down();
  await alice.mouse.move(target.x+80,target.y+2,{steps:12});await alice.locator('.editor-drop-indicator').waitFor();
  check(await alice.locator('.editor-drag-preview img').count()===1,'drag previews the image');
+ const preview=await alice.locator('.editor-drag-preview').evaluate(frame=>{
+   const bounds=frame.getBoundingClientRect(), thumbnail=frame.querySelector('img').getBoundingClientRect();
+   const style=getComputedStyle(frame);
+   const horizontalInset=parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)+parseFloat(style.borderLeftWidth)+parseFloat(style.borderRightWidth);
+   return {width:thumbnail.width,height:thumbnail.height,extraWidth:bounds.width-thumbnail.width-horizontalInset};
+ });
+ check(preview.width<=360&&preview.height<=120&&correctRatio(preview,600,240),'drag thumbnail fits both dimensions and preserves the source aspect ratio');
+ check(Math.abs(preview.extraWidth)<1,'drag frame fits the scaled thumbnail and its padding');
  await alice.mouse.up();await alice.waitForFunction(blockId=>document.querySelector('[data-block-id]')?.dataset.blockId===blockId,blockId);
  check(await image.getAttribute('data-block-id')===blockId,'pointer drag preserves the image block identity');
 
