@@ -28,7 +28,7 @@ fn ImageViewer::empty() -> ImageViewer {
     zoom: 1,
     x: 0,
     y: 0,
-    fit: true,
+    fit: false,
     loaded: "",
     failed: false,
   }
@@ -175,7 +175,7 @@ fn Images::viewer_input(
       @rabbita.none
     }
     "actual" => {
-      self.viewer = state.zoom_at(1, 0, 0)
+      self.viewer = { ..state, fit: false, zoom: 1, x: 0, y: 0, }.constrain()
       @rabbita.none
     }
     "zoom-in" | "zoom-out" | "wheel" | "toggle" => {
@@ -385,23 +385,28 @@ fn Images::viewer_view(
           "zoom-out",
           disabled=state.zoom <= state.fit_zoom().min(0.1) + 0.001,
         ),
-        button(
-          class="image-viewer-percent",
-          attrs=Attrs::build()
-            .data_set("viewer-action", "actual")
-            .aria_label(@i18n.text(language, "image.viewer.actualSize"))
-            .data_set(
-              "tooltip",
-              @i18n.text(language, "image.viewer.actualSize"),
-            ),
-          "\{(state.zoom * 100).to_int()}%",
-        ),
+        span(class="image-viewer-percent", "\{(state.zoom * 100).to_int()}%"),
         viewer_button(
           language,
           "zoomIn",
           "zoom-in",
           "zoom-in",
           disabled=state.zoom >= 8,
+        ),
+        button(
+          type_="button",
+          class="image-viewer-button",
+          attrs=Attrs::build()
+            .data_set("viewer-action", "actual")
+            .aria_label(@i18n.text(language, "image.viewer.actualSize"))
+            .aria_pressed(
+              (!state.fit && (state.zoom - 1).abs() < 0.001).to_string(),
+            )
+            .data_set(
+              "tooltip",
+              @i18n.text(language, "image.viewer.actualSize"),
+            ),
+          "1:1",
         ),
         viewer_button(language, "fit", "fit", "fit"),
         span(

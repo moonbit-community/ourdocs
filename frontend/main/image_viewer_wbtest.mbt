@@ -2,6 +2,7 @@
 test "image viewer fits without upscaling and clamps zoom and pan" {
   let state = {
     ..ImageViewer::empty(),
+    fit: true,
     width: 2000,
     height: 1000,
     viewport_width: 800,
@@ -24,6 +25,7 @@ test "image viewer fits without upscaling and clamps zoom and pan" {
 test "image viewer zoom keeps the chosen point fixed and resize refits" {
   let state = {
     ..ImageViewer::empty(),
+    fit: true,
     width: 2000,
     height: 1600,
     viewport_width: 800,

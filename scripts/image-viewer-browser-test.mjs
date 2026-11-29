@@ -71,8 +71,13 @@ try{
  check(await viewer.getAttribute('data-image-viewer')===first,'viewer targets the clicked image identity');
  check(await viewer.getByRole('button',{name:'Previous image',exact:true}).isDisabled(),'first image disables previous navigation');
  check(await page.evaluate(()=>document.activeElement?.closest('[data-image-viewer]')!==null),'native dialog moves focus into the viewer');
- let box=await picture.boundingBox(),bounds=await stage.boundingBox();check(box.width<=bounds.width+1&&box.height<=bounds.height+1,'initial image fits the available viewport');
- const fitWidth=box.width;await viewer.getByRole('button',{name:'Actual size',exact:true}).click();await frames();box=await picture.boundingBox();check(Math.abs(box.width-1800)<1,'actual size displays one image pixel per CSS pixel');
+ let box=await picture.boundingBox(),bounds=await stage.boundingBox();
+ const actual=viewer.getByRole('button',{name:'Actual size',exact:true});
+ check(Math.abs(box.width-1800)<1&&await actual.textContent()==='1:1'&&await actual.getAttribute('aria-pressed')==='true','large images open at actual size and show the 1:1 state');
+ await viewer.getByRole('button',{name:'Fit to window',exact:true}).click();await frames();
+ const fitted=await picture.boundingBox(),fitWidth=fitted.width;
+ check(fitted.width<=bounds.width+1&&fitted.height<=bounds.height+1,'fit places the whole image inside the available viewport');
+ await actual.click();await frames();box=await picture.boundingBox();check(Math.abs(box.width-1800)<1,'the 1:1 button restores actual size');
  await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);await page.mouse.down();await page.mouse.move(bounds.x+bounds.width/2+100,bounds.y+bounds.height/2+60,{steps:6});await page.mouse.up();await frames();
  check((await picture.boundingBox()).x>box.x+50,'zoomed images can be dragged within their bounds');
  await viewer.getByRole('button',{name:'Fit to window',exact:true}).click();await frames();check(Math.abs((await picture.boundingBox()).width-fitWidth)<1,'fit restores the original viewport sizing');
