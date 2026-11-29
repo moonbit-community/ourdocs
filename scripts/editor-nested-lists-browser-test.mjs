@@ -64,7 +64,13 @@ try {
   const markers = await surface(left).locator('ol').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).listStyleType));
   check(JSON.stringify(markers) === JSON.stringify(['decimal', 'lower-alpha', 'lower-roman']), 'ordered levels rotate decimal alphabetic and roman markers');
   check(JSON.stringify(await surface(left).locator('[data-block-id]').evaluateAll(nodes => nodes.map(node => node.dataset.blockId))) === JSON.stringify(identities), 'indentation retains every block identity');
-  await select(1); await chooseBlockType(left, 'open-list-content'); await waitDepths([0, 1, -1, 2, 0, 0]);
+  const openContentArea = async () => {
+    await select(1);
+    await page.keyboard.press('Alt+F10');
+    await left.locator('[data-command-menu] [data-menu-item="open-list-content"]').click();
+    await waitDepths([0, 1, -1, 2, 0, 0]);
+  };
+  await openContentArea();
   const content = surface(left).locator('[data-list-content]');
   check(await content.evaluate(area => {
     const item = area.parentElement;
@@ -72,9 +78,7 @@ try {
       area.getBoundingClientRect().left === item.firstElementChild.getBoundingClientRect().left;
   }), 'a content area keeps the native alphabetic marker and the item text alignment');
   const contentId = await content.locator('[data-block-id]').getAttribute('data-block-id');
-  await select(1);
-  await chooseBlockType(left, 'open-list-content');
-  await waitDepths([0, 1, -1, 2, 0, 0]);
+  await openContentArea();
   const insideContent = await surface(left).evaluate((element, id) => {
     const { leaves, focus } = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id).state;
     return leaves.find(leaf => leaf.id === id)?.start === focus;
