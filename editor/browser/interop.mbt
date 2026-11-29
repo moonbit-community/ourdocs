@@ -372,11 +372,27 @@ extern "js" fn register(
   #|      entry.peerLayer?.replaceChildren();
   #|    };
   #|    const paintPeers = entry => {
-  #|      if (!entry.peerLayer || !matchesRender(entry) || entry.suspendPeers || entry.state.composing) { clearPeers(entry); return; }
+  #|      const peers = entry.state.peers;
+  #|      if (!entry.peerLayer || !peers?.length || entry.suspendPeers ||
+  #|          entry.state.composing || !matchesRender(entry)) {
+  #|        clearPeers(entry);
+  #|        return;
+  #|      }
   #|      const ranges = Array.from({length: 6}, () => []);
-  #|      const parent = entry.element.parentElement.getBoundingClientRect();
+  #|      const host = entry.element.parentElement;
+  #|      const parent = host.getBoundingClientRect();
+  #|      const pane = entry.element.closest('[data-editor-scrollport]') || host;
+  #|      const paneRect = pane === host ? parent : pane.getBoundingClientRect();
+  #|      const paneLeft = paneRect.left + pane.clientLeft;
+  #|      const paneTop = paneRect.top + pane.clientTop;
+  #|      const viewport = {
+  #|        left: Math.max(0, paneLeft),
+  #|        right: Math.min(document.documentElement.clientWidth, paneLeft + pane.clientWidth),
+  #|        top: Math.max(0, paneTop),
+  #|        bottom: Math.min(document.documentElement.clientHeight, paneTop + pane.clientHeight),
+  #|      };
   #|      const markers = [];
-  #|      for (const peer of entry.state.peers || []) {
+  #|      for (const peer of peers) {
   #|        const color = peer.color;
   #|        if (!Number.isInteger(color) || color < 0 || color >= 6) continue;
   #|        if (peer.anchor !== peer.focus) {
@@ -387,6 +403,9 @@ extern "js" fn register(
   #|        if (foldedContent(block)) continue;
   #|        const rect = caretRect(entry, peer.focus, null, null);
   #|        if (!codeCaretVisible(block, rect)) continue;
+  #|        const clip = block ? annotationBounds(block, entry.element, viewport) : viewport;
+  #|        if (rect.left < clip.left || rect.left + 2 > clip.right ||
+  #|            rect.top < clip.top || rect.bottom > clip.bottom) continue;
   #|        const caret = document.createElement('span');
   #|        caret.className = 'blocks-peer-caret';
   #|        caret.dataset.peerId = String(peer.id);
@@ -399,9 +418,10 @@ extern "js" fn register(
   #|        const label = document.createElement('span');
   #|        label.className = 'blocks-peer-label';
   #|        label.style.backgroundColor = peerColors[color];
+  #|        label.style.maxInlineSize = `${viewport.right - viewport.left}px`;
   #|        label.textContent = peer.name;
   #|        caret.append(label);
-  #|        markers.push(caret);
+  #|        markers.push({ caret, label, rect });
   #|      }
   #|      for (let i = 0; i < 6; i++) {
   #|        const name = `ourdocs-peer-${entry.id}-${i}`;
@@ -409,7 +429,19 @@ extern "js" fn register(
   #|        const highlight = CSS.highlights.get(name);
   #|        if (highlight) highlight.priority = -1;
   #|      }
-  #|      entry.peerLayer.replaceChildren(...markers);
+  #|      entry.peerLayer.replaceChildren(...markers.map(({ caret }) => caret));
+  #|      const positions = markers.map(({ label, rect }) => {
+  #|        const { width, height } = label.getBoundingClientRect();
+  #|        const preferredLeft = rect.left + width <= viewport.right ? rect.left : rect.left + 2 - width;
+  #|        const left = Math.max(viewport.left, Math.min(preferredLeft, viewport.right - width));
+  #|        const preferredTop = rect.top - height >= viewport.top ? rect.top - height : rect.bottom;
+  #|        const top = Math.max(viewport.top, Math.min(preferredTop, viewport.bottom - height));
+  #|        return { label, left: left - rect.left, top: top - rect.top };
+  #|      });
+  #|      for (const { label, left, top } of positions) {
+  #|        label.style.left = `${left}px`;
+  #|        label.style.top = `${top}px`;
+  #|      }
   #|    };
   #|    const revealAnnotation = (leaf, current) => {
   #|      const pane = leaf.closest('[data-editor-scrollport]');

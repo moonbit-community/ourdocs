@@ -438,8 +438,8 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 @media (max-width: 600px) { :root { --blocks-heading-1-size: 27px; --blocks-heading-2-size: 24px; --blocks-heading-3-size: 21px; } .blocks-surface { min-height: 320px; padding: 24px; } }
 @media (prefers-reduced-motion: reduce) { .blocks-caret { animation: none; } }
 
-/* Peer selections use isolated CSS Custom Highlights; overlays only carry carets. */
-.blocks-peer-layer { position: absolute; z-index: 5; inset: 0; pointer-events: none; overflow: clip; }
+/* Peer selections use isolated CSS Custom Highlights. The reading pane clips the markers. */
+.blocks-peer-layer { position: absolute; z-index: 5; inset: 0; pointer-events: none; }
 .blocks-annotation-lines { position: absolute; inset: 0; pointer-events: none; overflow: clip; }
 .blocks-annotation-line {
   position: absolute;
@@ -450,7 +450,7 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
   .blocks-annotation-line { background: Highlight; forced-color-adjust: none; }
 }
 .blocks-peer-caret { position: absolute; width: 2px; background: currentColor; pointer-events: none; }
-.blocks-peer-label { position: absolute; left: 0; bottom: 100%; padding: 1px 5px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: white; border-radius: 3px 3px 3px 0; font: 11px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.blocks-peer-label { position: absolute; box-sizing: border-box; inline-size: max-content; padding: 1px 5px; white-space: normal; overflow-wrap: anywhere; color: white; border-radius: 3px 3px 3px 0; font: 11px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
 
 /* Floating chrome follows content anchors; document text remains unwrapped. */
 .editor-composition { position: relative; color: var(--blocks-ink, #1f2329); background: var(--blocks-paper, #fff); }

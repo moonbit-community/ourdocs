@@ -223,6 +223,60 @@ try {
   check((await (await a.request.get(`${baseURL}/api/documents/welcome`)).json()).content.revision === presenceRevision, 'moving remote selections never increments durable revision');
   check(await status(a).getAttribute('data-save-status') === 'saved', 'presence never marks a document dirty');
 
+  const firstBlock = surface(b).locator('[data-block-id]').first();
+  const end = (await firstBlock.textContent()).length;
+  await firstBlock.evaluate(block => { block.style.textAlign = 'right'; });
+  await surface(a).evaluate((editor, offset) => {
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(editor.id);
+    entry.callback(JSON.stringify({ kind: 'select', start: 0, end: 0, text: '', anchor: offset, focus: offset }));
+  }, end);
+  const peer = b.locator(`[data-peer-focus="${end}"]`);
+  await peer.waitFor();
+  await b.waitForFunction(() => {
+    const label = document.querySelector('.blocks-peer-label');
+    const layer = label.closest('.blocks-peer-layer');
+    const pane = layer.closest('[data-editor-scrollport]');
+    const bounds = label.getBoundingClientRect();
+    return bounds.right > layer.getBoundingClientRect().right + 10 &&
+      bounds.right <= pane.getBoundingClientRect().left + pane.clientWidth &&
+      getComputedStyle(layer).overflow === 'visible';
+  });
+  check(true, 'remote labels at the end of a line can extend into the reading margin');
+
+  await b.setViewportSize({ width: 375, height: 667 });
+  await b.waitForFunction(() => {
+    const label = document.querySelector('.blocks-peer-label');
+    const caret = label?.parentElement.getBoundingClientRect();
+    const bounds = label?.getBoundingClientRect();
+    const pane = label?.closest('[data-editor-scrollport]');
+    return bounds && caret && bounds.left < caret.left - 10 &&
+      bounds.right <= caret.right + 1 && bounds.left >= pane.getBoundingClientRect().left &&
+      pane.scrollWidth === pane.clientWidth;
+  });
+  check(true, 'the label opens to the left of the caret at the outer reading edge');
+
+  const pane = b.locator('[data-editor-scrollport]');
+  await pane.evaluate(element => {
+    element.querySelector('.reading-area').style.paddingBottom = '400px';
+    const caret = element.querySelector('.blocks-peer-caret').getBoundingClientRect();
+    element.scrollTop += caret.top - element.getBoundingClientRect().top - 4;
+  });
+  await b.waitForFunction(() => {
+    const label = document.querySelector('.blocks-peer-label');
+    return label && label.getBoundingClientRect().top >= label.parentElement.getBoundingClientRect().bottom - 1;
+  });
+  check(true, 'the label moves below the caret near the top of the reading pane');
+
+  await pane.evaluate(element => { element.scrollTop += 45; });
+  await peer.waitFor({ state: 'detached' });
+  check(true, 'scrolling past the caret also hides its name label');
+  await pane.evaluate(element => {
+    element.scrollTop = 0;
+    element.querySelector('.reading-area').style.removeProperty('padding-bottom');
+  });
+  await firstBlock.evaluate(block => { block.style.removeProperty('text-align'); });
+  await b.setViewportSize({ width: 1440, height: 1000 });
+
   // Two connections from one user remain separate peers but one visible person.
   const extra = await a.context().newPage();
   await extra.goto(`${baseURL}/documents/welcome`); await saved(extra);
