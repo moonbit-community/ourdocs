@@ -239,8 +239,7 @@ try {
   await left.getByRole('button',{name:'Text and background color',exact:true}).click();await colors.waitFor();await frames();
   const narrowColors=await colors.boundingBox(),unchangedToolbar=await toolbar.boundingBox();
   check(Math.abs(unchangedToolbar.y-flipped.y)<=1,'a viewport-edge color panel preserves the toolbar position');
-  check(narrowColors.x>=7&&narrowColors.x+narrowColors.width<=383&&narrowColors.y>=7&&narrowColors.y+narrowColors.height<=837,'the independent color panel stays within the narrow viewport');
-  check(narrowColors.y>=unchangedToolbar.y+unchangedToolbar.height+5||narrowColors.y+narrowColors.height<=unchangedToolbar.y-5,'viewport fallback never places the palette over its toolbar: '+JSON.stringify({narrowColors,unchangedToolbar,style:await colors.evaluate(el=>({top:getComputedStyle(el).top,bottom:getComputedStyle(el).bottom,fallbacks:getComputedStyle(el).positionTryFallbacks,anchor:getComputedStyle(el).positionAnchor}))}));
+  check(Math.abs(narrowColors.x) < 1 && Math.abs(narrowColors.width - 390) < 1 && Math.abs(narrowColors.y + narrowColors.height - 844) < 1, 'the color palette opens as a bottom sheet');
   await page.screenshot({path:resolve(output,'narrow-colors.png')});
   await page.keyboard.press('Escape');await colors.waitFor({state:'hidden'});
 

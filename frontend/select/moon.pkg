@@ -1,4 +1,5 @@
 import {
+  "ourdocs/frontend/modal",
   "moonbit-community/rabbita",
   "moonbit-community/rabbita/html",
 }

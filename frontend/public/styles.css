@@ -723,40 +723,6 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
   .reading-area:has(> .comments-dialog[open][data-document-outline="true"]) {
     padding-block-end: calc(var(--ui-bottom-sheet-height) + 16px);
   }
-  .ui-bottom-sheet {
-    position: fixed;
-    inset: auto 0 0;
-    inline-size: min(100%, 560px);
-    max-inline-size: none;
-    block-size: var(--ui-bottom-sheet-height);
-    max-block-size: calc(100dvh - 16px);
-    margin: 0 auto;
-    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-    border-radius: 12px 12px 0 0;
-    overflow: hidden;
-  }
-  .ui-bottom-sheet::backdrop { background: rgb(16 22 32 / 42%); }
-  .ui-bottom-sheet .ui-bottom-sheet-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 10px 14px;
-    border-block-end: 1px solid var(--border);
-  }
-  .ui-bottom-sheet .ui-bottom-sheet-header h2 { font-size: 15px; font-weight: 650; }
-  .ui-bottom-sheet .ui-bottom-sheet-dismiss {
-    flex: none;
-    inline-size: var(--ui-touch-target);
-    block-size: var(--ui-touch-target);
-    padding: 0;
-  }
-}
-@media (max-width: 1050px) and (prefers-reduced-motion: no-preference) {
-  .ui-bottom-sheet[open] { animation: ui-bottom-sheet-enter var(--sidebar-expand-duration) var(--sidebar-motion-easing); }
-  .ui-bottom-sheet[open]::backdrop { animation: ui-bottom-sheet-backdrop-in var(--sidebar-expand-duration) var(--sidebar-motion-easing); }
-  @keyframes ui-bottom-sheet-enter { from { translate: 0 100%; } }
-  @keyframes ui-bottom-sheet-backdrop-in { from { opacity: 0; } }
 }
 @media (pointer: coarse) {
   .document-paper-tools { --document-tool-size: var(--ui-touch-target); }
@@ -1316,6 +1282,7 @@ html[data-list-dragging="documents"] [data-sort-scope="documents"] > [data-dragg
   font: var(--ui-menu-font);
 }
 .mention-picker[data-positioned] { visibility: visible; }
+.mention-picker[data-editor-sheet] { overflow: auto; }
 .mention-picker-label { padding: 5px var(--ui-menu-row-inset) 7px; font-size: 12px; font-weight: 550; color: var(--muted); }
 .mention-picker-search {
   box-sizing: border-box; width: 100%; min-height: 36px; margin-bottom: 4px;

@@ -10,7 +10,7 @@ fn editor_panel(
       @i18n.text(language, "editor.codeLanguage")
     }),
     code_language_renderer=@editor_ui.code_language_picker(language),
-    code_display_options=@editor_ui.code_display_options(),
+    code_display_options=@editor_ui.code_display_options(language),
     code_view_labels=language.map(language => {
       filename: @i18n.text(language, "editor.codeFilename"),
       settings: @i18n.text(language, "editor.codeSettings"),

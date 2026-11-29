@@ -106,15 +106,24 @@ try {
   await typeAtEnd(alice, ' preview@example');
   await alice.waitForFunction(() => document.querySelector('.blocks-surface').textContent.includes('preview@example'));
   assert.equal(await picker(alice).count(), 0, 'an email address does not open the picker');
+  const initialViewport = alice.viewportSize();
+  await alice.setViewportSize({ width: 390, height: 844 });
   await typeAtEnd(alice, ' @cha');
   const option = picker(alice).getByRole('option', { name: /Charlie Zhou/ });
   await option.waitFor();
   assert.equal(await picker(alice).getByRole('option').count(), 1);
+  const mentionSheet = alice.locator('.mention-picker[data-editor-sheet]:popover-open');
+  await mentionSheet.waitFor();
+  await mentionSheet.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+  const mentionBounds = await mentionSheet.boundingBox();
+  assert.ok(mentionBounds && Math.abs(mentionBounds.y + mentionBounds.height - 844) < 1, 'mention suggestions open at the bottom');
+  assert.equal(await surface(alice).evaluate(el => el === document.activeElement), true, 'the editor keeps typing focus while showing suggestions');
   assert.equal((await read(charlie)).unread, 0, 'ordinary @ text does not notify');
   if (capture) await alice.screenshot({ path: join(directory, 'mention-picker.png') });
   await alice.keyboard.press('Escape');
   await picker(alice).waitFor({ state: 'hidden' });
   assert.ok(await surface(alice).getByText(/@cha/).count());
+  await alice.setViewportSize(initialViewport);
   await typeAtEnd(alice, ' · ');
   await alice.keyboard.type('/mention');
   await alice.getByRole('option', { name: 'Mention a person' }).click();
@@ -279,6 +288,7 @@ try {
   await bell(bob).locator('.notification-count').getByText('1').waitFor();
   await bell(bob).tap();
   await inbox(bob).getByRole('link', { name: /Alice Lin mentioned you/ }).waitFor();
+  await inbox(bob).evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
   assert.ok(await inbox(bob).evaluate(el => {
     const r = el.getBoundingClientRect();
     return r.left >= 0 && r.right <= document.documentElement.clientWidth && r.top >= 0 && r.bottom <= innerHeight;

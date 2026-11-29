@@ -971,7 +971,7 @@ dialog:not(:modal) > .ui-toast-region { display: none; }
 .editor-block-rail[data-presence="retiring"] { pointer-events: none; }
 .editor-block-rail[data-presence="retiring"] .editor-rail-button { opacity: 0; translate: -3px 0; transition-delay: 100ms, 100ms, 0ms, 0ms; }
 /* Menus contain fixed anchored submenus: keep their roots free of transforms. */
-.ui-menu[data-positioning],
+.ui-menu[data-positioning]:not([data-menu-sheet]),
 .editor-color-popover[data-positioning],
 .editor-link-popover[data-positioning],
 .editor-formatting-stack[data-positioning] > .editor-selection-toolbar {
@@ -992,7 +992,7 @@ dialog:not(:modal) > .ui-toast-region { display: none; }
   .editor-block-rail[data-motion="enter"] .editor-rail-button { animation: editor-surface-reveal 100ms linear; }
   .editor-rail-button { transition: opacity 100ms linear, background-color 70ms linear, border-color 70ms linear; }
   .editor-block-rail[data-presence="retiring"] .editor-rail-button { translate: 0; transition-delay: 0ms; }
-  .ui-menu[data-positioning],
+  .ui-menu[data-positioning]:not([data-menu-sheet]),
   .editor-color-popover[data-positioning],
   .editor-link-popover[data-positioning],
   .editor-formatting-stack[data-positioning] > .editor-selection-toolbar { animation-duration: 70ms; animation-timing-function: linear; }
@@ -1294,11 +1294,102 @@ html.editor-resizing-table [data-hover-affordance]:not([data-hover-pinned=true])
   }
   [data-editor-keyboard-inset] :is(.editor-formatting-stack[data-positioning="docked"] > .editor-selection-toolbar,
       .editor-grid-toolbar[data-positioning="docked"]) { padding-block-end: 5px; }
-  .editor-color-popover[data-positioning="docked"] {
-    inset: auto 8px calc(var(--editor-viewport-inset, 0px) + var(--editor-docked-toolbar-height) + 6px) auto;
-    max-block-size: min(260px, calc(100dvh - var(--editor-viewport-inset, 0px) - var(--editor-docked-toolbar-height) - 14px));
-  }
   [data-editor-scrollport]:has(:is(.editor-formatting-stack, .editor-grid-toolbar)[data-positioning="docked"]) {
     scroll-padding-block-end: calc(7rem + env(safe-area-inset-bottom));
   }
+}
+
+/* Workspace and editor sheets share their edge treatment and opening motion. */
+@media (max-width: 1050px) {
+  .ui-bottom-sheet:is(.ui-modal, [data-menu-sheet], [data-select-sheet], [data-editor-sheet]) {
+    position: fixed;
+    box-sizing: border-box;
+    inset: auto 0 var(--ui-sheet-bottom, 0px);
+    inline-size: min(100%, 560px);
+    max-inline-size: none;
+    block-size: var(--ui-sheet-height, var(--ui-bottom-sheet-height, min(75dvh, 660px)));
+    max-block-size: min(var(--ui-sheet-max-height, 100dvh), calc(100dvh - 16px));
+    margin: 0 auto;
+    padding: 0 env(safe-area-inset-right) var(--ui-sheet-safe-bottom, env(safe-area-inset-bottom)) env(safe-area-inset-left);
+    border: 1px solid var(--border, var(--editor-chrome-border));
+    border-radius: 12px 12px 0 0;
+    background: var(--paper, var(--blocks-paper));
+    box-shadow: none;
+    overflow: hidden;
+  }
+  .ui-bottom-sheet:is(.ui-modal, [data-menu-sheet], [data-select-sheet], [data-editor-sheet])::backdrop { background: rgb(16 22 32 / 42%); }
+  .ui-bottom-sheet .ui-bottom-sheet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 14px;
+    border-block-end: 1px solid var(--border, var(--editor-chrome-border));
+  }
+  .ui-bottom-sheet .ui-bottom-sheet-header h2 { font-size: 15px; font-weight: 650; }
+  .ui-bottom-sheet .ui-bottom-sheet-dismiss {
+    flex: none;
+    inline-size: var(--ui-touch-target);
+    block-size: var(--ui-touch-target);
+    padding: 0;
+  }
+}
+@media (max-width: 1050px) and (prefers-reduced-motion: no-preference) {
+  .ui-bottom-sheet:is([open], [data-menu-sheet], [data-select-sheet], [data-editor-sheet]) { animation: ui-bottom-sheet-enter var(--sidebar-expand-duration, 200ms) var(--sidebar-motion-easing, cubic-bezier(.16, 1, .3, 1)); }
+  .ui-bottom-sheet:is([open], [data-menu-sheet], [data-select-sheet], [data-editor-sheet])::backdrop { animation: ui-bottom-sheet-backdrop-in var(--sidebar-expand-duration, 200ms) var(--sidebar-motion-easing, cubic-bezier(.16, 1, .3, 1)); }
+  @keyframes ui-bottom-sheet-enter { from { translate: 0 100%; } }
+  @keyframes ui-bottom-sheet-backdrop-in { from { opacity: 0; } }
+}
+
+.ui-menu-sheet-button { display: none; }
+@media (max-width: 600px) {
+  .ui-menu[data-menu-sheet], [data-select-sheet], [data-editor-sheet] {
+    --ui-sheet-height: auto;
+    visibility: visible;
+    max-inline-size: none;
+  }
+  .ui-menu[data-menu-sheet] {
+    overflow: hidden;
+    --ui-menu-row-min: var(--ui-touch-target);
+  }
+  .ui-menu[data-menu-sheet] .ui-bottom-sheet-header {
+    justify-content: flex-start;
+    color: var(--blocks-ink);
+    font-size: 15px;
+    font-weight: 650;
+  }
+  .ui-menu[data-menu-sheet] .ui-menu-sheet-button {
+    display: grid;
+    place-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: 5px;
+    color: var(--editor-chrome-muted);
+  }
+  .ui-menu-sheet-close { margin-inline-start: auto; }
+  .ui-menu[data-menu-sheet] .ui-menu-items { padding: 4px 8px; }
+  .ui-menu[data-menu-sheet] .ui-menu-footer { display: none; }
+  .ui-menu[data-menu-sheet] .ui-menu-sheet-button:focus-visible {
+    outline: 2px solid var(--blocks-accent);
+    outline-offset: -2px;
+  }
+  .ui-menu[data-menu-sheet] [data-menu-depth]:not([data-menu-current="true"]) > :not([data-menu-depth]),
+  .ui-menu[data-menu-sheet]:not([data-menu-current="true"]) > :not([data-menu-depth]) {
+    display: none;
+  }
+  .ui-menu[data-menu-sheet] .ui-submenu {
+    flex: 1 1 auto;
+    position: static;
+    inline-size: 100%;
+    min-block-size: 0;
+    overflow: hidden;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+    border-radius: 0;
+  }
+  .editor-emoji-picker[data-editor-sheet] .editor-emoji-results { max-block-size: clamp(52px, calc(var(--ui-sheet-max-height) - 100px), 280px); }
+  .ui-menu[data-menu-sheet] .ui-submenu::before { content: none; }
+  .ui-bottom-sheet:is([data-select-sheet], [data-editor-sheet]) { padding: 10px 12px max(8px, var(--ui-sheet-safe-bottom, env(safe-area-inset-bottom))); }
+  [data-select-sheet] .ui-select-option { min-block-size: var(--ui-touch-target); }
 }

@@ -1,15 +1,18 @@
 ///|
 fn init {
-  bind_select_events()
+  bind_select_events(@modal.sync_popup_sheet)
 }
 
 ///|
-extern "js" fn bind_select_events() -> Unit =
-  #|() => {
+extern "js" fn bind_select_events(
+  sync_popup_sheet : (@modal.PopupSheetElement, String, Bool) -> Unit,
+) -> Unit =
+  #|syncPopupSheet => {
   #|  if (typeof document === 'undefined') return;
   #|  const nativePopover = 'showPopover' in HTMLElement.prototype;
   #|  const nativeAnchor = nativePopover && CSS.supports('position-area: block-end span-inline-end')
   #|    && CSS.supports('position-try-fallbacks: flip-block');
+  #|  const compact = matchMedia('(max-width: 600px)');
   #|  let open = null;
   #|  let query = '', lastKey = 0;
   #|  const options = () => [...open.list.children];
@@ -38,6 +41,7 @@ extern "js" fn bind_select_events() -> Unit =
   #|    search?.setAttribute('aria-expanded', 'false');
   #|    (search || trigger).removeAttribute('aria-activedescendant');
   #|    panel.removeAttribute('data-select-open');
+  #|    syncPopupSheet(panel, 'select', false);
   #|    if (nativePopover && panel.matches(':popover-open')) panel.hidePopover();
   #|    if (search && document.activeElement === search) search.blur();
   #|  }
@@ -46,6 +50,22 @@ extern "js" fn bind_select_events() -> Unit =
   #|    if (!open) return;
   #|    const { trigger, panel, surface } = open;
   #|    if (!trigger.isConnected || trigger.disabled || !panel.isConnected) return close();
+  #|    const sheet = compact.matches && trigger.hasAttribute('data-code-language-select');
+  #|    syncPopupSheet(panel, 'select', sheet);
+  #|    if (sheet) {
+  #|      panel.removeAttribute('data-select-anchor');
+  #|      panel.style.removeProperty('left');
+  #|      panel.style.removeProperty('top');
+  #|      panel.style.removeProperty('max-height');
+  #|      return;
+  #|    }
+  #|    if (nativeAnchor && !surface && !panel.hasAttribute('data-select-anchor')) {
+  #|      const anchor = `--select-${CSS.escape(trigger.id)}`;
+  #|      trigger.style.setProperty('anchor-name', anchor);
+  #|      panel.style.setProperty('position-anchor', anchor);
+  #|      panel.setAttribute('data-select-anchor', '');
+  #|    }
+  #|    if (nativePopover && !surface && !panel.matches(':popover-open')) panel.showPopover({ source: trigger });
   #|    const target = trigger.getBoundingClientRect();
   #|    const pane = surface?.closest('[data-editor-scrollport]').getBoundingClientRect();
   #|    const viewport = window.visualViewport;
@@ -84,13 +104,6 @@ extern "js" fn bind_select_events() -> Unit =
   #|    // Editor language menus belong to the document layer, including in table cells.
   #|    const surface = trigger.closest('[data-code-language-select]') &&
   #|      trigger.closest('[data-editor-scrollport]') ? trigger.closest('.blocks-surface') : null;
-  #|    if (nativeAnchor && !surface) {
-  #|      const anchor = `--select-${CSS.escape(trigger.id)}`;
-  #|      trigger.style.setProperty('anchor-name', anchor);
-  #|      panel.style.setProperty('position-anchor', anchor);
-  #|      panel.setAttribute('data-select-anchor', '');
-  #|    }
-  #|    if (nativePopover && !surface) panel.showPopover({ source: trigger });
   #|    panel.setAttribute('data-select-open', '');
   #|    trigger.setAttribute('aria-expanded', 'true');
   #|    search?.setAttribute('aria-expanded', 'true');
@@ -166,7 +179,13 @@ extern "js" fn bind_select_events() -> Unit =
   #|    if (open?.list.contains(event.target) && event.target.closest?.('[role="option"]')) event.preventDefault();
   #|  }, true);
   #|  document.addEventListener('pointerdown', event => {
-  #|    if (open && !open.panel.contains(event.target) && !open.trigger.contains(event.target)) close();
+  #|    if (!open || open.trigger.contains(event.target)) return;
+  #|    const { panel } = open;
+  #|    if (!panel.contains(event.target)) return close();
+  #|    if (event.target === panel && panel.hasAttribute('data-select-sheet')) {
+  #|      const { left, top, right, bottom } = panel.getBoundingClientRect();
+  #|      if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) close();
+  #|    }
   #|  }, true);
   #|  document.addEventListener('focusin', event => {
   #|    if (open && event.target !== open.trigger && !open.panel.contains(event.target)) close();
@@ -175,6 +194,8 @@ extern "js" fn bind_select_events() -> Unit =
   #|    if (open && event.target.contains(open.trigger)) close();
   #|  }, true);
   #|  window.addEventListener('resize', position, { passive: true });
+  #|  window.visualViewport?.addEventListener('resize', position, { passive: true });
+  #|  window.visualViewport?.addEventListener('scroll', position, { passive: true });
   #|  window.addEventListener('scroll', event => {
   #|    const pane = open?.surface?.closest('[data-editor-scrollport]');
   #|    if (pane && (pane.scrollTop < -1 || pane.scrollTop > pane.scrollHeight - pane.clientHeight + 1)) return;

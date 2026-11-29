@@ -36,6 +36,9 @@ pub fn view(
 }
 
 ///|
+let bottom_sheet_class : String = "ui-bottom-sheet"
+
+///|
 /// A bottom sheet shares the modal lifecycle and the workspace sheet styles.
 pub fn bottom_sheet(
   id : String,
@@ -48,7 +51,7 @@ pub fn bottom_sheet(
 ) -> @html.Html {
   view(
     id,
-    class="ui-bottom-sheet " + class,
+    class=bottom_sheet_class + " " + class,
     attrs~,
     on_close~,
     light_dismiss~,

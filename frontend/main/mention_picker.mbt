@@ -106,12 +106,14 @@ suberror MentionPickerBinding {
 ///|
 extern "js" fn mount_mention_picker(
   id : String,
+  sync_popup_sheet : (@modal.PopupSheetElement, String, Bool) -> Unit,
   handle : (String) -> Unit,
 ) -> (Bool) -> Unit =
-  #|(id, handle) => {
+  #|(id, syncPopupSheet, handle) => {
   #| const abort = new AbortController(), options = {signal:abort.signal,capture:true};
   #| const owner = () => document.getElementById(id);
   #| const panel = () => document.getElementById(`${id}-mention-picker`);
+  #| const compact = matchMedia('(max-width: 600px)');
   #| const search = () => panel()?.querySelector('[data-mention-search]');
   #| const focused = () => (owner()===document.activeElement || panel()?.contains(document.activeElement)) && document.hasFocus();
   #| let frame=0, enabled=false;
@@ -121,7 +123,16 @@ extern "js" fn mount_mention_picker(
   #| };
   #| const place = () => {
   #|   const popup=panel();
-  #|   if (!popup || !focused()) {popup?.removeAttribute('data-positioned');clear();return;}
+  #|   if (!popup || !focused()) {
+  #|     if (popup) { syncPopupSheet(popup, 'editor', false); popup.removeAttribute('data-positioned'); }
+  #|     clear();
+  #|     return;
+  #|   }
+  #|   syncPopupSheet(popup, 'editor', compact.matches);
+  #|   if (compact.matches) {
+  #|     for (const property of ['left', 'top', 'max-height']) popup.style.removeProperty(property);
+  #|   } else {
+  #|   popup.removeAttribute('popover');
   #|   const bounds=document[Symbol.for('ourdocs.blocks.input.v1')]?.geometry(id);
   #|   const viewport=window.visualViewport;
   #|   const left=viewport?.offsetLeft||0, top=viewport?.offsetTop||0;
@@ -132,6 +143,7 @@ extern "js" fn mount_mention_picker(
   #|   popup.style.maxHeight=`${Math.max(48,flip?above:below)}px`;
   #|   popup.style.left=`${Math.max(left+8,Math.min(bounds.left,right-popup.offsetWidth-8))}px`;
   #|   popup.style.top=`${flip?Math.max(top+8,bounds.top-popup.offsetHeight-6):bounds.bottom+6}px`;
+  #|   }
   #|   popup.dataset.positioned='true';
   #|   const field=search();
   #|   if(field&&!field.dataset.initialFocus){field.dataset.initialFocus='';field.focus({preventScroll:true});}
@@ -157,8 +169,15 @@ extern "js" fn mount_mention_picker(
   #|   }
   #| },options);
   #| window.addEventListener('pointerdown',event=>{
-  #|   if(panel()?.contains(event.target))return;
-  #|   if(panel() && (search() || !owner()?.contains(event.target)))handle('outside');
+  #|   const popup = panel();
+  #|   if (popup?.contains(event.target)) {
+  #|     if (event.target === popup && popup.hasAttribute('data-editor-sheet')) {
+  #|       const { left, top, right, bottom } = popup.getBoundingClientRect();
+  #|       if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) handle('outside');
+  #|     }
+  #|     return;
+  #|   }
+  #|   if(popup && (search() || !owner()?.contains(event.target)))handle('outside');
   #| },options);
   #| document.addEventListener('focusin',event=>{
   #|   if(owner()===event.target){if(enabled)handle('context');schedule();}
@@ -184,7 +203,7 @@ fn load_mention_picker(
 ) -> @sub.RunningSub? {
   guard payload is MentionPickerBinding(id, emit) else { return None }
   let mut emit = emit
-  let mount = mount_mention_picker(id, key => {
+  let mount = mount_mention_picker(id, @modal.sync_popup_sheet, key => {
     scheduler.add(
       if key == "context" {
         emit(CheckMention)

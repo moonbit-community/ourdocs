@@ -84,6 +84,7 @@ fn load_tables(
     id,
     create_drag_feedback,
     @menu.trigger_hover_allowed,
+    @modal.sync_popup_sheet,
     clipboard,
     raw => scheduler.add(tagger(Pointer(raw))),
   )
@@ -976,6 +977,10 @@ fn table_controls(
             grid_items(state, view.snapshot, language),
             state.menu,
             emit.map(event => Menu(event)),
+            sheet_labels=(
+              @i18n.text(language, "navigation.back"),
+              @i18n.text(language, "editor.close"),
+            ),
             class_="editor-floating editor-command-menu",
             attrs=@html.Attrs::build()
               .data_set("menu-anchor", "trigger")
@@ -1044,10 +1049,11 @@ extern "js" fn attach_tables(
   id : String,
   feedback : (String, String, String) -> DragFeedback,
   hover_allowed : () -> Bool,
+  sync_popup_sheet : (@modal.PopupSheetElement, String, Bool) -> Unit,
   clipboard : (String) -> String,
   callback : (String) -> Unit,
 ) -> TableBridge =
-  #|(id,feedback,hoverAllowed,clipboard,callback)=>{
+  #|(id,feedback,hoverAllowed,syncPopupSheet,clipboard,callback)=>{
   #| const abort=new AbortController(),options={signal:abort.signal},owner=()=>document.getElementById(id),chrome=()=>document.querySelector(`[data-table-selection="${id}"]`);
   #| const emit=(kind,values={})=>callback(JSON.stringify({kind,table:'',target:'',axis:'',width:0,source:'',after:false,anchor_row:'',anchor_column:'',focus_row:'',focus_column:'',...values}));
   #| const registry=document[Symbol.for('ourdocs.table-chrome.v1')] ||= new Map();
@@ -1095,11 +1101,11 @@ extern "js" fn attach_tables(
   #|     toolbar.style.removeProperty('top');
   #|     const colors = chrome()?.querySelector('[data-grid-colors]');
   #|     if (colors) {
-  #|       colors.dataset.positioning = 'docked';
+  #|       colors.dataset.positioning = 'sheet';
   #|       colors.style.removeProperty('left');
   #|       colors.style.removeProperty('top');
-  #|       set(colors, '--editor-docked-toolbar-height', `${toolbar.offsetHeight}px`);
   #|       colors.style.visibility = 'visible';
+  #|       syncPopupSheet(colors, 'editor', true);
   #|     }
   #|   } else {
   #|   const selectors=[...root.querySelectorAll('[data-table-axis][aria-pressed=true]')],rects=[...cells,...((root.dataset.gridAxis==='column'||root.dataset.gridAxis==='table')?selectors:[])].map(cell=>cell.getBoundingClientRect()),rect={left:Math.min(...rects.map(r=>r.left)),top:Math.min(...rects.map(r=>r.top)),right:Math.max(...rects.map(r=>r.right)),bottom:Math.max(...rects.map(r=>r.bottom))},parent=root.closest('[data-editor-ui]'),base=parent.getBoundingClientRect(),name=`--${id}-grid-selection`;
@@ -1119,6 +1125,8 @@ extern "js" fn attach_tables(
   #|   }
   #|   const colors = chrome()?.querySelector('[data-grid-colors]');
   #|   if (colors) {
+  #|     syncPopupSheet(colors, 'editor', false);
+  #|     colors.removeAttribute('popover');
   #|     colors.dataset.positioning = anchored ? 'anchor' : 'fallback';
   #|     if (!anchored) {
   #|       const c = colors.getBoundingClientRect(), t = toolbar.getBoundingClientRect();
@@ -1182,6 +1190,7 @@ extern "js" fn attach_tables(
   #|   schedule();
   #| }, {...options,capture:true,passive:true});
   #| window.addEventListener('resize',schedule,options);
+  #| window.visualViewport?.addEventListener('resize', schedule, options);
   #| let observedContainer=null;const observer=new MutationObserver(()=>{const container=owner()?.closest('[data-editor-ui]');if(container&&container!==observedContainer){observer.disconnect();observedContainer=container;observer.observe(container,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['data-retain-table-axes']});geometry.observe(owner());}retainAxes();schedule();});observer.observe(document.body,{childList:true,subtree:true,characterData:true});
   #| const geometry=new ResizeObserver(schedule);if(owner())geometry.observe(owner());
   #| registry.set(id,{paint});schedule();

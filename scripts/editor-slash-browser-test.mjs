@@ -261,15 +261,21 @@ try{
  await reset();
  await page.keyboard.type('/');await menu.waitFor();await frames();
  const placement=()=>menu.evaluate(el=>{
-   const panel=el.closest('[data-editor-panel]'),caret=panel.querySelector('[data-editor-anchor]').getBoundingClientRect(),box=el.getBoundingClientRect();
-   return {mode:el.dataset.positioning,top:box.top,bottom:box.bottom,height:box.height,caretTop:caret.top,caretBottom:caret.bottom,viewport:innerHeight};
+   const box=el.getBoundingClientRect();
+   return {mode:el.dataset.positioning,top:box.top,bottom:box.bottom,height:box.height,viewport:innerHeight};
  });
  const full=await placement();
+ const sheetBorder = await menu.evaluate(el => {
+   const style = getComputedStyle(el);
+   return { width: style.borderTopWidth, shadow: style.boxShadow };
+ });
+ assert.deepEqual(sheetBorder, { width: '1px', shadow: 'none' }, 'the sheet has only its shared border');
+
  await page.keyboard.press('h');await frames();
  await page.keyboard.press('2');await menu.getByRole('option').filter({hasText:'Heading 2'}).waitFor();await frames();
  const filtered=await placement();
  check(filtered.height<full.height,'filtering shrinks the slash menu: '+JSON.stringify({full,filtered}));
- check(filtered.top>=7&&filtered.bottom<=filtered.viewport-7&&Math.min(Math.abs(filtered.top-filtered.caretBottom-8),Math.abs(filtered.caretTop-filtered.bottom-8))<2,'filtered slash menu remains next to its caret and inside the viewport: '+JSON.stringify({full,filtered}));
+ check(filtered.mode==='sheet'&&filtered.top>=0&&Math.abs(filtered.bottom-filtered.viewport)<2,'filtered slash menu stays docked to the bottom: '+JSON.stringify({full,filtered}));
  await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
  await page.setViewportSize({width:1440,height:1000});
  await reset();

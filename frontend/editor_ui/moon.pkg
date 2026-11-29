@@ -1,4 +1,5 @@
 import {
+  "ourdocs/frontend/modal",
   "ourdocs/frontend/menu",
   "ourdocs/frontend/copy",
   "ourdocs/frontend/select",

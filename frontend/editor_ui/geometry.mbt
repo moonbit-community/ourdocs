@@ -44,7 +44,9 @@ fn load_chrome(
     },
     raw => scheduler.add(tagger(Event(raw))),
   )
-  let floating = attach_floating(id, () => refresh_drag_source_preview(drag))
+  let floating = attach_floating(id, @modal.sync_popup_sheet, () => {
+    refresh_drag_source_preview(drag)
+  })
   Some({
     unload: _ => {
       detach_drag(drag)
@@ -196,6 +198,13 @@ extern "js" fn attach_chrome(
   #|    if (isSelectionHandle(event.target) || event.pointerType === 'touch' && surface()?.contains(event.target)) return;
   #|    cancelLink();
   #|    const chrome = root();
+  #|    if (event.target.matches?.('[data-editor-sheet]') && chrome?.contains(event.target)) {
+  #|      const { left, top, right, bottom } = event.target.getBoundingClientRect();
+  #|      if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) {
+  #|        emit('outside');
+  #|        return;
+  #|      }
+  #|    }
   #|    if (chrome?.contains(event.target)||event.target.closest?.('[data-table-block-handle]')?.dataset.editorOwner===id) {
   #|      // Keep mouse focus in the editor without canceling WebKit's touch click.
   #|      if (event.pointerType==='mouse' && event.target.closest('button') && !event.target.closest('[data-link-dialog]')) event.preventDefault();

@@ -3,9 +3,10 @@
 /// The anchor shares the document's scroll chain; scrolling never rewrites it.
 extern "js" fn attach_floating(
   id : String,
+  sync_popup_sheet : (@modal.PopupSheetElement, String, Bool) -> Unit,
   refresh_drag_source_preview : () -> Unit,
 ) -> FloatingBridge =
-  #|(id, refreshDragSourcePreview) => {
+  #|(id, syncPopupSheet, refreshDragSourcePreview) => {
   #| const key=Symbol.for('ourdocs.chrome.position.v1');
   #| const placements=document[key] ||= new Map();
   #| const abort=new AbortController(),options={signal:abort.signal};
@@ -99,7 +100,20 @@ extern "js" fn attach_floating(
   #|     results.dataset.scrollView = results.dataset.emojiResults;
   #|     results.scrollTop = 0;
   #|   }
-  #|   if(panel.dataset.menuAnchor==='trigger'){anchor?.remove();anchor=null;return;}
+  #|   if (panel.hasAttribute('data-emoji-picker')) {
+  #|     syncPopupSheet(panel, 'editor', compact.matches);
+  #|     if (compact.matches) {
+  #|       anchor?.remove();
+  #|       anchor = null;
+  #|       panel.dataset.positioning = 'sheet';
+  #|       panel.style.removeProperty('left');
+  #|       panel.style.removeProperty('top');
+  #|       panel.style.visibility = 'visible';
+  #|       return;
+  #|     }
+  #|     panel.removeAttribute('popover');
+  #|   }
+  #|   if(panel.dataset.menuAnchor==='trigger' || compact.matches && panel.dataset.responsiveMenuSheet === 'true'){anchor?.remove();anchor=null;return;}
   #|   if (compact.matches && panel.dataset.floatingPanel === 'selection') {
   #|     anchor?.remove();
   #|     anchor = null;
@@ -109,11 +123,11 @@ extern "js" fn attach_floating(
   #|     panel.style.visibility = 'visible';
   #|     const colors = root.querySelector('[data-color-dialog]');
   #|     if (colors) {
-  #|       colors.dataset.positioning = 'docked';
+  #|       colors.dataset.positioning = 'sheet';
   #|       colors.style.removeProperty('left');
   #|       colors.style.removeProperty('top');
-  #|       set(colors, '--editor-docked-toolbar-height', `${panel.offsetHeight}px`);
   #|       colors.style.visibility = 'visible';
+  #|       syncPopupSheet(colors, 'editor', true);
   #|     }
   #|     return;
   #|   }
@@ -166,7 +180,11 @@ extern "js" fn attach_floating(
   #|   // Native color panels use their toolbar's scoped CSS anchor. Only the
   #|   // existing compatibility path computes independent popup coordinates.
   #|   const colors=root.querySelector('[data-color-dialog]');
-  #|   if(colors)colors.dataset.positioning=anchored?'anchor':'fallback';
+  #|   if (colors) {
+  #|     syncPopupSheet(colors, 'editor', false);
+  #|     colors.removeAttribute('popover');
+  #|     colors.dataset.positioning=anchored?'anchor':'fallback';
+  #|   }
   #|   if(colors&&!anchored){
   #|     const toolbar=panel.querySelector('.editor-selection-toolbar').getBoundingClientRect(),trigger=panel.querySelector('.editor-color-split').getBoundingClientRect(),box=colors.getBoundingClientRect(),gap=6;
   #|     const host=colors.offsetParent,origin=host.getBoundingClientRect();
