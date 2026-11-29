@@ -711,8 +711,9 @@ extern "js" fn register(
   #|      }
   #|      if (caret) {
   #|        const atom=entry.state.leaves.some(leaf=>leaf.is_atom&&focus>=leaf.start&&focus<=leaf.start+1);
-  #|        const visible = !atom && !entry.state.selectedCode && entry.state.emptyInlineCodeSide !== 'selected' && anchor === focus && document.activeElement === entry.element && document.hasFocus() && !entry.state.readOnly &&
+  #|        const visible = !atom && !entry.state.selectedCode && entry.state.emptyInlineCodeSide !== 'selected' && anchor === focus && document.activeElement === entry.element && !entry.state.readOnly &&
   #|          !foldedContent(leafElement(entry, entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length)?.id));
+  #|        caret.toggleAttribute('data-inactive', !document.hasFocus() || document.hidden);
   #|        caret.hidden = !visible;
   #|        if (visible) {
   #|          const rect = caretRect(entry, focus);
@@ -1602,7 +1603,11 @@ extern "js" fn register(
   #|        window.addEventListener('resize', () => { entry.syntax.schedule(); schedule(entry); }, options);
   #|        window.addEventListener('blur', () => { endSelection(); send(entry, 'blur'); schedule(entry); }, options);
   #|        window.addEventListener('focus', () => { if (document.activeElement === element) send(entry, 'focus'); schedule(entry); }, options);
-  #|        document.addEventListener('visibilitychange', () => { if (document.hidden) endSelection(); send(entry, document.hidden || document.activeElement !== element ? 'blur' : 'focus'); }, options);
+  #|        document.addEventListener('visibilitychange', () => {
+  #|          if (document.hidden) endSelection();
+  #|          send(entry, document.hidden || document.activeElement !== element ? 'blur' : 'focus');
+  #|          schedule(entry);
+  #|        }, options);
   #|        const toolbar = element.closest('[data-editor-panel]')?.querySelector('[data-editor-toolbar]');
   #|        toolbar?.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); }, options);
   #|        entry.cleanup = () => { cancelTextDrag(); endSelection(); abort.abort(); resize.disconnect(); mutation.disconnect(); };

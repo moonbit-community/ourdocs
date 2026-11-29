@@ -429,6 +429,7 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 @media (pointer: coarse) { .blocks-code-resize { min-block-size: 28px; } }
 .blocks-surface strong { font-weight: 700; }
 .blocks-caret { position: absolute; z-index: 5; width: 1.5px; background: var(--blocks-accent, #245bdb); pointer-events: none; animation: blocks-blink 1.1s step-end infinite; }
+.blocks-caret[data-inactive] { background: var(--editor-chrome-muted, #646a73); animation: none; }
 .blocks-caret[hidden] { display: none; }
 .blocks-unsupported { padding: 36px; line-height: 1.7; background: #f7f8fa; color: #646a73; }
 ::highlight(ourdocs-blocks-selection) { color: #172c57; background-color: #c9dbff; }
