@@ -192,7 +192,7 @@ priv struct Comments {
 
 ///|
 priv enum CommentMsg {
-  ToggleDocumentPanel(DocumentPanel)
+  ToggleDocumentPanel(DocumentPanel, String)
   SelectDocumentPanel(DocumentPanel)
   CloseComments
   CommentsClosed
@@ -440,12 +440,12 @@ fn update_comments(
 ) -> (Comments, @rabbita.Cmd) {
   let dialog = editor.id + "-comments"
   match msg {
-    ToggleDocumentPanel(panel) if state.open && state.panel == panel =>
+    ToggleDocumentPanel(panel, _) if state.open && state.panel == panel =>
       (state, emit(CloseComments))
     SelectDocumentPanel(panel) if !state.open || state.panel == panel =>
       (state, @rabbita.none)
-    ToggleDocumentPanel(panel) | SelectDocumentPanel(panel) => {
-      let (next, open) = if msg is ToggleDocumentPanel(_) {
+    ToggleDocumentPanel(panel, _) | SelectDocumentPanel(panel) => {
+      let (next, open) = if msg is ToggleDocumentPanel(_, opener) {
         (
           {
             ..state,
@@ -454,7 +454,7 @@ fn update_comments(
             reveal: FollowDiscussion,
             reveal_behind_drawer: false,
           },
-          change_comments_dialog(dialog, true, opener=panel.trigger_id(dialog)),
+          change_comments_dialog(dialog, true, opener~),
         )
       } else {
         ({ ..state, panel, }, @rabbita.none)
@@ -887,7 +887,12 @@ fn document_panel_component(
   link : @rabbita.Val[(String, Int32)],
   expired : @rabbita.Cmd,
   memory : DocumentPanelMemory,
-) -> (@rabbita.Val[@html.Html], @rabbita.Val[@html.Html], @rabbita.Emit[Unit]) {
+) -> (
+  @rabbita.Val[@html.Html],
+  @rabbita.Val[Array[@html.Html]],
+  @rabbita.Val[@html.Html],
+  @rabbita.Emit[Unit],
+) {
   let id = editor.id + "-comments"
   let path = "/api/documents/\{encoded(data.document.id)}/comments"
   let can_edit = data.can_edit()
@@ -1031,6 +1036,15 @@ fn document_panel_component(
       },
     ])
   })
+  let compact_actions = state.map2(language, (state, language) => {
+    let panels = [OutlinePanel, CommentsPanel]
+    if can_share {
+      panels.push(SharingPanel)
+    }
+    panels.map(panel => {
+      document_panel_trigger(id, state, panel, language, emit, compact=true)
+    })
+  })
   let outline = document_outline_component(
     editor,
     language,
@@ -1144,5 +1158,5 @@ fn document_panel_component(
       )
     },
   )
-  (triggers, panel, emit.map(_ => NewComment(true)))
+  (triggers, compact_actions, panel, emit.map(_ => NewComment(true)))
 }

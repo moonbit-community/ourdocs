@@ -45,7 +45,11 @@ const trigger = page => page.locator('.document-panel-triggers').getByRole('butt
 const resolvedList = page => panel(page).locator('.comment-resolved');
 const openRows = page => panel(page).locator('.comments-body > .comment-list [data-comment-thread]');
 const saved = page => page.locator('[data-connection-status="connected"][data-body-save-status="saved"]').waitFor();
-const open = page => trigger(page).click();
+const open = async page => {
+  if (await trigger(page).isVisible()) return trigger(page).click();
+  await page.getByRole('button', { name: 'Document actions', exact: true }).click();
+  await page.locator('#reader-actions').getByRole('button', { name: 'Comments', exact: true }).click();
+};
 
 async function start() {
   server = spawn(join(native, 'server/server.exe'), [], { env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -489,7 +493,7 @@ try {
   await panel(bob).waitFor({ state: 'hidden' });
   await bob.waitForFunction(() => {
     const trigger = document.querySelector('.comments-trigger');
-    return document.activeElement === trigger && trigger.getAttribute('aria-expanded') === 'false';
+    return document.activeElement?.id === 'reader-actions-trigger' && trigger.getAttribute('aria-expanded') === 'false';
   });
 
   await selectTail(alice, anchorText);

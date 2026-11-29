@@ -346,6 +346,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .main-panel > .error-banner { margin: 20px 32px; }
 .workspace-topbar { --topbar-icon-size: 18px; --topbar-label-size: 13px; grid-area: topbar; position: relative; z-index: 40; min-width: 0; block-size: var(--workspace-topbar-height); padding: 0 32px; background: var(--paper); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .breadcrumbs { min-width: 0; color: var(--muted); font-size: 12px; }
+.breadcrumbs .breadcrumb-back { display: none; }
 .breadcrumbs > ol { position: relative; list-style: none; display: flex; align-items: center; gap: 8px; margin: 0; padding: 3px; }
 .breadcrumbs > ol > li { display: flex; align-items: center; gap: 8px; min-inline-size: 0; }
 .breadcrumbs > ol > li[hidden] { display: none; }
@@ -525,6 +526,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
   margin-inline-end: 6px;
 }
 .document-panel-triggers { display: flex; align-items: center; gap: 2px; }
+#reader-actions .compact-document-action { display: none; }
 :is(.document-panel-triggers .icon-button, .reader-actions-trigger) {
   inline-size: var(--document-tool-size);
   block-size: var(--document-tool-size);
@@ -773,9 +775,11 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .document-meta-text { display:flex; flex-wrap:wrap; align-items:center; gap:0 14px; min-width:0; overflow-wrap:break-word; }
 @container document-paper (max-width: 570px) { .document-paper h1 { font-size:27px; } }
 @container document-paper (max-width: 480px) {
-  .document-heading-details, .document-meta { gap:8px; }
-  .document-meta-text { display:grid; justify-items:start; }
+  .document-heading-details, .document-meta { flex-wrap:wrap; gap:8px; }
+  .document-meta-text { flex:1 1 max-content; }
   .document-meta-text .document-savebar { min-height:0; }
+  .document-paper-tools { margin-inline-start:auto; }
+  .document-meta { flex-basis:min(100%, 12rem); }
 }
 .document-byline { min-width: 0; overflow-wrap: anywhere; }
 .document-body { margin-top: 38px; max-width: 72ch; }
@@ -870,22 +874,22 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
   .breadcrumbs li > a { min-height: var(--ui-touch-target); }
   .breadcrumbs .breadcrumb-overflow-trigger { block-size: var(--ui-touch-target); inline-size: 36px; }
   .breadcrumbs li > .icon, .breadcrumbs li > .icon svg { width: 12px; height: 12px; }
-  .app-shell:not([data-sidebar-collapsed="true"]) .workspace-topbar[data-workspace-home="true"] .breadcrumbs { display: none; }
-  .app-shell:not([data-sidebar-collapsed="true"]) .breadcrumb-root { flex: none; }
-  .app-shell:not([data-sidebar-collapsed="true"]) .breadcrumb-root > a { position: relative; width: 32px; justify-content: center; }
-  .app-shell:not([data-sidebar-collapsed="true"]) .breadcrumb-root > a > span:not(.icon) { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   .workspace-index { padding-block-start:18px; }
 }
 @media (max-width: 420px) {
   .workspace-topbar .chrome-preferences { display:none; }
-  .app-shell:not([data-sidebar-collapsed="true"]) .breadcrumb-root > a { width: 28px; }
   .breadcrumbs .breadcrumb-overflow-trigger { inline-size: 32px; }
   .breadcrumbs .breadcrumb-overflow > .icon { display: none; }
 }
 @media (max-width: 520px) {
   .workspace-topbar:has(.topbar-document-tools) .chrome-preferences { display: none; }
-  .topbar-document-tools { --document-tool-size: 30px; gap: 2px; margin-inline-end: 0; }
-  .workspace-topbar:has(.topbar-document-tools) .breadcrumb-current > .icon { display: none; }
+  :is(.document-paper-tools, .topbar-document-tools) { --document-tool-size:var(--ui-touch-target); }
+  .document-paper-tools { display:none; }
+  :is(.document-paper-tools, .topbar-document-tools) .document-panel-triggers { display:none; }
+  .topbar-document-tools { border:0; padding:0; margin:0; }
+  #reader-actions .compact-document-action { display:flex; }
+  .breadcrumbs > ol { display:none; }
+  .breadcrumbs .breadcrumb-back { display:grid; inline-size:var(--ui-touch-target); block-size:var(--ui-touch-target); }
 }
 @media (max-width: 600px) {
   .workspace-content { padding: 32px 20px; }

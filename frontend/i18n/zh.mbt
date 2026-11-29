@@ -467,6 +467,8 @@ let zh_messages : Map[String, String] = {
   "navigation.label": "空间导航",
   "navigation.sharedWorkspace": "共享空间",
   "navigation.workspace": "工作空间",
+  "navigation.close": "关闭导航",
+  "navigation.back": "返回",
   "navigation.breadcrumbs": "路径导航",
   "navigation.showFolders": "显示已折叠的文件夹",
   "preview.accounts": "使用以下任一测试账号登录。",

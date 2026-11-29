@@ -293,7 +293,7 @@ fn mounted_document_editor(
     init=_ => (false, if focus_new { editor.focus } else { @rabbita.none }),
     update=(value, _ : Unit, _) => (value, @rabbita.none),
   )
-  let (panel_triggers, panel, comment_selection) = document_panel_component(
+  let (panel_triggers, compact_actions, panel, comment_selection) = document_panel_component(
     data,
     editor,
     session,
@@ -352,7 +352,11 @@ fn mounted_document_editor(
       title.composing
     )
   })
-  let panel_triggers = panel_triggers.view2(language, (triggers, language) => {
+  let panel_triggers = panel_triggers.view3(compact_actions, language, (
+    triggers,
+    compact,
+    language,
+  ) => {
     let label = @i18n.text(language, "documents.actions")
     @html.fragment([
       triggers,
@@ -361,6 +365,7 @@ fn mounted_document_editor(
         label,
         label,
         [
+          ..compact,
           export_menu_action(
             data.document.id,
             "reader-actions-trigger",

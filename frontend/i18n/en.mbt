@@ -470,6 +470,8 @@ let en_messages : Map[String, String] = {
   "navigation.label": "Workspace navigation",
   "navigation.sharedWorkspace": "Shared workspace",
   "navigation.workspace": "Workspace",
+  "navigation.close": "Close navigation",
+  "navigation.back": "Back",
   "navigation.breadcrumbs": "Breadcrumbs",
   "navigation.showFolders": "Show collapsed folders",
   "preview.accounts": "Use any of these test accounts.",

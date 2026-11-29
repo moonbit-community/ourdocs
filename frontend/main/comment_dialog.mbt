@@ -3,6 +3,10 @@ extern "js" fn comments_compact() -> Bool =
   #|() => matchMedia('(max-width: 1050px)').matches
 
 ///|
+extern "js" fn compact_document_tools() -> Bool =
+  #|() => matchMedia('(max-width: 520px)').matches
+
+///|
 extern "js" fn comments_visible() -> Bool =
   #|() => !document.hidden && navigator.onLine
 

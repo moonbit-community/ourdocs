@@ -213,7 +213,7 @@ try {
   await roles.waitFor({ state: 'hidden' });
   await dialog.getByRole('button', { name: 'Close sharing', exact: true }).press('Escape');
   await dialog.waitFor({ state: 'hidden' });
-  assert.ok(await share.evaluate(el => document.activeElement === el));
+  await alice.waitForFunction(() => document.activeElement?.id === 'reader-actions-trigger');
   await alice.setViewportSize({ width: 1440, height: 900 });
 
   const bob = await page();
