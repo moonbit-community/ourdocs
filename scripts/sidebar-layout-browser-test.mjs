@@ -230,8 +230,32 @@ try{
  await page.setViewportSize({width:390,height:844});await frames();check(!(await resize.isVisible()),'mobile layout removes the desktop resize edge');
  check(await page.locator('.reading-area').evaluate(el=>getComputedStyle(el).paddingInlineStart==='20px'),'phone layouts keep compact reading gutters');
  check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile sidebar does not create horizontal overflow');
- await sidebar.hover();await collapse.click();await expand.waitFor();check(await expand.isVisible(),'mobile collapsed navigation has an explicit reopen control');
- await expand.click();await collapse.waitFor();check(await sidebar.isVisible(),'mobile navigation can be reopened');
+ const mobileNavigation=page.locator('#workspace-sidebar-navigation-trigger');
+ const mobilePanel=page.locator('#workspace-sidebar-navigation');
+ check(await page.locator('#space-switcher .space-trigger-name').isHidden(),'mobile uses the space icon without the workspace name');
+ const preference=await stored();
+ await mobileNavigation.click();
+ await mobilePanel.waitFor();
+ check(await mobilePanel.evaluate(panel=>panel.matches(':modal')&&Math.abs(panel.getBoundingClientRect().bottom-innerHeight)<1),
+   'mobile sidebar uses a modal sheet attached to the bottom edge');
+ check(await mobilePanel.locator('.document-link[href="/documents/welcome"]').isVisible(),'mobile sidebar opens the document navigation');
+ await page.keyboard.press('Escape');
+ await mobilePanel.waitFor({state:'hidden'});
+ check(await mobileNavigation.evaluate(button=>button===document.activeElement),'dismissing mobile navigation returns focus');
+ await mobileNavigation.click();
+ await mobilePanel.locator('.document-link[href="/documents/product-notes"]').click();
+ await page.waitForURL('**/documents/product-notes');
+ await mobilePanel.waitFor({state:'hidden'});
+ check(JSON.stringify(await stored())===JSON.stringify(preference),'mobile navigation preserves the desktop sidebar preference');
+ const bell=page.locator('#notification-bell');
+ const inbox=page.locator('#notification-inbox');
+ await bell.click();
+ await inbox.waitFor();
+ check(await inbox.evaluate(panel=>panel.matches(':modal')&&Math.abs(panel.getBoundingClientRect().bottom-innerHeight)<1),
+   'the narrow notification inbox opens as a bottom sheet');
+ await inbox.getByRole('button',{name:'Close notifications'}).click();
+ await inbox.waitFor({state:'hidden'});
+ check(await bell.evaluate(button=>button===document.activeElement),'dismissing notifications returns focus to the bell');
  await page.setViewportSize({width:320,height:844});await frames();
  check(await page.locator('#chrome-language-trigger').isHidden(),'the smallest header leaves room for the workspace name');
  await page.locator('#account-menu-trigger').click();await page.getByRole('menuitem',{name:'Preferences',exact:true}).click();

@@ -87,6 +87,7 @@ let zh_messages : Map[String, String] = {
   "mention.empty": "没找到匹配的人。",
   "mention.failed": "无法加载人员列表，请重新输入。",
   "mention.removed": "原提及已从这篇文档中移除。",
+  "inbox.close": "关闭通知",
   "inbox.title": "通知",
   "inbox.unreadLabel": "通知 · {count} 条未读",
   "inbox.markAll": "全部标为已读",

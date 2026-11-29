@@ -87,6 +87,7 @@ let en_messages : Map[String, String] = {
   "mention.empty": "No matching people.",
   "mention.failed": "Couldn’t load people. Type again to retry.",
   "mention.removed": "The original mention is no longer in this document.",
+  "inbox.close": "Close notifications",
   "inbox.title": "Notifications",
   "inbox.unreadLabel": "Notifications · {count} unread",
   "inbox.markAll": "Mark all as read",

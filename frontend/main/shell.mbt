@@ -10,13 +10,14 @@ fn authenticated_component(
 ) -> @rabbita.Val[@html.Html] {
   let path = route.map(route => route.path)
   let (_, apply_preferences) = account_preferences(user, emit)
+  let (layout, layout_emit) = sidebar_layout_component(user.id)
   let notifications = notifications_component(
     user,
     language,
+    layout.map(layout => layout.compact),
     emit(Expired),
     visit_notification,
   )
-  let (layout, layout_emit) = sidebar_layout_component(user.id)
   let closed_panel : DocumentPanel? = None
   let (current_panel, set_panel) = @rabbita.create_variable(closed_panel)
   let panel_memory : DocumentPanelMemory = {
@@ -529,7 +530,7 @@ fn workspace_header(
         show_document_breadcrumb.to_string(),
       ),
     [
-      if layout.collapsed {
+      if layout.collapsed && !layout.compact {
         button(
           type_="button",
           class="icon-button sidebar-expand",

@@ -1,8 +1,16 @@
 ///|
 #derive(Eq, @json.FromJson, @json.ToJson)
+struct SidebarPreference {
+  width : Int32?
+  collapsed : Bool
+}
+
+///|
+#derive(Eq)
 struct SidebarLayout {
   width : Int32?
   collapsed : Bool
+  compact : Bool
 }
 
 ///|
@@ -16,6 +24,7 @@ enum SidebarMsg {
   ToggleSidebar
   ResizeSidebar(Int32)
   ResetSidebar
+  SidebarCompact(Bool)
 }
 
 ///|
@@ -37,6 +46,7 @@ fn update_sidebar_layout(
     ToggleSidebar => { ..state, collapsed: !state.collapsed, }
     ResizeSidebar(width) => { ..state, width: Some(width), }.normalized()
     ResetSidebar => { ..state, width: None, }
+    SidebarCompact(compact) => { ..state, compact, }
   }
 }
 
@@ -51,20 +61,35 @@ fn sidebar_layout_component(
 ) -> (@rabbita.Val[SidebarLayout], @rabbita.Emit[SidebarMsg]) {
   @rabbita.create_state_with_init(
     init=_ => {
-      let state : SidebarLayout = @json.from_json(
+      let preference : SidebarPreference = @json.from_json(
         @json.parse(load_sidebar_layout(owner)),
       ) catch {
         _ => { width: None, collapsed: false, }
+      }
+      let state : SidebarLayout = {
+        width: preference.width,
+        collapsed: preference.collapsed,
+        compact: sidebar_compact(),
       }
       (state.normalized(), @rabbita.none)
     },
     update=(state, msg, _) => {
       let next = update_sidebar_layout(state, msg)
+      if msg is SidebarCompact(_) {
+        return (next, @rabbita.none)
+      }
       (
         next,
         @cmd.custom_cmd(
           _ => {
-            store_sidebar_layout(owner, @json.ToJson::to_json(next).stringify())
+            let preference : SidebarPreference = {
+              width: next.width,
+              collapsed: next.collapsed,
+            }
+            store_sidebar_layout(
+              owner,
+              @json.ToJson::to_json(preference).stringify(),
+            )
             if next.collapsed {
               retire_sidebar_controls()
             } else if msg is ToggleSidebar {
@@ -97,6 +122,7 @@ fn load_sidebar_binding(
     owner,
     width => scheduler.add(tagger(ResizeSidebar(width))),
     () => scheduler.add(tagger(ResetSidebar)),
+    compact => scheduler.add(tagger(SidebarCompact(compact))),
   )
   Some({
     unload: _ => stop(),
@@ -107,6 +133,10 @@ fn load_sidebar_binding(
     },
   })
 }
+
+///|
+extern "js" fn sidebar_compact() -> Bool =
+  #|()=>matchMedia('(max-width: 820px)').matches
 
 ///|
 extern "js" fn load_sidebar_layout(owner : String) -> String =
@@ -133,9 +163,23 @@ extern "js" fn listen_sidebar_resize(
   owner : String,
   resized : (Int32) -> Unit,
   reset : () -> Unit,
+  compact : (Bool) -> Unit,
 ) -> () -> Unit =
-  #|(owner,resized,reset)=>{
+  #|(owner,resized,reset,compact)=>{
   #| const abort=new AbortController(),options={signal:abort.signal};let drag=null,mountedHandle,nav;
+  #| const compactLayout=matchMedia('(max-width: 820px)');
+  #| compactLayout.addEventListener('change',event=>{
+  #|   const navigation=document.getElementById('workspace-sidebar-navigation');
+  #|   if(navigation?.open)navigation.close();
+  #|   compact(event.matches);
+  #| },options);
+  #| document.addEventListener('click',event=>{
+  #|   if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+  #|   const navigation=event.target.closest?.('a[href]')?.closest('#workspace-sidebar-navigation[open]');
+  #|   if(navigation)requestAnimationFrame(()=>{
+  #|     if(navigation.open)navigation.close();
+  #|   });
+  #| },{...options,capture:true});
   #| const handle=target=>{const el=target.closest?.('[data-sidebar-resize]');return el?.closest('[data-sidebar-owner]')?.dataset.sidebarOwner===owner?el:null;};
   #| const limits=root=>{
   #|   const style=getComputedStyle(root),available=root.clientWidth;
