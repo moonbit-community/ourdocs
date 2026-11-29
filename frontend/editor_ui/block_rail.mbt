@@ -138,7 +138,7 @@ fn block_rail(
             },
             [
               if draggable {
-                glyph("handle")
+                @browser.drag_grip_icon()
               } else {
                 @html.nothing
               },

@@ -23,6 +23,8 @@ pub fn create(@collab.Session, label~ : @rabbita.Val[String], unsupported~ : @ra
 
 pub fn decode_clipboard_fragment(String, String, plain? : Bool) -> @core.Fragment?
 
+pub fn drag_grip_icon() -> @html.Html
+
 pub fn encode_clipboard_fragment(@core.Fragment) -> String
 
 pub fn input_events(String, @cmd.Emit[InputEvent]) -> @sub.Sub

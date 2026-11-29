@@ -114,21 +114,7 @@ fn table_axis_controls(
         .data_set("menu-target", table)
         .data_set("hover-affordance", "")
         .data_set("tooltip", block_actions),
-      @svg.svg(
-        view_box="0 0 24 24",
-        width=16,
-        height=16,
-        attrs=@svg.Attrs::build()
-          .fill("none")
-          .stroke("currentColor")
-          .stroke_width("2.5")
-          .stroke_linecap("round"),
-        [
-          @svg.path(
-            d="M9 5h.01 M15 5h.01 M9 12h.01 M15 12h.01 M9 19h.01 M15 19h.01",
-          ),
-        ],
-      ),
+      drag_grip_icon(),
     )
   }
   controls["corner"] = @html.button(

@@ -11,6 +11,11 @@ const table=surface.locator('[data-table-content]'),cells=table.locator('[data-t
 const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 let assertions=0;function check(value,message){assert.ok(value,message);assertions++;}
 const state=()=>surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state);
+const gripStyle = button => button.locator('.blocks-drag-grip-icon').evaluate(icon => {
+ const svg = icon.querySelector('svg');
+ const style = getComputedStyle(svg);
+ return {drawing: svg.outerHTML, color: style.color, width: style.width, height: style.height};
+});
 async function checkDropPlaceholder(axis){
  const placeholder=page.locator('[data-table-drop-placeholder]:not([hidden])');await placeholder.waitFor();
  const actual=await placeholder.evaluate(el=>{const css=getComputedStyle(el),box=el.getBoundingClientRect();return{opacity:css.opacity,visibility:css.visibility,width:box.width,height:box.height,passive:el.hasAttribute('data-hover-affordance')};});
@@ -71,9 +76,12 @@ try{
  const alignedHandle = await handle.evaluate(button => {
   const corner = button.parentElement.querySelector('[data-table-axis=table]').getBoundingClientRect();
   const box = button.getBoundingClientRect();
-  return box.top === corner.top && box.height === corner.height && box.width === corner.width && box.right < corner.left;
+  const editor = button.closest('.blocks-surface');
+  return Math.abs(box.height-parseFloat(getComputedStyle(editor).lineHeight)) < .1 &&
+    box.top === corner.top && box.width === corner.width && box.right < corner.left;
  });
- check(alignedHandle, 'the table block handle matches the selector size and upper edge');
+ check(alignedHandle, 'the table block handle uses the paragraph line height and aligns with the selectors');
+ const tableGripStyle = await gripStyle(handle);
  await handle.click();
  let menu=panel.locator('[data-command-menu]');await menu.waitFor();
  check(await menu.getAttribute('data-menu-target')===await block.getAttribute('data-table-id')&&await panel.locator('[data-table-selection]').count()===0,'the table handle opens block actions independently of whole-table selection');
@@ -142,6 +150,8 @@ try{
  await cells.first().locator('p').hover();await page.waitForFunction(()=>{const panel=document.querySelector('[data-editor-panel="editor.left"]'),leaf=panel.querySelector('[data-table-cell] [data-block-id]');return panel.querySelector('[data-block-rail]')?.dataset.blockRail===leaf.dataset.blockId;});
  await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-editor-panel="editor.left"] [data-table-block-handle]')).opacity === '1');
  check(await handle.evaluate(el => !el.hasAttribute('data-motion') && getComputedStyle(el).animationName === 'none') && await panel.locator('[data-drag-handle][data-block-type=paragraph]').isVisible(),'the fixed table handle and the moving child handle can appear together');
+ assert.deepEqual(await gripStyle(panel.locator('[data-drag-handle][data-block-type=paragraph]')),
+  tableGripStyle, 'the table block and cell child share the same grip drawing, size and color');
  await panel.locator('[data-drag-handle][data-block-type=paragraph]').click();menu=panel.locator('[data-command-menu]');await menu.waitFor();const childTarget=await menu.getAttribute('data-menu-target');await cells.last().locator('p').hover();await page.waitForTimeout(450);check(await menu.getAttribute('data-menu-target')===childTarget,'child block menu retains its target while hovering other blocks');await menu.locator('[data-command-id=insert]').click();await converge();check(await cells.first().locator('p').count()===2,'shared child-block menu inserts inside the same cell');await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();
  menu=await openTableActions(block);check(await menu.locator('[data-command-id=insert-before]').count()===1&&await menu.locator('[data-command-id=insert]').count()===1,'table block menu includes the shared sibling insertion actions');await menu.locator('[data-command-id=insert-before]').click();await menu.waitFor({state:'hidden'});await panel.locator('[data-grid-toolbar]').waitFor({state:'hidden'});await converge();check(await surface.locator(':scope > p').first().evaluate(el=>el.nextElementSibling?.matches('[data-table-id]')),'shared container insertion creates a paragraph outside and before the whole table');await page.keyboard.insertText('Inserted above');await converge();check(await surface.locator(':scope > p').first().textContent()==='Inserted above','typing after Insert above remains before the table');await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();
  await cells.nth(0).locator('p').click();await page.keyboard.press('ControlOrMeta+Enter');await frames();check((await state()).focus===(await state()).leaves[1].start,'Cmd/Ctrl+Enter submits a top-level cell and enters the next column');
@@ -182,8 +192,24 @@ try{
   const point=await surface.locator(`[data-table-insert=${axisName}][data-insert-after=true]`).evaluate((el,axis)=>{const r=el.getBoundingClientRect(),grid=el.closest('[data-table-id]').querySelector('table').getBoundingClientRect();return {edge:axis==='column'?(r.left+r.right)/2:(r.top+r.bottom)/2,expected:axis==='column'?grid.right:grid.bottom};},axisName);
   check(Math.abs(point.edge-point.expected)<2,'terminal insertion point aligns with the grid outer boundary');
  }
- const fullTools=await selectWholeTable(block),wholeGrip=fullTools.locator('[data-block-drag]');const whole=await wholeGrip.boundingBox(),following=await surface.locator(':scope > p').last().boundingBox();await page.mouse.move(whole.x+whole.width/2,whole.y+whole.height/2);await page.mouse.down();await page.mouse.move(following.x+30,following.y+following.height-2,{steps:6});
+ const fullTools=await selectWholeTable(block),wholeGrip=fullTools.locator('[data-block-drag]');
+ assert.deepEqual(await gripStyle(wholeGrip), tableGripStyle, 'the whole-table toolbar uses the table block grip');
+ const whole=await wholeGrip.boundingBox(),following=await surface.locator(':scope > p').last().boundingBox();await page.mouse.move(whole.x+whole.width/2,whole.y+whole.height/2);await page.mouse.down();await page.mouse.move(following.x+30,following.y+following.height-2,{steps:6});
  check(await page.locator('[data-drag-preview=block] table').count()===1,'whole-table drag previews its grid rather than flattened text');check(await page.locator('[data-drag-preview=block] [data-table-axis]').count()===0&&await wholeGrip.isVisible()===false,'whole-table drag hides its toolbar grip and excludes selector chrome');await page.keyboard.press('Escape');await page.mouse.up();check(await page.locator('.editor-drag-preview').count()===0,'cancelling any drag cleans up the shared preview');
- const output=`.preview/tables-${engine}${fallback?'-fallback':''}`;await mkdir(output,{recursive:true});await page.screenshot({path:output+'/table-desktop.png',fullPage:true});await page.setViewportSize({width:390,height:844});await block.scrollIntoViewIfNeeded();await page.screenshot({path:output+'/table-mobile.png'});
+ await clearGrid();
+ const output=`.preview/tables-${engine}${fallback?'-fallback':''}`;await mkdir(output,{recursive:true});await page.screenshot({path:output+'/table-desktop.png',fullPage:true});await page.setViewportSize({width:390,height:844});await block.scrollIntoViewIfNeeded();
+ await revealTableControls(handle);
+ const narrowHandle = await handle.evaluate(button => {
+  const box = button.getBoundingClientRect();
+  const column = button.parentElement.querySelector('[data-table-axis=column]').getBoundingClientRect();
+  const editor = button.closest('.blocks-surface');
+  const hit = document.elementFromPoint(box.left+box.width/2,box.top+1);
+  return { height: box.height, top: box.top, x: box.x, gap: column.top-box.bottom,
+   lineHeight: parseFloat(getComputedStyle(editor).lineHeight), hit: hit?.closest('[data-table-block-handle]') === button, hitTarget: hit?.nodeName };
+ });
+ check(Math.abs(narrowHandle.height-narrowHandle.lineHeight) < .1 &&
+  Math.abs(narrowHandle.gap-3) < .1 && narrowHandle.hit,
+ 'the narrow table handle fits above the selectors and remains clickable at its upper edge: '+JSON.stringify(narrowHandle));
+ await page.screenshot({path:output+'/table-mobile.png'});
  check(errors.length===0,'no browser exceptions: '+errors.join('; '));console.log(`Table editing passed (${assertions} assertions; ${engine}${fallback?'; compatibility':''}).`);
 }catch(error){console.error('Table state',await state().catch(()=>null));console.error('Peer last cell',await peer.locator('[data-table-cell]').last().evaluate(el=>el.outerHTML).catch(()=>null));throw error;}finally{await context.close();await browser.close();}

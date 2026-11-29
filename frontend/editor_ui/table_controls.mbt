@@ -1410,7 +1410,7 @@ fn grid_toolbar(
             },
           ),
         ),
-      glyph("handle"),
+      @browser.drag_grip_icon(),
     )
   }
   controls["copy"] = clipboard_tool(

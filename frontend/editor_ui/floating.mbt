@@ -44,11 +44,6 @@ extern "js" fn attach_floating(
   #|     const leadingGap=compact==='grip'?Math.min(gap,Math.max(0,edge-width)):gap;
   #|     const left=trailing?rect.right+Math.min(gap,Math.max(0,trailingRoom-width)):edge-width-leadingGap;
   #|     const offset=rect.left-left;
-  #|     if(block.matches('p,[data-list-depth]')){
-  #|       set(rail,'--editor-rail-line-height',getComputedStyle(block).lineHeight);
-  #|     }else{
-  #|       rail.style.removeProperty('--editor-rail-line-height');
-  #|     }
   #|     const y=fold?(fold.height-rail.offsetHeight)/2:target===block?0:(rect.height-rail.offsetHeight)/2;
   #|     rail.toggleAttribute('data-trailing-rail',!!trailing);
   #|     if(compact==='grip')set(rail,'--editor-rail-grip-width',`${width}px`);else rail.style.removeProperty('--editor-rail-grip-width');

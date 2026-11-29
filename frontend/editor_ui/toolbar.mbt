@@ -42,7 +42,7 @@ fn selection_toolbar(
         .aria_label(label)
         .data_set("tooltip", label)
         .data_set("text-drag", id),
-      glyph("handle"),
+      @browser.drag_grip_icon(),
     )
   }
   for action in ["cut", "copy", "paste"] {
