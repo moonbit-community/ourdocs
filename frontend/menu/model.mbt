@@ -88,6 +88,7 @@ pub(all) enum Event {
   Activate
   Hover(Int32, String)
   Click(Int32, String)
+  EnterChild(Int32, String)
   Search(String, Double)
   Dismiss(Bool)
 }
@@ -244,6 +245,14 @@ pub fn update(items : Array[Item], state : State, event : Event) -> Transition {
         return none(state)
       }
       update(items, chosen, Activate)
+    }
+    EnterChild(depth, id) => {
+      let chosen = state.choose(items, depth, id)
+      if chosen.active_id(depth) == id {
+        none(chosen.enter(items))
+      } else {
+        none(state)
+      }
     }
     OpenChild => none(state.enter(items))
     Activate => {

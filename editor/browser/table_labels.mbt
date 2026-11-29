@@ -16,6 +16,14 @@ pub(all) struct TableLabels {
 pub extend TableLabels with Eq::{equal, not_equal}
 
 ///|
+#derive(Eq)
+priv struct TableChromeLabels {
+  selectors : TableLabels
+  block_actions : String
+  fill_column : String
+}
+
+///|
 /// Editor ownership keeps native anchors independent across shared replicas.
 fn table_anchor(owner : String, table : String, part : String) -> String {
   let encoded = []
@@ -70,8 +78,9 @@ fn table_axis_controls(
   owner : String,
   table : String,
   data : @core.TableData,
-  labels : TableLabels,
+  chrome : TableChromeLabels,
 ) -> @html.Html {
+  let { selectors: labels, block_actions, fill_column, } = chrome
   let zones = [
     ..["column", "row"].map(zone => {
       @html.span(
@@ -87,6 +96,27 @@ fn table_axis_controls(
   ]
   let controls : Map[String, @html.Html] = Map([])
   let columns : Map[String, @html.Html] = Map([])
+  if !block_actions.is_empty() {
+    controls["block-handle"] = @html.button(
+      class="blocks-table-block-handle",
+      attrs=@html.Attrs::build()
+        .contenteditable("false")
+        .aria_label(block_actions)
+        .aria_haspopup("menu")
+        .aria_expanded("false")
+        .aria_keyshortcuts("Alt+Shift+ArrowUp Alt+Shift+ArrowDown")
+        .data_set("table-block-handle", "")
+        .data_set("block-drag", table)
+        .data_set("editor-owner", owner)
+        .data_set("block-type", "table")
+        .data_set("menu-trigger", "\{owner}-commands")
+        .data_set("menu-open-on", "click")
+        .data_set("menu-target", table)
+        .data_set("hover-affordance", "")
+        .data_set("tooltip", block_actions),
+      drag_grip_icon(),
+    )
+  }
   controls["corner"] = @html.button(
     class="blocks-table-corner-select",
     attrs=@html.Attrs::build()
@@ -110,21 +140,31 @@ fn table_axis_controls(
     ),
   )
   for index, column in data.columns {
+    let is_fill = data.fill_column == Some(column.id)
+    let attrs = @html.Attrs::build()
+      .contenteditable("false")
+      .aria_label(labels.column + " " + (index + 1).to_string())
+      .data_set("table-axis", "column")
+      .style("--axis-anchor", table_anchor(owner, table, "column:" + column.id))
+      .data_set("hover-affordance", "")
+      .data_set("table-owner", table)
+      .data_set("table-target", column.id)
+      .data_set("tooltip", if is_fill { fill_column } else { labels.column })
     columns["column:select:" + column.id] = @html.button(
       class="blocks-table-column-select",
-      attrs=@html.Attrs::build()
-        .contenteditable("false")
-        .aria_label(labels.column + " " + (index + 1).to_string())
-        .data_set("table-axis", "column")
-        .style(
-          "--axis-anchor",
-          table_anchor(owner, table, "column:" + column.id),
-        )
-        .data_set("hover-affordance", "")
-        .data_set("table-owner", table)
-        .data_set("table-target", column.id)
-        .data_set("tooltip", labels.column),
-      @html.text((index + 1).to_string()),
+      attrs=if is_fill { attrs.aria_description(fill_column) } else { attrs },
+      [
+        @html.text((index + 1).to_string()),
+        if is_fill {
+          @html.span(
+            class="blocks-table-column-fill-arrows",
+            attrs=@html.Attrs::build().aria_hidden("true"),
+            [@html.span("←"), @html.span("→")],
+          )
+        } else {
+          @html.nothing
+        },
+      ],
     )
     controls["column:resize:" + column.id] = @html.span(
       class="blocks-table-resize",

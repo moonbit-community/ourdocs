@@ -54,6 +54,7 @@ async function palette() {
   await frames();
   await page.waitForFunction(id=>{
     const element=document.getElementById(id),rect=document[Symbol.for('ourdocs.blocks.input.v1')].geometry(id);
+    if(element.closest('[data-editor-ui]').querySelector('[data-floating-panel=selection][data-positioning=docked]'))return true;
     const anchor=element.parentElement.querySelector('[data-editor-anchor]')?.getBoundingClientRect();
     return rect&&anchor&&Math.abs(anchor.left-rect.left)<=1&&Math.abs(anchor.top-rect.top)<=1&&Math.abs(anchor.bottom-rect.bottom)<=1;
   },await surface(left).getAttribute('id'));
@@ -265,8 +266,12 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   dialog = await palette(); await frames();
   const box = await dialog.boundingBox();
-  check(box.x >= 7 && box.x + box.width <= 383 && box.y >= 7 && box.y + box.height <= 837, 'the full palette stays inside the narrow viewport');
-  check((await left.getByRole('toolbar').boundingBox()).height <= 44, 'the narrow toolbar keeps its controls in one compact row');
+  check(Math.abs(box.x) < 1 && Math.abs(box.width - 390) < 1 &&
+    Math.abs(box.y + box.height - 844) < 1, 'the full palette opens as a bottom sheet');
+  const narrowTools = await left.getByRole('toolbar').boundingBox();
+  check(narrowTools.height <= 44 && Math.abs(narrowTools.x) < 1 &&
+    Math.abs(narrowTools.width - 390) < 1 && Math.abs(narrowTools.y+narrowTools.height-844)<1,
+  'the narrow toolbar fills the bottom edge in one compact row');
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'formatting controls introduce no horizontal overflow');
   await page.screenshot({ path: resolve(output, 'mobile.png'), fullPage: true });
   await dialog.getByRole('radio', { name: 'Light purple background', exact: true }).click();
@@ -347,11 +352,23 @@ try {
     const buttons = await tools.getByRole('button').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
     check(buttons.every(box => box.width >= 44 && box.height >= 44) && new Set(buttons.map(box => box.y)).size > 1, 'touch tools wrap without shrinking their hit areas');
     check(await tools.locator('.editor-color-apply').isHidden(), 'touch has one color action');
+    await phone.evaluate(() => {
+      Object.defineProperty(visualViewport, 'height', { configurable: true, value: innerHeight - 120 });
+      visualViewport.dispatchEvent(new Event('resize'));
+    });
+    await tools.evaluate(toolbar => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const dock = await tools.boundingBox();
+    check(Math.abs(dock.y+dock.height-340)<1, 'the toolbar follows the visual viewport above the soft keyboard');
+    await phone.evaluate(() => {
+      delete visualViewport.height;
+      visualViewport.dispatchEvent(new Event('resize'));
+    });
     await color.tap();
     const picker = panel.getByRole('dialog', { name: 'Text and background color', exact: true });
     await picker.waitFor();
     const box = await picker.boundingBox();
-    check(box.x >= 7 && box.x + box.width <= 313 && box.y >= 7 && box.y + box.height <= 453, 'touch palette fits the short viewport: ' + JSON.stringify(box));
+    check(Math.abs(box.x) < 1 && Math.abs(box.width - 320) < 1 && box.y >= 0 &&
+      Math.abs(box.y + box.height - 460) < 1, 'touch palette docks within the short viewport: ' + JSON.stringify(box));
     const textColors = picker.getByRole('radiogroup', { name: 'Text color', exact: true }).getByRole('radio');
     await textColors.first().press('ArrowDown');
     check(await textColors.nth(4).evaluate(el => el === document.activeElement), 'keyboard advances by one touch palette row');

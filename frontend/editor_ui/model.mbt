@@ -292,6 +292,8 @@ fn node_choices(
       "collapse-section" => ("editor.collapseSection", "", "right")
       "expand-section" => ("editor.expandSection", "", "down")
       "turn" => ("editor.turnInto", "", "paragraph")
+      "open-list-content" =>
+        ("editor.openListContent", "⌘/Ctrl+Enter", "quote")
       "indent-list" => ("editor.indentList", "Tab", "right")
       "outdent-list" => ("editor.outdentList", "Shift+Tab", "left")
       "move-up" => ("editor.moveUp", "Alt+Shift+↑", "up")

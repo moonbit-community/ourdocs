@@ -45,7 +45,7 @@ test "nested tables move as independent subtrees with history and durable restor
   a.dispatch(TableAction(inner, ResizeColumn(inner_data.columns[0].id, 230)))
   let edited = a.view().snapshot.document
   assert_eq(edited.table(inner).unwrap().columns[0].width, 230)
-  assert_eq(edited.table(outer).unwrap().columns[0].width, 160)
+  assert_eq(edited.table(outer).unwrap().columns[0].width, 120)
   let reload = Session::join(client_id=980UL, a.export_update()).unwrap()
   defer reload.destroy()
   assert_eq(reload.view().snapshot.document, edited)

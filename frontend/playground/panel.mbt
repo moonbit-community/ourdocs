@@ -10,7 +10,7 @@ fn editor_panel(
       @i18n.text(language, "editor.codeLanguage")
     }),
     code_language_renderer=@editor_ui.code_language_picker(language),
-    code_display_options=@editor_ui.code_display_options(),
+    code_display_options=@editor_ui.code_display_options(language),
     code_view_labels=language.map(language => {
       filename: @i18n.text(language, "editor.codeFilename"),
       settings: @i18n.text(language, "editor.codeSettings"),
@@ -43,6 +43,12 @@ fn editor_panel(
       insert_column: @i18n.text(language, "editor.tableInsertColumn"),
       cell: @i18n.text(language, "editor.tableSelectCell"),
     }),
+    table_block_actions=language.map(language => {
+      @i18n.text(language, "editor.blockActions")
+    }),
+    table_fill_column_label=language.map(language => {
+      @i18n.text(language, "editor.tableColumnUsesRemainingWidth")
+    }),
     todo_due_badge=@editor_ui.todo_due_badge(language),
     todo_label=language.map(language => {
       @i18n.text(language, "editor.todoCheckbox")
@@ -53,6 +59,12 @@ fn editor_panel(
     heading_fold_labels=language.map(language => {
       collapse: @i18n.text(language, "editor.collapseSection"),
       expand: @i18n.text(language, "editor.expandSection"),
+    }),
+    selection_handle_labels=language.map(language => {
+      (
+        @i18n.text(language, "editor.adjustSelectionStart"),
+        @i18n.text(language, "editor.adjustSelectionEnd"),
+      )
     }),
     label=language.map(language => @i18n.text(language, title)),
     unsupported=language.map(language => {

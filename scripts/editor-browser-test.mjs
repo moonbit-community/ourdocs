@@ -158,6 +158,35 @@ try {
   });
   check(caretPaint.hostColor === 'rgba(0, 0, 0, 0)' && [caretPaint.nativeColor, caretPaint.inputColor].every(color => color === null || color === 'rgba(0, 0, 0, 0)'), `native host, rendered text and compatibility input do not paint a second caret: ${JSON.stringify(caretPaint)}`);
   check(caretPaint.caretVisible && caretPaint.visibleCarets === 1, 'typing in one editor paints exactly one local caret');
+  const caretState = () => surface(left).evaluate(element => {
+    const caret = element.parentElement.querySelector('[data-blocks-caret]');
+    const style = getComputedStyle(caret);
+    const bounds = caret.getBoundingClientRect();
+    return { hidden: caret.hidden, inactive: caret.hasAttribute('data-inactive'),
+      animation: style.animationName, color: style.backgroundColor, opacity: style.opacity,
+      position: [bounds.x, bounds.y, bounds.height] };
+  });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const activeCaret = await caretState();
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hasFocus', { value: () => false, configurable: true });
+    window.dispatchEvent(new Event('blur'));
+  });
+  await frames();
+  const inactiveCaret = await caretState();
+  check(!inactiveCaret.hidden && inactiveCaret.inactive && inactiveCaret.animation === 'none' &&
+    inactiveCaret.opacity === '1' && inactiveCaret.color !== activeCaret.color &&
+    JSON.stringify(inactiveCaret.position) === JSON.stringify(activeCaret.position),
+  'window blur shows a steady muted caret at the same position');
+  await page.evaluate(() => {
+    delete document.hasFocus;
+    window.dispatchEvent(new Event('focus'));
+  });
+  await frames();
+  const refocusedCaret = await caretState();
+  check(!refocusedCaret.hidden && !refocusedCaret.inactive && refocusedCaret.animation === 'blocks-blink' &&
+    refocusedCaret.color === activeCaret.color, 'returning to the window restores the active blinking caret');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await select(left, 5, 0);
   await eventually(async () => await highlighted('ourdocs-blocks-selection') === 'Alpha', 'backward selection uses CSS Custom Highlights');
   await left.getByRole('button', { name: 'Bold', exact: true }).click();

@@ -13,7 +13,7 @@ pub fn chrome(@browser.Editor, @rabbita.Val[String], comment? : @cmd.Emit[Unit]?
 
 pub fn code_copy_button(@browser.CodeCopyButton) -> @html.Html
 
-pub fn code_display_options() -> @rabbita.Val[@browser.CodeSettingsRenderer]
+pub fn code_display_options(@rabbita.Val[String]) -> @rabbita.Val[@browser.CodeSettingsRenderer]
 
 pub fn code_language_picker(@rabbita.Val[String]) -> @rabbita.Val[@browser.CodeLanguageRenderer]
 

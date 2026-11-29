@@ -198,10 +198,13 @@ type ShellUpdate
 
 type ShellUpdateMsg
 
-#derive(Eq, @json.FromJson, @json.ToJson)
+#derive(Eq)
 type SidebarLayout
 
 type SidebarMsg
+
+#derive(Eq, @json.FromJson, @json.ToJson)
+type SidebarPreference
 
 #derive(Eq, @json.FromJson)
 type Space

@@ -34,7 +34,7 @@ const outlinePanel = page => page.getByRole('dialog', { name: 'Document outline'
 const item = (page, name) => outline(page).getByRole('button', { name, exact: true });
 const current = page => outline(page).locator('[aria-current="location"]');
 const currentItem = (page, name) => current(page).and(item(page, name));
-const saved = page => page.locator('[data-connection-status="connected"][data-body-save-status="saved"]').waitFor();
+const saved = page => page.locator('[data-connection-status="connected"][data-body-save-status="saved"]').waitFor({ state: 'attached' });
 const scrollRange = pane => pane.evaluate(main => main.scrollHeight - main.clientHeight);
 const sidebarDocument = (page, path) => page.locator(`.sidebar .document-link[href="${path}"]`);
 const documentHeading = (page, name) => page.locator('#document-heading').getByRole('heading', { name, exact: true });
@@ -201,7 +201,7 @@ try {
   assert.equal((await inlineTools.boundingBox()).width, inlineBounds.width,
     'Docking reserves the original toolbar width so document content stays put');
   await alice.waitForFunction(() => document.activeElement?.matches('.topbar-document-tools .document-outline-trigger'));
-  for (const width of [1440, 650, 390]) {
+  for (const width of [1440, 650]) {
     await alice.setViewportSize({ width, height: 900 });
     assert.ok(await dockedTools.evaluate(tools => {
       const bar = tools.closest('.workspace-topbar');
@@ -214,8 +214,32 @@ try {
     }), 'The docked tools and the breadcrumb stay separated at width ' + width);
     if (width === 1440) assert.ok((await breadcrumb.boundingBox()).width < breadcrumbWidth);
   }
+  await alice.setViewportSize({ width: 375, height: 667 });
+  const compactMore = dockedTools.getByRole('button', { name: 'Document actions' });
+  await compactMore.waitFor();
+  await scrollport.evaluate(main => { main.scrollTop = 0; });
+  assert.equal(await inlineTools.isVisible(), false);
+  assert.equal(await alice.locator('[data-save-status=saved]').isVisible(), false);
+  assert.equal(await dockedTools.getByRole('button').count(), 1);
+  await breadcrumb.getByRole('link', { name: 'Back', exact: true }).waitFor();
+  assert.equal(await breadcrumb.locator('ol').isVisible(), false);
+  await compactMore.press('ArrowDown');
+  const compactMenu = alice.locator('#reader-actions:popover-open');
+  const compactOutline = compactMenu.getByRole('button', { name: 'Document outline' });
+  assert.ok(await compactOutline.evaluate(button => button === document.activeElement));
+  await compactMenu.getByRole('button', { name: 'Comments', exact: true }).waitFor();
+  await compactMenu.getByRole('button', { name: 'Share', exact: true }).waitFor();
+  await compactOutline.press('Enter');
+  await outlinePanel(alice).waitFor();
+  await alice.keyboard.press('Escape');
+  await outlinePanel(alice).waitFor({ state: 'hidden' });
+  await alice.waitForFunction(() => document.activeElement?.id === 'reader-actions-trigger');
   await alice.setViewportSize({ width: 1440, height: 900 });
-  await dockedTools.getByRole('button', { name: 'Document outline' }).press('Enter');
+  await scrollport.evaluate(main => {
+    const tools = main.querySelector('.document-paper-tools');
+    main.scrollTop += tools.getBoundingClientRect().bottom - main.getBoundingClientRect().top + 32;
+  });
+  await dockedTools.getByRole('button', { name: 'Document outline' }).click();
   await rightPanel.waitFor();
   await alice.keyboard.press('Escape');
   await outline(alice).waitFor({ state: 'hidden' });
@@ -348,7 +372,8 @@ try {
   assert.equal(claim.status(), 200, await claim.text());
   await bob.goto(documentUrl);
   await bob.locator('.blocks-surface[aria-readonly="true"]').waitFor();
-  await trigger(bob).tap();
+  await bob.getByRole('button', { name: 'Document actions', exact: true }).tap();
+  await bob.locator('#reader-actions').getByRole('button', { name: 'Document outline', exact: true }).tap();
   await item(bob, 'Milestones').waitFor();
   assert.deepEqual(await outlinePanel(bob).locator('.document-panel-option').allTextContents(), ['Outline', 'Comments']);
   assert.ok(await outlinePanel(bob).evaluate(panel => {
@@ -389,10 +414,11 @@ try {
   assert.equal(await scrollRange(bob.locator('#workspace-main')), 0,
     'Closing the bottom sheet removes its scroll allowance from a short document');
   await bob.emulateMedia({ reducedMotion: 'no-preference' });
-  await trigger(bob).evaluate(button => button.click());
+  await bob.getByRole('button', { name: 'Document actions', exact: true }).click();
+  await bob.locator('#reader-actions').getByRole('button', { name: 'Document outline', exact: true }).click();
   await bob.waitForFunction(() => {
     const sheet = document.querySelector('.comments-dialog:modal');
-    const motion = sheet?.getAnimations().find(animation => animation.animationName === 'document-panel-enter');
+    const motion = sheet?.getAnimations().find(animation => animation.animationName === 'ui-bottom-sheet-enter');
     return motion && motion.effect.getKeyframes()[0].translate === '0px 100%';
   });
   await outlinePanel(bob).evaluate(sheet => Promise.all(sheet.getAnimations().map(animation => animation.finished)));

@@ -122,6 +122,22 @@ try{
   await key('Control');await toasts.waitFor();check((await toasts.innerText()).includes("You're offline")&&!(await toasts.innerText()).includes('All changes saved'),'offline feedback distinguishes local recovery from server persistence');
   check(!(await status.innerText()).includes('All changes saved'),'the combined status never reports saved while disconnected');
   await context.setOffline(false);await key('Control');await saved();await clear();
+  const failure=page.locator('[data-toast-id="document-save-error:welcome"]');
+  for(const width of [1440,375]){
+    await page.setViewportSize({width,height:850});
+    await page.evaluate(()=>window.saveSockets.findLast(socket=>socket.readyState===WebSocket.OPEN && socket.onclose)?.dispatchEvent(new CloseEvent('close',{code:1007})));
+    await page.locator('[data-save-status=error]').waitFor({state:'attached',timeout:5000});
+    await failure.waitFor({timeout:5000});
+    check(await failure.getAttribute('data-toast-tone')==='error'&&await status.isHidden(),
+      'a save failure shows a toast and avoids an inline error at '+width+'px');
+    await failure.getByRole('button',{name:'Retry saving',exact:true}).click();
+    await page.locator('[data-save-status=saved]').waitFor({state:'attached'});
+    await failure.waitFor({state:'detached'});
+    const recovered=page.locator('[data-save-status=saved]');
+    await recovered.waitFor({state:width>520?'visible':'attached',timeout:5000});
+    check(await recovered.isVisible()===(width>520),'inline save status visibility matches the viewport at '+width+'px');
+  }
+  await page.setViewportSize({width:1440,height:1000});
   await page.locator('#chrome-language-trigger').click();await page.getByRole('option',{name:'中文',exact:true}).click();await page.waitForFunction(()=>document.documentElement.lang.startsWith('zh'));
   await surface.focus();await key('Meta');await toasts.waitFor();check(await toasts.locator('.ui-toast-message').innerText()==='所有修改已保存。','shortcut feedback is localized');
   check(await status.innerText()==='所有修改已保存','the combined status is localized');

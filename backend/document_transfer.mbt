@@ -136,6 +136,47 @@ fn Store::commit_import_object(
 }
 
 ///|
+fn Store::publish_import_image(
+  self : Store,
+  id : String,
+  author : String,
+  image : ImportImage,
+  now : Int64,
+) -> Unit raise {
+  let attachment = image.attachment.attachment_id
+  let original = image.original
+  self.commit_import_object(attachment, original, now)
+  self.commit_import_object(attachment, image.presentation, now)
+  self.db.execute(
+    "INSERT INTO document_attachments(id, document_id, creator_id, request_id, filename, size, sha256, content_type, status, created_at, expires_at, object_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?)",
+    [
+      Text(attachment),
+      Text(id),
+      Text(author),
+      Text(original.id),
+      Text(image.filename),
+      Int(original.size),
+      Text(original.sha256),
+      Text(original.content_type),
+      Int64(now),
+      Int64(now),
+      Text(original.id),
+    ],
+  )
+  |> ignore
+  self.db.execute(
+    "INSERT INTO attachment_images(attachment_id, object_id, width, height) VALUES (?, ?, ?, ?)",
+    [
+      Text(attachment),
+      Text(image.presentation.id),
+      Int(image.attachment.width),
+      Int(image.attachment.height),
+    ],
+  )
+  |> ignore
+}
+
+///|
 pub fn Store::publish_import(
   self : Store,
   user : User,
@@ -205,37 +246,7 @@ pub fn Store::publish_import(
   )
   |> ignore
   for image in images {
-    let attachment = image.attachment.attachment_id
-    let original = image.original
-    self.commit_import_object(attachment, original, now)
-    self.commit_import_object(attachment, image.presentation, now)
-    self.db.execute(
-      "INSERT INTO document_attachments(id, document_id, creator_id, request_id, filename, size, sha256, content_type, status, created_at, expires_at, object_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?)",
-      [
-        Text(attachment),
-        Text(id),
-        Text(user.id),
-        Text(original.id),
-        Text(image.filename),
-        Int(original.size),
-        Text(original.sha256),
-        Text(original.content_type),
-        Int64(now),
-        Int64(now),
-        Text(original.id),
-      ],
-    )
-    |> ignore
-    self.db.execute(
-      "INSERT INTO attachment_images(attachment_id, object_id, width, height) VALUES (?, ?, ?, ?)",
-      [
-        Text(attachment),
-        Text(image.presentation.id),
-        Int(image.attachment.width),
-        Int(image.attachment.height),
-      ],
-    )
-    |> ignore
+    self.publish_import_image(id, user.id, image, now)
   }
   self.db.execute(
     "INSERT INTO document_import_requests(user_id, request_id, fingerprint, document_id) VALUES (?, ?, ?, ?)",

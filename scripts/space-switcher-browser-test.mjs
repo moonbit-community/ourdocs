@@ -92,6 +92,64 @@ try{
  await page.reload();await page.waitForFunction(()=>document.querySelectorAll('.space-option').length===12);await trigger().click();
  const scrollList=page.locator('#space-options'),scrollGrip=await page.locator('.space-reorder-grip').first().boundingBox(),scrollBox=await scrollList.boundingBox();
  await page.mouse.move(scrollGrip.x+scrollGrip.width/2,scrollGrip.y+scrollGrip.height/2);await page.mouse.down();await page.mouse.move(scrollBox.x+20,scrollBox.y+scrollBox.height+10,{steps:12});await page.waitForFunction(()=>document.querySelector('#space-options').scrollTop>40);check(true,'dragging near the edge scrolls long space lists');await page.keyboard.press('Escape');await page.mouse.up();
- await page.keyboard.press('Escape');await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'中文',exact:true}).click();await page.getByRole('button',{name:'切换空间',exact:true}).click();await page.getByRole('link',{name:'创建空间',exact:true}).waitFor();check(await page.getByRole('link',{name:'协作者',exact:true}).isVisible()&&await panel().getByRole('link',{name:'回收站',exact:true}).isVisible(),'switcher actions follow the selected locale');await panel().screenshot({path:join(directory,'space-switcher-chinese.png'),animations:'disabled'});
+ await page.keyboard.press('Escape');
+ const accountWorkspace = name => page.getByRole('heading', {name, exact:true});
+ const research = await page.locator('.space-option-row')
+   .filter({hasText:'Research notes'}).getAttribute('data-space-id');
+ const researchPath = '/spaces/'+research;
+ await trigger().click();
+ await panel().getByRole('link',{name:/Research notes/}).click();
+ await page.waitForURL(baseURL+researchPath);
+ await accountWorkspace('Research notes').waitFor();
+
+ await page.goto(baseURL+'/');
+ await page.waitForURL(baseURL+researchPath);
+ await accountWorkspace('Research notes').waitFor();
+ await page.locator('.sidebar-heading .brand').click();
+ await page.waitForURL(baseURL+researchPath);
+ await accountWorkspace('Research notes').waitFor();
+ check(true,'opening the root restores the last accessed space');
+
+ const createdDoc = await api.post(baseURL+'/api/spaces/'+research+'/documents',{
+   headers,data:{request_id:'d'.repeat(32),title:'Research document'},
+ });
+ assert.equal(createdDoc.status(),201);
+ const researchDocument = '/documents/'+(await createdDoc.json()).id;
+ await page.goto(baseURL+'/spaces/product');
+ await accountWorkspace('Product & Design').waitFor();
+ await page.goto(baseURL+researchDocument);
+ await accountWorkspace('Research document').waitFor();
+ await page.waitForFunction(()=>document.querySelector('.space-trigger-name')?.textContent==='Research notes');
+ await page.goto(baseURL+'/');
+ await page.waitForURL(baseURL+researchPath);
+ await accountWorkspace('Research notes').waitFor();
+ check(true,'a document deep link remembers its accessible workspace');
+
+ assert.equal((await api.post(baseURL+'/api/logout',{headers})).status(),204);
+ assert.equal((await api.post(baseURL+'/api/login',{headers,data:{username:'bob',password:'Ourdocs123!'}})).status(),200);
+ await page.goto(baseURL+'/');
+ await page.waitForURL(baseURL+'/spaces/engineering');
+ await accountWorkspace('Engineering').waitFor();
+ check(true,'the remembered space is isolated by account');
+ assert.equal((await api.post(baseURL+'/api/logout',{headers})).status(),204);
+ await page.goto(baseURL+'/');
+ await page.getByLabel('Username or email',{exact:true}).fill('alice');
+ await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await page.waitForURL(baseURL+researchPath);
+
+ await page.route('**/api'+researchPath+'/documents', route=>route.fulfill({
+   status:404,json:{error:'missing'},
+ }));
+ await page.goto(baseURL+researchPath);
+ await page.waitForSelector('.failure-state');
+ check(new URL(page.url()).pathname===researchPath,'explicit inaccessible spaces retain their error');
+ await page.goto(baseURL+'/');
+ await page.waitForURL(baseURL+'/spaces/product');
+ await accountWorkspace('Product & Design').waitFor();
+ check(true,'the root falls back when the remembered space is unavailable');
+ await page.unroute('**/api'+researchPath+'/documents');
+
+ await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'中文',exact:true}).click();await page.getByRole('button',{name:'切换空间',exact:true}).click();await page.getByRole('link',{name:'创建空间',exact:true}).waitFor();check(await page.getByRole('link',{name:'协作者',exact:true}).isVisible()&&await panel().getByRole('link',{name:'回收站',exact:true}).isVisible(),'switcher actions follow the selected locale');await panel().screenshot({path:join(directory,'space-switcher-chinese.png'),animations:'disabled'});
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Space switcher passed ('+checks+' assertions). Evidence: '+directory);
 }catch(error){console.error(log);console.error(errors);for(const [index,context]of contexts.entries())for(const page of context.pages()){console.error(await page.locator('body').innerText());await page.screenshot({path:join(directory,'failure-'+index+'.png'),fullPage:true,animations:'disabled'});}throw error;}finally{await writeFile(join(directory,'server.log'),log);for(const context of contexts)await context.close();await closeBrowser(browser);if(server)await stopChildServer(server);}

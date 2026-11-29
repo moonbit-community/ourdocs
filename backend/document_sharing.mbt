@@ -214,11 +214,17 @@ pub fn Store::claim_document_space_share(
   let document = link.text(0)
   let space = link.text(1)
   let in_space = link.int(3) == 1
+  let may_join = user.may_join_space(space)
   let result : Json = if !in_space && !join_space {
     self.grant_document_share(document, user.id, "viewer")
-    { "id": Json(document), "invited_space": Json(link.text(2)) }
+    if may_join {
+      { "id": Json(document), "invited_space": Json(link.text(2)) }
+    } else {
+      { "id": Json(document) }
+    }
   } else {
     if !in_space {
+      guard may_join else { raise AccountError::Forbidden }
       self.db.execute(
         "INSERT INTO space_members(space_id,user_id) VALUES (?,?) ON CONFLICT(space_id,user_id) DO NOTHING",
         [Text(space), Text(user.id)],

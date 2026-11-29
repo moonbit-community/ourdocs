@@ -23,9 +23,13 @@ extern "js" fn register(
   #|      if (entry && !entry.disposed && (!entry.inputLocks.size || kind === 'blur')) entry.callback(JSON.stringify({ kind, start: 0, end: 0, text: '', anchor: 0, focus: 0, ...values }));
   #|    };
   #|    const leaves = entry => [...entry.element.querySelectorAll('[data-block-id]')];
-  #|    const scrollAtEdge = (entry, y, inset, step) => {
+  #|    const scrollAtEdge = (entry, y, inset, step, viewport = null) => {
   #|      const pane = entry?.element?.closest('[data-editor-scrollport]');
-  #|      const { top, bottom } = pane?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight };
+  #|      let { top, bottom } = pane?.getBoundingClientRect() ?? { top: 0, bottom: innerHeight };
+  #|      if (viewport) {
+  #|        top = Math.max(top, viewport.offsetTop);
+  #|        bottom = Math.min(bottom, viewport.offsetTop + viewport.height);
+  #|      }
   #|      const delta = y < top + inset ? -step : y > bottom - inset ? step : 0;
   #|      if (!delta) return false;
   #|      const scroller = pane || document.scrollingElement;
@@ -372,11 +376,27 @@ extern "js" fn register(
   #|      entry.peerLayer?.replaceChildren();
   #|    };
   #|    const paintPeers = entry => {
-  #|      if (!entry.peerLayer || !matchesRender(entry) || entry.suspendPeers || entry.state.composing) { clearPeers(entry); return; }
+  #|      const peers = entry.state.peers;
+  #|      if (!entry.peerLayer || !peers?.length || entry.suspendPeers ||
+  #|          entry.state.composing || !matchesRender(entry)) {
+  #|        clearPeers(entry);
+  #|        return;
+  #|      }
   #|      const ranges = Array.from({length: 6}, () => []);
-  #|      const parent = entry.element.parentElement.getBoundingClientRect();
+  #|      const host = entry.element.parentElement;
+  #|      const parent = host.getBoundingClientRect();
+  #|      const pane = entry.element.closest('[data-editor-scrollport]') || host;
+  #|      const paneRect = pane === host ? parent : pane.getBoundingClientRect();
+  #|      const paneLeft = paneRect.left + pane.clientLeft;
+  #|      const paneTop = paneRect.top + pane.clientTop;
+  #|      const viewport = {
+  #|        left: Math.max(0, paneLeft),
+  #|        right: Math.min(document.documentElement.clientWidth, paneLeft + pane.clientWidth),
+  #|        top: Math.max(0, paneTop),
+  #|        bottom: Math.min(document.documentElement.clientHeight, paneTop + pane.clientHeight),
+  #|      };
   #|      const markers = [];
-  #|      for (const peer of entry.state.peers || []) {
+  #|      for (const peer of peers) {
   #|        const color = peer.color;
   #|        if (!Number.isInteger(color) || color < 0 || color >= 6) continue;
   #|        if (peer.anchor !== peer.focus) {
@@ -387,6 +407,9 @@ extern "js" fn register(
   #|        if (foldedContent(block)) continue;
   #|        const rect = caretRect(entry, peer.focus, null, null);
   #|        if (!codeCaretVisible(block, rect)) continue;
+  #|        const clip = block ? annotationBounds(block, entry.element, viewport) : viewport;
+  #|        if (rect.left < clip.left || rect.left + 2 > clip.right ||
+  #|            rect.top < clip.top || rect.bottom > clip.bottom) continue;
   #|        const caret = document.createElement('span');
   #|        caret.className = 'blocks-peer-caret';
   #|        caret.dataset.peerId = String(peer.id);
@@ -399,9 +422,10 @@ extern "js" fn register(
   #|        const label = document.createElement('span');
   #|        label.className = 'blocks-peer-label';
   #|        label.style.backgroundColor = peerColors[color];
+  #|        label.style.maxInlineSize = `${viewport.right - viewport.left}px`;
   #|        label.textContent = peer.name;
   #|        caret.append(label);
-  #|        markers.push(caret);
+  #|        markers.push({ caret, label, rect });
   #|      }
   #|      for (let i = 0; i < 6; i++) {
   #|        const name = `ourdocs-peer-${entry.id}-${i}`;
@@ -409,7 +433,19 @@ extern "js" fn register(
   #|        const highlight = CSS.highlights.get(name);
   #|        if (highlight) highlight.priority = -1;
   #|      }
-  #|      entry.peerLayer.replaceChildren(...markers);
+  #|      entry.peerLayer.replaceChildren(...markers.map(({ caret }) => caret));
+  #|      const positions = markers.map(({ label, rect }) => {
+  #|        const { width, height } = label.getBoundingClientRect();
+  #|        const preferredLeft = rect.left + width <= viewport.right ? rect.left : rect.left + 2 - width;
+  #|        const left = Math.max(viewport.left, Math.min(preferredLeft, viewport.right - width));
+  #|        const preferredTop = rect.top - height >= viewport.top ? rect.top - height : rect.bottom;
+  #|        const top = Math.max(viewport.top, Math.min(preferredTop, viewport.bottom - height));
+  #|        return { label, left: left - rect.left, top: top - rect.top };
+  #|      });
+  #|      for (const { label, left, top } of positions) {
+  #|        label.style.left = `${left}px`;
+  #|        label.style.top = `${top}px`;
+  #|      }
   #|    };
   #|    const revealAnnotation = (leaf, current) => {
   #|      const pane = leaf.closest('[data-editor-scrollport]');
@@ -629,9 +665,10 @@ extern "js" fn register(
   #|      const activeAnnotation = (entry.annotation || entry.annotationStyle) && paintAnnotation(entry);
   #|      paintAnnotationLines(entry, activeAnnotation);
   #|      const caret = entry.element.parentElement.querySelector('[data-blocks-caret]');
-  #|      if (manager.active !== entry || entry.inputLocks.size) { entry.syntax.focusBracket('', 0); clearBlockSelection(entry); if (caret) caret.hidden = true; return; }
+  #|      if (manager.active !== entry || entry.inputLocks.size) { entry.paintTouchHandles?.(false); entry.syntax.focusBracket('', 0); clearBlockSelection(entry); if (caret) caret.hidden = true; return; }
   #|      const { anchor, focus } = entry.state;
   #|      if (!matchesRender(entry)) {
+  #|        entry.paintTouchHandles?.(false);
   #|        entry.syntax.focusBracket('', 0);
   #|        clearHighlights();
   #|        clearBlockSelection(entry);
@@ -679,8 +716,9 @@ extern "js" fn register(
   #|      }
   #|      if (caret) {
   #|        const atom=entry.state.leaves.some(leaf=>leaf.is_atom&&focus>=leaf.start&&focus<=leaf.start+1);
-  #|        const visible = !atom && !entry.state.selectedCode && entry.state.emptyInlineCodeSide !== 'selected' && anchor === focus && document.activeElement === entry.element && document.hasFocus() && !entry.state.readOnly &&
+  #|        const visible = !atom && !entry.state.selectedCode && entry.state.emptyInlineCodeSide !== 'selected' && anchor === focus && document.activeElement === entry.element && !entry.state.readOnly &&
   #|          !foldedContent(leafElement(entry, entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length)?.id));
+  #|        caret.toggleAttribute('data-inactive', !document.hasFocus() || document.hidden);
   #|        caret.hidden = !visible;
   #|        if (visible) {
   #|          const rect = caretRect(entry, focus);
@@ -695,6 +733,7 @@ extern "js" fn register(
   #|        }
   #|      }
   #|      const composingRanges = entry.formats.map(format => highlightRange(entry, format.rangeStart, format.rangeEnd)).filter(Boolean);
+  #|      entry.paintTouchHandles?.(document.hasFocus() && !document.hidden && !manager.composing && !entry.state.composing);
   #|      replaceHighlight(imeName, composingRanges);
   #|      bounds(entry);
   #|    };
@@ -750,6 +789,7 @@ extern "js" fn register(
   #|        return;
   #|      }
   #|      const previous = manager.attached;
+  #|      manager.active?.paintTouchHandles?.(false);
   #|      if (previous) finishComposition(previous);
   #|      manager.active?.syntax.focusBracket('', 0);
   #|      manager.active = entry;
@@ -1097,7 +1137,7 @@ extern "js" fn register(
   #|      if(entry.inputLocks.size){event.preventDefault();return;}
   #|      if(event.target.closest?.('a[data-block-link],[data-mention-id]'))return;
   #|      if(event.target.closest?.(codeChrome))return;
-  #|      if(event.target.closest?.(".blocks-todo-control,.blocks-todo-due,.blocks-image button,[data-table-axis],[data-table-cell-select],[data-table-insert],[data-resize-column],[data-resize-row],[data-heading-toggle]"))return;
+  #|      if(event.target.closest?.(".blocks-todo-control,.blocks-todo-due,.blocks-image button,[data-table-block-handle],[data-table-axis],[data-table-cell-select],[data-table-insert],[data-resize-column],[data-resize-row],[data-heading-toggle]"))return;
   #|      if (manager.active === entry && !entry.state.readOnly) manager.context.focus?.();
   #|      // WebKit can deliver an IME-handled keydown after compositionend.
   #|      if (event.isComposing || manager.composing || event.keyCode === 229) return;
@@ -1343,11 +1383,54 @@ extern "js" fn register(
   #|        document.head.append(entry.peerStyle);
   #|        const abort = new AbortController();
   #|        const options = { signal: abort.signal };
+  #|        const handles = [...element.parentElement.querySelectorAll(':scope > [data-selection-handle]')];
+  #|        let touchSelection = false, touchTap = null, lastTap = null, handleDrag = null;
+  #|        const host = element.parentElement;
+  #|        entry.paintTouchHandles = visible => {
+  #|          const { anchor, focus, leaves } = entry.state;
+  #|          if (anchor === focus) touchSelection = false;
+  #|          const active = document.activeElement;
+  #|          const show = visible && touchSelection && anchor !== focus &&
+  #|            (active === element || handles.includes(active) || chromeOwnsFocus(entry));
+  #|          if (!show) {
+  #|            for (const handle of handles) handle.hidden = true;
+  #|            return;
+  #|          }
+  #|          const offsets = [Math.min(anchor, focus), Math.max(anchor, focus)];
+  #|          const base = host.getBoundingClientRect();
+  #|          const viewport = element.closest('[data-editor-scrollport]')?.getBoundingClientRect();
+  #|          const visual = window.visualViewport;
+  #|          const left = Math.max(viewport?.left ?? 0, visual?.offsetLeft ?? 0);
+  #|          const right = Math.min(viewport?.right ?? innerWidth, (visual?.offsetLeft ?? 0) + (visual?.width ?? innerWidth));
+  #|          const top = Math.max(viewport?.top ?? 0, visual?.offsetTop ?? 0);
+  #|          const bottom = Math.min(viewport?.bottom ?? innerHeight, (visual?.offsetTop ?? 0) + (visual?.height ?? innerHeight));
+  #|          for (const handle of handles) {
+  #|            const start = handle.dataset.selectionHandle === 'start';
+  #|            const offset = offsets[start ? 0 : 1];
+  #|            const leaf = leaves.find(leaf => offset <= leaf.start + leaf.text.length);
+  #|            const block = leafElement(entry, leaf?.id);
+  #|            if (!block || foldedContent(block) || leaf.is_atom) { handle.hidden = true; continue; }
+  #|            const rect = caretRect(entry, offset, { offset, after: start }, null);
+  #|            if (rect.left < left || rect.left > right || rect.top < top || rect.bottom + 10 > bottom ||
+  #|                !codeCaretVisible(block, rect)) { handle.hidden = true; continue; }
+  #|            let clipped = false;
+  #|            for (let scroller = block.closest('.blocks-table-scroller'); scroller; scroller = scroller.parentElement.closest('.blocks-table-scroller')) {
+  #|              const bounds = scroller.getBoundingClientRect();
+  #|              if (rect.left < bounds.left || rect.left > bounds.right) clipped = true;
+  #|            }
+  #|            if (clipped) { handle.hidden = true; continue; }
+  #|            handle.style.left = `${rect.left - base.left}px`;
+  #|            handle.style.top = `${rect.bottom - base.top}px`;
+  #|            handle.hidden = false;
+  #|          }
+  #|        };
   #|        const cancelTextDrag = bindTextDrag(entry, beginTextMove, options);
   #|        element.addEventListener('focus', () => { activate(entry); send(entry, 'focus'); }, options);
   #|        const updateFocus = () => {
   #|            if(entry.disposed||entry.inputLocks.size)return;
-  #|            if (document.activeElement === element || manager.context.ownsFocus?.(element)) return;
+  #|            if (document.activeElement === element || handles.includes(document.activeElement) || manager.context.ownsFocus?.(element)) return;
+  #|            cancelTap();
+  #|            stopHandle();
   #|            endSelection();
   #|            finishComposition(entry);
   #|            entry.syntax.focusBracket('', 0);
@@ -1359,6 +1442,8 @@ extern "js" fn register(
   #|            // Preserve visible ranges while swatches receive keyboard focus.
   #|            if(chromeOwnsFocus(entry)){schedule(entry);return;}
   #|            clearBlockSelection(entry);
+  #|            touchSelection = false;
+  #|            entry.paintTouchHandles(false);
   #|            if (manager.active === entry) {
   #|              manager.active = null;
   #|              clearHighlight(selectionName);
@@ -1373,7 +1458,7 @@ extern "js" fn register(
   #|        document.addEventListener('focusout', () => {if(manager.active===entry)setTimeout(updateFocus,0);},options);
   #|        document.addEventListener('pointerdown', event => {
   #|          const chrome=document.querySelector(`[data-editor-chrome="${id}"]`);
-  #|          if(manager.active===entry&&!element.contains(event.target)&&!chrome?.contains(event.target))setTimeout(updateFocus,0);
+  #|          if(manager.active===entry&&!host.contains(event.target)&&!chrome?.contains(event.target))setTimeout(updateFocus,0);
   #|        },{...options,capture:true});
   #|        element.addEventListener('keydown', event => {
   #|          entry.plainPaste = (event.ctrlKey || event.metaKey) && event.shiftKey && (event.code === 'KeyV' || event.key.toLowerCase() === 'v');
@@ -1403,6 +1488,14 @@ extern "js" fn register(
   #|          let url;try{url=new URL(link.href);}catch{return;}
   #|          if(['http:','https:','mailto:'].includes(url.protocol))window.open(url.href,'_blank','noopener,noreferrer');
   #|        };
+  #|        const suppressCompositionControl = event => {
+  #|          if (!(entry.state.composing || (manager.composing && manager.owner === entry))) return;
+  #|          if (!event.target.closest?.('.blocks-todo-control, [data-heading-toggle]')) return;
+  #|          event.preventDefault();
+  #|          event.stopPropagation();
+  #|        };
+  #|        element.addEventListener('pointerdown', suppressCompositionControl, { ...options, capture: true });
+  #|        element.addEventListener('click', suppressCompositionControl, { ...options, capture: true });
   #|        element.addEventListener('click', event => {
   #|          const link=event.target.closest?.('a[data-block-link]');
   #|          if(!link)return;
@@ -1455,7 +1548,7 @@ extern "js" fn register(
   #|          drag = null; mousePointer = null;
   #|          if (pointerId !== undefined && element.hasPointerCapture(pointerId)) element.releasePointerCapture(pointerId);
   #|        };
-  #|        const beginSelection = (event, pointerId, clicks) => {
+  #|        const beginSelection = (event, pointerId, clicks, capture = true) => {
   #|          if(entry.inputLocks.size)return;
   #|          const hit=event.target.closest?.('[data-block-atomic]');
   #|          const clickedAtom=hit&&element.contains(hit)?entry.state.leaves.find(leaf=>leaf.is_atom&&leaf.id===hit.dataset.blockId):null;
@@ -1479,18 +1572,101 @@ extern "js" fn register(
   #|          }
   #|          drag = { anchor, end:focus, granularity, id:pointerId, atom:atom&&!event.shiftKey?atom:null, origin:{x:event.clientX,y:event.clientY}, moved:false, marker, trailing: trailing ? {x:event.clientX,y:event.clientY} : null,
   #|            link:link&&clicks===1&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!manager.composing&&!entry.state.composing?{href:link.getAttribute('href'),block:link.closest('[data-block-id]'),offset:link.dataset.blockLink}:null };
-  #|          element.setPointerCapture(pointerId);
+  #|          if (capture) element.setPointerCapture(pointerId);
   #|          if (!trailing) {
   #|            const insideCode = anchor === focus ? inlineCodeSideAt(entry, focus, event.clientX, event.clientY) : null;
   #|            const emptyCodeSide = anchor === focus ? emptyInlineCodeSideAt(entry, focus, event.clientX) : null;
   #|            select(entry, anchor, focus, {insideCode, emptyCodeSide});
   #|          }
   #|        };
+  #|        const tapDistance = (event, tap) => Math.hypot(event.clientX - tap.x, event.clientY - tap.y);
+  #|        const touchText = target => target.closest?.('[data-block-id]:not([data-block-atomic])');
+  #|        const cancelTap = () => { touchTap = null; lastTap = null; };
+  #|        const handleEnds = handle => {
+  #|          const { anchor, focus } = entry.state;
+  #|          const start = handle.dataset.selectionHandle === 'start';
+  #|          return { start, moving: start ? Math.min(anchor, focus) : Math.max(anchor, focus),
+  #|            fixed: start ? Math.max(anchor, focus) : Math.min(anchor, focus) };
+  #|        };
+  #|        const adjustHandle = (handle, offset) => {
+  #|          const { start, moving, fixed } = handleEnds(handle);
+  #|          const next = start ? Math.min(offset, step(entry, fixed, -1)) : Math.max(offset, step(entry, fixed, 1));
+  #|          if (moving !== next) select(entry, fixed, next);
+  #|        };
+  #|        let handleFrame = 0;
+  #|        const stopHandle = () => {
+  #|          if (!handleDrag) return;
+  #|          const { handle, id } = handleDrag;
+  #|          handleDrag = null;
+  #|          cancelAnimationFrame(handleFrame);
+  #|          handleFrame = 0;
+  #|          handle.removeAttribute('data-dragging');
+  #|          if (handle.hasPointerCapture(id)) handle.releasePointerCapture(id);
+  #|        };
+  #|        const selectAtHandlePoint = (x, y) => {
+  #|          const { handle, offsetX, offsetY } = handleDrag;
+  #|          const visual = window.visualViewport;
+  #|          const top = visual?.offsetTop ?? 0, left = visual?.offsetLeft ?? 0;
+  #|          const hitX = Math.max(left, Math.min(left + (visual?.width ?? innerWidth) - 1, x - offsetX));
+  #|          const hitY = Math.max(top, Math.min(top + (visual?.height ?? innerHeight) - 1, y - offsetY));
+  #|          adjustHandle(handle, offsetAt(entry, hitX, hitY));
+  #|        };
+  #|        const moveHandle = () => {
+  #|          const { x, y } = handleDrag;
+  #|          const scrolled = scrollAtEdge(entry, y, 44, 12, window.visualViewport);
+  #|          selectAtHandlePoint(x, y);
+  #|          handleFrame = scrolled ? requestAnimationFrame(moveHandle) : 0;
+  #|        };
+  #|        for (const handle of handles) {
+  #|          handle.addEventListener('pointerdown', event => {
+  #|            if (!event.isPrimary || event.button !== 0 || handle.hidden || handleDrag || entry.inputLocks.size) return;
+  #|            event.preventDefault();
+  #|            const { start, moving } = handleEnds(handle);
+  #|            const rect = caretRect(entry, moving, { offset: moving, after: start }, null);
+  #|            handleDrag = { handle, id: event.pointerId, x: event.clientX, y: event.clientY,
+  #|              offsetX: event.clientX - rect.left, offsetY: event.clientY - (rect.top + rect.bottom) / 2 };
+  #|            handle.setPointerCapture(event.pointerId);
+  #|          }, options);
+  #|          handle.addEventListener('pointermove', event => {
+  #|            if (handleDrag?.id !== event.pointerId) return;
+  #|            handleDrag.x = event.clientX;
+  #|            handleDrag.y = event.clientY;
+  #|            handle.dataset.dragging = '';
+  #|            if (!handleFrame) handleFrame = requestAnimationFrame(moveHandle);
+  #|          }, options);
+  #|          handle.addEventListener('pointerup', event => {
+  #|            if (handleDrag?.id !== event.pointerId) return;
+  #|            if (handle.hasAttribute('data-dragging')) selectAtHandlePoint(event.clientX, event.clientY);
+  #|            stopHandle();
+  #|          }, options);
+  #|          for (const name of ['pointercancel', 'lostpointercapture']) {
+  #|            handle.addEventListener(name, event => { if (handleDrag?.id === event.pointerId) stopHandle(); }, options);
+  #|          }
+  #|          handle.addEventListener('keydown', event => {
+  #|            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  #|            event.preventDefault();
+  #|            adjustHandle(handle, step(entry, handleEnds(handle).moving, event.key === 'ArrowLeft' ? -1 : 1));
+  #|          }, options);
+  #|        }
+  #|        document.addEventListener('pointerdown', event => {
+  #|          if (event.pointerType === 'touch' && !event.isPrimary) { cancelTap(); stopHandle(); }
+  #|        }, { ...options, capture: true });
   #|        element.addEventListener('pointerdown', event => {
   #|          consumedLinkPress=false;
-  #|          if(event.target.closest?.('.blocks-image button,.blocks-todo-control,.blocks-todo-due,[data-heading-toggle]'))return;
+  #|          if(event.target.closest?.('.blocks-image button,.blocks-todo-control,.blocks-todo-due,[data-heading-toggle],[data-table-block-handle]'))return;
   #|          if(event.target.closest?.(codeChrome))return;
   #|          if (event.button !== 0) return;
+  #|          if (event.pointerType === 'touch') {
+  #|            // A swipe can start on text. Leave focus and selection alone until a tap ends.
+  #|            mousePointer = null;
+  #|            if (event.isPrimary && !entry.inputLocks.size) {
+  #|              touchTap = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp };
+  #|            }
+  #|            return;
+  #|          }
+  #|          cancelTap();
+  #|          touchSelection = false;
+  #|          entry.paintTouchHandles(false);
   #|          // pointerdown.detail is zero. Keep mouse compatibility events so
   #|          // mousedown supplies the platform's native multi-click count.
   #|          if (event.pointerType === 'mouse') { mousePointer = event.pointerId; return; }
@@ -1498,7 +1674,7 @@ extern "js" fn register(
   #|          beginSelection(event, event.pointerId, 1);
   #|        }, options);
   #|        element.addEventListener('mousedown', event => {
-  #|          if(event.target.closest?.('.blocks-image button,.blocks-todo-control,.blocks-todo-due,[data-heading-toggle]'))return;
+  #|          if(event.target.closest?.('.blocks-image button,.blocks-todo-control,.blocks-todo-due,[data-heading-toggle],[data-table-block-handle]'))return;
   #|          if(event.target.closest?.(codeChrome))return;
   #|          if (event.button !== 0 || mousePointer === null) return;
   #|          event.preventDefault();
@@ -1506,6 +1682,7 @@ extern "js" fn register(
   #|          mousePointer = null;
   #|        }, options);
   #|        element.addEventListener('pointermove', event => {
+  #|          if (event.pointerId === touchTap?.id && tapDistance(event, touchTap) > 9) cancelTap();
   #|          element.toggleAttribute('data-trailing-hover', !event.buttons && trailingAllowed(event) && trailingHit(event.clientX,event.clientY));
   #|          element.toggleAttribute('data-annotation-hover', !event.buttons && !!annotationAt(entry, event.target, event.clientX, event.clientY));
   #|          if (!drag || event.pointerId !== drag.id) return;
@@ -1536,6 +1713,24 @@ extern "js" fn register(
   #|          element.removeAttribute('data-annotation-hover');
   #|        }, options);
   #|        element.addEventListener('pointerup', event => {
+  #|          if (event.pointerType === 'touch') {
+  #|            const tap = touchTap;
+  #|            if (tap?.id !== event.pointerId) return;
+  #|            touchTap = null;
+  #|            if (tapDistance(event, tap) > 9 || event.timeStamp - tap.time > 500 || entry.inputLocks.size) {
+  #|              cancelTap();
+  #|              return;
+  #|            }
+  #|            const target = touchText(event.target);
+  #|            const text = target && !event.target.closest('a[data-block-link]');
+  #|            const doubleTap = text && lastTap?.block === target.dataset.blockId &&
+  #|              event.timeStamp - lastTap.time <= 300 && tapDistance(event, lastTap) <= 24;
+  #|            lastTap = text && !doubleTap ? { ...tap, time: event.timeStamp, block: target.dataset.blockId } : null;
+  #|            touchSelection = !!doubleTap;
+  #|            element.dispatchEvent(new Event('ourdocs-touch-tap', { bubbles: true }));
+  #|            beginSelection(event, event.pointerId, doubleTap ? 2 : 1, false);
+  #|            schedule(entry);
+  #|          }
   #|          if (event.pointerId !== drag?.id && event.pointerId !== mousePointer) return;
   #|          const append = drag?.trailing && trailingAllowed(event) && trailingHit(event.clientX,event.clientY) && Math.hypot(event.clientX-drag.trailing.x,event.clientY-drag.trailing.y) <= 4;
   #|          const link=drag?.link,hit=link&&document.elementFromPoint(event.clientX,event.clientY)?.closest('a[data-block-link]');
@@ -1552,7 +1747,10 @@ extern "js" fn register(
   #|            openLink(hit);
   #|          }
   #|        }, options);
-  #|        for (const name of ['pointercancel', 'lostpointercapture']) element.addEventListener(name, event => { if (event.pointerId === drag?.id || event.pointerId === mousePointer) endSelection(); }, options);
+  #|        for (const name of ['pointercancel', 'lostpointercapture']) element.addEventListener(name, event => {
+  #|          if (event.pointerId === touchTap?.id) cancelTap();
+  #|          if (event.pointerId === drag?.id || event.pointerId === mousePointer) endSelection();
+  #|        }, options);
   #|        const resize = new ResizeObserver(() => schedule(entry));
   #|        resize.observe(element);
   #|        const mutation = new MutationObserver(records => {
@@ -1566,14 +1764,20 @@ extern "js" fn register(
   #|          else schedule(entry);
   #|        });
   #|        mutation.observe(element, { childList: true, subtree: true, characterData: true, attributeFilter: ['data-folded-content'] });
-  #|        window.addEventListener('scroll', () => { entry.syntax.schedule(); schedule(entry); }, { ...options, capture: true });
+  #|        window.addEventListener('scroll', () => { if (touchTap) cancelTap(); entry.syntax.schedule(); schedule(entry); }, { ...options, capture: true });
+  #|        window.visualViewport?.addEventListener('resize', () => schedule(entry), options);
+  #|        window.visualViewport?.addEventListener('scroll', () => schedule(entry), options);
   #|        window.addEventListener('resize', () => { entry.syntax.schedule(); schedule(entry); }, options);
-  #|        window.addEventListener('blur', () => { endSelection(); send(entry, 'blur'); schedule(entry); }, options);
+  #|        window.addEventListener('blur', () => { cancelTap(); stopHandle(); endSelection(); send(entry, 'blur'); schedule(entry); }, options);
   #|        window.addEventListener('focus', () => { if (document.activeElement === element) send(entry, 'focus'); schedule(entry); }, options);
-  #|        document.addEventListener('visibilitychange', () => { if (document.hidden) endSelection(); send(entry, document.hidden || document.activeElement !== element ? 'blur' : 'focus'); }, options);
+  #|        document.addEventListener('visibilitychange', () => {
+  #|          if (document.hidden) { cancelTap(); stopHandle(); endSelection(); }
+  #|          send(entry, document.hidden || document.activeElement !== element ? 'blur' : 'focus');
+  #|          schedule(entry);
+  #|        }, options);
   #|        const toolbar = element.closest('[data-editor-panel]')?.querySelector('[data-editor-toolbar]');
   #|        toolbar?.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); }, options);
-  #|        entry.cleanup = () => { cancelTextDrag(); endSelection(); abort.abort(); resize.disconnect(); mutation.disconnect(); };
+  #|        entry.cleanup = () => { cancelTextDrag(); stopHandle(); endSelection(); abort.abort(); resize.disconnect(); mutation.disconnect(); };
   #|        schedule(entry);
   #|      };
   #|      entry.attach = requestAnimationFrame(attach);

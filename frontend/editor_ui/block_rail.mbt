@@ -137,12 +137,12 @@ fn block_rail(
               button_attrs
             },
             [
-              @html.span(class="editor-rail-type", glyph(type_)),
               if draggable {
-                glyph("handle")
+                @browser.drag_grip_icon()
               } else {
                 @html.nothing
               },
+              @html.span(class="editor-rail-type", glyph(type_)),
             ],
           ),
         ],

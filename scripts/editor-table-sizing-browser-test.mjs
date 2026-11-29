@@ -19,8 +19,8 @@ try{
  for(const index of [3,6]){
   const box=await cells.nth(index).boundingBox();
   await drag(box.x+box.width-1,box.y+box.height/2,40,0);
-  check(await table.locator('col').first().evaluate(el=>el.style.width)==='200px','any lower-row border resizes its preceding column');
-  await undo();check(await table.locator('col').first().evaluate(el=>el.style.width)==='160px','border resize is one undo action');
+  check(await table.locator('col').first().evaluate(el=>el.style.width)==='160px','any lower-row border resizes its preceding column');
+  await undo();check(await table.locator('col').first().evaluate(el=>el.style.width)==='120px','border resize is one undo action');
  }
  let box=await cells.nth(7).boundingBox();
  await drag(box.x+box.width/2,box.y+box.height-1,0,70);
@@ -38,14 +38,38 @@ try{
  check(await rows.nth(2).evaluate(el=>el.style.height)==='45px','row More exposes clear row height');
  await page.keyboard.press('Escape');box=await cells.nth(6).boundingBox();await drag(box.x+box.width-1,box.y+box.height/2,35,0);
  box=await cells.nth(6).boundingBox();await page.mouse.dblclick(box.x+box.width-1,box.y+box.height/2);await converge();
- check(await table.locator('col').first().evaluate(el=>el.style.width)==='160px','double-clicking a column border restores default width');
+ check(await table.locator('col').first().evaluate(el=>el.style.width)==='120px','double-clicking a column border restores default width');
  await revealTableControls(surface.locator('[data-table-axis=column]').first());await surface.locator('[data-table-axis=column]').first().dblclick();await converge();
  check(await table.locator('col').first().getAttribute('data-fill-column')==='true','double-clicking a column selector transfers remaining-width fill');
+ const columnSelectors = surface.locator('[data-table-axis=column]');
+ const fillArrows = surface.locator('.blocks-table-column-fill-arrows');
+ check(await fillArrows.count() === 1 &&
+   await columnSelectors.first().getAttribute('aria-description') === 'Uses remaining width',
+ 'only the fill column displays its new width status');
+ check(await fillArrows.evaluate(arrows => {
+   const selector = arrows.parentElement.getBoundingClientRect();
+   const [left, right] = Array.from(arrows.children, arrow => arrow.getBoundingClientRect());
+   return arrows.textContent === '←→' &&
+     left.left - selector.left < 12 && selector.right - right.right < 12;
+ }), 'the arrows point outward from the edges of the column selector');
  await page.keyboard.press('Escape');box=await cells.nth(6).boundingBox();const fillWidth=box.width;
  await drag(box.x+box.width-1,box.y+box.height/2,25,0);
  check(await table.locator('col[data-fill-column]').count()===0,'resizing a fill column makes its chosen width explicit');
+ check(await fillArrows.count() === 0 &&
+   await columnSelectors.first().getAttribute('aria-description') === null,
+ 'setting a fixed width clears the visual and accessible fill status');
  check(Math.abs(parseFloat(await table.locator('col').first().evaluate(el=>el.style.width))-fillWidth-25)<2,'fill column can resize from a lower border');
  box=await cells.nth(4).boundingBox();await drag(box.x+box.width/2,box.y+box.height-1,0,50);
+ const corner = surface.locator('[data-table-axis=table]');
+ await revealTableControls(corner);
+ await corner.click();
+ await panel.locator('[data-grid-action=more]').click();
+ await panel.locator('[data-menu-item=table-reset-row-heights]').click();
+ await converge();
+ check(await rows.evaluateAll(nodes => nodes.every(el => el.style.height === '45px')), 'whole-table selection More clears every row minimum');
+ await undo();
+ check(await rows.nth(1).evaluate(el => el.style.height) !== '45px', 'reset from the whole-table selection menu is undoable');
+ await page.keyboard.press('Escape');
  await openTableActions(surface.locator('[data-table-id]'));await panel.locator('[data-menu-item=table-reset-row-heights]').click();await converge();
  check(await rows.evaluateAll(nodes=>nodes.every(el=>el.style.height==='45px')),'table menu clears every row minimum');
  await undo();check(await rows.nth(1).evaluate(el=>el.style.height)!=='45px','clearing all row heights is one undo action');
@@ -54,7 +78,7 @@ try{
  await page.mouse.move(mergedBox.x+mergedBox.width/2,mergedBox.y+mergedBox.height/2);await frames();
  check(await surface.getAttribute('data-grid-resize-axis')==='','a merged cell has no resize hit target along hidden internal borders');
  await drag(mergedBox.x+mergedBox.width-1,mergedBox.y+mergedBox.height*.7,20,0);
- check(parseFloat(await table.locator('col').nth(1).evaluate(el=>el.style.width))===180,'a merged outer border resizes its final spanned column');
+ check(parseFloat(await table.locator('col').nth(1).evaluate(el=>el.style.width))===140,'a merged outer border resizes its final spanned column');
  await undo();const oldHeight=await rows.nth(1).evaluate(el=>el.style.height);
  box=await merged.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height-1);await page.mouse.down();await page.mouse.move(box.x+box.width/2,box.y+box.height+50);await page.evaluate(()=>window.dispatchEvent(new Event('blur')));await page.mouse.up();await converge();
  check(await rows.nth(1).evaluate(el=>el.style.height)===oldHeight,'interrupted row resize restores its stored minimum');

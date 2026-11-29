@@ -751,7 +751,7 @@ extern "js" fn listen_document_menus() -> () -> Unit =
   #|  const itemSelector = 'a[href], button:not(:disabled)';
   #|  const triggerFor = panel => document.getElementById(panel.id + '-trigger');
   #|  const panelFor = trigger => document.getElementById(trigger.getAttribute('commandfor'));
-  #|  const items = panel => [...panel.querySelectorAll(itemSelector)];
+  #|  const items = panel => [...panel.querySelectorAll(itemSelector)].filter(item => item.getClientRects().length);
   #|  const open = panel => panel.matches(':popover-open');
   #|  const enter = new WeakSet();
   #|  const nativeInvoker = 'commandForElement' in HTMLButtonElement.prototype;

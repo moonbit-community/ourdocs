@@ -196,7 +196,7 @@ fn mounted_document_editor(
       @i18n.text(language, "editor.codeLanguage")
     }),
     code_language_renderer=@editor_ui.code_language_picker(language),
-    code_display_options=@editor_ui.code_display_options(),
+    code_display_options=@editor_ui.code_display_options(language),
     code_view_labels=language.map(language => {
       filename: @i18n.text(language, "editor.codeFilename"),
       settings: @i18n.text(language, "editor.codeSettings"),
@@ -229,6 +229,12 @@ fn mounted_document_editor(
       insert_column: @i18n.text(language, "editor.tableInsertColumn"),
       cell: @i18n.text(language, "editor.tableSelectCell"),
     }),
+    table_block_actions=language.map(language => {
+      @i18n.text(language, "editor.blockActions")
+    }),
+    table_fill_column_label=language.map(language => {
+      @i18n.text(language, "editor.tableColumnUsesRemainingWidth")
+    }),
     todo_due_badge=@editor_ui.todo_due_badge(language),
     todo_label=language.map(language => {
       @i18n.text(language, "editor.todoCheckbox")
@@ -239,6 +245,12 @@ fn mounted_document_editor(
     heading_fold_labels=language.map(language => {
       collapse: @i18n.text(language, "editor.collapseSection"),
       expand: @i18n.text(language, "editor.expandSection"),
+    }),
+    selection_handle_labels=language.map(language => {
+      (
+        @i18n.text(language, "editor.adjustSelectionStart"),
+        @i18n.text(language, "editor.adjustSelectionEnd"),
+      )
     }),
     label=language.map(language => @i18n.text(language, "save.body")),
     unsupported=language.map(language => {
@@ -290,7 +302,7 @@ fn mounted_document_editor(
     init=_ => (false, if focus_new { editor.focus } else { @rabbita.none }),
     update=(value, _ : Unit, _) => (value, @rabbita.none),
   )
-  let (panel_triggers, panel, comment_selection) = document_panel_component(
+  let (panel_triggers, compact_actions, panel, comment_selection) = document_panel_component(
     data,
     editor,
     session,
@@ -349,7 +361,11 @@ fn mounted_document_editor(
       title.composing
     )
   })
-  let panel_triggers = panel_triggers.view2(language, (triggers, language) => {
+  let panel_triggers = panel_triggers.view3(compact_actions, language, (
+    triggers,
+    compact,
+    language,
+  ) => {
     let label = @i18n.text(language, "documents.actions")
     @html.fragment([
       triggers,
@@ -358,6 +374,7 @@ fn mounted_document_editor(
         label,
         label,
         [
+          ..compact,
           export_menu_action(
             data.document.id,
             "reader-actions-trigger",
@@ -405,45 +422,48 @@ fn mounted_document_editor(
   let shortcut = if read_only {
     language.view(_ => nothing)
   } else {
-    save_shortcut_component(summary, language, data.document.id)
+    save_shortcut_component(summary, language, data.document.id).view2(
+      save_failure_component(
+        summary,
+        saved,
+        language,
+        data.document.id,
+        emit(RetryLive),
+      ),
+      (_, _) => nothing,
+    )
   }
   let status = summary.view3(language, saved, (status, language, saved) => {
-    div(class="document-savebar", [
-      span(
-        class="document-save-status",
-        attrs=Attrs::build()
-          .role("status")
-          .aria_live("polite")
-          .tabindex(0)
-          .data_set("connection-status", saved.connection)
-          .data_set("save-status", status.kind)
-          .data_set(
-            "body-save-status",
-            if !saved.error.is_empty() {
-              "error"
-            } else if saved.busy {
-              "saving"
-            } else if saved.dirty {
-              "unsaved"
-            } else {
-              "saved"
-            },
-          )
-          .data_set("body-local-status", saved.local_status)
-          .data_set("tooltip", @i18n.text(language, status.detail)),
-        [icon(status.icon), span(@i18n.text(language, status.label))],
-      ),
-      if !saved.error.is_empty() {
-        button(
-          class="text-button",
-          disabled=saved.busy,
-          on_click=emit(RetryLive),
-          @i18n.text(language, "save.retry"),
-        )
-      } else {
-        nothing
-      },
-    ])
+    div(
+      class="document-savebar",
+      attrs=Attrs::build().data_set("save-summary", status.kind),
+      [
+        span(
+          class="document-save-status",
+          attrs=Attrs::build()
+            .role("status")
+            .aria_live("polite")
+            .tabindex(0)
+            .data_set("connection-status", saved.connection)
+            .data_set("save-status", status.kind)
+            .data_set(
+              "body-save-status",
+              if !saved.error.is_empty() {
+                "error"
+              } else if saved.busy {
+                "saving"
+              } else if saved.dirty {
+                "unsaved"
+              } else {
+                "saved"
+              },
+            )
+            .data_set("body-local-status", saved.local_status)
+            .data_set("tooltip", @i18n.text(language, status.detail)),
+          [icon(status.icon), span(@i18n.text(language, status.label))],
+        ),
+      ],
+    )
   })
   let locale = language.view(language => {
     set_leave_message(@i18n.text(language, "save.leave"))

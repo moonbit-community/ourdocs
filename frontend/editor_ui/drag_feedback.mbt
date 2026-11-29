@@ -38,7 +38,17 @@ extern "js" fn create_drag_feedback(
   #|   const scale=Math.min(1,Math.max(120,Math.min(360,innerWidth-48))/Math.max(1,width));wrapper.style.width=width+'px';wrapper.style.transform=`scale(${scale})`;wrapper.style.transformOrigin='top left';
   #|   preview.style.width=Math.min(360,width*scale)+24+'px';preview.style.height=Math.min(160,rows.reduce((h,row)=>h+Math.min(72,row.getBoundingClientRect().height),0)*scale+20)+'px';preview.append(wrapper);
   #| }else if(block?.matches('[data-block-atomic=image]')){
-  #|   const img=block.querySelector('img');if(img){const clone=img.cloneNode();clone.removeAttribute('loading');clone.style.cssText='display:block;max-width:100%;max-height:120px;object-fit:contain';preview.append(clone);}
+  #|   const image=block.querySelector('img');
+  #|   if(image){
+  #|     const {width,height}=image.getBoundingClientRect();
+  #|     const scale=Math.min(1,360/Math.max(1,width),120/Math.max(1,height));
+  #|     const clone=image.cloneNode();
+  #|     clone.removeAttribute('loading');
+  #|     clone.style.inlineSize=width*scale+'px';
+  #|     clone.style.aspectRatio=height>0 ? 'auto '+width+' / '+height : 'auto';
+  #|     preview.classList.add('editor-drag-image');
+  #|     preview.append(clone);
+  #|   }
   #| }else if(block?.matches('[data-block-atomic=divider]'))preview.append(document.createElement('hr'));
   #| else if(sources[0]){preview.append(clean(sources[0]));preview.style.width=Math.min(360,sources[0].getBoundingClientRect().width)+'px';}
   #| const chrome=document.querySelector(`[data-editor-ui="${owner}"]`);chrome?.setAttribute('data-dragging','');if(axis!=='block')for(const node of sources)node.setAttribute('data-drag-source','true');document.documentElement.classList.add('editor-is-dragging');document.body.append(preview);

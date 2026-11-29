@@ -46,7 +46,9 @@ fn code_setting_items(
 }
 
 ///|
-pub fn code_display_options() -> @rabbita.Val[@browser.CodeSettingsRenderer] {
+pub fn code_display_options(
+  language : @rabbita.Val[String],
+) -> @rabbita.Val[@browser.CodeSettingsRenderer] {
   let menu_id = next_code_settings_menu()
   let (state, emit) = @rabbita.create_state(
     CodeMenuState::{ trigger: "", options: None, menu: @menu.State::new(), },
@@ -114,7 +116,7 @@ pub fn code_display_options() -> @rabbita.Val[@browser.CodeSettingsRenderer] {
       @menu.subscription(menu_id, "", emit.map(event => CodeMenuEvent(event)))
     },
   )
-  state.map(state => {
+  state.map2(language, (state, language) => {
     let render = fn(options : @browser.CodeDisplayOptions) {
       let open = state.trigger == options.id && !options.disabled
       @html.div(class="blocks-code-settings", [
@@ -151,6 +153,10 @@ pub fn code_display_options() -> @rabbita.Val[@browser.CodeSettingsRenderer] {
             code_setting_items(options),
             state.menu,
             emit.map(event => CodeMenuEvent(event)),
+            sheet_labels=(
+              @i18n.text(language, "navigation.back"),
+              @i18n.text(language, "editor.close"),
+            ),
             class_="editor-floating blocks-code-settings-menu",
             attrs=@html.Attrs::build()
               .data_set("menu-anchor", "trigger")

@@ -70,7 +70,7 @@ const api = await request.newContext({ baseURL, extraHTTPHeaders: { 'X-Ourdocs-R
 const unprotected = await request.newContext({ baseURL });
 const titleInput = () => page.getByRole('textbox', { name: 'Document title', exact: true });
 const titleButton = title => page.getByRole('button', { name: 'Edit title: ' + title, exact: true });
-async function saved() { await page.locator('[data-save-status="saved"]').waitFor(); }
+async function saved() { await page.locator('[data-save-status="saved"]').waitFor({ state: 'attached' }); }
 async function login(target, username = 'alice') {
   await target.goto(baseURL + '/login');
   await target.getByLabel('Username or email', { exact: true }).fill(username);
@@ -110,8 +110,8 @@ async function records(target, prefix = '') {
 }
 async function bodyLocal(target = page) { await target.waitForFunction(() => document.querySelector('[data-body-local-status]')?.dataset.bodyLocalStatus === 'saved'); }
 async function bodySynced(target = page) {
-  await target.locator('[data-connection-status="connected"]').waitFor();
-  await target.locator('[data-body-save-status="saved"]').waitFor();
+  await target.locator('[data-connection-status="connected"]').waitFor({ state: 'attached' });
+  await target.locator('[data-body-save-status="saved"]').waitFor({ state: 'attached' });
 }
 async function reconnect() {
   await context.setOffline(false);
@@ -122,7 +122,7 @@ async function disconnect() {
   await context.setOffline(true);
   for (const target of context.pages()) {
     await target.evaluate(() => { for (const socket of window.__draftSockets || []) socket.close(); });
-    if (await target.locator('.blocks-surface').count()) await target.locator('[data-connection-status="offline"]').waitFor();
+    if (await target.locator('.blocks-surface').count()) await target.locator('[data-connection-status="offline"]').waitFor({ state: 'attached' });
   }
 }
 let other;
@@ -174,7 +174,7 @@ try {
   await remote.getByRole('textbox', { name: 'Document title', exact: true }).fill('Remote renamed title');
   await remote.getByRole('textbox', { name: 'Document title', exact: true }).blur();
   await remote.getByRole('button', { name: 'Edit title: Remote renamed title', exact: true }).waitFor();
-  await remote.locator('[data-save-status="saved"]').waitFor();
+  await remote.locator('[data-save-status="saved"]').waitFor({ state: 'attached' });
   await context.setOffline(false);
   await page.keyboard.press('ControlOrMeta+s');
   await page.waitForFunction(() => {
@@ -311,7 +311,7 @@ try {
     };
   });
   await disconnect(); await insert(page, 'QUOTA PRESERVED IN MEMORY ');
-  await page.locator('[data-body-local-status="error"]').waitFor();
+  await page.locator('[data-body-local-status="error"]').waitFor({ state: 'attached' });
   check((await page.locator('.blocks-surface').textContent()).includes('QUOTA PRESERVED IN MEMORY'), 'storage failure preserves the in-memory editor and shows a local-save error');
   await page.evaluate(() => { IDBObjectStore.prototype.put = window.__originalPut; });
   await bodyLocal();
@@ -329,7 +329,7 @@ try {
     };
   }));
   await page.reload(); await page.locator('.blocks-surface').waitFor();
-  await page.locator('[data-body-local-status="error"]').waitFor();
+  await page.locator('[data-body-local-status="error"]').waitFor({ state: 'attached' });
   check(await page.getByRole('button', { name: 'Recover title: First tab title draft', exact: true }).count() <= 1, 'identical title recovery candidates are shown once even when multiple writer records remain');
   check((await records(page, 'body:alice:welcome:corrupt')).length === 1, 'a malformed recovery record is retained rather than deleted after a server acknowledgement');
   check((await records(page, 'title:alice:welcome:corrupt')).length === 1, 'a malformed title record is retained without replacing valid candidates');

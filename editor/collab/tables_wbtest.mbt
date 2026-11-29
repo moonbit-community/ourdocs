@@ -1265,7 +1265,7 @@ test "copied table slices preserve source widths and fill only when that column 
     assert_eq(copied.fill_column is Some(_), include_fill)
     assert_eq(
       copied.columns.map(c => c.width),
-      Array::make(columns.length(), 160),
+      Array::make(columns.length(), 120),
     )
   }
 }

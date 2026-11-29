@@ -630,6 +630,8 @@ fn update_chrome(
         "todo-due" => execute_action(editor, state, "todo-due:" + event.block)
         "choose-emoji" =>
           execute_action(editor, state, "choose-emoji:" + event.target)
+        "table-block-actions" =>
+          execute_action(editor, state, "block:" + event.block)
         "block" =>
           execute_action(
             editor,

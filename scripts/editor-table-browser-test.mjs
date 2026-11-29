@@ -11,6 +11,17 @@ const table=surface.locator('[data-table-content]'),cells=table.locator('[data-t
 const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 let assertions=0;function check(value,message){assert.ok(value,message);assertions++;}
 const state=()=>surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state);
+const gripStyle = button => button.locator('.blocks-drag-grip-icon').evaluate(icon => {
+ const svg = icon.querySelector('svg');
+ const style = getComputedStyle(svg);
+ return {drawing: svg.outerHTML, color: style.color, width: style.width, height: style.height};
+});
+const gripInsets = (button, sectionWidth = null) => button.evaluate((el, sectionWidth) => {
+ const box = el.getBoundingClientRect();
+ const icon = el.querySelector('.blocks-drag-grip-icon svg').getBoundingClientRect();
+ const width = sectionWidth ?? box.width;
+ return [width, icon.left - box.left, box.left + width - icon.right];
+}, sectionWidth);
 async function checkDropPlaceholder(axis){
  const placeholder=page.locator('[data-table-drop-placeholder]:not([hidden])');await placeholder.waitFor();
  const actual=await placeholder.evaluate(el=>{const css=getComputedStyle(el),box=el.getBoundingClientRect();return{opacity:css.opacity,visibility:css.visibility,width:box.width,height:box.height,passive:el.hasAttribute('data-hover-affordance')};});
@@ -37,7 +48,7 @@ try{
  check(await table.locator('tr').first().locator('th[scope=col]').count()===3,'the first row is a semantic column header');
  check(await table.locator('col[data-fill-column]').count()===1&&await table.locator('col').last().getAttribute('data-fill-column')==='true','only the last column absorbs remaining width');
  const widths=await table.locator('tr').first().locator('th,td').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().width));
- check(widths[0]===160&&widths[1]===160&&widths[2]>160,'fixed columns retain widths while the final column fills the editor');
+ check(widths[0]===120&&widths[1]===120&&widths[2]>120,'fixed columns retain widths while the final column fills the editor');
  for(const index of [0,1,2]){
   await axis('column',index,'fill');await clearGrid();
   check(await surface.locator('.blocks-table-scroller').evaluate(el=>el.scrollWidth===el.clientWidth),'a fill column at any position does not create spurious horizontal scrolling');
@@ -59,13 +70,31 @@ try{
  check((await state()).focus===statusLeaf.start+statusLeaf.text.length&&(await state()).text===original,'Backspace in a blank cell moves to the previous row’s last cell without modifying either cell');
  await axis('column',1);check(await surface.locator('[data-cell-selected]').count()===3,'a column selector highlights the complete column');check(await panel.locator('[data-drag-handle]').isVisible()===false,'grid selection hides the global block handle');await page.keyboard.press('Backspace');await converge();check(await table.locator('tr').first().locator('[data-block-id]').allTextContents().then(values=>values[0]==='Name'&&values.at(-1)==='Status'),'clearing a selected column preserves other columns');check(await cells.nth(1).locator('p').count()===1&&await cells.nth(1).locator('p').textContent()==='','clearing cell content retains one empty paragraph');
  await clearGrid();await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();check(await cells.nth(1).locator('p').count()===2,'one undo restores the cleared column and its paragraph structure');
- await axis('column',0,'after');await clearGrid();check(await table.locator('col').count()===4&&await cells.count()===12,'insert-column menu updates the complete rectangular grid');await axis('column',1,'delete');check(await table.locator('col').count()===3&&await cells.count()===9,'delete-column removes only the chosen column');
+ await axis('column',0,'after');check(await table.locator('col').nth(1).evaluate(el=>el.style.width)==='120px','inserted columns use the 120-pixel default');await clearGrid();check(await table.locator('col').count()===4&&await cells.count()===12,'insert-column menu updates the complete rectangular grid');await axis('column',1,'delete');check(await table.locator('col').count()===3&&await cells.count()===9,'delete-column removes only the chosen column');
  await axis('row',1,'after');await clearGrid();check(await table.locator('tr').count()===4&&await cells.count()===12,'insert-row menu creates complete editable cells');await axis('row',2,'delete');check(await table.locator('tr').count()===3,'delete-row targets the chosen stable row identity');
- const grip=surface.locator('[data-resize-column]').first(),box=await grip.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+box.width/2+44,box.y+box.height/2,{steps:6});await page.locator('.blocks-table-resize-guide').waitFor();check(await table.locator('col').first().evaluate(el=>parseFloat(el.style.width))===204,'column drag previews width before committing');await page.mouse.up();await converge();check(await table.locator('col').first().evaluate(el=>parseFloat(el.style.width))===204,'column width commits at pointer release');await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();check(await table.locator('col').first().evaluate(el=>parseFloat(el.style.width))===160,'column resize is one undo step');
+ const grip=surface.locator('[data-resize-column]').first(),box=await grip.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+box.width/2+44,box.y+box.height/2,{steps:6});await page.locator('.blocks-table-resize-guide').waitFor();check(await table.locator('col').first().evaluate(el=>parseFloat(el.style.width))===164,'column drag previews width before committing');await page.mouse.up();await converge();check(await table.locator('col').first().evaluate(el=>parseFloat(el.style.width))===164,'column width commits at pointer release');await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();check(await table.locator('col').first().evaluate(el=>parseFloat(el.style.width))===120,'column resize is one undo step');
  await axis('column',0);const fillMarkup=await panel.locator('[data-grid-action=fill]').innerHTML();await panel.locator('[data-grid-action=fill]').click();await converge();check(await panel.locator('[data-grid-action=fill]').getAttribute('aria-pressed')==='true'&&await panel.locator('[data-grid-action=fill]').innerHTML()===fillMarkup,'fill mode changes highlight without changing its icon');await clearGrid();check(await table.locator('col').first().getAttribute('data-fill-column')==='true'&&await table.locator('col[data-fill-column]').count()===1,'fill mode can transfer to any column');await axis('column',0,'fill');await clearGrid();check(await table.locator('col[data-fill-column]').count()===0,'a table may have no fill column');await axis('column',2,'fill');await clearGrid();
  await axis('column',1);check(await surface.locator('[data-cell-selected]').evaluateAll(nodes=>nodes.every((el,index)=>{const css=getComputedStyle(el,'::after');return css.borderLeftWidth==='2px'&&css.borderRightWidth==='2px'&&css.borderTopWidth===(index===0?'2px':'0px')&&css.borderBottomWidth===(index===nodes.length-1?'2px':'0px');})),'column selection draws only its outer perimeter');await clearGrid();
  await axis('row',1);check(await surface.locator('[data-cell-selected]').evaluateAll(nodes=>nodes.every((el,index)=>{const css=getComputedStyle(el,'::after');return css.borderTopWidth==='2px'&&css.borderBottomWidth==='2px'&&css.borderLeftWidth===(index===0?'2px':'0px')&&css.borderRightWidth===(index===nodes.length-1?'2px':'0px');})),'row selection draws only its outer perimeter');await clearGrid();
- const block=surface.locator('[data-table-id]'),handle=panel.locator('[data-drag-handle][data-block-type=table]');let menu=await openTableActions(block);
+ const block=surface.locator('[data-table-id]'),handle=block.locator(':scope > [data-table-axis-controls] > [data-table-block-handle]');
+ await cells.first().locator('p').hover();
+ await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-editor-panel="editor.left"] [data-table-block-handle]')).opacity === '1');
+ const alignedHandle = await handle.evaluate(button => {
+  const corner = button.parentElement.querySelector('[data-table-axis=table]').getBoundingClientRect();
+  const box = button.getBoundingClientRect();
+  const editor = button.closest('.blocks-surface');
+  return Math.abs(box.height-parseFloat(getComputedStyle(editor).lineHeight)) < .1 &&
+    box.top === corner.top && box.width === corner.width && box.right < corner.left;
+ });
+ check(alignedHandle, 'the table block handle uses the paragraph line height and aligns with the selectors');
+ const tableGripStyle = await gripStyle(handle);
+ const tableGripInsets = await gripInsets(handle);
+ assert.deepEqual(tableGripInsets, [20, 1, 1], 'the table block grip sits in a 20px slot');
+ await handle.click();
+ let menu=panel.locator('[data-command-menu]');await menu.waitFor();
+ check(await menu.getAttribute('data-menu-target')===await block.getAttribute('data-table-id')&&await panel.locator('[data-table-selection]').count()===0,'the table handle opens block actions independently of whole-table selection');
+ await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
+ menu=await openTableActions(block);
  const headerRow=menu.getByRole('menuitemcheckbox',{name:'Header row',exact:true}),headerColumn=menu.getByRole('menuitemcheckbox',{name:'Header column',exact:true});
  check(await headerRow.getAttribute('aria-checked')==='true'&&await headerColumn.getAttribute('aria-checked')==='false','fixed header labels expose independent switch states');
  await headerColumn.click();await menu.waitFor({state:'hidden'});await converge();menu=await openTableActions(block);check(await table.locator('th[scope=row]').count()===2&&await headerColumn.getAttribute('aria-checked')==='true','table block menu enables the first-column row headers');
@@ -127,9 +156,14 @@ try{
  const rowIds=await table.locator('tr').evaluateAll(rows=>rows.map(row=>row.dataset.tableRow));await axis('row',0);const drag=toolbar.locator('[data-grid-drag]'),dragBox=await drag.boundingBox(),rowBox=await table.locator('tr').last().boundingBox();await page.mouse.move(dragBox.x+dragBox.width/2,dragBox.y+dragBox.height/2);await page.mouse.down();await page.mouse.move(rowBox.x+40,rowBox.y+rowBox.height-4,{steps:8});check(await toolbar.isVisible()===false&&await page.locator('[data-drag-preview=row] table').count()===1,'row drag replaces the toolbar with a structured shared drag preview');check(await page.locator('[data-drag-preview=row] button').count()===0,'row drag preview excludes axis controls');await checkDropPlaceholder('row');await page.mouse.up();check(await page.locator('[data-table-drop-placeholder]:not([hidden])').count()===0,'completing a row drop hides its active placeholder');await converge();check(await table.locator('tr').last().getAttribute('data-table-row')===rowIds[0],'toolbar drag handle reorders the selected row');await clearGrid();await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();check(JSON.stringify(await table.locator('tr').evaluateAll(rows=>rows.map(row=>row.dataset.tableRow)))===JSON.stringify(rowIds),'one undo restores row order');
  const columnIds=await cells.first().evaluate(el=>[...el.parentElement.children].map(cell=>cell.dataset.cellColumn));await axis('column',0);const columnDragBox=await drag.boundingBox(),lastColumnBox=await table.locator('tr').first().locator('td,th').last().boundingBox();await page.mouse.move(columnDragBox.x+columnDragBox.width/2,columnDragBox.y+columnDragBox.height/2);await page.mouse.down();await page.mouse.move(lastColumnBox.x+lastColumnBox.width-6,lastColumnBox.y+20,{steps:8});check(await toolbar.isVisible()===false&&await page.locator('[data-drag-preview=column] table').count()===1,'column drag uses the same structured preview while hiding the toolbar');await checkDropPlaceholder('column');await page.mouse.up();check(await page.locator('[data-table-drop-placeholder]:not([hidden])').count()===0,'completing a column drop hides its active placeholder');await converge();check(await table.locator('tr').first().locator('td,th').last().getAttribute('data-cell-column')===columnIds[0],'toolbar drag handle reorders the selected column');await clearGrid();await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();
  await cells.first().locator('p').hover();await page.waitForFunction(()=>{const panel=document.querySelector('[data-editor-panel="editor.left"]'),leaf=panel.querySelector('[data-table-cell] [data-block-id]');return panel.querySelector('[data-block-rail]')?.dataset.blockRail===leaf.dataset.blockId;});
- check(await handle.count()===0&&await panel.locator('[data-drag-handle][data-block-type=paragraph]').isVisible(),'cell child blocks use the shared paragraph handle instead of the table handle');
+ await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-editor-panel="editor.left"] [data-table-block-handle]')).opacity === '1');
+ check(await handle.evaluate(el => !el.hasAttribute('data-motion') && getComputedStyle(el).animationName === 'none') && await panel.locator('[data-drag-handle][data-block-type=paragraph]').isVisible(),'the fixed table handle and the moving child handle can appear together');
+ assert.deepEqual(await gripStyle(panel.locator('[data-drag-handle][data-block-type=paragraph]')),
+  tableGripStyle, 'the table block and cell child share the same grip drawing, size and color');
+ assert.deepEqual(await gripInsets(panel.locator('[data-drag-handle][data-block-type=paragraph]'), 20),
+  tableGripInsets, 'the ordinary block grip uses the same horizontal inset in its leading section');
  await panel.locator('[data-drag-handle][data-block-type=paragraph]').click();menu=panel.locator('[data-command-menu]');await menu.waitFor();const childTarget=await menu.getAttribute('data-menu-target');await cells.last().locator('p').hover();await page.waitForTimeout(450);check(await menu.getAttribute('data-menu-target')===childTarget,'child block menu retains its target while hovering other blocks');await menu.locator('[data-command-id=insert]').click();await converge();check(await cells.first().locator('p').count()===2,'shared child-block menu inserts inside the same cell');await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();
- menu=await openTableActions(block);check(await menu.locator('[data-command-id=insert-before]').count()===1&&await menu.locator('[data-command-id=insert]').count()===1,'table block menu includes the shared sibling insertion actions');await menu.locator('[data-command-id=insert-before]').click();await menu.waitFor({state:'hidden'});await panel.locator('[data-grid-toolbar]').waitFor({state:'hidden'});await converge();check(await surface.locator(':scope > p').first().evaluate(el=>el.nextElementSibling?.matches('[data-table-id]')),'shared container insertion creates a paragraph outside and before the whole table');await page.keyboard.insertText('Inserted above');await converge();check(await surface.locator(':scope > p').first().textContent()==='Inserted above','typing after Insert above remains before the table');await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();
+ await revealTableControls(handle);await handle.click();menu=panel.locator('[data-command-menu]');await menu.waitFor();check(await menu.locator('[data-command-id=insert-before]').count()===1&&await menu.locator('[data-command-id=insert]').count()===1,'table block menu includes the shared sibling insertion actions');await menu.locator('[data-command-id=insert-before]').click();await menu.waitFor({state:'hidden'});await panel.locator('[data-grid-toolbar]').waitFor({state:'hidden'});await converge();check(await surface.locator(':scope > p').first().evaluate(el=>el.nextElementSibling?.matches('[data-table-id]')),'shared container insertion creates a paragraph outside and before the whole table');await page.keyboard.insertText('Inserted above');await converge();check(await surface.locator(':scope > p').first().textContent()==='Inserted above','typing after Insert above remains before the table');await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();
  await cells.nth(0).locator('p').click();await page.keyboard.press('ControlOrMeta+Enter');await frames();check((await state()).focus===(await state()).leaves[1].start,'Cmd/Ctrl+Enter submits a top-level cell and enters the next column');
  await table.locator('tr').first().locator('[data-table-cell]').last().locator('p').click();await page.keyboard.press('ControlOrMeta+Enter');await converge();check(await table.locator('tr').count()===4,'Cmd/Ctrl+Enter at any row end inserts a new row below');await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();
  await axis('row',1,'vertical-bottom');await clearGrid();
@@ -139,8 +173,10 @@ try{
  const aligned=await axis('column',0);await aligned.locator('.editor-alignment-split .editor-split-primary').click();await converge();check(await table.locator('tr').evaluateAll(rows=>rows.every(row=>getComputedStyle(row.children[0]).textAlign==='center')),'alignment split primary applies horizontal center without opening a menu');check(await panel.locator('[data-menu-component]').count()===0,'direct alignment action leaves its menu closed');await clearGrid();
  const sourceBlock=cells.first().locator('p').first(),sourceId=await sourceBlock.getAttribute('data-block-id');
  await sourceBlock.hover();await page.waitForFunction(id=>document.querySelector('[data-editor-panel="editor.left"] [data-block-rail]')?.dataset.blockRail===id,sourceId);
- const childHandle=panel.locator('[data-drag-handle]'),sourceHandleBox=await childHandle.boundingBox(),outside=await surface.locator(':scope > p').last().boundingBox();
- await page.mouse.move(sourceHandleBox.x+sourceHandleBox.width/2,sourceHandleBox.y+sourceHandleBox.height/2);await page.mouse.down();await page.mouse.move(outside.x+50,outside.y+outside.height-2,{steps:8});await page.mouse.up();await converge();
+ const childHandle=panel.locator('[data-drag-handle]'),sourceHandleBox=await childHandle.boundingBox(),outsideParagraph=surface.locator(':scope > p').last(),outside=await outsideParagraph.boundingBox();
+ await page.mouse.move(sourceHandleBox.x+sourceHandleBox.width/2,sourceHandleBox.y+sourceHandleBox.height/2);await page.mouse.down();await page.mouse.move(outside.x+50,outside.y+outside.height/2,{steps:8});
+ await outsideParagraph.and(surface.locator('[data-drop-placement="replace-empty"]')).waitFor();
+ await page.mouse.up();await converge();
  check(await surface.locator(':scope > [data-block-id]').evaluateAll((nodes,id)=>nodes.some(node=>node.dataset.blockId===id),sourceId),'cell child blocks can be dragged out to the document scope');
  check(await cells.first().locator('p').count()===1&&await cells.first().locator('p').textContent()==='','moving the only child out retains an empty paragraph in its cell');
  await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();check(await cells.first().locator('p').first().getAttribute('data-block-id')===sourceId,'undo restores the child to its cell');
@@ -168,8 +204,25 @@ try{
   const point=await surface.locator(`[data-table-insert=${axisName}][data-insert-after=true]`).evaluate((el,axis)=>{const r=el.getBoundingClientRect(),grid=el.closest('[data-table-id]').querySelector('table').getBoundingClientRect();return {edge:axis==='column'?(r.left+r.right)/2:(r.top+r.bottom)/2,expected:axis==='column'?grid.right:grid.bottom};},axisName);
   check(Math.abs(point.edge-point.expected)<2,'terminal insertion point aligns with the grid outer boundary');
  }
- const fullTools=await selectWholeTable(block),wholeGrip=fullTools.locator('[data-block-drag]');const whole=await wholeGrip.boundingBox(),following=await surface.locator(':scope > p').last().boundingBox();await page.mouse.move(whole.x+whole.width/2,whole.y+whole.height/2);await page.mouse.down();await page.mouse.move(following.x+30,following.y+following.height-2,{steps:6});
+ const fullTools=await selectWholeTable(block),wholeGrip=fullTools.locator('[data-block-drag]');
+ assert.deepEqual(await gripStyle(wholeGrip), tableGripStyle, 'the whole-table toolbar uses the table block grip');
+ assert.deepEqual(await gripInsets(wholeGrip), tableGripInsets, 'the desktop toolbar grip uses the table block insets');
+ const whole=await wholeGrip.boundingBox(),following=await surface.locator(':scope > p').last().boundingBox();await page.mouse.move(whole.x+whole.width/2,whole.y+whole.height/2);await page.mouse.down();await page.mouse.move(following.x+30,following.y+following.height-2,{steps:6});
  check(await page.locator('[data-drag-preview=block] table').count()===1,'whole-table drag previews its grid rather than flattened text');check(await page.locator('[data-drag-preview=block] [data-table-axis]').count()===0&&await wholeGrip.isVisible()===false,'whole-table drag hides its toolbar grip and excludes selector chrome');await page.keyboard.press('Escape');await page.mouse.up();check(await page.locator('.editor-drag-preview').count()===0,'cancelling any drag cleans up the shared preview');
- const output=`.preview/tables-${engine}${fallback?'-fallback':''}`;await mkdir(output,{recursive:true});await page.screenshot({path:output+'/table-desktop.png',fullPage:true});await page.setViewportSize({width:390,height:844});await block.scrollIntoViewIfNeeded();await page.screenshot({path:output+'/table-mobile.png'});
+ await clearGrid();
+ const output=`.preview/tables-${engine}${fallback?'-fallback':''}`;await mkdir(output,{recursive:true});await page.screenshot({path:output+'/table-desktop.png',fullPage:true});await page.setViewportSize({width:390,height:844});await block.scrollIntoViewIfNeeded();
+ await revealTableControls(handle);
+ const narrowHandle = await handle.evaluate(button => {
+  const box = button.getBoundingClientRect();
+  const column = button.parentElement.querySelector('[data-table-axis=column]').getBoundingClientRect();
+  const editor = button.closest('.blocks-surface');
+  const hit = document.elementFromPoint(box.left+box.width/2,box.top+1);
+  return { height: box.height, top: box.top, x: box.x, gap: column.top-box.bottom,
+   lineHeight: parseFloat(getComputedStyle(editor).lineHeight), hit: hit?.closest('[data-table-block-handle]') === button, hitTarget: hit?.nodeName };
+ });
+ check(Math.abs(narrowHandle.height-narrowHandle.lineHeight) < .1 &&
+  Math.abs(narrowHandle.gap-3) < .1 && narrowHandle.hit,
+ 'the narrow table handle fits above the selectors and remains clickable at its upper edge: '+JSON.stringify(narrowHandle));
+ await page.screenshot({path:output+'/table-mobile.png'});
  check(errors.length===0,'no browser exceptions: '+errors.join('; '));console.log(`Table editing passed (${assertions} assertions; ${engine}${fallback?'; compatibility':''}).`);
 }catch(error){console.error('Table state',await state().catch(()=>null));console.error('Peer last cell',await peer.locator('[data-table-cell]').last().evaluate(el=>el.outerHTML).catch(()=>null));throw error;}finally{await context.close();await browser.close();}

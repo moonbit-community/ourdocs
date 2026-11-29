@@ -11,7 +11,11 @@ let assertions=0;const check=(value,message)=>{assert.ok(value,message);assertio
 const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 try{
  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4504');await surface.click();await page.keyboard.press('ControlOrMeta+a');
- await surface.evaluate(el=>{const data=new DataTransfer();data.setData('text/html','<p>Outside paragraph</p><blockquote><p>Quoted child</p></blockquote><table><tr><td><p>Cell child</p></td><td>Other cell</td></tr></table><p>After table</p>');el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));});
+ await surface.evaluate(el=>{
+  const data=new DataTransfer();
+  data.setData('text/html','<p>Outside paragraph</p><blockquote><p>Quoted child</p></blockquote><table><tr><td><p>Cell child</p></td><td>Other cell</td></tr></table><ol><li>Numbered item</li></ol><p>After table</p><h1>Heading 1</h1><h2>Heading 2</h2><h3>Heading 3</h3><h4>Heading 4</h4><pre><code>Example</code></pre><hr>');
+  el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
+ });
  await surface.locator('[data-table-content]').waitFor();await frames();
  let topLevelWidth;
  for(const kind of ['outside','quote','cell']){
@@ -21,6 +25,18 @@ try{
   const grip=handle.locator(':scope > .editor-glyph');
   check(await grip.locator('path').getAttribute('d')==='M9 5h.01 M15 5h.01 M9 12h.01 M15 12h.01 M9 19h.01 M15 19h.01',kind+' shared grip uses the original dotted icon');
   check(await grip.isVisible()&&await handle.locator('.editor-rail-type').isVisible(),kind+' draggable block shows the type icon and a six-dot grip');
+  const type = await handle.locator('.editor-rail-type').boundingBox();
+  check((await grip.boundingBox()).x < type.x, kind+' grip sits to the left of the block type icon');
+  const lineAlignment = await child.evaluate((element, id) => {
+    const button = document.querySelector(
+      '[data-block-rail='+JSON.stringify(id)+'] [data-drag-handle]',
+    );
+    const text = element.getBoundingClientRect();
+    const handle = button.getBoundingClientRect();
+    return { top: handle.top - text.top, height: handle.height, lineHeight: parseFloat(getComputedStyle(element).lineHeight) };
+  }, id);
+  check(Math.abs(lineAlignment.top)<.1&&Math.abs(lineAlignment.height-lineAlignment.lineHeight)<.1,
+    kind+' handle aligns with the first line: '+JSON.stringify(lineAlignment));
   if(kind==='outside')topLevelWidth=box.width;
   else check(Math.abs(box.width-topLevelWidth)<.1,kind+' handle matches the top-level handle width');
   await handle.hover();
@@ -44,8 +60,29 @@ try{
   await page.mouse.move(5,5);await rail.waitFor({state:'detached'});await page.mouse.move(point.x,point.y);await page.waitForTimeout(150);
   check(await panel.locator('[data-block-rail='+JSON.stringify(id)+']').count()===0,kind+' a hidden child handle is never revealed by its former gutter');
  }
+ const numbered = surface.locator('ol [data-list-depth]').first();
+ await page.mouse.move(5,5);await numbered.hover();
+ const numberedId = await numbered.getAttribute('data-block-id');
+ await panel.locator('[data-block-rail='+JSON.stringify(numberedId)+']').waitFor();
+ await frames();
+ const numberLine = await numbered.boundingBox(), numberHandle = await handle.boundingBox();
+ check(Math.abs(numberLine.y-numberHandle.y)<.1&&Math.abs(numberLine.height-numberHandle.height)<.1,
+  'the numbered item and its handle share the same line box');
+ await page.mouse.move(5,5);await rail.waitFor({state:'detached'});
  const quote=surface.locator('blockquote'),rect=await quote.boundingBox();await page.mouse.move(rect.x+2,rect.y+4);await page.waitForFunction(()=>document.querySelector('[data-editor-panel="editor.left"] [data-drag-handle]')?.dataset.blockType==='quote');
  check(await page.evaluate(({x,y})=>!!document.elementFromPoint(x,y)?.closest('[data-block-hover-zone]'),{x:rect.x+2,y:rect.y+4}),'quote gutter uses the browser hit-tested decoration zone');
  check(await handle.getAttribute('data-block-type')==='quote','the container gutter remains independently reachable outside the hover bridge');
+ const paragraphHeight = (await surface.locator(':scope > p').first().boundingBox()).height;
+ check(Math.abs((await handle.boundingBox()).height - paragraphHeight) < .1,
+  'the quote handle matches the paragraph line height');
+ for(const selector of ['h1','h2','h3','h4','.blocks-code-block','.blocks-divider']){
+  const block = surface.locator(selector);
+  const id = await block.getAttribute('data-block-id');
+  await page.mouse.move(5,5);await block.hover();
+  const target = panel.locator('[data-block-rail='+JSON.stringify(id)+'] [data-drag-handle]');
+  await target.waitFor();await frames();
+  check(Math.abs((await target.boundingBox()).height - paragraphHeight) < .1,
+   selector+' handle matches the paragraph line height');
+ }
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Handle hover gap passed ('+assertions+' assertions; '+engine+(fallback?'; fallback':'')+').');
 }finally{await context.close();await browser.close();}

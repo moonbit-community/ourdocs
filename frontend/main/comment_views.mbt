@@ -446,6 +446,7 @@ fn document_panel_trigger(
   panel : DocumentPanel,
   language : String,
   emit : @rabbita.Emit[CommentMsg],
+  compact~ : Bool = false,
 ) -> @html.Html {
   let label = @i18n.text(language, panel.title_key())
   let (class, glyph) = match panel {
@@ -453,16 +454,31 @@ fn document_panel_trigger(
     OutlinePanel => ("document-outline-trigger", "outline")
     SharingPanel => ("document-share-trigger", "share")
   }
+  let opener = if compact {
+    "reader-actions-trigger"
+  } else {
+    panel.trigger_id(id)
+  }
+  let expanded = (state.open && state.panel == panel).to_string()
+  if compact {
+    return button(
+      type_="button",
+      class="document-action-item compact-document-action",
+      attrs=Attrs::build().aria_controls(id).aria_expanded(expanded),
+      on_click=emit(ToggleDocumentPanel(panel, opener)),
+      [icon(glyph), span(label)],
+    )
+  }
   button(
-    id=panel.trigger_id(id),
+    id=opener,
     type_="button",
     class="icon-button " + class,
     attrs=Attrs::build()
       .aria_label(label)
       .aria_controls(id)
-      .aria_expanded((state.open && state.panel == panel).to_string())
+      .aria_expanded(expanded)
       .data_set("tooltip", label),
-    on_click=emit(ToggleDocumentPanel(panel)),
+    on_click=emit(ToggleDocumentPanel(panel, opener)),
     icon(glyph),
   )
 }
@@ -517,14 +533,19 @@ fn document_panel_view(
   } else {
     comments_tab
   }
-  @modal.view(
+  @modal.bottom_sheet(
     id,
     class="comments-dialog",
     attrs=if state.open { attrs } else { attrs.attribute("inert", "") },
     on_close=emit(CommentsClosed),
-    fallback_focus=state.panel.trigger_id(id),
+    light_dismiss=false,
+    fallback_focus=if compact_document_tools() {
+      "reader-actions-trigger"
+    } else {
+      state.panel.trigger_id(id)
+    },
     [
-      @html.header(class="comments-header", [
+      @html.header(class="comments-header ui-bottom-sheet-header", [
         @html.h2(
           id=id + "-title",
           class="sr-only",
@@ -584,7 +605,7 @@ fn document_panel_view(
         ),
         button(
           type_="button",
-          class="icon-button comment-close",
+          class="icon-button comment-close ui-bottom-sheet-dismiss",
           on_click=emit(CloseComments),
           attrs=Attrs::build().aria_label(close).data_set("tooltip", close),
           icon("close"),

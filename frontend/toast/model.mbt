@@ -11,6 +11,7 @@ pub(all) enum Tone {
 priv struct Notice {
   id : String
   message : String
+  action : String
   tone : Tone
   remaining : Int32
   hovered : Bool
@@ -29,7 +30,7 @@ priv struct State {
 
 ///|
 priv enum Msg {
-  Show(String, String, Tone, Int32)
+  Show(String, String, Tone, Int32, String)
   Dismiss(String)
   Removed(String, Int32)
   Hover(String, Bool)
@@ -41,13 +42,14 @@ priv enum Msg {
 ///|
 fn update(state : State, msg : Msg) -> State {
   match msg {
-    Show(id, message, tone, duration) => {
+    Show(id, message, tone, duration, action) => {
       if message.trim().is_empty() {
         return state
       }
       let item = {
         id,
         message,
+        action,
         tone,
         remaining: if duration <= 0 {
           -1

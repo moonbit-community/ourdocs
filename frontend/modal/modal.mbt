@@ -36,6 +36,31 @@ pub fn view(
 }
 
 ///|
+let bottom_sheet_class : String = "ui-bottom-sheet"
+
+///|
+/// A bottom sheet shares the modal lifecycle and the workspace sheet styles.
+pub fn bottom_sheet(
+  id : String,
+  children : Array[@html.Html],
+  class~ : String,
+  attrs~ : @html.Attrs,
+  on_close~ : @cmd.Cmd = @cmd.none,
+  light_dismiss~ : Bool = true,
+  fallback_focus~ : String = "",
+) -> @html.Html {
+  view(
+    id,
+    class=bottom_sheet_class + " " + class,
+    attrs~,
+    on_close~,
+    light_dismiss~,
+    fallback_focus~,
+    children,
+  )
+}
+
+///|
 /// Use the close event to clear the confirmation state after dismissal.
 pub fn confirm(
   id : String,

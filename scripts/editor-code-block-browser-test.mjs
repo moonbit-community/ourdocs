@@ -35,6 +35,9 @@ async function insertBelowCode(fromMenu = false) {
     `the code block handle sits in the gutter aligned with the language/copy row: ${JSON.stringify({a,b})}`);
   await code.hover();await handle.click();
   await panel.getByRole('menuitem', { name: 'Insert block below', exact: true }).click();
+  if (page.viewportSize().width <= 600) {
+    await panel.locator('[data-menu-current="true"][data-menu-depth="1"] [data-command-id="insert:paragraph"]').click();
+  }
   await settle(); await converge();
   const inserted = await state();
   check(await surface.locator('.blocks-code-block').count() === 1,

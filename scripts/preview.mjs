@@ -61,7 +61,9 @@ try {
   for (const file of ['index.html', 'styles.css', 'favicon.svg', 'offline-worker.js']) await copyFile(join(root, 'frontend/public', file), join(assets, file));
   await copyFile(join(root, '_build/js/release/build/ourdocs/frontend/main/main.js'), join(assets, 'app.js'));
   await shellAssets(assets);
-  await processes.run(join(root, '_build/native/release/build/ourdocs/backend/seed/seed.exe'), []);
+  await processes.run(join(root, '_build/native/release/build/ourdocs/backend/seed/seed.exe'), [
+    '--preview-image', join(root, 'backend/seed/review-flow.png'),
+  ]);
   if (!args.has('--prepare')) {
     console.log(`Preview URL: http://127.0.0.1:${port}`);
     console.log('Test usernames: alice, bob, charlie | Password: Ourdocs123!');

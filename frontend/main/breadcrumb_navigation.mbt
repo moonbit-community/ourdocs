@@ -300,13 +300,37 @@ fn workspace_breadcrumbs(
       ),
     )
   }
+  let parent = if data.document is Some(_) {
+    data.folders.last()
+  } else {
+    data.folders.get(data.folders.length() - 2)
+  }
+  let back_label = @i18n.text(data.language, "navigation.back")
   nav(
     id=breadcrumb_nav_id,
     class="breadcrumbs",
     attrs=Attrs::build()
       .aria_label(@i18n.text(data.language, "navigation.breadcrumbs"))
       .data_set("breadcrumb-path", data.path),
-    @html.ol(items),
+    [
+      @html.ol(items),
+      if data.at_workspace {
+        nothing
+      } else {
+        a(
+          class="icon-button breadcrumb-back",
+          href=if root.is_empty() {
+            "/"
+          } else {
+            workspace_folder_path(root, parent.map(folder => folder.id))
+          },
+          attrs=Attrs::build()
+            .aria_label(back_label)
+            .data_set("tooltip", back_label),
+          icon("back"),
+        )
+      },
+    ],
   )
 }
 

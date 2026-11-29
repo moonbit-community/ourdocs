@@ -225,99 +225,139 @@ fn sidebar(
   let attrs = Attrs::build()
     .id("workspace-sidebar")
     .aria_label(@i18n.text(language, "navigation.label"))
+  let hidden = layout.collapsed && !layout.compact
+  let navigation_id = "workspace-sidebar-navigation"
+  let navigation_trigger = navigation_id + "-trigger"
+  let navigation_label = @i18n.text(language, "navigation.label")
+  let navigation = nav(
+    attrs=Attrs::build()
+      .aria_label(navigation_label)
+      .data_set("document-drag-region", ""),
+    [
+      a(
+        class=if at_workspace { "nav-link selected" } else { "nav-link" },
+        href=space_path,
+        attrs=if space is Some(_) {
+          Attrs::build().data_set("folder-drop-target", "")
+        } else {
+          Attrs::build()
+        },
+        [icon("home"), span(@i18n.text(language, "documents.all"))],
+      ),
+      div(class="sidebar-tree-heading", [
+        p(class="nav-caption", @i18n.text(language, "navigation.documents")),
+        if space is Some(_) {
+          let id = "sidebar-create"
+          let label = @i18n.text(language, "sidebar.create")
+          workspace_actions_menu(
+            id,
+            label,
+            label,
+            sidebar_create_actions(
+              None,
+              space.map(space => space.name).unwrap_or(""),
+              id + "-trigger",
+              language,
+              management.busy,
+              create,
+              create_emit,
+              folder_emit,
+              import_emit,
+            ),
+            trigger_icon="plus",
+            trigger_class="icon-button sidebar-create-trigger",
+          )
+        } else {
+          nothing
+        },
+      ]),
+      contents("", 0),
+      if shared.is_empty() {
+        nothing
+      } else {
+        div(
+          class="shared-documents",
+          attrs=Attrs::build().data_set("shared-documents", ""),
+          [
+            p(class="nav-caption", @i18n.text(language, "share.sharedWithMe")),
+            div(
+              shared.map(doc => {
+                a(
+                  class=if document_id == Some(encoded(doc.id)) {
+                    "nav-link document-link selected"
+                  } else {
+                    "nav-link document-link"
+                  },
+                  href="/documents/" + encoded(doc.id),
+                  attrs=Attrs::build().data_set("tooltip", doc.title),
+                  [icon("document"), span(doc.title)],
+                )
+              }),
+            ),
+          ],
+        )
+      },
+    ],
+  )
   aside(
     class="sidebar",
-    hidden=layout.collapsed,
-    attrs=if layout.collapsed { attrs.attribute("inert", "") } else { attrs },
+    hidden~,
+    attrs=if hidden { attrs.attribute("inert", "") } else { attrs },
     [
       div(class="sidebar-heading", [
         brand(),
-        button(
-          type_="button",
-          class="icon-button sidebar-collapse",
-          on_click=layout_emit(ToggleSidebar),
-          attrs=Attrs::build()
-            .aria_label(@i18n.text(language, "sidebar.collapse"))
-            .aria_controls("workspace-sidebar")
-            .aria_expanded("true")
-            .data_set("sidebar-toggle", "collapse")
-            .data_set("tooltip", @i18n.text(language, "sidebar.collapse")),
-          icon("sidebar-collapse"),
-        ),
+        if layout.compact {
+          button(
+            type_="button",
+            id=navigation_trigger,
+            class="icon-button sidebar-navigation-trigger",
+            attrs=Attrs::build()
+              .aria_label(navigation_label)
+              .aria_controls(navigation_id)
+              .aria_haspopup("dialog"),
+            on_click=@modal.show(navigation_id, opener=navigation_trigger),
+            icon("sidebar-expand"),
+          )
+        } else {
+          button(
+            type_="button",
+            class="icon-button sidebar-collapse",
+            on_click=layout_emit(ToggleSidebar),
+            attrs=Attrs::build()
+              .aria_label(@i18n.text(language, "sidebar.collapse"))
+              .aria_controls("workspace-sidebar")
+              .aria_expanded("true")
+              .data_set("sidebar-toggle", "collapse")
+              .data_set("tooltip", @i18n.text(language, "sidebar.collapse")),
+            icon("sidebar-collapse"),
+          )
+        },
       ]),
-      nav(
-        attrs=Attrs::build()
-          .aria_label(@i18n.text(language, "navigation.label"))
-          .data_set("document-drag-region", ""),
-        [
-          a(
-            class=if at_workspace { "nav-link selected" } else { "nav-link" },
-            href=space_path,
-            attrs=if space is Some(_) {
-              Attrs::build().data_set("folder-drop-target", "")
-            } else {
-              Attrs::build()
-            },
-            [icon("home"), span(@i18n.text(language, "documents.all"))],
-          ),
-          div(class="sidebar-tree-heading", [
-            p(class="nav-caption", @i18n.text(language, "navigation.documents")),
-            if space is Some(_) {
-              let id = "sidebar-create"
-              let label = @i18n.text(language, "sidebar.create")
-              workspace_actions_menu(
-                id,
-                label,
-                label,
-                sidebar_create_actions(
-                  None,
-                  space.map(space => space.name).unwrap_or(""),
-                  id + "-trigger",
-                  language,
-                  management.busy,
-                  create,
-                  create_emit,
-                  folder_emit,
-                  import_emit,
-                ),
-                trigger_icon="plus",
-                trigger_class="icon-button sidebar-create-trigger",
-              )
-            } else {
-              nothing
-            },
-          ]),
-          contents("", 0),
-          if shared.is_empty() {
-            nothing
-          } else {
-            div(
-              class="shared-documents",
-              attrs=Attrs::build().data_set("shared-documents", ""),
-              [
-                p(
-                  class="nav-caption",
-                  @i18n.text(language, "share.sharedWithMe"),
-                ),
-                div(
-                  shared.map(doc => {
-                    a(
-                      class=if document_id == Some(encoded(doc.id)) {
-                        "nav-link document-link selected"
-                      } else {
-                        "nav-link document-link"
-                      },
-                      href="/documents/" + encoded(doc.id),
-                      attrs=Attrs::build().data_set("tooltip", doc.title),
-                      [icon("document"), span(doc.title)],
-                    )
-                  }),
-                ),
-              ],
-            )
-          },
-        ],
-      ),
+      if layout.compact {
+        @modal.bottom_sheet(
+          navigation_id,
+          class="sidebar-sheet",
+          attrs=Attrs::build().aria_label(navigation_label),
+          fallback_focus=navigation_trigger,
+          [
+            @html.header(class="ui-bottom-sheet-header", [
+              @html.h2(navigation_label),
+              button(
+                type_="button",
+                class="icon-button ui-bottom-sheet-dismiss",
+                attrs=Attrs::build()
+                  .autofocus(true)
+                  .aria_label(@i18n.text(language, "navigation.close")),
+                on_click=@modal.close(navigation_id),
+                icon("close"),
+              ),
+            ]),
+            navigation,
+          ],
+        )
+      } else {
+        navigation
+      },
       div(class="sidebar-bottom", [
         div(class="preview-notice", [
           icon("lock"),

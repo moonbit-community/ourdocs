@@ -617,7 +617,11 @@ pub fn Fragment::html(self : Fragment) -> String {
               }
               let (row_span, column_span) = data.cell_span(row, column.id)
               let tag = if (row == data.rows[0] && data.header_row) ||
-                (column.id == data.columns[0].id && data.header_column) {
+                (
+                  column.id == data.columns[0].id &&
+                  data.header_column &&
+                  column_span == 1
+                ) {
                 "th"
               } else {
                 "td"

@@ -10,13 +10,14 @@ fn authenticated_component(
 ) -> @rabbita.Val[@html.Html] {
   let path = route.map(route => route.path)
   let (_, apply_preferences) = account_preferences(user, emit)
+  let (layout, layout_emit) = sidebar_layout_component(user.id)
   let notifications = notifications_component(
     user,
     language,
+    layout.map(layout => layout.compact),
     emit(Expired),
     visit_notification,
   )
-  let (layout, layout_emit) = sidebar_layout_component(user.id)
   let closed_panel : DocumentPanel? = None
   let (current_panel, set_panel) = @rabbita.create_variable(closed_panel)
   let panel_memory : DocumentPanelMemory = {
@@ -24,8 +25,15 @@ fn authenticated_component(
     remember: set_panel.map(panel => _ => panel),
   }
   let join_invitation : Ref[SpaceJoinInvitation?] = { val: None, }
+  let remembered = last_opened_space(user.id)
   let (selected_space, set_space) = @rabbita.create_variable(
-    encoded(user.main_space_id),
+    encoded(
+      if ["", ".", "..", "new"].contains(remembered) {
+        user.main_space_id
+      } else {
+        remembered
+      },
+    ),
   )
   let space_key = path.map2(selected_space, (path, selected) => {
     if path.has_prefix("/spaces/") && path.length() > 8 && path != "/spaces/new" {
@@ -63,10 +71,18 @@ fn workspace_component(
   join_invitation : Ref[SpaceJoinInvitation?],
   panel_memory : DocumentPanelMemory,
 ) -> @rabbita.Val[@html.Html] {
+  let opened : Ref[Bool] = { val: false, }
   let (data, refresh) : (@rabbita.Val[LoadState[SpaceData]], _) = resource_component(
     "/api/spaces/\{id}/documents",
     emit(Expired),
     owner=user.id,
+    loaded=data => {
+      guard !opened.val else { return @rabbita.none }
+      opened.val = true
+      let space = data.space.id
+      remember_opened_space(user.id, space)
+      select_space(_ => encoded(space))
+    },
   )
   let (document_management, document_emit) = document_management_component(
     id,
@@ -310,9 +326,34 @@ fn workspace_component(
           language,
           emit(Expired),
         )
-      } else if current == "/" ||
-        current == "/login" ||
-        current.has_prefix("/spaces/") {
+      } else if current == "/" {
+        data.switch_by(
+          state => {
+            match state {
+              Ready(_) =>
+                workspace_home_redirect(
+                  workspace_folder_path(id, None),
+                  language,
+                )
+              Unavailable("missing") if id != encoded(user.main_space_id) =>
+                workspace_home_redirect(main_space_url(user), language)
+              Unavailable(error) =>
+                language.view(language => {
+                  failure_view(language, error, refresh(Refresh))
+                })
+              Pending =>
+                language.view(language => loading_view(language, false))
+            }
+          },
+          by=state => {
+            match state {
+              Ready(_) => "ready"
+              Pending => "pending"
+              Unavailable(error) => error
+            }
+          },
+        )
+      } else if current == "/login" || current.has_prefix("/spaces/") {
         let (reordering, set_reordering) = @rabbita.create_variable(false)
         let folder_id = workspace_folder_id(current, id)
         let folder_route = current.has_prefix("/spaces/" + id + "/folders/")
@@ -508,6 +549,18 @@ fn workspace_component(
 }
 
 ///|
+fn workspace_home_redirect(
+  url : String,
+  language : @rabbita.Val[String],
+) -> @rabbita.Val[@html.Html] {
+  let (redirect, _) = @rabbita.create_state_with_init(
+    init=_ => ((), @nav.replace_url(url)),
+    update=(state, _ : Unit, _) => (state, @rabbita.none),
+  )
+  redirect.view2(language, (_, language) => loading_view(language, false))
+}
+
+///|
 fn workspace_header(
   breadcrumbs : @html.Html,
   language : String,
@@ -529,7 +582,7 @@ fn workspace_header(
         show_document_breadcrumb.to_string(),
       ),
     [
-      if layout.collapsed {
+      if layout.collapsed && !layout.compact {
         button(
           type_="button",
           class="icon-button sidebar-expand",

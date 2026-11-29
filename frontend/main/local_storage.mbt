@@ -128,6 +128,20 @@ extern "js" fn forget_local_user() -> Unit =
   #|() => { delete globalThis[Symbol.for('ourdocs.local-account.v1')]; try { localStorage.removeItem('ourdocs.local-account.v1');localStorage.removeItem('ourdocs.active-preferences'); } catch {} }
 
 ///|
+extern "js" fn last_opened_space(owner : String) -> String =
+  #|owner => {
+  #|  try { return localStorage.getItem('ourdocs.last-space.v1:' + owner) ?? ''; }
+  #|  catch { return ''; }
+  #|}
+
+///|
+extern "js" fn remember_opened_space(owner : String, space : String) -> Unit =
+  #|(owner, space) => {
+  #|  try { localStorage.setItem('ourdocs.last-space.v1:' + owner, space); }
+  #|  catch {}
+  #|}
+
+///|
 fn cached_user() -> User? {
   Some(@json.from_json(@json.parse(local_user_json()))) catch {
     _ => None

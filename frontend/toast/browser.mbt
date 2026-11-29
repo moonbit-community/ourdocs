@@ -26,6 +26,8 @@ extern "js" fn attach(
   #|   const close=event.target.closest?.('[data-toast-dismiss]');if(close&&root()?.contains(close))event.preventDefault();
   #| },options);
   #| document.addEventListener('click',event=>{
+  #|   const action=event.target.closest?.('[data-toast-action]');
+  #|   if(action&&root()?.contains(action))document.dispatchEvent(new CustomEvent('ourdocs-toast-action',{detail:action.dataset.toastAction}));
   #|   const close=event.target.closest?.('[data-toast-dismiss]');if(!close||!root()?.contains(close)||!close.contains(document.activeElement))return;
   #|   const items=[...root().querySelectorAll('[data-toast-dismiss]')],next=items.find(item=>item!==close);
   #|   (next||prior)?.focus?.({preventScroll:true});
@@ -52,4 +54,15 @@ extern "js" fn sync(
   #| if(!message)return;
   #| if(typeof document.ariaNotify==='function')document.ariaNotify(message,{priority:'normal'});
   #| else{const live=document.getElementById(announcer);if(live){live.textContent='';requestAnimationFrame(()=>{if(live.isConnected)live.textContent=message;});}}
+  #|}
+
+///|
+pub extern "js" fn listen_action(
+  id : String,
+  action : () -> Unit,
+) -> () -> Unit =
+  #|(id,action)=>{
+  #| const handle=event=>{if(event.detail===id)action();};
+  #| document.addEventListener('ourdocs-toast-action',handle);
+  #| return ()=>document.removeEventListener('ourdocs-toast-action',handle);
   #|}

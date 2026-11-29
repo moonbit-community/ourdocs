@@ -74,7 +74,7 @@ async function toggleAtMidpoint(button){
 try{
  server=spawn(join(root,'_build/native/release/build/ourdocs/backend/server/server.exe'),[],{env,stdio:['ignore','pipe','pipe']});for(const stream of [server.stdout,server.stderr])stream.on('data',value=>log+=value);
  for(let i=0;i<100;i++){if(server.exitCode!==null)throw Error(log);try{if((await fetch(base+'/api/health')).ok)break;}catch{}await new Promise(done=>setTimeout(done,100));}
- await page.goto(base+'/documents/welcome');await page.getByLabel('Username or email',{exact:true}).fill('alice');await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await surface.waitFor();await page.locator('[data-save-status=saved]').waitFor();
+ await page.goto(base+'/documents/welcome');await page.getByLabel('Username or email',{exact:true}).fill('alice');await page.getByLabel('Password',{exact:true}).fill('Ourdocs123!');await page.getByRole('button',{name:'Sign in',exact:true}).click();await surface.waitFor();await page.locator('[data-save-status=saved]').waitFor({ state: 'attached' });
  check(await width()===420,'desktop starts with a sidebar one quarter of the viewport');
  check(await resize.getAttribute('aria-valuemax')==='480'&&await resize.getAttribute('aria-valuenow')==='420','separator announces the actual width and cap on mount');
  for(const available of [830,840,1000,1132,1280,1440,1683,1920,2560]){
@@ -230,8 +230,66 @@ try{
  await page.setViewportSize({width:390,height:844});await frames();check(!(await resize.isVisible()),'mobile layout removes the desktop resize edge');
  check(await page.locator('.reading-area').evaluate(el=>getComputedStyle(el).paddingInlineStart==='20px'),'phone layouts keep compact reading gutters');
  check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile sidebar does not create horizontal overflow');
- await sidebar.hover();await collapse.click();await expand.waitFor();check(await expand.isVisible(),'mobile collapsed navigation has an explicit reopen control');
- await expand.click();await collapse.waitFor();check(await sidebar.isVisible(),'mobile navigation can be reopened');
+ const mobileNavigation=page.locator('#workspace-sidebar-navigation-trigger');
+ const mobilePanel=page.locator('#workspace-sidebar-navigation');
+ check(await page.locator('#space-switcher .space-trigger-name').isHidden(),'mobile uses the space icon without the workspace name');
+ const preference=await stored();
+ const sheetStyle = panel => panel.evaluate(el => {
+  const style = getComputedStyle(el), header = getComputedStyle(el.querySelector('.ui-bottom-sheet-header'));
+  return [style.width,style.height,style.backgroundColor,style.borderTopLeftRadius,
+   getComputedStyle(el,'::backdrop').backgroundColor,header.padding,header.borderBottomWidth];
+ });
+ const sheetMotion = panel => panel.evaluate(async el => {
+  const motion = el.getAnimations().find(animation => animation.animationName === 'ui-bottom-sheet-enter');
+  if(!motion)return null;
+  const data = [motion.effect.getKeyframes()[0].translate,motion.effect.getTiming().duration];
+  await motion.finished;
+  return data;
+ });
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await mobileNavigation.click();
+ await mobilePanel.waitFor();
+ const navigationMotion = await sheetMotion(mobilePanel);
+ const navigationStyle = await sheetStyle(mobilePanel);
+ check(navigationMotion?.[0]==='0px 100%','mobile navigation slides up from the bottom edge');
+ check(await mobilePanel.evaluate(panel=>panel.matches(':modal')&&Math.abs(panel.getBoundingClientRect().bottom-innerHeight)<1),
+   'mobile sidebar uses a modal sheet attached to the bottom edge');
+ check(await mobilePanel.locator('.document-link[href="/documents/welcome"]').isVisible(),'mobile sidebar opens the document navigation');
+ await page.keyboard.press('Escape');
+ await mobilePanel.waitFor({state:'hidden'});
+ check(await mobileNavigation.evaluate(button=>button===document.activeElement),'dismissing mobile navigation returns focus');
+ await mobileNavigation.click();
+ await mobilePanel.locator('.document-link[href="/documents/product-notes"]').click();
+ await page.waitForURL('**/documents/product-notes');
+ await mobilePanel.waitFor({state:'hidden'});
+ check(JSON.stringify(await stored())===JSON.stringify(preference),'mobile navigation preserves the desktop sidebar preference');
+ const bell=page.locator('#notification-bell');
+ const inbox=page.locator('#notification-inbox');
+ await bell.click();
+ await inbox.waitFor();
+ check(JSON.stringify(await sheetMotion(inbox))===JSON.stringify(navigationMotion) &&
+   JSON.stringify(await sheetStyle(inbox))===JSON.stringify(navigationStyle),
+   'mobile notifications share the navigation sheet surface and motion');
+ check(await inbox.evaluate(panel=>panel.matches(':modal')&&Math.abs(panel.getBoundingClientRect().bottom-innerHeight)<1),
+   'the narrow notification inbox opens as a bottom sheet');
+ await inbox.getByRole('button',{name:'Close notifications'}).click();
+ await inbox.waitFor({state:'hidden'});
+ check(await bell.evaluate(button=>button===document.activeElement),'dismissing notifications returns focus to the bell');
+ await page.locator('#reader-actions-trigger').click();
+ await page.locator('#reader-actions').getByRole('button',{name:'Document outline',exact:true}).click();
+ const outlineSheet=page.locator('.comments-dialog[open]');
+ await outlineSheet.waitFor();
+ check(JSON.stringify(await sheetMotion(outlineSheet))===JSON.stringify(navigationMotion) &&
+   JSON.stringify(await sheetStyle(outlineSheet))===JSON.stringify(navigationStyle),
+   'document tools share the same mobile sheet surface and motion');
+ await page.keyboard.press('Escape');
+ await outlineSheet.waitFor({state:'hidden'});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await bell.click();
+ await inbox.locator('xpath=self::*[@open]').waitFor();
+ check(await sheetMotion(inbox)===null,'the sheets respect reduced motion');
+ await page.keyboard.press('Escape');
+ await inbox.waitFor({state:'hidden'});
  await page.setViewportSize({width:320,height:844});await frames();
  check(await page.locator('#chrome-language-trigger').isHidden(),'the smallest header leaves room for the workspace name');
  await page.locator('#account-menu-trigger').click();await page.getByRole('menuitem',{name:'Preferences',exact:true}).click();

@@ -33,6 +33,10 @@ fn command_menu(
     command_tree(state, language, snapshot, images~, mentions~, folded~),
     state.menu,
     emit.map(event => Menu(event)),
+    sheet_labels=(
+      @i18n.text(language, "navigation.back"),
+      @i18n.text(language, "editor.close"),
+    ),
     class_="editor-floating editor-command-menu",
     attrs=panel_attrs("menu")
       .data_set("anchor-block", block)

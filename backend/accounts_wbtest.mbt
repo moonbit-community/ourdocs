@@ -397,3 +397,64 @@ test "mail worker drops expired codes and clears delivered secrets" {
     "cancelled",
   )
 }
+
+///|
+test "demo accounts cannot claim invitations to ordinary spaces" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed_for_test()
+  let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
+  let (bob, _) = store.login("bob", "Ourdocs123!").unwrap()
+  let owner = test_account(store, "ordinary-owner")
+  let guest = test_account(store, "ordinary-member")
+  let alice_personal = store
+    .spaces(alice)
+    .iter()
+    .find_first(space => space.personal)
+    .unwrap().space.id
+  store.db.execute(
+    "INSERT INTO account_emails VALUES ('demo@example.com', 'bob', 1)",
+    [],
+  )
+  |> ignore
+  for
+    (inviter, space, code, allowed) in [
+      (owner, owner.main_space_id, "a".repeat(32), false),
+      (alice, alice_personal, "b".repeat(32), false),
+      (alice, "product", "c".repeat(32), true),
+    ] {
+    store.db.execute(
+      "INSERT INTO space_invitations(id,space_id,inviter_id,email,token_hash,expires_at) VALUES (?,?,?,'demo@example.com',?,unixepoch()+60)",
+      [Text(code), Text(space), Text(inviter.id), Text(token_hash(code))],
+    )
+    |> ignore
+    assert_eq(store.invitation_space(bob, code) is Some(_), allowed)
+    assert_eq(store.accept_space_invitation(bob, code) is Some(_), allowed)
+    assert_eq(store.space(bob, space) is Some(_), allowed)
+  }
+
+  guard store.create_document(
+      owner,
+      owner.main_space_id,
+      "d".repeat(32),
+      "Shared document",
+    )
+    is Created(doc) else {
+    fail("Expected a new document")
+  }
+  guard store.create_document_share(owner, doc.id, "space_member")
+    is { "token": String(token), .. } else {
+    fail("Expected a space invitation link")
+  }
+  assert_eq(
+    store.claim_document_space_share(bob, token, false),
+    Some({ "id": Json(doc.id) }),
+  )
+  let denied = Ok(store.claim_document_space_share(bob, token, true)) catch {
+    error => Err(error)
+  }
+  assert_true(denied is Err(AccountError::Forbidden))
+  assert_true(store.space(bob, owner.main_space_id) is None)
+  assert_true(store.claim_document_space_share(guest, token, true) is Some(_))
+  assert_true(store.space(guest, owner.main_space_id) is Some(_))
+}

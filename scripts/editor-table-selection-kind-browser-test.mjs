@@ -11,7 +11,12 @@ let assertions=0;const check=(value,message)=>{assert.ok(value,message);assertio
 async function clear(){await page.keyboard.press('Escape');await toolbar.waitFor({state:'hidden'});await frames();}
 async function state(mode,count,rows,columns){
  await page.waitForFunction(({mode,count})=>{const surface=document.querySelector('[data-editor-panel="editor.left"] .blocks-surface');return surface.dataset.gridAxis===mode&&surface.querySelectorAll('[data-cell-selected]').length===count;},{mode,count});
- const active=await surface.locator('[data-table-axis][aria-pressed=true]').evaluateAll(nodes=>nodes.map(el=>({axis:el.dataset.tableAxis,index:Number(el.textContent.trim())})));
+ const active = await surface.locator('[data-table-axis][aria-pressed=true]').evaluateAll(nodes =>
+   nodes.map(el => ({
+     axis: el.dataset.tableAxis,
+     index: Number(el.getAttribute('aria-label')?.match(/\d+$/)?.[0]),
+   }))
+ );
  check(active.filter(v=>v.axis==='row').map(v=>v.index).join(',')===rows.join(',')&&active.filter(v=>v.axis==='column').map(v=>v.index).join(',')===columns.join(','),'coverage '+mode+' highlights the same row and column selectors as direct selection');
  check((await surface.locator('[data-table-axis=table]').getAttribute('aria-pressed')==='true')===(mode==='table'),'whole-table selector follows effective coverage');
  check(await toolbar.locator('[data-block-drag]').count()===(mode==='table'?1:0)&&await toolbar.locator('[data-grid-drag]').count()===(mode==='column'||mode==='row'?1:0),'coverage '+mode+' exposes its matching drag action');
@@ -22,7 +27,7 @@ try{
  await rectangle(0,6,'column',3,[],[1]);await clear();
  await rectangle(0,2,'row',3,[1],[]);await clear();
  await rectangle(0,8,'table',9,[1,2,3],[1,2,3]);
- await toolbar.locator('[data-grid-action=more]').click();await panel.locator('[data-menu-item=table-header-row]').waitFor();check(await panel.locator('[data-menu-item=insert-before]').count()===1,'manually selected whole tables share the native whole-table menu');await page.keyboard.press('Escape');
+ await toolbar.locator('[data-grid-action=more]').click();await panel.locator('[data-menu-item=table-header-row]').waitFor();check(await panel.locator('[data-menu-item=clear]').count()===1 && await panel.locator('[data-menu-item=insert-before]').count()===0,'rectangular selection of every cell uses the whole-table selection menu');await page.keyboard.press('Escape');
  await cells.nth(4).locator('p').click({modifiers:['Shift']});await state('cells',4,[],[]);await clear();
  await rectangle(8,0,'table',9,[1,2,3],[1,2,3]);await clear();
  for(const axis of ['row','column']){

@@ -26,10 +26,15 @@ async function verify(label){
 
 try{
  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4504');await surface.click();await page.keyboard.press('ControlOrMeta+a');
+ await surface.evaluate(el => el.closest('[data-editor-panel]').setAttribute('data-editor-scrollport', ''));
  await surface.evaluate(el=>{const data=new DataTransfer();data.setData('text/html','<table><colgroup><col data-ourdocs-column-width="160"><col data-ourdocs-column-width="520"><col data-ourdocs-column-width="185"></colgroup><tr><th></th><th></th><th></th></tr><tr><td></td><td></td><td></td></tr><tr><td></td><td><table><colgroup><col data-ourdocs-column-width="160"><col data-ourdocs-column-width="400"></colgroup><tr><td></td><td></td></tr><tr><td></td><td></td></tr></table></td><td></td></tr><tr><td></td><td></td><td></td></tr></table><p>Between tables</p><table><tr><td>Centered</td><td>Table</td></tr><tr><td>Second</td><td>Row</td></tr></table>'+Array.from({length:30},(_,i)=>'<p>Following paragraph '+i+'</p>').join(''));el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));});
  const tables=surface.locator('[data-table-id]');await tables.nth(2).waitFor();
  const centered=surface.locator(':scope > [data-table-id]').last();
  await centered.evaluate(block=>{block.querySelector(':scope > .blocks-table-scroller > .blocks-table-grid').dataset.tableAlignment='center';block.querySelector('table').dataset.tableAlignment='center';});await frames();
+ check(await surface.locator(':scope > [data-table-id] > [data-table-axis-controls] > [data-table-axis=table]').first().evaluate(el =>
+  getComputedStyle(el.closest('.blocks-surface')).transform !== 'none' &&
+  !el.closest('.blocks-table-scroller')
+ ), 'table controls share the document surface without entering horizontal overflow');
  await verify('initial nested and centered tables');
  const outer=surface.locator(':scope > [data-table-id]').first(),inner=outer.locator('[data-table-id]'),outerScroll=outer.locator(':scope > .blocks-table-scroller'),innerScroll=inner.locator(':scope > .blocks-table-scroller');
  for(const zoom of zooms){

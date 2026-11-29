@@ -5,22 +5,9 @@ fn block_action_commands(
   block : String,
   action : String,
 ) -> Array[@core.Command]? {
-  if snapshot.document.table(block) is Some(table) {
-    let edit : @core.TableEdit? = match action {
-      "table-header-row" => Some(SetHeaderRow(!table.header_row))
-      "table-header-column" => Some(SetHeaderColumn(!table.header_column))
-      "table-align-left" => Some(SetAlignment(Left))
-      "table-align-center" => Some(SetAlignment(Center))
-      _ => None
-    }
-    if edit is Some(edit) {
-      return Some([TableAction(block, edit)])
-    }
-    if action == "table-reset-row-heights" {
-      return Some(
-        table.rows.map(row => TableAction(block, SetRowHeight(row, None))),
-      )
-    }
+  if snapshot.document.table(block) is Some(table) &&
+    table_setting_commands(table, block, action) is Some(commands) {
+    return Some(commands)
   }
   let image_command : @core.Command? = match action {
     "image-align-left" => Some(SetImageAlignment(block, Left))
@@ -85,4 +72,25 @@ fn block_action_commands(
     ])
   }
   None
+}
+
+///|
+fn table_setting_commands(
+  table : @core.TableData,
+  block : String,
+  action : String,
+) -> Array[@core.Command]? {
+  if action == "table-reset-row-heights" {
+    return Some(
+      table.rows.map(row => TableAction(block, SetRowHeight(row, None))),
+    )
+  }
+  let edit : @core.TableEdit = match action {
+    "table-header-row" => SetHeaderRow(!table.header_row)
+    "table-header-column" => SetHeaderColumn(!table.header_column)
+    "table-align-left" => SetAlignment(Left)
+    "table-align-center" => SetAlignment(Center)
+    _ => return None
+  }
+  Some([TableAction(block, edit)])
 }

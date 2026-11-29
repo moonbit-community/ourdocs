@@ -13,6 +13,7 @@ pub fn view(
   empty~ : @html.Html = @html.nothing,
   icon~ : (String) -> @html.Html,
   suggestions~ : Bool = false,
+  sheet_labels? : (String, String),
   attrs~ : @html.Attrs = @html.Attrs::build(),
   class_~ : String = "",
   href~ : (Item) -> String? = _ => None,
@@ -43,6 +44,7 @@ pub fn view(
       .data_set("menu-component", id)
       .data_set("hover-lock", "")
       .data_set("menu-mode", if suggestions { "suggestions" } else { "menu" })
+      .data_set("responsive-menu-sheet", (sheet_labels is Some(_)).to_string())
     } else {
       @html.Attrs::build()
       .data_set("menu-parent-item", "\{id}-item-\{depth - 1}-\{parent_index}")
@@ -52,6 +54,7 @@ pub fn view(
       .id(panel_id)
       .data_set("menu-depth", depth.to_string())
       .data_set("navigation-depth", state.depth.to_string())
+      .data_set("menu-current", (depth == state.depth).to_string())
       .role(if suggestions { "listbox" } else { "menu" })
       .tabindex(-1)
       .aria_label(
@@ -75,7 +78,38 @@ pub fn view(
       class=if depth == 0 { "ui-menu " + class_ } else { "ui-menu ui-submenu" },
       attrs=base,
       [
-        @html.div(class="ui-menu-heading", title),
+        @html.div(
+          class=if sheet_labels is Some(_) {
+            "ui-menu-heading ui-bottom-sheet-header"
+          } else {
+            "ui-menu-heading"
+          },
+          [
+            if sheet_labels is Some((back, _)) && depth > 0 {
+              @html.button(
+                type_="button",
+                class="ui-menu-sheet-button ui-bottom-sheet-dismiss",
+                attrs=@html.Attrs::build().aria_label(back),
+                on_click=emit(Parent),
+                icon("left"),
+              )
+            } else {
+              @html.nothing
+            },
+            title,
+            if sheet_labels is Some((_, close)) {
+              @html.button(
+                type_="button",
+                class="ui-menu-sheet-button ui-menu-sheet-close ui-bottom-sheet-dismiss",
+                attrs=@html.Attrs::build().aria_label(close),
+                on_click=emit(Dismiss(true)),
+                icon("close"),
+              )
+            } else {
+              @html.nothing
+            },
+          ],
+        ),
         if depth == 0 {
           intro
         } else {
@@ -126,6 +160,11 @@ pub fn view(
               .data_set("menu-item", item.id)
               .data_set("command-id", item.id)
               .data_set("active", active.to_string())
+            let attrs = if item.default_action is Some(_) {
+              attrs.data_set("menu-default", "")
+            } else {
+              attrs
+            }
             let attrs = if suggestions {
               attrs.aria_selected(active.to_string())
             } else if item.checked is Some(checked) {

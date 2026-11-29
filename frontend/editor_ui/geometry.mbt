@@ -44,7 +44,9 @@ fn load_chrome(
     },
     raw => scheduler.add(tagger(Event(raw))),
   )
-  let floating = attach_floating(id, () => refresh_drag_source_preview(drag))
+  let floating = attach_floating(id, @modal.sync_popup_sheet, () => {
+    refresh_drag_source_preview(drag)
+  })
   Some({
     unload: _ => {
       detach_drag(drag)
@@ -93,7 +95,8 @@ extern "js" fn attach_chrome(
   #|    cancelHover();pendingHover=block;
   #|    hoverTimer=setTimeout(()=>{hoverTimer=0;pendingHover='';if(!hoverAllowed())return;claimRail();emit('hover',{block});},50);
   #|  };
-  #|  const inside = target => surface()?.contains(target) || root()?.contains(target);
+  #|  const isSelectionHandle = target => target.matches?.('[data-selection-handle]') && target.parentElement === surface()?.parentElement;
+  #|  const inside = target => surface()?.contains(target) || root()?.contains(target) || isSelectionHandle(target);
   #|  const keys = event => {
   #|    if(event.target.closest?.(".blocks-code-controls,[data-code-resize],.blocks-todo-control,.blocks-todo-due,[data-heading-toggle]"))return;
   #|    const menu = root()?.querySelector('[data-command-menu]');
@@ -162,7 +165,7 @@ extern "js" fn attach_chrome(
   #|      if(link)emit('edit-focused-link',linkData(link));else emit('link');
   #|      return;
   #|    }
-  #|    if ((surface()?.contains(event.target)||event.target.closest?.('.editor-rail-button')||menu?.contains(event.target))&&event.altKey&&event.shiftKey&&['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit(event.key==='ArrowUp'?'moveup':'movedown',{block:event.target.closest?.('[data-block-rail]')?.dataset.blockRail||menu?.dataset.menuTarget||''});return;}
+  #|    if ((surface()?.contains(event.target)||event.target.closest?.('.editor-rail-button')||menu?.contains(event.target))&&event.altKey&&event.shiftKey&&['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit(event.key==='ArrowUp'?'moveup':'movedown',{block:event.target.closest?.('[data-table-block-handle]')?.dataset.blockDrag||event.target.closest?.('[data-block-rail]')?.dataset.blockRail||menu?.dataset.menuTarget||''});return;}
   #|    if(menu)return;
   #|    if(event.key==='Escape'&&document.querySelector(`[data-table-selection="${id}"]`))return;
   #|    if(event.key==='Escape'&&(document.documentElement.classList.contains('editor-resizing-table')||document.documentElement.classList.contains('editor-filling-table')))return;
@@ -171,10 +174,18 @@ extern "js" fn attach_chrome(
   #|  };
   #|  document.addEventListener('keydown',keys,{...options,capture:true});
   #|  document.addEventListener('click',event=>{
+  #|    const tableHandle=event.target.closest?.('[data-table-block-handle]');
+  #|    if(tableHandle?.dataset.editorOwner===id){emit('table-block-actions',{block:tableHandle.dataset.blockDrag});return;}
   #|    const badge=event.target.closest?.('button[data-todo-due]');
   #|    if(badge&&surface()?.contains(badge))emit('todo-due',{block:badge.dataset.todoDue});
   #|  },options);
   #|  document.addEventListener('ourdocs-link-reveal',event=>{const link=findLink(event.target);if(link)emit('link-preview',linkData(link));},options);
+  #|  document.addEventListener('ourdocs-touch-tap', event => {
+  #|    if (event.target !== surface()) return;
+  #|    cancelLink();
+  #|    claimRail();
+  #|    emit('surfaceclick');
+  #|  }, options);
   #|  document.addEventListener('pointerover',event=>{
   #|    if(event.buttons || event.pointerType==='touch')return;
   #|    const link=findLink(event.target),old=findLink(event.relatedTarget),preview=root()?.querySelector('[data-link-preview]');
@@ -184,9 +195,17 @@ extern "js" fn attach_chrome(
   #|    if(preview&&!preview.contains(event.target)&&!preview.contains(document.activeElement))linkTimer=setTimeout(()=>emit('link-leave'),180);
   #|  },options);
   #|  document.addEventListener('pointerdown',event=>{
+  #|    if (isSelectionHandle(event.target) || event.pointerType === 'touch' && surface()?.contains(event.target)) return;
   #|    cancelLink();
   #|    const chrome = root();
-  #|    if (chrome?.contains(event.target)) {
+  #|    if (event.target.matches?.('[data-editor-sheet]') && chrome?.contains(event.target)) {
+  #|      const { left, top, right, bottom } = event.target.getBoundingClientRect();
+  #|      if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) {
+  #|        emit('outside');
+  #|        return;
+  #|      }
+  #|    }
+  #|    if (chrome?.contains(event.target)||event.target.closest?.('[data-table-block-handle]')?.dataset.editorOwner===id) {
   #|      // Keep mouse focus in the editor without canceling WebKit's touch click.
   #|      if (event.pointerType==='mouse' && event.target.closest('button') && !event.target.closest('[data-link-dialog]')) event.preventDefault();
   #|      return;

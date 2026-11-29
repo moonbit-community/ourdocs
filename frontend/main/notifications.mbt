@@ -63,11 +63,20 @@ extern "js" fn watch_inbox(
   #| const panel=()=>document.getElementById('notification-inbox');
   #| const bell=()=>document.getElementById('notification-bell');
   #| const native='showPopover' in HTMLElement.prototype;
-  #| if(native) {
-  #|   document.addEventListener('toggle',event=>{if(event.target===panel())toggle(event.newState==='open');},options);
-  #| } else {
+  #| document.addEventListener('toggle',event=>{
+  #|   if(event.target===panel())toggle(event.newState==='open');
+  #| },options);
+  #| document.addEventListener('close',event=>{
+  #|   if(event.target.id==='notification-inbox')toggle(false);
+  #| },options);
+  #| matchMedia('(max-width: 820px)').addEventListener('change',()=>{
+  #|   const current=panel();
+  #|   if(current?.open)current.close();else if(current?.matches(':popover-open'))current.hidePopover();
+  #|   toggle(false);
+  #| },options);
+  #| if(!native) {
   #|   const set=(open,focus=false)=>{if(!panel())return;panel().toggleAttribute('data-open',open);bell()?.setAttribute('aria-expanded',String(open));if(focus)bell()?.focus();toggle(open);};
-  #|   document.addEventListener('click',event=>{if(event.target.closest?.('#notification-bell'))set(!panel()?.hasAttribute('data-open'));},options);
+  #|   document.addEventListener('click',event=>{if(panel()?.hasAttribute('popover')&&event.target.closest?.('#notification-bell'))set(!panel()?.hasAttribute('data-open'));},options);
   #|   document.addEventListener('pointerdown',event=>{if(panel()?.hasAttribute('data-open')&&!panel().contains(event.target)&&!bell()?.contains(event.target))set(false);},options);
   #|   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&panel()?.hasAttribute('data-open')){event.preventDefault();event.stopPropagation();set(false,true);}},options);
   #| }
@@ -86,7 +95,7 @@ extern "js" fn watch_inbox(
 
 ///|
 extern "js" fn hide_inbox() -> Unit =
-  #|()=>{const panel=document.getElementById('notification-inbox');if(!panel)return;if(panel.hidePopover){if(panel.matches(':popover-open'))panel.hidePopover();}else if(panel.hasAttribute('data-open'))document.getElementById('notification-bell')?.click();}
+  #|()=>{const panel=document.getElementById('notification-inbox');if(!panel)return;if(panel.open)panel.close();else if(panel.hidePopover){if(panel.matches(':popover-open'))panel.hidePopover();}else if(panel.hasAttribute('data-open'))document.getElementById('notification-bell')?.click();}
 
 ///|
 extern "js" fn inbox_visible() -> Bool =
@@ -147,6 +156,7 @@ fn load_inbox(
 fn notifications_component(
   user : User,
   language : @rabbita.Val[String],
+  compact : @rabbita.Val[Bool],
   expired : @rabbita.Cmd,
   visit_notification : @rabbita.Emit[(String, String, @rabbita.Cmd)],
 ) -> @rabbita.Val[@html.Html] {
@@ -286,8 +296,8 @@ fn notifications_component(
       )
     },
   )
-  state.view2(language, (state, language) => {
-    inbox_view(state, language, emit, visit_notification)
+  state.view3(language, compact, (state, language, compact) => {
+    inbox_view(state, language, compact, emit, visit_notification)
   })
 }
 
@@ -295,27 +305,247 @@ fn notifications_component(
 fn inbox_view(
   state : Inbox,
   language : String,
+  compact : Bool,
   emit : @rabbita.Emit[InboxMsg],
   visit_notification : @rabbita.Emit[(String, String, @rabbita.Cmd)],
 ) -> @html.Html {
   let label = @i18n.text(language, "inbox.title")
   let unread = state.page.unread
+  let inbox_id = "notification-inbox"
+  let bell_id = "notification-bell"
+  let panel_attrs = Attrs::build().aria_labelledby("notification-heading")
+  let bell_attrs = Attrs::build()
+    .aria_controls(inbox_id)
+    .aria_label(
+      if unread == 0 {
+        label
+      } else {
+        @i18n.text(language, "inbox.unreadLabel", count=unread)
+      },
+    )
+    .data_set("tooltip", label)
+  let content = [
+    header(class="notification-header ui-bottom-sheet-header", [
+      h2(id="notification-heading", label),
+      button(
+        type_="button",
+        class="notification-mark-all",
+        disabled=unread == 0 || state.marking,
+        on_click=emit(MarkInboxRead),
+        @i18n.text(language, "inbox.markAll"),
+      ),
+      if compact {
+        button(
+          type_="button",
+          class="icon-button ui-bottom-sheet-dismiss",
+          attrs=Attrs::build()
+            .autofocus(true)
+            .aria_label(@i18n.text(language, "inbox.close")),
+          on_click=@modal.close(inbox_id),
+          icon("close"),
+        )
+      } else {
+        nothing
+      },
+    ]),
+    div(
+      class="notification-filters",
+      attrs=Attrs::build()
+        .role("group")
+        .aria_label(@i18n.text(language, "inbox.filter")),
+      [false, true].map(unread_only => {
+        button(
+          type_="button",
+          class="notification-filter",
+          attrs=Attrs::build().aria_pressed(
+            (state.unread_only == unread_only).to_string(),
+          ),
+          on_click=emit(InboxScope(unread_only)),
+          @i18n.text(
+            language,
+            if unread_only {
+              "inbox.unread"
+            } else {
+              "inbox.all"
+            },
+          ),
+        )
+      }),
+    ),
+    if state.read_failed {
+      p(
+        class="notification-error",
+        attrs=Attrs::build().role("status"),
+        @i18n.text(language, "inbox.readFailed"),
+      )
+    } else {
+      nothing
+    },
+    if state.failed {
+      div(class="notification-empty", [
+        p(
+          attrs=Attrs::build().role("status"),
+          @i18n.text(language, "inbox.failed"),
+        ),
+        button(
+          type_="button",
+          class="notification-mark-all",
+          on_click=emit(RefreshInbox),
+          @i18n.text(language, "action.retry"),
+        ),
+      ])
+    } else if !state.loaded {
+      div(class="notification-empty", p(@i18n.text(language, "inbox.loading")))
+    } else if state.page.items.is_empty() {
+      div(class="notification-empty", [
+        p(
+          class="notification-empty-title",
+          @i18n.text(
+            language,
+            if state.unread_only {
+              "inbox.caughtUp"
+            } else {
+              "inbox.empty"
+            },
+          ),
+        ),
+        p(
+          @i18n.text(
+            language,
+            if state.unread_only {
+              "inbox.noUnread"
+            } else {
+              "inbox.emptyHint"
+            },
+          ),
+        ),
+      ])
+    } else {
+      @html.ul(
+        class="notification-list",
+        state.page.items.map(item => {
+          let actor = if item.actor.is_empty() {
+            @i18n.text(language, "inbox.formerMember")
+          } else {
+            item.actor
+          }
+          let path = "/documents/\{encoded(item.document_id)}"
+          let fragment = match item.thread_id {
+            Some(id) => "comment-" + id
+            None => "mention-" + item.mention_id
+          }
+          let href = path + "#" + fragment
+          let message = match item.comment_kind {
+            Some("reply") => "inbox.commentReply"
+            Some("mention") => "inbox.commentMention"
+            _ => "inbox.mentioned"
+          }
+          @html.li(
+            a(
+              class="notification-row",
+              href~,
+              escape=true,
+              attrs=Attrs::build()
+                .data_set("unread", item.unread.to_string())
+                .on_click(event => {
+                  if event.get_meta_key() ||
+                    event.get_ctrl_key() ||
+                    event.get_shift_key() ||
+                    event.get_alt_key() {
+                    @rabbita.none
+                  } else {
+                    event.prevent_default()
+                    visit_notification((path, fragment, emit(InboxVisit(item))))
+                  }
+                }),
+              [
+                presence_avatar({
+                  id: "",
+                  name: actor,
+                  color: None,
+                  windows: 1,
+                }),
+                div(class="notification-row-content", [
+                  span(
+                    class="notification-message",
+                    @i18n.text(language, message, params={ "name": actor }),
+                  ),
+                  span(class="notification-document", item.title),
+                  match item.todo_preview {
+                    Some(preview) =>
+                      span(
+                        class="notification-todo",
+                        @i18n.text(language, "inbox.todoPreview", params={
+                          "text": preview,
+                        }),
+                      )
+                    None => nothing
+                  },
+                  @html.time(
+                    class="notification-date",
+                    attrs=Attrs::build().attribute("datetime", item.created_at),
+                    notification_date(
+                      item.created_at,
+                      @i18n.locale(language).tag,
+                    ),
+                  ),
+                ]),
+                if item.unread {
+                  span(
+                    class="notification-unread-dot",
+                    span(class="sr-only", @i18n.text(language, "inbox.unread")),
+                  )
+                } else {
+                  nothing
+                },
+              ],
+            ),
+          )
+        }),
+      )
+    },
+    if state.loaded && (!state.before.is_empty() || state.page.next is Some(_)) {
+      footer(class="notification-pagination", [
+        if !state.before.is_empty() {
+          button(
+            type_="button",
+            class="notification-mark-all",
+            on_click=emit(InboxPageAt("")),
+            @i18n.text(language, "inbox.latest"),
+          )
+        } else {
+          nothing
+        },
+        if state.page.next is Some(next) {
+          button(
+            type_="button",
+            class="notification-mark-all",
+            on_click=emit(InboxPageAt(next)),
+            @i18n.text(language, "inbox.older"),
+          )
+        } else {
+          nothing
+        },
+      ])
+    } else {
+      nothing
+    },
+  ]
   div(class="notification-control", [
     button(
-      id="notification-bell",
+      id=bell_id,
       class="icon-button notification-bell",
       type_="button",
-      attrs=Attrs::build()
-        .attribute("popovertarget", "notification-inbox")
-        .aria_controls("notification-inbox")
-        .aria_label(
-          if unread == 0 {
-            label
-          } else {
-            @i18n.text(language, "inbox.unreadLabel", count=unread)
-          },
-        )
-        .data_set("tooltip", label),
+      attrs=if compact {
+        bell_attrs.aria_haspopup("dialog").aria_expanded(state.open.to_string())
+      } else {
+        bell_attrs.attribute("popovertarget", inbox_id)
+      },
+      on_click=if compact {
+        @modal.show(inbox_id, opener=bell_id)
+      } else {
+        @rabbita.none
+      },
       [
         icon("bell"),
         if unread > 0 {
@@ -333,218 +563,21 @@ fn inbox_view(
         },
       ],
     ),
-    section(
-      id="notification-inbox",
-      class="notification-inbox",
-      attrs=Attrs::build()
-        .popover("auto")
-        .aria_labelledby("notification-heading"),
-      [
-        header(class="notification-header", [
-          h2(id="notification-heading", label),
-          button(
-            type_="button",
-            class="notification-mark-all",
-            disabled=unread == 0 || state.marking,
-            on_click=emit(MarkInboxRead),
-            @i18n.text(language, "inbox.markAll"),
-          ),
-        ]),
-        div(
-          class="notification-filters",
-          attrs=Attrs::build()
-            .role("group")
-            .aria_label(@i18n.text(language, "inbox.filter")),
-          [false, true].map(unread_only => {
-            button(
-              type_="button",
-              class="notification-filter",
-              attrs=Attrs::build().aria_pressed(
-                (state.unread_only == unread_only).to_string(),
-              ),
-              on_click=emit(InboxScope(unread_only)),
-              @i18n.text(
-                language,
-                if unread_only {
-                  "inbox.unread"
-                } else {
-                  "inbox.all"
-                },
-              ),
-            )
-          }),
-        ),
-        if state.read_failed {
-          p(
-            class="notification-error",
-            attrs=Attrs::build().role("status"),
-            @i18n.text(language, "inbox.readFailed"),
-          )
-        } else {
-          nothing
-        },
-        if state.failed {
-          div(class="notification-empty", [
-            p(
-              attrs=Attrs::build().role("status"),
-              @i18n.text(language, "inbox.failed"),
-            ),
-            button(
-              type_="button",
-              class="notification-mark-all",
-              on_click=emit(RefreshInbox),
-              @i18n.text(language, "action.retry"),
-            ),
-          ])
-        } else if !state.loaded {
-          div(
-            class="notification-empty",
-            p(@i18n.text(language, "inbox.loading")),
-          )
-        } else if state.page.items.is_empty() {
-          div(class="notification-empty", [
-            p(
-              class="notification-empty-title",
-              @i18n.text(
-                language,
-                if state.unread_only {
-                  "inbox.caughtUp"
-                } else {
-                  "inbox.empty"
-                },
-              ),
-            ),
-            p(
-              @i18n.text(
-                language,
-                if state.unread_only {
-                  "inbox.noUnread"
-                } else {
-                  "inbox.emptyHint"
-                },
-              ),
-            ),
-          ])
-        } else {
-          @html.ul(
-            class="notification-list",
-            state.page.items.map(item => {
-              let actor = if item.actor.is_empty() {
-                @i18n.text(language, "inbox.formerMember")
-              } else {
-                item.actor
-              }
-              let path = "/documents/\{encoded(item.document_id)}"
-              let fragment = match item.thread_id {
-                Some(id) => "comment-" + id
-                None => "mention-" + item.mention_id
-              }
-              let href = path + "#" + fragment
-              let message = match item.comment_kind {
-                Some("reply") => "inbox.commentReply"
-                Some("mention") => "inbox.commentMention"
-                _ => "inbox.mentioned"
-              }
-              @html.li(
-                a(
-                  class="notification-row",
-                  href~,
-                  escape=true,
-                  attrs=Attrs::build()
-                    .data_set("unread", item.unread.to_string())
-                    .on_click(event => {
-                      if event.get_meta_key() ||
-                        event.get_ctrl_key() ||
-                        event.get_shift_key() ||
-                        event.get_alt_key() {
-                        @rabbita.none
-                      } else {
-                        event.prevent_default()
-                        visit_notification(
-                          (path, fragment, emit(InboxVisit(item))),
-                        )
-                      }
-                    }),
-                  [
-                    presence_avatar({
-                      id: "",
-                      name: actor,
-                      color: None,
-                      windows: 1,
-                    }),
-                    div(class="notification-row-content", [
-                      span(
-                        class="notification-message",
-                        @i18n.text(language, message, params={ "name": actor }),
-                      ),
-                      span(class="notification-document", item.title),
-                      match item.todo_preview {
-                        Some(preview) =>
-                          span(
-                            class="notification-todo",
-                            @i18n.text(language, "inbox.todoPreview", params={
-                              "text": preview,
-                            }),
-                          )
-                        None => nothing
-                      },
-                      @html.time(
-                        class="notification-date",
-                        attrs=Attrs::build().attribute(
-                          "datetime",
-                          item.created_at,
-                        ),
-                        notification_date(
-                          item.created_at,
-                          @i18n.locale(language).tag,
-                        ),
-                      ),
-                    ]),
-                    if item.unread {
-                      span(
-                        class="notification-unread-dot",
-                        span(
-                          class="sr-only",
-                          @i18n.text(language, "inbox.unread"),
-                        ),
-                      )
-                    } else {
-                      nothing
-                    },
-                  ],
-                ),
-              )
-            }),
-          )
-        },
-        if state.loaded &&
-          (!state.before.is_empty() || state.page.next is Some(_)) {
-          footer(class="notification-pagination", [
-            if !state.before.is_empty() {
-              button(
-                type_="button",
-                class="notification-mark-all",
-                on_click=emit(InboxPageAt("")),
-                @i18n.text(language, "inbox.latest"),
-              )
-            } else {
-              nothing
-            },
-            if state.page.next is Some(next) {
-              button(
-                type_="button",
-                class="notification-mark-all",
-                on_click=emit(InboxPageAt(next)),
-                @i18n.text(language, "inbox.older"),
-              )
-            } else {
-              nothing
-            },
-          ])
-        } else {
-          nothing
-        },
-      ],
-    ),
+    if compact {
+      @modal.bottom_sheet(
+        inbox_id,
+        class="notification-inbox",
+        attrs=panel_attrs,
+        fallback_focus=bell_id,
+        content,
+      )
+    } else {
+      section(
+        id=inbox_id,
+        class="notification-inbox",
+        attrs=panel_attrs.popover("auto"),
+        content,
+      )
+    },
   ])
 }

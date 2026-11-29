@@ -23,6 +23,7 @@ const inputSuites = [
   'editor-insertion-browser-test.mjs',
   'editor-navigation-browser-test.mjs',
   'editor-pointer-selection-browser-test.mjs',
+  'editor-touch-selection-browser-test.mjs',
   'editor-lists-browser-test.mjs',
   'editor-nested-lists-browser-test.mjs',
   'editor-clipboard-browser-test.mjs',

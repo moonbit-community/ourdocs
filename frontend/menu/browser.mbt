@@ -22,7 +22,7 @@ pub fn subscription(
 fn load(payload : Error, scheduler : &@cmd.Scheduler) -> @sub.RunningSub? {
   guard payload is Binding(id, owner, emit, suspended) else { return None }
   let mut tagger = emit
-  let bridge = attach(id, owner, suspended, raw => {
+  let bridge = attach(id, owner, suspended, @modal.sync_popup_sheet, raw => {
     if decode(raw) is Some(event) {
       scheduler.add(tagger(event))
     }
@@ -54,6 +54,7 @@ fn decode(raw : String) -> Event? {
     "open" => Some(Open(wire.item, wire.key == "ArrowUp"))
     "preview" => Some(Preview(wire.item))
     "hover" => Some(Hover(wire.depth, wire.item))
+    "enter-child" => Some(EnterChild(wire.depth, wire.item))
     "outside" => Some(Dismiss(false))
     "follow-link" => Some(Dismiss(true))
     "key" =>
@@ -82,19 +83,23 @@ extern "js" fn attach(
   id : String,
   owner : String,
   suspended : () -> Bool,
+  sync_popup_sheet : (@modal.PopupSheetElement, String, Bool) -> Unit,
   callback : (String) -> Unit,
 ) -> Bridge =
-  #|(id,owner,suspended,callback)=>{
+  #|(id,owner,suspended,syncPopupSheet,callback)=>{
   #| const abort=new AbortController(),options={signal:abort.signal};
   #| const root=()=>document.getElementById(id),host=()=>document.getElementById(owner);
   #| const triggerLocks=document[Symbol.for('ourdocs.menu.trigger-locks.v1')] ||= new Map();
   #| const locked=()=>{const surface=document.querySelector('[data-hover-lock]');if(surface)return surface;for(const [key,value] of triggerLocks){if(!document.getElementById(key))triggerLocks.delete(key);else return value;}return null;};
+  #| const compact = matchMedia('(max-width: 600px)');
+  #| const acceptsSheet = menu => menu?.dataset.responsiveMenuSheet === 'true';
+  #| const wantsSheet = menu => compact.matches && acceptsSheet(menu);
   #| const emit=(kind,extra={})=>callback(JSON.stringify({kind,key:'',item:'',depth:0,time:performance.now(),...extra}));
   #| let pointerX=null,pointerY=null,hoveredItem=null,hoverTimer=0,pendingTrigger=null,rootTrigger=null,triggerName='';
   #| const cancelHover=()=>{clearTimeout(hoverTimer);hoverTimer=0;pendingTrigger=null;};
   #| const clearTrigger=()=>{if(rootTrigger){rootTrigger.style.anchorName=triggerName;rootTrigger=null;}};
   #| document.addEventListener('pointerover',event=>{
-  #|   const trigger=event.target.closest?.('[data-menu-trigger]');if(locked()||root()||trigger?.dataset.menuOpenOn||trigger?.dataset.menuTrigger!==id||trigger.contains(event.relatedTarget)||event.buttons||trigger.disabled||suspended())return;
+  #|   const trigger=event.target.closest?.('[data-menu-trigger]');if(locked()||root()||trigger?.dataset.menuOpenOn||trigger?.dataset.menuTrigger!==id||(compact.matches&&trigger.closest('[data-editor-ui]'))||trigger.contains(event.relatedTarget)||event.buttons||trigger.disabled||suspended())return;
   #|   cancelHover();const target=trigger.dataset.menuTarget||'';pendingTrigger=trigger;
   #|   hoverTimer=setTimeout(()=>{hoverTimer=0;pendingTrigger=null;if(!locked()&&!root()&&trigger.isConnected&&trigger.dataset.menuTarget===target&&!suspended()&&!document.documentElement.classList.contains('editor-is-dragging')&&(!root()||root().dataset.menuTarget!==target))emit('preview',{item:target});},400);
   #| },options);
@@ -126,21 +131,36 @@ extern "js" fn attach(
   #| },{...options,capture:true});
   #| document.addEventListener('click',event=>{
   #|   if(event.button!==0||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+  #|   const menu = root(), parent = event.target.closest?.('[data-menu-default]');
+  #|   if (menu?.hasAttribute('data-menu-sheet') && parent && menu.contains(parent)) {
+  #|     event.preventDefault();
+  #|     event.stopImmediatePropagation();
+  #|     emit('enter-child', { item: parent.dataset.menuItem, depth: Number(parent.closest('[data-menu-depth]').dataset.menuDepth) });
+  #|     return;
+  #|   }
   #|   const item=event.target.closest?.('a[data-menu-item]');
   #|   if(item&&root()?.contains(item))emit('follow-link');
   #| },{...options,capture:true});
   #| document.addEventListener('pointermove',event=>{
   #|   const moved=event.clientX!==pointerX||event.clientY!==pointerY;pointerX=event.clientX;pointerY=event.clientY;if(!moved)return;
   #|   const menu=root(),item=event.target.closest?.('[data-menu-item]');
-  #|   if(!menu?.contains(item)||item===hoveredItem||item.disabled)return;hoveredItem=item;
+  #|   if(menu?.hasAttribute('data-menu-sheet')||!menu?.contains(item)||item===hoveredItem||item.disabled)return;hoveredItem=item;
   #|   emit('hover',{item:item.dataset.menuItem,depth:Number(item.closest('[data-menu-depth]').dataset.menuDepth)});
   #| },options);
   #| document.addEventListener('pointerdown',event=>{
   #|   cancelHover();
   #|   const menu=root();
   #|   if(!menu||event.target.closest?.('[data-menu-trigger]')?.dataset.menuTrigger===id)return;
+  #|   if (menu.hasAttribute('data-menu-sheet') && event.target === menu) {
+  #|     const { left, top, right, bottom } = menu.getBoundingClientRect();
+  #|     if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) {
+  #|       event.preventDefault();
+  #|       emit('outside');
+  #|       return;
+  #|     }
+  #|   }
   #|   if(menu.contains(event.target)){
-  #|     if(!event.target.closest?.('[data-ui-selectable], a[data-menu-item]'))event.preventDefault();
+  #|     if(event.pointerType !== 'touch' && !event.target.closest?.('[data-ui-selectable], a[data-menu-item]'))event.preventDefault();
   #|     return;
   #|   }
   #|   emit('outside');
@@ -149,22 +169,46 @@ extern "js" fn attach(
   #| let frame=0;const schedule=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;sync();});};
   #| const native=CSS.supports('anchor-name','--menu-test')&&CSS.supports('anchor-scope','--menu-test')&&CSS.supports('position-area','bottom span-left')&&CSS.supports('top','anchor(top)')&&CSS.supports('position-try-fallbacks','flip-inline');
   #| const set=(element,key,value)=>{if(element.style.getPropertyValue(key)!==value)element.style.setProperty(key,value);};
+  #| const syncSheet = (menu, sheet) => {
+  #|   if (sheet && !menu.hasAttribute('data-menu-sheet')) {
+  #|     menu.dataset.positioning = 'sheet';
+  #|     menu.style.removeProperty('left');
+  #|     menu.style.removeProperty('top');
+  #|     menu.style.visibility = 'visible';
+  #|   }
+  #|   syncPopupSheet(menu, 'menu', sheet);
+  #|   if (!sheet && menu.dataset.positioning === 'sheet') {
+  #|     menu.removeAttribute('popover');
+  #|     delete menu.dataset.positioning;
+  #|   }
+  #| };
   #| const sync=()=>{
   #|   const menu=root(),ownerEl=host();
   #|   if(!menu){triggerLocks.delete(id);clearTrigger();if(ownerEl?.getAttribute('aria-controls')===id){ownerEl.removeAttribute('aria-controls');ownerEl.removeAttribute('aria-expanded');ownerEl.removeAttribute('aria-activedescendant');}return;}
+  #|   const sheet = wantsSheet(menu);
+  #|   syncSheet(menu, sheet);
   #|   const panels=[menu,...menu.querySelectorAll('[data-menu-depth]')],suggestions=menu.dataset.menuMode==='suggestions';
+  #|   const pane = menu.classList.contains('editor-floating') && menu.closest('[data-editor-scrollport]');
+  #|   const surface = pane && menu.closest('.blocks-surface');
+  #|   let contentPositioned = !!pane && !menu.closest('[data-positioning="docked"]');
+  #|   const viewport = window.visualViewport;
+  #|   const bounds = pane ? pane.getBoundingClientRect() : null;
+  #|   const leftEdge = Math.max(bounds?.left ?? 0, viewport?.offsetLeft ?? 0);
+  #|   const topEdge = Math.max(bounds?.top ?? 0, viewport?.offsetTop ?? 0);
+  #|   const rightEdge = Math.min(bounds?.right ?? innerWidth, (viewport?.offsetLeft ?? 0) + (viewport?.width ?? innerWidth));
+  #|   const bottomEdge = Math.min(bounds?.bottom ?? innerHeight, (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight));
   #|   if(menu.dataset.menuAnchor==='trigger'){
   #|     triggerLocks.set(id,{owner,target:menu.dataset.menuTarget});cancelHover();
   #|     const trigger=[...document.querySelectorAll('[data-menu-trigger]')].find(el=>el.dataset.menuTrigger===id&&el.dataset.menuTarget===menu.dataset.menuTarget);
   #|     if(!trigger){menu.style.visibility='hidden';return;}
-  #|     const anchored=native&&menu.dataset.menuPositioning!=='fallback';
-  #|     menu.dataset.positioning=anchored?'anchor':'fallback';const box=menu.getBoundingClientRect();set(menu,'--ui-menu-width',`${box.width}px`);set(menu,'--ui-menu-height',`${box.height}px`);
+  #|     contentPositioned &&= !trigger.closest('[data-positioning="docked"]');
+  #|     const anchored=native&&!contentPositioned&&menu.dataset.menuPositioning!=='fallback';
+  #|     if (sheet) clearTrigger();
+  #|     else {
+  #|     menu.dataset.positioning=anchored?'anchor':surface?'surface':'fallback';const box=menu.getBoundingClientRect();set(menu,'--ui-menu-width',`${box.width}px`);set(menu,'--ui-menu-height',`${box.height}px`);
   #|     if(anchored){if(rootTrigger!==trigger){clearTrigger();rootTrigger=trigger;triggerName=trigger.style.anchorName;trigger.style.anchorName=`--${id}-trigger`;}set(menu,'--ui-menu-anchor',`--${id}-trigger`);}
   #|     else{
-  #|       const target=trigger.getBoundingClientRect(),host=menu.offsetParent,base=host?.getBoundingClientRect();
-  #|       const viewport=window.visualViewport;
-  #|       const leftEdge=viewport?.offsetLeft??0,topEdge=viewport?.offsetTop??0;
-  #|       const rightEdge=leftEdge+(viewport?.width??innerWidth),bottomEdge=topEdge+(viewport?.height??innerHeight);
+  #|       const target=trigger.getBoundingClientRect(),host=surface||menu.offsetParent,base=host?.getBoundingClientRect();
   #|       const left=menu.dataset.menuAlign==='end'?target.right-box.width:target.left;
   #|       let top=target.bottom+6;
   #|       if(top+box.height>bottomEdge-8)top=Math.max(topEdge+8,target.top-box.height-6);
@@ -173,18 +217,25 @@ extern "js" fn attach(
   #|       set(menu,'top',`${top-(base?.top??0)+(host?.scrollTop??0)}px`);
   #|     }
   #|     menu.style.visibility='visible';
+  #|     }
   #|   }
   #|   for(const panel of panels){
+  #|     if (sheet && panel.dataset.menuCurrent !== 'true') continue;
   #|     const active=document.getElementById(panel.getAttribute('aria-activedescendant'));
   #|     if(active&&panel.dataset.lastActive!==active.id){panel.dataset.lastActive=active.id;const list=active.parentElement,a=active.getBoundingClientRect(),b=list.getBoundingClientRect();if(a.top<b.top)list.scrollTop+=a.top-b.top;else if(a.bottom>b.bottom)list.scrollTop+=a.bottom-b.bottom;}
   #|     if(panel===menu)continue;
-  #|     panel.dataset.positioning=native?'anchor':'fallback';
+  #|     if (sheet) {
+  #|       panel.style.visibility = 'visible';
+  #|       continue;
+  #|     }
+  #|     const anchored = native && !contentPositioned;
+  #|     panel.dataset.positioning=anchored?'anchor':surface?'surface':'fallback';
   #|     const box=panel.getBoundingClientRect();set(panel,'--ui-menu-height',`${box.height}px`);set(panel,'--ui-menu-width',`${box.width}px`);
-  #|     if(!native){
+  #|     if(!anchored){
   #|       const trigger=document.getElementById(panel.dataset.menuParentItem);if(!trigger)continue;
-  #|       const target=trigger.getBoundingClientRect(),base=panel.offsetParent.getBoundingClientRect();let left=target.right+4;if(left+box.width>innerWidth-8)left=target.left-box.width-4;
-  #|       set(panel,'left',`${Math.max(8,Math.min(left,innerWidth-box.width-8))-base.left+panel.offsetParent.scrollLeft}px`);
-  #|       set(panel,'top',`${Math.max(8,Math.min(target.top,innerHeight-box.height-8))-base.top+panel.offsetParent.scrollTop}px`);
+  #|       const target=trigger.getBoundingClientRect(),host=surface||panel.offsetParent,base=host.getBoundingClientRect();let left=target.right+4;if(left+box.width>rightEdge-8)left=target.left-box.width-4;
+  #|       set(panel,'left',`${Math.max(leftEdge+8,Math.min(left,rightEdge-box.width-8))-base.left+host.scrollLeft}px`);
+  #|       set(panel,'top',`${Math.max(topEdge+8,Math.min(target.top,bottomEdge-box.height-8))-base.top+host.scrollTop}px`);
   #|     }
   #|     panel.style.visibility='visible';
   #|   }
@@ -195,8 +246,15 @@ extern "js" fn attach(
   #| };
   #| const resize=new ResizeObserver(schedule);let observed=[];
   #| const refresh=()=>{const menu=root(),panels=menu?[menu,...menu.querySelectorAll('[data-menu-depth]')]:[];if(panels.length!==observed.length||panels.some((panel,i)=>observed[i]!==panel)){resize.disconnect();observed=panels;panels.forEach(panel=>resize.observe(panel));}sync();};
-  #| if(!native)window.addEventListener('scroll',schedule,{...options,capture:true,passive:true});
+  #| window.addEventListener('scroll', event => {
+  #|   const pane = root()?.closest('[data-editor-scrollport]');
+  #|   if (!native || (pane &&
+  #|       pane.scrollTop >= -1 && pane.scrollTop <= pane.scrollHeight - pane.clientHeight + 1 &&
+  #|       (event.target === pane || pane.contains(event.target)))) schedule();
+  #| }, {...options,capture:true,passive:true});
   #| window.addEventListener('resize',schedule,options);
+  #| window.visualViewport?.addEventListener('resize', () => { if (wantsSheet(root())) schedule(); }, options);
+  #| window.visualViewport?.addEventListener('scroll', () => { if (wantsSheet(root())) schedule(); }, options);
   #| const registry=document[Symbol.for('ourdocs.menu.v1')] ||= new Map();registry.set(id,refresh);
   #| return {dispose(){cancelHover();clearTrigger();triggerLocks.delete(id);abort.abort();resize.disconnect();cancelAnimationFrame(frame);registry.delete(id);const el=host();if(el?.getAttribute('aria-controls')===id){el.removeAttribute('aria-controls');el.removeAttribute('aria-expanded');el.removeAttribute('aria-activedescendant');}}};
   #|}

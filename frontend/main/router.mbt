@@ -173,8 +173,7 @@ fn enter_workspace(user : User) -> @rabbita.Cmd {
   if !invitation.is_empty() && !path.has_prefix("/invitations/") {
     return @nav.replace_url("/invitations/" + invitation)
   }
-  if path == "/" ||
-    path == "/login" ||
+  if path == "/login" ||
     path == "/register" ||
     path == "/forgot-password" ||
     path == "/reset-password" {

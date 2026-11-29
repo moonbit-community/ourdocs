@@ -38,6 +38,55 @@ test "application seed imports natural structured documents once without overwri
     assert_false(
       document.plain_text().contains("This version exposes read operations"),
     )
+    match id {
+      "welcome" => assert_eq(saved.schema_version, 1)
+      "product-notes" => {
+        let table_id = "product-notes-review-table"
+        let table = document.table(table_id).unwrap()
+        assert_eq(table.rows, ["check", "read", "write", "reopen"])
+        assert_true(table.merges.is_empty())
+        assert_eq(table.fill_column, Some("evidence"))
+        assert_true(table.header_row && table.header_column)
+        assert_eq(
+          document.quote_paths()[document.block_leaves(table_id)[0].id][0],
+          @core.list_content_id("product-notes-review-board"),
+        )
+      }
+      "design-principles" =>
+        assert_true(document.leaves().any(leaf => leaf.kind is Heading(4)))
+      "weekly-notes" => {
+        let tasks = document.leaves().filter(leaf => leaf.kind.is_todo())
+        assert_true(tasks.any(leaf => leaf.kind.todo_checked()))
+        assert_true(tasks.any(leaf => leaf.kind.todo_due() is Some(_)))
+        assert_eq(document.mentions().map(mention => mention.user_id), [
+          "charlie",
+        ])
+        let page = store.document_comments(alice, id, false, 0L)
+        guard page.threads is [thread] else {
+          fail("Expected one seeded comment thread")
+        }
+        let target = thread.target.unwrap()
+        let range = session
+          .resolve_text_range(
+            @base64.decode(target.anchor),
+            @base64.decode(target.focus),
+          )
+          .unwrap()
+        assert_eq(range.text, thread.quote)
+        assert_eq(thread.document_revision, 1)
+        assert_eq(thread.reply_count, 1)
+      }
+      "architecture" =>
+        assert_true(
+          document
+          .leaves()
+          .any(leaf => {
+            leaf.kind.code_filename() == "next_step.mbt" &&
+            leaf.kind.code_display().line_numbers
+          }),
+        )
+      _ => ()
+    }
     has_quotes = has_quotes ||
       document.blocks.any(block => block is Quote(_, _))
     for leaf in document.leaves() {

@@ -55,6 +55,7 @@
     "test:editor:interactions": "node scripts/editor-interactions-browser-test.mjs",
     "test:editor:navigation": "node scripts/editor-navigation-browser-test.mjs",
     "test:editor:pointer-selection": "node scripts/editor-pointer-selection-browser-test.mjs",
+    "test:editor:touch-selection": "node scripts/editor-touch-selection-browser-test.mjs",
     "test:editor:floating": "node scripts/editor-floating-browser-test.mjs",
     "test:editor:formatting": "node scripts/editor-formatting-browser-test.mjs",
     "test:editor:sorting": "node scripts/editor-sorting-browser-test.mjs",

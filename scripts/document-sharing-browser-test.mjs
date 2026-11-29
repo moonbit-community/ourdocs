@@ -213,7 +213,7 @@ try {
   await roles.waitFor({ state: 'hidden' });
   await dialog.getByRole('button', { name: 'Close sharing', exact: true }).press('Escape');
   await dialog.waitFor({ state: 'hidden' });
-  assert.ok(await share.evaluate(el => document.activeElement === el));
+  await alice.waitForFunction(() => document.activeElement?.id === 'reader-actions-trigger');
   await alice.setViewportSize({ width: 1440, height: 900 });
 
   const bob = await page();
@@ -324,7 +324,7 @@ try {
   const claimPath = '/api/document-shares/claim';
   await role.click();
   await roles.getByRole('option', { name: 'Join space' }).click();
-  await dialog.getByText('Anyone with this link can sign in and join the entire space as a member.').waitFor();
+  await dialog.getByText('People eligible for space membership can sign in and use this link to join the entire space.').waitFor();
   await dialog.getByRole('button', { name: 'Create link' }).click();
   await linkInput.waitFor();
   const revokedInvitation = await linkInput.inputValue();

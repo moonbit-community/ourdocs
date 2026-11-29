@@ -123,6 +123,7 @@ fn node_action_ids(
         ids.push("turn")
       }
       if kind.is_list() {
+        ids.push("open-list-content")
         if snapshot.document.can_indent_list(block) {
           ids.push("indent-list")
         }
@@ -181,20 +182,6 @@ fn command_tree(
     language,
     snapshot,
     images~,
-  )
-}
-
-///|
-fn block_command_tree(
-  block : String,
-  language : String,
-  snapshot : @core.Snapshot,
-) -> Array[@menu.Item] {
-  command_choices(
-    BlockMenu(block),
-    node_choices(snapshot, block, language),
-    language,
-    snapshot,
   )
 }
 

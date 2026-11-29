@@ -350,7 +350,10 @@ pub fn create(
   continue_writing? : @rabbita.Val[String],
   paragraph_placeholder? : @rabbita.Val[String],
   heading_fold_labels? : @rabbita.Val[HeadingFoldLabels],
+  selection_handle_labels? : @rabbita.Val[(String, String)],
   table_labels? : @rabbita.Val[TableLabels],
+  table_block_actions? : @rabbita.Val[String],
+  table_fill_column_label? : @rabbita.Val[String],
   todo_label? : @rabbita.Val[String],
   todo_due_badge? : @rabbita.Val[TodoDueRenderer],
   images? : @rabbita.Val[Map[String, ImageDisplay]],
@@ -512,7 +515,7 @@ pub fn create(
     paragraph_placeholder.unwrap_or(label.map(_ => "")),
     (labels, placeholder) => (labels, placeholder),
   )
-  let labels = labels.map2(
+  let labels = labels.map4(
     table_labels.unwrap_or(
       label.map(_ => {
         table: "Table",
@@ -526,7 +529,16 @@ pub fn create(
         cell: "Select cell",
       }),
     ),
-    (labels, table) => (labels, table),
+    table_block_actions.unwrap_or(label.map(_ => "")),
+    table_fill_column_label.unwrap_or(label.map(_ => "Uses remaining width")),
+    (labels, selectors, block_actions, fill_column) => {
+      let table_chrome : TableChromeLabels = {
+        selectors,
+        block_actions,
+        fill_column,
+      }
+      (labels, table_chrome)
+    },
   )
   let images_enabled = images is Some(_)
   let labels = labels.map2(todo_label.unwrap_or(label.map(_ => "Task")), (
@@ -577,12 +589,20 @@ pub fn create(
     )
   })
   let view = render_state.view6(
-    label,
+    label.map2(
+      selection_handle_labels.unwrap_or(
+        @rabbita.Val::constant(
+          ("Adjust selection start", "Adjust selection end"),
+        ),
+      ),
+      (label, handles) => (label, handles),
+    ),
     unsupported,
     labels,
     images,
     image_labels,
-    (state, label, unsupported, labels, images, image_labels) => {
+    (state, text_labels, unsupported, labels, images, image_labels) => {
+      let (label, (selection_start, selection_end)) = text_labels
       let (state, copies, folds, picker) = state
       let ((labels, todo_label), todo_due_badge) = labels
       let (
@@ -596,7 +616,7 @@ pub fn create(
           ),
           placeholder,
         ),
-        table_labels,
+        table_chrome,
       ) = labels
       if !supported() {
         @html.div(
@@ -606,6 +626,21 @@ pub fn create(
         )
       } else {
         let snapshot = state.snapshot
+        let selection_handles = [
+          ("start", selection_start),
+          ("end", selection_end),
+        ].map(pair => {
+          let (handle, caption) = pair
+          @html.button(
+            type_="button",
+            class="blocks-selection-handle",
+            attrs=@html.Attrs::build()
+              .hidden(true)
+              .data_set("selection-handle", handle)
+              .aria_label(caption),
+            @html.nothing,
+          )
+        })
         @html.div(class="blocks-editor", [
           @html.div(
             id~,
@@ -675,7 +710,7 @@ pub fn create(
                 },
                 (wrap_label, code_view_labels, code_display_options.render),
                 state.composing,
-                table_labels,
+                table_chrome,
                 todo_label,
                 todo_due_badge.render,
                 folds,
@@ -722,6 +757,7 @@ pub fn create(
               .aria_hidden("true"),
             @html.nothing,
           ),
+          @html.fragment(selection_handles),
         ])
       }
     },
@@ -939,7 +975,7 @@ fn render_blocks(
   code_copy : (String, String) -> (@html.Html, @html.Html),
   code_options : (String, CodeViewLabels, (CodeDisplayOptions) -> @html.Html),
   composing : Bool,
-  table_labels : TableLabels,
+  table_chrome : TableChromeLabels,
   todo_label : String,
   todo_due_badge : (String, @core.TodoDue, Bool, Bool) -> @html.Html,
   folds : HeadingFolds,
@@ -1222,7 +1258,7 @@ fn render_blocks(
               checked~,
               class="blocks-todo-checkbox",
               attrs=@html.Attrs::build()
-                .disabled(disabled)
+                .aria_disabled(composing.to_string())
                 .data_set("todo-checkbox", id)
                 .aria_label(todo_label)
                 .aria_labelledby(
@@ -1248,8 +1284,8 @@ fn render_blocks(
       if blocks.get(cursor) is Some(Quote(key, nested)) &&
         @core.list_content_owner(key) == Some(id) {
         let rendered = render_blocks(
-          owner, nested, emit, labels, code_language_picker, disabled, images, image_labels,
-          image_action, code_copy, code_options, composing, table_labels, todo_label,
+          owner, nested, emit, labels, code_language_picker, read_only, images, image_labels,
+          image_action, code_copy, code_options, composing, table_chrome, todo_label,
           todo_due_badge, folds, paragraph_placeholder, placeholder_block, empty_inline_codes,
           selection_path,
         )
@@ -1300,7 +1336,11 @@ fn render_blocks(
       } else {
         "ul"
       },
-      attrs.role("list"),
+      if kind.is_todo() {
+        attrs.role("list")
+      } else {
+        attrs
+      },
       items,
     )
   }
@@ -1337,6 +1377,7 @@ fn render_blocks(
         cursor += 1
       }
       Table(id, data) => {
+        let table_labels = table_chrome.selectors
         let cols : Map[String, @html.Html] = Map([])
         for column in data.columns {
           cols[column.id] = @html.node(
@@ -1366,7 +1407,7 @@ fn render_blocks(
             let (row_span, column_span) = data.cell_span(row, column.id)
             let cell = @core.table_cell_id(id, row, column.id)
             let head = (index == 0 && data.header_row) ||
-              (column_index == 0 && data.header_column)
+              (column_index == 0 && data.header_column && column_span == 1)
             let attrs = @html.Attrs::build()
               .data_set("table-cell", cell)
               .data_set("cell-row", row)
@@ -1418,14 +1459,14 @@ fn render_blocks(
               emit,
               labels,
               code_language_picker,
-              disabled,
+              read_only,
               images,
               image_labels,
               image_action,
               code_copy,
               code_options,
               composing,
-              table_labels,
+              table_chrome,
               todo_label,
               todo_due_badge,
               folds,
@@ -1549,7 +1590,7 @@ fn render_blocks(
             if disabled {
               @html.nothing
             } else {
-              table_axis_controls(owner, id, data, table_labels)
+              table_axis_controls(owner, id, data, table_chrome)
             },
           ],
         )
@@ -1557,8 +1598,8 @@ fn render_blocks(
       }
       Quote(id, children) => {
         let content = render_blocks(
-          owner, children, emit, labels, code_language_picker, disabled, images,
-          image_labels, image_action, code_copy, code_options, composing, table_labels,
+          owner, children, emit, labels, code_language_picker, read_only, images,
+          image_labels, image_action, code_copy, code_options, composing, table_chrome,
           todo_label, todo_due_badge, folds, paragraph_placeholder, placeholder_block,
           empty_inline_codes, selection_path,
         )
