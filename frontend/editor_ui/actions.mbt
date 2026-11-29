@@ -444,6 +444,13 @@ fn execute_action(
   guard leaves.iter().find_first(leaf => leaf.id == block) is Some(leaf) else {
     return (close, @rabbita.none)
   }
+  if action == "open-list-content" {
+    guard leaf.kind.is_list() else { return (close, editor.focus) }
+    return (
+      close,
+      editor.commands([Select(leaf.start, leaf.start), ModifiedEnter]),
+    )
+  }
   if action == "indent-list" || action == "outdent-list" {
     return (
       close,

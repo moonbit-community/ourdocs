@@ -123,6 +123,7 @@ fn node_action_ids(
         ids.push("turn")
       }
       if kind.is_list() {
+        ids.push("open-list-content")
         if snapshot.document.can_indent_list(block) {
           ids.push("indent-list")
         }
