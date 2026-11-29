@@ -261,19 +261,17 @@ test "block action plans and conversions reflect structural capabilities" {
 }
 
 ///|
-test "table selection hosts share structural menus and commands without a floating table rail" {
+test "table block menu offers structural commands without a floating table rail" {
   let initial = @core.State::new(@core.Document::empty())
     .unwrap()
     .apply(InsertTable("b0", true))
   let snapshot = initial.snapshot()
   let table = snapshot.document.blocks[0].id()
   assert_eq(rail_blocks(test_chrome(hovered=table), snapshot), [])
-  let items = block_command_tree(table, "en", snapshot)
-  assert_eq(
-    items.map(item => item.id),
-    command_tree(test_chrome(surface=BlockMenu(table)), "en", snapshot).map(item => {
-      item.id
-    }),
+  let items = command_tree(
+    test_chrome(surface=BlockMenu(table)),
+    "en",
+    snapshot,
   )
   assert_true(
     items.any(item => {
@@ -293,9 +291,6 @@ test "table selection hosts share structural menus and commands without a floati
     block_action_commands(snapshot, table, "delete"),
     Some([DeleteBlock(table)]),
   )
-  assert_true(grid_action_leaves_selection("table", "insert:heading2"))
-  assert_false(grid_action_leaves_selection("table", "table-header-row"))
-  assert_false(grid_action_leaves_selection("column", "align-center"))
 }
 
 ///|

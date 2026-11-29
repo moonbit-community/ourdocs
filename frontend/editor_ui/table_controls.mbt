@@ -50,23 +50,6 @@ priv enum GridMsg {
 }
 
 ///|
-fn grid_action_leaves_selection(axis : String, action : String) -> Bool {
-  action == "delete" ||
-  (
-    axis == "table" &&
-    (
-      action == "duplicate" ||
-      action == "move-up" ||
-      action == "move-down" ||
-      action == "insert" ||
-      action == "insert-before" ||
-      action.has_prefix("insert:") ||
-      action.has_prefix("insert-before:")
-    )
-  )
-}
-
-///|
 #derive(FromJson)
 priv struct GridEvent {
   kind : String
@@ -175,25 +158,47 @@ fn grid_items(
       ),
     ]
   }
+  let clear = @menu.Item::new(
+    "clear",
+    @i18n.text(language, "editor.tableClearCells"),
+    icon="paragraph",
+  )
   if state.axis == "table" {
     return [
-      ..block_command_tree(state.table, language, snapshot),
       @menu.Item::new(
-        "clear",
-        @i18n.text(language, "editor.tableClearCells"),
-        icon="paragraph",
+        "table-header-row",
+        @i18n.text(language, "editor.tableHeaderRow"),
+        icon="table-header-row",
+        checked=Some(table.header_row),
       ),
+      @menu.Item::new(
+        "table-header-column",
+        @i18n.text(language, "editor.tableHeaderColumn"),
+        icon="table-header-column",
+        checked=Some(table.header_column),
+      ),
+      @menu.Item::new(
+        "table-alignment",
+        @i18n.text(language, "editor.tableAlignment"),
+        icon="align-left",
+        children=block_alignment_choices(
+          language,
+          "table",
+          table.alignment is Center,
+        ),
+      ),
+      @menu.Item::new(
+        "table-reset-row-heights",
+        @i18n.text(language, "editor.tableResetAllRowHeights"),
+        icon="align-middle",
+      ),
+      @menu.Item::separator(),
+      clear,
     ]
   }
   let column = state.axis == "column"
   if state.axis == "cells" {
-    return [
-      @menu.Item::new(
-        "clear",
-        @i18n.text(language, "editor.tableClearCells"),
-        icon="paragraph",
-      ),
-    ]
+    return [clear]
   }
   [
     @menu.Item::new(
@@ -230,11 +235,7 @@ fn grid_items(
         table.rows.length() >= 200
       },
     ),
-    @menu.Item::new(
-      "clear",
-      @i18n.text(language, "editor.tableClearCells"),
-      icon="paragraph",
-    ),
+    clear,
     @menu.Item::new(
       "reset-size",
       @i18n.text(
@@ -261,8 +262,7 @@ fn grid_action(
   let column = state.axis == "column"
   let (rows, columns) = table.selection_cells(state.selection)
   if state.axis == "table" &&
-    block_action_commands((editor.read)(), state.table, action)
-    is Some(commands) {
+    table_setting_commands(table, state.table, action) is Some(commands) {
     return editor.commands(commands)
   }
   if action == "reset-size" {
@@ -354,6 +354,9 @@ fn grid_action(
     )
   }
   if action == "delete" {
+    if state.axis == "table" {
+      return editor.command(DeleteBlock(state.table))
+    }
     if state.axis == "cells" {
       return editor.command(ClearTableCells(state.table, rows, columns))
     }
@@ -602,7 +605,7 @@ fn table_controls(
           } else {
             None
           }
-          let next = if grid_action_leaves_selection(state.axis, action) {
+          let next = if action == "delete" {
             { ..empty, last_color: state.last_color, }
           } else {
             {
@@ -892,7 +895,7 @@ fn table_controls(
           )
           match result.effect {
             Run(action) => {
-              let next = if grid_action_leaves_selection(state.axis, action) {
+              let next = if action == "delete" {
                 empty
               } else {
                 { ..state, popup: "", menu: result.state, }
@@ -937,12 +940,7 @@ fn table_controls(
       ])
     },
   )
-  let tips = table_tips_view(
-    editor.id + "-grid-tips",
-    language,
-    state.map(state => state.axis == "table" && state.popup == "more"),
-  )
-  state.view4(language, editor.state, tips, (state, language, view, tips) => {
+  state.view3(language, editor.state, (state, language, view) => {
     let state = grid_coverage(state, view.snapshot)
     if state.table.is_empty() ||
       view.read_only ||
@@ -993,29 +991,22 @@ fn table_controls(
                 "editor.tableRow"
               },
             ),
-            heading=@html.fragment([
-              @html.text(
-                @i18n.text(
-                  language,
-                  if state.popup == "alignment" {
-                    "editor.tableCellAlignment"
-                  } else if state.axis == "table" {
-                    "editor.table"
-                  } else if state.axis == "cells" {
-                    "editor.tableCells"
-                  } else if state.axis == "column" {
-                    "editor.tableColumn"
-                  } else {
-                    "editor.tableRow"
-                  },
-                ),
+            heading=@html.text(
+              @i18n.text(
+                language,
+                if state.popup == "alignment" {
+                  "editor.tableCellAlignment"
+                } else if state.axis == "table" {
+                  "editor.table"
+                } else if state.axis == "cells" {
+                  "editor.tableCells"
+                } else if state.axis == "column" {
+                  "editor.tableColumn"
+                } else {
+                  "editor.tableRow"
+                },
               ),
-              if state.axis == "table" && state.popup == "more" {
-                tips
-              } else {
-                @html.nothing
-              },
-            ]),
+            ),
             footer=@html.div(
               class="ui-menu-footer",
               @i18n.text(language, "editor.tableMenuKeys"),

@@ -60,6 +60,16 @@ try{
  'setting a fixed width clears the visual and accessible fill status');
  check(Math.abs(parseFloat(await table.locator('col').first().evaluate(el=>el.style.width))-fillWidth-25)<2,'fill column can resize from a lower border');
  box=await cells.nth(4).boundingBox();await drag(box.x+box.width/2,box.y+box.height-1,0,50);
+ const corner = surface.locator('[data-table-axis=table]');
+ await revealTableControls(corner);
+ await corner.click();
+ await panel.locator('[data-grid-action=more]').click();
+ await panel.locator('[data-menu-item=table-reset-row-heights]').click();
+ await converge();
+ check(await rows.evaluateAll(nodes => nodes.every(el => el.style.height === '45px')), 'whole-table selection More clears every row minimum');
+ await undo();
+ check(await rows.nth(1).evaluate(el => el.style.height) !== '45px', 'reset from the whole-table selection menu is undoable');
+ await page.keyboard.press('Escape');
  await openTableActions(surface.locator('[data-table-id]'));await panel.locator('[data-menu-item=table-reset-row-heights]').click();await converge();
  check(await rows.evaluateAll(nodes=>nodes.every(el=>el.style.height==='45px')),'table menu clears every row minimum');
  await undo();check(await rows.nth(1).evaluate(el=>el.style.height)!=='45px','clearing all row heights is one undo action');

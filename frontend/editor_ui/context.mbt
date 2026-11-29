@@ -185,20 +185,6 @@ fn command_tree(
 }
 
 ///|
-fn block_command_tree(
-  block : String,
-  language : String,
-  snapshot : @core.Snapshot,
-) -> Array[@menu.Item] {
-  command_choices(
-    BlockMenu(block),
-    node_choices(snapshot, block, language),
-    language,
-    snapshot,
-  )
-}
-
-///|
 fn block_alignment_choices(
   language : String,
   block_type : String,
