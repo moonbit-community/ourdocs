@@ -44,22 +44,27 @@ extern "js" fn bind_select_events() -> Unit =
   #|
   #|  function position() {
   #|    if (!open) return;
-  #|    const { trigger, panel } = open;
+  #|    const { trigger, panel, surface } = open;
   #|    if (!trigger.isConnected || trigger.disabled || !panel.isConnected) return close();
   #|    const target = trigger.getBoundingClientRect();
-  #|    const width = document.documentElement.clientWidth;
-  #|    const height = document.documentElement.clientHeight;
-  #|    panel.style.setProperty('--ui-select-trigger-width', `${Math.min(target.width, width - 16)}px`);
-  #|    if (nativeAnchor) return;
-  #|    const below = height - target.bottom - 12;
-  #|    const above = target.top - 12;
+  #|    const pane = surface?.closest('[data-editor-scrollport]').getBoundingClientRect();
+  #|    const viewport = window.visualViewport;
+  #|    const left = Math.max(pane?.left ?? 0, viewport?.offsetLeft ?? 0);
+  #|    const top = Math.max(pane?.top ?? 0, viewport?.offsetTop ?? 0);
+  #|    const right = Math.min(pane?.right ?? innerWidth, (viewport?.offsetLeft ?? 0) + (viewport?.width ?? innerWidth));
+  #|    const bottom = Math.min(pane?.bottom ?? innerHeight, (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight));
+  #|    panel.style.setProperty('--ui-select-trigger-width', `${Math.min(target.width, right - left - 16)}px`);
+  #|    if (nativeAnchor && !surface) return;
+  #|    const below = bottom - target.bottom - 12;
+  #|    const above = target.top - top - 12;
   #|    const wanted = Math.min(open.list.scrollHeight + (open.search?.offsetHeight || 0) + 8, 240);
   #|    const flip = below < wanted && above > below;
   #|    panel.style.maxHeight = `${Math.max(0, Math.min(240, flip ? above : below))}px`;
   #|    const box = panel.getBoundingClientRect();
   #|    const start = getComputedStyle(trigger).direction === 'rtl' ? target.right - box.width : target.left;
-  #|    panel.style.left = `${Math.max(8, Math.min(start, width - box.width - 8))}px`;
-  #|    panel.style.top = `${flip ? target.top - box.height - 4 : target.bottom + 4}px`;
+  #|    const origin = surface?.getBoundingClientRect();
+  #|    panel.style.left = `${Math.max(left + 8, Math.min(start, right - box.width - 8)) - (origin?.left ?? 0)}px`;
+  #|    panel.style.top = `${(flip ? target.top - box.height - 4 : target.bottom + 4) - (origin?.top ?? 0)}px`;
   #|  }
   #|
   #|  const observer = new MutationObserver(records => {
@@ -76,17 +81,20 @@ extern "js" fn bind_select_events() -> Unit =
   #|    const list = document.getElementById(trigger.getAttribute('aria-controls'));
   #|    if (!panel || !list || trigger.disabled) return;
   #|    const search = panel.querySelector('[data-ui-select-search]');
-  #|    if (nativeAnchor) {
+  #|    // Editor language menus belong to the document layer, including in table cells.
+  #|    const surface = trigger.closest('[data-code-language-select]') &&
+  #|      trigger.closest('[data-editor-scrollport]') ? trigger.closest('.blocks-surface') : null;
+  #|    if (nativeAnchor && !surface) {
   #|      const anchor = `--select-${CSS.escape(trigger.id)}`;
   #|      trigger.style.setProperty('anchor-name', anchor);
   #|      panel.style.setProperty('position-anchor', anchor);
   #|      panel.setAttribute('data-select-anchor', '');
   #|    }
-  #|    if (nativePopover) panel.showPopover({ source: trigger });
+  #|    if (nativePopover && !surface) panel.showPopover({ source: trigger });
   #|    panel.setAttribute('data-select-open', '');
   #|    trigger.setAttribute('aria-expanded', 'true');
   #|    search?.setAttribute('aria-expanded', 'true');
-  #|    open = { trigger, panel, list, search, active: null };
+  #|    open = { trigger, panel, list, search, surface, active: null };
   #|    position();
   #|    const items = options();
   #|    highlight(items.find(option => option.getAttribute('aria-selected') === 'true')
@@ -168,6 +176,8 @@ extern "js" fn bind_select_events() -> Unit =
   #|  }, true);
   #|  window.addEventListener('resize', position, { passive: true });
   #|  window.addEventListener('scroll', event => {
+  #|    const pane = open?.surface?.closest('[data-editor-scrollport]');
+  #|    if (pane && (pane.scrollTop < -1 || pane.scrollTop > pane.scrollHeight - pane.clientHeight + 1)) return;
   #|    if (open && event.target !== open.list) position();
   #|  }, { capture: true, passive: true });
   #|}

@@ -15,11 +15,13 @@ extern "js" fn attach_floating(
   #| const name=`--${id}-floating`;
   #| let anchor=null,frame=0,disposed=false,rails=new Map(),railCounter=0;
   #| const set=(element,key,value)=>{if(element.style.getPropertyValue(key)!==value)element.style.setProperty(key,value);};
+  #| const followsScrollport = owner => !!owner?.closest('[data-editor-scrollport]');
   #| const clearRail=()=>{for(const [block,value] of rails)block.style.anchorName=value.original;rails.clear();};
   #| const placeRail=(owner,root,state)=>{
   #|   const controls=[...(root?.querySelectorAll('[data-block-rail]')||[])],visible=new Set();
   #|   if(!owner||!state||state.readOnly||state.composing){clearRail();const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}return;}
   #|   if(!controls.length){const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}}
+  #|   const anchored = native && !followsScrollport(owner);
   #|   for(const rail of controls){
   #|     const block=[...owner.querySelectorAll('[data-block-id],[data-quote-id],[data-table-id]')].find(element=>(element.dataset.blockId||element.dataset.quoteId||element.dataset.tableId)===rail.dataset.blockRail);
   #|     if(!block||block.closest('[data-folded-content]')){rail.style.visibility='hidden';continue;}
@@ -54,18 +56,18 @@ extern "js" fn attach_floating(
   #|     const offset=rect.left-left;
   #|     const y=fold?(fold.height-rail.offsetHeight)/2:target===block?0:(rect.height-rail.offsetHeight)/2;
   #|     rail.toggleAttribute('data-trailing-rail',!!trailing);
-  #|     rail.dataset.positioning=native?'anchor':'fallback';
+  #|     rail.dataset.positioning=anchored?'anchor':'fallback';
   #|     // Only a new editor owner needs an explicit starting position. Repeated
   #|     // target changes keep one CSS transition and the browser's current value.
   #|     if(previous){
   #|       rail.dataset.motion='enter';
-  #|       const host=native?null:rail.offsetParent,base=host?.getBoundingClientRect();
+  #|       const host=anchored?null:rail.offsetParent,base=host?.getBoundingClientRect();
   #|       set(rail,'left',`${previous.left-(base?.left||0)+(host?.scrollLeft||0)}px`);
   #|       set(rail,'top',`${previous.top-(base?.top||0)+(host?.scrollTop||0)}px`);
   #|       rail.getBoundingClientRect();
   #|     }
   #|     if(changed){rail.dataset.motionTarget=blockId;rail.dataset.motion=initialized||previous?'move':'enter';}
-  #|     if(native){
+  #|     if(anchored){
   #|       if(!rails.has(target)){const anchor=`${name}-block-${++railCounter}`;rails.set(target,{original:target.style.anchorName,anchor});target.style.anchorName=anchor;}
   #|       set(rail,'--editor-anchor',rails.get(target).anchor);set(rail,'--editor-rail-offset',`${offset}px`);set(rail,'--editor-rail-y',`${y}px`);
   #|       rail.style.removeProperty('left');rail.style.removeProperty('top');
@@ -132,11 +134,19 @@ extern "js" fn attach_floating(
   #|   const base=parent.getBoundingClientRect();
   #|   // Content coordinates stay constant while any shared ancestor scrolls.
   #|   for(const [property,value] of Object.entries({left:rect.left-base.left+parent.scrollLeft,top:rect.top-base.top+parent.scrollTop,width:rect.right-rect.left,height:rect.bottom-rect.top}))set(anchor,property,`${Math.round(value*64)/64}px`);
-  #|   panel.dataset.positioning=native?'anchor':'fallback';
+  #|   // Absolute positioning keeps the pane's compositor-driven bounce.
+  #|   const pane = owner.closest('[data-editor-scrollport]');
+  #|   const anchored = native && !pane;
+  #|   const bounds = pane?.getBoundingClientRect();
+  #|   const topEdge = Math.max(0, bounds?.top ?? 0);
+  #|   const bottomEdge = Math.min(viewport ? viewport.offsetTop + viewport.height : innerHeight, bounds?.bottom ?? innerHeight);
+  #|   const leftEdge = Math.max(0, bounds?.left ?? 0);
+  #|   const rightEdge = Math.min(innerWidth, bounds?.right ?? innerWidth);
+  #|   panel.dataset.positioning=anchored?'anchor':'fallback';
   #|   set(panel,'--editor-anchor',name);
   #|   const box=panel.getBoundingClientRect(),backward=panel.dataset.floatingPanel==='selection'&&panel.dataset.selectionDirection==='backward',above=panel.dataset.floatingPanel==='selection'&&!backward;
   #|   set(panel,'--editor-panel-width',`${box.width}px`);
-  #|   if(native&&(panel.dataset.menuMode==='suggestions'||panel.hasAttribute('data-emoji-picker'))){
+  #|   if(anchored&&(panel.dataset.menuMode==='suggestions'||panel.hasAttribute('data-emoji-picker'))){
   #|     const height=`${box.height}px`;
   #|     // Reset the browser's remembered fallback when filtering resizes the menu.
   #|     if(panel.style.getPropertyValue('--editor-panel-height')!==height){
@@ -144,37 +154,42 @@ extern "js" fn attach_floating(
   #|       panel.toggleAttribute('data-retry-anchor',!panel.hasAttribute('data-retry-anchor'));
   #|     }
   #|   }
-  #|   if(!native){
+  #|   if(!anchored){
   #|     const gap=8,host=panel.offsetParent,hostBox=host.getBoundingClientRect();
   #|     let top=above?rect.top-box.height-gap:rect.bottom+gap;
-  #|     if(top<gap)top=rect.bottom+gap;
-  #|     if(top+box.height>innerHeight-gap)top=Math.max(gap,rect.top-box.height-gap);
-  #|     set(panel,'left',`${Math.max(gap,Math.min(backward?rect.right-box.width:rect.left,innerWidth-box.width-gap))-hostBox.left+host.scrollLeft}px`);
-  #|     set(panel,'top',`${Math.max(gap,top)-hostBox.top+host.scrollTop}px`);
+  #|     if(top<topEdge+gap)top=rect.bottom+gap;
+  #|     if(top+box.height>bottomEdge-gap)top=Math.max(topEdge+gap,rect.top-box.height-gap);
+  #|     set(panel,'left',`${Math.max(leftEdge+gap,Math.min(backward?rect.right-box.width:rect.left,rightEdge-box.width-gap))-hostBox.left+host.scrollLeft}px`);
+  #|     set(panel,'top',`${Math.max(topEdge+gap,top)-hostBox.top+host.scrollTop}px`);
   #|   }
   #|   set(panel,'visibility','visible');
   #|   // Native color panels use their toolbar's scoped CSS anchor. Only the
   #|   // existing compatibility path computes independent popup coordinates.
   #|   const colors=root.querySelector('[data-color-dialog]');
-  #|   if(colors)colors.dataset.positioning=native?'anchor':'fallback';
-  #|   if(colors&&!native){
+  #|   if(colors)colors.dataset.positioning=anchored?'anchor':'fallback';
+  #|   if(colors&&!anchored){
   #|     const toolbar=panel.querySelector('.editor-selection-toolbar').getBoundingClientRect(),trigger=panel.querySelector('.editor-color-split').getBoundingClientRect(),box=colors.getBoundingClientRect(),gap=6;
   #|     const host=colors.offsetParent,origin=host.getBoundingClientRect();
-  #|     const top=toolbar.bottom+gap+box.height<=innerHeight-8?toolbar.bottom+gap:Math.max(8,toolbar.top-box.height-gap);
-  #|     set(colors,'left',`${Math.max(8,Math.min(trigger.left,innerWidth-box.width-8))-origin.left+host.scrollLeft}px`);
+  #|     const top=toolbar.bottom+gap+box.height<=bottomEdge-8?toolbar.bottom+gap:Math.max(topEdge+8,toolbar.top-box.height-gap);
+  #|     set(colors,'left',`${Math.max(leftEdge+8,Math.min(trigger.left,rightEdge-box.width-8))-origin.left+host.scrollLeft}px`);
   #|     set(colors,'top',`${top-origin.top+host.scrollTop}px`);
   #|   }
   #|   if(colors)set(colors,'visibility','visible');
   #| };
   #| const schedule=()=>{if(!frame&&!disposed)frame=requestAnimationFrame(()=>{frame=0;place();});};
-  #| if(!native)window.addEventListener('scroll',schedule,{...options,capture:true,passive:true});
+  #| window.addEventListener('scroll', event => {
+  #|   const owner = document.getElementById(id);
+  #|   const pane = owner?.closest('[data-editor-scrollport]');
+  #|   if (pane && (pane.scrollTop < -1 || pane.scrollTop > pane.scrollHeight - pane.clientHeight + 1)) return;
+  #|   if (!native || (pane && (event.target === pane || pane.contains(event.target)))) schedule();
+  #| }, {...options,capture:true,passive:true});
   #| window.addEventListener('resize',schedule,options);
   #| compact.addEventListener('change', schedule, options);
   #| viewport?.addEventListener('resize', schedule, options);
   #| viewport?.addEventListener('scroll', schedule, options);
   #| const resize=new ResizeObserver(schedule);
   #| let observed=null,observedPanel=null,observedColors=null;
-  #| const refresh=()=>{const element=document.getElementById(id),root=document.querySelector(`[data-editor-chrome="${id}"]`),panel=root?.querySelector('[data-floating-panel]'),colors=root?.querySelector('[data-color-dialog]');if(element!==observed||panel!==observedPanel||colors!==observedColors){resize.disconnect();observed=element;observedPanel=panel;observedColors=colors;if(element)resize.observe(element);if(panel)resize.observe(panel);if(colors&&!native)resize.observe(colors);}place();};
+  #| const refresh=()=>{const element=document.getElementById(id),root=document.querySelector(`[data-editor-chrome="${id}"]`),panel=root?.querySelector('[data-floating-panel]'),colors=root?.querySelector('[data-color-dialog]');if(element!==observed||panel!==observedPanel||colors!==observedColors){resize.disconnect();observed=element;observedPanel=panel;observedColors=colors;if(element)resize.observe(element);if(panel)resize.observe(panel);if(colors&&(!native||followsScrollport(element)))resize.observe(colors);}place();};
   #| const api={place:refresh,dispose:()=>{disposed=true;const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}abort.abort();resize.disconnect();cancelAnimationFrame(frame);anchor?.remove();clearRail();placements.delete(id);}};
   #| placements.set(id,api);schedule();return api;
   #|}

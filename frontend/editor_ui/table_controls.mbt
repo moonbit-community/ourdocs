@@ -1077,7 +1077,16 @@ extern "js" fn attach_tables(
   #| const place=()=>{
   #|   const root=owner(),toolbar=chrome()?.querySelector('[data-grid-toolbar]'),cells=[...(root?.querySelectorAll('[data-cell-selected]')||[])];
   #|   if(!toolbar||!cells.length){anchor?.remove();anchor=null;lastToolbar=null;return;}
-  #|   const fill=chrome()?.querySelector('[data-grid-fill]');if(fill){const cell=cells[0].getBoundingClientRect();set(fill,'left',cell.right-4+'px');set(fill,'top',cell.bottom-4+'px');}
+  #|   const pane = root.closest('[data-editor-scrollport]');
+  #|   const anchored = native && !pane;
+  #|   const fill = chrome()?.querySelector('[data-grid-fill]');
+  #|   if (fill) {
+  #|     fill.dataset.positioning = anchored ? 'anchor' : 'fallback';
+  #|     const cell = cells[0].getBoundingClientRect();
+  #|     const origin = fill.offsetParent?.getBoundingClientRect();
+  #|     set(fill, 'left', `${cell.right - 4 - (origin?.left ?? 0)}px`);
+  #|     set(fill, 'top', `${cell.bottom - 4 - (origin?.top ?? 0)}px`);
+  #|   }
   #|   if (compactToolbar.matches) {
   #|     anchor?.remove();
   #|     anchor = null;
@@ -1096,10 +1105,31 @@ extern "js" fn attach_tables(
   #|   const selectors=[...root.querySelectorAll('[data-table-axis][aria-pressed=true]')],rects=[...cells,...((root.dataset.gridAxis==='column'||root.dataset.gridAxis==='table')?selectors:[])].map(cell=>cell.getBoundingClientRect()),rect={left:Math.min(...rects.map(r=>r.left)),top:Math.min(...rects.map(r=>r.top)),right:Math.max(...rects.map(r=>r.right)),bottom:Math.max(...rects.map(r=>r.bottom))},parent=root.closest('[data-editor-ui]'),base=parent.getBoundingClientRect(),name=`--${id}-grid-selection`;
   #|   if(!anchor?.isConnected){anchor=document.createElement('span');anchor.className='editor-grid-anchor';anchor.setAttribute('aria-hidden','true');anchor.style.anchorName=name;parent.prepend(anchor);}
   #|   for(const [key,value] of Object.entries({left:rect.left-base.left+parent.scrollLeft,top:rect.top-base.top+parent.scrollTop,width:rect.right-rect.left,height:rect.bottom-rect.top}))set(anchor,key,`${value}px`);
-  #|   toolbar.dataset.positioning=native?'anchor':'fallback';set(toolbar,'--grid-anchor',name);const box=toolbar.getBoundingClientRect();set(toolbar,'--grid-toolbar-width',box.width+'px');
-  #|   if(!native){const host=toolbar.offsetParent,origin=host.getBoundingClientRect(),top=rect.top-box.height-8>=8?rect.top-box.height-8:rect.bottom+box.height+12<=innerHeight?rect.bottom+12:Math.max(8,rect.top-box.height-8);set(toolbar,'left',`${Math.max(8,Math.min(rect.left,innerWidth-box.width-8))-origin.left+host.scrollLeft}px`);set(toolbar,'top',`${top-origin.top+host.scrollTop}px`);}
-  #|   const colors=chrome()?.querySelector('[data-grid-colors]');
-  #|   if(colors){colors.dataset.positioning=native?'anchor':'fallback';if(!native){const c=colors.getBoundingClientRect(),t=toolbar.getBoundingClientRect(),trigger=toolbar.querySelector('.editor-color-split').getBoundingClientRect(),host=colors.offsetParent,origin=host.getBoundingClientRect();set(colors,'left',(Math.max(8,Math.min(trigger.left,innerWidth-c.width-8))-origin.left+host.scrollLeft)+'px');set(colors,'top',((t.bottom+c.height+6<=innerHeight?t.bottom+6:Math.max(8,t.top-c.height-6))-origin.top+host.scrollTop)+'px');}colors.style.visibility='visible';}
+  #|   toolbar.dataset.positioning=anchored?'anchor':'fallback';set(toolbar,'--grid-anchor',name);const box=toolbar.getBoundingClientRect();set(toolbar,'--grid-toolbar-width',box.width+'px');
+  #|   const bounds = pane?.getBoundingClientRect();
+  #|   const left = Math.max(0, bounds?.left ?? 0), top = Math.max(0, bounds?.top ?? 0);
+  #|   const right = Math.min(innerWidth, bounds?.right ?? innerWidth);
+  #|   const bottom = Math.min(innerHeight, bounds?.bottom ?? innerHeight);
+  #|   if (!anchored) {
+  #|     const host = toolbar.offsetParent, origin = host.getBoundingClientRect();
+  #|     const above = rect.top - box.height - 8, below = rect.bottom + 12;
+  #|     const y = above >= top + 8 ? above : below + box.height <= bottom - 8 ? below : Math.max(top + 8, above);
+  #|     set(toolbar, 'left', `${Math.max(left + 8, Math.min(rect.left, right - box.width - 8)) - origin.left + host.scrollLeft}px`);
+  #|     set(toolbar, 'top', `${y - origin.top + host.scrollTop}px`);
+  #|   }
+  #|   const colors = chrome()?.querySelector('[data-grid-colors]');
+  #|   if (colors) {
+  #|     colors.dataset.positioning = anchored ? 'anchor' : 'fallback';
+  #|     if (!anchored) {
+  #|       const c = colors.getBoundingClientRect(), t = toolbar.getBoundingClientRect();
+  #|       const trigger = toolbar.querySelector('.editor-color-split').getBoundingClientRect();
+  #|       const host = colors.offsetParent, origin = host.getBoundingClientRect();
+  #|       const y = t.bottom + c.height + 6 <= bottom - 8 ? t.bottom + 6 : Math.max(top + 8, t.top - c.height - 6);
+  #|       set(colors, 'left', `${Math.max(left + 8, Math.min(trigger.left, right - c.width - 8)) - origin.left + host.scrollLeft}px`);
+  #|       set(colors, 'top', `${y - origin.top + host.scrollTop}px`);
+  #|     }
+  #|     colors.style.visibility = 'visible';
+  #|   }
   #|   }
   #|   toolbar.dataset.pointerSelection=root.dataset.gridInput||'true';toolbar.style.visibility='visible';
   #|   if(toolbar!==lastToolbar){lastToolbar=toolbar;if(root.dataset.gridInput==='false')toolbar.querySelector('button')?.focus({preventScroll:true});else toolbar.focus({preventScroll:true});}
@@ -1146,7 +1176,12 @@ extern "js" fn attach_tables(
   #| };
   #| document.addEventListener('pointerover',event=>positionInsert(event.target.closest?.('[data-table-insert]')),options);
   #| document.addEventListener('focusin',event=>positionInsert(event.target.closest?.('[data-table-insert]')),options);
-  #| window.addEventListener('scroll',schedule,{...options,capture:true,passive:true});window.addEventListener('resize',schedule,options);
+  #| window.addEventListener('scroll', () => {
+  #|   const pane = owner()?.closest('[data-editor-scrollport]');
+  #|   if (pane && (pane.scrollTop < -1 || pane.scrollTop > pane.scrollHeight - pane.clientHeight + 1)) return;
+  #|   schedule();
+  #| }, {...options,capture:true,passive:true});
+  #| window.addEventListener('resize',schedule,options);
   #| let observedContainer=null;const observer=new MutationObserver(()=>{const container=owner()?.closest('[data-editor-ui]');if(container&&container!==observedContainer){observer.disconnect();observedContainer=container;observer.observe(container,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['data-retain-table-axes']});geometry.observe(owner());}retainAxes();schedule();});observer.observe(document.body,{childList:true,subtree:true,characterData:true});
   #| const geometry=new ResizeObserver(schedule);if(owner())geometry.observe(owner());
   #| registry.set(id,{paint});schedule();

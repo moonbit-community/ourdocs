@@ -35,6 +35,16 @@ async function selectBlock(panel, index, selection = true) {
   }, { index, selection });
   await frames();
 }
+async function waitForRail(panel, index) {
+  const rail = panel.locator('[data-block-rail]');
+  await rail.waitFor();
+  await page.waitForFunction(({ id, index }) => {
+    const block = document.getElementById(id).querySelectorAll('[data-block-id]')[index];
+    const handle = document.querySelector(`[data-editor-chrome="${id}"] [data-block-rail]`);
+    return handle?.dataset.blockRail === block.dataset.blockId &&
+      Math.abs(handle.getBoundingClientRect().top - block.getBoundingClientRect().top) < 1;
+  }, { id: await surface(panel).getAttribute('id'), index });
+}
 async function measure(panel, index, scrollContainer = false, selector = '[data-floating-panel]') {
   return surface(panel).evaluate((element, { index, scrollContainer, selector }) => new Promise(resolve => {
     const chrome = document.querySelector(`[data-editor-chrome="${element.id}"]`);
@@ -110,7 +120,7 @@ try {
   await page.keyboard.press('Escape');await colors.waitFor({state:'hidden'});
   await selectBlock(left,12,false);
   await surface(left).locator('[data-block-id]').nth(12).hover();
-  await left.locator('[data-block-rail]').waitFor(); await frames();
+  await waitForRail(left, 12);
   const railScroll = await measure(left, 12, false, '[data-block-rail]');
   check(railScroll.error <= 1, `block controls follow every scroll frame: ${JSON.stringify(railScroll)}`);
 
@@ -159,10 +169,29 @@ try {
   check(menuScroll.error <= 1, `block menu stays anchored while the document scrolls: ${JSON.stringify(menuScroll)}`);
   await page.keyboard.press('Escape');await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
 
-  // A nested editor scroller shares its scroll chain with the DOM anchor.
-  await left.evaluate(element => { element.style.height = '620px'; element.style.overflow = 'auto'; });
+  // Exercise the document's native scroll layer, including when scroll events are absent.
+  await left.evaluate(element => {
+    element.setAttribute('data-editor-scrollport', '');
+    element.style.height = '620px';
+    element.style.overflow = 'auto';
+  });
   await selectBlock(left, 6); await toolbar.waitFor(); await frames();
   await surface(left).evaluate(element=>{const rect=document[Symbol.for('ourdocs.blocks.input.v1')].geometry(element.id);scrollBy(0,rect.top-innerHeight*.4);});await frames();
+  const layerDelta = await toolbar.evaluate(el => {
+    const pane = el.closest('[data-editor-scrollport]');
+    const surface = pane.querySelector('.blocks-surface');
+    const measure = () => el.getBoundingClientRect().top - surface.getBoundingClientRect().top;
+    const before = measure();
+    const original = pane.scrollTop;
+    pane.scrollTop += 16;
+    const after = measure();
+    const scrolled = pane.scrollTop - original;
+    pane.scrollTop = original;
+    return { before, after, scrolled, position: getComputedStyle(el).position };
+  });
+  check(layerDelta.position === 'absolute' && layerDelta.scrolled === 16 && Math.abs(layerDelta.before - layerDelta.after) < 1,
+    'selection toolbar shares document motion before any scroll event is handled');
+  await frames();
   const nested = await measure(left, 6, true);
   check(nested.error <= 1, `nested scrolling preserves selection alignment: ${JSON.stringify(nested)}`);
   await page.keyboard.press('Escape');await selectBlock(left,6,false);await page.keyboard.press('Alt+F10');await menu.waitFor();await frames();
@@ -178,10 +207,10 @@ try {
   await page.keyboard.press('Escape');await colors.waitFor({state:'hidden'});
   await selectBlock(left,6,false);
   await surface(left).locator('[data-block-id]').nth(6).hover();
-  await left.locator('[data-block-rail]').waitFor(); await frames();
+  await waitForRail(left, 6);
   const nestedRail = await measure(left, 6, true, '[data-block-rail]');
   check(nestedRail.error <= 1, `nested scrolling preserves block control alignment: ${JSON.stringify(nestedRail)}`);
-  await left.evaluate(element => { element.style.removeProperty('height'); element.style.removeProperty('overflow'); element.scrollTop = 0; });
+  await left.evaluate(element => { element.removeAttribute('data-editor-scrollport'); element.style.removeProperty('height'); element.style.removeProperty('overflow'); element.scrollTop = 0; });
 
   // Flipping the palette must not move the already-positioned toolbar.
   await selectBlock(left,12);
@@ -197,7 +226,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await selectBlock(left, 13); await toolbar.waitFor(); await frames();
   const narrow = await toolbar.boundingBox();
-  check(narrow.x >= 7 && narrow.x + narrow.width <= 383, 'CSS-anchor positioning keeps the toolbar inside the narrow viewport');
+  check(Math.abs(narrow.x) < 1 && Math.abs(narrow.width - 390) < 1 && Math.abs(narrow.y + narrow.height - 844) < 1, 'the toolbar docks across the narrow viewport');
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the selection anchor introduces no horizontal overflow');
   await page.screenshot({ path: resolve(output, 'narrow-toolbar.png') });
   await surface(left).evaluate(element => {
@@ -206,7 +235,7 @@ try {
   });
   await frames();
   const flipped = await toolbar.boundingBox();
-  check(flipped.y >= 7 && flipped.y + flipped.height <= 837, 'the toolbar flips below a selection near the viewport top');
+  check(Math.abs(flipped.y - narrow.y) < 1, 'the viewport-docked toolbar stays at the bottom during document scrolling');
   await left.getByRole('button',{name:'Text and background color',exact:true}).click();await colors.waitFor();await frames();
   const narrowColors=await colors.boundingBox(),unchangedToolbar=await toolbar.boundingBox();
   check(Math.abs(unchangedToolbar.y-flipped.y)<=1,'a viewport-edge color panel preserves the toolbar position');
