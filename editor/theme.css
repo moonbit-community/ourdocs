@@ -565,9 +565,9 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
   box-sizing: border-box;
   block-size: var(--blocks-handle-height);
 }
-.editor-rail-button { display: flex; align-items: center; justify-content: center; gap: 2px; width: calc(var(--blocks-drag-grip-width) + 24px); padding: 0; border: 1px solid var(--editor-chrome-border, #e4e7ed); border-radius: 4px; color: #8a909a; background: var(--blocks-paper, #fff); cursor: pointer; }
+.editor-rail-button { display: flex; align-items: center; justify-content: center; width: calc(var(--blocks-drag-grip-width) + 22px); padding: 0; border: 1px solid var(--editor-chrome-border, #e4e7ed); border-radius: 4px; color: #8a909a; background: var(--blocks-paper, #fff); cursor: pointer; }
 .editor-rail-type { display: flex; color: var(--blocks-accent, #245bdb); }
-.editor-rail-button > .blocks-drag-grip-icon + .editor-rail-type { flex: 1; justify-content: center; }
+.editor-rail-button > .blocks-drag-grip-icon + .editor-rail-type { flex: 1; }
 .editor-block-rail[data-compact="true"] .editor-rail-type .editor-glyph { width: 16px; }
 .editor-block-rail[data-compact="true"] .editor-rail-type svg { width: 16px; }
 .editor-block-rail[data-compact="true"] .editor-rail-button > .editor-glyph { display: none; }
