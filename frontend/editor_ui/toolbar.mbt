@@ -35,7 +35,7 @@ fn selection_toolbar(
     let label = @i18n.text(language, "editor.dragText")
     controls["drag"] = @html.button(
       type_="button",
-      class="editor-tool editor-text-drag",
+      class="editor-tool editor-text-drag editor-grip-button",
       disabled=view.read_only || view.composing || clipboard_busy || colors_open,
       attrs=@html.Attrs::build()
         .tabindex(-1)

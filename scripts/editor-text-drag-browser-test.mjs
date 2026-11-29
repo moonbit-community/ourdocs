@@ -90,6 +90,11 @@ try {
   await frames();
   assert.equal(await panel.locator('.editor-selection-toolbar button').first().getAttribute('data-text-drag'),
     await surface.getAttribute('id'), 'the drag handle leads the selection toolbar');
+  assert.deepEqual(await handle.evaluate(button => {
+    const box = button.getBoundingClientRect();
+    const icon = button.querySelector('.blocks-drag-grip-icon svg').getBoundingClientRect();
+    return [box.width, icon.left - box.left, box.right - icon.right];
+  }), [20, 1, 1], 'the desktop text drag handle has the shared horizontal grip insets');
   await pressHandle();
   await page.mouse.up();
   await expectCleanup();

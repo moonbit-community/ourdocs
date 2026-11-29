@@ -34,20 +34,27 @@ extern "js" fn attach_floating(
   #|     const rect=target.getBoundingClientRect();
   #|     let edge=rect.left-(block.hasAttribute('data-list-depth')?26:0);
   #|     // Container and child handles retain their own nested gutter coordinate.
-  #|     const gap=parseFloat(getComputedStyle(rail).getPropertyValue('--editor-rail-hover-gap'))||6;
+  #|     const railStyle=getComputedStyle(rail);
+  #|     const gap=parseFloat(railStyle.getPropertyValue('--editor-rail-hover-gap'))||6;
   #|     const fold=block.querySelector(':scope > [data-heading-toggle]')?.getBoundingClientRect();
   #|     if(fold)edge=fold.left;
   #|     const compact=fold&&edge<36+gap?'grip':String(!rail.querySelector('[data-drag-handle]')||edge<62);
   #|     const trailing=fold&&edge<24;
   #|     const trailingRoom=trailing?document.documentElement.clientWidth-rect.right:0;
-  #|     const width=trailing?Math.min(24,Math.max(16,trailingRoom)):compact==='grip'?24:compact==='true'?36:52;
+  #|     rail.dataset.compact=compact;
+  #|     if(trailing){
+  #|       const gripWidth=parseFloat(railStyle.getPropertyValue('--blocks-drag-grip-width'));
+  #|       set(rail,'--editor-rail-grip-width',`${Math.min(gripWidth,Math.max(16,trailingRoom))}px`);
+  #|     }else{
+  #|       rail.style.removeProperty('--editor-rail-grip-width');
+  #|     }
+  #|     const width=rail.offsetWidth;
   #|     const leadingGap=compact==='grip'?Math.min(gap,Math.max(0,edge-width)):gap;
   #|     const left=trailing?rect.right+Math.min(gap,Math.max(0,trailingRoom-width)):edge-width-leadingGap;
   #|     const offset=rect.left-left;
   #|     const y=fold?(fold.height-rail.offsetHeight)/2:target===block?0:(rect.height-rail.offsetHeight)/2;
   #|     rail.toggleAttribute('data-trailing-rail',!!trailing);
-  #|     if(compact==='grip')set(rail,'--editor-rail-grip-width',`${width}px`);else rail.style.removeProperty('--editor-rail-grip-width');
-  #|     rail.dataset.compact=compact;rail.dataset.positioning=native?'anchor':'fallback';
+  #|     rail.dataset.positioning=native?'anchor':'fallback';
   #|     // Only a new editor owner needs an explicit starting position. Repeated
   #|     // target changes keep one CSS transition and the browser's current value.
   #|     if(previous){

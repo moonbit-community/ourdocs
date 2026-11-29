@@ -1372,7 +1372,7 @@ fn grid_toolbar(
   let controls : Map[String, @html.Html] = Map([])
   if state.axis != "cells" {
     controls["drag"] = @html.button(
-      class="editor-tool editor-grid-drag",
+      class="editor-tool editor-grid-drag editor-grip-button",
       attrs=@html.Attrs::build()
         .aria_label(
           @i18n.text(

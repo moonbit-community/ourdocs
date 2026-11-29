@@ -16,6 +16,12 @@ const gripStyle = button => button.locator('.blocks-drag-grip-icon').evaluate(ic
  const style = getComputedStyle(svg);
  return {drawing: svg.outerHTML, color: style.color, width: style.width, height: style.height};
 });
+const gripInsets = (button, sectionWidth = null) => button.evaluate((el, sectionWidth) => {
+ const box = el.getBoundingClientRect();
+ const icon = el.querySelector('.blocks-drag-grip-icon svg').getBoundingClientRect();
+ const width = sectionWidth ?? box.width;
+ return [width, icon.left - box.left, box.left + width - icon.right];
+}, sectionWidth);
 async function checkDropPlaceholder(axis){
  const placeholder=page.locator('[data-table-drop-placeholder]:not([hidden])');await placeholder.waitFor();
  const actual=await placeholder.evaluate(el=>{const css=getComputedStyle(el),box=el.getBoundingClientRect();return{opacity:css.opacity,visibility:css.visibility,width:box.width,height:box.height,passive:el.hasAttribute('data-hover-affordance')};});
@@ -82,6 +88,8 @@ try{
  });
  check(alignedHandle, 'the table block handle uses the paragraph line height and aligns with the selectors');
  const tableGripStyle = await gripStyle(handle);
+ const tableGripInsets = await gripInsets(handle);
+ assert.deepEqual(tableGripInsets, [20, 1, 1], 'the table block grip sits in a 20px slot');
  await handle.click();
  let menu=panel.locator('[data-command-menu]');await menu.waitFor();
  check(await menu.getAttribute('data-menu-target')===await block.getAttribute('data-table-id')&&await panel.locator('[data-table-selection]').count()===0,'the table handle opens block actions independently of whole-table selection');
@@ -152,6 +160,8 @@ try{
  check(await handle.evaluate(el => !el.hasAttribute('data-motion') && getComputedStyle(el).animationName === 'none') && await panel.locator('[data-drag-handle][data-block-type=paragraph]').isVisible(),'the fixed table handle and the moving child handle can appear together');
  assert.deepEqual(await gripStyle(panel.locator('[data-drag-handle][data-block-type=paragraph]')),
   tableGripStyle, 'the table block and cell child share the same grip drawing, size and color');
+ assert.deepEqual(await gripInsets(panel.locator('[data-drag-handle][data-block-type=paragraph]'), 20),
+  tableGripInsets, 'the ordinary block grip uses the same horizontal inset in its leading section');
  await panel.locator('[data-drag-handle][data-block-type=paragraph]').click();menu=panel.locator('[data-command-menu]');await menu.waitFor();const childTarget=await menu.getAttribute('data-menu-target');await cells.last().locator('p').hover();await page.waitForTimeout(450);check(await menu.getAttribute('data-menu-target')===childTarget,'child block menu retains its target while hovering other blocks');await menu.locator('[data-command-id=insert]').click();await converge();check(await cells.first().locator('p').count()===2,'shared child-block menu inserts inside the same cell');await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();
  menu=await openTableActions(block);check(await menu.locator('[data-command-id=insert-before]').count()===1&&await menu.locator('[data-command-id=insert]').count()===1,'table block menu includes the shared sibling insertion actions');await menu.locator('[data-command-id=insert-before]').click();await menu.waitFor({state:'hidden'});await panel.locator('[data-grid-toolbar]').waitFor({state:'hidden'});await converge();check(await surface.locator(':scope > p').first().evaluate(el=>el.nextElementSibling?.matches('[data-table-id]')),'shared container insertion creates a paragraph outside and before the whole table');await page.keyboard.insertText('Inserted above');await converge();check(await surface.locator(':scope > p').first().textContent()==='Inserted above','typing after Insert above remains before the table');await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();
  await cells.nth(0).locator('p').click();await page.keyboard.press('ControlOrMeta+Enter');await frames();check((await state()).focus===(await state()).leaves[1].start,'Cmd/Ctrl+Enter submits a top-level cell and enters the next column');
@@ -163,8 +173,10 @@ try{
  const aligned=await axis('column',0);await aligned.locator('.editor-alignment-split .editor-split-primary').click();await converge();check(await table.locator('tr').evaluateAll(rows=>rows.every(row=>getComputedStyle(row.children[0]).textAlign==='center')),'alignment split primary applies horizontal center without opening a menu');check(await panel.locator('[data-menu-component]').count()===0,'direct alignment action leaves its menu closed');await clearGrid();
  const sourceBlock=cells.first().locator('p').first(),sourceId=await sourceBlock.getAttribute('data-block-id');
  await sourceBlock.hover();await page.waitForFunction(id=>document.querySelector('[data-editor-panel="editor.left"] [data-block-rail]')?.dataset.blockRail===id,sourceId);
- const childHandle=panel.locator('[data-drag-handle]'),sourceHandleBox=await childHandle.boundingBox(),outside=await surface.locator(':scope > p').last().boundingBox();
- await page.mouse.move(sourceHandleBox.x+sourceHandleBox.width/2,sourceHandleBox.y+sourceHandleBox.height/2);await page.mouse.down();await page.mouse.move(outside.x+50,outside.y+outside.height-2,{steps:8});await page.mouse.up();await converge();
+ const childHandle=panel.locator('[data-drag-handle]'),sourceHandleBox=await childHandle.boundingBox(),outsideParagraph=surface.locator(':scope > p').last(),outside=await outsideParagraph.boundingBox();
+ await page.mouse.move(sourceHandleBox.x+sourceHandleBox.width/2,sourceHandleBox.y+sourceHandleBox.height/2);await page.mouse.down();await page.mouse.move(outside.x+50,outside.y+outside.height/2,{steps:8});
+ await outsideParagraph.and(surface.locator('[data-drop-placement="replace-empty"]')).waitFor();
+ await page.mouse.up();await converge();
  check(await surface.locator(':scope > [data-block-id]').evaluateAll((nodes,id)=>nodes.some(node=>node.dataset.blockId===id),sourceId),'cell child blocks can be dragged out to the document scope');
  check(await cells.first().locator('p').count()===1&&await cells.first().locator('p').textContent()==='','moving the only child out retains an empty paragraph in its cell');
  await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();check(await cells.first().locator('p').first().getAttribute('data-block-id')===sourceId,'undo restores the child to its cell');
@@ -194,6 +206,7 @@ try{
  }
  const fullTools=await selectWholeTable(block),wholeGrip=fullTools.locator('[data-block-drag]');
  assert.deepEqual(await gripStyle(wholeGrip), tableGripStyle, 'the whole-table toolbar uses the table block grip');
+ assert.deepEqual(await gripInsets(wholeGrip), tableGripInsets, 'the desktop toolbar grip uses the table block insets');
  const whole=await wholeGrip.boundingBox(),following=await surface.locator(':scope > p').last().boundingBox();await page.mouse.move(whole.x+whole.width/2,whole.y+whole.height/2);await page.mouse.down();await page.mouse.move(following.x+30,following.y+following.height-2,{steps:6});
  check(await page.locator('[data-drag-preview=block] table').count()===1,'whole-table drag previews its grid rather than flattened text');check(await page.locator('[data-drag-preview=block] [data-table-axis]').count()===0&&await wholeGrip.isVisible()===false,'whole-table drag hides its toolbar grip and excludes selector chrome');await page.keyboard.press('Escape');await page.mouse.up();check(await page.locator('.editor-drag-preview').count()===0,'cancelling any drag cleans up the shared preview');
  await clearGrid();

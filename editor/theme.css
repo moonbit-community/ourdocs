@@ -1,5 +1,6 @@
 :root {
   --ui-touch-target: 44px;
+  --blocks-drag-grip-width: 20px;
   --ui-menu-row-min: 40px;
   --ui-menu-inset: 6px;
   --ui-menu-panel-radius: 8px;
@@ -515,8 +516,11 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 .editor-tool-divider { height: 18px; width: 1px; margin-inline: 3px; background: var(--editor-chrome-hover, #e4e7ed); }
 @media (max-width: 440px) and (pointer: fine) {
   .editor-selection-toolbar { gap: 1px; }
-  .editor-selection-toolbar .editor-tool:not(.editor-split-button .editor-tool) { padding-inline: 7px; }
+  .editor-selection-toolbar .editor-tool:not(.editor-grip-button, .editor-split-button .editor-tool) { padding-inline: 7px; }
   .editor-selection-toolbar .editor-tool-divider { margin-inline: 1px; }
+}
+@media (pointer: fine) {
+  .editor-tool.editor-grip-button { min-inline-size: var(--blocks-drag-grip-width); padding-inline: 0; }
 }
 .editor-glyph { display: inline-flex; width: 18px; height: 18px; align-items: center; justify-content: center; flex-shrink: 0; }
 .blocks-drag-grip-icon { color: #8a909a; }
@@ -561,13 +565,14 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
   box-sizing: border-box;
   block-size: var(--blocks-handle-height);
 }
-.editor-rail-button { display: flex; align-items: center; justify-content: center; gap: 2px; width: 52px; padding: 0 3px; border: 1px solid var(--editor-chrome-border, #e4e7ed); border-radius: 4px; color: #8a909a; background: var(--blocks-paper, #fff); cursor: pointer; }
+.editor-rail-button { display: flex; align-items: center; justify-content: center; gap: 2px; width: calc(var(--blocks-drag-grip-width) + 24px); padding: 0; border: 1px solid var(--editor-chrome-border, #e4e7ed); border-radius: 4px; color: #8a909a; background: var(--blocks-paper, #fff); cursor: pointer; }
 .editor-rail-type { display: flex; color: var(--blocks-accent, #245bdb); }
+.editor-rail-button > .blocks-drag-grip-icon + .editor-rail-type { flex: 1; justify-content: center; }
 .editor-block-rail[data-compact="true"] .editor-rail-type .editor-glyph { width: 16px; }
 .editor-block-rail[data-compact="true"] .editor-rail-type svg { width: 16px; }
 .editor-block-rail[data-compact="true"] .editor-rail-button > .editor-glyph { display: none; }
 .editor-block-rail[data-compact="true"] .editor-rail-button { width: 36px; min-width: 36px; gap: 1px; padding: 2px; }
-.editor-block-rail[data-compact="grip"] .editor-rail-button { width: var(--editor-rail-grip-width, 24px); min-width: 0; padding: 0; }
+.editor-block-rail[data-compact="grip"] .editor-rail-button { width: var(--editor-rail-grip-width, var(--blocks-drag-grip-width)); min-width: 0; }
 .editor-block-rail[data-compact="grip"] .editor-rail-type { display: none; }
 .editor-link-popover { width: 320px; padding: 12px; }
 .editor-link-preview { box-sizing: border-box; display: flex; align-items: center; gap: 2px; width: max-content; max-width: min(340px, calc(100vw - 16px)); padding: 4px; }
@@ -1114,12 +1119,12 @@ body:has([data-table-selection]) .editor-block-rail { visibility: hidden !import
 /* The viewport owns scrolling; rows contribute only their offset inside it. */
 .blocks-table-axis-controls > [data-table-axis="row"] { position-anchor: var(--viewport-anchor); left: calc(max(anchor(left), anchor(var(--table-anchor) left)) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); top: calc(anchor(top) + anchor(var(--axis-anchor) top) - anchor(var(--table-anchor) top)); width: var(--blocks-table-axis-size); height: anchor-size(var(--axis-anchor) height); }
 .blocks-table-axis-controls > [data-table-axis="table"] { position-anchor: var(--viewport-anchor); left: calc(max(anchor(left), anchor(var(--table-anchor) left)) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); top: calc(anchor(top) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); width: var(--blocks-table-axis-size); height: var(--blocks-table-axis-size); border-radius: 4px; z-index: 8; }
-.blocks-table-axis-controls:has(> [data-table-block-handle]) { left: calc(max(anchor(left), anchor(var(--table-anchor) left)) - 2 * (var(--blocks-table-axis-size) + var(--blocks-table-axis-gap)) - 2px); }
+.blocks-table-axis-controls:has(> [data-table-block-handle]) { left: calc(max(anchor(left), anchor(var(--table-anchor) left)) - var(--blocks-table-axis-size) - var(--blocks-drag-grip-width) - 2 * var(--blocks-table-axis-gap) - 2px); }
 .blocks-table-axis-controls > [data-table-block-handle] {
   position-anchor: var(--viewport-anchor);
-  left: calc(max(anchor(left), anchor(var(--table-anchor) left)) - 2 * (var(--blocks-table-axis-size) + var(--blocks-table-axis-gap)));
+  left: calc(max(anchor(left), anchor(var(--table-anchor) left)) - var(--blocks-table-axis-size) - var(--blocks-drag-grip-width) - 2 * var(--blocks-table-axis-gap));
   top: calc(anchor(top) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap));
-  width: var(--blocks-table-axis-size);
+  width: var(--blocks-drag-grip-width);
   z-index: 8;
 }
 @media (max-width: 560px) {
