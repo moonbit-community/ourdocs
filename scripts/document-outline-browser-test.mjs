@@ -219,6 +219,7 @@ try {
   await compactMore.waitFor();
   await scrollport.evaluate(main => { main.scrollTop = 0; });
   assert.equal(await inlineTools.isVisible(), false);
+  assert.equal(await alice.locator('[data-save-status=saved]').isVisible(), false);
   assert.equal(await dockedTools.getByRole('button').count(), 1);
   await breadcrumb.getByRole('link', { name: 'Back', exact: true }).waitFor();
   assert.equal(await breadcrumb.locator('ol').isVisible(), false);

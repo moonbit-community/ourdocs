@@ -6,6 +6,7 @@ pub fn show(
   tone~ : Tone = Info,
   duration~ : Int32 = 4000,
   scope~ : String = "",
+  action~ : String = "",
 ) -> @rabbita.Cmd {
   let raw = (
     {
@@ -14,6 +15,7 @@ pub fn show(
       "message": message,
       "tone": @json.ToJson::to_json(tone),
       "duration": duration,
+      "action": action,
     } : Json).stringify()
   @cmd.custom_cmd(_ => publish(scope, raw))
 }
@@ -60,7 +62,7 @@ pub fn view(
     update=(state : State, msg, emit) => {
       let next = update(state, msg)
       let announcement = match msg {
-        Show(_, message, _, _) if !next.suspended => message
+        Show(_, message, _, _, _) if !next.suspended => message
         Suspend(false) if state.suspended =>
           next.items.last().map(item => item.message).unwrap_or("")
         _ => ""
@@ -140,6 +142,16 @@ pub fn view(
               [
                 @html.span(class="ui-toast-icon", icon(Some(item.tone))),
                 @html.span(class="ui-toast-message", item.message),
+                if item.action.is_empty() {
+                  @html.nothing
+                } else {
+                  @html.button(
+                    type_="button",
+                    class="ui-toast-action",
+                    attrs=@html.Attrs::build().data_set("toast-action", item.id),
+                    item.action,
+                  )
+                },
                 @html.button(
                   type_="button",
                   class="ui-toast-close",
@@ -199,7 +211,14 @@ fn load(payload : Error, scheduler : &@cmd.Scheduler) -> @sub.RunningSub? {
   let stop = attach(scope, region, raw => {
     let wire : Wire = @json.from_json(@json.parse(raw)) catch { _ => return }
     let msg = match wire.kind {
-      "show" => Show(wire.id, wire.message, wire.tone, wire.duration)
+      "show" =>
+        Show(
+          wire.id,
+          wire.message,
+          wire.tone,
+          wire.duration,
+          wire.action.unwrap_or(""),
+        )
       "dismiss" => Dismiss(wire.id)
       "hover" => Hover(wire.id, wire.duration == 1)
       "focus" => Focus(wire.id, wire.duration == 1)
@@ -226,4 +245,5 @@ priv struct Wire {
   message : String
   tone : Tone
   duration : Int32
+  action : String?
 }

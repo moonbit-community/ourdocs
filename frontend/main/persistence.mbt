@@ -413,45 +413,48 @@ fn mounted_document_editor(
   let shortcut = if read_only {
     language.view(_ => nothing)
   } else {
-    save_shortcut_component(summary, language, data.document.id)
+    save_shortcut_component(summary, language, data.document.id).view2(
+      save_failure_component(
+        summary,
+        saved,
+        language,
+        data.document.id,
+        emit(RetryLive),
+      ),
+      (_, _) => nothing,
+    )
   }
   let status = summary.view3(language, saved, (status, language, saved) => {
-    div(class="document-savebar", [
-      span(
-        class="document-save-status",
-        attrs=Attrs::build()
-          .role("status")
-          .aria_live("polite")
-          .tabindex(0)
-          .data_set("connection-status", saved.connection)
-          .data_set("save-status", status.kind)
-          .data_set(
-            "body-save-status",
-            if !saved.error.is_empty() {
-              "error"
-            } else if saved.busy {
-              "saving"
-            } else if saved.dirty {
-              "unsaved"
-            } else {
-              "saved"
-            },
-          )
-          .data_set("body-local-status", saved.local_status)
-          .data_set("tooltip", @i18n.text(language, status.detail)),
-        [icon(status.icon), span(@i18n.text(language, status.label))],
-      ),
-      if !saved.error.is_empty() {
-        button(
-          class="text-button",
-          disabled=saved.busy,
-          on_click=emit(RetryLive),
-          @i18n.text(language, "save.retry"),
-        )
-      } else {
-        nothing
-      },
-    ])
+    div(
+      class="document-savebar",
+      attrs=Attrs::build().data_set("save-summary", status.kind),
+      [
+        span(
+          class="document-save-status",
+          attrs=Attrs::build()
+            .role("status")
+            .aria_live("polite")
+            .tabindex(0)
+            .data_set("connection-status", saved.connection)
+            .data_set("save-status", status.kind)
+            .data_set(
+              "body-save-status",
+              if !saved.error.is_empty() {
+                "error"
+              } else if saved.busy {
+                "saving"
+              } else if saved.dirty {
+                "unsaved"
+              } else {
+                "saved"
+              },
+            )
+            .data_set("body-local-status", saved.local_status)
+            .data_set("tooltip", @i18n.text(language, status.detail)),
+          [icon(status.icon), span(@i18n.text(language, status.label))],
+        ),
+      ],
+    )
   })
   let locale = language.view(language => {
     set_leave_message(@i18n.text(language, "save.leave"))

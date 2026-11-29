@@ -161,6 +161,87 @@ fn save_shortcut_component(
 }
 
 ///|
+priv suberror SaveFailureBinding {
+  SaveFailureBinding(String, String, String, @rabbita.Cmd?)
+}
+
+///|
+fn load_save_failure(
+  payload : Error,
+  scheduler : &@cmd.Scheduler,
+) -> @sub.RunningSub? {
+  guard payload is SaveFailureBinding(id, message, label, retry) else {
+    return None
+  }
+  scheduler.add(@toast.show(id, message, tone=Error, duration=0, action=label))
+  let stop = match retry {
+    Some(retry) => @toast.listen_action(id, () => scheduler.add(retry))
+    None => () => ()
+  }
+  Some({
+    unload: _ => {
+      stop()
+      scheduler.add(@toast.dismiss(id))
+    },
+    update_tagger: _ => (),
+  })
+}
+
+///|
+fn save_failure_component(
+  status : @rabbita.Val[SaveStatus],
+  live : @rabbita.Val[LiveView],
+  language : @rabbita.Val[String],
+  document : String,
+  retry : @rabbita.Cmd,
+) -> @rabbita.Val[@html.Html] {
+  let input = status.map3(live, language, (status, live, language) => {
+    let detail = if status.kind == "error" { status.detail } else { "" }
+    let retryable = !live.error.is_empty() && live.error != "save.access"
+    (detail, retryable, language)
+  })
+  input.switch_by(
+    input => {
+      let (detail, retryable, language) = input
+      if detail.is_empty() {
+        return @rabbita.Val::constant(nothing)
+      }
+      let id = "document-save-error:" + document
+      let (state, _) = @rabbita.create_state_with_init(
+        init=_ => ((), @rabbita.none),
+        update=(state, _ : Unit, _) => (state, @rabbita.none),
+        subscriptions=(_, _) => {
+          @sub.custom_sub(
+            id,
+            Local,
+            SaveFailureBinding(
+              id,
+              @i18n.text(language, detail),
+              if retryable {
+                @i18n.text(language, "save.retry")
+              } else {
+                ""
+              },
+              if retryable {
+                Some(retry)
+              } else {
+                None
+              },
+            ),
+            @sub.SubLoader(load_save_failure),
+          )
+        },
+      )
+      state.view(_ => nothing)
+    },
+    by=input => {
+      let (detail, retryable, language) = input
+      "\{detail}:\{retryable}:\{language}"
+    },
+  )
+}
+
+///|
 extern "js" fn listen_save_shortcut(callback : () -> Unit) -> () -> Unit =
   #|callback=>{
   #| const abort=new AbortController();

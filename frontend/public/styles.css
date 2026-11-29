@@ -884,7 +884,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 @media (max-width: 520px) {
   .workspace-topbar:has(.topbar-document-tools) .chrome-preferences { display: none; }
   :is(.document-paper-tools, .topbar-document-tools) { --document-tool-size:var(--ui-touch-target); }
-  .document-paper-tools { display:none; }
+  .document-paper-tools, .document-meta-text > .document-savebar { display:none; }
   :is(.document-paper-tools, .topbar-document-tools) .document-panel-triggers { display:none; }
   .topbar-document-tools { border:0; padding:0; margin:0; }
   #reader-actions .compact-document-action { display:flex; }
@@ -926,7 +926,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .document-save-status .icon, .document-save-status svg { width: 15px; height: 15px; }
 .document-save-status:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .document-save-status[data-save-status="connecting"] .icon { animation: spin 1.4s linear infinite; }
-.document-savebar [data-save-status="error"] { color: var(--error); }
+.document-savebar[data-save-summary="error"] { display:none; }
 .document-savebar .text-button { flex-shrink: 0; min-height: 36px; }
 .document-editing { --blocks-paper: var(--paper); margin-top: 12px; }
 .document-editing .blocks-surface { padding: 16px 0 0; min-height: 360px; }
