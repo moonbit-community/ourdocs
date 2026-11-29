@@ -232,6 +232,9 @@ fn mounted_document_editor(
     table_block_actions=language.map(language => {
       @i18n.text(language, "editor.blockActions")
     }),
+    table_fill_column_label=language.map(language => {
+      @i18n.text(language, "editor.tableColumnUsesRemainingWidth")
+    }),
     todo_due_badge=@editor_ui.todo_due_badge(language),
     todo_label=language.map(language => {
       @i18n.text(language, "editor.todoCheckbox")

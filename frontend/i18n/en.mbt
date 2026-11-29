@@ -740,6 +740,7 @@ let en_messages : Map[String, String] = {
   "editor.tableDeleteColumn": "Delete column",
   "editor.tableClearCells": "Clear contents",
   "editor.tableFillColumn": "Fill remaining width",
+  "editor.tableColumnUsesRemainingWidth": "Uses remaining width",
   "editor.tableFixColumn": "Use fixed width",
   "editor.tableCopy": "Copy cells",
   "editor.tableClipboardFailed": "Could not paste this table selection. Copy a matching row, column, or cell layout and try again.",

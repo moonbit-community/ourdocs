@@ -1028,6 +1028,17 @@ dialog:not(:modal) > .ui-toast-region { display: none; }
 .blocks-table [data-selection-left] { --cell-selection-left: 2px; }
 .blocks-table-column-select, .blocks-table-row-select, .blocks-table-corner-select { position: absolute; display: grid; place-items: center; padding: 0; border: 0; color: var(--blocks-table-axis-foreground); background: var(--blocks-table-axis-background); font: 11px/1.2 -apple-system, BlinkMacSystemFont, sans-serif; opacity: 0; transition: opacity 120ms ease-out, background-color 120ms ease-out; }
 .blocks-table-column-select { inset: calc(-1 * (var(--blocks-table-axis-size) + var(--blocks-table-axis-gap))) 0 auto; width: 100%; height: var(--blocks-table-axis-size); border-radius: 4px 4px 0 0; }
+.blocks-table-column-fill-arrows {
+  position: absolute;
+  inset: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  direction: ltr;
+  font-size: 13px;
+  line-height: 1;
+  pointer-events: none;
+}
 .blocks-table-row-select { top: 0; bottom: 0; left: calc(-1 * (var(--blocks-table-axis-size) + var(--blocks-table-axis-gap))); width: var(--blocks-table-axis-size); border-radius: 4px 0 0 4px; }
 .blocks-table[data-table-hover] > .blocks-table-axis-controls [data-table-axis], .blocks-table [data-table-axis][data-hover-pinned=true] { opacity: 1; }
 .blocks-table-block-handle {

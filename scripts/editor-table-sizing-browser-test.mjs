@@ -41,9 +41,23 @@ try{
  check(await table.locator('col').first().evaluate(el=>el.style.width)==='160px','double-clicking a column border restores default width');
  await revealTableControls(surface.locator('[data-table-axis=column]').first());await surface.locator('[data-table-axis=column]').first().dblclick();await converge();
  check(await table.locator('col').first().getAttribute('data-fill-column')==='true','double-clicking a column selector transfers remaining-width fill');
+ const columnSelectors = surface.locator('[data-table-axis=column]');
+ const fillArrows = surface.locator('.blocks-table-column-fill-arrows');
+ check(await fillArrows.count() === 1 &&
+   await columnSelectors.first().getAttribute('aria-description') === 'Uses remaining width',
+ 'only the fill column displays its new width status');
+ check(await fillArrows.evaluate(arrows => {
+   const selector = arrows.parentElement.getBoundingClientRect();
+   const [left, right] = Array.from(arrows.children, arrow => arrow.getBoundingClientRect());
+   return arrows.textContent === '←→' &&
+     left.left - selector.left < 12 && selector.right - right.right < 12;
+ }), 'the arrows point outward from the edges of the column selector');
  await page.keyboard.press('Escape');box=await cells.nth(6).boundingBox();const fillWidth=box.width;
  await drag(box.x+box.width-1,box.y+box.height/2,25,0);
  check(await table.locator('col[data-fill-column]').count()===0,'resizing a fill column makes its chosen width explicit');
+ check(await fillArrows.count() === 0 &&
+   await columnSelectors.first().getAttribute('aria-description') === null,
+ 'setting a fixed width clears the visual and accessible fill status');
  check(Math.abs(parseFloat(await table.locator('col').first().evaluate(el=>el.style.width))-fillWidth-25)<2,'fill column can resize from a lower border');
  box=await cells.nth(4).boundingBox();await drag(box.x+box.width/2,box.y+box.height-1,0,50);
  await openTableActions(surface.locator('[data-table-id]'));await panel.locator('[data-menu-item=table-reset-row-heights]').click();await converge();
