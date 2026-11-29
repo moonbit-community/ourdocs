@@ -38,6 +38,13 @@ fn Store::ensure_demo_space_owners(self : Store) -> Unit raise {
 }
 
 ///|
+/// Seed account IDs are stable across username changes.
+fn User::may_join_space(self : User, space : String) -> Bool {
+  ["product", "engineering"].contains(space) ||
+  !["alice", "bob", "charlie"].contains(self.id)
+}
+
+///|
 pub fn Store::owns_space(
   self : Store,
   user : User,
@@ -317,10 +324,11 @@ pub fn Store::invitation_space(
     "SELECT s.* FROM space_invitations i JOIN spaces s ON s.id=i.space_id JOIN account_emails e ON e.email=i.email WHERE i.token_hash=? AND e.user_id=? AND i.status='pending' AND i.expires_at>unixepoch()",
     [Text(token_hash(code)), Text(user.id)],
   )
-  rows
-  .get(0)
-  .map(row => {
-    id: row.text_by("id"),
+  guard rows is [row] else { return None }
+  let id = row.text_by("id")
+  guard user.may_join_space(id) else { return None }
+  Some({
+    id,
     name: row.text_by("name"),
     description: row.text_by("description"),
   })

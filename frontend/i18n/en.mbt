@@ -52,7 +52,7 @@ let en_messages : Map[String, String] = {
   "share.viewer": "Read only",
   "share.editor": "Can edit",
   "share.joinSpace": "Join space",
-  "share.joinSpaceHint": "Anyone with this link can sign in and join the entire space as a member.",
+  "share.joinSpaceHint": "People eligible for space membership can sign in and use this link to join the entire space.",
   "share.joinSpaceConfirm": "Join {name} to read and edit documents in the space. You can also stay here with read-only access to this document.",
   "share.declineJoin": "Don’t join",
   "share.joinUnavailable": "This invitation is no longer available. You can still read this document.",

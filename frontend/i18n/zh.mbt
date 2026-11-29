@@ -52,7 +52,7 @@ let zh_messages : Map[String, String] = {
   "share.viewer": "只读",
   "share.editor": "可编辑",
   "share.joinSpace": "加入空间",
-  "share.joinSpaceHint": "获得此链接的人可在登录后以成员身份加入整个空间。",
+  "share.joinSpaceHint": "符合加入条件的人可在登录后通过此链接加入整个空间。",
   "share.joinSpaceConfirm": "加入「{name}」后可以阅读和编辑空间中的文档。你也可以留在此处，只读当前文档。",
   "share.declineJoin": "不加入",
   "share.joinUnavailable": "此邀请已失效。你仍可以阅读当前文档。",
