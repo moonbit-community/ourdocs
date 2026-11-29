@@ -533,18 +533,19 @@ fn document_panel_view(
   } else {
     comments_tab
   }
-  @modal.view(
+  @modal.bottom_sheet(
     id,
     class="comments-dialog",
     attrs=if state.open { attrs } else { attrs.attribute("inert", "") },
     on_close=emit(CommentsClosed),
+    light_dismiss=false,
     fallback_focus=if compact_document_tools() {
       "reader-actions-trigger"
     } else {
       state.panel.trigger_id(id)
     },
     [
-      @html.header(class="comments-header", [
+      @html.header(class="comments-header ui-bottom-sheet-header", [
         @html.h2(
           id=id + "-title",
           class="sr-only",
@@ -604,7 +605,7 @@ fn document_panel_view(
         ),
         button(
           type_="button",
-          class="icon-button comment-close",
+          class="icon-button comment-close ui-bottom-sheet-dismiss",
           on_click=emit(CloseComments),
           attrs=Attrs::build().aria_label(close).data_set("tooltip", close),
           icon("close"),

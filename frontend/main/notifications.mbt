@@ -325,12 +325,19 @@ fn inbox_view(
     )
     .data_set("tooltip", label)
   let content = [
-    header(class="notification-header", [
+    header(class="notification-header ui-bottom-sheet-header", [
       h2(id="notification-heading", label),
+      button(
+        type_="button",
+        class="notification-mark-all",
+        disabled=unread == 0 || state.marking,
+        on_click=emit(MarkInboxRead),
+        @i18n.text(language, "inbox.markAll"),
+      ),
       if compact {
         button(
           type_="button",
-          class="icon-button notification-close",
+          class="icon-button ui-bottom-sheet-dismiss",
           attrs=Attrs::build()
             .autofocus(true)
             .aria_label(@i18n.text(language, "inbox.close")),
@@ -340,13 +347,6 @@ fn inbox_view(
       } else {
         nothing
       },
-      button(
-        type_="button",
-        class="notification-mark-all",
-        disabled=unread == 0 || state.marking,
-        on_click=emit(MarkInboxRead),
-        @i18n.text(language, "inbox.markAll"),
-      ),
     ]),
     div(
       class="notification-filters",
@@ -564,11 +564,10 @@ fn inbox_view(
       ],
     ),
     if compact {
-      @modal.view(
+      @modal.bottom_sheet(
         inbox_id,
-        class="notification-inbox mobile-sheet",
+        class="notification-inbox",
         attrs=panel_attrs,
-        light_dismiss=true,
         fallback_focus=bell_id,
         content,
       )

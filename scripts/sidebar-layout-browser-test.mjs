@@ -234,8 +234,24 @@ try{
  const mobilePanel=page.locator('#workspace-sidebar-navigation');
  check(await page.locator('#space-switcher .space-trigger-name').isHidden(),'mobile uses the space icon without the workspace name');
  const preference=await stored();
+ const sheetStyle = panel => panel.evaluate(el => {
+  const style = getComputedStyle(el), header = getComputedStyle(el.querySelector('.ui-bottom-sheet-header'));
+  return [style.width,style.height,style.backgroundColor,style.borderTopLeftRadius,
+   getComputedStyle(el,'::backdrop').backgroundColor,header.padding,header.borderBottomWidth];
+ });
+ const sheetMotion = panel => panel.evaluate(async el => {
+  const motion = el.getAnimations().find(animation => animation.animationName === 'ui-bottom-sheet-enter');
+  if(!motion)return null;
+  const data = [motion.effect.getKeyframes()[0].translate,motion.effect.getTiming().duration];
+  await motion.finished;
+  return data;
+ });
+ await page.emulateMedia({reducedMotion:'no-preference'});
  await mobileNavigation.click();
  await mobilePanel.waitFor();
+ const navigationMotion = await sheetMotion(mobilePanel);
+ const navigationStyle = await sheetStyle(mobilePanel);
+ check(navigationMotion?.[0]==='0px 100%','mobile navigation slides up from the bottom edge');
  check(await mobilePanel.evaluate(panel=>panel.matches(':modal')&&Math.abs(panel.getBoundingClientRect().bottom-innerHeight)<1),
    'mobile sidebar uses a modal sheet attached to the bottom edge');
  check(await mobilePanel.locator('.document-link[href="/documents/welcome"]').isVisible(),'mobile sidebar opens the document navigation');
@@ -251,11 +267,29 @@ try{
  const inbox=page.locator('#notification-inbox');
  await bell.click();
  await inbox.waitFor();
+ check(JSON.stringify(await sheetMotion(inbox))===JSON.stringify(navigationMotion) &&
+   JSON.stringify(await sheetStyle(inbox))===JSON.stringify(navigationStyle),
+   'mobile notifications share the navigation sheet surface and motion');
  check(await inbox.evaluate(panel=>panel.matches(':modal')&&Math.abs(panel.getBoundingClientRect().bottom-innerHeight)<1),
    'the narrow notification inbox opens as a bottom sheet');
  await inbox.getByRole('button',{name:'Close notifications'}).click();
  await inbox.waitFor({state:'hidden'});
  check(await bell.evaluate(button=>button===document.activeElement),'dismissing notifications returns focus to the bell');
+ await page.locator('#reader-actions-trigger').click();
+ await page.locator('#reader-actions').getByRole('button',{name:'Document outline',exact:true}).click();
+ const outlineSheet=page.locator('.comments-dialog[open]');
+ await outlineSheet.waitFor();
+ check(JSON.stringify(await sheetMotion(outlineSheet))===JSON.stringify(navigationMotion) &&
+   JSON.stringify(await sheetStyle(outlineSheet))===JSON.stringify(navigationStyle),
+   'document tools share the same mobile sheet surface and motion');
+ await page.keyboard.press('Escape');
+ await outlineSheet.waitFor({state:'hidden'});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await bell.click();
+ await inbox.locator('xpath=self::*[@open]').waitFor();
+ check(await sheetMotion(inbox)===null,'the sheets respect reduced motion');
+ await page.keyboard.press('Escape');
+ await inbox.waitFor({state:'hidden'});
  await page.setViewportSize({width:320,height:844});await frames();
  check(await page.locator('#chrome-language-trigger').isHidden(),'the smallest header leaves room for the workspace name');
  await page.locator('#account-menu-trigger').click();await page.getByRole('menuitem',{name:'Preferences',exact:true}).click();

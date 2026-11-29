@@ -334,18 +334,17 @@ fn sidebar(
         },
       ]),
       if layout.compact {
-        @modal.view(
+        @modal.bottom_sheet(
           navigation_id,
-          class="sidebar-sheet mobile-sheet",
+          class="sidebar-sheet",
           attrs=Attrs::build().aria_label(navigation_label),
-          light_dismiss=true,
           fallback_focus=navigation_trigger,
           [
-            @html.header(class="sidebar-sheet-header", [
+            @html.header(class="ui-bottom-sheet-header", [
               @html.h2(navigation_label),
               button(
                 type_="button",
-                class="icon-button",
+                class="icon-button ui-bottom-sheet-dismiss",
                 attrs=Attrs::build()
                   .autofocus(true)
                   .aria_label(@i18n.text(language, "navigation.close")),

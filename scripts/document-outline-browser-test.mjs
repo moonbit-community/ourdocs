@@ -418,7 +418,7 @@ try {
   await bob.locator('#reader-actions').getByRole('button', { name: 'Document outline', exact: true }).click();
   await bob.waitForFunction(() => {
     const sheet = document.querySelector('.comments-dialog:modal');
-    const motion = sheet?.getAnimations().find(animation => animation.animationName === 'document-panel-enter');
+    const motion = sheet?.getAnimations().find(animation => animation.animationName === 'ui-bottom-sheet-enter');
     return motion && motion.effect.getKeyframes()[0].translate === '0px 100%';
   });
   await outlinePanel(bob).evaluate(sheet => Promise.all(sheet.getAnimations().map(animation => animation.finished)));
