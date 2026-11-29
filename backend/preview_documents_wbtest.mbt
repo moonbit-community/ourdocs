@@ -43,7 +43,8 @@ test "application seed imports natural structured documents once without overwri
       "product-notes" => {
         let table_id = "product-notes-review-table"
         let table = document.table(table_id).unwrap()
-        assert_eq(table.cell_span("handoff", "workflow"), (1, 3))
+        assert_eq(table.rows, ["check", "read", "write", "reopen"])
+        assert_true(table.merges.is_empty())
         assert_eq(table.fill_column, Some("evidence"))
         assert_true(table.header_row && table.header_column)
         assert_eq(

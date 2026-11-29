@@ -352,7 +352,7 @@ fn preview_document(
 ///|
 fn preview_review_table() -> @core.Block {
   let id = "product-notes-review-table"
-  let rows = ["check", "read", "write", "reopen", "handoff"]
+  let rows = ["check", "read", "write", "reopen"]
   let columns : Array[@core.TableColumn] = [
     { id: "workflow", width: 140, },
     { id: "status", width: 105, },
@@ -369,17 +369,14 @@ fn preview_review_table() -> @core.Block {
     [
       "Reopen a draft", "Ready", "Refresh the page and confirm the saved edit is still there.",
     ],
-    ["Bring one open question to the next review.", "", ""],
   ]
   let cells = Map([])
   for row_index, row in rows {
     for column_index, column in columns {
-      if row != "handoff" || column_index == 0 {
-        let cell = @core.table_cell_id(id, row, column.id)
-        cells[cell] = [
-          @core.Block::paragraph(cell + "|p", values[row_index][column_index]),
-        ]
-      }
+      let cell = @core.table_cell_id(id, row, column.id)
+      cells[cell] = [
+        @core.Block::paragraph(cell + "|p", values[row_index][column_index]),
+      ]
     }
   }
   @core.Table(id, {
@@ -391,7 +388,7 @@ fn preview_review_table() -> @core.Block {
     fill_column: Some("evidence"),
     alignment: Center,
     cell_styles: Map::from_array(
-      ["check", "read", "write", "reopen"].map(row => {
+      rows.map(row => {
         (
           @core.table_cell_id(id, row, "status"),
           @core.CellStyle::{ horizontal: Center, vertical: Middle, },
@@ -399,7 +396,7 @@ fn preview_review_table() -> @core.Block {
       }),
     ),
     row_heights: Map([]),
-    merges: [{ rows: ["handoff"], columns: columns.map(column => column.id), }],
+    merges: [],
   })
 }
 
