@@ -266,12 +266,12 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   dialog = await palette(); await frames();
   const box = await dialog.boundingBox();
-  check(box.x >= 7 && box.x + box.width <= 383 && box.y >= 7 && box.y + box.height <= 837, 'the full palette stays inside the narrow viewport');
+  check(Math.abs(box.x) < 1 && Math.abs(box.width - 390) < 1 &&
+    Math.abs(box.y + box.height - 844) < 1, 'the full palette opens as a bottom sheet');
   const narrowTools = await left.getByRole('toolbar').boundingBox();
   check(narrowTools.height <= 44 && Math.abs(narrowTools.x) < 1 &&
     Math.abs(narrowTools.width - 390) < 1 && Math.abs(narrowTools.y+narrowTools.height-844)<1,
   'the narrow toolbar fills the bottom edge in one compact row');
-  check(box.y+box.height < narrowTools.y, 'the palette opens above the docked toolbar');
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'formatting controls introduce no horizontal overflow');
   await page.screenshot({ path: resolve(output, 'mobile.png'), fullPage: true });
   await dialog.getByRole('radio', { name: 'Light purple background', exact: true }).click();
@@ -367,7 +367,8 @@ try {
     const picker = panel.getByRole('dialog', { name: 'Text and background color', exact: true });
     await picker.waitFor();
     const box = await picker.boundingBox();
-    check(box.x >= 7 && box.x + box.width <= 313 && box.y >= 7 && box.y + box.height <= 453, 'touch palette fits the short viewport: ' + JSON.stringify(box));
+    check(Math.abs(box.x) < 1 && Math.abs(box.width - 320) < 1 && box.y >= 0 &&
+      Math.abs(box.y + box.height - 460) < 1, 'touch palette docks within the short viewport: ' + JSON.stringify(box));
     const textColors = picker.getByRole('radiogroup', { name: 'Text color', exact: true }).getByRole('radio');
     await textColors.first().press('ArrowDown');
     check(await textColors.nth(4).evaluate(el => el === document.activeElement), 'keyboard advances by one touch palette row');

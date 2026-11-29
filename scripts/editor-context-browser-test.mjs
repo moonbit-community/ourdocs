@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chooseBlockType, openBlockActions } from './editor-test-actions.mjs';
 const engine=process.env.OURDOCS_EDITOR_BROWSER||'chromium',fallback=process.env.OURDOCS_EDITOR_POLYFILL==='1';
-const browser=await ({chromium,webkit}[engine]).launch({headless:true}),context=await browser.newContext({viewport:{width:1440,height:1000}});
+const browser=await ({chromium,webkit}[engine]).launch({headless:true}),context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
 if(fallback)await context.addInitScript(()=>Object.defineProperty(window,'EditContext',{value:undefined,configurable:true}));
 if(process.env.OURDOCS_ANCHOR_FALLBACK==='1')await context.addInitScript(()=>{const supports=CSS.supports.bind(CSS);CSS.supports=(...args)=>args[0]==='anchor-name'?false:supports(...args);});
 const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
@@ -109,7 +109,13 @@ try{
  await page.keyboard.press('Escape');await panel.locator('[data-command-menu]').waitFor({state:'hidden'});
  await select(0);await chooseBlockType(panel,'paragraph');
  await page.setViewportSize({width:390,height:844});await frames();await menu(first);await panel.locator('[data-command-id=turn]').click();await panel.locator('[data-menu-depth="1"]').waitFor();await frames();
- const narrow=await panel.locator('[data-menu-depth="1"]').boundingBox();check(narrow.x>=7&&narrow.x+narrow.width<=383&&narrow.y>=7&&narrow.y+narrow.height<=837,'submenu stays within a narrow viewport: '+JSON.stringify(narrow));
+ const sheet=await panel.locator('[data-command-menu][data-menu-sheet]').boundingBox();
+ const narrow=await panel.locator('[data-menu-depth="1"]').boundingBox();
+ check(sheet && Math.abs(sheet.x)<1 && Math.abs(sheet.width-390)<1 &&
+   Math.abs(sheet.y+sheet.height-844)<1,'the narrow block menu docks at the bottom');
+ check(narrow && narrow.x>=sheet.x && narrow.x+narrow.width<=sheet.x+sheet.width+1 &&
+   narrow.y>=sheet.y && narrow.y+narrow.height<=sheet.y+sheet.height+1,
+   'the submenu fits inside the block menu sheet: '+JSON.stringify({sheet,narrow}));
  await page.screenshot({path:resolve(output,'type-menu-mobile.png')});
  await page.keyboard.press('Escape');await panel.locator('[data-menu-depth="1"]').waitFor({state:'hidden'});
  if(await panel.locator('[data-command-menu]').count())await page.keyboard.press('Escape');
