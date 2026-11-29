@@ -1375,7 +1375,7 @@ fn render_blocks(
             let (row_span, column_span) = data.cell_span(row, column.id)
             let cell = @core.table_cell_id(id, row, column.id)
             let head = (index == 0 && data.header_row) ||
-              (column_index == 0 && data.header_column)
+              (column_index == 0 && data.header_column && column_span == 1)
             let attrs = @html.Attrs::build()
               .data_set("table-cell", cell)
               .data_set("cell-row", row)
