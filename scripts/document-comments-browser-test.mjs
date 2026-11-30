@@ -112,14 +112,46 @@ async function selectTail(page, value, trailing = '') {
 }
 
 async function expectMarkers(page, quotes) {
-  await page.waitForFunction(expected => {
+  await page.waitForFunction(({ expected, webkitFallback }) => {
     const editor = document.querySelector('.blocks-surface');
     if (!editor) return false;
     const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(editor.id);
     const markers = [...entry?.annotationTargets?.values() ?? []].flat();
     const actual = markers.map(marker => marker.range.toString()).sort();
-    return JSON.stringify(actual) === JSON.stringify(expected);
-  }, quotes.toSorted());
+    const painted = CSS.highlights.get('ourdocs-annotation-markers-' + editor.id);
+    // Several comments can refer to the same text.
+    return JSON.stringify(actual) === JSON.stringify(expected) &&
+      (painted?.size ?? 0) === (webkitFallback ? 0 : actual.length);
+  }, { expected: quotes.toSorted(), webkitFallback: process.env.OURDOCS_BROWSER === 'webkit' });
+}
+
+async function underlineRows(page, locator, clip) {
+  const png = clip
+    ? await page.screenshot({ clip, scale: 'css' })
+    : await locator.screenshot({ scale: 'css' });
+  return page.evaluate(async base64 => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + base64;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    const rows = [];
+    for (let y = 0; y < canvas.height; y++) {
+      for (let x = 0; x < canvas.width; x++) {
+        const offset = 4 * (y * canvas.width + x);
+        if (Math.abs(data[offset] - 250) < 5 && Math.abs(data[offset + 1] - 211) < 5 &&
+          Math.abs(data[offset + 2] - 85) < 5) {
+          rows.push(y);
+          break;
+        }
+      }
+    }
+    return rows;
+  }, png.toString('base64'));
 }
 
 async function markerPoint(page, quote) {
@@ -314,7 +346,7 @@ try {
   await panel(alice).getByRole('button', { name: 'Close comments' }).click();
   await panel(alice).waitFor({ state: 'hidden' });
 
-  const anchorText = 'A durable audit trail';
+  const anchorText = 'A durable audit trail 审计记录';
   const secondQuote = 'Review cadence';
   await surface(alice).focus();
   await alice.keyboard.press('ControlOrMeta+End');
@@ -379,22 +411,12 @@ try {
   await panel(alice).waitFor({ state: 'hidden' });
   await expectMarkers(alice, [anchorText, secondQuote]);
   await expectHighlight(alice, false);
-  assert.ok(await surface(alice).evaluate(editor => {
-    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(editor.id);
-    const glyphs = [...entry.annotationTargets.values()].flatMap(markers =>
-      markers.flatMap(marker => [...marker.range.getClientRects()]));
-    const lines = [...editor.parentElement.querySelectorAll('.blocks-annotation-line')];
-    return lines.length === 2 && lines.every(line => {
-      const box = line.getBoundingClientRect();
-      const style = getComputedStyle(line);
-      return box.height === 2 && style.backgroundColor === 'rgb(250, 211, 85)' &&
-        style.pointerEvents === 'none' && glyphs.some(glyph => Math.abs(glyph.bottom - box.top) < 0.5);
-    });
-  }), 'Closed-panel comment underlines stay below the text and have the light yellow treatment');
+  const markedParagraph = surface(alice).locator('p[data-block-id]').filter({ hasText: anchorText });
   if (process.env.OURDOCS_COMMENTS_CAPTURE === '1') {
-    await alice.getByRole('button', { name: 'Comments', exact: true }).focus();
-    await alice.screenshot({ path: join(directory, 'comments-markers.png') });
+    await markedParagraph.screenshot({ path: join(directory, 'comments-markers.png') });
   }
+  assert.ok((await underlineRows(alice, markedParagraph)).length > 0,
+    'Closed-panel comment underlines paint in yellow');
 
   const point = await markerPoint(alice, anchorText);
   await alice.mouse.move(point.x, point.y);
@@ -407,23 +429,11 @@ try {
   await panel(alice).getByText('Can we document the retention policy?', { exact: true }).waitFor();
   await expectHighlight(alice, true);
   assert.ok(await surface(alice).evaluate(element => element === document.activeElement));
-  const markedParagraph = surface(alice).locator('p[data-block-id]').filter({ hasText: anchorText });
   await markedParagraph.evaluate(block => block.style.maxInlineSize = '110px');
   try {
-    await alice.waitForFunction(() => {
-      const editor = document.querySelector('.blocks-surface');
-      const [target] = CSS.highlights.get('ourdocs-annotation-' + editor?.id) ?? [];
-      if (!target) return false;
-      const range = document.createRange();
-      range.setStart(target.startContainer, target.startOffset);
-      range.setEnd(target.endContainer, target.endOffset);
-      const lines = [...editor.parentElement.querySelectorAll('.blocks-annotation-line')]
-        .map(line => line.getBoundingClientRect());
-      const rects = [...range.getClientRects()].filter(rect => rect.width > 0);
-      return new Set(rects.map(rect => rect.bottom)).size > 1 &&
-        rects.every(rect => lines.some(line => Math.abs(rect.bottom - line.top) < 0.5 &&
-          line.left <= rect.left + 0.5 && line.right >= rect.right - 0.5));
-    });
+    const rows = await underlineRows(alice, markedParagraph);
+    assert.ok(rows.some((row, index) => row - rows[index - 1] > 10),
+      'The native underline paints on multiple lines of the wrapped range');
     if (process.env.OURDOCS_COMMENTS_CAPTURE === '1') {
       await markedParagraph.screenshot({ path: join(directory, 'comments-wrapped-highlight.png') });
     }
@@ -554,16 +564,10 @@ try {
     const port = element.closest('[data-code-scroll="true"]') ?? element;
     port.scrollLeft = 0;
   });
-  await alice.waitForFunction(() => {
-    const editor = document.querySelector('.blocks-surface');
-    const code = editor?.querySelector('.blocks-code-block');
-    if (!code) return false;
-    const box = code.getBoundingClientRect();
-    return [...editor.parentElement.querySelectorAll('.blocks-annotation-line')]
-      .every(line => line.getBoundingClientRect().top < box.top);
-  });
+  assert.deepEqual(await underlineRows(alice, code), [], 'The code scrollport clips offscreen comment decoration');
   await jump.click();
   await expectCodeQuoteVisible(alice, codeQuote);
+  assert.ok((await underlineRows(alice, code)).length > 0, 'The code underline paints after scrolling to the quote');
 
   const heldReply = Promise.withResolvers();
   const codeReplyPath = comments + '/' + codeThread + '/replies';
@@ -652,6 +656,61 @@ try {
   assert.deepEqual(await responseJson(await alice.request.get(commentInbox)), { items: [], unread: 0 });
   await responseJson(await alice.request.post(api + '/restore', { headers }));
   assert.equal((await responseJson(await alice.request.get(comments + '/' + anchored))).thread.id, anchored);
+
+  await alice.goto(url);
+  await saved(alice);
+  await surface(alice).locator(':scope > p[data-block-id]').first().click();
+  await alice.keyboard.press('Home');
+  const tableQuote = 'Tail 审计记录';
+  await surface(alice).evaluate((editor, quote) => {
+    const data = new DataTransfer();
+    data.setData('text/html', '<table><colgroup><col data-ourdocs-column-width="960"><col data-ourdocs-column-width="120"></colgroup>' +
+      '<tr><td>First column</td><td>' + quote + '</td></tr></table><p>After table</p>');
+    editor.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, tableQuote);
+  const tableText = surface(alice).getByText(tableQuote, { exact: true });
+  const tablePort = surface(alice).locator('.blocks-table-scroller').filter({ hasText: tableQuote });
+  await tableText.click();
+  await alice.keyboard.press('End');
+  for (const _ of tableQuote) await alice.keyboard.press('Shift+ArrowLeft');
+  await alice.keyboard.press('ControlOrMeta+Alt+m');
+  await panel(alice).getByText(tableQuote, { exact: true }).waitFor();
+  await expectHighlight(alice, true);
+  await alice.waitForFunction(() => {
+    const main = document.querySelector('#workspace-main');
+    const dialog = main.querySelector('.comments-dialog[open]');
+    return Math.abs(main.getBoundingClientRect().right - dialog.getBoundingClientRect().left) < 1;
+  });
+  await tablePort.scrollIntoViewIfNeeded();
+  const tableScroll = await tablePort.evaluate(port => {
+    port.scrollLeft = port.scrollWidth;
+    return port.scrollLeft;
+  });
+  assert.ok(tableScroll > 0, 'The quoted cell requires horizontal scrolling');
+  const tableClip = await tablePort.boundingBox();
+  assert.ok(tableClip, 'The table scrollport is visible');
+  if (process.env.OURDOCS_COMMENTS_CAPTURE === '1') {
+    await alice.screenshot({ clip: tableClip, path: join(directory, 'comments-table-highlight.png') });
+  }
+  assert.ok((await underlineRows(alice, tablePort, tableClip)).length > 0,
+    'Comment underlines are painted inside the table scrollport');
+  await tablePort.evaluate(port => { port.scrollLeft = 0; });
+  assert.deepEqual(await underlineRows(alice, tablePort, tableClip), [], 'Horizontal table scrolling clips the underline');
+  await tablePort.evaluate((port, left) => { port.scrollLeft = left; }, tableScroll);
+  assert.ok((await underlineRows(alice, tablePort, tableClip)).length > 0,
+    'The comment underline reappears when its table cell scrolls back into view');
+
+  await tableText.evaluate(block => {
+    const underlined = document.createElement('span');
+    underlined.className = 'blocks-underline';
+    underlined.append(block.firstChild);
+    block.append(underlined);
+  });
+  const commentLine = alice.locator('.blocks-annotation-lines[data-visible] .blocks-annotation-line');
+  await commentLine.last().waitFor();
+  assert.ok((await underlineRows(alice, tablePort, tableClip)).length > 0,
+    'The in-cell comment underline remains visible over existing underline formatting');
+
   assert.deepEqual(errors, []);
   console.log('Document comments passed. Evidence:', directory);
 } finally {

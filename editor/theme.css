@@ -496,7 +496,8 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 
 /* Peer selections use isolated CSS Custom Highlights. The reading pane clips the markers. */
 .blocks-peer-layer { position: absolute; z-index: 5; inset: 0; pointer-events: none; }
-.blocks-annotation-lines { position: absolute; inset: 0; pointer-events: none; overflow: clip; }
+.blocks-annotation-lines { position: absolute; inset: 0; pointer-events: none; overflow: clip; opacity: 0; }
+.blocks-annotation-lines[data-visible] { opacity: 1; }
 .blocks-annotation-line {
   position: absolute;
   background: var(--blocks-annotation-underline, #fad355);
