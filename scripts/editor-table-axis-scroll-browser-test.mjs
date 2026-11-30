@@ -13,6 +13,9 @@ let assertions=0;const check=(value,message)=>{assert.ok(value,message);assertio
 const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 
 async function verify(label){
+ // Compare simultaneous geometry for all tables, including inactive ones.
+ const reveal=await page.addStyleTag({content:'.blocks-table-axis-controls { display: block !important; }'});
+ try{
  const metrics=await surface.locator('[data-table-id]').evaluateAll(nodes=>nodes.map(block=>{
   const table=block.querySelector(':scope > .blocks-table-scroller > .blocks-table-grid > table'),grid=table.getBoundingClientRect(),viewport=table.closest('.blocks-table-scroller').getBoundingClientRect(),layer=block.querySelector(':scope > [data-table-axis-controls]');
   const rows=[...table.querySelectorAll('tr')].filter(row=>row.closest('table')===table),tracks=[...table.parentElement.querySelector('[data-table-column-anchors]').children];
@@ -22,6 +25,7 @@ async function verify(label){
   return{id:block.dataset.tableId,clip:clip.width>20*scale&&clip.right>=viewport.right&&close(columnClip.left,viewport.left)&&close(columnClip.right,viewport.right),corner:close(corner.left,left)&&close(corner.top,grid.top-23*scale),rows:[...layer.querySelectorAll('[data-table-axis=row]')].every(button=>{const row=rows.find(row=>row.dataset.tableRow===button.dataset.tableTarget),expected=row.getBoundingClientRect(),actual=button.getBoundingClientRect();return close(actual.left,left)&&close(actual.top,expected.top)&&close(actual.height,expected.height);}),columns:[...layer.querySelectorAll('[data-table-axis=column]')].every((button,index)=>{const actual=button.getBoundingClientRect(),expected=tracks[index].getBoundingClientRect();return close(actual.left,expected.left)&&close(actual.width,expected.width)&&close(actual.top,grid.top-23*scale);}),native:[...layer.querySelectorAll('[data-table-axis]')].every(button=>button.style.left===''&&button.style.top===''&&getComputedStyle(button).positionTryFallbacks==='none')};
  }));
  check(metrics.every(value=>value.clip&&value.corner&&value.rows&&value.columns&&value.native),label+': controls follow their own grid and viewport: '+JSON.stringify(metrics));
+ }finally{await reveal.evaluate(el=>el.remove());}
 }
 
 try{

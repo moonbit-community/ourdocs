@@ -7,15 +7,26 @@ if(process.env.OURDOCS_EDITOR_POLYFILL==='1')await context.addInitScript(()=>Obj
 const page=await context.newPage(),errors=[];
 page.on('pageerror',error=>errors.push(error.message));
 const panel=page.locator('[data-editor-panel="editor.left"]'),surface=panel.locator('.blocks-surface'),table=surface.locator('[data-table-id]'),cells=surface.locator('[data-table-cell]'),axis=surface.locator('[data-table-axis=column]').first();
+const controls=table.locator(':scope > [data-table-axis-controls]');
 const opacity=locator=>locator.evaluate(el=>Number(getComputedStyle(el).opacity));
 let assertions=0;const check=(value,message)=>{assert.ok(value,message);assertions++;};
 try{
  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4503');
  await surface.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText('/table');await panel.locator('[data-command-id=table]').click();await table.waitFor();
  await page.mouse.move(5,5);await page.waitForTimeout(400);
+ check(await controls.evaluate(el=>getComputedStyle(el).display==='none'&&el.getClientRects().length===0),'idle axes have no layout boxes');
+ await cells.last().locator('[data-table-cell-select]').focus();
+ await controls.waitFor();
+ await page.keyboard.press('Tab');
+ check(await controls.evaluate(el=>el.contains(document.activeElement)),'Tab from a cell selector reaches the revealed table controls');
+ await axis.focus();await page.keyboard.press('Enter');
+ await panel.locator('[data-grid-toolbar]').waitFor();
+ check(await surface.getAttribute('data-grid-axis')==='column','keyboard activation opens a column selection without hover');
+ await page.keyboard.press('Escape');await panel.locator('[data-grid-toolbar]').waitFor({state:'hidden'});
+ await surface.focus();await controls.waitFor({state:'hidden'});
  for(const region of ['column','row','corner']){
-  const box=await surface.locator(region==='corner'?'[data-table-axis=table]':'[data-table-handle-zone='+region+']').boundingBox();
-  await page.mouse.move(box.x+box.width*.75,box.y+box.height*.75);await page.waitForTimeout(300);
+  const box=await surface.locator('[data-table-handle-zone='+(region==='corner'?'column':region)+']').boundingBox();
+  await page.mouse.move(region==='corner'?box.x-box.height/2:box.x+box.width*.75,box.y+box.height*.75);await page.waitForTimeout(300);
   check(await table.getAttribute('data-table-hover')===null&&await opacity(axis)===0,'hidden '+region+' control region never reveals row and column handles');
  }
  await page.mouse.move(5,5);await page.waitForTimeout(400);
@@ -113,5 +124,22 @@ try{
  await surface.evaluate(el=>delete el.dataset.theme);await page.keyboard.press('Escape');await lastColumn.hover();await page.waitForTimeout(200);
  check(await lastColumn.evaluate(translucent),'hovered axis uses a translucent highlight without fading its label');
  await mkdir('.preview/table-hover',{recursive:true});await page.screenshot({path:'.preview/table-hover/desktop.png',fullPage:true});await page.setViewportSize({width:390,height:844});await page.screenshot({path:'.preview/table-hover/mobile.png'});
+ const touchContext=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,reducedMotion:'reduce'});
+ try{
+  const touch=await touchContext.newPage();
+  await touch.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4503');
+  const editor=touch.locator('[data-editor-panel="editor.left"] .blocks-surface');
+  await editor.focus();await touch.keyboard.press('ControlOrMeta+a');await touch.keyboard.insertText('/table');
+  await touch.locator('[data-editor-panel="editor.left"] [data-command-id=table]').tap();
+  const touchTable=editor.locator('[data-table-id]');
+  const touchControls=touchTable.locator(':scope > [data-table-axis-controls]');
+  await touchControls.waitFor({state:'attached'});
+  check(!(await touchControls.isVisible()),'touch tables leave controls out of layout before interaction');
+  await touchTable.locator('td,th').first().locator('p').tap();
+  await touch.waitForFunction(()=>document.querySelector('[data-editor-panel="editor.left"] [data-table-touch]'));
+  await touchControls.locator('[data-table-axis=column]').first().tap();
+  await touch.locator('[data-editor-panel="editor.left"] [data-grid-toolbar]').waitFor();
+  check(await editor.getAttribute('data-grid-axis')==='column','tapping a cell exposes touch controls that can select a column');
+ }finally{await touchContext.close();}
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Table hover passed ('+assertions+' assertions; '+engine+').');
 }finally{await context.close();await browser.close();}

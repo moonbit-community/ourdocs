@@ -1768,7 +1768,10 @@ extern "js" fn register(
   #|              event.timeStamp - lastTap.time <= 300 && tapDistance(event, lastTap) <= 24;
   #|            lastTap = text && !doubleTap ? { ...tap, time: event.timeStamp, block: target.dataset.blockId } : null;
   #|            touchSelection = !!doubleTap;
-  #|            element.dispatchEvent(new Event('ourdocs-touch-tap', { bubbles: true }));
+  #|            element.dispatchEvent(new CustomEvent('ourdocs-touch-tap', {
+  #|              bubbles: true,
+  #|              detail: event.target.closest('[data-table-id]')?.dataset.tableId,
+  #|            }));
   #|            beginSelection(event, event.pointerId, doubleTap ? 2 : 1, false);
   #|            schedule(entry);
   #|          }

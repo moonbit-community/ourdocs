@@ -1117,7 +1117,8 @@ dialog:not(:modal) > .ui-toast-region { display: none; }
   pointer-events: none;
 }
 .blocks-table-row-select { top: 0; bottom: 0; left: calc(-1 * (var(--blocks-table-axis-size) + var(--blocks-table-axis-gap))); width: var(--blocks-table-axis-size); border-radius: 4px 0 0 4px; }
-.blocks-table[data-table-hover] > .blocks-table-axis-controls [data-table-axis], .blocks-table [data-table-axis][data-hover-pinned=true] { opacity: 1; }
+.blocks-table:is([data-table-hover], [data-table-touch]) > .blocks-table-axis-controls [data-table-axis],
+.blocks-table [data-table-axis]:is(:focus-visible, [data-hover-pinned="true"]) { opacity: 1; }
 .blocks-table-block-handle {
   display: grid;
   place-items: center;
@@ -1167,8 +1168,7 @@ body:not(:has([data-hover-lock])) .blocks-table [data-table-axis]:hover, .blocks
 .blocks-table-resize-guide { position: fixed; width: 2px; background: var(--blocks-accent); z-index: 130; pointer-events: none; }
 .editor-resizing-table, .editor-resizing-table * { cursor: col-resize !important; user-select: none !important; }
 body:has([data-table-selection]) .editor-block-rail { visibility: hidden !important; }
-@media (prefers-reduced-motion: reduce) { .blocks-table [data-table-axis], .ui-menu-switch, .ui-menu-switch::after { transition: none; } }
-@media (hover: none) { .blocks-table [data-table-axis] { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .blocks-table :is([data-table-axis], [data-table-block-handle]), .ui-menu-switch, .ui-menu-switch::after { transition: none; } }
 
 /* The outer editor surface scrolls with the document while keeping table
    controls outside every table's clipping viewport. */
@@ -1178,7 +1178,18 @@ body:has([data-table-selection]) .editor-block-rail { visibility: hidden !import
 .blocks-table-axis-controls, .blocks-table-hover-zones { position: fixed; position-anchor: var(--viewport-anchor); inset: auto; left: calc(max(anchor(var(--table-anchor) left), anchor(left)) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap) - 2px); right: calc(anchor(right) - 12px); top: calc(anchor(top) - var(--blocks-table-chrome-top)); height: calc(anchor-size(height) + var(--blocks-table-chrome-top) + var(--blocks-table-chrome-bottom)); clip-path: inset(0); pointer-events: none; position-try-fallbacks: none; }
 /* Container decoration wins passive zones; real editing controls remain usable. */
 .blocks-table-hover-zones { z-index: 0; }
-.blocks-table-axis-controls { z-index: 2; }
+.blocks-table-axis-controls { display: none; z-index: 2; }
+.blocks-table:is([data-table-hover], [data-table-touch], :focus-within) > .blocks-table-axis-controls,
+.blocks-table-axis-controls:has([data-hover-pinned="true"]) { display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  .blocks-table-axis-controls {
+    transition: display 120ms;
+    transition-behavior: allow-discrete;
+  }
+  @starting-style {
+    .blocks-table[data-table-hover] > .blocks-table-axis-controls :is([data-table-axis], [data-table-block-handle]) { opacity: 0; }
+  }
+}
 .blocks-table-axis-controls > *, .blocks-table-column-selectors > *, .blocks-table-hover-zones > * { position: fixed; inset: auto; position-anchor: var(--axis-anchor, var(--table-anchor)); position-try-fallbacks: none; }
 /* Column backgrounds clip to the viewport; edge buttons keep the outer reserve. */
 .blocks-table-axis-controls > .blocks-table-column-selectors { position-anchor: var(--viewport-anchor); left: anchor(left); right: anchor(right); top: calc(anchor(top) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); height: var(--blocks-table-axis-size); clip-path: inset(0); pointer-events: none; z-index: 1; }
@@ -1215,15 +1226,13 @@ body:has([data-table-selection]) .editor-block-rail { visibility: hidden !import
 .blocks-table-axis-controls > *, .blocks-table-column-selectors > *, .blocks-table-hover-zones > * { pointer-events: auto; }
 .blocks-table-axis-controls [data-table-axis], .blocks-table-axis-controls > :is([data-table-insert], [data-resize-column], [data-resize-row]) { pointer-events: none; }
 .blocks-table-axis-controls > [data-table-block-handle] { pointer-events: none; }
-.blocks-table[data-table-hover] > .blocks-table-axis-controls > [data-table-block-handle],
+.blocks-table:is([data-table-hover], [data-table-touch]) > .blocks-table-axis-controls > [data-table-block-handle],
 .blocks-table-axis-controls > [data-table-block-handle]:is(:focus-visible, [data-hover-pinned="true"]) { opacity: 1; pointer-events: auto; }
 .editor-composition:has([data-table-selection]) [data-table-block-handle],
 .editor-is-dragging [data-table-block-handle] { visibility: hidden; }
-.blocks-table[data-table-hover] > .blocks-table-axis-controls > [data-table-insert] { pointer-events: auto; }
-.blocks-table[data-table-hover] > .blocks-table-axis-controls > :is([data-resize-column], [data-resize-row]), .blocks-table-axis-controls > :is([data-resize-column], [data-resize-row]):focus-visible { pointer-events: auto; }
-.blocks-table[data-table-hover] > .blocks-table-axis-controls [data-table-axis], .blocks-table-axis-controls [data-table-axis][data-hover-pinned=true], .blocks-table-axis-controls [data-table-axis]:focus-visible { pointer-events: auto; }
-@media (hover: none) { .blocks-table-axis-controls [data-table-axis] { pointer-events: auto; } }
-@media (hover: none) { .blocks-table-axis-controls > [data-table-block-handle] { opacity: 1; pointer-events: auto; } }
+.blocks-table:is([data-table-hover], [data-table-touch]) > .blocks-table-axis-controls > [data-table-insert] { pointer-events: auto; }
+.blocks-table:is([data-table-hover], [data-table-touch]) > .blocks-table-axis-controls > :is([data-resize-column], [data-resize-row]), .blocks-table-axis-controls > :is([data-resize-column], [data-resize-row]):focus-visible { pointer-events: auto; }
+.blocks-table:is([data-table-hover], [data-table-touch]) > .blocks-table-axis-controls [data-table-axis], .blocks-table-axis-controls [data-table-axis][data-hover-pinned=true], .blocks-table-axis-controls [data-table-axis]:focus-visible { pointer-events: auto; }
 .blocks-table-handle-zone { position: absolute; cursor: default; }
 .blocks-table-axis-controls > .blocks-table-resize::after { top: 0; }
 .blocks-table-axis-controls > .blocks-table-resize-row::after { inset: 4px 0 auto; width: auto; height: 2px; }

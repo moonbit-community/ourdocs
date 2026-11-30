@@ -1086,7 +1086,27 @@ extern "js" fn attach_tables(
   #|   if(!button||!host){guide.hidden=true;return;}if(guide.parentElement!==host)host.append(guide);
   #|   guide.dataset.guideAxis=axis;guide.dataset.guideEdge=after?'after':'before';set(guide,'--guide-anchor',button.style.getPropertyValue('--axis-anchor'));
   #| };
-  #| const axisLayout=block=>{const table=block.querySelector(':scope > .blocks-table-scroller > .blocks-table-grid > table'),layer=block.querySelector(':scope > [data-table-axis-controls]');if(!table||!layer)return null;const base=layer.getBoundingClientRect(),style=getComputedStyle(layer),scaleX=base.width/parseFloat(style.width)||1,scaleY=base.height/parseFloat(style.height)||1,box=table.getBoundingClientRect(),cols=tableNodes(table,'col'),rows=tableNodes(table,'tr');const fixed=cols.reduce((sum,col)=>sum+(col.hasAttribute('data-fill-column')?0:parseFloat(col.style.width)||0),0);let left=box.left;const columns=cols.map(col=>{const width=col.hasAttribute('data-fill-column')?Math.max(80*scaleX,box.width-fixed*scaleX):(parseFloat(col.style.width)||col.getBoundingClientRect().width/scaleX)*scaleX;const value={id:col.dataset.tableColumn,left,right:left+width,width};left+=width;return value;});return{table,layer,base,box,scaleX,scaleY,columns,rows:rows.map(row=>({id:row.dataset.tableRow,...row.getBoundingClientRect().toJSON()}))};};
+  #| const axisLayout = block => {
+  #|   const table = block.querySelector(':scope > .blocks-table-scroller > .blocks-table-grid > table');
+  #|   const layer = axesFor(block);
+  #|   if (!table || !layer) return null;
+  #|   // Cell gestures and keyboard selection also work while the controls are hidden.
+  #|   const box = table.getBoundingClientRect(), style = getComputedStyle(table);
+  #|   const scaleX = box.width / (parseFloat(style.width) || box.width) || 1;
+  #|   const cols = tableNodes(table, 'col');
+  #|   const fixed = cols.reduce((sum, col) => sum + (col.hasAttribute('data-fill-column') ? 0 : parseFloat(col.style.width) || 0), 0);
+  #|   let left = box.left;
+  #|   const columns = cols.map(col => {
+  #|     const width = col.hasAttribute('data-fill-column')
+  #|       ? Math.max(80 * scaleX, box.width - fixed * scaleX)
+  #|       : (parseFloat(col.style.width) || col.getBoundingClientRect().width / scaleX) * scaleX;
+  #|     const value = {id: col.dataset.tableColumn, left, right: left + width, width};
+  #|     left += width;
+  #|     return value;
+  #|   });
+  #|   const rows = tableNodes(table, 'tr').map(row => ({id: row.dataset.tableRow, ...row.getBoundingClientRect().toJSON()}));
+  #|   return {table, layer, box, columns, rows};
+  #| };
   #| // Every grid gesture crosses the next axis midpoint before changing its endpoint.
   #| const midpointEndpoint=(axes,current,position,horizontal)=>{let index=axes.findIndex(axis=>axis.id===current);if(index<0)return current;const midpoint=axis=>horizontal?(axis.left+axis.right)/2:(axis.top+axis.bottom)/2;while(index+1<axes.length&&position>midpoint(axes[index+1]))index++;while(index>0&&position<midpoint(axes[index-1]))index--;return axes[index].id;};
   #| const dragEndpoint=(layout,mode,row,column,event)=>({row:mode==='column'?row:midpointEndpoint(layout.rows,row,event.clientY,false),column:mode==='row'?column:midpointEndpoint(layout.columns,column,event.clientX,true)});
@@ -1281,6 +1301,16 @@ extern "js" fn attach_tables(
   #|   const selectedIds=[...layout.layer.querySelectorAll('[data-table-axis][aria-pressed=true]')].map(button=>button.dataset.tableTarget);dropGuide.hidden=selectedIds.includes(axisDrag.target);anchorGuide(dropGuide,layout,axisDrag.axis,axisDrag.target,after);
   #| };
   #| const boundaryGuide=document.createElement('div');boundaryGuide.className='blocks-table-boundary-guide';boundaryGuide.dataset.hoverAffordance='';document.body.append(boundaryGuide);
+  #| let touchTable = null;
+  #| const setTouchTable = table => {
+  #|   if (table === touchTable) return;
+  #|   touchTable?.removeAttribute('data-table-touch');
+  #|   touchTable = table;
+  #|   if (table) table.dataset.tableTouch = '';
+  #| };
+  #| document.addEventListener('ourdocs-touch-tap', event => {
+  #|   if (event.target === owner()) setTouchTable(tableBlock(event.target, event.detail));
+  #| }, options);
   #| let hoverTable=null,hoverCell=null,showHover=0,hideHover=0,boundaryTimer=0,boundaryKey='';
   #| // Content reveals chrome; its controls retain an already visible owner only.
   #| const tableHover=event=>{
@@ -1343,6 +1373,9 @@ extern "js" fn attach_tables(
   #| };
   #| const trackGesture=event=>{if(!gestureOrigin)gestureOrigin={x:event.clientX,y:event.clientY};gesturePoint={clientX:event.clientX,clientY:event.clientY};if(!gestureFrame)gestureFrame=requestAnimationFrame(scrollGesture);};
   #| document.addEventListener('pointerdown',event=>{
+  #|   if (touchTable && !touchTable.contains(event.target) && !composition()?.querySelector('[data-editor-chrome]')?.contains(event.target)) {
+  #|     setTouchTable(null);
+  #|   }
   #|   if(event.button!==0||!owner()||document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id)?.state.readOnly||document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id)?.state.composing)return;
   #|   const fill=event.target.closest?.('[data-grid-fill]');if(fill&&chrome()?.contains(fill)){event.preventDefault();event.stopImmediatePropagation();const preview=document.createElement('div');preview.className='blocks-table-fill-preview';document.body.append(preview);fillDrag={table:fill.dataset.tableOwner,row:fill.dataset.sourceRow,column:fill.dataset.sourceColumn,focusRow:fill.dataset.sourceRow,focusColumn:fill.dataset.sourceColumn,preview,moved:false,valid:true,releaseInput:document[Symbol.for('ourdocs.blocks.input.v1')]?.suspendInput(id)||(()=>{})};document.documentElement.classList.add('editor-filling-table');trackGesture(event);fill.setPointerCapture?.(event.pointerId);return;}
   #|   const drag=event.target.closest?.('[data-grid-drag]');
@@ -1412,7 +1445,7 @@ extern "js" fn attach_tables(
   #|   else if(['Backspace','Delete'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit(owner()?.dataset.gridAxis==='table'?'delete':'clear');}
   #|   else if((event.ctrlKey||event.metaKey)&&['c','v'].includes(event.key.toLowerCase())){event.preventDefault();event.stopImmediatePropagation();emit(event.key.toLowerCase()==='c'?'copy':'paste');}
   #| },{...options,capture:true});
-  #| return{dispose(){stopGestureScroll();selecting=null;finish(true);finishFill(true);cancelAxis();hoverBoundary(null);abort.abort();observer.disconnect();geometry.disconnect();cancelAnimationFrame(frame);cancelAnimationFrame(mountFrame);anchor?.remove();insertGuide.remove();dropGuide.remove();boundaryGuide.remove();clearTimeout(showHover);clearTimeout(hideHover);clearTimeout(boundaryTimer);hoverTable?.removeAttribute('data-table-hover');hoverCell?.removeAttribute('data-cell-hover');registry.delete(id);}};
+  #| return{dispose(){stopGestureScroll();selecting=null;finish(true);finishFill(true);cancelAxis();hoverBoundary(null);setTouchTable(null);abort.abort();observer.disconnect();geometry.disconnect();cancelAnimationFrame(frame);cancelAnimationFrame(mountFrame);anchor?.remove();insertGuide.remove();dropGuide.remove();boundaryGuide.remove();clearTimeout(showHover);clearTimeout(hideHover);clearTimeout(boundaryTimer);hoverTable?.removeAttribute('data-table-hover');hoverCell?.removeAttribute('data-cell-hover');registry.delete(id);}};
   #|}
 
 ///|

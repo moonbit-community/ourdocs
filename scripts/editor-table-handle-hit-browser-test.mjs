@@ -1,3 +1,4 @@
+import {revealTableControls} from './editor-test-actions.mjs';
 import assert from 'node:assert/strict';
 import {chromium,webkit} from 'playwright';
 
@@ -34,6 +35,7 @@ try{
   }
  }
  const table=surface.locator(':scope > [data-table-id]'),id=await table.getAttribute('data-table-id'),column=table.locator(':scope > [data-table-axis-controls] > [data-table-column-selectors] > [data-table-axis=column]').first();
+ await revealTableControls(column);
  const box=await column.boundingBox(),probe=surface.locator(':scope > p').first(),probeId=await probe.getAttribute('data-block-id'),point={x:box.x+box.width*.75,y:box.y+box.height/2};
  // Overlapping content must own its real browser hit, even if a table zone's
  // unclipped rectangle contains those same screen coordinates.
@@ -48,7 +50,7 @@ try{
  const quote=surface.locator('blockquote'),quotedTable=quote.locator('[data-table-id]');await quotedTable.waitFor();
  const quoteId=await quote.getAttribute('data-quote-id'),tableId=await quotedTable.getAttribute('data-table-id'),rows=quotedTable.locator(':scope > [data-table-axis-controls] > [data-table-axis=row]');
  await page.mouse.move(5,5);await page.waitForTimeout(300);
- const quoteBox=await quote.boundingBox(),lastRow=await rows.last().boundingBox();
+ const quoteBox=await quote.boundingBox(),lastRow=await quotedTable.locator('tr').last().boundingBox();
  await page.mouse.move(quoteBox.x+1,lastRow.y+lastRow.height*.7);await target(quoteId);
  check(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.hasAttribute('data-block-hover-zone')&&document.elementFromPoint(x,y)?.classList.contains('blocks-quote-hover-zone'),{x:quoteBox.x+1,y:lastRow.y+lastRow.height*.7}),'quote rule wins the passive table zone while row controls are hidden');
  check(await rail.getAttribute('data-block-rail')===quoteId&&await quotedTable.getAttribute('data-table-hover')===null,'quote rule activates its own block handle without waking table controls');
