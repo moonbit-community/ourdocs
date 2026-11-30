@@ -70,6 +70,9 @@ fn backspace_boundary(state : State) -> State? {
       }
       let list_continues = leaves.get(index + 1) is Some(next) && in_list(next)
       if leaf.text.is_empty() {
+        if convert_only_empty_list_child(state, leaf) is Some(next) {
+          return Some(next)
+        }
         if !list_continues {
           return Some(state.apply(SetKind(Paragraph)))
         }

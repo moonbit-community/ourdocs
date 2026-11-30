@@ -55,6 +55,25 @@ try {
     const manager = document[Symbol.for('ourdocs.blocks.input.v1')];
     return manager?.entries.size === 2 && [...manager.entries.values()].every(entry => entry.element);
   });
+  await surface(left).focus();
+  await page.keyboard.press('ControlOrMeta+a');
+  await surface(left).evaluate(element => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/html', '<ul><li>Parent<ul><li><br></li></ul></li><li>Next</li></ul>');
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  });
+  await waitDepths([0, 1, 0]);
+  await select(1);
+  await page.keyboard.press('Backspace');
+  await waitDepths([0, -1, 0]);
+  const parent = surface(left).locator(':scope > ul > li').first();
+  const paragraph = parent.locator(':scope > [data-list-content] > p');
+  await paragraph.waitFor();
+  await page.keyboard.insertText('Paragraph inside the parent');
+  await paragraph.filter({ hasText: 'Paragraph inside the parent' }).waitFor();
+  check(await parent.locator(':scope > ul').count() === 0, 'Backspace turns the only empty child into content and places the caret inside');
+  await undo([0, -1, 0]);
+  await undo([0, 1, 0]);
   await reset('Plan together\nCapture ideas with enough room for a long item to wrap naturally on a narrow screen\n讨论方案 👩🏽‍💻\nChoose the next step\nShip the plan');
   await waitDepths([0, 0, 0, 0, 0]);
   const identities = await surface(left).locator('[data-block-id]').evaluateAll(nodes => nodes.map(node => node.dataset.blockId));

@@ -136,9 +136,15 @@ test "Backspace converts the last empty list item in place before deleting it" {
     a.dispatch(Select(7, 7))
     a.dispatch(Backspace)
     let changed = a.view().snapshot
+    let paragraph = @core.Block::paragraph("empty", "")
+    let replacement = if kind.list_depth() == 0 {
+      paragraph
+    } else {
+      @core.Quote(@core.list_content_id("before"), [paragraph])
+    }
     assert_eq(changed.document.blocks, [
       initial.blocks[0],
-      @core.Block::paragraph("empty", ""),
+      replacement,
       initial.blocks[2],
     ])
     assert_eq(changed.selection.focus, { block: "empty", offset: 0, })
