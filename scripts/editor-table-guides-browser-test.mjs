@@ -36,6 +36,7 @@ try{
    await cells.last().locator('[data-block-id]').last().hover();await page.waitForTimeout(220);
    const insert=controls.locator('[data-table-insert='+axis+'][data-insert-after=false]').nth(1);await page.mouse.move(5,5);await insert.focus();
    const guide=block.locator(':scope > [data-table-guide-layer] > .blocks-table-insert-guide:not([data-table-drop-placeholder]):not([hidden])');await guide.waitFor();
+   await frames();
    await verify(guide,'insert '+axis);
    await page.evaluate(()=>window.scrollTo(0,100));await frames();await verify(guide,'insert '+axis+' after page scroll');
    await scroller.evaluate(el=>el.scrollLeft=35);await frames();await verify(guide,'insert '+axis+' after horizontal scroll');

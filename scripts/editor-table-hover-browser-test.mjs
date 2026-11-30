@@ -4,6 +4,24 @@ import {mkdir} from 'node:fs/promises';
 import {chromium,webkit} from 'playwright';
 const engine=process.env.OURDOCS_EDITOR_BROWSER||'chromium',browser=await({chromium,webkit}[engine]).launch({headless:true}),context=await browser.newContext({viewport:{width:1440,height:1100},reducedMotion:'no-preference'});
 if(process.env.OURDOCS_EDITOR_POLYFILL==='1')await context.addInitScript(()=>Object.defineProperty(window,'EditContext',{value:undefined,configurable:true}));
+await context.addInitScript(()=>{
+ const geometry=window.__tableGeometry={observers:[],rowReads:0};
+ window.ResizeObserver=class extends ResizeObserver{
+  constructor(callback){
+   super(callback);
+   this.targets=new Set();
+   geometry.observers.push(this.targets);
+  }
+  observe(target,options){super.observe(target,options);this.targets.add(target);}
+  unobserve(target){super.unobserve(target);this.targets.delete(target);}
+  disconnect(){super.disconnect();this.targets.clear();}
+ };
+ const rect=Element.prototype.getBoundingClientRect;
+ Element.prototype.getBoundingClientRect=function(){
+  if(this.matches('tr[data-table-row]'))geometry.rowReads++;
+  return rect.call(this);
+ };
+});
 const page=await context.newPage(),errors=[];
 page.on('pageerror',error=>errors.push(error.message));
 const panel=page.locator('[data-editor-panel="editor.left"]'),surface=panel.locator('.blocks-surface'),table=surface.locator('[data-table-id]'),cells=surface.locator('[data-table-cell]'),axis=surface.locator('[data-table-axis=column]').first();
@@ -22,7 +40,16 @@ try{
  await axis.focus();await page.keyboard.press('Enter');
  await panel.locator('[data-grid-toolbar]').waitFor();
  check(await surface.getAttribute('data-grid-axis')==='column','keyboard activation opens a column selection without hover');
+ const selectionTargets=await surface.evaluate(root=>{
+  const grid=root.querySelector('table[data-table-content]');
+  const observers=window.__tableGeometry.observers;
+  const index=observers.findIndex(targets=>targets.has(grid));
+  return observers[index]?.size===2&&observers[index].has(root)?index:-1;
+ });
+ check(selectionTargets>=0,'an active grid selection observes its table and editor');
  await page.keyboard.press('Escape');await panel.locator('[data-grid-toolbar]').waitFor({state:'hidden'});
+ await page.waitForFunction(index=>window.__tableGeometry.observers[index].size===0,selectionTargets);
+ check(await page.evaluate(index=>window.__tableGeometry.observers[index].size===0,selectionTargets),'closing the grid selection releases all its observed elements');
  await surface.focus();await controls.waitFor({state:'hidden'});
  for(const region of ['column','row','corner']){
   const box=await surface.locator('[data-table-handle-zone='+(region==='corner'?'column':region)+']').boundingBox();
@@ -30,7 +57,9 @@ try{
   check(await table.getAttribute('data-table-hover')===null&&await opacity(axis)===0,'hidden '+region+' control region never reveals row and column handles');
  }
  await page.mouse.move(5,5);await page.waitForTimeout(400);
- const box=await cells.nth(3).boundingBox();await page.mouse.move(box.x+40,box.y+20);await page.waitForTimeout(30);
+ const box=await cells.nth(3).boundingBox();
+ await page.evaluate(()=>{window.__tableGeometry.rowReads=0;});
+ await page.mouse.move(box.x+40,box.y+20);await page.waitForTimeout(30);
  check(await table.getAttribute('data-table-hover')===null,'briefly crossing a table does not immediately reveal axis controls');
  await page.waitForTimeout(250);check(await opacity(axis)===1,'settling over a table reveals its controls smoothly');
  for(const region of ['column','row']){
@@ -42,6 +71,7 @@ try{
  check(await page.locator('.blocks-table-boundary-guide[data-visible=true]').count()===0,'resize feedback waits before appearing');
  await page.waitForTimeout(320);const guide=page.locator('.blocks-table-boundary-guide[data-visible=true]');
  check(await guide.count()===1&&await opacity(guide)===1,'settled border hover reveals one resize guide');
+ check(await page.evaluate(()=>window.__tableGeometry.rowReads===0),'hover and its resize guide do not measure table rows');
  await page.mouse.move(box.x+40,box.y+20);await page.waitForTimeout(40);
  check(await page.locator('.blocks-table-boundary-guide').evaluateAll(nodes=>nodes.some(el=>{const v=Number(getComputedStyle(el).opacity);return v>0&&v<1;})),'leaving a border fades its guide rather than removing it abruptly');
  await page.waitForTimeout(180);await page.mouse.move(edgeX,edgeY);await page.waitForTimeout(30);await page.mouse.move(box.x+40,box.y+20);await page.waitForTimeout(240);
