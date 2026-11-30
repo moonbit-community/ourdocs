@@ -442,7 +442,7 @@ fn comment_thread_view(
 ///|
 fn document_panel_trigger(
   id : String,
-  state : Comments,
+  active : DocumentPanel?,
   panel : DocumentPanel,
   language : String,
   emit : @rabbita.Emit[CommentMsg],
@@ -459,7 +459,7 @@ fn document_panel_trigger(
   } else {
     panel.trigger_id(id)
   }
-  let expanded = (state.open && state.panel == panel).to_string()
+  let expanded = (active == Some(panel)).to_string()
   if compact {
     return button(
       type_="button",
@@ -494,7 +494,7 @@ fn document_panel_view(
   can_edit : Bool,
   can_share : Bool,
   live : LiveView,
-  session : @collab.Session,
+  target_status : String,
   has_range : Bool,
   emit : @rabbita.Emit[CommentMsg],
 ) -> @html.Html {
@@ -663,7 +663,6 @@ fn document_panel_view(
                 )
               WriteComment => {
                 let target = state.new_draft.target
-                let status = comment_target_status(target, live, session)
                 @html.fragment([
                   button(
                     type_="button",
@@ -686,7 +685,9 @@ fn document_panel_view(
                   } else {
                     nothing
                   },
-                  comment_composer(state, id, language, true, status, emit),
+                  comment_composer(
+                    state, id, language, true, target_status, emit,
+                  ),
                 ])
               }
             },

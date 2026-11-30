@@ -324,7 +324,27 @@ try {
   await alice.getByRole('button', { name: 'Comment on selection' }).waitFor();
   await alice.keyboard.press('ControlOrMeta+Alt+m');
   await panel(alice).getByText(anchorText, { exact: true }).waitFor();
-  await panel(alice).getByRole('textbox', { name: 'Comment', exact: true }).fill('Can we document the retention policy?');
+  await saved(alice);
+  await expectHighlight(alice, true);
+  const annotationCalls = await draft.evaluate(async (input, text) => {
+    const bridge = document[Symbol.for('ourdocs.blocks.input.v1')];
+    const annotate = bridge.annotate;
+    let calls = 0;
+    bridge.annotate = (...args) => {
+      calls++;
+      return annotate(...args);
+    };
+    try {
+      input.value = text;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return calls;
+    } finally {
+      bridge.annotate = annotate;
+    }
+  }, 'Can we document the retention policy?');
+  assert.equal(annotationCalls, 0, 'typing in a comment does not update the document annotation');
+  assert.equal(await draft.inputValue(), 'Can we document the retention policy?');
   await panel(alice).getByRole('button', { name: 'All comments' }).click();
   await resolvedList(alice).getByText('No resolved comments.').waitFor();
   await openRows(alice).filter({ hasText: 'Can we review this together?' }).click();
