@@ -318,10 +318,11 @@ fn logical_spans(
   store : Store,
   left : @core.Point,
   right : @core.Point,
+  ordered? : Array[Entry],
 ) -> Array[(Entry, Int32, Int32)] {
   let result = []
   let mut selected = false
-  for item in ordered_entries(store) {
+  for item in ordered.unwrap_or_else(() => ordered_entries(store)) {
     if item.id == left.block {
       selected = true
     }
@@ -357,12 +358,15 @@ fn replace_ordered_range(
   parts : Array[String],
   marks : Array[@core.Mark],
   ids : Array[String],
+  projection? : BlockProjection,
 ) -> Unit {
-  if !uses_ordered_ranges(store) {
-    replace_physical_range(store, left, right, parts, marks, ids)
+  let projection = projection.unwrap_or_else(() => project_blocks(store))
+  let { physical, ordered, } = projection
+  if !uses_ordered_ranges(store, physical~) {
+    replace_physical_range(store, left, right, parts, marks, ids, projection)
     return
   }
-  let logical = logical_spans(store, left, right)
+  let logical = logical_spans(store, left, right, ordered~)
   if logical.is_empty() {
     return
   }
@@ -387,7 +391,7 @@ fn replace_ordered_range(
       tail.append(item.pieces.map(piece => piece.id))
     }
   }
-  let spans = raw_spans(store, left, right)
+  let spans = piece_spans(logical)
   let deletions : Array[(Int32, Int32)] = []
   for (piece, from, to) in spans {
     if to > from {
@@ -406,7 +410,11 @@ fn replace_ordered_range(
   for (at, length) in deletions {
     store.text.remove_range(at, length)
   }
-  let mut cursor = raw_offset(store, left)
+  let mut cursor = if left == right {
+    raw_offset(store, left, ordered~)
+  } else {
+    raw_offset(store, left)
+  }
   let mut previous = left.block
   for i, part in parts {
     if i > 0 {
@@ -447,11 +455,13 @@ pub fn Session::has_block_order(self : Session) -> Bool {
 }
 
 ///|
-fn uses_ordered_ranges(store : Store) -> Bool {
+fn uses_ordered_ranges(store : Store, physical? : Array[Entry]) -> Bool {
   // A remote join can survive undoing the first move (including its basis).
   // Fragment ownership still requires logical ranges when that log is empty.
   store.order.length() > 0 ||
-  entries(store).any(item => {
+  physical
+  .unwrap_or_else(() => entries(store))
+  .any(item => {
     item.parent is Some(_) ||
     item.path.any(id => @core.list_content_owner(id) is Some(_))
   })
@@ -465,14 +475,16 @@ fn replace_physical_range(
   parts : Array[String],
   marks : Array[@core.Mark],
   ids : Array[String],
+  projection : BlockProjection,
 ) -> Unit {
-  let first = entries(store).filter(item => item.id == left.block)[0]
-  let start = raw_offset(store, left)
-  let right_item = entries(store)
+  let { physical, ordered, } = projection
+  let first = physical.iter().find_first(item => item.id == left.block).unwrap()
+  let start = raw_offset(store, left, ordered~)
+  let right_item = physical
     .iter()
     .find_first(item => item.id == right.block)
     .unwrap()
-  let end = raw_offset(store, right) +
+  let end = raw_offset(store, right, ordered~) +
     (if left.block != right.block &&
       right_item.kind.is_atomic() &&
       right.offset == 0 {
@@ -566,13 +578,11 @@ fn merge_fragments(items : Array[Entry]) -> Array[Entry] {
 }
 
 ///|
-fn raw_spans(
-  store : Store,
-  left : @core.Point,
-  right : @core.Point,
+fn piece_spans(
+  logical : Array[(Entry, Int32, Int32)],
 ) -> Array[(Piece, Int32, Int32)] {
   let result = []
-  for (item, from, to) in logical_spans(store, left, right) {
+  for (item, from, to) in logical {
     let mut at = 0
     for piece in item.pieces {
       let length = piece.runs.map(run => run.text).join("").length()

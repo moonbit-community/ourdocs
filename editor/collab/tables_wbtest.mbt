@@ -85,6 +85,52 @@ test "concurrent row and column additions converge with editable crossing cells"
 }
 
 ///|
+test "one shared selection can span two virtual table paragraphs" {
+  let a = table_fixture()
+  let b = Session::join(client_id=956UL, a.export_update()).unwrap()
+  defer a.destroy()
+  defer b.destroy()
+  let id = a.view().snapshot.document.blocks[0].id()
+  let table = a.view().snapshot.document.table(id).unwrap()
+  a.dispatch(TableAction(id, InsertRow(table.rows[0], "new-row", true)))
+  let reference = table.columns[0].id
+  for column in ["first-column", "second-column"] {
+    b.dispatch(
+      TableAction(
+        id,
+        InsertColumn(reference, { id: column, width: 140, }, true),
+      ),
+    )
+  }
+  exchange(a, b)
+  let document = a.view().snapshot.document
+  let first = @core.table_cell_id(id, "new-row", "first-column") + "|p"
+  let second = @core.table_cell_id(id, "new-row", "second-column") + "|p"
+  assert_false(
+    entries(a.store).any(item => item.id == first || item.id == second),
+  )
+  let selection : @core.Selection = {
+    anchor: { block: first, offset: 0, },
+    focus: { block: second, offset: 0, },
+  }
+  a.dispatch(
+    Select(
+      document.offset_of(selection.anchor),
+      document.offset_of(selection.focus),
+    ),
+  )
+  assert_eq(a.view().snapshot.selection, selection)
+  assert_false(
+    entries(a.store).any(item => item.id == first || item.id == second),
+  )
+  let (anchor, focus) = a.selection_anchors()
+  assert_eq(a.resolve_selection(anchor, focus), Some(selection))
+  exchange(a, b)
+  assert_eq(b.resolve_selection(anchor, focus), Some(selection))
+  assert_eq(a.view().snapshot.document, b.view().snapshot.document)
+}
+
+///|
 test "deleting rows preserves concurrent cell text for structural undo" {
   let a = table_fixture()
   let b = Session::join(client_id=913UL, a.export_update()).unwrap()
