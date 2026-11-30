@@ -117,7 +117,7 @@ try {
   await color('Default background');
   equal(await surface(left).locator('code').evaluate(code => getComputedStyle(code).backgroundColor), 'rgb(241, 243, 247)', 'clearing the highlight restores the default inline-code background');
   await left.locator('[data-editor-ui]').evaluate(el => { el.dataset.theme = 'dark'; }); await frames();
-  equal(await surface(left).locator('code').evaluate(code => ({ color: getComputedStyle(code).color, background: getComputedStyle(code).backgroundColor })), { color: 'rgb(229, 230, 232)', background: 'rgb(53, 57, 64)' }, 'ordinary inline code keeps readable theme-aware text and background in dark mode');
+  equal(await surface(left).locator('code').evaluate(code => ({ color: getComputedStyle(code).color, background: getComputedStyle(code).backgroundColor })), { color: 'rgb(235, 235, 235)', background: 'rgb(48, 48, 48)' }, 'ordinary inline code keeps readable theme-aware text and background in dark mode');
   await color('Light yellow background');
   equal(await surface(left).locator('code').evaluate(code => ({ code: getComputedStyle(code).backgroundColor, highlight: getComputedStyle(code.closest('[data-background-color]')).backgroundColor })), { code: 'rgba(0, 0, 0, 0)', highlight: 'rgb(81, 75, 40)' }, 'explicit inline-code highlights remain visible in dark mode');
   await reset('Alpha Beta');
