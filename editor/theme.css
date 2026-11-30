@@ -1162,6 +1162,8 @@ body:has([data-table-selection]) .editor-block-rail { visibility: hidden !import
 /* The outer editor surface scrolls with the document while keeping table
    controls outside every table's clipping viewport. */
 [data-editor-scrollport] .blocks-surface { transform: translateZ(0); }
+/* WebKit can pick a different scroll anchor when the textarea-backed editor reflows. */
+[data-editor-scrollport] .blocks-surface[aria-readonly="false"][contenteditable="false"]:not([data-input-suspended]) { overflow-anchor: none; }
 .blocks-table-axis-controls, .blocks-table-hover-zones { position: fixed; position-anchor: var(--viewport-anchor); inset: auto; left: calc(max(anchor(var(--table-anchor) left), anchor(left)) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap) - 2px); right: calc(anchor(right) - 12px); top: calc(anchor(top) - var(--blocks-table-chrome-top)); height: calc(anchor-size(height) + var(--blocks-table-chrome-top) + var(--blocks-table-chrome-bottom)); clip-path: inset(0); pointer-events: none; position-try-fallbacks: none; }
 /* Container decoration wins passive zones; real editing controls remain usable. */
 .blocks-table-hover-zones { z-index: 0; }

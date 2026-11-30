@@ -160,6 +160,11 @@ extern "js" fn input_context() -> InputContext =
   #|    updateSelectionBounds() {}
   #|    updateCaretBounds(rect, typography, offset) {
   #|      const input = this.input;
+  #|      // A transformed editor surface makes fixed coordinates local to it.
+  #|      // Measure the origin again after scrolling instead of caching it.
+  #|      const box = input.getBoundingClientRect();
+  #|      const originLeft = box.left - parseFloat(input.style.left);
+  #|      const originTop = box.top - parseFloat(input.style.top);
   #|      // The OS queries the textarea's native caret, not its outer rectangle.
   #|      // Match the rendered glyph metrics and expose exactly one native line.
   #|      // A fixed 16px font in a taller heading puts candidate UI above the
@@ -172,10 +177,10 @@ extern "js" fn input_context() -> InputContext =
   #|      input.style.letterSpacing = typography.letterSpacing;
   #|      input.style.lineHeight = height + 'px';
   #|      input.style.height = height + 'px';
-  #|      input.style.left = Math.max(0, Math.min(innerWidth - 1, rect.left)) + 'px';
+  #|      input.style.left = Math.max(0, Math.min(innerWidth - 1, rect.left)) - originLeft + 'px';
   #|      // Keep the real caret coordinates near viewport edges; the OS decides
   #|      // whether to place candidates above or below, rather than lifting it.
-  #|      input.style.top = rect.top + 'px';
+  #|      input.style.top = rect.top - originTop + 'px';
   #|      const line = input.value.slice(0, offset).split(String.fromCharCode(10)).length - 1;
   #|      input.scrollTop = line * height;
   #|    }
