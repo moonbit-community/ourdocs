@@ -113,6 +113,33 @@ async function desktopPanelFrame(button) {
   });
 }
 
+async function watchRestoredPanel(page) {
+  await page.evaluate(() => {
+    const main = document.querySelector('#workspace-main');
+    const previous = main.querySelector('.comments-dialog[open]');
+    window.restoredPanelFrame = null;
+    const observer = new MutationObserver(() => {
+      const panel = main.querySelector('.comments-dialog[open]');
+      if (!panel || panel === previous) return;
+      observer.disconnect();
+      window.restoredPanelFrame = {
+        gap: innerWidth - main.getBoundingClientRect().right,
+        inset: innerWidth - panel.getBoundingClientRect().right,
+        sliding: panel.getAnimations().some(animation => animation.transitionProperty === 'transform'),
+        resizing: main.getAnimations().some(animation => animation.transitionProperty === '--document-panel-space'),
+      };
+    });
+    observer.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
+  });
+}
+
+async function assertRestoredPanelStill(page, gap) {
+  await page.waitForFunction(() => window.restoredPanelFrame !== null);
+  const frame = await page.evaluate(() => window.restoredPanelFrame);
+  assert.ok(Math.abs(frame.gap - gap) < 1 && Math.abs(frame.inset) < 1 && !frame.sliding && !frame.resizing,
+    'A restored desktop panel is in its final position as soon as it opens: ' + JSON.stringify(frame));
+}
+
 try {
   for (let attempt = 0; ; attempt++) {
     if (await fetch(baseURL + '/api/health').then(response => response.ok, () => false)) break;
@@ -459,6 +486,8 @@ try {
   const panelMargin = () => scrollport.evaluate(viewport => innerWidth - viewport.getBoundingClientRect().right);
   const openMargin = await panelMargin();
   assert.ok(openMargin > 0);
+  await alice.emulateMedia({ reducedMotion: 'no-preference' });
+  await watchRestoredPanel(alice);
   const { promise: nextGate, resolve: releaseNext } = Promise.withResolvers();
   await alice.route('**/api' + nextDocument, async route => {
     await nextGate;
@@ -473,16 +502,25 @@ try {
   }
   await saved(alice);
   await item(alice, 'The outcome we want').waitFor();
+  await assertRestoredPanelStill(alice, openMargin);
   assert.equal(await item(alice, 'Revised overview').count(), 0);
   assert.equal(await panelMargin(), openMargin);
   assert.equal(await sidebarDocument(alice, nextDocument).evaluate(link => link === document.activeElement), true);
+  const restoredClose = await desktopPanelFrame(trigger(alice));
+  assert.equal(restoredClose.duration, 180, 'A restored panel still slides out when closed');
+  const manualReopen = await desktopPanelFrame(trigger(alice));
+  assert.equal(manualReopen.duration, 220, 'Reopening the same panel manually restores its entry transition');
+  assert.equal(manualReopen.spaceDelay, 220, 'Manual reopening delays the document resize until after the slide');
   await rightPanel.getByRole('button', { name: 'Comments', exact: true }).click();
   await comments.getByText('Product notes discussion', { exact: true }).waitFor();
+  await watchRestoredPanel(alice);
   await sidebarDocument(alice, documentUrl).press('Enter');
   await saved(alice);
   await comments.getByText('No open comments.', { exact: true }).waitFor();
+  await assertRestoredPanelStill(alice, openMargin);
   assert.equal(await comments.getByText('Product notes discussion', { exact: true }).count(), 0);
 
+  await alice.emulateMedia({ reducedMotion: 'reduce' });
   await alice.setViewportSize({ width: 800, height: 900 });
   await alice.locator('.comments-dialog:modal').waitFor();
   await alice.goBack();

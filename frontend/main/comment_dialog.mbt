@@ -18,6 +18,7 @@ fn change_comments_dialog(
   from_marker~ : Bool = false,
   opener~ : String = "",
   take_focus~ : Bool = true,
+  restore~ : Bool = false,
 ) -> @rabbita.Cmd {
   if !open {
     return @modal.close(id)
@@ -39,6 +40,7 @@ fn change_comments_dialog(
           ""
         },
         preserve_focus=from_marker || !take_focus,
+        before_open=() => set_comments_dialog_restored(id, restore),
       )
       if take_focus && (!from_marker || compact) {
         focus_comments_slot(
@@ -56,6 +58,13 @@ fn change_comments_dialog(
     kind=@cmd.after_render,
   )
 }
+
+///|
+extern "js" fn set_comments_dialog_restored(
+  id : String,
+  restore : Bool,
+) -> Unit =
+  #|(id, restore) => document.getElementById(id)?.toggleAttribute('data-document-panel-restored', restore)
 
 ///|
 fn focus_comment_heading(id : String, slot : String) -> @rabbita.Cmd {

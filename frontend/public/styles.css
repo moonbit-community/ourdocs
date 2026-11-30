@@ -742,7 +742,10 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
   .main-panel:is(:has(> .reading-area > .comments-dialog[open]), [data-document-panel-retained="true"]:has(> .reading-area)) {
     transition: --document-panel-space 0s var(--sidebar-expand-duration);
   }
-  .comments-dialog[open] {
+  .main-panel:has(> .reading-area > .comments-dialog[open][data-document-panel-restored]) {
+    transition: none;
+  }
+  .comments-dialog[open]:not([data-document-panel-restored]) {
     transition: transform var(--sidebar-expand-duration) var(--sidebar-motion-easing);
   }
   /* Keep the closed dialog painted until its edge clears the viewport. */
