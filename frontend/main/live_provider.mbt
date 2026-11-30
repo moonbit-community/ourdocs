@@ -18,6 +18,12 @@ struct LiveView {
 let body_save_delay_ms = 500.0
 
 ///|
+let body_checkpoint_idle_ms = 300.0
+
+///|
+let body_checkpoint_max_delay_ms = 1000.0
+
+///|
 #external
 priv type Socket
 
@@ -61,7 +67,7 @@ struct LiveProvider {
   mut document : Document?
   mut draft_key : String
   mut recovered : Array[LocalRecord]
-  mut checkpoint_queued : Bool
+  mut checkpoint_deadline : Double?
   mut local_generation : Int32
   mut local_error : Bool
   mut recovery_error : Bool
@@ -128,7 +134,7 @@ fn LiveProvider::new(
     document: None,
     draft_key: "",
     recovered: [],
-    checkpoint_queued: false,
+    checkpoint_deadline: None,
     local_generation: 0,
     local_error: false,
     recovery_error: false,
@@ -344,6 +350,7 @@ fn LiveProvider::drain(self : LiveProvider) -> Unit {
           self.pending_sequence = 0
           self.view = { ..self.view, connection: "connected", error: "", }
           if self.acknowledged == self.generation {
+            self.checkpoint_deadline = None
             self.clear_drafts()
           }
         }
@@ -399,6 +406,10 @@ fn LiveProvider::flush(self : LiveProvider) -> Unit {
   if !self.needs_send && self.generation == self.acknowledged {
     return
   }
+  // An explicit save can send before the normal local checkpoint is due.
+  if self.checkpoint_deadline is Some(_) {
+    self.checkpoint()
+  }
   let update = match self.session.diff(self.vector) {
     Ok(update) => update
     Err(_) => {
@@ -439,10 +450,8 @@ fn LiveProvider::tick(self : LiveProvider) -> Unit {
     }
     return
   }
-  if now - self.checkpoint_at >= 1000.0 &&
-    self.generation != self.acknowledged &&
-    self.local_generation < self.generation {
-    self.queue_checkpoint()
+  if self.checkpoint_due(now) {
+    self.checkpoint()
   }
   if self.socket is None {
     if self.view.error.is_empty() && now >= self.retry_at {
@@ -487,22 +496,24 @@ fn LiveProvider::start(self : LiveProvider, notify : () -> Unit) -> Unit {
     }
     self.generation += 1
     self.last_edit_at = clock_ms()
-    // Observe updates synchronously but export only after the yrs transaction.
+    // Remember the first edit in the batch without encoding in the input task.
+    if self.checkpoint_deadline is None {
+      self.checkpoint_deadline = Some(
+        self.last_edit_at + body_checkpoint_max_delay_ms,
+      )
+    }
     self.publish()
-    self.queue_checkpoint()
   })
   self.connect()
   if self.generation != self.acknowledged {
-    self.queue_checkpoint()
+    self.checkpoint_deadline = Some(clock_ms() + body_checkpoint_max_delay_ms)
   }
 }
 
 ///|
 fn LiveProvider::destroy(self : LiveProvider) -> Unit {
   // Export committed text before releasing yrs; preedit remains memory-only.
-  if self.generation != self.acknowledged && !self.session.view().composing {
-    self.checkpoint()
-  }
+  self.checkpoint()
   self.alive = false
   self.epoch += 1
   if self.socket is Some(socket) {
@@ -521,26 +532,25 @@ fn LiveProvider::destroy(self : LiveProvider) -> Unit {
 }
 
 ///|
-fn LiveProvider::queue_checkpoint(self : LiveProvider) -> Unit {
-  if self.checkpoint_queued || self.draft_key.is_empty() {
-    return
-  }
-  self.checkpoint_queued = true
-  after_transaction(() => {
-    self.checkpoint_queued = false
-    if self.alive &&
-      !self.session.view().composing &&
-      self.generation != self.acknowledged {
-      self.checkpoint()
-    }
+fn LiveProvider::checkpoint_due(self : LiveProvider, now : Double) -> Bool {
+  self.generation != self.acknowledged &&
+  self.local_generation < self.generation &&
+  (match self.checkpoint_deadline {
+    Some(deadline) =>
+      now >= deadline || now - self.last_edit_at >= body_checkpoint_idle_ms
+    None => now - self.checkpoint_at >= body_checkpoint_max_delay_ms
   })
 }
 
 ///|
 fn LiveProvider::checkpoint(self : LiveProvider) -> Unit {
-  if self.draft_key.is_empty() || self.session.view().composing {
+  if self.draft_key.is_empty() ||
+    self.generation == self.acknowledged ||
+    self.local_generation >= self.generation ||
+    self.session.view().composing {
     return
   }
+  self.checkpoint_deadline = None
   let generation = self.generation
   self.checkpoint_at = clock_ms()
   let bytes = self.session.export_update()
