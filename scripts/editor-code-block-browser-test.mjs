@@ -200,7 +200,7 @@ try {
   }, theme);
   const dark = await palette('dark');
   const light = await palette('light');
-  check(dark.background === 'rgb(27, 32, 40)' && dark.keyword === 'rgb(255, 123, 114)', 'dark mode uses the dark code surface and syntax palette');
+  check(dark.background === 'rgb(34, 34, 34)' && dark.keyword === 'rgb(255, 123, 114)', 'dark mode uses the dark code surface and syntax palette');
   check(light.background === 'rgb(246, 248, 250)' && light.keyword === 'rgb(207, 34, 46)', 'light mode uses the light code surface and syntax palette');
   check([dark, light].every(theme => theme.header === theme.background && theme.minimum >= 4.5 && theme.selection >= 4.5),
     'source, syntax and selection are legible against their theme surfaces');

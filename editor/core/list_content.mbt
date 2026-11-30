@@ -15,6 +15,52 @@ pub fn list_content_owner(id : String) -> String? {
 }
 
 ///|
+fn wrap_list_content(state : State, owner : String, child : String) -> State? {
+  let container = list_content_id(owner)
+  guard state.current.document.block(child) is Some(Text(_, kind, runs)) else {
+    return None
+  }
+  fn wrap(blocks : Array[Block]) -> Array[Block] {
+    blocks.map(block => {
+      match block {
+        Text(id, _, _) if id == child =>
+          Quote(container, [Text(id, Paragraph, runs)])
+        Quote(id, children) => Quote(id, wrap(children))
+        Table(id, data) => Table(id, data.map_cells(id, wrap))
+        _ => block
+      }
+    })
+  }
+  let document : Document = { blocks: wrap(state.current.document.blocks), }
+  if document.validate() is Some(_) {
+    return None
+  }
+  let operations = [..state.operations]
+  if kind != Paragraph {
+    operations.push(SetBlockKind(child, Paragraph))
+  }
+  operations.push(SetQuotePath(child, document.quote_paths()[child]))
+  Some(record(state, { ..state.current, document, }, state.next_id, operations))
+}
+
+///|
+fn convert_only_empty_list_child(state : State, leaf : Leaf) -> State? {
+  let doc = state.current.document
+  let depth = leaf.kind.list_depth()
+  guard depth > 0 &&
+    doc.previous_list_sibling(leaf.id) is Some(Text(owner, parent, _)) &&
+    parent.is_list() &&
+    parent.list_depth() == depth - 1 &&
+    doc.list_subtree(owner) is [_, child] &&
+    child == leaf.id &&
+    doc.block(list_content_id(owner)) is None &&
+    doc.block(list_content_id(child)) is None else {
+    return None
+  }
+  wrap_list_content(state, owner, child)
+}
+
+///|
 fn modified_enter(state : State) -> State {
   if state.composing {
     return state
@@ -46,31 +92,7 @@ fn modified_enter(state : State) -> State {
     }
     let inserted = insert_sibling(state, owner, Paragraph, true)
     let child = inserted.current.selection.focus.block
-    fn wrap(blocks : Array[Block]) -> Array[Block] {
-      blocks.map(block => {
-        match block {
-          Text(id, _, _) if id == child => Quote(container, [block])
-          Quote(id, children) => Quote(id, wrap(children))
-          Table(id, data) => Table(id, data.map_cells(id, wrap))
-          _ => block
-        }
-      })
-    }
-    let document : Document = {
-      blocks: wrap(inserted.current.document.blocks),
-    }
-    if document.validate() is Some(_) {
-      return state
-    }
-    return record(
-      inserted,
-      { ..inserted.current, document, },
-      inserted.next_id,
-      [
-        ..inserted.operations,
-        SetQuotePath(child, document.quote_paths()[child]),
-      ],
-    )
+    return wrap_list_content(inserted, owner, child).unwrap_or(state)
   }
   if state.current.document.block(focus.block) is Some(Text(_, kind, _)) &&
     kind.is_code() {

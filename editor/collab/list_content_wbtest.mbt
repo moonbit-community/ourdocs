@@ -194,3 +194,57 @@ test "Backspace removes an empty nested item and returns to the end of list cont
   assert_eq(a.view().snapshot.document, initial)
   assert_eq(a.view().snapshot.selection.focus, { block: "empty", offset: 0, })
 }
+
+///|
+test "Backspace turns the sole empty child into its parent's list content" {
+  let parent = @core.Text("parent", BulletedList, [
+    { text: "Parent", marks: [], },
+  ])
+  let child = @core.Text("child", NestedList(true, 1), [])
+  let next = @core.Text("next", BulletedList, [{ text: "Next", marks: [], }])
+  let container = @core.list_content_id("parent")
+  let existing = @core.Quote(container, [
+    @core.Block::paragraph("details", "Details"),
+  ])
+  for
+    (blocks, converts) in [
+      ([parent, child], true),
+      ([parent, child, next], true),
+      ([parent, existing, child, next], false),
+      ([parent, child, @core.Text("sibling", NestedList(false, 1), [])], false),
+      (
+        [parent, child, @core.Text("grandchild", NestedList(false, 2), [])],
+        false,
+      ),
+    ] {
+    let initial : @core.Document = { blocks, }
+    let a = Session::new(client_id=1110UL, initial~).unwrap()
+    defer a.destroy()
+    let b = Session::join(client_id=1111UL, a.export_update()).unwrap()
+    defer b.destroy()
+    let point : @core.Point = { block: "child", offset: 0, }
+    let at = initial.offset_of(point)
+    a.dispatch(Select(at, at))
+    a.dispatch(Backspace)
+    let snapshot = a.view().snapshot
+    if converts {
+      assert_eq(
+        snapshot.document.block(container),
+        Some(Quote(container, [@core.Block::paragraph("child", "")])),
+      )
+      assert_eq(snapshot.selection.focus, point)
+      assert_eq(snapshot.document.block("next"), initial.block("next"))
+      exchange(a, b)
+      assert_eq(b.view().snapshot.document, snapshot.document)
+      a.dispatch(Undo)
+      exchange(a, b)
+      assert_eq(a.view().snapshot.document, initial)
+      assert_eq(b.view().snapshot.document, initial)
+      assert_eq(a.view().snapshot.selection.focus, point)
+      a.dispatch(Redo)
+      assert_eq(a.view().snapshot.document, snapshot.document)
+    } else {
+      assert_eq(snapshot.document.block(container), initial.block(container))
+    }
+  }
+}

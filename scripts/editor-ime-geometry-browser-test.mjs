@@ -23,5 +23,29 @@ try{
   if(cdp){await cdp.send('Input.insertText',{text:'你好'});await cdp.detach();}else await surface.evaluate(el=>el.shadowRoot.querySelector('textarea').dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,composed:true,data:'你好'})));
   await frames();await page.keyboard.press('ControlOrMeta+z');await frames();
  }
+ if (compatibility) {
+  const line = 'Text on a line in a scrolling editor.';
+  const lines = Array.from({ length: 35 }, () => line);
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(lines.join('\n'));
+  const offset = 21 * (line.length + 1) - 3;
+  await panel.evaluate(pane => {
+   pane.dataset.editorScrollport = '';
+   Object.assign(pane.style, { height: '420px', overflow: 'auto' });
+  });
+  await select(offset, offset);
+  const caret = await expected(offset);
+  await panel.evaluate((pane, top) => { pane.scrollTop += top - pane.getBoundingClientRect().top - 260; }, caret.top);
+  await matches(offset, 'textarea follows the insertion point inside a scrolled, transformed surface');
+  const before = await actual();
+  await panel.evaluate(pane => { pane.scrollTop += 72; });
+  await matches(offset, 'textarea stays aligned after scrolling without changing the selection');
+  const after = await actual();
+  check(Math.abs(before.top - after.top - 72) < 1.2, 'textarea moves by the same distance as the document');
+  const scrollTop = await panel.evaluate(pane => pane.scrollTop);
+  await page.keyboard.press('Enter');
+  await matches(offset + 1, 'textarea follows the insertion point onto the new paragraph');
+  check(await panel.evaluate(pane => pane.scrollTop) === scrollTop, 'inserting a visible paragraph preserves scroll position');
+ }
  console.log(`IME geometry passed (${assertions} assertions; ${engine}${compatibility?'; compatibility':''}).`);
 }finally{await context.close();await browser.close();}

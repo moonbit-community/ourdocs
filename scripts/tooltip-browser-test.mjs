@@ -71,7 +71,7 @@ try{
   await first.evaluate(el=>{el.dataset.tooltip='Updated 中文 💡';});await frames();
   check(await visible().innerText()==='Updated 中文 💡','reactive localized text updates while visible');
   await page.evaluate(()=>document.documentElement.dataset.theme='dark');await frames();
-  await checkTheme('Dark','rgb(229, 230, 232)','rgb(31, 35, 41)');
+  await checkTheme('Dark','rgb(235, 235, 235)','rgb(26, 26, 26)');
   await page.screenshot({path:resolve(output,'dark.png')});
   await page.evaluate(()=>delete document.documentElement.dataset.theme);
   await first.evaluate(el=>el.removeAttribute('data-tooltip'));await frames();

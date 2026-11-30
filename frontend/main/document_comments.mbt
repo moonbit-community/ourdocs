@@ -407,17 +407,17 @@ fn capture_comment_target(
 fn comment_target_status(
   target : CommentDraftTarget?,
   live : LiveView,
-  session : @collab.Session,
+  composing : Bool,
+  has_range : (CommentTarget) -> Bool,
 ) -> String {
   guard target is Some(target) else { return "" }
   if live.connection != "connected" ||
     live.dirty ||
     live.busy ||
     !live.error.is_empty() ||
-    session.view().composing {
+    composing {
     "comments.waitingForSave"
-  } else if target.target.resolve((a, b) => session.resolve_text_range(a, b))
-    is None {
+  } else if !has_range(target.target) {
     "comments.targetUnavailable"
   } else {
     ""
@@ -712,9 +712,19 @@ fn update_comments(
       let url = match state.mode {
         WriteComment => {
           let target = state.new_draft.target
-          let status = comment_target_status(target, live, session)
-          if draft.request_id.is_empty() && !status.is_empty() {
-            return ({ ..state, post_error: status, }, @rabbita.none)
+          if draft.request_id.is_empty() {
+            let status = comment_target_status(
+              target,
+              live,
+              session.view().composing,
+              target => {
+                target.resolve((a, b) => session.resolve_text_range(a, b))
+                is Some(_)
+              },
+            )
+            if !status.is_empty() {
+              return ({ ..state, post_error: status, }, @rabbita.none)
+            }
           }
           if target is Some(target) {
             payload["target"] = @json.to_json(target.target)
@@ -1025,24 +1035,31 @@ fn document_panel_component(
       ])
     },
   )
-  let triggers = state.view2(language, (state, language) => {
+  let active_panel = state.map(state => {
+    if state.open {
+      Some(state.panel)
+    } else {
+      None
+    }
+  })
+  let triggers = active_panel.view2(language, (active, language) => {
     div(class="document-panel-triggers", [
-      document_panel_trigger(id, state, OutlinePanel, language, emit),
-      document_panel_trigger(id, state, CommentsPanel, language, emit),
+      document_panel_trigger(id, active, OutlinePanel, language, emit),
+      document_panel_trigger(id, active, CommentsPanel, language, emit),
       if can_share {
-        document_panel_trigger(id, state, SharingPanel, language, emit)
+        document_panel_trigger(id, active, SharingPanel, language, emit)
       } else {
         nothing
       },
     ])
   })
-  let compact_actions = state.map2(language, (state, language) => {
+  let compact_actions = active_panel.map2(language, (active, language) => {
     let panels = [OutlinePanel, CommentsPanel]
     if can_share {
       panels.push(SharingPanel)
     }
     panels.map(panel => {
-      document_panel_trigger(id, state, panel, language, emit, compact=true)
+      document_panel_trigger(id, active, panel, language, emit, compact=true)
     })
   })
   let outline = document_outline_component(
@@ -1065,83 +1082,95 @@ fn document_panel_component(
   let share_and_toasts = share.map2(modal_toasts, (share, toasts) => {
     (share, toasts)
   })
+  let revision = live.map(live => live.revision)
+  let document_projection = editor.state.map(view => {
+    (view.snapshot.document, view.composing)
+  })
+  let composing = document_projection.map(projection => projection.1)
   let marker_json = state
     .map(state => state.summary.anchors)
-    .map3(
-      live.map(live => live.revision),
-      editor.state.map(view => (view.snapshot.document, view.composing)),
-      (anchors, revision, projection) => {
-        let (_, composing) = projection
-        if anchors.is_empty() || composing {
-          return "[]"
-        }
-        let resolve = session.text_range_resolver()
-        let markers = anchors
-          .iter()
-          .filter_map(anchor => {
-            guard revision >= anchor.document_revision else { return None }
-            anchor.target
-            .resolve(resolve)
-            .map(range => CommentMarker::{
-              id: anchor.id,
-              block: range.block,
-              start: range.start,
-              end: range.end,
-              text: range.text,
-            })
+    .map3(revision, document_projection, (anchors, revision, projection) => {
+      let (_, composing) = projection
+      if anchors.is_empty() || composing {
+        return "[]"
+      }
+      let resolve = session.text_range_resolver()
+      let markers = anchors
+        .iter()
+        .filter_map(anchor => {
+          guard revision >= anchor.document_revision else { return None }
+          anchor.target
+          .resolve(resolve)
+          .map(range => CommentMarker::{
+            id: anchor.id,
+            block: range.block,
+            start: range.start,
+            end: range.end,
+            text: range.text,
           })
-          .to_array()
-        @json.to_json(markers).stringify()
-      },
-    )
-  let panel = state.view7(
+        })
+        .to_array()
+      @json.to_json(markers).stringify()
+    })
+  let range_target = state.map(state => {
+    guard state.comments_open() || (state.reveal_behind_drawer && !state.open) else {
+      return None
+    }
+    match state.mode {
+      WriteComment => state.new_draft.target.map(draft => (draft.target, 0))
+      ReadThread(_) if state.detail is Some({ thread, .. }) =>
+        thread.target.map(target => (target, thread.document_revision))
+      _ => None
+    }
+  })
+  // Sticky positions need the document projection, even when the draft only
+  // edits its message. Keep that work outside the draft-dependent view.
+  let range = range_target.map3(revision, document_projection, (
+    target,
+    revision,
+    projection,
+  ) => {
+    guard target is Some((target, minimum_revision)) &&
+      revision >= minimum_revision &&
+      !projection.1 else {
+      return None
+    }
+    target
+    .resolve((a, b) => session.resolve_text_range(a, b))
+    .map(range => (range.block, range.start, range.end, range.text))
+  })
+  let reveal = state.map(state => {
+    let hidden = state.mode is ReadThread(_) &&
+      state.detail is Some({ thread: { resolved: true, .. }, .. }) &&
+      state.reveal != ViewCommentSource
+    let jump = if state.mode is ReadThread(_) &&
+      state.reveal != StayAtMarker &&
+      (!state.open || !comments_compact()) {
+      state.jump
+    } else {
+      0
+    }
+    (hidden, jump)
+  })
+  let annotations = marker_json.map3(range, reveal, (markers, range, reveal) => {
+    paint_comment_markers(editor.id, markers)
+    let (hidden, jump) = reveal
+    if !hidden && range is Some((block, start, end, text)) {
+      paint_comment_range(editor.id, block, start, end, text, jump)
+    } else {
+      paint_comment_range(editor.id, "", 0, 0, "", 0)
+    }
+  })
+  let panel = state.view8(
     language,
     live,
-    editor.state,
-    marker_json,
+    composing,
+    range,
+    annotations,
     outline,
     share_and_toasts,
-    (state, language, live, view, markers, outline, share_and_toasts) => {
+    (state, language, live, composing, range, _, outline, share_and_toasts) => {
       let (share, toasts) = share_and_toasts
-      paint_comment_markers(editor.id, markers)
-      let resolve = (a, b) => session.resolve_text_range(a, b)
-      let range = if (
-          state.comments_open() || (state.reveal_behind_drawer && !state.open)
-        ) &&
-        !view.composing {
-        match state.mode {
-          WriteComment =>
-            state.new_draft.target.bind(draft => draft.target.resolve(resolve))
-          ReadThread(_) if state.detail is Some(detail) &&
-            live.revision >= detail.thread.document_revision =>
-            detail.thread.target.bind(target => target.resolve(resolve))
-          _ => None
-        }
-      } else {
-        None
-      }
-      let hidden_resolved = state.mode is ReadThread(_) &&
-        state.detail is Some({ thread: { resolved: true, .. }, .. }) &&
-        state.reveal != ViewCommentSource
-      if !hidden_resolved && range is Some(range) {
-        let jump = if state.mode is ReadThread(_) &&
-          state.reveal != StayAtMarker &&
-          (!state.open || !comments_compact()) {
-          state.jump
-        } else {
-          0
-        }
-        paint_comment_range(
-          editor.id,
-          range.block,
-          range.start,
-          range.end,
-          range.text,
-          jump,
-        )
-      } else {
-        paint_comment_range(editor.id, "", 0, 0, "", 0)
-      }
       document_panel_view(
         state,
         id,
@@ -1152,7 +1181,9 @@ fn document_panel_component(
         can_edit,
         can_share,
         live,
-        session,
+        comment_target_status(state.new_draft.target, live, composing, _ => {
+          range is Some(_)
+        }),
         range is Some(_),
         emit,
       )

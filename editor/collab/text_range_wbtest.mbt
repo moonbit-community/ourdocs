@@ -37,3 +37,20 @@ test "stored text ranges reject tombstoned boundaries with concurrent insertions
   defer reloaded.destroy()
   assert_true(reloaded.resolve_text_range(anchor, focus) is None)
 }
+
+///|
+test "stored text ranges reject a replaced boundary even when the text matches" {
+  let (session, peer) = pair()
+  defer session.destroy()
+  defer peer.destroy()
+  let (anchor, focus) = session.selection_range_anchors(start=1, end=4)
+  let before = session.resolve_text_range(anchor, focus).unwrap().text
+  session.dispatch(Replace(1, 2, ""))
+  session.dispatch(Replace(1, 1, before[:1].to_owned()))
+  let (new_anchor, new_focus) = session.selection_range_anchors(start=1, end=4)
+  assert_eq(
+    session.resolve_text_range(new_anchor, new_focus).map(range => range.text),
+    Some(before),
+  )
+  assert_true(session.resolve_text_range(anchor, focus) is None)
+}

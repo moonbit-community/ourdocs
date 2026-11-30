@@ -117,7 +117,7 @@ try {
   await color('Default background');
   equal(await surface(left).locator('code').evaluate(code => getComputedStyle(code).backgroundColor), 'rgb(241, 243, 247)', 'clearing the highlight restores the default inline-code background');
   await left.locator('[data-editor-ui]').evaluate(el => { el.dataset.theme = 'dark'; }); await frames();
-  equal(await surface(left).locator('code').evaluate(code => ({ color: getComputedStyle(code).color, background: getComputedStyle(code).backgroundColor })), { color: 'rgb(229, 230, 232)', background: 'rgb(53, 57, 64)' }, 'ordinary inline code keeps readable theme-aware text and background in dark mode');
+  equal(await surface(left).locator('code').evaluate(code => ({ color: getComputedStyle(code).color, background: getComputedStyle(code).backgroundColor })), { color: 'rgb(235, 235, 235)', background: 'rgb(48, 48, 48)' }, 'ordinary inline code keeps readable theme-aware text and background in dark mode');
   await color('Light yellow background');
   equal(await surface(left).locator('code').evaluate(code => ({ code: getComputedStyle(code).backgroundColor, highlight: getComputedStyle(code.closest('[data-background-color]')).backgroundColor })), { code: 'rgba(0, 0, 0, 0)', highlight: 'rgb(81, 75, 40)' }, 'explicit inline-code highlights remain visible in dark mode');
   await reset('Alpha Beta');
@@ -174,6 +174,22 @@ try {
   await color('Red text');
   await color('Light yellow background');
   equal(await firstMarks(), ['Underline', ['Foreground', 'red'], ['Background', 'lightYellow']], 'underline text color and background coexist');
+  const coloredRun = surface(left).locator('[data-text-color="red"]');
+  const colorSample = applyColor.locator('.editor-color-sample');
+  const colorFeedback = async () => ({
+    selected: await coloredRun.evaluate(run => {
+      const paint = getComputedStyle(run, '::highlight(ourdocs-blocks-selection)');
+      return [paint.color, paint.backgroundColor];
+    }),
+    swatch: await colorSample.evaluate(sample => {
+      const paint = getComputedStyle(sample);
+      return [paint.color, paint.backgroundColor];
+    }),
+  });
+  equal(await colorFeedback(), {
+    selected: ['rgb(216, 57, 49)', 'rgba(77, 128, 239, 0.21)'],
+    swatch: ['rgb(216, 57, 49)', 'rgb(255, 248, 149)'],
+  }, 'the selection keeps the applied text color and the toolbar shows both applied colors');
   await converge();
   let dialog = await palette();
   equal(await dialog.getByRole('radiogroup', { name: 'Text color', exact: true }).getByRole('radio').count(), 8, 'the reference palette has eight text colors');
@@ -375,6 +391,15 @@ try {
     await picker.getByRole('radio', { name: 'Red text', exact: true }).tap();
     await editor.locator('[data-text-color=red]').first().waitFor();
     await picker.waitFor({ state: 'hidden' });
+    await color.tap();
+    await picker.getByRole('radio', { name: 'Light yellow background', exact: true }).tap();
+    await picker.waitFor({ state: 'hidden' });
+    const touchSample = color.locator('.editor-split-touch-icon .editor-color-sample');
+    await touchSample.waitFor();
+    equal(await touchSample.evaluate(sample => {
+      const paint = getComputedStyle(sample);
+      return [paint.color, paint.backgroundColor];
+    }), ['rgb(216, 57, 49)', 'rgb(255, 248, 149)'], 'the touch color button shows the applied text and background colors');
   } finally { await touch.close(); }
 
   equal(errors, [], 'no uncaught browser exceptions');

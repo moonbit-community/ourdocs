@@ -141,7 +141,7 @@ try{
   await page.locator('#chrome-language-trigger').click();await page.getByRole('option',{name:'中文',exact:true}).click();await page.waitForFunction(()=>document.documentElement.lang.startsWith('zh'));
   await surface.focus();await key('Meta');await toasts.waitFor();check(await toasts.locator('.ui-toast-message').innerText()==='所有修改已保存。','shortcut feedback is localized');
   check(await status.innerText()==='所有修改已保存','the combined status is localized');
-  await page.evaluate(()=>document.documentElement.dataset.theme='dark');await frames();check(await toasts.evaluate(el=>getComputedStyle(el).backgroundColor)==='rgb(43, 48, 57)','toasts use the shared dark overlay surface');
+  await page.evaluate(()=>document.documentElement.dataset.theme='dark');await frames();check(await toasts.evaluate(el=>getComputedStyle(el).backgroundColor)==='rgb(41, 41, 41)','toasts use the shared dark overlay surface');
   await page.screenshot({path:join(directory,'saved-dark.png')});
   await page.setViewportSize({width:390,height:844});await frames();const box=await toasts.boundingBox();
   const header=await page.locator('.workspace-topbar').boundingBox();

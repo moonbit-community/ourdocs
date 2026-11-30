@@ -55,14 +55,18 @@ fn color_split_button(
   disabled : Bool,
   emit : @rabbita.Emit[String],
 ) -> @html.Html {
-  let active_color = mark_color(marks, last_color.is_background())
-  let preview = mark_color_css(marks, last_color.is_background()).unwrap_or(
+  let background_action = last_color.is_background()
+  let active_color = mark_color(marks, background_action)
+  let foreground = mark_color_css(marks, false)
+  let background = mark_color_css(marks, true)
+  let default_ink = "var(--blocks-ink, #1f2329)"
+  let preview = (if background_action { background } else { foreground }).unwrap_or(
     last_color.css_value(),
   )
   let primary_label = @i18n.text(
     language,
     if active_color is Some(_) {
-      if last_color.is_background() {
+      if background_action {
         "editor.clearBackground"
       } else {
         "editor.clearTextColor"
@@ -75,17 +79,10 @@ fn color_split_button(
     @i18n.text(language, "editor.colors"),
     primary_label,
     "apply-color",
-    if last_color.is_background() {
-      @html.span(
-        class="editor-color-sample",
-        attrs=@html.Attrs::build()
-          .aria_hidden("true")
-          .style("color", "var(--blocks-ink, #1f2329)")
-          .style("background-color", preview),
-        glyph("text-color"),
-      )
+    if background_action {
+      text_color_sample(foreground.unwrap_or(default_ink), background=preview)
     } else {
-      text_color_sample(preview)
+      text_color_sample(preview, background?)
     },
     @i18n.text(language, "editor.colors"),
     "colors",
@@ -93,7 +90,10 @@ fn color_split_button(
     active_color is Some(_),
     disabled,
     emit,
-    touch_visual=glyph("text-color"),
+    touch_visual=text_color_sample(
+      foreground.unwrap_or(default_ink),
+      background?,
+    ),
     class_="editor-color-split",
     primary_class_="editor-color-apply",
     menu_class_="editor-color-menu",

@@ -24,7 +24,6 @@ pub fn Session::text_range_resolver(
   self : Session,
 ) -> (Bytes, Bytes) -> TextRange? {
   let store = self.store
-  let snapshot = store.doc.snapshot()
   let physical = entries(store)
   let ordered = ordered_entries(store, physical~)
   let leaves : Map[String, @core.Leaf] = Map([])
@@ -40,13 +39,11 @@ pub fn Session::text_range_resolver(
       let end = @yrs.StickyIndex::decode_v1(focus)
       guard start.assoc == @yrs.After &&
         end.assoc == @yrs.Before &&
-        start.id() is Some(first) &&
-        end.id() is Some(last) else {
+        start.is_relative() &&
+        end.is_relative() else {
         return None
       }
-      guard snapshot.is_visible(first) &&
-        snapshot.is_visible(last) &&
-        resolve_sticky_selection(store, start, end, physical~, ordered~)
+      guard resolve_sticky_selection(store, start, end, physical~, ordered~)
         is Some(selection) &&
         selection.anchor.block == selection.focus.block else {
         return None
@@ -60,6 +57,8 @@ pub fn Session::text_range_resolver(
         last <= leaf.text.length() else {
         return None
       }
+      // Projecting back only returns live item identities. Exact equality
+      // rejects deleted or replaced boundaries without scanning edit history.
       guard projected_point_anchor(
           store,
           physical,

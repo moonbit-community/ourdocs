@@ -16,24 +16,24 @@ colors:
   overlay: '#ffffff'
   overlay-border: '#8a929e'
   overlay-hover: '#f0f2f5'
-  dark-text: '#e5e6e8'
-  dark-muted: '#aeb4bf'
-  dark-accent: '#95b8ff'
+  dark-text: '#ebebeb'
+  dark-muted: '#c0c0c0'
+  dark-accent: '#8ab4ff'
   dark-accent-hover: '#b7cfff'
-  dark-selected: '#303f5b'
-  dark-sidebar: '#191c22'
-  dark-border: '#3b414b'
-  dark-paper: '#22262d'
+  dark-selected: '#173166'
+  dark-sidebar: '#111111'
+  dark-border: '#434343'
+  dark-paper: '#1a1a1a'
   dark-error: '#ff9ca2'
-  dark-hover-surface: '#30353e'
-  dark-field-border: '#727d8e'
-  dark-overlay: '#2b3039'
-  dark-overlay-border: '#747d8b'
-  dark-overlay-hover: '#3a404b'
+  dark-hover-surface: '#303030'
+  dark-field-border: '#808080'
+  dark-overlay: '#292929'
+  dark-overlay-border: '#737373'
+  dark-overlay-hover: '#373737'
   tooltip-background: '#1f2329'
   tooltip-foreground: '#ffffff'
-  dark-tooltip-background: '#e5e6e8'
-  dark-tooltip-foreground: '#1f2329'
+  dark-tooltip-background: '#ebebeb'
+  dark-tooltip-foreground: '#1a1a1a'
 typography:
   body:
     fontFamily: '-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif'
@@ -148,7 +148,7 @@ components:
 Ourdocs follows the user-selected Feishu Docs direction: quiet utility surfaces, precise gray chrome, blue interaction states, and a calm reading area. Light and dark appearances preserve the same visual hierarchy. The workspace favors compact navigation and scanning; the editor gives document text more room. Platform UI typography supports English and Chinese.
 
 **Key Characteristics:**
-- White content and pale gray navigation in light appearance; slate content and darker navigation in dark appearance.
+- White content and pale gray navigation in light appearance; neutral charcoal content and darker navigation in dark appearance.
 - Compact utilities and metadata, spacious reading text.
 - Blue identifies actions and selection; borders organize surfaces.
 - Responsive navigation preserves a route back from the reader.
@@ -164,6 +164,8 @@ Action Blue (`accent`) marks primary controls, links on hover, document icons, a
 ### Neutral
 
 Ink (`text`) carries headings and content. Slate (`muted`) carries descriptions, metadata, and placeholders. White (`paper`) is the content surface; pale gray (`sidebar`) separates navigation. The border neutral divides tables, headers, and account areas. Stable pastel space avatars identify workspaces; blue remains the action color.
+
+In dark appearance, near-white ink and lighter secondary gray sit on neutral charcoal paper. Menus and table headers lift to a lighter neutral, while fields and table grids use stronger edges than workspace separators. Blue identifies focus and selected controls.
 
 Error red (`error`) appears with a pale red banner and an alert icon. Failure messages remain readable as text rather than relying on color alone.
 
