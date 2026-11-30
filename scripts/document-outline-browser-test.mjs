@@ -80,16 +80,19 @@ async function desktopPanelFrame(button) {
     dialog.getBoundingClientRect();
     control.click();
     const deadline = performance.now() + 1000;
-    let motion;
+    let motion, space;
     do {
       await new Promise(resolve => requestAnimationFrame(resolve));
       motion = dialog.getAnimations().find(animation => animation.transitionProperty === 'transform');
+      space = main.getAnimations().find(animation => animation.transitionProperty === '--document-panel-space');
     } while (!motion && performance.now() < deadline);
     if (!motion) throw new Error('Expected the right sidebar to slide');
     const duration = motion.effect.getTiming().duration;
     motion.pause();
+    space?.pause();
     const sample = progress => {
       motion.currentTime = duration * progress;
+      if (space) space.currentTime = duration * progress;
       return {
         left: dialog.getBoundingClientRect().left,
         mainRight: main.getBoundingClientRect().right,
@@ -98,11 +101,13 @@ async function desktopPanelFrame(button) {
     };
     const frame = {
       duration, width: dialog.getBoundingClientRect().width, first: sample(.25), second: sample(.5), before,
+      spaceDelay: space?.effect.getTiming().delay,
       interactive: !dialog.inert, visible: getComputedStyle(dialog).visibility === 'visible',
       outlineText: dialog.querySelector('.document-outline-empty')?.textContent,
       scrollRange: main.scrollHeight - main.clientHeight,
     };
     motion.finish();
+    space?.finish();
     const expected = before + (opening ? -frame.width : frame.width);
     return { ...frame, expected, after: main.getBoundingClientRect().right };
   });
@@ -168,10 +173,10 @@ try {
     assert.equal(frame.visible, true);
     assert.equal(frame.outlineText, 'No headings yet.', 'Outline content stays visible throughout the slide');
     assert.equal(frame.scrollRange, 0, 'A short document fits during the sidebar transition');
-    assert.ok(Math.abs(frame.first.mainRight - frame.expected) < 1 &&
-      frame.first.mainRight === frame.second.mainRight && frame.second.mainRight === frame.after &&
-      frame.first.paperWidth === frame.second.paperWidth,
-    'The document takes its final size before the sidebar finishes sliding');
+    assert.ok(Math.abs(frame.first.mainRight - (interactive ? frame.before : frame.expected)) < 1 &&
+      frame.first.mainRight === frame.second.mainRight && Math.abs(frame.after - frame.expected) < 1 &&
+      frame.first.paperWidth === frame.second.paperWidth && frame.spaceDelay === (interactive ? duration : undefined),
+    'The document widens before the sidebar exits and narrows after the sidebar enters: ' + JSON.stringify(frame));
     assert.ok(interactive ? frame.first.left > frame.second.left : frame.first.left < frame.second.left,
       'The fixed-width sidebar moves independently of the document');
   }
