@@ -37,6 +37,20 @@ try{
  ), 'table controls share the document surface without entering horizontal overflow');
  await verify('initial nested and centered tables');
  const outer=surface.locator(':scope > [data-table-id]').first(),inner=outer.locator('[data-table-id]'),outerScroll=outer.locator(':scope > .blocks-table-scroller'),innerScroll=inner.locator(':scope > .blocks-table-scroller');
+ const deferred = await outer.evaluate(table => {
+  const supported = CSS.supports('(content-visibility: auto) and (contain-intrinsic-block-size: auto 1px) and (overflow-clip-margin: 1px)');
+  const style = getComputedStyle(table);
+  const rows = table.querySelectorAll(':scope > .blocks-table-scroller > .blocks-table-grid > table > tbody > tr');
+  const estimated = Array.from(rows).reduce((sum, row) => sum + Number.parseFloat(row.style.height), 1);
+  return {
+   supported,
+   outer: style.contentVisibility || 'visible',
+   inner: getComputedStyle(table.querySelector('.blocks-table')).contentVisibility || 'visible',
+   estimateMatches: style.containIntrinsicBlockSize === `auto ${estimated}px`,
+  };
+ });
+ check(deferred.outer===(deferred.supported?'auto':'visible')&&deferred.inner==='visible','only top-level tables defer rendering in supported browsers');
+ check(!deferred.supported||deferred.estimateMatches,'deferred table block size uses the configured row heights');
  for(const zoom of zooms){
   await outerScroll.evaluate(el=>el.scrollLeft=0);await innerScroll.evaluate(el=>el.scrollLeft=0);await frames();
   await page.evaluate(zoom=>document.documentElement.style.zoom=zoom,zoom);await frames();

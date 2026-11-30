@@ -1398,7 +1398,11 @@ fn render_blocks(
           .filter(column => data.fill_column != Some(column.id))
           .fold(init=0, (sum, column) => sum + column.width)
         let rows : Map[String, @html.Html] = Map([])
+        // The first row also contributes the table's top border.
+        let mut estimated_height = 1
         for index, row in data.rows {
+          let height = data.row_heights.get(row).unwrap_or(45)
+          estimated_height += height
           let cells : Map[String, @html.Html] = Map([])
           for column_index, column in data.columns {
             if !data.cell_visible(row, column.id) {
@@ -1496,7 +1500,7 @@ fn render_blocks(
             @html.Attrs::build()
             .data_set("table-row", row)
             .style("anchor-name", table_anchor(owner, id, "row:" + row))
-            .style("height", "\{data.row_heights.get(row).unwrap_or(45)}px"),
+            .style("height", "\{height}px"),
             cells,
           )
         }
@@ -1520,6 +1524,7 @@ fn render_blocks(
           attrs=attrs
             .data_set("table-id", id)
             .data_set("block-container", "")
+            .style("--blocks-table-estimated-height", "\{estimated_height}px")
             .aria_label(table_labels.table),
           [
             @html.div(
