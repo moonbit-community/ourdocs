@@ -13,10 +13,15 @@ fn mark_color(marks : Array[@core.Mark], background : Bool) -> String? {
 }
 
 ///|
-fn text_color_sample(color : String) -> @html.Html {
+fn text_color_sample(color : String, background? : String) -> @html.Html {
+  let attrs = @html.Attrs::build().aria_hidden("true").style("color", color)
   @html.span(
     class="editor-color-sample",
-    attrs=@html.Attrs::build().aria_hidden("true").style("color", color),
+    attrs=if background is Some(background) {
+      attrs.style("background-color", background)
+    } else {
+      attrs
+    },
     glyph("text-color"),
   )
 }

@@ -25,6 +25,7 @@
   --blocks-line-height: 1.6;
   --blocks-paper: #ffffff;
   --blocks-accent: #245bdb;
+  --blocks-selection-fill: rgb(77 128 239 / 21%);
   --blocks-inline-code-background: #f1f3f7;
   --blocks-heading-1-size: 32px;
   --blocks-heading-2-size: 26px;
@@ -116,6 +117,7 @@
   --blocks-error: #ff9ca2;
   --blocks-paper: #1f2329;
   --blocks-accent: #95b8ff;
+  --blocks-selection-fill: rgb(140 174 239 / 24%);
   --blocks-inline-code-background: #353940;
 }
 
@@ -477,8 +479,14 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 .blocks-selection-handle:focus-visible { outline: 2px solid currentColor; }
 .blocks-selection-handle[hidden] { display: none; }
 .blocks-unsupported { padding: 36px; line-height: 1.7; background: #f7f8fa; color: #646a73; }
-::highlight(ourdocs-blocks-selection) { color: #172c57; background-color: #c9dbff; }
+::highlight(ourdocs-blocks-selection) { background-color: var(--blocks-selection-fill); }
 .blocks-code-block::highlight(ourdocs-blocks-selection) { color: var(--blocks-code-selection-text); background-color: var(--blocks-code-selection); }
+@media (forced-colors: active) {
+  :is(.blocks-surface, .blocks-surface *)::highlight(ourdocs-blocks-selection) {
+    color: HighlightText;
+    background-color: Highlight;
+  }
+}
 ::highlight(ourdocs-blocks-ime) { text-decoration: underline; text-decoration-color: #245bdb; text-decoration-style: dotted; }
 @keyframes blocks-blink { 50% { opacity: 0; } }
 @media (max-width: 600px) { :root { --blocks-heading-1-size: 27px; --blocks-heading-2-size: 24px; --blocks-heading-3-size: 21px; } .blocks-surface { min-height: 320px; padding: 24px; } }
