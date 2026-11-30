@@ -74,27 +74,37 @@ async function desktopPanelFrame(button) {
   return button.evaluate(async control => {
     const main = control.closest('#workspace-main');
     const dialog = document.getElementById(control.getAttribute('aria-controls'));
-    getComputedStyle(main).marginInlineEnd;
+    const paper = main.querySelector('.document-paper');
+    const opening = !dialog.open;
+    const before = main.getBoundingClientRect().right;
+    dialog.getBoundingClientRect();
     control.click();
     const deadline = performance.now() + 1000;
     let motion;
     do {
       await new Promise(resolve => requestAnimationFrame(resolve));
-      motion = main.getAnimations().find(animation => animation.transitionProperty === '--document-panel-open-progress');
+      motion = dialog.getAnimations().find(animation => animation.transitionProperty === 'transform');
     } while (!motion && performance.now() < deadline);
     if (!motion) throw new Error('Expected the right sidebar to slide');
     const duration = motion.effect.getTiming().duration;
     motion.pause();
-    motion.currentTime = duration / 4;
-    const { left, width } = dialog.getBoundingClientRect();
+    const sample = progress => {
+      motion.currentTime = duration * progress;
+      return {
+        left: dialog.getBoundingClientRect().left,
+        mainRight: main.getBoundingClientRect().right,
+        paperWidth: paper.getBoundingClientRect().width,
+      };
+    };
     const frame = {
-      duration, width, revealed: innerWidth - left, gap: left - main.getBoundingClientRect().right,
+      duration, width: dialog.getBoundingClientRect().width, first: sample(.25), second: sample(.5), before,
       interactive: !dialog.inert, visible: getComputedStyle(dialog).visibility === 'visible',
       outlineText: dialog.querySelector('.document-outline-empty')?.textContent,
       scrollRange: main.scrollHeight - main.clientHeight,
     };
     motion.finish();
-    return frame;
+    const expected = before + (opening ? -frame.width : frame.width);
+    return { ...frame, expected, after: main.getBoundingClientRect().right };
   });
 }
 
@@ -158,8 +168,12 @@ try {
     assert.equal(frame.visible, true);
     assert.equal(frame.outlineText, 'No headings yet.', 'Outline content stays visible throughout the slide');
     assert.equal(frame.scrollRange, 0, 'A short document fits during the sidebar transition');
-    assert.ok(frame.revealed > 0 && frame.revealed < frame.width && Math.abs(frame.gap) < 1,
-      'The fixed-width sidebar slides in sync with the document edge');
+    assert.ok(Math.abs(frame.first.mainRight - frame.expected) < 1 &&
+      frame.first.mainRight === frame.second.mainRight && frame.second.mainRight === frame.after &&
+      frame.first.paperWidth === frame.second.paperWidth,
+    'The document takes its final size before the sidebar finishes sliding');
+    assert.ok(interactive ? frame.first.left > frame.second.left : frame.first.left < frame.second.left,
+      'The fixed-width sidebar moves independently of the document');
   }
   await rightPanel.waitFor({ state: 'hidden' });
   assert.equal(await scrollRange(scrollport), 0, 'Closing the desktop sidebar leaves no extra scroll range');

@@ -701,33 +701,17 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .comment-composer textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .comment-composer .primary-button { flex: none; min-block-size: 34px; padding: 6px 12px; }
 .comment-panel-notice { margin-block: 0 10px; color: var(--error); font-size: 13px; }
-@property --document-panel-open-progress {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 0;
-}
 @media (width > 1050px) {
-  .main-panel:is(:has(> .reading-area), [data-document-panel-retained="true"]) {
-    --document-panel-width: 344px;
-    --document-panel-open-progress: 0;
-    --document-panel-motion-duration: var(--sidebar-collapse-duration);
-    margin-inline-end: calc(var(--document-panel-width) * var(--document-panel-open-progress));
-  }
+  .main-panel { --document-panel-width: 344px; }
   .main-panel:is(:has(> .reading-area > .comments-dialog[open]), [data-document-panel-retained="true"]) {
-    --document-panel-open-progress: 1;
-    --document-panel-motion-duration: var(--sidebar-expand-duration);
-  }
-  .reading-area {
-    --document-reading-gutter: calc(
-      var(--reading-gutter) * (1 - var(--document-panel-open-progress)) +
-      clamp(20px, 2.5vw, 48px) * var(--document-panel-open-progress)
-    );
+    margin-inline-end: var(--document-panel-width);
+    --document-reading-gutter: clamp(20px, 2.5vw, 48px);
   }
   .comments-dialog {
     position: fixed;
     inset: auto;
     inset-block: var(--workspace-topbar-height) 0;
-    inset-inline-end: calc(var(--document-panel-width) * (var(--document-panel-open-progress) - 1));
+    inset-inline-end: 0;
     inline-size: var(--document-panel-width);
     block-size: auto;
     margin: 0;
@@ -737,15 +721,18 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
   }
 }
 @media (width > 1050px) and (prefers-reduced-motion: no-preference) {
-  .main-panel:is(:has(> .reading-area), [data-document-panel-retained="true"]) {
-    transition: --document-panel-open-progress var(--document-panel-motion-duration) var(--sidebar-motion-easing);
+  .comments-dialog[open] {
+    transition: transform var(--sidebar-expand-duration) var(--sidebar-motion-easing);
   }
   /* Keep the closed dialog painted until its edge clears the viewport. */
   .comments-dialog:not([open]) {
     display: grid;
     visibility: hidden;
-    transition: visibility 0s var(--document-panel-motion-duration);
+    transform: translateX(100%);
+    transition: transform var(--sidebar-collapse-duration) var(--sidebar-motion-easing),
+      visibility 0s var(--sidebar-collapse-duration);
   }
+  .comments-dialog:not([open]):dir(rtl) { transform: translateX(-100%); }
 }
 @media (max-width: 1050px) {
   .reading-area:has(> .comments-dialog[open][data-document-outline="true"]) {
