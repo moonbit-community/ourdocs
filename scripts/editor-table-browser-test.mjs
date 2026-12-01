@@ -173,8 +173,18 @@ try{
  const aligned=await axis('column',0);await aligned.locator('.editor-alignment-split .editor-split-primary').click();await converge();check(await table.locator('tr').evaluateAll(rows=>rows.every(row=>getComputedStyle(row.children[0]).textAlign==='center')),'alignment split primary applies horizontal center without opening a menu');check(await panel.locator('[data-menu-component]').count()===0,'direct alignment action leaves its menu closed');await clearGrid();
  const sourceBlock=cells.first().locator('p').first(),sourceId=await sourceBlock.getAttribute('data-block-id');
  await sourceBlock.hover();await page.waitForFunction(id=>document.querySelector('[data-editor-panel="editor.left"] [data-block-rail]')?.dataset.blockRail===id,sourceId);
- const childHandle=panel.locator('[data-drag-handle]'),sourceHandleBox=await childHandle.boundingBox(),outsideParagraph=surface.locator(':scope > p').last(),outside=await outsideParagraph.boundingBox();
- await page.mouse.move(sourceHandleBox.x+sourceHandleBox.width/2,sourceHandleBox.y+sourceHandleBox.height/2);await page.mouse.down();await page.mouse.move(outside.x+50,outside.y+outside.height/2,{steps:8});
+ const childHandle = panel.locator(`[data-block-rail=${JSON.stringify(sourceId)}] [data-drag-handle]`);
+ const outsideParagraph = surface.locator(':scope > p[data-empty-paragraph]').last();
+ await outsideParagraph.waitFor();
+ await childHandle.hover();
+ const sourceBounds = await sourceBlock.boundingBox();
+ await page.mouse.down();
+ await page.mouse.move(sourceBounds.x + sourceBounds.width / 2, sourceBounds.y + sourceBounds.height / 2);
+ await sourceBlock.locator('xpath=self::*[@data-drag-source="origin"]').waitFor();
+ // Start over the source so a temporary insertion slot cannot shift the target.
+ await frames();
+ const outside = await outsideParagraph.boundingBox();
+ await page.mouse.move(outside.x + 50, outside.y + outside.height / 2);
  await outsideParagraph.and(surface.locator('[data-drop-placement="replace-empty"]')).waitFor();
  await page.mouse.up();await converge();
  check(await surface.locator(':scope > [data-block-id]').evaluateAll((nodes,id)=>nodes.some(node=>node.dataset.blockId===id),sourceId),'cell child blocks can be dragged out to the document scope');
