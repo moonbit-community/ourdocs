@@ -3,10 +3,11 @@
 /// The anchor shares the document's scroll chain; scrolling never rewrites it.
 extern "js" fn attach_floating(
   id : String,
+  overlay_viewport : OverlayViewport,
   sync_popup_sheet : (@modal.PopupSheetElement, String, Bool) -> Unit,
   refresh_drag_source_preview : () -> Unit,
 ) -> FloatingBridge =
-  #|(id, syncPopupSheet, refreshDragSourcePreview) => {
+  #|(id, overlayViewport, syncPopupSheet, refreshDragSourcePreview) => {
   #| const key=Symbol.for('ourdocs.chrome.position.v1');
   #| const placements=document[key] ||= new Map();
   #| const abort=new AbortController(),options={signal:abort.signal};
@@ -106,6 +107,7 @@ extern "js" fn attach_floating(
   #|       anchor?.remove();
   #|       anchor = null;
   #|       panel.dataset.positioning = 'sheet';
+  #|       panel.removeAttribute('data-selection-offscreen');
   #|       panel.style.removeProperty('left');
   #|       panel.style.removeProperty('top');
   #|       panel.style.visibility = 'visible';
@@ -118,12 +120,14 @@ extern "js" fn attach_floating(
   #|     anchor?.remove();
   #|     anchor = null;
   #|     panel.dataset.positioning = 'docked';
+  #|     panel.removeAttribute('data-selection-offscreen');
   #|     panel.style.removeProperty('left');
   #|     panel.style.removeProperty('top');
   #|     panel.style.visibility = 'visible';
   #|     const colors = root.querySelector('[data-color-dialog]');
   #|     if (colors) {
   #|       colors.dataset.positioning = 'sheet';
+  #|       colors.removeAttribute('data-selection-offscreen');
   #|       colors.style.removeProperty('left');
   #|       colors.style.removeProperty('top');
   #|       colors.style.visibility = 'visible';
@@ -143,22 +147,39 @@ extern "js" fn attach_floating(
   #|   // visible until geometry catches up; hiding its input drops native focus.
   #|   // New panels already start hidden in CSS until their first placement.
   #|   if(!rect)return;
-  #|   const parent=owner.parentElement;
-  #|   if(!anchor?.isConnected){anchor=document.createElement('span');anchor.className='editor-position-anchor';anchor.dataset.editorAnchor=id;anchor.setAttribute('aria-hidden','true');anchor.style.anchorName=name;parent.prepend(anchor);}
-  #|   const base=parent.getBoundingClientRect();
-  #|   // Content coordinates stay constant while any shared ancestor scrolls.
-  #|   for(const [property,value] of Object.entries({left:rect.left-base.left+parent.scrollLeft,top:rect.top-base.top+parent.scrollTop,width:rect.right-rect.left,height:rect.bottom-rect.top}))set(anchor,property,`${Math.round(value*64)/64}px`);
+  #|   const selection = panel.dataset.floatingPanel === 'selection';
+  #|   const colors = root.querySelector('[data-color-dialog]');
   #|   // Absolute positioning keeps the pane's compositor-driven bounce.
   #|   const pane = owner.closest('[data-editor-scrollport]');
   #|   const anchored = native && !pane;
-  #|   const bounds = pane?.getBoundingClientRect();
-  #|   const topEdge = Math.max(0, bounds?.top ?? 0);
-  #|   const bottomEdge = Math.min(viewport ? viewport.offsetTop + viewport.height : innerHeight, bounds?.bottom ?? innerHeight);
-  #|   const leftEdge = Math.max(0, bounds?.left ?? 0);
-  #|   const rightEdge = Math.min(innerWidth, bounds?.right ?? innerWidth);
-  #|   panel.dataset.positioning=anchored?'anchor':'fallback';
-  #|   set(panel,'--editor-anchor',name);
-  #|   const box=panel.getBoundingClientRect(),backward=panel.dataset.floatingPanel==='selection'&&panel.dataset.selectionDirection==='backward',above=panel.dataset.floatingPanel==='selection'&&!backward;
+  #|   const { top: topEdge, bottom: bottomEdge, left: leftEdge, right: rightEdge, vertical } = overlayViewport(pane);
+  #|   const parent = owner.parentElement;
+  #|   if(!anchor?.isConnected){anchor=document.createElement('span');anchor.className='editor-position-anchor';anchor.dataset.editorAnchor=id;anchor.setAttribute('aria-hidden','true');anchor.style.anchorName=name;parent.prepend(anchor);}
+  #|   const base = parent.getBoundingClientRect();
+  #|   // A range inside a horizontally scrolling table or code block can extend
+  #|   // beyond its scrollport. The synthetic anchor must not copy that overflow.
+  #|   const anchorLeft = Math.max(leftEdge, Math.min(rightEdge, rect.left));
+  #|   const anchorRight = Math.max(anchorLeft, Math.min(rightEdge, rect.right));
+  #|   // Content coordinates stay constant while any shared ancestor scrolls.
+  #|   for(const [property,value] of Object.entries({left:anchorLeft-base.left+parent.scrollLeft,top:rect.top-base.top+parent.scrollTop,width:anchorRight-anchorLeft,height:rect.bottom-rect.top}))set(anchor,property,`${Math.round(value*64)/64}px`);
+  #|   const gap = 8;
+  #|   panel.dataset.positioning = anchored ? 'anchor' : 'fallback';
+  #|   const followsVisibility = selection || panel.hasAttribute('data-link-preview') ||
+  #|     panel.hasAttribute('data-emoji-picker') || panel.dataset.menuMode === 'suggestions';
+  #|   const offscreen = followsVisibility && (rect.bottom <= topEdge || rect.top >= bottomEdge ||
+  #|     rect.right < leftEdge || rect.left >= rightEdge);
+  #|   panel.toggleAttribute('data-selection-offscreen', offscreen);
+  #|   colors?.toggleAttribute('data-selection-offscreen', offscreen);
+  #|   if (offscreen) return;
+  #|   if (!anchored) set(panel, '--editor-overlay-max-width', `${Math.max(0, rightEdge - leftEdge - 2 * gap)}px`);
+  #|   set(panel, '--editor-anchor', name);
+  #|   if (anchored) {
+  #|     panel.style.removeProperty('left');
+  #|     panel.style.removeProperty('top');
+  #|   }
+  #|   const box = panel.getBoundingClientRect();
+  #|   const backward = selection && panel.dataset.selectionDirection === 'backward';
+  #|   const above = selection && !backward;
   #|   set(panel,'--editor-panel-width',`${box.width}px`);
   #|   if(anchored&&(panel.dataset.menuMode==='suggestions'||panel.hasAttribute('data-emoji-picker'))){
   #|     const height=`${box.height}px`;
@@ -169,26 +190,27 @@ extern "js" fn attach_floating(
   #|     }
   #|   }
   #|   if(!anchored){
-  #|     const gap=8,host=panel.offsetParent,hostBox=host.getBoundingClientRect();
-  #|     let top=above?rect.top-box.height-gap:rect.bottom+gap;
-  #|     if(top<topEdge+gap)top=rect.bottom+gap;
-  #|     if(top+box.height>bottomEdge-gap)top=Math.max(topEdge+gap,rect.top-box.height-gap);
+  #|     const host=panel.offsetParent,hostBox=host.getBoundingClientRect();
+  #|     const top = vertical(rect.top - box.height - gap, rect.bottom + gap, box.height, above);
   #|     set(panel,'left',`${Math.max(leftEdge+gap,Math.min(backward?rect.right-box.width:rect.left,rightEdge-box.width-gap))-hostBox.left+host.scrollLeft}px`);
-  #|     set(panel,'top',`${Math.max(topEdge+gap,top)-hostBox.top+host.scrollTop}px`);
+  #|     set(panel, 'top', `${top - hostBox.top + host.scrollTop}px`);
   #|   }
   #|   set(panel,'visibility','visible');
   #|   // Native color panels use their toolbar's scoped CSS anchor. Only the
   #|   // existing compatibility path computes independent popup coordinates.
-  #|   const colors=root.querySelector('[data-color-dialog]');
   #|   if (colors) {
   #|     syncPopupSheet(colors, 'editor', false);
   #|     colors.removeAttribute('popover');
   #|     colors.dataset.positioning=anchored?'anchor':'fallback';
+  #|     if (anchored) {
+  #|       colors.style.removeProperty('left');
+  #|       colors.style.removeProperty('top');
+  #|     }
   #|   }
   #|   if(colors&&!anchored){
   #|     const toolbar=panel.querySelector('.editor-selection-toolbar').getBoundingClientRect(),trigger=panel.querySelector('.editor-color-split').getBoundingClientRect(),box=colors.getBoundingClientRect(),gap=6;
   #|     const host=colors.offsetParent,origin=host.getBoundingClientRect();
-  #|     const top=toolbar.bottom+gap+box.height<=bottomEdge-8?toolbar.bottom+gap:Math.max(topEdge+8,toolbar.top-box.height-gap);
+  #|     const top = vertical(toolbar.top - box.height - gap, toolbar.bottom + gap, box.height, false);
   #|     set(colors,'left',`${Math.max(leftEdge+8,Math.min(trigger.left,rightEdge-box.width-8))-origin.left+host.scrollLeft}px`);
   #|     set(colors,'top',`${top-origin.top+host.scrollTop}px`);
   #|   }
@@ -199,7 +221,13 @@ extern "js" fn attach_floating(
   #|   const owner = document.getElementById(id);
   #|   const pane = owner?.closest('[data-editor-scrollport]');
   #|   if (pane && (pane.scrollTop < -1 || pane.scrollTop > pane.scrollHeight - pane.clientHeight + 1)) return;
-  #|   if (!native || (pane && (event.target === pane || pane.contains(event.target)))) schedule();
+  #|   const target = event.target;
+  #|   const contentPopup = observedPanel && (observedPanel.dataset.floatingPanel === 'selection' ||
+  #|     observedPanel.hasAttribute('data-link-preview') || observedPanel.hasAttribute('data-emoji-picker') ||
+  #|     observedPanel.dataset.menuMode === 'suggestions');
+  #|   const contentScroll = contentPopup &&
+  #|     (target === document || target instanceof Element && (target.contains(owner) || owner?.contains(target)));
+  #|   if (!native || (pane && (target === pane || pane.contains(target))) || contentScroll) schedule();
   #| }, {...options,capture:true,passive:true});
   #| window.addEventListener('resize',schedule,options);
   #| compact.addEventListener('change', schedule, options);

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {chromium,webkit} from 'playwright';
+import {revealTableControls} from './editor-test-actions.mjs';
 
 const engine=process.env.OURDOCS_EDITOR_BROWSER||'chromium';
 const browser=await ({chromium,webkit}[engine]).launch({headless:true});
@@ -60,5 +61,99 @@ try{
  await scrolling.evaluate(el=>el.scrollLeft=el.scrollWidth-el.clientWidth);await frames();const view=await scrolling.boundingBox(),grid=await scrolling.locator(':scope > .blocks-table-grid').boundingBox();await page.mouse.move(view.x+view.width-30,grid.y+20);await page.waitForTimeout(200);
  const terminal=scrolling.locator(':scope > .blocks-table-grid > [data-table-column-selectors] [data-table-insert=column][data-insert-after=true]');await terminal.hover();
  check(await terminal.evaluate(el=>{const box=el.getBoundingClientRect(),icon=getComputedStyle(el,'::after'),iconRight=box.left+box.width/2+parseFloat(icon.marginLeft)+parseFloat(icon.width)/2,layer=el.closest('.blocks-table-scroller').getBoundingClientRect(),hit=document.elementFromPoint(box.x+box.width/2,box.y+box.height/2);return hit?.closest('[data-table-insert]')===el&&iconRight<=layer.right+.1&&box.right<=layer.right+.1;}),'the final insertion button keeps its complete visual reserve and pointer target');
+
+ await surface.focus();
+ await page.keyboard.press('ControlOrMeta+a');
+ await surface.evaluate(element => {
+  const paragraphs = Array.from({ length: 22 }, (_, index) => `<p>Paragraph ${index + 1}</p>`).join('');
+  const columns = '<col data-ourdocs-column-width="160">'.repeat(8);
+  const row = '<tr>' + Array.from({ length: 8 }, (_, index) => `<td>Cell ${index + 1}</td>`).join('') + '</tr>';
+  const data = new DataTransfer();
+  data.setData('text/html', paragraphs + '<table><colgroup>' + columns + '</colgroup>' + row.repeat(3) + '</table>' + paragraphs);
+  element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+ });
+ await surface.locator('[data-table-cell]').last().waitFor();
+ await panel.evaluate(element => {
+  element.dataset.editorScrollport = '';
+  Object.assign(element.style, { height: '560px', overflow: 'auto', borderRightWidth: '24px' });
+  element.scrollIntoView({ block: 'start' });
+ });
+ const wide = surface.locator(':scope > [data-table-id]').first();
+ await wide.evaluate(element => element.scrollIntoView({ block: 'center' }));
+ await frames();
+ const paneWidth = await panel.evaluate(element => element.scrollWidth);
+ const tableCorner = wide.locator(':scope > [data-table-axis-controls] > [data-table-axis=table]');
+ await revealTableControls(tableCorner);
+ await tableCorner.click();
+ const gridToolbar = panel.locator('[data-grid-toolbar]');
+ await gridToolbar.waitFor();
+ const geometry = await panel.evaluate(element => {
+  const viewportRight = element.getBoundingClientRect().left + element.clientLeft + element.clientWidth;
+  return {
+   scrollTop: element.scrollTop,
+   scrollWidth: element.scrollWidth,
+   viewportRight,
+   toolbarRight: element.querySelector('[data-grid-toolbar]').getBoundingClientRect().right,
+   anchorRight: element.querySelector('.editor-grid-anchor').getBoundingClientRect().right,
+  };
+ });
+ check(geometry.scrollWidth === paneWidth && geometry.toolbarRight <= geometry.viewportRight - 7 &&
+  geometry.anchorRight <= geometry.viewportRight + .5, 'a wide selection adds no horizontal document overflow: ' + JSON.stringify({ geometry, paneWidth }));
+
+ await panel.evaluate(element => {
+  element.style.height = '95px';
+  const table = element.querySelector('[data-table-content]').getBoundingClientRect();
+  element.scrollTop += table.top - Math.max(0, element.getBoundingClientRect().top) + 24;
+ });
+ for (let step = 0; step < 2; step++) {
+  await frames();
+  const gap = await panel.evaluate(element => element.querySelector('.editor-grid-anchor').getBoundingClientRect().top -
+   element.querySelector('[data-grid-toolbar]').getBoundingClientRect().bottom);
+  check(Math.abs(gap - 8) <= 1, 'a tall table selection keeps the toolbar anchored when neither side fits: ' + gap);
+  if (step === 0) await panel.evaluate(element => { element.scrollTop += 12; });
+ }
+ await panel.evaluate((element, scrollTop) => {
+  element.style.height = '560px';
+  element.scrollTop = scrollTop;
+ }, geometry.scrollTop);
+ await frames();
+
+ const more = gridToolbar.locator('[data-grid-action=more]');
+ await more.click();
+ const gridMenu = panel.locator('[data-table-selection] [data-menu-component]');
+ await gridMenu.waitFor();
+ check(await gridMenu.evaluate(menu => menu.getBoundingClientRect().right <= menu.closest('[data-editor-scrollport]').getBoundingClientRect().left +
+  menu.closest('[data-editor-scrollport]').clientWidth - 6), 'the table actions menu fits inside the visible pane');
+ for (const edge of ['top', 'bottom']) {
+  await panel.evaluate((element, edge) => {
+   const pane = element.getBoundingClientRect();
+   const table = element.querySelector('[data-table-content]').getBoundingClientRect();
+   const top = Math.max(0, pane.top + element.clientTop);
+   const bottom = Math.min(innerHeight, pane.top + element.clientTop + element.clientHeight);
+   element.scrollTop += edge === 'top' ? table.bottom - top + 16 : table.top - bottom - 16;
+  }, edge);
+  await gridToolbar.waitFor({ state: 'hidden' });
+  await gridMenu.waitFor({ state: 'hidden' });
+  check(await wide.locator('[data-cell-selected]').count() === 24, 'scrolling past the ' + edge + ' keeps all table cells selected');
+  await panel.evaluate((element, scrollTop) => { element.scrollTop = scrollTop; }, geometry.scrollTop);
+  await gridToolbar.waitFor();
+  await gridMenu.waitFor();
+ }
+ await page.keyboard.press('Escape');
+ await gridMenu.waitFor({ state: 'hidden' });
+ await page.keyboard.press('Escape');
+ await gridToolbar.waitFor({ state: 'hidden' });
+
+ const wideScroller = wide.locator('.blocks-table-scroller');
+ await wideScroller.evaluate(element => { element.scrollLeft = element.scrollWidth - element.clientWidth; });
+ const endCell = wide.locator('tr').first().locator('td').last();
+ await endCell.focus();
+ await endCell.press('Enter');
+ await gridToolbar.waitFor();
+ await wideScroller.evaluate(element => { element.scrollLeft = 0; });
+ await gridToolbar.waitFor({ state: 'hidden' });
+ check(await endCell.getAttribute('data-cell-selected') !== null, 'scrolling a selected cell out horizontally keeps it selected');
+ await wideScroller.evaluate(element => { element.scrollLeft = element.scrollWidth - element.clientWidth; });
+ await gridToolbar.waitFor();
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Table overflow passed ('+assertions+' assertions; '+engine+').');
 }finally{await context.close();await browser.close();}

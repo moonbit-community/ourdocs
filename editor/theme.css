@@ -513,12 +513,14 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 .editor-composition { position: relative; color: var(--blocks-ink, #1f2329); background: var(--blocks-paper, #fff); }
 .editor-position-anchor { position: absolute; display: block; pointer-events: none; opacity: 0; }
 .editor-floating { position: fixed; z-index: 100; visibility: hidden; max-width: calc(100vw - 16px); color: var(--blocks-ink, #1f2329); background: var(--ui-overlay-background); border-radius: 8px; box-shadow: var(--ui-overlay-shadow); font: 13px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif; white-space: normal; }
-.editor-floating[data-positioning="anchor"] { position-anchor: var(--editor-anchor); inset: auto; left: clamp(8px, anchor(left), calc(100vw - var(--editor-panel-width) - 8px)); top: calc(anchor(bottom) + 8px); position-try-fallbacks: flip-block, --editor-floating-viewport; position-visibility: anchors-visible; }
-.editor-formatting-stack[data-positioning="anchor"] { top: auto; bottom: calc(anchor(top) + 8px); }
-.editor-formatting-stack[data-positioning="anchor"][data-selection-direction="backward"] { left: clamp(8px, calc(anchor(right) - var(--editor-panel-width)), calc(100vw - var(--editor-panel-width) - 8px)); bottom: auto; top: calc(anchor(bottom) + 8px); }
-.editor-floating[data-positioning="fallback"] { position: absolute; }
-@position-try --editor-floating-viewport { top: 8px; bottom: auto; }
-:is(.editor-command-menu[data-menu-mode="suggestions"], .editor-emoji-picker)[data-positioning="anchor"][data-retry-anchor] { position-try-fallbacks: --editor-floating-above, --editor-floating-viewport; }
+.editor-floating[data-positioning="anchor"] { position-anchor: var(--editor-anchor); inset: auto; left: clamp(8px, anchor(left), calc(100vw - var(--editor-panel-width) - 8px)); top: calc(anchor(bottom) + 8px); position-try-fallbacks: flip-block; position-visibility: anchors-visible; }
+.editor-formatting-stack[data-positioning="anchor"] { max-width: calc(100% - 16px); left: clamp(8px, anchor(left), calc(100% - var(--editor-panel-width) - 8px)); top: auto; bottom: calc(anchor(top) + 8px); }
+.editor-formatting-stack[data-positioning="anchor"][data-selection-direction="backward"] { left: clamp(8px, calc(anchor(right) - var(--editor-panel-width)), calc(100% - var(--editor-panel-width) - 8px)); bottom: auto; top: calc(anchor(bottom) + 8px); }
+.editor-floating[data-selection-offscreen],
+.editor-floating[data-menu-trigger-offscreen],
+[data-table-selection][data-selection-offscreen] > :is(.editor-floating, .editor-grid-fill, .editor-grid-clipboard-error) { display: none; }
+.editor-floating[data-positioning="fallback"] { position: absolute; max-width: var(--editor-overlay-max-width, calc(100vw - 16px)); }
+:is(.editor-command-menu[data-menu-mode="suggestions"], .editor-emoji-picker)[data-positioning="anchor"][data-retry-anchor] { position-try-fallbacks: --editor-floating-above; }
 @position-try --editor-floating-above { top: auto; bottom: calc(anchor(top) + 8px); }
 .editor-selection-toolbar { display: flex; align-items: center; gap: 2px; padding: 5px; background: var(--ui-overlay-background); border-radius: 6px; box-shadow: var(--ui-overlay-shadow); }
 [data-editor-ui] { anchor-scope: --editor-color-toolbar, --editor-color-trigger; }
@@ -540,7 +542,7 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 .editor-color-sample, .editor-background-swatch { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 3px; }
 .editor-background-swatch { box-shadow: inset 0 0 0 1px #1f23290a; }
 .editor-color-popover { position: fixed; z-index: 101; box-sizing: border-box; width: 232px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; margin: 0; padding: 10px; color: var(--blocks-ink, #1f2329); background: var(--ui-overlay-background); border-radius: var(--ui-menu-panel-radius); box-shadow: var(--ui-overlay-shadow); }
-.editor-color-popover[data-positioning="anchor"] { position-anchor: --editor-color-trigger; inset: auto; left: clamp(8px, anchor(left), calc(100vw - min(232px, calc(100vw - 16px)) - 8px)); top: calc(anchor(--editor-color-toolbar bottom) + 6px); position-try-fallbacks: --editor-colors-above, --editor-floating-viewport; position-visibility: anchors-visible; }
+.editor-color-popover[data-positioning="anchor"] { position-anchor: --editor-color-trigger; inset: auto; left: clamp(8px, anchor(left), calc(100vw - min(232px, calc(100vw - 16px)) - 8px)); top: calc(anchor(--editor-color-toolbar bottom) + 6px); position-try-fallbacks: --editor-colors-above; position-visibility: anchors-visible; }
 @position-try --editor-colors-above { top: auto; bottom: calc(anchor(--editor-color-toolbar top) + 6px); }
 .editor-color-group + .editor-color-group { margin-top: 8px; }
 .editor-color-heading { margin-bottom: 5px; color: var(--editor-chrome-muted, #646a73); font-size: 12px; }
@@ -935,11 +937,22 @@ dialog:not(:modal) > .ui-toast-region { display: none; }
 @position-try --ui-menu-left { left: auto; right: calc(anchor(left) + 4px); }
 @position-try --ui-menu-aligned { left: clamp(8px, anchor(left), calc(100vw - var(--ui-menu-width) - 8px)); right: auto; }
 .ui-submenu[data-positioning="fallback"] { position: absolute; }
+:is(.editor-floating, .ui-submenu)[data-positioning="surface"], .ui-submenu[data-positioning="fallback"] {
+  max-width: var(--editor-overlay-max-width, calc(100vw - 16px));
+}
 
 .editor-clipboard-error { margin: 4px 0 0; padding: 8px; max-width: 300px; border-radius: 4px; color: var(--blocks-error, #a9262c); background: var(--ui-overlay-background); box-shadow: var(--ui-overlay-shadow); font-size: 12px; pointer-events: auto; }
 
 .ui-menu[data-menu-anchor="trigger"][data-positioning="anchor"] { position-anchor: var(--ui-menu-anchor); inset: auto; position-area: bottom span-right; justify-self: start; align-self: start; margin: 6px 0; position-try-fallbacks: flip-block, flip-inline, --ui-menu-root-viewport; position-visibility: anchors-visible; }
 .ui-menu[data-menu-anchor="trigger"][data-menu-align="end"][data-positioning="anchor"] { position-area: bottom span-left; justify-self: end; }
+.editor-floating.ui-menu[data-menu-anchor="trigger"][data-positioning="anchor"] {
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+}
+.editor-floating .ui-submenu[data-positioning="anchor"] {
+  top: anchor(top);
+  position-try-fallbacks: flip-inline, --ui-editor-submenu-end, --ui-editor-submenu-end flip-inline;
+}
+@position-try --ui-editor-submenu-end { top: auto; bottom: anchor(bottom); }
 @position-try --ui-menu-root-viewport { position-area: none; left: clamp(8px, anchor(left), calc(100vw - var(--ui-menu-width) - 8px)); top: clamp(8px, calc(anchor(bottom) + 6px), calc(100dvh - var(--ui-menu-height) - 8px)); right: auto; bottom: auto; margin: 0; }
 
 /* Fast feedback belongs to controls, never to the positioning anchors. */
@@ -1211,7 +1224,7 @@ body:not(:has([data-hover-lock])) .blocks-table [data-table-axis]:hover, .blocks
 .editor-grid-anchor { position: absolute; pointer-events: none; opacity: 0; }
 .editor-grid-toolbar { display: flex; align-items: center; gap: 2px; padding: 5px; width: max-content; flex-wrap: wrap; outline: none; anchor-name: --editor-color-toolbar; }
 .editor-grid-clipboard-error { position: absolute; width: max-content; max-width: 280px; padding: 5px 8px; z-index: 102; color: var(--blocks-error, #a9262c); background: var(--ui-overlay-background); box-shadow: var(--ui-overlay-shadow); border-radius: 4px; font-size: 12px; }
-.editor-grid-toolbar[data-positioning="anchor"] { position-anchor: var(--grid-anchor); inset: auto; left: clamp(8px, anchor(left), calc(100vw - var(--grid-toolbar-width) - 8px)); bottom: calc(anchor(top) + 8px); position-try-fallbacks: --editor-grid-below; position-visibility: anchors-visible; }
+.editor-grid-toolbar[data-positioning="anchor"] { position-anchor: var(--grid-anchor); inset: auto; max-width: calc(100% - 16px); left: clamp(8px, anchor(left), calc(100% - var(--grid-toolbar-width) - 8px)); bottom: calc(anchor(top) + 8px); position-try-fallbacks: --editor-grid-below; position-visibility: anchors-visible; }
 @position-try --editor-grid-below { bottom: auto; top: calc(anchor(bottom) + 12px); }
 .editor-grid-toolbar[data-pointer-selection="true"] button:focus-visible { outline: none; }
 .editor-grid-toolbar .editor-tool[aria-pressed="true"] { color: var(--blocks-accent); background: var(--editor-chrome-pressed); }

@@ -186,17 +186,25 @@ extern "js" fn attach(
   #|   const menu=root(),ownerEl=host();
   #|   if(!menu){triggerLocks.delete(id);clearTrigger();if(ownerEl?.getAttribute('aria-controls')===id){ownerEl.removeAttribute('aria-controls');ownerEl.removeAttribute('aria-expanded');ownerEl.removeAttribute('aria-activedescendant');}return;}
   #|   const sheet = wantsSheet(menu);
+  #|   if (!sheet && (menu.hasAttribute('data-selection-offscreen') ||
+  #|       menu.closest('[data-table-selection][data-selection-offscreen]'))) return;
+  #|   if (sheet) menu.removeAttribute('data-menu-trigger-offscreen');
   #|   syncSheet(menu, sheet);
   #|   const panels=[menu,...menu.querySelectorAll('[data-menu-depth]')],suggestions=menu.dataset.menuMode==='suggestions';
-  #|   const pane = menu.classList.contains('editor-floating') && menu.closest('[data-editor-scrollport]');
+  #|   const editorMenu = menu.classList.contains('editor-floating');
+  #|   const pane = editorMenu && menu.closest('[data-editor-scrollport]');
   #|   const surface = pane && menu.closest('.blocks-surface');
   #|   let contentPositioned = !!pane && !menu.closest('[data-positioning="docked"]');
   #|   const viewport = window.visualViewport;
   #|   const bounds = pane ? pane.getBoundingClientRect() : null;
-  #|   const leftEdge = Math.max(bounds?.left ?? 0, viewport?.offsetLeft ?? 0);
-  #|   const topEdge = Math.max(bounds?.top ?? 0, viewport?.offsetTop ?? 0);
-  #|   const rightEdge = Math.min(bounds?.right ?? innerWidth, (viewport?.offsetLeft ?? 0) + (viewport?.width ?? innerWidth));
-  #|   const bottomEdge = Math.min(bounds?.bottom ?? innerHeight, (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight));
+  #|   const paneLeft = pane ? bounds.left + pane.clientLeft : 0;
+  #|   const paneTop = pane ? bounds.top + pane.clientTop : 0;
+  #|   const leftEdge = Math.max(paneLeft, viewport?.offsetLeft ?? 0);
+  #|   const topEdge = Math.max(paneTop, viewport?.offsetTop ?? 0);
+  #|   const rightEdge = Math.min(pane ? paneLeft + pane.clientWidth : document.documentElement.clientWidth,
+  #|     (viewport?.offsetLeft ?? 0) + (viewport?.width ?? innerWidth));
+  #|   const bottomEdge = Math.min(pane ? paneTop + pane.clientHeight : innerHeight,
+  #|     (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight));
   #|   if(menu.dataset.menuAnchor==='trigger'){
   #|     triggerLocks.set(id,{owner,target:menu.dataset.menuTarget});cancelHover();
   #|     const trigger=[...document.querySelectorAll('[data-menu-trigger]')].find(el=>el.dataset.menuTrigger===id&&el.dataset.menuTarget===menu.dataset.menuTarget);
@@ -205,13 +213,26 @@ extern "js" fn attach(
   #|     const anchored=native&&!contentPositioned&&menu.dataset.menuPositioning!=='fallback';
   #|     if (sheet) clearTrigger();
   #|     else {
-  #|     menu.dataset.positioning=anchored?'anchor':surface?'surface':'fallback';const box=menu.getBoundingClientRect();set(menu,'--ui-menu-width',`${box.width}px`);set(menu,'--ui-menu-height',`${box.height}px`);
+  #|     const target = trigger.getBoundingClientRect();
+  #|     const offscreen = contentPositioned && (target.bottom <= topEdge || target.top >= bottomEdge ||
+  #|       target.right <= leftEdge || target.left >= rightEdge);
+  #|     menu.toggleAttribute('data-menu-trigger-offscreen', offscreen);
+  #|     if (offscreen) return;
+  #|     menu.dataset.positioning = anchored ? 'anchor' : surface ? 'surface' : 'fallback';
+  #|     if (contentPositioned) set(menu, '--editor-overlay-max-width', `${Math.max(0, rightEdge - leftEdge - 16)}px`);
+  #|     const box = menu.getBoundingClientRect();
+  #|     set(menu, '--ui-menu-width', `${box.width}px`);
+  #|     set(menu, '--ui-menu-height', `${box.height}px`);
   #|     if(anchored){if(rootTrigger!==trigger){clearTrigger();rootTrigger=trigger;triggerName=trigger.style.anchorName;trigger.style.anchorName=`--${id}-trigger`;}set(menu,'--ui-menu-anchor',`--${id}-trigger`);}
   #|     else{
-  #|       const target=trigger.getBoundingClientRect(),host=surface||menu.offsetParent,base=host?.getBoundingClientRect();
+  #|       const host=surface||menu.offsetParent,base=host?.getBoundingClientRect();
   #|       const left=menu.dataset.menuAlign==='end'?target.right-box.width:target.left;
-  #|       let top=target.bottom+6;
-  #|       if(top+box.height>bottomEdge-8)top=Math.max(topEdge+8,target.top-box.height-6);
+  #|       const above = target.top - box.height - 6, below = target.bottom + 6;
+  #|       let top = below;
+  #|       if (below + box.height > bottomEdge - 8) {
+  #|         if (above >= topEdge + 8) top = above;
+  #|         else if (!editorMenu) top = topEdge + 8;
+  #|       }
   #|       const x=Math.max(leftEdge+8,Math.min(left,rightEdge-box.width-8));
   #|       set(menu,'left',`${x-(base?.left??0)+(host?.scrollLeft??0)}px`);
   #|       set(menu,'top',`${top-(base?.top??0)+(host?.scrollTop??0)}px`);
@@ -230,12 +251,17 @@ extern "js" fn attach(
   #|     }
   #|     const anchored = native && !contentPositioned;
   #|     panel.dataset.positioning=anchored?'anchor':surface?'surface':'fallback';
+  #|     if (contentPositioned) set(panel, '--editor-overlay-max-width', `${Math.max(0, rightEdge - leftEdge - 16)}px`);
   #|     const box=panel.getBoundingClientRect();set(panel,'--ui-menu-height',`${box.height}px`);set(panel,'--ui-menu-width',`${box.width}px`);
   #|     if(!anchored){
   #|       const trigger=document.getElementById(panel.dataset.menuParentItem);if(!trigger)continue;
   #|       const target=trigger.getBoundingClientRect(),host=surface||panel.offsetParent,base=host.getBoundingClientRect();let left=target.right+4;if(left+box.width>rightEdge-8)left=target.left-box.width-4;
   #|       set(panel,'left',`${Math.max(leftEdge+8,Math.min(left,rightEdge-box.width-8))-base.left+host.scrollLeft}px`);
-  #|       set(panel,'top',`${Math.max(topEdge+8,Math.min(target.top,bottomEdge-box.height-8))-base.top+host.scrollTop}px`);
+  #|       const end = target.bottom - box.height;
+  #|       const top = editorMenu
+  #|         ? target.top + box.height > bottomEdge - 8 && end >= topEdge + 8 ? end : target.top
+  #|         : Math.max(topEdge + 8, Math.min(target.top, bottomEdge - box.height - 8));
+  #|       set(panel, 'top', `${top - base.top + host.scrollTop}px`);
   #|     }
   #|     panel.style.visibility='visible';
   #|   }

@@ -210,6 +210,108 @@ try {
   await waitForRail(left, 6);
   const nestedRail = await measure(left, 6, true, '[data-block-rail]');
   check(nestedRail.error <= 1, `nested scrolling preserves block control alignment: ${JSON.stringify(nestedRail)}`);
+
+  await selectBlock(left, 12);
+  const selectionScroll = await surface(left).evaluate(element => {
+    const pane = element.closest('[data-editor-scrollport]');
+    const manager = document[Symbol.for('ourdocs.blocks.input.v1')];
+    const { anchor, focus } = manager.entries.get(element.id).state;
+    element.querySelectorAll('[data-block-id]')[12].scrollIntoView({ block: 'center' });
+    return { scroll: pane.scrollTop, anchor, focus };
+  });
+  await toolbar.waitFor();
+  for (const edge of ['top', 'bottom']) {
+    await surface(left).evaluate((element, edge) => {
+      const pane = element.closest('[data-editor-scrollport]');
+      const box = pane.getBoundingClientRect();
+      const rect = document[Symbol.for('ourdocs.blocks.input.v1')].geometry(element.id);
+      const top = Math.max(0, box.top + pane.clientTop);
+      const bottom = Math.min(innerHeight, box.top + pane.clientTop + pane.clientHeight);
+      pane.scrollTop += edge === 'top' ? rect.bottom - top + 12 : rect.top - bottom - 12;
+    }, edge);
+    await toolbar.waitFor({ state: 'hidden' });
+    check(await toolbar.count() === 1, `scrolling past the ${edge} hides the toolbar without dismissing the selection`);
+    await left.evaluate((pane, scroll) => { pane.scrollTop = scroll; }, selectionScroll.scroll);
+    await toolbar.waitFor();
+    const restored = await surface(left).evaluate(element => {
+      const { anchor, focus } = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id).state;
+      return { anchor, focus };
+    });
+    assert.deepEqual(restored, { anchor: selectionScroll.anchor, focus: selectionScroll.focus });
+  }
+
+  // Keep the selected text in clipped content while testing its separate positioning anchor.
+  const edgeFixture = await surface(left).evaluate(element => {
+    const pane = element.closest('[data-editor-scrollport]');
+    const block = element.querySelectorAll('[data-block-id]')[12];
+    const manager = document[Symbol.for('ourdocs.blocks.input.v1')];
+    const styles = [pane, element, block].map(node => node.getAttribute('style'));
+    pane.style.borderRightWidth = '24px';
+    element.style.overflow = 'clip';
+    const edge = pane.getBoundingClientRect().left + pane.clientLeft + pane.clientWidth;
+    const rect = manager.geometry(element.id);
+    block.style.translate = `${edge + 14 - rect.right}px`;
+    return { styles, edge };
+  });
+  try {
+    const selectAtEdge = active => surface(left).evaluate((element, { active, anchor, focus }) => {
+      const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
+      entry.callback(JSON.stringify({ kind: 'select', anchor, focus: active ? focus : anchor, start: 0, end: 0, text: '' }));
+    }, { active, anchor: selectionScroll.anchor, focus: selectionScroll.focus });
+    await selectAtEdge(false);
+    await toolbar.waitFor({ state: 'detached' });
+    const originalWidth = await left.evaluate(pane => pane.scrollWidth);
+    await selectAtEdge(true);
+    await toolbar.waitFor();
+    const atEdge = await surface(left).evaluate(element => {
+      const pane = element.closest('[data-editor-scrollport]');
+      const chrome = document.querySelector(`[data-editor-chrome="${element.id}"]`);
+      return {
+        scrollWidth: pane.scrollWidth,
+        selectionRight: document[Symbol.for('ourdocs.blocks.input.v1')].geometry(element.id).right,
+        toolbarRight: chrome.querySelector('.editor-formatting-stack').getBoundingClientRect().right,
+        anchorRight: element.parentElement.querySelector('[data-editor-anchor]').getBoundingClientRect().right,
+      };
+    });
+    check(atEdge.selectionRight > edgeFixture.edge && atEdge.scrollWidth === originalWidth &&
+      atEdge.toolbarRight <= edgeFixture.edge - 7 && atEdge.anchorRight <= edgeFixture.edge + 0.5,
+      'the toolbar and its transparent anchor add no horizontal overflow: ' + JSON.stringify({ atEdge, edge: edgeFixture.edge, originalWidth }));
+  } finally {
+    await surface(left).evaluate((element, styles) => {
+      const nodes = [element.closest('[data-editor-scrollport]'), element, element.querySelectorAll('[data-block-id]')[12]];
+      nodes.forEach((node, index) => {
+        if (styles[index] === null) node.removeAttribute('style');
+        else node.setAttribute('style', styles[index]);
+      });
+    }, edgeFixture.styles);
+  }
+  await surface(left).evaluate(element => {
+    const pane = element.closest('[data-editor-scrollport]');
+    pane.style.height = '200px';
+    const { entries } = document[Symbol.for('ourdocs.blocks.input.v1')];
+    const entry = entries.get(element.id);
+    entry.callback(JSON.stringify({
+      kind: 'select', anchor: entry.state.leaves[12].start + 2,
+      focus: entry.state.leaves[23].start + 16, start: 0, end: 0, text: '',
+    }));
+  });
+  await frames();
+  await surface(left).evaluate(element => {
+    const pane = element.closest('[data-editor-scrollport]');
+    const rect = document[Symbol.for('ourdocs.blocks.input.v1')].geometry(element.id);
+    pane.scrollTop += rect.top - Math.max(0, pane.getBoundingClientRect().top) + 24;
+  });
+  const selectionGap = () => surface(left).evaluate(element => {
+    const rect = document[Symbol.for('ourdocs.blocks.input.v1')].geometry(element.id);
+    const panel = document.querySelector(`[data-editor-chrome="${element.id}"] [data-floating-panel="selection"]`);
+    return rect.top - panel.getBoundingClientRect().bottom;
+  });
+  for (let step = 0; step < 2; step++) {
+    await frames();
+    const gap = await selectionGap();
+    check(Math.abs(gap - 8) <= 1, 'a long selection keeps its toolbar on the same anchor when neither side fits: ' + gap);
+    if (step === 0) await left.evaluate(element => { element.scrollTop += 12; });
+  }
   await left.evaluate(element => { element.removeAttribute('data-editor-scrollport'); element.style.removeProperty('height'); element.style.removeProperty('overflow'); element.scrollTop = 0; });
 
   // Flipping the palette must not move the already-positioned toolbar.
@@ -219,7 +321,9 @@ try {
   await left.getByRole('button',{name:'Text and background color',exact:true}).click();await colors.waitFor();await frames();
   const aboveColors=await colors.boundingBox();
   check(aboveColors.y>=7&&aboveColors.y+aboveColors.height<=lowToolbar.y-5,'near the viewport bottom the palette flips above its toolbar: '+JSON.stringify({lowToolbar,aboveColors,scroll:await page.evaluate(()=>scrollY)}));
-  check(Math.abs((await toolbar.boundingBox()).y-lowToolbar.y)<=1,'palette flipping leaves its toolbar at the existing selection anchor');
+  const toolbarAfterFlip = await toolbar.boundingBox();
+  check(Math.abs(toolbarAfterFlip.y - lowToolbar.y) <= 1,
+    'palette flipping leaves its toolbar at the existing selection anchor: ' + JSON.stringify({ lowToolbar, toolbarAfterFlip }));
   await page.screenshot({path:resolve(output,'colors-flipped.png')});
   await page.keyboard.press('Escape');await colors.waitFor({state:'hidden'});
 

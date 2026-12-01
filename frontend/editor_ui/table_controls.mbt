@@ -84,6 +84,8 @@ fn load_tables(
     id,
     create_drag_feedback,
     @menu.trigger_hover_allowed,
+    overlay_viewport(),
+    @menu.sync,
     @modal.sync_popup_sheet,
     clipboard,
     raw => scheduler.add(tagger(Pointer(raw))),
@@ -1056,11 +1058,13 @@ extern "js" fn attach_tables(
   id : String,
   feedback : (String, String, String) -> DragFeedback,
   hover_allowed : () -> Bool,
+  overlay_viewport : OverlayViewport,
+  sync_menu : (String) -> Unit,
   sync_popup_sheet : (@modal.PopupSheetElement, String, Bool) -> Unit,
   clipboard : (String) -> String,
   callback : (String) -> Unit,
 ) -> TableBridge =
-  #|(id,feedback,hoverAllowed,syncPopupSheet,clipboard,callback)=>{
+  #|(id,feedback,hoverAllowed,overlayViewport,syncMenu,syncPopupSheet,clipboard,callback)=>{
   #| const abort=new AbortController(),options={signal:abort.signal},owner=()=>document.getElementById(id);
   #| const composition=()=>document.querySelector(`[data-editor-ui="${id}"]`);
   #| const chrome=()=>composition()?.querySelector(':scope > [data-table-selection]');
@@ -1074,6 +1078,7 @@ extern "js" fn attach_tables(
   #| document.addEventListener('paste',event=>{if(!chrome()||document.querySelector('[data-menu-component]'))return;event.preventDefault();event.stopImmediatePropagation();const data=event.clipboardData;if(data){const internal=data.getData('application/x-ourdocs-fragment+json')||data.getData('web application/x-ourdocs-fragment+json'),html=data.getData('text/html'),reply=gridRequest('paste',{internal,html});if(reply?.accepted)emit('clipboard-applied');else emit('clipboard-rejected');}},{...options,capture:true});
   #| const native=CSS.supports('anchor-name','--table-selection')&&CSS.supports('top','anchor(top)')&&CSS.supports('position-try-fallbacks','flip-block');
   #| let selecting=null,resize=null,axisDrag=null,fillDrag=null,anchor=null,frame=0,lastToolbar=null;
+  #| let parkedGridFocus = null;
   #| const insertGuide=document.createElement('div');insertGuide.className='blocks-table-insert-guide';insertGuide.dataset.hoverAffordance='';insertGuide.hidden=true;document.body.append(insertGuide);
   #| const dropGuide=document.createElement('div');dropGuide.className='blocks-table-insert-guide';dropGuide.dataset.tableDropPlaceholder='';dropGuide.hidden=true;document.body.append(dropGuide);
   #| const set=(element,key,value)=>{if(element.style.getPropertyValue(key)!==value)element.style.setProperty(key,value);};
@@ -1222,26 +1227,46 @@ extern "js" fn attach_tables(
   #| const midpointEndpoint=(axes,current,position,horizontal)=>{let index=axes.findIndex(axis=>axis.id===current);if(index<0)return current;const midpoint=axis=>horizontal?(axis.left+axis.right)/2:(axis.top+axis.bottom)/2;while(index+1<axes.length&&position>midpoint(axes[index+1]))index++;while(index>0&&position<midpoint(axes[index-1]))index--;return axes[index].id;};
   #| const dragEndpoint=(layout,mode,row,column,event)=>({row:mode==='column'?row:midpointEndpoint(layout.rows,row,event.clientY,false),column:mode==='row'?column:midpointEndpoint(layout.columns,column,event.clientX,true)});
   #| const compactToolbar = matchMedia('(max-width: 600px)');
-  #| const place=(root,tools,cells,selectors)=>{
+  #| const place=(root,tools,cells,selectors,grid)=>{
   #|   const toolbar=tools?.querySelector('[data-grid-toolbar]');
-  #|   if(!toolbar||!cells.size){anchor?.remove();anchor=null;lastToolbar=null;return;}
+  #|   if (!toolbar || !cells.size) {
+  #|     anchor?.remove();
+  #|     anchor = lastToolbar = parkedGridFocus = null;
+  #|     return;
+  #|   }
+  #|   const wasOffscreen = tools.hasAttribute('data-selection-offscreen');
   #|   const pane = root.closest('[data-editor-scrollport]');
   #|   const anchored = native && !pane;
+  #|   const { top, bottom, left, right, vertical } = overlayViewport(pane);
+  #|   // Selected cells keep their real coordinates even when a table clips them.
+  #|   let clipLeft = left, clipRight = right;
+  #|   for (let scroller = grid.closest('.blocks-table-scroller'); scroller;
+  #|        scroller = scroller.parentElement.closest('.blocks-table-scroller')) {
+  #|     const x = scroller.getBoundingClientRect().left + scroller.clientLeft;
+  #|     clipLeft = Math.max(clipLeft, x);
+  #|     clipRight = Math.min(clipRight, x + scroller.clientWidth);
+  #|   }
+  #|   const colors = tools.querySelector('[data-grid-colors]');
   #|   const fill = tools.querySelector('[data-grid-fill]');
   #|   if (fill) {
-  #|     fill.dataset.positioning = anchored ? 'anchor' : 'fallback';
   #|     const cell = cells.values().next().value;
-  #|     const origin = fill.offsetParent?.getBoundingClientRect();
-  #|     set(fill, 'left', `${cell.right - 4 - (origin?.left ?? 0)}px`);
-  #|     set(fill, 'top', `${cell.bottom - 4 - (origin?.top ?? 0)}px`);
+  #|     const cornerVisible = cell.right > clipLeft + 4 && cell.right <= clipRight + .5 &&
+  #|       cell.right + 5 <= right && cell.bottom > top + 4 && cell.bottom + 5 <= bottom;
+  #|     fill.hidden = !cornerVisible;
+  #|     if (cornerVisible) {
+  #|       fill.dataset.positioning = anchored ? 'anchor' : 'fallback';
+  #|       const origin = fill.offsetParent?.getBoundingClientRect();
+  #|       set(fill, 'left', `${cell.right - 4 - (origin?.left ?? 0)}px`);
+  #|       set(fill, 'top', `${cell.bottom - 4 - (origin?.top ?? 0)}px`);
+  #|     }
   #|   }
   #|   if (compactToolbar.matches) {
   #|     anchor?.remove();
   #|     anchor = null;
+  #|     tools.removeAttribute('data-selection-offscreen');
   #|     toolbar.dataset.positioning = 'docked';
   #|     toolbar.style.removeProperty('left');
   #|     toolbar.style.removeProperty('top');
-  #|     const colors = tools.querySelector('[data-grid-colors]');
   #|     if (colors) {
   #|       colors.dataset.positioning = 'sheet';
   #|       colors.style.removeProperty('left');
@@ -1250,39 +1275,83 @@ extern "js" fn attach_tables(
   #|       syncPopupSheet(colors, 'editor', true);
   #|     }
   #|   } else {
-  #|   const rects=[...cells.values(),...((root.dataset.gridAxis==='column'||root.dataset.gridAxis==='table')?selectors.map(button=>button.getBoundingClientRect()):[])],rect={left:Math.min(...rects.map(r=>r.left)),top:Math.min(...rects.map(r=>r.top)),right:Math.max(...rects.map(r=>r.right)),bottom:Math.max(...rects.map(r=>r.bottom))},parent=root.closest('[data-editor-ui]'),base=parent.getBoundingClientRect(),name=`--${id}-grid-selection`;
-  #|   if(!anchor?.isConnected){anchor=document.createElement('span');anchor.className='editor-grid-anchor';anchor.setAttribute('aria-hidden','true');anchor.style.anchorName=name;parent.prepend(anchor);}
-  #|   for(const [key,value] of Object.entries({left:rect.left-base.left+parent.scrollLeft,top:rect.top-base.top+parent.scrollTop,width:rect.right-rect.left,height:rect.bottom-rect.top}))set(anchor,key,`${value}px`);
-  #|   toolbar.dataset.positioning=anchored?'anchor':'fallback';set(toolbar,'--grid-anchor',name);const box=toolbar.getBoundingClientRect();set(toolbar,'--grid-toolbar-width',box.width+'px');
-  #|   const bounds = pane?.getBoundingClientRect();
-  #|   const left = Math.max(0, bounds?.left ?? 0), top = Math.max(0, bounds?.top ?? 0);
-  #|   const right = Math.min(innerWidth, bounds?.right ?? innerWidth);
-  #|   const bottom = Math.min(innerHeight, bounds?.bottom ?? innerHeight);
-  #|   if (!anchored) {
-  #|     const host = toolbar.offsetParent, origin = host.getBoundingClientRect();
-  #|     const above = rect.top - box.height - 8, below = rect.bottom + 12;
-  #|     const y = above >= top + 8 ? above : below + box.height <= bottom - 8 ? below : Math.max(top + 8, above);
-  #|     set(toolbar, 'left', `${Math.max(left + 8, Math.min(rect.left, right - box.width - 8)) - origin.left + host.scrollLeft}px`);
-  #|     set(toolbar, 'top', `${y - origin.top + host.scrollTop}px`);
-  #|   }
-  #|   const colors = tools.querySelector('[data-grid-colors]');
-  #|   if (colors) {
-  #|     syncPopupSheet(colors, 'editor', false);
-  #|     colors.removeAttribute('popover');
-  #|     colors.dataset.positioning = anchored ? 'anchor' : 'fallback';
-  #|     if (!anchored) {
-  #|       const c = colors.getBoundingClientRect(), t = toolbar.getBoundingClientRect();
-  #|       const trigger = toolbar.querySelector('.editor-color-split').getBoundingClientRect();
-  #|       const host = colors.offsetParent, origin = host.getBoundingClientRect();
-  #|       const y = t.bottom + c.height + 6 <= bottom - 8 ? t.bottom + 6 : Math.max(top + 8, t.top - c.height - 6);
-  #|       set(colors, 'left', `${Math.max(left + 8, Math.min(trigger.left, right - c.width - 8)) - origin.left + host.scrollLeft}px`);
-  #|       set(colors, 'top', `${y - origin.top + host.scrollTop}px`);
+  #|     const horizontallyVisible = box => box.right > clipLeft && box.left < clipRight;
+  #|     const rects = [...cells.values()].filter(horizontallyVisible);
+  #|     const offscreen = !rects.some(box => box.bottom > top && box.top < bottom);
+  #|     if (offscreen && !wasOffscreen && tools.contains(document.activeElement)) {
+  #|       parkedGridFocus = document.activeElement;
   #|     }
-  #|     colors.style.visibility = 'visible';
-  #|   }
+  #|     tools.toggleAttribute('data-selection-offscreen', offscreen);
+  #|     if (offscreen) { anchor?.remove(); anchor = null; return; }
+  #|     if (root.dataset.gridAxis === 'column' || root.dataset.gridAxis === 'table') {
+  #|       for (const button of selectors) {
+  #|         const box = button.getBoundingClientRect();
+  #|         if (horizontallyVisible(box)) rects.push(box);
+  #|       }
+  #|     }
+  #|     const rect = {
+  #|       left: Math.max(clipLeft, Math.min(...rects.map(box => box.left))),
+  #|       right: Math.min(clipRight, Math.max(...rects.map(box => box.right))),
+  #|       top: Math.min(...rects.map(box => box.top)),
+  #|       bottom: Math.max(...rects.map(box => box.bottom)),
+  #|     };
+  #|     const parent = root.closest('[data-editor-ui]'), base = parent.getBoundingClientRect();
+  #|     const name = `--${id}-grid-selection`;
+  #|     if (!anchor?.isConnected) {
+  #|       anchor = document.createElement('span');
+  #|       anchor.className = 'editor-grid-anchor';
+  #|       anchor.setAttribute('aria-hidden', 'true');
+  #|       anchor.style.anchorName = name;
+  #|       parent.prepend(anchor);
+  #|     }
+  #|     set(anchor, 'left', px(rect.left - base.left + parent.scrollLeft));
+  #|     set(anchor, 'top', px(rect.top - base.top + parent.scrollTop));
+  #|     set(anchor, 'width', px(rect.right - rect.left));
+  #|     set(anchor, 'height', px(rect.bottom - rect.top));
+  #|     const gap = 8;
+  #|     toolbar.dataset.positioning = anchored ? 'anchor' : 'fallback';
+  #|     set(toolbar, '--grid-anchor', name);
+  #|     if (anchored) {
+  #|       toolbar.style.removeProperty('left');
+  #|       toolbar.style.removeProperty('top');
+  #|     } else set(toolbar, '--editor-overlay-max-width', px(Math.max(0, right - left - 2 * gap)));
+  #|     const box = toolbar.getBoundingClientRect();
+  #|     set(toolbar, '--grid-toolbar-width', px(box.width));
+  #|     if (!anchored) {
+  #|       const host = toolbar.offsetParent, origin = host.getBoundingClientRect();
+  #|       const above = rect.top - box.height - gap, below = rect.bottom + 12;
+  #|       const y = vertical(above, below, box.height, true);
+  #|       set(toolbar, 'left', px(Math.max(left + gap, Math.min(rect.left, right - box.width - gap)) - origin.left + host.scrollLeft));
+  #|       set(toolbar, 'top', px(y - origin.top + host.scrollTop));
+  #|     }
+  #|     if (colors) {
+  #|       syncPopupSheet(colors, 'editor', false);
+  #|       colors.removeAttribute('popover');
+  #|       colors.dataset.positioning = anchored ? 'anchor' : 'fallback';
+  #|       if (anchored) {
+  #|         colors.style.removeProperty('left');
+  #|         colors.style.removeProperty('top');
+  #|       } else {
+  #|         const c = colors.getBoundingClientRect(), t = toolbar.getBoundingClientRect();
+  #|         const trigger = toolbar.querySelector('.editor-color-split').getBoundingClientRect();
+  #|         const host = colors.offsetParent, origin = host.getBoundingClientRect();
+  #|         const y = vertical(t.top - c.height - 6, t.bottom + 6, c.height, false);
+  #|         set(colors, 'left', px(Math.max(left + gap, Math.min(trigger.left, right - c.width - gap)) - origin.left + host.scrollLeft));
+  #|         set(colors, 'top', px(y - origin.top + host.scrollTop));
+  #|       }
+  #|       colors.style.visibility = 'visible';
+  #|     }
   #|   }
   #|   toolbar.dataset.pointerSelection=root.dataset.gridInput||'true';toolbar.style.visibility='visible';
   #|   if(toolbar!==lastToolbar){lastToolbar=toolbar;if(root.dataset.gridInput==='false')toolbar.querySelector('button')?.focus({preventScroll:true});else toolbar.focus({preventScroll:true});}
+  #|   if (wasOffscreen) {
+  #|     const menu = tools.querySelector('[data-menu-component]');
+  #|     if (menu) syncMenu(menu.id);
+  #|     else if (parkedGridFocus?.isConnected && document.activeElement === document.body) {
+  #|       parkedGridFocus.focus({ preventScroll: true });
+  #|     }
+  #|     parkedGridFocus = null;
+  #|   }
   #| };
   #| let pinnedAxes=new Set(),pinnedTables=new Set(),pinnedHandle=null,paintedCells=new Set(),pressedAxes=new Set();
   #| // Preserve controls before hover suppression paints, without reading layout.
@@ -1373,7 +1442,7 @@ extern "js" fn attach_tables(
   #|   for(const button of pressedAxes)if(!nextPressed.has(button))button.setAttribute('aria-pressed','false');
   #|   for(const button of buttons)if(button.getAttribute('aria-pressed')!=='true')button.setAttribute('aria-pressed','true');
   #|   pressedAxes=nextPressed;
-  #|   place(root,tools,cells,buttons);
+  #|   place(root,tools,cells,buttons,grid);
   #| };
   #| const schedule=()=>{if(!frame&&(selectionGeometry||paintedCells.size||chrome()))frame=requestAnimationFrame(()=>{frame=0;paint();});};
   #| const positionInsert=button=>{
