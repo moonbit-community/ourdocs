@@ -151,6 +151,10 @@ try {
   const alice = await login('alice');
   await alice.goto(documentUrl);
   await saved(alice);
+  const shortBody = 'A short document for checking the panel layout.';
+  await pasteDocument(alice, '<p>' + shortBody + '</p>');
+  await surface(alice).getByText(shortBody, { exact: true }).waitFor();
+  await saved(alice);
   assert.equal(await trigger(alice).getAttribute('aria-expanded'), 'false');
   assert.equal(await trigger(alice).getAttribute('aria-haspopup'), null);
   const scrollport = alice.locator('#workspace-main');
