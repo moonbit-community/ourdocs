@@ -44,19 +44,7 @@ fn table_insert_button(
       .data_set("insert-first", first.to_string())
       .data_set("insert-after", after.to_string())
       .data_set("tooltip", label),
-    @html.span(
-      class="blocks-table-insert-icon",
-      @svg.svg(
-        view_box="0 0 24 24",
-        width=16,
-        height=16,
-        attrs=@svg.Attrs::build()
-          .fill("none")
-          .stroke("currentColor")
-          .stroke_width("2"),
-        [@svg.path(d="M5 12h14 M12 5v14")],
-      ),
-    ),
+    ([] : Array[@html.Html]),
   )
 }
 

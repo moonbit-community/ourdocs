@@ -1174,12 +1174,38 @@ body:not(:has([data-hover-lock])) .blocks-table [data-table-axis]:hover, .blocks
 .blocks-table-insert[data-table-insert="row"] { width: 15px; height: 15px; }
 .blocks-table-insert::before { content: ''; position: absolute; width: 3px; height: 3px; border-radius: 50%; top: 50%; left: 50%; background: var(--editor-chrome-muted); opacity: 0; transform: translate(-50%, -50%); transition: opacity 140ms ease-out; }
 .blocks-table[data-table-hover] > .blocks-table-axis-controls > .blocks-table-insert::before { opacity: .5; }
-.blocks-table-insert-icon { position: absolute; top: 50%; left: 50%; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: white; background: var(--blocks-accent); opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(.8); transition: transform 120ms ease-out, opacity 120ms ease-out; }
+.blocks-table-insert::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background:
+    linear-gradient(white, white) center / 9px 1.5px no-repeat,
+    linear-gradient(white, white) center / 1.5px 9px no-repeat,
+    var(--blocks-accent);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(.8);
+  transition: transform 120ms ease-out, opacity 120ms ease-out;
+}
 .blocks-table-insert:hover, .blocks-table-insert:focus-visible { z-index: 7; }
-.blocks-table-insert:hover .blocks-table-insert-icon, .blocks-table-insert:focus-visible .blocks-table-insert-icon { opacity: 1; transform: translate(-50%, -50%) scale(1); transition-delay: 120ms; }
+.blocks-table-insert:is(:hover, :focus-visible)::after {
+  content: '';
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+  transition-delay: 120ms;
+}
+@starting-style {
+  .blocks-table-insert:is(:hover, :focus-visible)::after {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(.8);
+  }
+}
 /* Edge bubbles leave room for the corner selector; guides stay on the border. */
-.blocks-table-insert[data-table-insert="column"][data-insert-first="true"] .blocks-table-insert-icon { margin-left: 8px; }
-.blocks-table-insert[data-table-insert="row"][data-insert-first="true"] .blocks-table-insert-icon { margin-top: 8px; }
+.blocks-table-insert[data-table-insert="column"][data-insert-first="true"]::after { margin-left: 8px; }
+.blocks-table-insert[data-table-insert="row"][data-insert-first="true"]::after { margin-top: 8px; }
 .blocks-table-insert-guide { position: fixed; z-index: 95; pointer-events: none; background: var(--blocks-accent); }
 .blocks-table-insert-guide[hidden] { display: none; }
 .editor-grid-anchor { position: absolute; pointer-events: none; opacity: 0; }
@@ -1327,7 +1353,7 @@ body:has([data-table-selection]) .editor-block-rail { visibility: hidden !import
 .blocks-table-column-chrome > [data-insert-first="true"]::before { left: 1.5px; }
 .blocks-table-column-chrome > [data-insert-after="true"] { left: auto; right: 0; }
 .blocks-table-column-chrome > [data-insert-after="true"]::before { left: auto; right: 0; transform: translateY(-50%); }
-.blocks-table-column-chrome > [data-insert-after="true"] .blocks-table-insert-icon { margin-left: -2.5px; }
+.blocks-table-column-chrome > [data-insert-after="true"]::after { margin-left: -2.5px; }
 .blocks-table-axis-controls > [data-table-insert="row"] {
   left: calc(var(--blocks-table-grid-start) - var(--blocks-table-axis-gap) - var(--blocks-table-axis-size) / 2 - 7.5px);
   top: calc(var(--axis-start) - 7.5px);
