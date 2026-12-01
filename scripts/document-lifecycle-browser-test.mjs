@@ -355,7 +355,7 @@ try {
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'long title form fits narrow viewport');
   await page.screenshot({ path: join(directory, 'title-mobile.png'), fullPage: true });
   await titleInput().press('Escape');
-  await workspaceLink.click();
+  await page.locator('.breadcrumbs .breadcrumb-back').click();
   async function setCompactLanguage(preferences, option, save, lang) {
     await page.locator('#account-menu-trigger').click();
     await page.getByRole('menuitem', { name: preferences, exact: true }).click();
@@ -363,7 +363,7 @@ try {
     await page.getByRole('option', { name: option, exact: true }).click();
     await page.getByRole('button', { name: save, exact: true }).click();
     await page.waitForFunction(lang => document.documentElement.lang === lang, lang);
-    await workspaceLink.click();
+    await page.locator('.breadcrumbs .breadcrumb-back').click();
   }
   await setCompactLanguage('Preferences', '中文', 'Save changes', 'zh-CN');
   await page.getByRole('button', { name: '新建文档', exact: true }).waitFor();

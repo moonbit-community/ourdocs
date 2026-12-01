@@ -288,7 +288,9 @@ try {
   );
   assert.ok(await charlie.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.ok((await main(charlie).getByRole('heading', { name: 'Notes', exact: true }).boundingBox()).width > 40);
-  assert.equal(await crumbs(charlie).getByRole('link', { name: 'Notes', exact: true }).getAttribute('aria-current'), 'page');
+  const compactTrail = crumbs(charlie);
+  assert.equal(await compactTrail.locator('ol').isVisible(), false);
+  assert.equal(await compactTrail.getByRole('link', { name: 'Back', exact: true }).getAttribute('href'), project);
   if (process.env.OURDOCS_FOLDERS_CAPTURE === '1') {
     await charlie.screenshot({ path: join(directory, 'folders-mobile.png') });
   }
@@ -716,6 +718,7 @@ try {
     breadcrumbPaths.push(space + '/folders/' + parent);
   }
   const deep = breadcrumbPaths.at(-1);
+  await charlie.setViewportSize({ width: 560, height: 844 });
   await charlie.goto(deep);
   await main(charlie).getByRole('heading', { name: 'Release checklist', exact: true }).waitFor();
   const trail = crumbs(charlie);
@@ -761,7 +764,7 @@ try {
     await trail.getByRole('link', { name, exact: true }).waitFor();
   }
   await trail.getByRole('link', { name: 'Quarterly plans', exact: true }).focus();
-  await charlie.setViewportSize({ width: 320, height: 844 });
+  await charlie.setViewportSize({ width: 560, height: 844 });
   await more.waitFor();
   assert.ok(await more.evaluate(element => element === document.activeElement),
     'Focus moves to the overflow trigger when its breadcrumb collapses');
@@ -783,6 +786,7 @@ try {
   await currentLink.waitFor();
   await more.waitFor();
   assert.equal(await more.getAttribute('aria-expanded'), 'false');
+  await charlie.setViewportSize({ width: 320, height: 844 });
   for (const name of ['New folder', 'New document']) {
     const button = main(charlie).getByRole('button', { name, exact: true });
     await button.waitFor();
@@ -801,11 +805,9 @@ try {
   if (process.env.OURDOCS_FOLDERS_CAPTURE === '1') {
     await charlie.screenshot({ path: join(directory, 'folders-mobile-deep.png') });
   }
-  const parentLink = trail.getByRole('link', { name: 'Rollout schedule', exact: true });
-  const parentTarget = await parentLink.isVisible() ? parentLink : menu.getByRole('menuitem', { name: 'Rollout schedule', exact: true });
-  if (parentTarget !== parentLink) await more.tap();
-  await parentTarget.tap();
+  await trail.getByRole('link', { name: 'Back', exact: true }).tap();
   await charlie.waitForURL('**' + space + '/folders/' + upper);
+  await charlie.setViewportSize({ width: 560, height: 844 });
   if (engine === chromium) {
     const touchFolder = await addFolder('Another checklist', upper);
     const touchDoc = await json(await charlie.request.post(api + '/documents', {
