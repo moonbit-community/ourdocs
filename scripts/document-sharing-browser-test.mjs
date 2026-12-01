@@ -117,10 +117,12 @@ try {
   const dialogId = await dialog.getAttribute('id');
   assert.equal(await share.getAttribute('aria-controls'), dialogId);
   assert.equal(await share.getAttribute('aria-expanded'), 'true');
-  assert.ok(await dialog.evaluate(element => {
-    const paper = element.parentElement.querySelector('.document-paper');
-    return !element.matches(':modal') && element.getBoundingClientRect().left >= paper.getBoundingClientRect().right;
-  }));
+  await alice.waitForFunction(id => {
+    const element = document.getElementById(id);
+    const paper = element?.parentElement.querySelector('.document-paper');
+    return element?.open && paper && !element.matches(':modal') &&
+      element.getBoundingClientRect().left >= paper.getBoundingClientRect().right;
+  }, dialogId);
   assert.equal(await dialog.getByRole('button', { name: 'Comments', exact: true }).getAttribute('aria-pressed'), 'false');
   assert.equal(await dialog.getByRole('button', { name: 'Outline', exact: true }).getAttribute('aria-pressed'), 'false');
   await dialog.getByRole('button', { name: 'Comments', exact: true }).click();
