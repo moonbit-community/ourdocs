@@ -1081,8 +1081,16 @@ dialog:not(:modal) > .ui-toast-region { display: none; }
 .blocks-table-scroller { position: relative; overflow-x: auto; overflow-y: hidden; overscroll-behavior-inline: auto; scrollbar-width: thin; scrollbar-color: #c4cad4 transparent; }
 .blocks-table table { table-layout: fixed; border-collapse: separate; border-spacing: 0; color: inherit; font: inherit; }
 .blocks-table table[data-table-alignment="center"] { margin-inline: auto; }
-.blocks-table-grid { display: grid; position: relative; }
+.blocks-table-grid { display: grid; position: relative; inline-size: var(--blocks-table-grid-width); }
 .blocks-table-grid[data-table-alignment="center"] { margin-inline: auto; }
+/* Keep the source outline on the visible table, including when its grid scrolls. */
+.blocks-surface .blocks-table:is([data-drag-source-preview], [data-drag-source="origin"])::after {
+  box-sizing: border-box;
+  inline-size: min(100%, var(--blocks-table-grid-width));
+}
+.blocks-surface .blocks-table:is([data-drag-source-preview], [data-drag-source="origin"]):has(> .blocks-table-scroller > .blocks-table-grid[data-table-alignment="center"])::after {
+  margin-inline: auto;
+}
 .blocks-table-grid > table, .blocks-table-column-anchors { grid-area: 1 / 1; min-width: 0; }
 .blocks-table-grid > table { width: 100% !important; }
 .blocks-table-column-anchors { display: grid; pointer-events: none; min-height: 0; }

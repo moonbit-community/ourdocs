@@ -1525,6 +1525,7 @@ fn render_blocks(
             .data_set("table-id", id)
             .data_set("block-container", "")
             .style("--blocks-table-estimated-height", "\{estimated_height}px")
+            .style("--blocks-table-grid-width", width)
             .aria_label(table_labels.table),
           [
             @html.div(
@@ -1537,7 +1538,6 @@ fn render_blocks(
                 class="blocks-table-grid",
                 attrs=@html.Attrs::build()
                   .style("anchor-name", table_anchor(owner, id, "grid"))
-                  .style("width", width)
                   .data_set(
                     "table-alignment",
                     if data.alignment is Center {
