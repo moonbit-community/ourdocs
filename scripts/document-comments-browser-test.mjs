@@ -670,9 +670,26 @@ try {
   }, tableQuote);
   const tableText = surface(alice).getByText(tableQuote, { exact: true });
   const tablePort = surface(alice).locator('.blocks-table-scroller').filter({ hasText: tableQuote });
-  await tableText.click();
-  await alice.keyboard.press('End');
-  for (const _ of tableQuote) await alice.keyboard.press('Shift+ArrowLeft');
+  await tableText.scrollIntoViewIfNeeded();
+  await tablePort.evaluate(port => { port.scrollLeft = port.scrollWidth; });
+  const { start: selectionStart, end: selectionEnd } = await tableText.evaluate(block => {
+    const range = document.createRange();
+    range.selectNodeContents(block);
+    const rows = [...range.getClientRects()];
+    const first = rows[0], last = rows.at(-1);
+    return {
+      start: { x: first.left + 0.5, y: first.top + first.height / 2 },
+      end: { x: last.right - 0.5, y: last.top + last.height / 2 },
+    };
+  });
+  await alice.mouse.move(selectionStart.x, selectionStart.y);
+  await alice.mouse.down();
+  await alice.mouse.move(selectionEnd.x, selectionEnd.y, { steps: 5 });
+  await alice.mouse.up();
+  assert.equal(await surface(alice).evaluate(editor => {
+    const { anchor, focus, text } = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(editor.id).state;
+    return text.slice(Math.min(anchor, focus), Math.max(anchor, focus));
+  }), tableQuote, 'The selection covers the complete table quote across visual lines');
   await alice.keyboard.press('ControlOrMeta+Alt+m');
   await panel(alice).getByText(tableQuote, { exact: true }).waitFor();
   await expectHighlight(alice, true);
