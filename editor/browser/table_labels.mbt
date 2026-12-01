@@ -79,7 +79,7 @@ fn table_column_selectors(
       .data_set("table-owner", table)
       .data_set("table-target", column.id)
       .data_set("tooltip", if is_fill { fill_column } else { labels.column })
-    columns[column.id] = @html.button(
+    let selector = @html.button(
       class="blocks-table-column-select",
       attrs=if is_fill { attrs.aria_description(fill_column) } else { attrs },
       [
@@ -95,6 +95,41 @@ fn table_column_selectors(
         },
       ],
     )
+    columns[column.id] = @html.div(class="blocks-table-column-chrome", [
+      selector,
+      @html.span(
+        class="blocks-table-resize",
+        attrs=@html.Attrs::build()
+          .role("separator")
+          .tabindex(0)
+          .aria_label(labels.resize + " " + (index + 1).to_string())
+          .aria_orientation("vertical")
+          .data_set("resize-column", column.id)
+          .data_set("hover-affordance", "")
+          .data_set("table-owner", table)
+          .contenteditable("false"),
+        @html.nothing,
+      ),
+      table_insert_button(
+        table,
+        column.id,
+        "column",
+        false,
+        labels.insert_column,
+        first=index == 0,
+      ),
+      if index == data.columns.length() - 1 {
+        table_insert_button(
+          table,
+          column.id,
+          "column",
+          true,
+          labels.insert_column,
+        )
+      } else {
+        @html.nothing
+      },
+    ])
   }
   @html.div(
     class="blocks-table-column-selectors",
@@ -103,6 +138,18 @@ fn table_column_selectors(
       .data_set("block-hover-zone", table)
       .data_set("table-column-selectors", table),
     columns,
+  )
+}
+
+///|
+fn table_guide_layer(table : String) -> @html.Html {
+  @html.div(
+    class="blocks-table-guide-layer",
+    attrs=@html.Attrs::build()
+      .aria_hidden("true")
+      .contenteditable("false")
+      .data_set("table-guide-layer", table),
+    @html.nothing,
   )
 }
 
@@ -172,38 +219,7 @@ fn table_axis_controls(
       [@svg.path(d="M3 4h18v16H3z M3 9h18 M9 4v16 M15 4v16 M3 15h18")],
     ),
   )
-  for index, column in data.columns {
-    controls["column:resize:" + column.id] = @html.span(
-      class="blocks-table-resize",
-      attrs=@html.Attrs::build()
-        .role("separator")
-        .tabindex(0)
-        .aria_label(labels.resize + " " + (index + 1).to_string())
-        .aria_orientation("vertical")
-        .data_set("resize-column", column.id)
-        .data_set("hover-affordance", "")
-        .data_set("table-owner", table)
-        .contenteditable("false"),
-      @html.nothing,
-    )
-    controls["column:before:" + column.id] = table_insert_button(
-      table,
-      column.id,
-      "column",
-      false,
-      labels.insert_column,
-      first=index == 0,
-    )
-    if index == data.columns.length() - 1 {
-      controls["column:after:" + column.id] = table_insert_button(
-        table,
-        column.id,
-        "column",
-        true,
-        labels.insert_column,
-      )
-    }
-  }
+
   for index, row in data.rows {
     controls["row:resize:" + row] = @html.span(
       class="blocks-table-resize blocks-table-resize-row",
@@ -265,14 +281,6 @@ fn table_axis_controls(
         .data_set("block-hover-zone", table)
         .data_set("table-axis-controls", table),
       controls,
-    ),
-    @html.div(
-      class="blocks-table-guide-layer",
-      attrs=@html.Attrs::build()
-        .aria_hidden("true")
-        .contenteditable("false")
-        .data_set("table-guide-layer", table),
-      @html.nothing,
     ),
   ])
 }

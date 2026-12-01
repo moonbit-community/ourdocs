@@ -17,9 +17,10 @@ try{
  for(const table of await surface.locator('[data-table-id]').all()){
   const id=await table.getAttribute('data-table-id'),controls=table.locator(':scope > [data-table-axis-controls]'),cell=table.locator(':scope > .blocks-table-scroller > .blocks-table-grid > table [data-block-id]').first();
   await page.mouse.move(5,5);await cell.hover();await page.waitForTimeout(220);
-  check(await controls.locator('[data-table-insert]').evaluateAll(nodes=>nodes.every(el=>{const box=el.getBoundingClientRect(),icon=getComputedStyle(el.querySelector('.blocks-table-insert-icon'));return box.width===15&&box.height===15&&icon.width==='20px'&&icon.height==='20px'&&icon.pointerEvents==='none';})),'all insertion points share a fifteen-pixel hit target and twenty-pixel visual button');
+  const columnChrome=table.locator(':scope > .blocks-table-scroller > .blocks-table-grid > [data-table-column-selectors]');
+  check(await controls.locator('[data-table-insert]').or(columnChrome.locator('[data-table-insert]')).evaluateAll(nodes=>nodes.every(el=>{const box=el.getBoundingClientRect(),icon=getComputedStyle(el.querySelector('.blocks-table-insert-icon'));return box.width===15&&box.height===15&&icon.width==='20px'&&icon.height==='20px'&&icon.pointerEvents==='none';})),'all insertion points share a fifteen-pixel hit target and twenty-pixel visual button');
   for(const axis of ['column','row']){
-   const selector=axis==='column'?table.locator(':scope > .blocks-table-scroller > .blocks-table-grid > [data-table-column-selectors] > [data-table-axis=column]').first():controls.locator('[data-table-axis=row]').last();const box=await selector.boundingBox();const point={x:box.x+Math.min(40,box.width/2),y:box.y+box.height*.75};
+   const selector=axis==='column'?table.locator(':scope > .blocks-table-scroller > .blocks-table-grid > [data-table-column-selectors] [data-table-axis=column]').first():controls.locator('[data-table-axis=row]').last();const box=await selector.boundingBox();const point={x:box.x+Math.min(40,box.width/2),y:box.y+box.height*.75};
    await page.mouse.move(point.x,point.y);await page.waitForTimeout(150);
    check(await page.evaluate(({x,y,id})=>document.elementFromPoint(x,y)?.closest('[data-table-axis]')?.dataset.tableOwner===id,{...point,id}),axis+' hover hits the actual selector for its own table');
    check(await panel.locator('[data-block-rail='+JSON.stringify(id)+']').count()===0,axis+' selector hover never creates an independent table block handle');
@@ -29,12 +30,12 @@ try{
   for(const axis of await table.evaluate(el=>el.parentElement.closest('[data-table-id]')?[]:['column','row'])){
    await table.locator(':scope > .blocks-table-scroller').evaluate(el=>el.scrollLeft=0);await frames();
    await cell.hover();await page.waitForTimeout(220);
-   const insert=controls.locator('[data-table-insert='+axis+'][data-insert-first=true]');await insert.hover();await page.waitForTimeout(160);
-   const geometry=await insert.evaluate((el,axis)=>{const table=el.closest('[data-table-id]'),corner=table.querySelector(':scope > [data-table-axis-controls] > [data-table-axis=table]').getBoundingClientRect(),button=el.querySelector('.blocks-table-insert-icon').getBoundingClientRect(),target=el.getBoundingClientRect(),grid=table.querySelector('table').getBoundingClientRect();return{gap:axis==='column'?button.left-corner.right:button.top-corner.bottom,center:axis==='column'?(target.left+target.right)/2:(target.top+target.bottom)/2,boundary:axis==='column'?grid.left:grid.top,width:target.width,height:target.height};},axis);
-   check(geometry.gap>=.9&&Math.abs(geometry.center-geometry.boundary)<.1&&geometry.width===15&&geometry.height===15,'first '+axis+' insertion bubble clears the corner without moving its boundary hit target');
+   const insert=(axis==='column'?columnChrome:controls).locator('[data-table-insert='+axis+'][data-insert-first=true]');await insert.hover();await page.waitForTimeout(160);
+   const geometry=await insert.evaluate((el,axis)=>{const table=el.closest('[data-table-id]'),corner=table.querySelector(':scope > [data-table-axis-controls] > [data-table-axis=table]').getBoundingClientRect(),button=el.querySelector('.blocks-table-insert-icon').getBoundingClientRect(),target=el.getBoundingClientRect(),grid=table.querySelector('table').getBoundingClientRect();return{gap:axis==='column'?button.left-corner.right:button.top-corner.bottom,center:axis==='column'?target.left+parseFloat(getComputedStyle(el,'::before').left):(target.top+target.bottom)/2,boundary:axis==='column'?grid.left:grid.top,width:target.width,height:target.height};},axis);
+   check(geometry.gap>=.9&&Math.abs(geometry.center-geometry.boundary)<(axis==='column'?2:.1)&&geometry.width===15&&geometry.height===15,'first '+axis+' insertion bubble clears the corner and keeps the dot aligned to its boundary');
   }
  }
- const table=surface.locator(':scope > [data-table-id]'),id=await table.getAttribute('data-table-id'),column=table.locator(':scope > .blocks-table-scroller > .blocks-table-grid > [data-table-column-selectors] > [data-table-axis=column]').first();
+ const table=surface.locator(':scope > [data-table-id]'),id=await table.getAttribute('data-table-id'),column=table.locator(':scope > .blocks-table-scroller > .blocks-table-grid > [data-table-column-selectors] [data-table-axis=column]').first();
  await revealTableControls(column);
  const box=await column.boundingBox(),probe=surface.locator(':scope > p').first(),probeId=await probe.getAttribute('data-block-id'),point={x:box.x+box.width*.75,y:box.y+box.height/2};
  // Overlapping content must own its real browser hit, even if a table zone's

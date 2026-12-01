@@ -201,7 +201,7 @@ try{
  await toolbar.locator('[data-grid-action=split]').click();await converge();check(await cells.count()===9&&await cells.first().getAttribute('colspan')==='1','split restores the rectangular grid');check((await cells.first().textContent()).includes('Name')&&(await cells.first().textContent()).includes('More detail'),'split keeps combined content in its top-left cell');await clearGrid();
  await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();check(await cells.count()===6,'split is one undo step');await page.keyboard.press('ControlOrMeta+z');await converge();check(await cells.count()===9,'merge is one undo step');
  for(const axisName of ['column','row']){
-  const point=await surface.locator(`[data-table-insert=${axisName}][data-insert-after=true]`).evaluate((el,axis)=>{const r=el.getBoundingClientRect(),grid=el.closest('[data-table-id]').querySelector('table').getBoundingClientRect();return {edge:axis==='column'?(r.left+r.right)/2:(r.top+r.bottom)/2,expected:axis==='column'?grid.right:grid.bottom};},axisName);
+  const point=await surface.locator(`[data-table-insert=${axisName}][data-insert-after=true]`).evaluate((el,axis)=>{const r=el.getBoundingClientRect(),grid=el.closest('[data-table-id]').querySelector('table').getBoundingClientRect();return {edge:axis==='column'?r.right-1.5:(r.top+r.bottom)/2,expected:axis==='column'?grid.right:grid.bottom};},axisName);
   check(Math.abs(point.edge-point.expected)<2,'terminal insertion point aligns with the grid outer boundary');
  }
  const fullTools=await selectWholeTable(block),wholeGrip=fullTools.locator('[data-block-drag]');
@@ -214,7 +214,7 @@ try{
  await revealTableControls(handle);
  const narrowHandle = await handle.evaluate(button => {
   const box = button.getBoundingClientRect();
-  const column = button.closest('[data-table-id]').querySelector(':scope > .blocks-table-scroller > .blocks-table-grid > [data-table-column-selectors] > [data-table-axis=column]').getBoundingClientRect();
+  const column = button.closest('[data-table-id]').querySelector(':scope > .blocks-table-scroller > .blocks-table-grid > [data-table-column-selectors] [data-table-axis=column]').getBoundingClientRect();
   const editor = button.closest('.blocks-surface');
   const hit = document.elementFromPoint(box.left+box.width/2,box.top+1);
   return { height: box.height, top: box.top, x: box.x, gap: column.top-box.bottom,

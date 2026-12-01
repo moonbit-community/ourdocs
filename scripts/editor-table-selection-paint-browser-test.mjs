@@ -20,7 +20,7 @@ try{
  await cells.last().locator(':scope > .blocks-table-cell-content').evaluate((el,url)=>{const image=document.createElement('div');image.className='blocks-image';image.dataset.selectionMedia='';image.style.cssText='width:120px;height:48px';const img=document.createElement('img');img.src=url;image.append(img);el.append(image);},'data:image/png;base64,'+testPng(120,48).toString('base64'));
  const media=cells.last().locator('[data-selection-media]');await media.locator('img').evaluate(img=>img.decode());
  const selector=outer.locator(':scope > [data-table-axis-controls] > [data-table-axis=row]').last();
- const axis=outer.locator(':scope > .blocks-table-scroller > .blocks-table-grid > [data-table-column-selectors] > [data-table-axis=column]').last();
+ const axis=outer.locator(':scope > .blocks-table-scroller > .blocks-table-grid > [data-table-column-selectors] [data-table-axis=column]').last();
  const countReadsAfterOverlayChange=()=>surface.evaluate(async root=>{
   const original=Element.prototype.getBoundingClientRect;
   let reads=0;

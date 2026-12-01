@@ -1081,7 +1081,7 @@ extern "js" fn attach_tables(
   #| const tableBlock=(root,table)=>table ? root.querySelector(`[data-table-id="${CSS.escape(table)}"]`) : null;
   #| const axesFor=block=>block?.querySelector(':scope > [data-table-axis-controls]');
   #| const columnsFor=block=>block?.querySelector(':scope > .blocks-table-scroller > .blocks-table-grid > [data-table-column-selectors]');
-  #| const axisButtons=block=>[...(axesFor(block)?.querySelectorAll('[data-table-axis]')??[]),...(columnsFor(block)?.children??[])];
+  #| const axisButtons=block=>[...(axesFor(block)?.querySelectorAll('[data-table-axis]')??[]),...(columnsFor(block)?.querySelectorAll('[data-table-axis]')??[])];
   #| const gridFor=block=>block?.querySelector(':scope > .blocks-table-scroller > .blocks-table-grid > table');
   #| // Keep measured geometry only for tables that currently own editing chrome.
   #| const axisGeometry=new Map();
@@ -1098,7 +1098,6 @@ extern "js" fn attach_tables(
   #|   const {table,tracks,layer,guides}=entry;
   #|   const box=table.getBoundingClientRect();
   #|   const scale=box.width/(parseFloat(getComputedStyle(table).width)||box.width)||1;
-  #|   const scroll=entry.readScroll(box,scale);
   #|   const measure=(nodes,key,horizontal)=>new Map(Array.from(nodes,node=>{
   #|     const bounds=node.getBoundingClientRect();
   #|     return [node.dataset[key],{
@@ -1110,19 +1109,16 @@ extern "js" fn attach_tables(
   #|     rows:measure(table.rows,'tableRow',false),
   #|     columns:measure(tracks.children,'columnTrack',true),
   #|     height:box.height/scale,
-  #|     scale,
   #|   };
-  #|   const controls=layer.querySelectorAll('[data-table-axis],[data-table-insert],[data-resize-column],[data-resize-row]');
+  #|   const controls=layer.querySelectorAll('[data-table-axis=row],[data-table-insert=row],[data-resize-row]');
   #|   for(const control of controls){
-  #|     const data=control.dataset,axis=data.tableInsert||data.tableAxis;
-  #|     const column=axis==='column'||data.resizeColumn!==undefined;
-  #|     const track=(column?geometry.columns:geometry.rows).get(data.resizeColumn??data.resizeRow??data.tableTarget);
-  #|     if(!track||axis==='table')continue;
+  #|     const data=control.dataset;
+  #|     const track=geometry.rows.get(data.resizeRow??data.tableTarget);
+  #|     if(!track)continue;
   #|     set(control,'--axis-start',px(track.start));
   #|     set(control,'--axis-size',px(track.size));
   #|   }
   #|   entry.geometry=geometry;
-  #|   entry.syncScroll(scroll);
   #|   for(const guide of guides.children)if(!guide.hidden&&!updateGuide(guide,geometry))guide.hidden=true;
   #| };
   #| const watchAxes=block=>{
@@ -1132,7 +1128,7 @@ extern "js" fn attach_tables(
   #|   if(!table||!layer)return null;
   #|   const scroller=table.closest('.blocks-table-scroller');
   #|   const tracks=table.parentElement.querySelector(':scope > [data-table-column-tracks]');
-  #|   const guides=block.querySelector(':scope > [data-table-guide-layer]');
+  #|   const guides=table.parentElement.querySelector(':scope > [data-table-guide-layer]');
   #|   const listeners=new AbortController();
   #|   const ancestors=[];
   #|   for(let outer=block.parentElement.closest('.blocks-table');outer;outer=outer.parentElement.closest('.blocks-table')){
@@ -1145,28 +1141,12 @@ extern "js" fn attach_tables(
   #|     if(!outermost)return;
   #|     const origin=outermost.getBoundingClientRect(),bounds=block.getBoundingClientRect();
   #|     const scale=bounds.width/(parseFloat(getComputedStyle(block).width)||bounds.width)||1;
-  #|     for(const overlay of [layer,guides]){
-  #|       set(overlay,'--nested-table-top',px((bounds.top-origin.top)/scale));
-  #|       set(overlay,'--nested-table-left',px((bounds.left-origin.left)/scale));
-  #|       set(overlay,'--nested-table-width',px(bounds.width/scale));
-  #|       set(overlay,'--nested-table-height',px(bounds.height/scale));
-  #|     }
+  #|     set(layer,'--nested-table-top',px((bounds.top-origin.top)/scale));
+  #|     set(layer,'--nested-table-left',px((bounds.left-origin.left)/scale));
+  #|     set(layer,'--nested-table-width',px(bounds.width/scale));
+  #|     set(layer,'--nested-table-height',px(bounds.height/scale));
   #|   };
-  #|   const entry={
-  #|     table,tracks,layer,guides,
-  #|     readScroll(box,scale){
-  #|       // Client rectangles preserve fractional scroll offsets under browser zoom.
-  #|       const viewport=scroller.getBoundingClientRect();
-  #|       const centered=table.parentElement.dataset.tableAlignment==='center';
-  #|       const margin=centered?Math.max(0,viewport.width-box.width)/2:0;
-  #|       return (viewport.left+margin-box.left)/scale;
-  #|     },
-  #|     syncScroll(scroll=entry.readScroll(table.getBoundingClientRect(),entry.geometry.scale)){
-  #|       const offset=px(scroll);
-  #|       set(layer,'--blocks-table-scroll-x',offset);
-  #|       set(guides,'--blocks-table-scroll-x',offset);
-  #|     },
-  #|   };
+  #|   const entry={table,tracks,layer,guides};
   #|   const enclosingScrollers=ancestors.map(outer=>outer.querySelector(':scope > .blocks-table-scroller'));
   #|   let pending=0;
   #|   const schedule=()=>{
@@ -1194,7 +1174,6 @@ extern "js" fn attach_tables(
   #|     changes.observe(element,{childList:true});
   #|   }
   #|   observeTracks();
-  #|   scroller.addEventListener('scroll',()=>entry.syncScroll(),{signal:listeners.signal,passive:true});
   #|   for(const enclosing of enclosingScrollers)enclosing.addEventListener('scroll',syncOrigin,{signal:listeners.signal,passive:true});
   #|   window.addEventListener('resize',schedule,{signal:listeners.signal});
   #|   entry.dispose=()=>{
@@ -1216,7 +1195,6 @@ extern "js" fn attach_tables(
   #|   guide.dataset.guideAxis=axis;
   #|   guide.dataset.guideTarget=target;
   #|   guide.dataset.guideEdge=after?'after':'before';
-  #|   entry.syncScroll();
   #|   return updateGuide(guide,entry.geometry);
   #| };
   #| const axisLayout = block => {

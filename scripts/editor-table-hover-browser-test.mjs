@@ -170,7 +170,7 @@ try{
   check(!(await touchControls.isVisible()),'touch tables leave controls out of layout before interaction');
   await touchTable.locator('td,th').first().locator('p').tap();
   await touch.waitForFunction(()=>document.querySelector('[data-editor-panel="editor.left"] [data-table-touch]'));
-  await touchTable.locator(':scope > .blocks-table-scroller > .blocks-table-grid > [data-table-column-selectors] > [data-table-axis=column]').first().tap();
+  await touchTable.locator(':scope > .blocks-table-scroller > .blocks-table-grid > [data-table-column-selectors] [data-table-axis=column]').first().tap();
   await touch.locator('[data-editor-panel="editor.left"] [data-grid-toolbar]').waitFor();
   check(await editor.getAttribute('data-grid-axis')==='column','tapping a cell exposes touch controls that can select a column');
  }finally{await touchContext.close();}

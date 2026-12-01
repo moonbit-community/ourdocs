@@ -1557,7 +1557,10 @@ fn render_blocks(
                   if disabled {
                     @html.nothing
                   } else {
-                    table_column_selectors(id, data, table_chrome)
+                    @html.fragment([
+                      table_column_selectors(id, data, table_chrome),
+                      table_guide_layer(id),
+                    ])
                   },
                   @html.node(
                     "table",

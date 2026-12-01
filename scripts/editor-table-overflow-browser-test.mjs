@@ -31,15 +31,23 @@ try{
  const scrolling=surface.locator('.blocks-table-scroller').last();await scrolling.evaluate(el=>el.scrollLeft=60);await frames();
  await scrolling.locator('[data-table-cell-select]').first().evaluate(el=>el.focus({preventScroll:true}));
  const column=await scrolling.evaluate(scroller=>{
-  const strip=scroller.querySelector('[data-table-column-selectors]'),selector=strip.firstElementChild;
+  const strip=scroller.querySelector('[data-table-column-selectors]'),selector=strip.querySelector('[data-table-axis]');
+  const insert=strip.querySelector('[data-table-insert][data-insert-first=false][data-insert-after=false]');
+  const resize=strip.querySelector('[data-resize-column]');
   const track=scroller.querySelector('[data-table-column-tracks] > span');
   const initial=track.getBoundingClientRect().left;
   // No scroll event or animation frame can run before these measurements.
   scroller.scrollLeft+=30;
   const expected=track.getBoundingClientRect(),actual=selector.getBoundingClientRect();
-  return {moved:Math.abs(initial-expected.left)>20,aligned:Math.abs(actual.left-expected.left)<.1&&Math.abs(actual.width-expected.width)<.1};
+  const insertBox=insert.getBoundingClientRect(),resizeBox=resize.getBoundingClientRect();
+  return {
+   moved:Math.abs(initial-expected.left)>20,
+   aligned:Math.abs(actual.left-expected.left)<.1&&Math.abs(actual.width-expected.width)<.1,
+   insert:Math.abs(insertBox.left+insertBox.width/2-expected.right)<.1,
+   resize:Math.abs(resizeBox.left+5-expected.right)<.1,
+  };
  });
- check(column.moved&&column.aligned,'column selectors share the grid position on the same frame as scrolling');
+ check(column.moved&&column.aligned&&column.insert&&column.resize,'column selectors, insert dots, and resize handles follow the grid before a scroll event can run');
  const clipped=await scrolling.evaluate(scroller=>{
   const block=scroller.parentElement,view=scroller.getBoundingClientRect(),strip=scroller.querySelector('[data-table-column-selectors]');
   const bounds=strip.getBoundingClientRect(),y=bounds.top+bounds.height/2;
@@ -50,7 +58,7 @@ try{
  const corner=await scrolling.evaluate(el=>{const button=el.parentElement.querySelector(':scope > [data-table-axis-controls] > [data-table-axis=table]'),rect=button.getBoundingClientRect(),layer=button.parentElement.getBoundingClientRect();return{left:rect.left,viewport:el.getBoundingClientRect().left,layer:layer.left};});
  check(Math.abs(corner.layer-corner.viewport)<.1&&Math.abs(corner.left-corner.viewport+23)<.1,'horizontal scrolling preserves the whole-table selector in the viewport gutter');
  await scrolling.evaluate(el=>el.scrollLeft=el.scrollWidth-el.clientWidth);await frames();const view=await scrolling.boundingBox(),grid=await scrolling.locator(':scope > .blocks-table-grid').boundingBox();await page.mouse.move(view.x+view.width-30,grid.y+20);await page.waitForTimeout(200);
- const terminal=scrolling.locator('..').locator(':scope > [data-table-axis-controls] > [data-table-insert=column][data-insert-after=true]');await terminal.hover();
- check(await terminal.evaluate(el=>{const box=el.getBoundingClientRect(),button=el.querySelector('.blocks-table-insert-icon').getBoundingClientRect(),layer=el.parentElement.getBoundingClientRect(),hit=document.elementFromPoint(box.x+box.width/2,box.y+box.height/2);return hit?.closest('[data-table-insert]')===el&&button.right<=layer.right+12.1;}),'the final insertion button keeps its complete visual reserve and pointer target');
+ const terminal=scrolling.locator(':scope > .blocks-table-grid > [data-table-column-selectors] [data-table-insert=column][data-insert-after=true]');await terminal.hover();
+ check(await terminal.evaluate(el=>{const box=el.getBoundingClientRect(),button=el.querySelector('.blocks-table-insert-icon').getBoundingClientRect(),layer=el.closest('.blocks-table-scroller').getBoundingClientRect(),hit=document.elementFromPoint(box.x+box.width/2,box.y+box.height/2);return hit?.closest('[data-table-insert]')===el&&button.right<=layer.right+.1&&box.right<=layer.right+.1;}),'the final insertion button keeps its complete visual reserve and pointer target');
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Table overflow passed ('+assertions+' assertions; '+engine+').');
 }finally{await context.close();await browser.close();}

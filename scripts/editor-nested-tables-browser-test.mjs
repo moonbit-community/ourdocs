@@ -11,7 +11,7 @@ const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.p
 page.setDefaultTimeout(15000);
 const panel=page.locator('[data-editor-panel="editor.left"]'),surface=panel.locator('.blocks-surface');
 const block=id=>surface.locator('[data-table-id='+JSON.stringify(id)+']');
-const columnSelectors=id=>block(id).locator(':scope > .blocks-table-scroller > .blocks-table-grid > [data-table-column-selectors] > [data-table-axis=column]');
+const columnSelectors=id=>block(id).locator(':scope > .blocks-table-scroller > .blocks-table-grid > [data-table-column-selectors] [data-table-axis=column]');
 const tableSelectors=id=>axes(id).locator('[data-table-axis]').or(columnSelectors(id));
 const grid=id=>block(id).locator(':scope > .blocks-table-scroller > .blocks-table-grid > table');
 const axes=id=>block(id).locator(':scope > [data-table-axis-controls]');
