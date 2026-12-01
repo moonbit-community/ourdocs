@@ -414,7 +414,10 @@ try {
   await stop(); await start(); await page.reload(); await titleButton('Another writer title').waitFor(); await saved();
   check((await page.locator('.blocks-surface').textContent()).includes('A new shared document 中文 🚀'), 'server restart preserves created document, title and body');
   await page.goto(baseURL + '/documents/' + apiDoc.id); await page.locator('.blocks-surface').waitFor();
-  await page.locator('.blocks-surface').focus(); await page.keyboard.type('#### '); await page.locator('.blocks-surface h4').waitFor();
+  await page.locator('.blocks-surface').click();
+  await page.keyboard.type('/h4');
+  await page.locator('[data-command-id="heading4"]').click();
+  await page.locator('.blocks-surface h4').waitFor();
   await page.keyboard.insertText('Persisted fourth level'); await saved();
   check((await (await api.get('/api/documents/' + apiDoc.id)).json()).content.schema_version === 10, 'H4 activates its durable document schema');
   await page.reload(); await page.locator('.blocks-surface h4').waitFor(); await saved();
