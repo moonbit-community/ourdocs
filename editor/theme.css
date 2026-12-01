@@ -1068,7 +1068,14 @@ dialog:not(:modal) > .ui-toast-region { display: none; }
 .blocks-surface .blocks-code-body[data-code-scroll="true"] > .blocks-code-block { overflow: visible; }
 
 /* Tables share one document input root; axis chrome never contributes text. */
-.blocks-table { --blocks-table-axis-size: 20px; --blocks-table-axis-gap: 3px; --blocks-table-chrome-top: 24px; --blocks-table-chrome-bottom: 12px; display: flow-root; position: relative; white-space: normal; }
+.blocks-table { --blocks-table-axis-size: 20px; --blocks-table-axis-gap: 3px; display: flow-root; position: relative; white-space: normal; }
+.blocks-table {
+  --blocks-table-axis-offset: calc(var(--blocks-table-axis-size) + var(--blocks-table-axis-gap));
+  --blocks-table-grid-start: 0px;
+}
+.blocks-table:has(> .blocks-table-scroller > .blocks-table-grid[data-table-alignment="center"]) {
+  --blocks-table-grid-start: max(0px, calc((100% - var(--blocks-table-grid-width)) / 2));
+}
 /* Allow room for row selectors, insert buttons, and the narrow-screen handle. */
 @supports (content-visibility: auto) and (contain-intrinsic-block-size: auto 1px) and (overflow-clip-margin: 1px) {
   [data-editor-scrollport] .blocks-surface > .blocks-table {
@@ -1077,8 +1084,17 @@ dialog:not(:modal) > .ui-toast-region { display: none; }
     overflow-clip-margin: 64px;
   }
 }
-/* Chrome owns its paint reserve; document scrolling contains only the grid. */
-.blocks-table-scroller { position: relative; overflow-x: auto; overflow-y: hidden; overscroll-behavior-inline: auto; scrollbar-width: thin; scrollbar-color: #c4cad4 transparent; }
+/* Make room for the in-scroller column strip without changing block spacing. */
+.blocks-table-scroller {
+  position: relative;
+  margin-block-start: calc(-1 * var(--blocks-table-axis-offset));
+  padding-block-start: var(--blocks-table-axis-offset);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #c4cad4 transparent;
+}
 .blocks-table table { table-layout: fixed; border-collapse: separate; border-spacing: 0; color: inherit; font: inherit; }
 .blocks-table table[data-table-alignment="center"] { margin-inline: auto; }
 .blocks-table-grid { display: grid; position: relative; inline-size: var(--blocks-table-grid-width); }
@@ -1091,9 +1107,9 @@ dialog:not(:modal) > .ui-toast-region { display: none; }
 .blocks-surface .blocks-table:is([data-drag-source-preview], [data-drag-source="origin"]):has(> .blocks-table-scroller > .blocks-table-grid[data-table-alignment="center"])::after {
   margin-inline: auto;
 }
-.blocks-table-grid > table, .blocks-table-column-anchors { grid-area: 1 / 1; min-width: 0; }
+.blocks-table-grid > table, .blocks-table-column-tracks { grid-area: 1 / 1; min-width: 0; }
 .blocks-table-grid > table { width: 100% !important; }
-.blocks-table-column-anchors { display: grid; pointer-events: none; min-height: 0; }
+.blocks-table-column-tracks { display: grid; grid-template-columns: var(--blocks-table-columns); pointer-events: none; min-height: 0; }
 .blocks-table td, .blocks-table th { box-sizing: border-box; position: relative; padding: 9px 12px; vertical-align: top; text-align: start; font-weight: 400; border-right: 1px solid var(--editor-chrome-border); border-bottom: 1px solid var(--editor-chrome-border); background: var(--blocks-paper); }
 .blocks-table tr:first-child > * { border-top: 1px solid var(--editor-chrome-border); }
 .blocks-table tr > :first-child { border-left: 1px solid var(--editor-chrome-border); }
@@ -1112,7 +1128,7 @@ dialog:not(:modal) > .ui-toast-region { display: none; }
 .blocks-table [data-selection-bottom] { --cell-selection-bottom: 2px; }
 .blocks-table [data-selection-left] { --cell-selection-left: 2px; }
 .blocks-table-column-select, .blocks-table-row-select, .blocks-table-corner-select { position: absolute; display: grid; place-items: center; padding: 0; border: 0; color: var(--blocks-table-axis-foreground); background: var(--blocks-table-axis-background); font: 11px/1.2 -apple-system, BlinkMacSystemFont, sans-serif; opacity: 0; transition: opacity 120ms ease-out, background-color 120ms ease-out; }
-.blocks-table-column-select { inset: calc(-1 * (var(--blocks-table-axis-size) + var(--blocks-table-axis-gap))) 0 auto; width: 100%; height: var(--blocks-table-axis-size); border-radius: 4px 4px 0 0; }
+.blocks-table-column-select { border-radius: 4px 4px 0 0; }
 .blocks-table-column-fill-arrows {
   position: absolute;
   inset: 0 8px;
@@ -1124,8 +1140,9 @@ dialog:not(:modal) > .ui-toast-region { display: none; }
   line-height: 1;
   pointer-events: none;
 }
-.blocks-table-row-select { top: 0; bottom: 0; left: calc(-1 * (var(--blocks-table-axis-size) + var(--blocks-table-axis-gap))); width: var(--blocks-table-axis-size); border-radius: 4px 0 0 4px; }
+.blocks-table-row-select { border-radius: 4px 0 0 4px; }
 .blocks-table:is([data-table-hover], [data-table-touch]) > .blocks-table-axis-controls [data-table-axis],
+.blocks-table:is([data-table-hover], [data-table-touch]) > .blocks-table-scroller > .blocks-table-grid > .blocks-table-column-selectors > [data-table-axis],
 .blocks-table [data-table-axis]:is(:focus-visible, [data-hover-pinned="true"]) { opacity: 1; }
 .blocks-table-block-handle {
   display: grid;
@@ -1149,10 +1166,8 @@ body:not(:has([data-hover-lock])) .blocks-table [data-table-axis]:hover, .blocks
 .blocks-table-resize:focus-visible::after { opacity: 1; }
 .editor-resizing-table .blocks-table-resize::after { opacity: 0; }
 .blocks-table-insert { position: absolute; z-index: 6; border: 0; padding: 0; background: transparent; color: var(--blocks-accent); cursor: pointer; }
-.blocks-table-insert[data-table-insert="column"] { top: -20.5px; left: -7.5px; width: 15px; height: 15px; }
-.blocks-table-insert[data-table-insert="row"] { top: -7.5px; left: -20.5px; width: 15px; height: 15px; }
-.blocks-table-insert[data-table-insert="column"][data-insert-after="true"] { left: auto; right: -7.5px; }
-.blocks-table-insert[data-table-insert="row"][data-insert-after="true"] { top: auto; bottom: -7.5px; }
+.blocks-table-insert[data-table-insert="column"] { width: 15px; height: 15px; }
+.blocks-table-insert[data-table-insert="row"] { width: 15px; height: 15px; }
 .blocks-table-insert::before { content: ''; position: absolute; width: 3px; height: 3px; border-radius: 50%; top: 50%; left: 50%; background: var(--editor-chrome-muted); opacity: 0; transform: translate(-50%, -50%); transition: opacity 140ms ease-out; }
 .blocks-table[data-table-hover] > .blocks-table-axis-controls > .blocks-table-insert::before { opacity: .5; }
 .blocks-table-insert-icon { position: absolute; top: 50%; left: 50%; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: white; background: var(--blocks-accent); opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(.8); transition: transform 120ms ease-out, opacity 120ms ease-out; }
@@ -1178,60 +1193,135 @@ body:not(:has([data-hover-lock])) .blocks-table [data-table-axis]:hover, .blocks
 body:has([data-table-selection]) .editor-block-rail { visibility: hidden !important; }
 @media (prefers-reduced-motion: reduce) { .blocks-table :is([data-table-axis], [data-table-block-handle]), .ui-menu-switch, .ui-menu-switch::after { transition: none; } }
 
-/* The outer editor surface scrolls with the document while keeping table
-   controls outside every table's clipping viewport. */
+/* Editor overlays use the document surface as their containing block. */
 [data-editor-scrollport] .blocks-surface { transform: translateZ(0); }
 /* WebKit can pick a different scroll anchor when the textarea-backed editor reflows. */
 [data-editor-scrollport] .blocks-surface[aria-readonly="false"][contenteditable="false"]:not([data-input-suspended]) { overflow-anchor: none; }
-.blocks-table-axis-controls, .blocks-table-hover-zones { position: fixed; position-anchor: var(--viewport-anchor); inset: auto; left: calc(max(anchor(var(--table-anchor) left), anchor(left)) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap) - 2px); right: calc(anchor(right) - 12px); top: calc(anchor(top) - var(--blocks-table-chrome-top)); height: calc(anchor-size(height) + var(--blocks-table-chrome-top) + var(--blocks-table-chrome-bottom)); clip-path: inset(0); pointer-events: none; position-try-fallbacks: none; }
-/* Container decoration wins passive zones; real editing controls remain usable. */
+.blocks-table-axis-controls, .blocks-table-hover-zones, .blocks-table-guide-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* Keep a nested table's chrome clear of its enclosing cell's scroll clip. */
+.blocks-table:not(.blocks-table .blocks-table):has(.blocks-table-axis-controls[data-nested-table-controls]) { transform: translateZ(0); }
+.blocks-table .blocks-table > :is(.blocks-table-axis-controls, .blocks-table-guide-layer) {
+  position: fixed;
+  inset: var(--nested-table-top, 0px) auto auto var(--nested-table-left, 0px);
+  width: var(--nested-table-width, 0px);
+  height: var(--nested-table-height, 0px);
+}
+/* Column selectors use the horizontal viewport. Edge buttons have room for their hit targets. */
+.blocks-table-axis-controls {
+  --blocks-table-chrome-top: 24px;
+  --blocks-table-chrome-start: calc(var(--blocks-table-axis-offset) + var(--blocks-drag-grip-width) + var(--blocks-table-axis-gap) + 2px);
+  display: none;
+  z-index: 2;
+  clip-path: inset(calc(-1 * var(--blocks-table-chrome-top)) -12px -12px calc(-1 * var(--blocks-table-chrome-start)));
+}
 .blocks-table-hover-zones { z-index: 0; }
-.blocks-table-axis-controls { display: none; z-index: 2; }
 .blocks-table:is([data-table-hover], [data-table-touch], :focus-within) > .blocks-table-axis-controls,
 .blocks-table-axis-controls:has([data-hover-pinned="true"]) { display: block; }
+.blocks-table:is([data-table-hover], [data-table-touch], :focus-within) > .blocks-table-scroller > .blocks-table-grid > .blocks-table-column-selectors,
+.blocks-table-column-selectors:has(> [data-hover-pinned="true"]) { display: grid; }
 @media (prefers-reduced-motion: no-preference) {
-  .blocks-table-axis-controls {
+  .blocks-table-axis-controls, .blocks-table-column-selectors {
     transition: display 120ms;
     transition-behavior: allow-discrete;
   }
   @starting-style {
-    .blocks-table[data-table-hover] > .blocks-table-axis-controls :is([data-table-axis], [data-table-block-handle]) { opacity: 0; }
+    .blocks-table[data-table-hover] > .blocks-table-axis-controls :is([data-table-axis], [data-table-block-handle]),
+    .blocks-table[data-table-hover] > .blocks-table-scroller > .blocks-table-grid > .blocks-table-column-selectors > [data-table-axis] { opacity: 0; }
   }
 }
-.blocks-table-axis-controls > *, .blocks-table-column-selectors > *, .blocks-table-hover-zones > * { position: fixed; inset: auto; position-anchor: var(--axis-anchor, var(--table-anchor)); position-try-fallbacks: none; }
-/* Column backgrounds clip to the viewport; edge buttons keep the outer reserve. */
-.blocks-table-axis-controls > .blocks-table-column-selectors { position-anchor: var(--viewport-anchor); left: anchor(left); right: anchor(right); top: calc(anchor(top) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); height: var(--blocks-table-axis-size); clip-path: inset(0); pointer-events: none; z-index: 1; }
-.blocks-table-column-selectors > [data-table-axis="column"] { left: anchor(left); top: calc(anchor(top) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); width: anchor-size(width); height: var(--blocks-table-axis-size); }
-/* The viewport owns scrolling; rows contribute only their offset inside it. */
-.blocks-table-axis-controls > [data-table-axis="row"] { position-anchor: var(--viewport-anchor); left: calc(max(anchor(left), anchor(var(--table-anchor) left)) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); top: calc(anchor(top) + anchor(var(--axis-anchor) top) - anchor(var(--table-anchor) top)); width: var(--blocks-table-axis-size); height: anchor-size(var(--axis-anchor) height); }
-.blocks-table-axis-controls > [data-table-axis="table"] { position-anchor: var(--viewport-anchor); left: calc(max(anchor(left), anchor(var(--table-anchor) left)) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); top: calc(anchor(top) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); width: var(--blocks-table-axis-size); height: var(--blocks-table-axis-size); border-radius: 4px; z-index: 8; }
-.blocks-table-axis-controls:has(> [data-table-block-handle]) { left: calc(max(anchor(left), anchor(var(--table-anchor) left)) - var(--blocks-table-axis-size) - var(--blocks-drag-grip-width) - 2 * var(--blocks-table-axis-gap) - 2px); }
+.blocks-table-axis-controls > *, .blocks-table-hover-zones > * {
+  position: absolute;
+  inset: auto;
+  pointer-events: auto;
+}
+/* Columns and cells share one native scroller and the same column widths. */
+.blocks-table-column-selectors {
+  position: absolute;
+  inset: calc(-1 * var(--blocks-table-axis-offset)) 0 auto;
+  display: none;
+  grid-template-columns: var(--blocks-table-columns);
+  height: var(--blocks-table-axis-size);
+  pointer-events: none;
+  z-index: 1;
+}
+.blocks-table-column-selectors > [data-table-axis="column"] {
+  position: relative;
+  min-inline-size: 0;
+  pointer-events: none;
+}
+.blocks-table:is([data-table-hover], [data-table-touch]) > .blocks-table-scroller > .blocks-table-grid > .blocks-table-column-selectors > [data-table-axis],
+.blocks-table-column-selectors > [data-table-axis]:is(:focus-visible, [data-hover-pinned="true"]) { pointer-events: auto; }
+.blocks-table-axis-controls :is([data-table-insert="column"], [data-resize-column]) {
+  --table-column-start: calc(var(--blocks-table-grid-start) + var(--axis-start) - var(--blocks-table-scroll-x, 0px));
+}
+.blocks-table-axis-controls > :is([data-table-axis="row"], [data-table-axis="table"]) {
+  left: calc(var(--blocks-table-grid-start) - var(--blocks-table-axis-offset));
+  width: var(--blocks-table-axis-size);
+}
+.blocks-table-axis-controls > [data-table-axis="row"] { top: var(--axis-start); height: var(--axis-size); }
+.blocks-table-axis-controls > [data-table-axis="table"] {
+  top: calc(-1 * var(--blocks-table-axis-offset));
+  height: var(--blocks-table-axis-size);
+  border-radius: 4px;
+  z-index: 8;
+}
 .blocks-table-axis-controls > [data-table-block-handle] {
-  position-anchor: var(--viewport-anchor);
-  left: calc(max(anchor(left), anchor(var(--table-anchor) left)) - var(--blocks-table-axis-size) - var(--blocks-drag-grip-width) - 2 * var(--blocks-table-axis-gap));
-  top: calc(anchor(top) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap));
+  left: calc(var(--blocks-table-grid-start) - var(--blocks-table-chrome-start) + 2px);
+  top: calc(-1 * var(--blocks-table-axis-offset));
   width: var(--blocks-drag-grip-width);
   z-index: 8;
 }
 @media (max-width: 560px) {
   .blocks-table-axis-controls:has(> [data-table-block-handle]) {
-    --blocks-table-chrome-top: calc(var(--blocks-handle-height) + var(--blocks-table-axis-size) + 2 * var(--blocks-table-axis-gap) + 1px);
+    --blocks-table-chrome-top: calc(var(--blocks-handle-height) + var(--blocks-table-axis-offset) + var(--blocks-table-axis-gap) + 1px);
   }
   .blocks-table-axis-controls > [data-table-block-handle] {
-    left: max(anchor(left), anchor(var(--table-anchor) left));
-    top: calc(anchor(top) - var(--blocks-table-chrome-top) + 1px);
+    left: var(--blocks-table-grid-start);
+    top: calc(1px - var(--blocks-table-chrome-top));
   }
 }
-.blocks-table-hover-zones > [data-table-handle-zone] { position-anchor: var(--table-anchor); left: calc(anchor(left) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); top: calc(anchor(top) - var(--blocks-table-axis-size) - var(--blocks-table-axis-gap)); width: calc(var(--blocks-table-axis-size) + var(--blocks-table-axis-gap)); height: calc(var(--blocks-table-axis-size) + var(--blocks-table-axis-gap)); }
-.blocks-table-hover-zones > [data-table-handle-zone="column"] { left: anchor(left); width: anchor-size(width); }
-.blocks-table-hover-zones > [data-table-handle-zone="row"] { top: anchor(top); height: anchor-size(height); }
-.blocks-table-axis-controls > [data-resize-column] { left: calc(anchor(right) - 5px); top: anchor(top); width: 9px; height: 8px; }
-.blocks-table-axis-controls > [data-resize-row] { left: anchor(left); top: calc(anchor(bottom) - 5px); width: 8px; height: 9px; }
-.blocks-table-axis-controls > [data-table-insert="column"] { left: calc(anchor(left) - 7.5px); top: calc(anchor(top) - var(--blocks-table-axis-gap) - var(--blocks-table-axis-size) / 2 - 7.5px); width: 15px; height: 15px; }
-.blocks-table-axis-controls > [data-table-insert="column"][data-insert-after="true"] { left: calc(anchor(right) - 7.5px); }
-.blocks-table-axis-controls > [data-table-insert="row"] { left: calc(anchor(left) - var(--blocks-table-axis-gap) - var(--blocks-table-axis-size) / 2 - 7.5px); top: calc(anchor(top) - 7.5px); width: 15px; height: 15px; }
-.blocks-table-axis-controls > [data-table-insert="row"][data-insert-after="true"] { top: calc(anchor(bottom) - 7.5px); }
-.blocks-table-axis-controls > *, .blocks-table-column-selectors > *, .blocks-table-hover-zones > * { pointer-events: auto; }
+.blocks-table-hover-zones > [data-table-handle-zone="column"] {
+  left: var(--blocks-table-grid-start);
+  top: calc(-1 * var(--blocks-table-axis-offset));
+  width: min(100%, var(--blocks-table-grid-width));
+  height: var(--blocks-table-axis-offset);
+}
+.blocks-table-hover-zones > [data-table-handle-zone="row"] {
+  left: calc(var(--blocks-table-grid-start) - var(--blocks-table-axis-offset));
+  top: 0;
+  bottom: 0;
+  width: var(--blocks-table-axis-offset);
+}
+.blocks-table-axis-controls > [data-resize-column] {
+  left: calc(var(--table-column-start) + var(--axis-size) - 5px);
+  top: 0;
+  width: 9px;
+  height: 8px;
+}
+.blocks-table-axis-controls > [data-resize-row] {
+  left: var(--blocks-table-grid-start);
+  top: calc(var(--axis-start) + var(--axis-size) - 5px);
+  width: 8px;
+  height: 9px;
+}
+.blocks-table-axis-controls > [data-table-insert="column"] {
+  left: calc(var(--table-column-start) - 7.5px);
+  top: calc(-1 * (var(--blocks-table-axis-gap) + var(--blocks-table-axis-size) / 2 + 7.5px));
+}
+.blocks-table-axis-controls > [data-table-insert="column"][data-insert-after="true"] {
+  left: calc(var(--table-column-start) + var(--axis-size) - 7.5px);
+}
+.blocks-table-axis-controls > [data-table-insert="row"] {
+  left: calc(var(--blocks-table-grid-start) - var(--blocks-table-axis-gap) - var(--blocks-table-axis-size) / 2 - 7.5px);
+  top: calc(var(--axis-start) - 7.5px);
+}
+.blocks-table-axis-controls > [data-table-insert="row"][data-insert-after="true"] {
+  top: calc(var(--axis-start) + var(--axis-size) - 7.5px);
+}
 .blocks-table-axis-controls [data-table-axis], .blocks-table-axis-controls > :is([data-table-insert], [data-resize-column], [data-resize-row]) { pointer-events: none; }
 .blocks-table-axis-controls > [data-table-block-handle] { pointer-events: none; }
 .blocks-table:is([data-table-hover], [data-table-touch]) > .blocks-table-axis-controls > [data-table-block-handle],
@@ -1248,15 +1338,23 @@ body:has([data-table-selection]) .editor-block-rail { visibility: hidden !import
 .blocks-table-boundary-guide { position: fixed; z-index: 95; pointer-events: none; background: var(--blocks-accent); opacity: 0; transition: opacity 140ms ease-out; }
 .blocks-table-boundary-guide[data-visible=true] { opacity: 1; }
 .blocks-table-boundary-guide[hidden] { display: none; }
-.blocks-table-guide-layer { position: fixed; position-anchor: var(--viewport-anchor); inset: auto; left: anchor(left); top: anchor(top); width: anchor-size(width); height: anchor-size(height); clip-path: inset(0); pointer-events: none; z-index: 130; position-try-fallbacks: none; }
-.blocks-table-guide-layer > [data-guide-axis] { position: fixed; position-anchor: var(--guide-anchor); inset: auto; left: calc(anchor(right) - 1px); top: anchor(var(--table-anchor) top); width: 2px; height: anchor-size(var(--table-anchor) height); pointer-events: none; position-try-fallbacks: none; }
-.blocks-table-guide-layer > [data-guide-axis="column"][data-guide-edge="before"] { left: calc(anchor(left) - 1px); }
-.blocks-table-guide-layer > [data-guide-axis="row"] { left: anchor(var(--table-anchor) left); top: calc(anchor(bottom) - 1px); width: anchor-size(var(--table-anchor) width); height: 2px; }
-.blocks-table-guide-layer > [data-guide-axis="row"][data-guide-edge="before"] { top: calc(anchor(top) - 1px); }
+.blocks-table-guide-layer { clip-path: inset(0); z-index: 130; }
+.blocks-table-guide-layer > [data-guide-axis] {
+  position: absolute;
+  top: 0;
+  left: calc(var(--blocks-table-grid-start) + var(--guide-edge) - var(--blocks-table-scroll-x, 0px) - 1px);
+  width: 2px;
+  height: var(--guide-length);
+}
+.blocks-table-guide-layer > [data-guide-axis="row"] {
+  left: calc(var(--blocks-table-grid-start) - var(--blocks-table-scroll-x, 0px));
+  top: calc(var(--guide-edge) - 1px);
+  width: var(--blocks-table-grid-width);
+  height: 2px;
+}
 .blocks-surface[data-grid-resize-axis="column"], .blocks-surface[data-grid-resize-axis="column"] :is(td, th, .blocks-table-cell-content, [data-block-id]) { cursor: col-resize; }
 .blocks-surface[data-grid-resize-axis="row"], .blocks-surface[data-grid-resize-axis="row"] :is(td, th, .blocks-table-cell-content, [data-block-id]) { cursor: row-resize; }
 .editor-resizing-table[data-table-resize-axis="row"], .editor-resizing-table[data-table-resize-axis="row"] * { cursor: row-resize !important; }
-.blocks-table-axis-controls > .blocks-table-row-select { bottom: auto; }
 
 .blocks-table tr { height: 45px; }
 body:has([data-hover-lock]) [data-hover-affordance]:not([data-hover-pinned=true]) { opacity: 0 !important; pointer-events: none !important; }

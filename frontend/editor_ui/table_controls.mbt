@@ -1080,15 +1080,144 @@ extern "js" fn attach_tables(
   #| const tableNodes=(table,selector)=>[...(table?.querySelectorAll(selector)||[])].filter(node=>node.closest('table')===table);
   #| const tableBlock=(root,table)=>table ? root.querySelector(`[data-table-id="${CSS.escape(table)}"]`) : null;
   #| const axesFor=block=>block?.querySelector(':scope > [data-table-axis-controls]');
+  #| const columnsFor=block=>block?.querySelector(':scope > .blocks-table-scroller > .blocks-table-grid > [data-table-column-selectors]');
+  #| const axisButtons=block=>[...(axesFor(block)?.querySelectorAll('[data-table-axis]')??[]),...(columnsFor(block)?.children??[])];
   #| const gridFor=block=>block?.querySelector(':scope > .blocks-table-scroller > .blocks-table-grid > table');
-  #| // Guide geometry belongs to native anchors; JS supplies stable axis identity.
-  #| const anchorGuide=(guide,block,axis,target,after=true)=>{
-  #|   const button=axesFor(block)?.querySelector(`[data-table-axis="${axis}"][data-table-target="${CSS.escape(target)}"]`);
-  #|   const host=block?.querySelector(':scope > [data-table-guide-layer]');
-  #|   if(!button||!host)return false;
-  #|   if(guide.parentElement!==host)host.append(guide);
-  #|   guide.dataset.guideAxis=axis;guide.dataset.guideEdge=after?'after':'before';set(guide,'--guide-anchor',button.style.getPropertyValue('--axis-anchor'));
+  #| // Keep measured geometry only for tables that currently own editing chrome.
+  #| const axisGeometry=new Map();
+  #| const px=value=>value+'px';
+  #| const updateGuide=(guide,geometry)=>{
+  #|   const column=guide.dataset.guideAxis==='column';
+  #|   const track=(column?geometry.columns:geometry.rows).get(guide.dataset.guideTarget);
+  #|   if(!track)return false;
+  #|   set(guide,'--guide-edge',px(track.start+(guide.dataset.guideEdge==='after'?track.size:0)));
+  #|   if(column)set(guide,'--guide-length',px(geometry.height));
   #|   return true;
+  #| };
+  #| const measureAxes=entry=>{
+  #|   const {table,tracks,layer,guides}=entry;
+  #|   const box=table.getBoundingClientRect();
+  #|   const scale=box.width/(parseFloat(getComputedStyle(table).width)||box.width)||1;
+  #|   const scroll=entry.readScroll(box,scale);
+  #|   const measure=(nodes,key,horizontal)=>new Map(Array.from(nodes,node=>{
+  #|     const bounds=node.getBoundingClientRect();
+  #|     return [node.dataset[key],{
+  #|       start:(horizontal?bounds.left-box.left:bounds.top-box.top)/scale,
+  #|       size:(horizontal?bounds.width:bounds.height)/scale,
+  #|     }];
+  #|   }));
+  #|   const geometry={
+  #|     rows:measure(table.rows,'tableRow',false),
+  #|     columns:measure(tracks.children,'columnTrack',true),
+  #|     height:box.height/scale,
+  #|     scale,
+  #|   };
+  #|   const controls=layer.querySelectorAll('[data-table-axis],[data-table-insert],[data-resize-column],[data-resize-row]');
+  #|   for(const control of controls){
+  #|     const data=control.dataset,axis=data.tableInsert||data.tableAxis;
+  #|     const column=axis==='column'||data.resizeColumn!==undefined;
+  #|     const track=(column?geometry.columns:geometry.rows).get(data.resizeColumn??data.resizeRow??data.tableTarget);
+  #|     if(!track||axis==='table')continue;
+  #|     set(control,'--axis-start',px(track.start));
+  #|     set(control,'--axis-size',px(track.size));
+  #|   }
+  #|   entry.geometry=geometry;
+  #|   entry.syncScroll(scroll);
+  #|   for(const guide of guides.children)if(!guide.hidden&&!updateGuide(guide,geometry))guide.hidden=true;
+  #| };
+  #| const watchAxes=block=>{
+  #|   const existing=axisGeometry.get(block);
+  #|   if(existing)return existing;
+  #|   const table=gridFor(block),layer=axesFor(block);
+  #|   if(!table||!layer)return null;
+  #|   const scroller=table.closest('.blocks-table-scroller');
+  #|   const tracks=table.parentElement.querySelector(':scope > [data-table-column-tracks]');
+  #|   const guides=block.querySelector(':scope > [data-table-guide-layer]');
+  #|   const listeners=new AbortController();
+  #|   const ancestors=[];
+  #|   for(let outer=block.parentElement.closest('.blocks-table');outer;outer=outer.parentElement.closest('.blocks-table')){
+  #|     ancestors.push(outer);
+  #|   }
+  #|   const outermost=ancestors.at(-1);
+  #|   if(outermost)layer.setAttribute('data-nested-table-controls','');
+  #|   // For nested chrome, the outer table supplies a scrolling containing block.
+  #|   const syncOrigin=()=>{
+  #|     if(!outermost)return;
+  #|     const origin=outermost.getBoundingClientRect(),bounds=block.getBoundingClientRect();
+  #|     const scale=bounds.width/(parseFloat(getComputedStyle(block).width)||bounds.width)||1;
+  #|     for(const overlay of [layer,guides]){
+  #|       set(overlay,'--nested-table-top',px((bounds.top-origin.top)/scale));
+  #|       set(overlay,'--nested-table-left',px((bounds.left-origin.left)/scale));
+  #|       set(overlay,'--nested-table-width',px(bounds.width/scale));
+  #|       set(overlay,'--nested-table-height',px(bounds.height/scale));
+  #|     }
+  #|   };
+  #|   const entry={
+  #|     table,tracks,layer,guides,
+  #|     readScroll(box,scale){
+  #|       // Client rectangles preserve fractional scroll offsets under browser zoom.
+  #|       const viewport=scroller.getBoundingClientRect();
+  #|       const centered=table.parentElement.dataset.tableAlignment==='center';
+  #|       const margin=centered?Math.max(0,viewport.width-box.width)/2:0;
+  #|       return (viewport.left+margin-box.left)/scale;
+  #|     },
+  #|     syncScroll(scroll=entry.readScroll(table.getBoundingClientRect(),entry.geometry.scale)){
+  #|       const offset=px(scroll);
+  #|       set(layer,'--blocks-table-scroll-x',offset);
+  #|       set(guides,'--blocks-table-scroll-x',offset);
+  #|     },
+  #|   };
+  #|   const enclosingScrollers=ancestors.map(outer=>outer.querySelector(':scope > .blocks-table-scroller'));
+  #|   let pending=0;
+  #|   const schedule=()=>{
+  #|     if(!pending)pending=requestAnimationFrame(()=>{
+  #|       pending=0;
+  #|       if(block.isConnected){
+  #|         syncOrigin();
+  #|         measureAxes(entry);
+  #|       }
+  #|     });
+  #|   };
+  #|   const observer=new ResizeObserver(schedule);
+  #|   const enclosingTables=ancestors.map(gridFor);
+  #|   const enclosingBodies=enclosingTables.flatMap(table=>Array.from(table.tBodies));
+  #|   let observed=new Set();
+  #|   const observeTracks=()=>{
+  #|     const enclosingRows=enclosingTables.flatMap(table=>Array.from(table.rows));
+  #|     const next=new Set([table,scroller,...table.rows,...tracks.children,...enclosingRows,...enclosingScrollers]);
+  #|     for(const node of observed)if(!next.has(node))observer.unobserve(node);
+  #|     for(const node of next)if(!observed.has(node))observer.observe(node,{box:'border-box'});
+  #|     observed=next;
+  #|   };
+  #|   const changes=new MutationObserver(()=>{observeTracks();schedule();});
+  #|   for(const element of [table.tBodies[0],tracks,layer,...enclosingBodies]){
+  #|     changes.observe(element,{childList:true});
+  #|   }
+  #|   observeTracks();
+  #|   scroller.addEventListener('scroll',()=>entry.syncScroll(),{signal:listeners.signal,passive:true});
+  #|   for(const enclosing of enclosingScrollers)enclosing.addEventListener('scroll',syncOrigin,{signal:listeners.signal,passive:true});
+  #|   window.addEventListener('resize',schedule,{signal:listeners.signal});
+  #|   entry.dispose=()=>{
+  #|     cancelAnimationFrame(pending);
+  #|     listeners.abort();
+  #|     changes.disconnect();
+  #|     observer.disconnect();
+  #|     layer.removeAttribute('data-nested-table-controls');
+  #|   };
+  #|   axisGeometry.set(block,entry);
+  #|   syncOrigin();
+  #|   measureAxes(entry);
+  #|   return entry;
+  #| };
+  #| const showGuide=(guide,block,axis,target,after=true)=>{
+  #|   const entry=watchAxes(block);
+  #|   if(!entry)return false;
+  #|   if(guide.parentElement!==entry.guides)entry.guides.append(guide);
+  #|   guide.dataset.guideAxis=axis;
+  #|   guide.dataset.guideTarget=target;
+  #|   guide.dataset.guideEdge=after?'after':'before';
+  #|   entry.syncScroll();
+  #|   return updateGuide(guide,entry.geometry);
   #| };
   #| const axisLayout = block => {
   #|   const table = gridFor(block);
@@ -1177,7 +1306,7 @@ extern "js" fn attach_tables(
   #|   toolbar.dataset.pointerSelection=root.dataset.gridInput||'true';toolbar.style.visibility='visible';
   #|   if(toolbar!==lastToolbar){lastToolbar=toolbar;if(root.dataset.gridInput==='false')toolbar.querySelector('button')?.focus({preventScroll:true});else toolbar.focus({preventScroll:true});}
   #| };
-  #| let pinnedAxes=new Set(),pinnedHandle=null,paintedCells=new Set(),pressedAxes=new Set();
+  #| let pinnedAxes=new Set(),pinnedTables=new Set(),pinnedHandle=null,paintedCells=new Set(),pressedAxes=new Set();
   #| // Preserve controls before hover suppression paints, without reading layout.
   #| const syncPins=()=>{
   #|   const root=owner(),container=composition();if(!root||!container)return;
@@ -1185,9 +1314,9 @@ extern "js" fn attach_tables(
   #|   const tables=new Set([...tools].flatMap(tool=>JSON.parse(tool.dataset.retainTableAxes)));
   #|   if(resize)tables.add(resize.table);
   #|   const next=new Set();
-  #|   for(const table of tables){
-  #|     const controls=axesFor(tableBlock(root,table));
-  #|     for(const button of controls?.querySelectorAll('[data-table-axis]') ?? [])next.add(button);
+  #|   pinnedTables=new Set([...tables].map(table=>tableBlock(root,table)).filter(Boolean));
+  #|   for(const block of pinnedTables){
+  #|     for(const button of axisButtons(block))next.add(button);
   #|   }
   #|   for(const button of pinnedAxes)if(!next.has(button))button.dataset.hoverPinned='false';
   #|   for(const button of next)if(!pinnedAxes.has(button))button.dataset.hoverPinned='true';
@@ -1199,6 +1328,7 @@ extern "js" fn attach_tables(
   #|     if(handle){handle.dataset.hoverPinned='true';handle.setAttribute('aria-expanded','true');}
   #|     pinnedHandle=handle;
   #|   }
+  #|   syncAxisGeometry();
   #| };
   #| let selectionGeometry=null;
   #| const updateSelectionGeometry=(root,grid)=>{
@@ -1259,7 +1389,7 @@ extern "js" fn attach_tables(
   #|     for(const edge of ['top','bottom','left','right'])cell.toggleAttribute('data-selection-'+edge,!adjoining(edge));
   #|   }
   #|   paintedCells=new Set(selected);
-  #|   const buttons=[...(axesFor(block)?.querySelectorAll('[data-table-axis]')||[])].filter(button=>
+  #|   const buttons=axisButtons(block).filter(button=>
   #|     axis==='table'||button.dataset.tableAxis!=='table'&&button.dataset.tableAxis===axis&&(axis==='column'?selectedColumns:selectedRows).includes(button.dataset.tableTarget));
   #|   const nextPressed=new Set(buttons);
   #|   for(const button of pressedAxes)if(!nextPressed.has(button))button.setAttribute('aria-pressed','false');
@@ -1272,7 +1402,7 @@ extern "js" fn attach_tables(
   #|   button ||= document.activeElement?.closest?.('[data-table-insert]');
   #|   if(!button||!owner()?.contains(button)||!hoverAllowed()){insertGuide.hidden=true;return;}
   #|   insertGuide.dataset.hoverPinned='false';
-  #|   insertGuide.hidden=!anchorGuide(insertGuide,button.closest('[data-table-id]'),button.dataset.tableInsert,button.dataset.tableTarget,button.dataset.insertAfter==='true');
+  #|   insertGuide.hidden=!showGuide(insertGuide,button.closest('[data-table-id]'),button.dataset.tableInsert,button.dataset.tableTarget,button.dataset.insertAfter==='true');
   #| };
   #| document.addEventListener('pointerover',event=>positionInsert(event.target.closest?.('[data-table-insert]')),options);
   #| document.addEventListener('focusin',event=>positionInsert(event.target.closest?.('[data-table-insert]')),options);
@@ -1310,8 +1440,8 @@ extern "js" fn attach_tables(
   #|   if(x<scroller.left-48||x>scroller.right+48||y<rect.top-96||y>rect.bottom+48){axisDrag.target='';dropGuide.hidden=true;return;}
   #|   let nearest=null,distance=Infinity;for(const box of cells){const d=Math.abs((column?x:y)-(column?(box.left+box.right)/2:(box.top+box.bottom)/2));if(d<distance){nearest=box;distance=d;}}
   #|   if(!nearest)return;const box=nearest,after=column?x>(box.left+box.right)/2:y>(box.top+box.bottom)/2;axisDrag.target=box.id;axisDrag.after=after;
-  #|   const selectedIds=[...layout.layer.querySelectorAll('[data-table-axis][aria-pressed=true]')].map(button=>button.dataset.tableTarget);
-  #|   dropGuide.hidden=selectedIds.includes(axisDrag.target)||!anchorGuide(dropGuide,layout.block,axisDrag.axis,axisDrag.target,after);
+  #|   const selectedIds=axisButtons(layout.block).filter(button=>button.getAttribute('aria-pressed')==='true').map(button=>button.dataset.tableTarget);
+  #|   dropGuide.hidden=selectedIds.includes(axisDrag.target)||!showGuide(dropGuide,layout.block,axisDrag.axis,axisDrag.target,after);
   #| };
   #| const boundaryGuide=document.createElement('div');boundaryGuide.className='blocks-table-boundary-guide';boundaryGuide.dataset.hoverAffordance='';document.body.append(boundaryGuide);
   #| let touchTable = null;
@@ -1320,11 +1450,30 @@ extern "js" fn attach_tables(
   #|   touchTable?.removeAttribute('data-table-touch');
   #|   touchTable = table;
   #|   if (table) table.dataset.tableTouch = '';
+  #|   syncAxisGeometry();
   #| };
   #| document.addEventListener('ourdocs-touch-tap', event => {
   #|   if (event.target === owner()) setTouchTable(tableBlock(event.target, event.detail));
   #| }, options);
   #| let hoverTable=null,hoverCell=null,hoverState={phase:'idle'},hoverTimer=0,boundaryTimer=0,boundaryKey='';
+  #| const syncAxisGeometry=()=>{
+  #|   const root=owner();
+  #|   const active=new Set([hoverTable,touchTable]);
+  #|   if(resize)active.add(resize.block);
+  #|   if(pinnedHandle)active.add(pinnedHandle.closest('[data-table-id]'));
+  #|   for(const block of pinnedTables)active.add(block);
+  #|   for(let block=document.activeElement?.closest('[data-table-id]');block;block=block.parentElement.closest('[data-table-id]')){
+  #|     active.add(block);
+  #|   }
+  #|   for(const [block,entry] of axisGeometry){
+  #|     if(active.has(block)&&root?.contains(block)&&entry.layer.isConnected&&entry.table.isConnected)continue;
+  #|     entry.dispose();
+  #|     axisGeometry.delete(block);
+  #|   }
+  #|   for(const block of active)if(block&&root?.contains(block))watchAxes(block);
+  #| };
+  #| document.addEventListener('focusin',syncAxisGeometry,options);
+  #| document.addEventListener('focusout',()=>queueMicrotask(()=>{if(!abort.signal.aborted)syncAxisGeometry();}),options);
   #| // The visible table can outlive its active phase while crossing a gap or entering another table.
   #| const transitionHover=(phase,block,event)=>{
   #|   clearTimeout(hoverTimer);
@@ -1339,6 +1488,7 @@ extern "js" fn attach_tables(
   #|       hoverTable?.removeAttribute('data-table-hover');
   #|       hoverTable=block;
   #|       block.dataset.tableHover='';
+  #|       syncAxisGeometry();
   #|       transitionHover('active',block);
   #|       hoverBoundary(boundaryAt(pointer,block));
   #|     },100);
@@ -1346,6 +1496,7 @@ extern "js" fn attach_tables(
   #|     hoverTimer=setTimeout(()=>{
   #|       hoverTable?.removeAttribute('data-table-hover');
   #|       hoverTable=null;
+  #|       syncAxisGeometry();
   #|       transitionHover('idle');
   #|     },180);
   #|   }
@@ -1363,7 +1514,7 @@ extern "js" fn attach_tables(
   #|     hoverCell=ownedCell;
   #|     if(hoverCell)hoverCell.dataset.cellHover='';
   #|   }
-  #|   const controls=event.target.closest?.('[data-table-axis-controls],[data-table-hover-zones],[data-block-rail]'),controlOwner=controls?.dataset.tableAxisControls||controls?.dataset.tableHoverZones||controls?.dataset.tableOwner;
+  #|   const controls=event.target.closest?.('[data-table-axis-controls],[data-table-column-selectors],[data-table-hover-zones],[data-block-rail]'),controlOwner=controls?.dataset.tableAxisControls||controls?.dataset.tableColumnSelectors||controls?.dataset.tableHoverZones||controls?.dataset.tableOwner;
   #|   const content=controls?null:event.target.closest?.('[data-table-content]'),block=content?.closest('[data-table-id]');
   #|   if(hoverTable&&(block===hoverTable||!block&&controlOwner===hoverTable.dataset.tableId)){
   #|     if(hoverState.phase!=='active')transitionHover('active',hoverTable);
@@ -1408,14 +1559,14 @@ extern "js" fn attach_tables(
   #|   if(root&&root.dataset.gridResizeAxis!==axis)root.dataset.gridResizeAxis=axis;
   #|   const key=hit?JSON.stringify([hit.block.dataset.tableId,hit.axis,hit.target]):'';
   #|   if(key===boundaryKey){
-  #|     if(hit&&boundaryGuide.dataset.visible==='true')anchorGuide(boundaryGuide,hit.block,hit.axis,hit.target);
+  #|     if(hit&&boundaryGuide.dataset.visible==='true')showGuide(boundaryGuide,hit.block,hit.axis,hit.target);
   #|     return;
   #|   }
   #|   clearTimeout(boundaryTimer);
   #|   boundaryKey=key;
   #|   boundaryGuide.dataset.visible='false';
   #|   if(hit)boundaryTimer=setTimeout(()=>{
-  #|     if(hoverAllowed()&&hit.block.isConnected&&anchorGuide(boundaryGuide,hit.block,hit.axis,hit.target)){
+  #|     if(hoverAllowed()&&hit.block.isConnected&&showGuide(boundaryGuide,hit.block,hit.axis,hit.target)){
   #|       boundaryGuide.dataset.visible='true';
   #|     }else hoverBoundary(null);
   #|   },180);
@@ -1426,11 +1577,11 @@ extern "js" fn attach_tables(
   #|   const element=layout.table,node=column?tableNodes(element,'col').find(col=>col.dataset.tableColumn===target):tableNodes(element,'tr').find(row=>row.dataset.tableRow===target),box=(column?layout.columns:layout.rows).find(value=>value.id===target);
   #|   if(!node||!box)return;
   #|   event.preventDefault();event.stopImmediatePropagation();hoverBoundary(null);insertGuide.hidden=true;
-  #|   const guide=document.createElement('div');guide.className='blocks-table-resize-guide';anchorGuide(guide,block,axis,target);
-  #|   resize={element,axis,node,property:column?'width':'height',original:column?node.style.width:node.style.height,originalTable:element.style.width,block,originalGridWidth:block.style.getPropertyValue('--blocks-table-grid-width'),tracks:element.parentElement.querySelector('[data-table-column-anchors]'),originalTracks:element.parentElement.querySelector('[data-table-column-anchors]').style.gridTemplateColumns,fixed:Number(element.dataset.fixedWidth),hasFill:element.dataset.hasFill==='true',wasFill:column&&node.hasAttribute('data-fill-column'),table:block.dataset.tableId,target,start:column?event.clientX:event.clientY,initial:column?box.width:box.height,width:Math.round(column?box.width:box.height),guide,moved:false,releaseInput:document[Symbol.for('ourdocs.blocks.input.v1')]?.suspendInput(id)||(()=>{})};
+  #|   const guide=document.createElement('div');guide.className='blocks-table-resize-guide';showGuide(guide,block,axis,target);
+  #|   resize={element,axis,node,property:column?'width':'height',original:column?node.style.width:node.style.height,originalTable:element.style.width,block,originalGridWidth:block.style.getPropertyValue('--blocks-table-grid-width'),originalTracks:block.style.getPropertyValue('--blocks-table-columns'),fixed:Number(element.dataset.fixedWidth),hasFill:element.dataset.hasFill==='true',wasFill:column&&node.hasAttribute('data-fill-column'),table:block.dataset.tableId,target,start:column?event.clientX:event.clientY,initial:column?box.width:box.height,width:Math.round(column?box.width:box.height),guide,moved:false,releaseInput:document[Symbol.for('ourdocs.blocks.input.v1')]?.suspendInput(id)||(()=>{})};
   #|   syncPins();document.documentElement.classList.add('editor-resizing-table');document.documentElement.dataset.tableResizeAxis=axis;event.target.setPointerCapture?.(event.pointerId);
   #| };
-  #| const finish=(cancel=false)=>{if(!resize)return;const value=resize;resize=null;value.node.style[value.property]=value.original;value.element.style.width=value.originalTable;value.block.style.setProperty('--blocks-table-grid-width',value.originalGridWidth);value.tracks.style.gridTemplateColumns=value.originalTracks;document.documentElement.classList.remove('editor-resizing-table');delete document.documentElement.dataset.tableResizeAxis;syncPins();value.guide.remove();schedule();if(!cancel&&value.moved)emit('resize',{table:value.table,target:value.target,axis:value.axis,width:value.width});value.releaseInput();};
+  #| const finish=(cancel=false)=>{if(!resize)return;const value=resize;resize=null;value.node.style[value.property]=value.original;value.element.style.width=value.originalTable;value.block.style.setProperty('--blocks-table-grid-width',value.originalGridWidth);value.block.style.setProperty('--blocks-table-columns',value.originalTracks);document.documentElement.classList.remove('editor-resizing-table');delete document.documentElement.dataset.tableResizeAxis;syncPins();value.guide.remove();schedule();if(!cancel&&value.moved)emit('resize',{table:value.table,target:value.target,axis:value.axis,width:value.width});value.releaseInput();};
   #| const finishFill=(cancel=false)=>{if(!fillDrag)return;const value=fillDrag;fillDrag=null;value.preview.remove();document.documentElement.classList.remove('editor-filling-table');if(!cancel&&value.moved&&value.valid)emit('fill',{table:value.table,anchor_row:value.row,anchor_column:value.column,focus_row:value.focusRow,focus_column:value.focusColumn});value.releaseInput();};
   #| const paintFill=event=>{if(!fillDrag)return;const block=[...owner().querySelectorAll('[data-table-id]')].find(block=>block.dataset.tableId===fillDrag.table);if(!block)return;const layout=axisLayout(block),next=dragEndpoint(layout,'cells',fillDrag.focusRow,fillDrag.focusColumn,event),r=layout.rows.findIndex(row=>row.id===fillDrag.row),c=layout.columns.findIndex(column=>column.id===fillDrag.column),rr=layout.rows.findIndex(row=>row.id===next.row),cc=layout.columns.findIndex(column=>column.id===next.column);fillDrag.focusRow=next.row;fillDrag.focusColumn=next.column;fillDrag.moved=rr!==r||cc!==c;const rs=layout.rows.slice(Math.min(r,rr),Math.max(r,rr)+1).map(row=>row.id),cs=layout.columns.slice(Math.min(c,cc),Math.max(c,cc)+1).map(column=>column.id),cells=tableNodes(layout.table,'[data-table-cell]').filter(cell=>rs.includes(cell.dataset.cellRow)&&cs.includes(cell.dataset.cellColumn));fillDrag.valid=cells.length===rs.length*cs.length&&cells.every(cell=>cell.rowSpan===1&&cell.colSpan===1);const rects=cells.map(cell=>cell.getBoundingClientRect()),left=Math.min(...rects.map(r=>r.left)),top=Math.min(...rects.map(r=>r.top)),right=Math.max(...rects.map(r=>r.right)),bottom=Math.max(...rects.map(r=>r.bottom));Object.assign(fillDrag.preview.style,{left:left+'px',top:top+'px',width:right-left+'px',height:bottom-top+'px'});fillDrag.preview.dataset.invalid=String(!fillDrag.valid);};
   #| const paintSelection=event=>{if(!selecting)return;const block=[...owner().querySelectorAll('[data-table-id]')].find(block=>block.dataset.tableId===selecting.table);if(!block)return;const layout=axisLayout(block),next=dragEndpoint(layout,selecting.axis,selecting.focus_row,selecting.focus_column,event),row=next.row,column=next.column;if(selecting.focus_row!==row||selecting.focus_column!==column){selecting.focus_row=row;selecting.focus_column=column;emit('select',{...selecting,target:selecting.axis==='column'?selecting.anchor_column:selecting.axis==='row'?selecting.anchor_row:selecting.target});}};
@@ -1504,7 +1655,8 @@ extern "js" fn attach_tables(
   #|     const fixed=resize.fixed+(resize.wasFill?resize.width:resize.width-resize.initial);
   #|     const gridWidth=resize.hasFill&&!resize.wasFill?'max(100%, '+(fixed+80)+'px)':fixed+'px';
   #|     resize.block.style.setProperty('--blocks-table-grid-width',gridWidth);
-  #|     resize.tracks.style.gridTemplateColumns=tableNodes(resize.element,'col').map(col=>col===resize.node?resize.width+'px':col.hasAttribute('data-fill-column')?'minmax(80px, 1fr)':col.style.width).join(' ');
+  #|     const tracks=tableNodes(resize.element,'col').map(col=>col===resize.node?resize.width+'px':col.hasAttribute('data-fill-column')?'minmax(80px, 1fr)':col.style.width).join(' ');
+  #|     set(resize.block,'--blocks-table-columns',tracks);
   #|   }
   #| },{...options,capture:true});
   #| document.addEventListener('dblclick',event=>{const selector=event.target.closest?.('[data-table-axis]'),state=document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id)?.state;if(selector?.dataset.tableAxis==='table')return;if(selector&&owner()?.contains(selector)&&!state?.readOnly&&!state?.composing){event.preventDefault();event.stopImmediatePropagation();hoverBoundary(null);emit(selector.dataset.tableAxis==='column'?'reset-fill':'reset-size',{table:selector.dataset.tableOwner,target:selector.dataset.tableTarget,axis:selector.dataset.tableAxis});return;}const hit=boundaryAt(event);if(!hit)return;event.preventDefault();event.stopImmediatePropagation();hoverBoundary(null);emit('reset-size',{table:hit.block.dataset.tableId,target:hit.target,axis:hit.axis});},{...options,capture:true});
@@ -1562,6 +1714,8 @@ extern "js" fn attach_tables(
   #|   cancelAnimationFrame(frame);cancelAnimationFrame(mountFrame);
   #|   anchor?.remove();insertGuide.remove();dropGuide.remove();boundaryGuide.remove();
   #|   hoverTable?.removeAttribute('data-table-hover');hoverCell?.removeAttribute('data-cell-hover');
+  #|   for(const entry of axisGeometry.values())entry.dispose();
+  #|   axisGeometry.clear();
   #|   registry.delete(id);
   #| }};
   #|}

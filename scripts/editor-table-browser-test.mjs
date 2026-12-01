@@ -214,7 +214,7 @@ try{
  await revealTableControls(handle);
  const narrowHandle = await handle.evaluate(button => {
   const box = button.getBoundingClientRect();
-  const column = button.parentElement.querySelector('[data-table-axis=column]').getBoundingClientRect();
+  const column = button.closest('[data-table-id]').querySelector(':scope > .blocks-table-scroller > .blocks-table-grid > [data-table-column-selectors] > [data-table-axis=column]').getBoundingClientRect();
   const editor = button.closest('.blocks-surface');
   const hit = document.elementFromPoint(box.left+box.width/2,box.top+1);
   return { height: box.height, top: box.top, x: box.x, gap: column.top-box.bottom,

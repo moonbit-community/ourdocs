@@ -43,7 +43,7 @@ try{
  const selectionTargets=await surface.evaluate(root=>{
   const grid=root.querySelector('table[data-table-content]');
   const observers=window.__tableGeometry.observers;
-  const index=observers.findIndex(targets=>targets.has(grid));
+  const index=observers.findIndex(targets=>targets.has(grid)&&targets.has(root));
   return observers[index]?.size===2&&observers[index].has(root)?index:-1;
  });
  check(selectionTargets>=0,'an active grid selection observes its table and editor');
@@ -57,11 +57,14 @@ try{
   check(await table.getAttribute('data-table-hover')===null&&await opacity(axis)===0,'hidden '+region+' control region never reveals row and column handles');
  }
  await page.mouse.move(5,5);await page.waitForTimeout(400);
+ check(await page.evaluate(()=>window.__tableGeometry.observers.every(targets=>[...targets].every(target=>!target.matches('tr[data-table-row]')))),'idle tables have no observed rows');
  const box=await cells.nth(3).boundingBox();
  await page.evaluate(()=>{window.__tableGeometry.rowReads=0;});
  await page.mouse.move(box.x+40,box.y+20);await page.waitForTimeout(30);
  check(await table.getAttribute('data-table-hover')===null,'briefly crossing a table does not immediately reveal axis controls');
  await page.waitForTimeout(250);check(await opacity(axis)===1,'settling over a table reveals its controls smoothly');
+ const rowReads=await page.evaluate(()=>window.__tableGeometry.rowReads);
+ check(rowReads>0,'revealing table controls reads the rendered row geometry');
  for(const region of ['column','row']){
   const selector=surface.locator('[data-table-axis='+region+']').last();await selector.hover();await page.waitForTimeout(300);
   check(await table.getAttribute('data-table-hover')!==null&&await opacity(axis)===1,'visible '+region+' handles retain their table chrome on hover');
@@ -71,7 +74,7 @@ try{
  check(await page.locator('.blocks-table-boundary-guide[data-visible=true]').count()===0,'resize feedback waits before appearing');
  await page.waitForTimeout(320);const guide=page.locator('.blocks-table-boundary-guide[data-visible=true]');
  check(await guide.count()===1&&await opacity(guide)===1,'settled border hover reveals one resize guide');
- check(await page.evaluate(()=>window.__tableGeometry.rowReads===0),'hover and its resize guide do not measure table rows');
+ check(await page.evaluate(()=>window.__tableGeometry.rowReads)===rowReads,'moving across active controls reuses the last row geometry');
  await page.mouse.move(box.x+40,box.y+20);await page.waitForTimeout(40);
  check(await page.locator('.blocks-table-boundary-guide').evaluateAll(nodes=>nodes.some(el=>{const v=Number(getComputedStyle(el).opacity);return v>0&&v<1;})),'leaving a border fades its guide rather than removing it abruptly');
  await page.waitForTimeout(180);await page.mouse.move(edgeX,edgeY);await page.waitForTimeout(30);await page.mouse.move(box.x+40,box.y+20);await page.waitForTimeout(240);
@@ -167,7 +170,7 @@ try{
   check(!(await touchControls.isVisible()),'touch tables leave controls out of layout before interaction');
   await touchTable.locator('td,th').first().locator('p').tap();
   await touch.waitForFunction(()=>document.querySelector('[data-editor-panel="editor.left"] [data-table-touch]'));
-  await touchControls.locator('[data-table-axis=column]').first().tap();
+  await touchTable.locator(':scope > .blocks-table-scroller > .blocks-table-grid > [data-table-column-selectors] > [data-table-axis=column]').first().tap();
   await touch.locator('[data-editor-panel="editor.left"] [data-grid-toolbar]').waitFor();
   check(await editor.getAttribute('data-grid-axis')==='column','tapping a cell exposes touch controls that can select a column');
  }finally{await touchContext.close();}

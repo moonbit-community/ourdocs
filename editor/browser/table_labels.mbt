@@ -24,23 +24,12 @@ priv struct TableChromeLabels {
 }
 
 ///|
-/// Editor ownership keeps native anchors independent across shared replicas.
-fn table_anchor(owner : String, table : String, part : String) -> String {
-  let encoded = []
-  for ch in owner + "|" + table + "|" + part {
-    encoded.push(ch.to_int().to_string())
-  }
-  "--table-" + encoded.join("-")
-}
-
-///|
 fn table_insert_button(
   table : String,
   target : String,
   axis : String,
   after : Bool,
   label : String,
-  anchor : String,
   first~ : Bool = false,
 ) -> @html.Html {
   @html.button(
@@ -52,7 +41,6 @@ fn table_insert_button(
       .data_set("hover-affordance", "")
       .data_set("table-owner", table)
       .data_set("table-target", target)
-      .style("--axis-anchor", anchor)
       .data_set("insert-first", first.to_string())
       .data_set("insert-after", after.to_string())
       .data_set("tooltip", label),
@@ -73,6 +61,52 @@ fn table_insert_button(
 }
 
 ///|
+fn table_column_selectors(
+  table : String,
+  data : @core.TableData,
+  chrome : TableChromeLabels,
+) -> @html.Html {
+  let { selectors: labels, fill_column, .. } = chrome
+  let columns : Map[String, @html.Html] = Map([])
+  for index, column in data.columns {
+    let is_fill = data.fill_column == Some(column.id)
+    let attrs = @html.Attrs::build()
+      .contenteditable("false")
+      .aria_label(labels.column + " " + (index + 1).to_string())
+      .aria_pressed("false")
+      .data_set("table-axis", "column")
+      .data_set("hover-affordance", "")
+      .data_set("table-owner", table)
+      .data_set("table-target", column.id)
+      .data_set("tooltip", if is_fill { fill_column } else { labels.column })
+    columns[column.id] = @html.button(
+      class="blocks-table-column-select",
+      attrs=if is_fill { attrs.aria_description(fill_column) } else { attrs },
+      [
+        @html.text((index + 1).to_string()),
+        if is_fill {
+          @html.span(
+            class="blocks-table-column-fill-arrows",
+            attrs=@html.Attrs::build().aria_hidden("true"),
+            [@html.span("←"), @html.span("→")],
+          )
+        } else {
+          @html.nothing
+        },
+      ],
+    )
+  }
+  @html.div(
+    class="blocks-table-column-selectors",
+    attrs=@html.Attrs::build()
+      .contenteditable("false")
+      .data_set("block-hover-zone", table)
+      .data_set("table-column-selectors", table),
+    columns,
+  )
+}
+
+///|
 /// Axis controls belong to the table grid, independently of merged cell content.
 fn table_axis_controls(
   owner : String,
@@ -80,7 +114,7 @@ fn table_axis_controls(
   data : @core.TableData,
   chrome : TableChromeLabels,
 ) -> @html.Html {
-  let { selectors: labels, block_actions, fill_column, } = chrome
+  let { selectors: labels, block_actions, .. } = chrome
   let zones = [
     ..["column", "row"].map(zone => {
       @html.span(
@@ -95,7 +129,6 @@ fn table_axis_controls(
     }),
   ]
   let controls : Map[String, @html.Html] = Map([])
-  let columns : Map[String, @html.Html] = Map([])
   if !block_actions.is_empty() {
     controls["block-handle"] = @html.button(
       class="blocks-table-block-handle",
@@ -140,33 +173,6 @@ fn table_axis_controls(
     ),
   )
   for index, column in data.columns {
-    let is_fill = data.fill_column == Some(column.id)
-    let attrs = @html.Attrs::build()
-      .contenteditable("false")
-      .aria_label(labels.column + " " + (index + 1).to_string())
-      .aria_pressed("false")
-      .data_set("table-axis", "column")
-      .style("--axis-anchor", table_anchor(owner, table, "column:" + column.id))
-      .data_set("hover-affordance", "")
-      .data_set("table-owner", table)
-      .data_set("table-target", column.id)
-      .data_set("tooltip", if is_fill { fill_column } else { labels.column })
-    columns["column:select:" + column.id] = @html.button(
-      class="blocks-table-column-select",
-      attrs=if is_fill { attrs.aria_description(fill_column) } else { attrs },
-      [
-        @html.text((index + 1).to_string()),
-        if is_fill {
-          @html.span(
-            class="blocks-table-column-fill-arrows",
-            attrs=@html.Attrs::build().aria_hidden("true"),
-            [@html.span("←"), @html.span("→")],
-          )
-        } else {
-          @html.nothing
-        },
-      ],
-    )
     controls["column:resize:" + column.id] = @html.span(
       class="blocks-table-resize",
       attrs=@html.Attrs::build()
@@ -175,10 +181,6 @@ fn table_axis_controls(
         .aria_label(labels.resize + " " + (index + 1).to_string())
         .aria_orientation("vertical")
         .data_set("resize-column", column.id)
-        .style(
-          "--axis-anchor",
-          table_anchor(owner, table, "column:" + column.id),
-        )
         .data_set("hover-affordance", "")
         .data_set("table-owner", table)
         .contenteditable("false"),
@@ -190,7 +192,6 @@ fn table_axis_controls(
       "column",
       false,
       labels.insert_column,
-      table_anchor(owner, table, "column:" + column.id),
       first=index == 0,
     )
     if index == data.columns.length() - 1 {
@@ -200,7 +201,6 @@ fn table_axis_controls(
         "column",
         true,
         labels.insert_column,
-        table_anchor(owner, table, "column:" + column.id),
       )
     }
   }
@@ -213,7 +213,6 @@ fn table_axis_controls(
         .aria_label(labels.resize_row + " " + (index + 1).to_string())
         .aria_orientation("horizontal")
         .data_set("resize-row", row)
-        .style("--axis-anchor", table_anchor(owner, table, "row:" + row))
         .data_set("hover-affordance", "")
         .data_set("table-owner", table)
         .contenteditable("false"),
@@ -226,7 +225,6 @@ fn table_axis_controls(
         .aria_label(labels.row + " " + (index + 1).to_string())
         .aria_pressed("false")
         .data_set("table-axis", "row")
-        .style("--axis-anchor", table_anchor(owner, table, "row:" + row))
         .data_set("hover-affordance", "")
         .data_set("table-owner", table)
         .data_set("table-target", row)
@@ -239,7 +237,6 @@ fn table_axis_controls(
       "row",
       false,
       labels.insert_row,
-      table_anchor(owner, table, "row:" + row),
       first=index == 0,
     )
     if index == data.rows.length() - 1 {
@@ -249,22 +246,14 @@ fn table_axis_controls(
         "row",
         true,
         labels.insert_row,
-        table_anchor(owner, table, "row:" + row),
       )
     }
   }
-  controls["column-selectors"] = @html.div(
-    class="blocks-table-column-selectors",
-    attrs=@html.Attrs::build().data_set("table-column-selectors", table),
-    columns,
-  )
   @html.fragment([
     @html.div(
       class="blocks-table-hover-zones",
       attrs=@html.Attrs::build()
         .contenteditable("false")
-        .style("--table-anchor", table_anchor(owner, table, "grid"))
-        .style("--viewport-anchor", table_anchor(owner, table, "viewport"))
         .data_set("block-hover-zone", table)
         .data_set("table-hover-zones", table),
       zones,
@@ -273,8 +262,6 @@ fn table_axis_controls(
       class="blocks-table-axis-controls",
       attrs=@html.Attrs::build()
         .contenteditable("false")
-        .style("--table-anchor", table_anchor(owner, table, "grid"))
-        .style("--viewport-anchor", table_anchor(owner, table, "viewport"))
         .data_set("block-hover-zone", table)
         .data_set("table-axis-controls", table),
       controls,
@@ -284,8 +271,6 @@ fn table_axis_controls(
       attrs=@html.Attrs::build()
         .aria_hidden("true")
         .contenteditable("false")
-        .style("--table-anchor", table_anchor(owner, table, "grid"))
-        .style("--viewport-anchor", table_anchor(owner, table, "viewport"))
         .data_set("table-guide-layer", table),
       @html.nothing,
     ),

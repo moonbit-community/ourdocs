@@ -1499,7 +1499,6 @@ fn render_blocks(
             "tr",
             @html.Attrs::build()
             .data_set("table-row", row)
-            .style("anchor-name", table_anchor(owner, id, "row:" + row))
             .style("height", "\{height}px"),
             cells,
           )
@@ -1512,13 +1511,19 @@ fn render_blocks(
         let tracks : Map[String, @html.Html] = Map([])
         for column in data.columns {
           tracks[column.id] = @html.span(
-            attrs=@html.Attrs::build().style(
-              "anchor-name",
-              table_anchor(owner, id, "column:" + column.id),
-            ),
+            attrs=@html.Attrs::build().data_set("column-track", column.id),
             @html.nothing,
           )
         }
+        let column_sizes = data.columns
+          .map(column => {
+            if data.fill_column == Some(column.id) {
+              "minmax(80px, 1fr)"
+            } else {
+              "\{column.width}px"
+            }
+          })
+          .join(" ")
         output["table:" + id] = @html.div(
           class="blocks-table",
           attrs=attrs
@@ -1526,46 +1531,34 @@ fn render_blocks(
             .data_set("block-container", "")
             .style("--blocks-table-estimated-height", "\{estimated_height}px")
             .style("--blocks-table-grid-width", width)
+            .style("--blocks-table-columns", column_sizes)
             .aria_label(table_labels.table),
           [
             @html.div(
               class="blocks-table-scroller",
-              attrs=@html.Attrs::build().style(
-                "anchor-name",
-                table_anchor(owner, id, "viewport"),
-              ),
               @html.div(
                 class="blocks-table-grid",
-                attrs=@html.Attrs::build()
-                  .style("anchor-name", table_anchor(owner, id, "grid"))
-                  .data_set(
-                    "table-alignment",
-                    if data.alignment is Center {
-                      "center"
-                    } else {
-                      "left"
-                    },
-                  ),
+                attrs=@html.Attrs::build().data_set(
+                  "table-alignment",
+                  if data.alignment is Center {
+                    "center"
+                  } else {
+                    "left"
+                  },
+                ),
                 [
                   @html.div(
-                    class="blocks-table-column-anchors",
+                    class="blocks-table-column-tracks",
                     attrs=@html.Attrs::build()
                       .aria_hidden("true")
-                      .data_set("table-column-anchors", id)
-                      .style(
-                        "grid-template-columns",
-                        data.columns
-                        .map(column => {
-                          if data.fill_column == Some(column.id) {
-                            "minmax(80px, 1fr)"
-                          } else {
-                            "\{column.width}px"
-                          }
-                        })
-                        .join(" "),
-                      ),
+                      .data_set("table-column-tracks", id),
                     tracks,
                   ),
+                  if disabled {
+                    @html.nothing
+                  } else {
+                    table_column_selectors(id, data, table_chrome)
+                  },
                   @html.node(
                     "table",
                     @html.Attrs::build()

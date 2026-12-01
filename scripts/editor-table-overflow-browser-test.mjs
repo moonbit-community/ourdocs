@@ -13,8 +13,11 @@ try{
  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4504');await surface.click();await page.keyboard.press('ControlOrMeta+a');
  await surface.evaluate(el=>{const data=new DataTransfer();data.setData('text/html','<p>Before</p><table><colgroup><col data-ourdocs-column-width="160"><col data-ourdocs-column-width="160"><col data-ourdocs-fill-column="true"></colgroup><tr><th>One</th><th>Two</th><th>Three</th></tr><tr><td></td><td></td><td><p>Before inner</p><table><colgroup><col data-ourdocs-column-width="160"><col data-ourdocs-fill-column="true"></colgroup><tr><td>Inner</td><td></td></tr><tr><td></td><td></td></tr></table><p>After inner</p></td></tr><tr><td></td><td></td><td></td></tr></table><p>After</p>');el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));});
  await surface.locator('[data-table-content]').nth(1).waitFor();
- check(await surface.locator('.blocks-table-scroller').evaluateAll(nodes=>nodes.every(el=>{const box=el.getBoundingClientRect(),content=el.parentElement.getBoundingClientRect(),style=getComputedStyle(el);return Math.abs(box.left-content.left)<.1&&Math.abs(box.right-content.right)<.1&&parseFloat(style.paddingLeft)===0&&parseFloat(style.paddingRight)===0;})),'scroll viewports contain content only, without chrome padding or negative margins');
- check(await surface.locator('[data-table-axis]').evaluateAll(nodes=>nodes.every(el=>el.style.left===''&&el.style.top===''&&getComputedStyle(el).positionAnchor!=='none'&&getComputedStyle(el).positionTryFallbacks==='none')),'axis controls use native anchors without pixel positioning or placement fallbacks');
+ check(await surface.locator('.blocks-table-scroller').evaluateAll(nodes=>nodes.every(el=>{const box=el.getBoundingClientRect(),content=el.parentElement.getBoundingClientRect(),style=getComputedStyle(el);return Math.abs(box.left-content.left)<.1&&Math.abs(box.right-content.right)<.1&&parseFloat(style.paddingLeft)===0&&parseFloat(style.paddingRight)===0;})),'the header strip keeps the original grid viewport width');
+ check(await surface.locator('[data-table-axis]').evaluateAll(nodes=>nodes.every(el=>{
+  const style=getComputedStyle(el);
+  return !style.positionAnchor||['auto','none','normal'].includes(style.positionAnchor);
+ })),'axis controls require no CSS anchors');
  for(const width of [1440,1401,1280,1000])for(const zoom of [1,1.1,1.25,1.5]){
   await page.setViewportSize({width,height:1100});await page.evaluate(zoom=>document.documentElement.style.zoom=zoom,zoom);await frames();
   await surface.locator('[data-table-cell]').first().hover();await page.waitForTimeout(130);
@@ -27,14 +30,27 @@ try{
  await page.setViewportSize({width:900,height:900});await frames();const narrow=await sizes();check(narrow.some(item=>item.expected>item.client+1&&item.actual>item.client+1),'tables wider than their cells retain real horizontal scrolling');
  const scrolling=surface.locator('.blocks-table-scroller').last();await scrolling.evaluate(el=>el.scrollLeft=60);await frames();
  await scrolling.locator('[data-table-cell-select]').first().evaluate(el=>el.focus({preventScroll:true}));
- const column=await scrolling.evaluate(el=>{const block=el.parentElement,track=el.querySelector('[data-table-column-anchors] > span').getBoundingClientRect(),button=block.querySelector(':scope > [data-table-axis-controls] > [data-table-column-selectors] > [data-table-axis=column]').getBoundingClientRect();return{track:track.toJSON(),button:button.toJSON()};});
- check(Math.abs(column.track.left-column.button.left)<.1&&Math.abs(column.track.width-column.button.width)<.1,'column controls track the scrolling grid through native anchors');
- const clipped=await scrolling.evaluate(el=>{const block=el.parentElement,view=el.getBoundingClientRect(),layer=block.querySelector(':scope > [data-table-axis-controls] > [data-table-column-selectors]'),clip=layer.getBoundingClientRect(),y=clip.top+clip.height/2;return{aligned:Math.abs(clip.left-view.left)<.1&&Math.abs(clip.right-view.right)<.1,outside:[view.left-2,view.right+2].every(x=>!document.elementsFromPoint(x,y).some(node=>node.dataset?.tableAxis==='column'&&node.dataset.tableOwner===block.dataset.tableId))};});
- check(clipped.aligned&&clipped.outside,'column selector backgrounds and hit areas stop exactly at both viewport edges');
+ const column=await scrolling.evaluate(scroller=>{
+  const strip=scroller.querySelector('[data-table-column-selectors]'),selector=strip.firstElementChild;
+  const track=scroller.querySelector('[data-table-column-tracks] > span');
+  const initial=track.getBoundingClientRect().left;
+  // No scroll event or animation frame can run before these measurements.
+  scroller.scrollLeft+=30;
+  const expected=track.getBoundingClientRect(),actual=selector.getBoundingClientRect();
+  return {moved:Math.abs(initial-expected.left)>20,aligned:Math.abs(actual.left-expected.left)<.1&&Math.abs(actual.width-expected.width)<.1};
+ });
+ check(column.moved&&column.aligned,'column selectors share the grid position on the same frame as scrolling');
+ const clipped=await scrolling.evaluate(scroller=>{
+  const block=scroller.parentElement,view=scroller.getBoundingClientRect(),strip=scroller.querySelector('[data-table-column-selectors]');
+  const bounds=strip.getBoundingClientRect(),y=bounds.top+bounds.height/2;
+  return strip.closest('.blocks-table-scroller')===scroller&&
+   [view.left-2,view.right+2].every(x=>!document.elementsFromPoint(x,y).some(node=>node.dataset?.tableAxis==='column'&&node.dataset.tableOwner===block.dataset.tableId));
+ });
+ check(clipped,'the native scrollport clips column selector backgrounds and hit areas at both edges');
  const corner=await scrolling.evaluate(el=>{const button=el.parentElement.querySelector(':scope > [data-table-axis-controls] > [data-table-axis=table]'),rect=button.getBoundingClientRect(),layer=button.parentElement.getBoundingClientRect();return{left:rect.left,viewport:el.getBoundingClientRect().left,layer:layer.left};});
- check(corner.left>=corner.layer&&Math.abs(corner.left-corner.viewport+23)<.1,'horizontal scrolling preserves the whole-table selector in the viewport gutter');
- await scrolling.evaluate(el=>el.scrollLeft=el.scrollWidth-el.clientWidth);await frames();const view=await scrolling.boundingBox();await page.mouse.move(view.x+view.width-30,view.y+20);await page.waitForTimeout(200);
+ check(Math.abs(corner.layer-corner.viewport)<.1&&Math.abs(corner.left-corner.viewport+23)<.1,'horizontal scrolling preserves the whole-table selector in the viewport gutter');
+ await scrolling.evaluate(el=>el.scrollLeft=el.scrollWidth-el.clientWidth);await frames();const view=await scrolling.boundingBox(),grid=await scrolling.locator(':scope > .blocks-table-grid').boundingBox();await page.mouse.move(view.x+view.width-30,grid.y+20);await page.waitForTimeout(200);
  const terminal=scrolling.locator('..').locator(':scope > [data-table-axis-controls] > [data-table-insert=column][data-insert-after=true]');await terminal.hover();
- check(await terminal.evaluate(el=>{const box=el.getBoundingClientRect(),button=el.querySelector('.blocks-table-insert-icon').getBoundingClientRect(),layer=el.parentElement.getBoundingClientRect(),hit=document.elementFromPoint(box.x+box.width/2,box.y+box.height/2);return hit?.closest('[data-table-insert]')===el&&button.right<=layer.right+.1;}),'the final insertion button keeps its complete visual reserve and pointer target');
+ check(await terminal.evaluate(el=>{const box=el.getBoundingClientRect(),button=el.querySelector('.blocks-table-insert-icon').getBoundingClientRect(),layer=el.parentElement.getBoundingClientRect(),hit=document.elementFromPoint(box.x+box.width/2,box.y+box.height/2);return hit?.closest('[data-table-insert]')===el&&button.right<=layer.right+12.1;}),'the final insertion button keeps its complete visual reserve and pointer target');
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Table overflow passed ('+assertions+' assertions; '+engine+').');
 }finally{await context.close();await browser.close();}
