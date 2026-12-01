@@ -979,7 +979,7 @@ fn document_panel_component(
           summary,
           load,
           remember,
-          change_comments_dialog(id, true, take_focus=false),
+          change_comments_dialog(id, true, take_focus=false, restore=true),
         ]),
       )
     },

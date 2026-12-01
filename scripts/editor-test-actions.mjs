@@ -1,8 +1,9 @@
 // Browser acceptance helpers exercise the same contextual controls as a writer.
-export async function revealTableControls(control) {
+export async function revealTableControls(control, { refreshHover = false } = {}) {
   // A passive control may still be in its exit grace period. Refresh content
   // ownership unless a menu or selection explicitly pins the control.
-  if(await control.evaluate(el=>el.dataset.hoverPinned==='true'&&getComputedStyle(el).pointerEvents!=='none'))return;
+  if (!refreshHover && await control.evaluate(el =>
+    el.dataset.hoverPinned === 'true' && getComputedStyle(el).pointerEvents !== 'none')) return;
   const {table,owner}=await control.evaluate(el=>({table:el.closest('[data-table-id]').dataset.tableId,owner:el.closest('.blocks-surface').id}));
   const page=control.page(),block=page.locator('[id='+JSON.stringify(owner)+'] [data-table-id='+JSON.stringify(table)+']');
   const cell=block.locator(':scope > .blocks-table-scroller > .blocks-table-grid > table > tbody > tr').first().locator(':scope > th,:scope > td').first();
@@ -24,7 +25,10 @@ export async function selectWholeTable(block) {
   const owner=await block.evaluate(el=>el.closest('.blocks-surface').id);
   const tools=page.locator('[data-table-selection='+JSON.stringify(owner)+']');
   for(let attempt=0;attempt<3&&await tools.count();attempt++){await page.keyboard.press('Escape');await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));}
-  await revealTableControls(corner);await corner.click();await tools.locator('[data-grid-toolbar]').waitFor();
+  // The preceding selection can still pin the corner until the next render.
+  await revealTableControls(corner, { refreshHover: true });
+  await corner.click();
+  await tools.locator('[data-grid-toolbar]').waitFor();
   return tools;
 }
 

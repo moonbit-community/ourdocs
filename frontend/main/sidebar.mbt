@@ -358,16 +358,7 @@ fn sidebar(
       } else {
         navigation
       },
-      div(class="sidebar-bottom", [
-        div(class="preview-notice", [
-          icon("lock"),
-          div([
-            @html.strong(@i18n.text(language, "preview.readOnly")),
-            p(@i18n.text(language, "preview.description")),
-          ]),
-        ]),
-        controls,
-      ]),
+      div(class="sidebar-bottom", controls),
       div(
         class="sidebar-resize-handle",
         attrs=Attrs::build()

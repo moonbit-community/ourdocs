@@ -20,7 +20,29 @@ try{
  await cells.last().locator(':scope > .blocks-table-cell-content').evaluate((el,url)=>{const image=document.createElement('div');image.className='blocks-image';image.dataset.selectionMedia='';image.style.cssText='width:120px;height:48px';const img=document.createElement('img');img.src=url;image.append(img);el.append(image);},'data:image/png;base64,'+testPng(120,48).toString('base64'));
  const media=cells.last().locator('[data-selection-media]');await media.locator('img').evaluate(img=>img.decode());
  const selector=outer.locator(':scope > [data-table-axis-controls] > [data-table-axis=row]').last();
- const axis=outer.locator(':scope > [data-table-axis-controls] > [data-table-column-selectors] > [data-table-axis=column]').last();
+ const axis=outer.locator(':scope > .blocks-table-scroller > .blocks-table-grid > [data-table-column-selectors] [data-table-axis=column]').last();
+ const countReadsAfterOverlayChange=()=>surface.evaluate(async root=>{
+  const original=Element.prototype.getBoundingClientRect;
+  let reads=0;
+  Element.prototype.getBoundingClientRect=function(){
+   if(this.matches('[data-table-cell]')&&root.contains(this))reads++;
+   return original.call(this);
+  };
+  const overlay=document.createElement('div');
+  overlay.className='blocks-annotation-lines';
+  try{
+   root.parentElement.append(overlay);
+   await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+   overlay.remove();
+   await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+   return reads;
+  }finally{
+   overlay.remove();
+   Element.prototype.getBoundingClientRect=original;
+  }
+ });
+ await frames();
+ check(await countReadsAfterOverlayChange()===0,'adding and removing a comment overlay does not measure idle tables');
  for(const theme of ['light','dark']){
   await surface.evaluate((el,theme)=>el.dataset.theme=theme,theme);await page.mouse.move(5,5);await frames();
   const before=await Promise.all([sample(inner),sample(code),sample(media)]);
@@ -33,6 +55,9 @@ try{
   await revealTableControls(axis);await axis.click();await panel.locator('[data-grid-toolbar]').waitFor();check(JSON.stringify(await sample(inner))===JSON.stringify(after[0]),'column selections share the same nested-content tint in '+theme);await page.keyboard.press('Escape');await frames();
  }
  await surface.evaluate(el=>delete el.dataset.theme);await revealTableControls(selector);await selector.click();await panel.locator('[data-grid-toolbar]').waitFor();
+ await frames();
+ check(await countReadsAfterOverlayChange()===0,'a comment overlay change does not remeasure an active grid selection');
+ check(await cells.first().getAttribute('data-cell-selected')!==null,'an unrelated overlay does not clear the selected row');
  await mkdir('.preview/table-selection-paint',{recursive:true});await page.screenshot({path:'.preview/table-selection-paint/'+engine+'.png',fullPage:true});
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Table selection paint passed ('+assertions+' assertions; '+engine+').');
 }finally{await context.close();await browser.close();}

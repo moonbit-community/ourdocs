@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium, webkit } from 'playwright';
-import { chooseBlockType } from './editor-test-actions.mjs';
+import { chooseBlockType, openTableActions, revealTableControls } from './editor-test-actions.mjs';
 
 const engine = process.env.OURDOCS_EDITOR_BROWSER || 'chromium';
 const compatibility = process.env.OURDOCS_EDITOR_POLYFILL === '1';
@@ -96,6 +96,54 @@ async function checkHandleOutline(index) {
   await source.hover();
   await outline.waitFor({ state: 'detached' });
 }
+async function checkTableHandleOutline() {
+  await page.goto(process.env.OURDOCS_EDITOR_URL || 'http://127.0.0.1:4501');
+  await surface.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await surface.evaluate(element => {
+    const data = new DataTransfer();
+    data.setData('text/html', '<p>Before</p><table><tr><td>Owner</td><td>Status</td></tr><tr><td>Alice</td><td>Ready</td></tr></table><table><colgroup><col data-ourdocs-column-width="900"><col data-ourdocs-column-width="300"></colgroup><tr><td>Wide</td><td>Table</td></tr></table>');
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  const tables = surface.locator(':scope > [data-table-id]');
+  const narrow = tables.first();
+  await tables.nth(1).waitFor();
+  const menu = await openTableActions(narrow);
+  await menu.locator('[data-menu-item=table-alignment]').hover();
+  await menu.getByRole('menuitemradio', { name: 'Align center' }).click();
+  await menu.waitFor({ state: 'hidden' });
+  await page.keyboard.press('Escape');
+  const inspectOutline = async (table, label) => {
+    const handle = table.locator(':scope > [data-table-axis-controls] > [data-table-block-handle]');
+    await revealTableControls(handle);
+    await handle.hover();
+    await table.locator('xpath=self::*[@data-drag-source-preview]').waitFor();
+    const geometry = await table.evaluate(element => {
+      const viewport = element.querySelector(':scope > .blocks-table-scroller').getBoundingClientRect();
+      const grid = element.querySelector(':scope > .blocks-table-scroller > .blocks-table-grid').getBoundingClientRect();
+      const outline = getComputedStyle(element, '::after');
+      const left = element.getBoundingClientRect().left + parseFloat(outline.left) + parseFloat(outline.marginLeft);
+      return {
+        left,
+        right: left + parseFloat(outline.width),
+        expectedLeft: Math.max(grid.left, viewport.left),
+        expectedRight: Math.min(grid.right, viewport.right),
+        border: outline.borderStyle,
+      };
+    });
+    check(geometry.border === 'dashed' &&
+      Math.abs(geometry.left - geometry.expectedLeft) < 1 &&
+      Math.abs(geometry.right - geometry.expectedRight) < 1,
+    label + ': the dashed border matches the visible table edges: ' + JSON.stringify(geometry));
+    await page.mouse.move(5, 5);
+  };
+  await inspectOutline(narrow, 'Centered narrow table');
+  const wide = tables.nth(1);
+  const scroller = wide.locator(':scope > .blocks-table-scroller');
+  await scroller.evaluate(element => { element.scrollLeft = 40; });
+  check(await scroller.evaluate(element => element.scrollLeft) === 40, 'the wide table is horizontally scrolled');
+  await inspectOutline(wide, 'Horizontally scrolled wide table');
+}
 async function inspect(name, sourceIndex, targetIndex, after, capture = false) {
   const before = await snapshot(), source = before[sourceIndex], target = before[targetIndex];
   const isList = source.depth !== undefined;
@@ -135,6 +183,7 @@ async function inspect(name, sourceIndex, targetIndex, after, capture = false) {
   check(JSON.stringify(restored) === JSON.stringify(before), name + ': one undo restores all block types and levels: ' + JSON.stringify({ before, restored }));
 }
 try {
+  await checkTableHandleOutline();
   await fixture();
   await checkHandleOutline(0);
   await checkHandleOutline(2);

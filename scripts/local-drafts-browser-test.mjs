@@ -137,7 +137,25 @@ try {
   await login(remote, 'charlie'); await openDocument(remote); await bodySynced(remote);
 
   await disconnect();
-  await insert(page, 'LOCAL OFFLINE 中文 🚀 '); await bodyLocal();
+  await page.evaluate(() => {
+    const now = Date.now();
+    window.__draftRealNow = Date.now;
+    Date.now = () => now;
+  });
+  await insert(page, 'LOCAL OFFLINE 中文 🚀 ');
+  await page.locator('[data-body-local-status="saving"]').waitFor({ state: 'attached' });
+  check((await records(page, 'body:alice:welcome:')).length === 0, 'typing leaves the checkpoint queued until the pause');
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.hidden;
+  });
+  await bodyLocal();
+  check((await records(page, 'body:alice:welcome:')).length === 1, 'hiding the page checkpoints even before the pause elapses');
+  await page.evaluate(() => {
+    Date.now = window.__draftRealNow;
+    delete window.__draftRealNow;
+  });
   await page.getByRole('button', { name: /^Edit title:/ }).click();
   await titleInput().fill('Offline title draft');
   await page.locator('[data-title-local-status="saved"]').waitFor({ state: 'attached' });

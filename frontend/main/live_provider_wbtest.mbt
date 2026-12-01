@@ -12,6 +12,35 @@ fn inbox_provider() -> LiveProvider {
 }
 
 ///|
+test "body drafts wait for a pause and keep a deadline during continuous input" {
+  let provider = inbox_provider()
+  defer provider.session.destroy()
+  provider.generation = 1
+  provider.last_edit_at = 100.0
+  provider.checkpoint_deadline = Some(1100.0)
+  assert_false(provider.checkpoint_due(399.0))
+  assert_true(provider.checkpoint_due(400.0))
+  provider.generation = 3
+  provider.last_edit_at = 1000.0
+  assert_false(provider.checkpoint_due(1099.0))
+  assert_true(provider.checkpoint_due(1100.0))
+  provider.local_generation = 3
+  assert_false(provider.checkpoint_due(1100.0))
+}
+
+///|
+test "failed draft writes keep their retry delay while synced edits need no checkpoint" {
+  let provider = inbox_provider()
+  defer provider.session.destroy()
+  provider.generation = 1
+  provider.checkpoint_at = 100.0
+  assert_false(provider.checkpoint_due(1099.0))
+  assert_true(provider.checkpoint_due(1100.0))
+  provider.acknowledged = 1
+  assert_false(provider.checkpoint_due(1100.0))
+}
+
+///|
 test "IME inbox retains causal packets and only the latest full presence snapshot" {
   let provider = inbox_provider()
   defer provider.session.destroy()

@@ -55,20 +55,27 @@ async function aligned(label){
 async function toggleAtMidpoint(button){
  return button.evaluate(async control=>{
   const shell=control.closest('.app-shell'),sidebar=shell.querySelector('.sidebar'),main=shell.querySelector('.main-panel');
-  getComputedStyle(shell).transitionProperty;
+  const before=main.getBoundingClientRect().left;
   control.click();
   const deadline=performance.now()+1000;
-  let transition;
+  let transition,space;
   do{
    await new Promise(done=>requestAnimationFrame(done));
-   [transition]=shell.getAnimations();
+   transition=sidebar.getAnimations().find(animation=>animation.transitionProperty==='transform');
+   space=shell.getAnimations().find(animation=>animation.transitionProperty==='--sidebar-space');
   }while(!transition&&performance.now()<deadline);
   if(!transition)throw new Error('Expected a sidebar transition');
-  transition.pause();transition.currentTime=transition.effect.getTiming().duration/4;
+  const duration=transition.effect.getTiming().duration;
+  transition.pause();transition.currentTime=duration/4;
+  if(space){
+   space.pause();
+   space.currentTime=duration/4;
+  }
   const rail=sidebar.getBoundingClientRect();
-  const frame={width:rail.width,right:rail.right,mainLeft:main.getBoundingClientRect().left,inert:sidebar.inert};
+  const frame={before,width:rail.width,right:rail.right,mainLeft:main.getBoundingClientRect().left,inert:sidebar.inert,spaceDelay:space?.effect.getTiming().delay};
   transition.finish();
-  return frame;
+  space?.finish();
+  return {...frame,after:main.getBoundingClientRect().left};
  });
 }
 try{
@@ -192,7 +199,8 @@ try{
  await page.emulateMedia({reducedMotion:'no-preference'});
  for(const [toggle,closing] of [[collapse,true],[expand,false]]){
   const frame=await toggleAtMidpoint(toggle);
-  check(frame.mainLeft>0&&frame.mainLeft<320&&Math.abs(frame.right-frame.mainLeft)<1&&Math.abs(frame.width-320)<1,'the sidebar and document share a moving edge without squeezing navigation: '+JSON.stringify(frame));
+  check(frame.right>0&&frame.right<320&&Math.abs(frame.width-320)<1,'the fixed-width sidebar slides independently: '+JSON.stringify(frame));
+  check(frame.mainLeft===0&&frame.before===(closing?320:0)&&frame.after===(closing?0:320)&&frame.spaceDelay===(closing?undefined:220),'the document widens before the sidebar exits and narrows after the sidebar enters: '+JSON.stringify(frame));
   check(frame.inert===closing,'the closing sidebar leaves the tab order immediately');
  }
  await page.emulateMedia({reducedMotion:'reduce'});

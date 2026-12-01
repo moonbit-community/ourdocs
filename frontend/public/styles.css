@@ -254,9 +254,9 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .login-footer { padding: 22px 24px 28px; text-align: center; font-size: 12px; color: var(--muted); }
 .error-banner { display: flex; align-items: flex-start; gap: 9px; background: #fff0f0; color: var(--error); font-size: 13px; border-radius: 6px; padding: 11px 13px; margin-top: 18px; }
 .error-banner p { flex: 1; }
-@property --sidebar-open-progress {
+@property --sidebar-space {
   syntax: "<number>";
-  inherits: true;
+  inherits: false;
   initial-value: 1;
 }
 .app-shell {
@@ -265,41 +265,45 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
   --sidebar-width-limit: min(var(--sidebar-max-width), calc(100% - var(--sidebar-main-min)));
   --sidebar-auto-width: clamp(var(--sidebar-min-width), 25dvw, var(--sidebar-max-width));
   --sidebar-track: clamp(var(--sidebar-min-width), var(--sidebar-width, var(--sidebar-auto-width)), var(--sidebar-width-limit));
-  --sidebar-open-progress: 1;
   --sidebar-expand-duration: 220ms;
   --sidebar-collapse-duration: 180ms;
   --sidebar-motion-easing: cubic-bezier(.16, 1, .3, 1);
-  --sidebar-motion-duration: var(--sidebar-expand-duration);
   display: grid;
   /* The sidebar spans both tracks so its contents never squeeze as it slides. */
   grid-template: "sidebar topbar topbar" auto "sidebar main main" minmax(0, 1fr) /
-    calc(var(--sidebar-track) * var(--sidebar-open-progress))
-    calc(var(--sidebar-track) * (1 - var(--sidebar-open-progress))) minmax(0, 1fr);
+    calc(var(--sidebar-track) * var(--sidebar-space))
+    calc(var(--sidebar-track) * (1 - var(--sidebar-space))) minmax(0, 1fr);
   block-size: 100vh;
   block-size: 100dvh;
 }
 /* Chromium also uses the root's vertical boundary policy for the document pane. */
 :root:has(.app-shell) { overflow: clip; overscroll-behavior-x: none; scrollbar-gutter: auto; }
-.app-shell[data-sidebar-collapsed="true"] { --sidebar-open-progress: 0; --sidebar-motion-duration: var(--sidebar-collapse-duration); }
+.app-shell[data-sidebar-collapsed="true"] { --sidebar-space: 0; }
 .sidebar[hidden] { display: none; }
 .sidebar { --sidebar-item-inset: 8px; grid-area: sidebar; display: flex; flex-direction: column; position: relative; min-height: 0; background: var(--sidebar); border-inline-end: 1px solid var(--border); padding-block-start: 26px; }
 @media (width > 820px) {
   .sidebar {
     --sidebar-outer-inset: max(12px, calc(var(--sidebar-nav-gutter, 0px) + 5px));
     grid-column: 1 / 3;
+    z-index: 41;
     padding-inline: var(--sidebar-outer-inset) calc(var(--sidebar-outer-inset) - 1px);
-    margin-inline: calc(-100% * (1 - var(--sidebar-open-progress))) calc(100% * (1 - var(--sidebar-open-progress)));
   }
-  .sidebar[hidden] { display: flex; visibility: hidden; }
   .sidebar .space-switcher { padding-inline: var(--sidebar-item-inset); }
   .sidebar .space-switcher:focus-visible { outline-offset: -3px; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .app-shell { transition: --sidebar-open-progress var(--sidebar-motion-duration) var(--sidebar-motion-easing); }
-  .sidebar-is-resizing .app-shell { transition: none; }
-}
 @media (width > 820px) and (prefers-reduced-motion: no-preference) {
-  .sidebar[hidden] { transition: visibility 0s var(--sidebar-motion-duration); }
+  .app-shell[data-sidebar-collapsed="false"] {
+    transition: --sidebar-space 0s var(--sidebar-expand-duration);
+  }
+  .sidebar { transition: transform var(--sidebar-expand-duration) var(--sidebar-motion-easing); }
+  .sidebar[hidden] {
+    display: flex;
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition: transform var(--sidebar-collapse-duration) var(--sidebar-motion-easing),
+      visibility 0s var(--sidebar-collapse-duration);
+  }
+  .sidebar[hidden]:dir(rtl) { transform: translateX(100%); }
 }
 .sidebar:has(.space-switcher-panel[data-open]) { z-index: 60; }
 .sidebar-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding-inline-end: 2px; }
@@ -340,11 +344,6 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .document-link.selected .icon { color: var(--accent); }
 .sidebar-bottom { margin-top: auto; padding-top: 16px; padding-bottom: 14px; }
 .sidebar-bottom .spaces-navigation { border-top: 1px solid var(--border); padding-top: 12px; }
-.preview-notice { display: flex; gap: 9px; color: var(--muted); padding-block: 14px; padding-inline: var(--sidebar-item-inset); margin-bottom: 8px; }
-.preview-notice > .icon { width: 15px; height: 17px; }
-.preview-notice svg { width: 15px; height: 17px; }
-.preview-notice strong { font-size: 11px; font-weight: 550; }
-.preview-notice p { font-size: 10px; line-height: 1.7; margin-top: 3px; }
 .user-row { display: flex; gap: 9px; align-items: center; flex: none; }
 .user-avatar { width: 32px; height: 32px; display: grid; place-items: center; flex: 0 0 auto; background: #e0eafa; color: #31538a; border-radius: 50%; font-size: 12px; font-weight: 600; }
 .user-info { min-width: 0; max-width: 120px; }
@@ -701,33 +700,30 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .comment-composer textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .comment-composer .primary-button { flex: none; min-block-size: 34px; padding: 6px 12px; }
 .comment-panel-notice { margin-block: 0 10px; color: var(--error); font-size: 13px; }
-@property --document-panel-open-progress {
+@property --document-panel-space {
   syntax: "<number>";
   inherits: true;
   initial-value: 0;
 }
 @media (width > 1050px) {
-  .main-panel:is(:has(> .reading-area), [data-document-panel-retained="true"]) {
+  .main-panel {
     --document-panel-width: 344px;
-    --document-panel-open-progress: 0;
-    --document-panel-motion-duration: var(--sidebar-collapse-duration);
-    margin-inline-end: calc(var(--document-panel-width) * var(--document-panel-open-progress));
+    margin-inline-end: calc(var(--document-panel-width) * var(--document-panel-space));
   }
   .main-panel:is(:has(> .reading-area > .comments-dialog[open]), [data-document-panel-retained="true"]) {
-    --document-panel-open-progress: 1;
-    --document-panel-motion-duration: var(--sidebar-expand-duration);
+    --document-panel-space: 1;
   }
   .reading-area {
     --document-reading-gutter: calc(
-      var(--reading-gutter) * (1 - var(--document-panel-open-progress)) +
-      clamp(20px, 2.5vw, 48px) * var(--document-panel-open-progress)
+      var(--reading-gutter) * (1 - var(--document-panel-space)) +
+      clamp(20px, 2.5vw, 48px) * var(--document-panel-space)
     );
   }
   .comments-dialog {
     position: fixed;
     inset: auto;
     inset-block: var(--workspace-topbar-height) 0;
-    inset-inline-end: calc(var(--document-panel-width) * (var(--document-panel-open-progress) - 1));
+    inset-inline-end: 0;
     inline-size: var(--document-panel-width);
     block-size: auto;
     margin: 0;
@@ -737,15 +733,25 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
   }
 }
 @media (width > 1050px) and (prefers-reduced-motion: no-preference) {
-  .main-panel:is(:has(> .reading-area), [data-document-panel-retained="true"]) {
-    transition: --document-panel-open-progress var(--document-panel-motion-duration) var(--sidebar-motion-easing);
+  /* Reserve space once after entering, and release it as soon as closing starts. */
+  .main-panel:is(:has(> .reading-area > .comments-dialog[open]), [data-document-panel-retained="true"]:has(> .reading-area)) {
+    transition: --document-panel-space 0s var(--sidebar-expand-duration);
+  }
+  .main-panel:has(> .reading-area > .comments-dialog[open][data-document-panel-restored]) {
+    transition: none;
+  }
+  .comments-dialog[open]:not([data-document-panel-restored]) {
+    transition: transform var(--sidebar-expand-duration) var(--sidebar-motion-easing);
   }
   /* Keep the closed dialog painted until its edge clears the viewport. */
   .comments-dialog:not([open]) {
     display: grid;
     visibility: hidden;
-    transition: visibility 0s var(--document-panel-motion-duration);
+    transform: translateX(100%);
+    transition: transform var(--sidebar-collapse-duration) var(--sidebar-motion-easing),
+      visibility 0s var(--sidebar-collapse-duration);
   }
+  .comments-dialog:not([open]):dir(rtl) { transform: translateX(-100%); }
 }
 @media (max-width: 1050px) {
   .reading-area:has(> .comments-dialog[open][data-document-outline="true"]) {
@@ -841,7 +847,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
   .sidebar-heading .sidebar-navigation-trigger { inline-size:var(--ui-touch-target); block-size:var(--ui-touch-target); }
   .sidebar-sheet[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
   .sidebar .sidebar-sheet nav { display: block; margin: 0; padding: 8px 14px; scrollbar-gutter: auto; }
-  .sidebar-heading > .brand, .sidebar-resize-handle, .sidebar nav, .preview-notice { display: none; }
+  .sidebar-heading > .brand, .sidebar-resize-handle, .sidebar nav { display: none; }
   .sidebar-bottom { flex: 1; min-width: 0; margin: 0; padding: 0; }
   .sidebar-bottom .spaces-navigation { border-top: 0; padding-top: 0; }
   .space-switcher { min-inline-size:var(--ui-touch-target); min-block-size:var(--ui-touch-target); justify-content:center; padding:4px; }

@@ -259,7 +259,8 @@ try{
  await page.screenshot({path:join(directory,'documents-desktop.png'),fullPage:true,animations:'disabled'});
  await page.setViewportSize({width:320,height:844});
  await openTrash();await restoreWelcome.click();await toast('Document restored.').waitFor();
- await page.locator('.breadcrumbs').getByRole('link',{name:'Product & Design',exact:true}).click();await page.locator('.document-table').waitFor();
+ await page.locator('.breadcrumbs').getByRole('link', { name: 'Back', exact: true }).click();
+ await page.locator('.document-table').waitFor();
  check((await ids()).includes('welcome'),'mobile users can open Trash, restore a document, and return to their space');
  const toggle=page.getByRole('button',{name:'Reorder documents',exact:true}),firstGrip=firstListRow.locator('.document-grip');
  check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'document controls fit mobile width');

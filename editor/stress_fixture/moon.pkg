@@ -1,0 +1,10 @@
+import {
+  "ourdocs/blocks/collab",
+  "ourdocs/blocks/core",
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/json",
+}
+
+pkgtype(kind: "executable")
+
+supported_targets = "native"

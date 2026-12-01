@@ -1398,7 +1398,11 @@ fn render_blocks(
           .filter(column => data.fill_column != Some(column.id))
           .fold(init=0, (sum, column) => sum + column.width)
         let rows : Map[String, @html.Html] = Map([])
+        // The first row also contributes the table's top border.
+        let mut estimated_height = 1
         for index, row in data.rows {
+          let height = data.row_heights.get(row).unwrap_or(45)
+          estimated_height += height
           let cells : Map[String, @html.Html] = Map([])
           for column_index, column in data.columns {
             if !data.cell_visible(row, column.id) {
@@ -1436,22 +1440,10 @@ fn render_blocks(
             } else {
               attrs
             }
-            let controls = []
-            if !disabled {
-              controls.push(
-                @html.button(
-                  class="blocks-table-cell-select",
-                  attrs=@html.Attrs::build()
-                    .contenteditable("false")
-                    .aria_label(table_labels.cell)
-                    .data_set("table-cell-select", "")
-                    .data_set("hover-affordance", "")
-                    .data_set("table-owner", id)
-                    .data_set("table-target", cell)
-                    .data_set("tooltip", table_labels.cell),
-                  @html.nothing,
-                ),
-              )
+            let attrs = if disabled {
+              attrs
+            } else {
+              attrs.tabindex(0).aria_keyshortcuts("Enter Space")
             }
             let rendered = render_blocks(
               owner,
@@ -1482,21 +1474,14 @@ fn render_blocks(
                 "td"
               },
               attrs,
-              [
-                @html.fragment(controls),
-                @html.div(
-                  class="blocks-table-cell-content blocks-flow",
-                  rendered,
-                ),
-              ],
+              @html.div(class="blocks-table-cell-content blocks-flow", rendered),
             )
           }
           rows[row] = @html.node(
             "tr",
             @html.Attrs::build()
             .data_set("table-row", row)
-            .style("anchor-name", table_anchor(owner, id, "row:" + row))
-            .style("height", "\{data.row_heights.get(row).unwrap_or(45)}px"),
+            .style("height", "\{height}px"),
             cells,
           )
         }
@@ -1508,59 +1493,62 @@ fn render_blocks(
         let tracks : Map[String, @html.Html] = Map([])
         for column in data.columns {
           tracks[column.id] = @html.span(
-            attrs=@html.Attrs::build().style(
-              "anchor-name",
-              table_anchor(owner, id, "column:" + column.id),
-            ),
+            attrs=@html.Attrs::build().data_set("column-track", column.id),
             @html.nothing,
           )
+        }
+        let column_sizes = data.columns
+          .map(column => {
+            if data.fill_column == Some(column.id) {
+              "minmax(80px, 1fr)"
+            } else {
+              "\{column.width}px"
+            }
+          })
+          .join(" ")
+        let attrs = if disabled {
+          attrs
+        } else {
+          attrs.data_set("select-cell-label", table_labels.cell)
         }
         output["table:" + id] = @html.div(
           class="blocks-table",
           attrs=attrs
             .data_set("table-id", id)
             .data_set("block-container", "")
+            .style("--blocks-table-estimated-height", "\{estimated_height}px")
+            .style("--blocks-table-grid-width", width)
+            .style("--blocks-table-columns", column_sizes)
             .aria_label(table_labels.table),
           [
             @html.div(
               class="blocks-table-scroller",
-              attrs=@html.Attrs::build().style(
-                "anchor-name",
-                table_anchor(owner, id, "viewport"),
-              ),
               @html.div(
                 class="blocks-table-grid",
-                attrs=@html.Attrs::build()
-                  .style("anchor-name", table_anchor(owner, id, "grid"))
-                  .style("width", width)
-                  .data_set(
-                    "table-alignment",
-                    if data.alignment is Center {
-                      "center"
-                    } else {
-                      "left"
-                    },
-                  ),
+                attrs=@html.Attrs::build().data_set(
+                  "table-alignment",
+                  if data.alignment is Center {
+                    "center"
+                  } else {
+                    "left"
+                  },
+                ),
                 [
                   @html.div(
-                    class="blocks-table-column-anchors",
+                    class="blocks-table-column-tracks",
                     attrs=@html.Attrs::build()
                       .aria_hidden("true")
-                      .data_set("table-column-anchors", id)
-                      .style(
-                        "grid-template-columns",
-                        data.columns
-                        .map(column => {
-                          if data.fill_column == Some(column.id) {
-                            "minmax(80px, 1fr)"
-                          } else {
-                            "\{column.width}px"
-                          }
-                        })
-                        .join(" "),
-                      ),
+                      .data_set("table-column-tracks", id),
                     tracks,
                   ),
+                  if disabled {
+                    @html.nothing
+                  } else {
+                    @html.fragment([
+                      table_column_selectors(id, data, table_chrome),
+                      table_guide_layer(id),
+                    ])
+                  },
                   @html.node(
                     "table",
                     @html.Attrs::build()

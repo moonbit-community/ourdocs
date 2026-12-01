@@ -12,6 +12,14 @@ suberror LiveBinding {
 }
 
 ///|
+extern "js" fn checkpoint_on_hide(checkpoint : () -> Unit) -> () -> Unit =
+  #|(checkpoint) => {
+  #|  const onVisibility = () => { if (document.hidden) checkpoint(); };
+  #|  document.addEventListener('visibilitychange', onVisibility);
+  #|  return () => document.removeEventListener('visibilitychange', onVisibility);
+  #|}
+
+///|
 fn load_live_binding(
   payload : Error,
   scheduler : &@cmd.Scheduler,
@@ -19,8 +27,9 @@ fn load_live_binding(
   guard payload is LiveBinding(provider, emit) else { return None }
   let mut tagger = emit
   provider.start(() => scheduler.add(tagger(RefreshLive)))
+  let stop_checkpoint = checkpoint_on_hide(() => provider.checkpoint())
   let update_save = listen_update_save(() => {
-    provider.queue_checkpoint()
+    provider.checkpoint()
     if provider.ready {
       provider.flush()
     } else {
@@ -30,6 +39,7 @@ fn load_live_binding(
   Some({
     unload: _ => {
       stop_update_save(update_save)
+      stop_checkpoint()
       provider.destroy()
     },
     update_tagger: payload => {

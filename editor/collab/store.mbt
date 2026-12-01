@@ -40,6 +40,18 @@ priv struct Entry {
 }
 
 ///|
+priv struct BlockProjection {
+  physical : Array[Entry]
+  ordered : Array[Entry]
+}
+
+///|
+fn project_blocks(store : Store) -> BlockProjection {
+  let physical = entries(store)
+  { physical, ordered: ordered_entries(store, physical~), }
+}
+
+///|
 /// The committed document authority. document() returns a domain projection;
 /// submit operations instead of modifying that projection independently.
 pub struct Store {
@@ -645,9 +657,34 @@ fn domain_point(
 
 ///|
 fn Store::anchors(self : Store, selection : @core.Selection) -> Anchors {
+  ensure_table_paragraph(self, selection.anchor.block)
+  if selection.focus.block != selection.anchor.block {
+    ensure_table_paragraph(self, selection.focus.block)
+  }
+  self.projected_anchors(selection, project_blocks(self))
+}
+
+///|
+fn Store::projected_anchors(
+  self : Store,
+  selection : @core.Selection,
+  projection : BlockProjection,
+) -> Anchors {
+  let { physical, ordered, } = projection
+  let anchor = projected_point_anchor(
+    self,
+    physical,
+    ordered,
+    selection.anchor,
+    Before,
+  )
   {
-    anchor: point_anchor(self, selection.anchor, Before),
-    focus: point_anchor(self, selection.focus, Before),
+    anchor,
+    focus: if selection.anchor == selection.focus {
+      anchor
+    } else {
+      projected_point_anchor(self, physical, ordered, selection.focus, Before)
+    },
     created_root: None,
     empty_code: None,
   }
@@ -660,7 +697,7 @@ fn point_anchor(
   point : @core.Point,
   association : @yrs.Assoc,
 ) -> @yrs.StickyIndex {
-  ensure_table_paragraph(store, point)
+  ensure_table_paragraph(store, point.block)
   let physical = entries(store)
   let ordered = ordered_entries(store, physical~)
   projected_point_anchor(store, physical, ordered, point, association)
@@ -701,9 +738,10 @@ fn Store::resolve(self : Store, anchors : Anchors) -> @core.Selection {
     .get_offset(self.doc)
     .map(value => value.index)
     .unwrap_or(a)
+  let { physical, ordered, } = project_blocks(self)
   {
-    anchor: domain_point(self, a, anchors.anchor),
-    focus: domain_point(self, b, anchors.focus),
+    anchor: domain_point(self, a, anchors.anchor, physical~, ordered~),
+    focus: domain_point(self, b, anchors.focus, physical~, ordered~),
   }
 }
 
@@ -802,7 +840,11 @@ fn history(
 }
 
 ///|
-fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
+fn apply_operation(
+  store : Store,
+  operation : @core.Operation,
+  projection? : BlockProjection,
+) -> Unit {
   match operation {
     EditTable(id, edit) => edit_table(store, id, edit)
     ReplaceRange(left, right, value, marks, ids) =>
@@ -813,9 +855,10 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
         value.split("\n").map(v => v.to_owned()).to_array(),
         marks,
         ids,
+        projection?,
       )
     ReplaceParts(left, right, parts, marks, ids) =>
-      replace_ordered_range(store, left, right, parts, marks, ids)
+      replace_ordered_range(store, left, right, parts, marks, ids, projection?)
     MoveTextBlock(id, target, after) => record_move(store, id, target, after)
     MoveListSubtree(ids, target, after) =>
       record_group_move(store, ids, target, after)
@@ -1036,7 +1079,7 @@ fn apply_operation(store : Store, operation : @core.Operation) -> Unit {
         }
       }
     FormatRange(left, right, mark, enabled) => {
-      let spans = raw_spans(store, left, right)
+      let spans = piece_spans(logical_spans(store, left, right))
       let (key, value) = match mark {
         Bold => ("bold", @yrs.Bool(true))
         Italic => ("italic", Bool(true))
@@ -1245,8 +1288,15 @@ fn Store::commit(
   if !merge {
     self.undo.reset()
   }
-  ensure_table_paragraph(self, before.anchor)
-  ensure_table_paragraph(self, before.focus)
+  let prepared : Set[String] = Set([])
+  fn prepare(block : String) {
+    if !prepared.contains(block) {
+      prepared.add(block)
+      ensure_table_paragraph(self, block)
+    }
+  }
+  prepare(before.anchor.block)
+  prepare(before.focus.block)
   for operation in operations {
     let references = match operation {
       InsertTextBlock(reference, _, _, _) | DuplicateTextBlock(reference, _) =>
@@ -1271,18 +1321,28 @@ fn Store::commit(
       _ => []
     }
     for reference in references {
-      ensure_table_paragraph(self, { block: reference, offset: 0, })
+      prepare(reference)
     }
+  }
+  if empty_code is Some((point, _, _)) {
+    prepare(point.block)
   }
   let repairs = list_depth_repairs(self, operations)
   let quote_repairs = quote_path_repairs(self, operations)
+  let projection = project_blocks(self)
   let anchors = {
-    ..self.anchors(before),
+    ..self.projected_anchors(before, projection),
     empty_code: empty_code.map(edit => {
       let (point, marks, created) = edit
       {
         block: point.block,
-        index: point_anchor(self, point, Before),
+        index: projected_point_anchor(
+          self,
+          projection.physical,
+          projection.ordered,
+          point,
+          Before,
+        ),
         marks,
         created,
       }
@@ -1308,8 +1368,16 @@ fn Store::commit(
       for operation in repairs {
         apply_operation(self, operation)
       }
-      for operation in operations {
-        apply_operation(self, operation)
+      for index, operation in operations {
+        // Repair writes and earlier operations can change the block offsets.
+        let projection = if index == 0 &&
+          repairs.is_empty() &&
+          quote_repairs.is_empty() {
+          Some(projection)
+        } else {
+          None
+        }
+        apply_operation(self, operation, projection?)
       }
     },
     origin=b"editor",

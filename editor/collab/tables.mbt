@@ -217,16 +217,18 @@ fn edit_table(store : Store, id : String, edit : @core.TableEdit) -> Unit {
 /// Empty cross-intersections of concurrent row/column inserts have deterministic
 /// identities. Materialization changes no visible document and is idempotent
 /// after projection combines concurrent markers for that same identity.
-fn ensure_table_paragraph(store : Store, point : @core.Point) -> Unit {
+fn ensure_table_paragraph(store : Store, block : String) -> Unit {
+  // TableData::cell derives every virtual paragraph ID from its cell ID.
+  guard block.has_suffix("|p") else { return }
   let physical = entries(store)
-  if physical.any(item => item.id == point.block) {
+  if physical.any(item => item.id == block) {
     return
   }
   let document = store.document()
-  guard document.table_location(point.block) is Some((table, row, column)) else {
+  guard document.table_location(block) is Some((table, row, column)) else {
     return
   }
-  let path = document.quote_paths()[point.block]
+  let path = document.quote_paths()[block]
   let leaves = Set::from_array(
     document.block_leaves(table).map(leaf => leaf.id),
   )
@@ -235,11 +237,11 @@ fn ensure_table_paragraph(store : Store, point : @core.Point) -> Unit {
     .find_first(item => leaves.contains(item.id))
   try! store.doc.transact(
     _ => {
-      put_marker(store.text, store.text.length(), point.block, Paragraph, path)
+      put_marker(store.text, store.text.length(), block, Paragraph, path)
       if reference is Some(item) {
         record_group_move(
           store,
-          [point.block],
+          [block],
           item.id,
           true,
           cell_placement=(table, @core.table_cell_id(table, row, column)),

@@ -11,6 +11,8 @@ const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.p
 page.setDefaultTimeout(15000);
 const panel=page.locator('[data-editor-panel="editor.left"]'),surface=panel.locator('.blocks-surface');
 const block=id=>surface.locator('[data-table-id='+JSON.stringify(id)+']');
+const columnSelectors=id=>block(id).locator(':scope > .blocks-table-scroller > .blocks-table-grid > [data-table-column-selectors] [data-table-axis=column]');
+const tableSelectors=id=>axes(id).locator('[data-table-axis]').or(columnSelectors(id));
 const grid=id=>block(id).locator(':scope > .blocks-table-scroller > .blocks-table-grid > table');
 const axes=id=>block(id).locator(':scope > [data-table-axis-controls]');
 const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
@@ -36,10 +38,10 @@ try{
  const outerCell=grid(outer).locator(':scope > tbody > tr').last().locator(':scope > td').first();
  const opacity=locator=>locator.evaluateAll(nodes=>nodes.map(node=>Number(getComputedStyle(node).opacity)));
  await outerCell.hover();await page.waitForTimeout(260);
- check((await opacity(axes(outer).locator('[data-table-axis]'))).every(value=>value===1),'outer cell hover reveals its own axes');
+ check((await opacity(tableSelectors(outer))).every(value=>value===1),'outer cell hover reveals its own axes');
  await grid(inner).locator('[data-block-id]').last().hover();await page.waitForTimeout(30);await outerCell.hover();await page.waitForTimeout(180);
- check((await opacity(axes(outer).locator('[data-table-axis]'))).every(value=>value===1),'returning to the active table cancels a pending nested hover');
- check((await opacity(axes(inner).locator('[data-table-axis]'))).every(value=>value===0),'outer cell hover does not reveal nested table axes');
+ check((await opacity(tableSelectors(outer))).every(value=>value===1),'returning to the active table cancels a pending nested hover');
+ check((await opacity(tableSelectors(inner))).every(value=>value===0),'outer cell hover does not reveal nested table axes');
  // Insertion-dot pseudo-elements still fade under reduced motion. Wait for the
  // rendered state so a busy runner cannot sample the middle of that transition.
  await page.waitForFunction(id=>{
@@ -49,18 +51,18 @@ try{
  },inner);
  check(await axes(inner).locator('[data-table-insert]').evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node,'::before').opacity==='0')),'outer hover does not reveal nested insertion points');
  await grid(inner).locator('[data-block-id]').last().hover();await page.waitForTimeout(260);
- check((await opacity(axes(inner).locator('[data-table-axis]'))).every(value=>value===1),'inner hover reveals its own axes');
- check((await opacity(axes(outer).locator('[data-table-axis]'))).every(value=>value===0),'inner hover does not reveal outer table axes');
+ check((await opacity(tableSelectors(inner))).every(value=>value===1),'inner hover reveals its own axes');
+ check((await opacity(tableSelectors(outer))).every(value=>value===0),'inner hover does not reveal outer table axes');
  await outerCell.hover();await page.waitForTimeout(260);
- check((await opacity(axes(inner).locator('[data-table-axis]'))).every(value=>value===0),'leaving a nested table hides its axes when hovering an outer cell');
+ check((await opacity(tableSelectors(inner))).every(value=>value===0),'leaving a nested table hides its axes when hovering an outer cell');
 
  await grid(inner).locator('[data-block-id]').first().click();await page.keyboard.press('Home');await page.keyboard.press('Tab');
  await page.waitForFunction(id=>{const el=document.querySelector('[data-editor-panel="editor.left"] .blocks-surface'),entry=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id),leaf=entry.state.leaves.find(leaf=>leaf.text==='Second');return entry.state.focus===leaf.start;},inner);
  await page.keyboard.insertText('!');await page.waitForFunction(()=>[...document.querySelectorAll('[data-editor-panel="editor.left"] [data-block-id]')].some(node=>node.textContent==='!Second'));await converge();
  check((await grid(inner).locator(':scope > tbody > tr').first().locator(':scope > th').last().textContent())==='!Second','Tab follows the inner cell order');
- await grid(outer).locator(':scope > tbody > tr').last().locator('[data-block-id]').first().hover();await page.waitForFunction(id=>[...document.querySelectorAll('[data-editor-panel="editor.left"] [data-table-id]')].find(node=>node.dataset.tableId===id)?.hasAttribute('data-table-hover'),outer);await axes(outer).locator('[data-table-axis=column]').first().click();await panel.locator('[data-grid-toolbar]').waitFor();
+ await grid(outer).locator(':scope > tbody > tr').last().locator('[data-block-id]').first().hover();await page.waitForFunction(id=>[...document.querySelectorAll('[data-editor-panel="editor.left"] [data-table-id]')].find(node=>node.dataset.tableId===id)?.hasAttribute('data-table-hover'),outer);await columnSelectors(outer).first().click();await panel.locator('[data-grid-toolbar]').waitFor();
  check(await surface.locator('[data-cell-selected]').count()===2,'outer column selection excludes inner cells');
- await page.keyboard.press('Escape');await grid(inner).locator('[data-block-id]').first().hover();await page.waitForFunction(id=>[...document.querySelectorAll('[data-editor-panel="editor.left"] [data-table-id]')].find(node=>node.dataset.tableId===id)?.hasAttribute('data-table-hover'),inner);await axes(inner).locator('[data-table-axis=column]').first().click({position:{x:20,y:10}});await panel.locator('[data-grid-toolbar]').waitFor();
+ await page.keyboard.press('Escape');await grid(inner).locator('[data-block-id]').first().hover();await page.waitForFunction(id=>[...document.querySelectorAll('[data-editor-panel="editor.left"] [data-table-id]')].find(node=>node.dataset.tableId===id)?.hasAttribute('data-table-hover'),inner);await columnSelectors(inner).first().click({position:{x:20,y:10}});await panel.locator('[data-grid-toolbar]').waitFor();
  check(await surface.locator('[data-cell-selected]').count()===2,'inner column selection does not select its parent cell');
  const innerIds=await surface.locator('[data-cell-selected]').evaluateAll(nodes=>nodes.map(node=>node.closest('[data-table-id]').dataset.tableId));
  check(innerIds.every(id=>id===inner),'selection paint stays in its structural table');

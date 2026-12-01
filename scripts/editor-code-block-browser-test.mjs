@@ -29,7 +29,12 @@ async function insertBelowCode(fromMenu = false) {
   const code = surface.locator(`[data-block-id=${JSON.stringify(original.id)}]`);
   const header = surface.locator('.blocks-code-container').filter({ has: page.locator(`[data-block-id=${JSON.stringify(original.id)}]`) }).locator('.blocks-code-controls');
   const handle = panel.locator(`[data-block-rail=${JSON.stringify(original.id)}] [data-drag-handle]`);
-  await header.hover();await handle.waitFor();await frames();
+  await panel.locator('[data-command-menu]').waitFor({ state: 'detached' });
+  // A new pointer move is needed if the menu closed while the pointer was already over the header.
+  await page.mouse.move(5, 5);
+  await header.hover();
+  await handle.waitFor();
+  await frames();
   const a = await handle.boundingBox(), b = await header.boundingBox();
   check(Math.abs(a.y + a.height / 2 - b.y - b.height / 2) < 1 && a.x + a.width <= b.x,
     `the code block handle sits in the gutter aligned with the language/copy row: ${JSON.stringify({a,b})}`);

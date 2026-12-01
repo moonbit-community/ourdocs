@@ -74,28 +74,70 @@ async function desktopPanelFrame(button) {
   return button.evaluate(async control => {
     const main = control.closest('#workspace-main');
     const dialog = document.getElementById(control.getAttribute('aria-controls'));
-    getComputedStyle(main).marginInlineEnd;
+    const paper = main.querySelector('.document-paper');
+    const opening = !dialog.open;
+    const before = main.getBoundingClientRect().right;
+    dialog.getBoundingClientRect();
     control.click();
     const deadline = performance.now() + 1000;
-    let motion;
+    let motion, space;
     do {
       await new Promise(resolve => requestAnimationFrame(resolve));
-      motion = main.getAnimations().find(animation => animation.transitionProperty === '--document-panel-open-progress');
+      motion = dialog.getAnimations().find(animation => animation.transitionProperty === 'transform');
+      space = main.getAnimations().find(animation => animation.transitionProperty === '--document-panel-space');
     } while (!motion && performance.now() < deadline);
     if (!motion) throw new Error('Expected the right sidebar to slide');
     const duration = motion.effect.getTiming().duration;
     motion.pause();
-    motion.currentTime = duration / 4;
-    const { left, width } = dialog.getBoundingClientRect();
+    space?.pause();
+    const sample = progress => {
+      motion.currentTime = duration * progress;
+      if (space) space.currentTime = duration * progress;
+      return {
+        left: dialog.getBoundingClientRect().left,
+        mainRight: main.getBoundingClientRect().right,
+        paperWidth: paper.getBoundingClientRect().width,
+      };
+    };
     const frame = {
-      duration, width, revealed: innerWidth - left, gap: left - main.getBoundingClientRect().right,
+      duration, width: dialog.getBoundingClientRect().width, first: sample(.25), second: sample(.5), before,
+      spaceDelay: space?.effect.getTiming().delay,
       interactive: !dialog.inert, visible: getComputedStyle(dialog).visibility === 'visible',
       outlineText: dialog.querySelector('.document-outline-empty')?.textContent,
       scrollRange: main.scrollHeight - main.clientHeight,
     };
     motion.finish();
-    return frame;
+    space?.finish();
+    const expected = before + (opening ? -frame.width : frame.width);
+    return { ...frame, expected, after: main.getBoundingClientRect().right };
   });
+}
+
+async function watchRestoredPanel(page) {
+  await page.evaluate(() => {
+    const main = document.querySelector('#workspace-main');
+    const previous = main.querySelector('.comments-dialog[open]');
+    window.restoredPanelFrame = null;
+    const observer = new MutationObserver(() => {
+      const panel = main.querySelector('.comments-dialog[open]');
+      if (!panel || panel === previous) return;
+      observer.disconnect();
+      window.restoredPanelFrame = {
+        gap: innerWidth - main.getBoundingClientRect().right,
+        inset: innerWidth - panel.getBoundingClientRect().right,
+        sliding: panel.getAnimations().some(animation => animation.transitionProperty === 'transform'),
+        resizing: main.getAnimations().some(animation => animation.transitionProperty === '--document-panel-space'),
+      };
+    });
+    observer.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
+  });
+}
+
+async function assertRestoredPanelStill(page, gap) {
+  await page.waitForFunction(() => window.restoredPanelFrame !== null);
+  const frame = await page.evaluate(() => window.restoredPanelFrame);
+  assert.ok(Math.abs(frame.gap - gap) < 1 && Math.abs(frame.inset) < 1 && !frame.sliding && !frame.resizing,
+    'A restored desktop panel is in its final position as soon as it opens: ' + JSON.stringify(frame));
 }
 
 try {
@@ -108,6 +150,10 @@ try {
   browser = await engine.launch({ headless: true });
   const alice = await login('alice');
   await alice.goto(documentUrl);
+  await saved(alice);
+  const shortBody = 'A short document for checking the panel layout.';
+  await pasteDocument(alice, '<p>' + shortBody + '</p>');
+  await surface(alice).getByText(shortBody, { exact: true }).waitFor();
   await saved(alice);
   assert.equal(await trigger(alice).getAttribute('aria-expanded'), 'false');
   assert.equal(await trigger(alice).getAttribute('aria-haspopup'), null);
@@ -158,8 +204,12 @@ try {
     assert.equal(frame.visible, true);
     assert.equal(frame.outlineText, 'No headings yet.', 'Outline content stays visible throughout the slide');
     assert.equal(frame.scrollRange, 0, 'A short document fits during the sidebar transition');
-    assert.ok(frame.revealed > 0 && frame.revealed < frame.width && Math.abs(frame.gap) < 1,
-      'The fixed-width sidebar slides in sync with the document edge');
+    assert.ok(Math.abs(frame.first.mainRight - (interactive ? frame.before : frame.expected)) < 1 &&
+      frame.first.mainRight === frame.second.mainRight && Math.abs(frame.after - frame.expected) < 1 &&
+      frame.first.paperWidth === frame.second.paperWidth && frame.spaceDelay === (interactive ? duration : undefined),
+    'The document widens before the sidebar exits and narrows after the sidebar enters: ' + JSON.stringify(frame));
+    assert.ok(interactive ? frame.first.left > frame.second.left : frame.first.left < frame.second.left,
+      'The fixed-width sidebar moves independently of the document');
   }
   await rightPanel.waitFor({ state: 'hidden' });
   assert.equal(await scrollRange(scrollport), 0, 'Closing the desktop sidebar leaves no extra scroll range');
@@ -440,6 +490,8 @@ try {
   const panelMargin = () => scrollport.evaluate(viewport => innerWidth - viewport.getBoundingClientRect().right);
   const openMargin = await panelMargin();
   assert.ok(openMargin > 0);
+  await alice.emulateMedia({ reducedMotion: 'no-preference' });
+  await watchRestoredPanel(alice);
   const { promise: nextGate, resolve: releaseNext } = Promise.withResolvers();
   await alice.route('**/api' + nextDocument, async route => {
     await nextGate;
@@ -454,16 +506,25 @@ try {
   }
   await saved(alice);
   await item(alice, 'The outcome we want').waitFor();
+  await assertRestoredPanelStill(alice, openMargin);
   assert.equal(await item(alice, 'Revised overview').count(), 0);
   assert.equal(await panelMargin(), openMargin);
   assert.equal(await sidebarDocument(alice, nextDocument).evaluate(link => link === document.activeElement), true);
+  const restoredClose = await desktopPanelFrame(trigger(alice));
+  assert.equal(restoredClose.duration, 180, 'A restored panel still slides out when closed');
+  const manualReopen = await desktopPanelFrame(trigger(alice));
+  assert.equal(manualReopen.duration, 220, 'Reopening the same panel manually restores its entry transition');
+  assert.equal(manualReopen.spaceDelay, 220, 'Manual reopening delays the document resize until after the slide');
   await rightPanel.getByRole('button', { name: 'Comments', exact: true }).click();
   await comments.getByText('Product notes discussion', { exact: true }).waitFor();
+  await watchRestoredPanel(alice);
   await sidebarDocument(alice, documentUrl).press('Enter');
   await saved(alice);
   await comments.getByText('No open comments.', { exact: true }).waitFor();
+  await assertRestoredPanelStill(alice, openMargin);
   assert.equal(await comments.getByText('Product notes discussion', { exact: true }).count(), 0);
 
+  await alice.emulateMedia({ reducedMotion: 'reduce' });
   await alice.setViewportSize({ width: 800, height: 900 });
   await alice.locator('.comments-dialog:modal').waitFor();
   await alice.goBack();

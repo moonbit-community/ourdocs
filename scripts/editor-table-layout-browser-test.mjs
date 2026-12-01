@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {chromium,webkit} from 'playwright';
+import {revealTableControls} from './editor-test-actions.mjs';
 const engine=process.env.OURDOCS_EDITOR_BROWSER||'chromium',browser=await({chromium,webkit}[engine]).launch({headless:true}),context=await browser.newContext({viewport:{width:1440,height:1100},reducedMotion:'reduce'});
 const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
 const panel=page.locator('[data-editor-panel="editor.left"]'),surface=panel.locator('.blocks-surface');
@@ -20,10 +21,13 @@ try{
  check(await cells.nth(5).locator('h2').evaluate(el=>getComputedStyle(el).marginTop==='0px'&&getComputedStyle(el).marginBottom==='0px'),'headings participate in cell spacing without global heading margins');
  check(await surface.locator(':scope > blockquote').evaluate(el=>getComputedStyle(el).marginBottom)==='0px','document-level quotes have no independent outer margin');
  check(await surface.locator(':scope > .blocks-code-container pre').evaluate(el=>getComputedStyle(el).marginBottom)==='0px','code content adds no separate outer margin');
+ const rowSelector=surface.locator('[data-table-axis=row]').first();
+ await revealTableControls(rowSelector);
  const gaps=await surface.evaluate(el=>{const block=el.querySelector('[data-table-id]'),table=block.querySelector('table').getBoundingClientRect(),row=block.querySelector('[data-table-axis=row]').getBoundingClientRect(),column=block.querySelector('[data-table-axis=column]').getBoundingClientRect();return{row:table.left-row.right,column:table.top-column.bottom};});
  check(Math.abs(gaps.row-3)<.1&&Math.abs(gaps.column-3)<.1,'row and column selectors use the same smaller three-pixel gap');
  for(const zoom of [1.1,1.25,1.5]){
-  await page.evaluate(zoom=>document.documentElement.style.zoom=zoom,zoom);await page.waitForTimeout(100);
+  await page.evaluate(zoom=>document.documentElement.style.zoom=zoom,zoom);
+  await revealTableControls(rowSelector);
   const scaled=await surface.evaluate(el=>{const block=el.querySelector('[data-table-id]'),grid=block.querySelector('table').getBoundingClientRect(),r=block.querySelector('[data-table-axis=row]').getBoundingClientRect(),c=block.querySelector('[data-table-axis=column]').getBoundingClientRect();return{row:grid.left-r.right,column:grid.top-c.bottom};});
   check(Math.abs(scaled.row-3*zoom)<.1&&Math.abs(scaled.column-3*zoom)<.1&&Math.abs(scaled.row-scaled.column)<.04,'selector gaps stay equal under zoom '+zoom+': '+JSON.stringify(scaled));
  }

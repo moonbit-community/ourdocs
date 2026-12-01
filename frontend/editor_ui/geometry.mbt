@@ -44,9 +44,12 @@ fn load_chrome(
     },
     raw => scheduler.add(tagger(Event(raw))),
   )
-  let floating = attach_floating(id, @modal.sync_popup_sheet, () => {
-    refresh_drag_source_preview(drag)
-  })
+  let floating = attach_floating(
+    id,
+    overlay_viewport(),
+    @modal.sync_popup_sheet,
+    () => refresh_drag_source_preview(drag),
+  )
   Some({
     unload: _ => {
       detach_drag(drag)
@@ -318,3 +321,34 @@ fn panel_attrs(kind : String) -> @html.Attrs {
 ///|
 extern "js" fn rail_is_owner(id : String) -> Bool =
   #|id=>document[Symbol.for('ourdocs.rail-owner.v1')]?.id===id
+
+///|
+#external
+priv type OverlayViewport
+
+///|
+/// Measure the visible client area, excluding scrollbar gutters and borders.
+extern "js" fn overlay_viewport() -> OverlayViewport =
+  #| () => (pane) => {
+  #|   const viewport = window.visualViewport;
+  #|   let top = viewport?.offsetTop ?? 0;
+  #|   let left = viewport?.offsetLeft ?? 0;
+  #|   let bottom = viewport ? top + viewport.height : innerHeight;
+  #|   let right = Math.min(document.documentElement.clientWidth, viewport ? left + viewport.width : innerWidth);
+  #|   if (pane) {
+  #|     const bounds = pane.getBoundingClientRect();
+  #|     const paneTop = bounds.top + pane.clientTop, paneLeft = bounds.left + pane.clientLeft;
+  #|     top = Math.max(top, paneTop);
+  #|     left = Math.max(left, paneLeft);
+  #|     bottom = Math.min(bottom, paneTop + pane.clientHeight);
+  #|     right = Math.min(right, paneLeft + pane.clientWidth);
+  #|   }
+  #|   const vertical = (above, below, height, preferAbove) => {
+  #|     const fits = y => y >= top + 8 && y + height <= bottom - 8;
+  #|     const preferred = preferAbove ? above : below;
+  #|     const alternate = preferAbove ? below : above;
+  #|     // With no room on either side, preserve the anchor's preferred offset.
+  #|     return !fits(preferred) && fits(alternate) ? alternate : preferred;
+  #|   };
+  #|   return { top, left, bottom, right, vertical };
+  #| }
