@@ -227,12 +227,8 @@ extern "js" fn attach(
   #|     else{
   #|       const host=surface||menu.offsetParent,base=host?.getBoundingClientRect();
   #|       const left=menu.dataset.menuAlign==='end'?target.right-box.width:target.left;
-  #|       const above = target.top - box.height - 6, below = target.bottom + 6;
-  #|       let top = below;
-  #|       if (below + box.height > bottomEdge - 8) {
-  #|         if (above >= topEdge + 8) top = above;
-  #|         else if (!editorMenu) top = topEdge + 8;
-  #|       }
+  #|       let top = target.bottom + 6;
+  #|       if (top + box.height > bottomEdge - 8) top = Math.max(topEdge + 8, target.top - box.height - 6);
   #|       const x=Math.max(leftEdge+8,Math.min(left,rightEdge-box.width-8));
   #|       set(menu,'left',`${x-(base?.left??0)+(host?.scrollLeft??0)}px`);
   #|       set(menu,'top',`${top-(base?.top??0)+(host?.scrollTop??0)}px`);
@@ -257,10 +253,7 @@ extern "js" fn attach(
   #|       const trigger=document.getElementById(panel.dataset.menuParentItem);if(!trigger)continue;
   #|       const target=trigger.getBoundingClientRect(),host=surface||panel.offsetParent,base=host.getBoundingClientRect();let left=target.right+4;if(left+box.width>rightEdge-8)left=target.left-box.width-4;
   #|       set(panel,'left',`${Math.max(leftEdge+8,Math.min(left,rightEdge-box.width-8))-base.left+host.scrollLeft}px`);
-  #|       const end = target.bottom - box.height;
-  #|       const top = editorMenu
-  #|         ? target.top + box.height > bottomEdge - 8 && end >= topEdge + 8 ? end : target.top
-  #|         : Math.max(topEdge + 8, Math.min(target.top, bottomEdge - box.height - 8));
+  #|       const top = Math.max(topEdge + 8, Math.min(target.top, bottomEdge - box.height - 8));
   #|       set(panel, 'top', `${top - base.top + host.scrollTop}px`);
   #|     }
   #|     panel.style.visibility='visible';

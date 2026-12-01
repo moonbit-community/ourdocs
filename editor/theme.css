@@ -945,14 +945,6 @@ dialog:not(:modal) > .ui-toast-region { display: none; }
 
 .ui-menu[data-menu-anchor="trigger"][data-positioning="anchor"] { position-anchor: var(--ui-menu-anchor); inset: auto; position-area: bottom span-right; justify-self: start; align-self: start; margin: 6px 0; position-try-fallbacks: flip-block, flip-inline, --ui-menu-root-viewport; position-visibility: anchors-visible; }
 .ui-menu[data-menu-anchor="trigger"][data-menu-align="end"][data-positioning="anchor"] { position-area: bottom span-left; justify-self: end; }
-.editor-floating.ui-menu[data-menu-anchor="trigger"][data-positioning="anchor"] {
-  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
-}
-.editor-floating .ui-submenu[data-positioning="anchor"] {
-  top: anchor(top);
-  position-try-fallbacks: flip-inline, --ui-editor-submenu-end, --ui-editor-submenu-end flip-inline;
-}
-@position-try --ui-editor-submenu-end { top: auto; bottom: anchor(bottom); }
 @position-try --ui-menu-root-viewport { position-area: none; left: clamp(8px, anchor(left), calc(100vw - var(--ui-menu-width) - 8px)); top: clamp(8px, calc(anchor(bottom) + 6px), calc(100dvh - var(--ui-menu-height) - 8px)); right: auto; bottom: auto; margin: 0; }
 
 /* Fast feedback belongs to controls, never to the positioning anchors. */
