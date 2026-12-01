@@ -75,10 +75,26 @@ try {
   await stop();await start();await page.reload();await table.waitFor();check(await cells.count()===6,'merged cells survive a backend restart');
   await cells.first().hover();await cells.first().locator('[data-table-cell-select]').click();await toolbar.locator('[data-grid-action=split]').click();
   await page.waitForFunction(()=>document.querySelectorAll('[data-table-content] [data-table-cell]').length===9&&document.querySelector('[data-save-status="saved"]'));await page.reload();await table.waitFor();check(await cells.count()===9,'split state is durable and reloadable');
-  await page.keyboard.press('Escape');const row=table.locator('tr').last(),rowBox=await row.boundingBox();
-  await page.mouse.move(rowBox.x+rowBox.width/2,rowBox.y+rowBox.height-1);await page.mouse.down();await page.mouse.move(rowBox.x+rowBox.width/2,rowBox.y+rowBox.height+69,{steps:5});await page.mouse.up();
-  await page.waitForFunction(()=>document.querySelector('[data-table-content] tr:last-child')?.style.height==='115px'&&document.querySelector('[data-save-status="saved"]'));
-  await stop();await start();await page.reload();await table.waitFor();check(await table.locator('tr').last().evaluate(el=>el.style.height)==='115px','row minimum height survives save and backend restart');
+  await page.keyboard.press('Escape');
+  const row = table.locator('tr').last();
+  const rowBox = await row.boundingBox();
+  const resizeBy = 70;
+  const rowEdge = { x: rowBox.x + rowBox.width / 2, y: rowBox.y + rowBox.height - 1 };
+  await page.mouse.move(rowEdge.x, rowEdge.y);
+  await page.mouse.down();
+  await page.mouse.move(rowEdge.x, rowEdge.y + resizeBy, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForFunction(expectedHeight => {
+    const row = document.querySelector('[data-table-content] tr:last-child');
+    return row && Math.abs(parseFloat(row.style.height) - expectedHeight) <= 1 &&
+      document.querySelector('[data-save-status="saved"]');
+  }, rowBox.height + resizeBy);
+  const resizedMinimum = await row.evaluate(el => el.style.height);
+  await stop();
+  await start();
+  await page.reload();
+  await table.waitFor();
+  check(await row.evaluate(el => el.style.height) === resizedMinimum, 'row minimum height survives save and backend restart');
   await cells.first().hover();await cells.first().locator('[data-table-cell-select]').click();const fill=page.locator('[data-grid-fill]'),fillBox=await fill.boundingBox(),destination=await cells.nth(4).boundingBox();
   await page.mouse.move(fillBox.x+fillBox.width/2,fillBox.y+fillBox.height/2);await page.mouse.down();await page.mouse.move(destination.x+destination.width*.75,destination.y+destination.height*.75,{steps:5});await page.mouse.up();
   await page.waitForFunction(()=>document.querySelectorAll('[data-table-cell]')[4]?.textContent.includes('Persisted header')&&document.querySelector('[data-save-status="saved"]'));
