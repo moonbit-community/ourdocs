@@ -33,7 +33,18 @@ try{
  await surface.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText('/table');await panel.locator('[data-command-id=table]').click();await table.waitFor();
  await page.mouse.move(5,5);await page.waitForTimeout(400);
  check(await controls.evaluate(el=>getComputedStyle(el).display==='none'&&el.getClientRects().length===0),'idle axes have no layout boxes');
- await cells.last().locator('[data-table-cell-select]').focus();
+ check(await surface.locator('[data-table-cell-select]').count()===0,'idle tables do not mount a cell selector');
+ await cells.nth(7).focus();await page.keyboard.press('Tab');
+ check(await cells.last().evaluate(cell=>cell===document.activeElement),'Tab can focus the next cell');
+ const keySelector=cells.last().locator(':scope > [data-table-cell-select]');
+ await keySelector.waitFor();
+ check(await keySelector.getAttribute('aria-label')==='Select cell','keyboard focus reveals the labeled cell selector');
+ await page.keyboard.press('Enter');
+ await panel.locator('[data-grid-toolbar]').waitFor();
+ check(await surface.locator('[data-cell-selected]').count()===1,'keyboard activation selects the focused cell');
+ await page.keyboard.press('Escape');
+ await panel.locator('[data-grid-toolbar]').waitFor({state:'hidden'});
+ await cells.last().focus();
  await controls.waitFor();
  await page.keyboard.press('Tab');
  check(await controls.evaluate(el=>el.contains(document.activeElement)),'Tab from a cell selector reaches the revealed table controls');
@@ -63,6 +74,13 @@ try{
  await page.mouse.move(box.x+40,box.y+20);await page.waitForTimeout(30);
  check(await table.getAttribute('data-table-hover')===null,'briefly crossing a table does not immediately reveal axis controls');
  await page.waitForTimeout(250);check(await opacity(axis)===1,'settling over a table reveals its controls smoothly');
+ const content=cells.nth(3).locator(':scope > .blocks-table-cell-content');
+ const original=await content.elementHandle();
+ await cells.nth(4).hover();
+ check(await surface.locator('[data-table-cell-select]').count()===1&&await cells.nth(4).locator(':scope > [data-table-cell-select]').count()===1,'hover mounts only the current cell selector');
+ check(await content.evaluate((element,previous)=>element===previous,original),'moving the selector preserves cell content identity');
+ await original.dispose();
+ await cells.nth(3).hover();
  const rowReads=await page.evaluate(()=>window.__tableGeometry.rowReads);
  check(rowReads>0,'revealing table controls reads the rendered row geometry');
  for(const region of ['column','row']){
@@ -111,13 +129,13 @@ try{
  const outsideMenu=await cells.nth(5).boundingBox();await page.mouse.move(outsideMenu.x+outsideMenu.width-8,outsideMenu.y+outsideMenu.height-8);await page.waitForTimeout(260);
  check(await opacity(axis)===1,'the table block menu retains its row and column controls');
  check(await page.locator('[data-editor-panel="editor.right"] [data-table-axis]').evaluateAll(nodes=>nodes.every(el=>getComputedStyle(el).opacity==='0')),'table menu ownership does not expose an unrelated editor table');
- check(await opacity(cells.nth(5).locator('[data-table-cell-select]'))===0,'a block menu suppresses cell selector hover');
+ check(await surface.locator('[data-table-cell-select]').count()===0,'a block menu unmounts the passive cell selector');
  const exposed=await cells.nth(5).boundingBox();await page.mouse.move(exposed.x+exposed.width-1,exposed.y+exposed.height/2);await page.waitForTimeout(340);
  check(await page.locator('.blocks-table-boundary-guide[data-visible=true]').count()===0,'a block menu suppresses resize hover through the shared lock');
  await page.keyboard.press('Escape');await panel.locator('[data-menu-component]').waitFor({state:'hidden'});await page.keyboard.press('Escape');await panel.locator('[data-grid-toolbar]').waitFor({state:'hidden'});
  await cells.first().hover();await cells.first().locator('[data-table-cell-select]').click();await panel.locator('[data-grid-toolbar]').waitFor();
  await cells.nth(4).hover();await page.waitForTimeout(300);
- check(await opacity(cells.nth(4).locator('[data-table-cell-select]'))===0,'selection tools suppress other passive cell handles');
+ check(await cells.nth(4).locator('[data-table-cell-select]').count()===0,'selection tools do not mount other passive cell handles');
  check(await surface.locator('[data-table-axis]').evaluateAll(nodes=>nodes.every(el=>getComputedStyle(el).pointerEvents!=='none')),'axis controls required to extend the active selection remain available');
  await surface.locator('[data-table-axis=column]').last().click();await page.waitForFunction(()=>document.querySelector('[data-editor-panel="editor.left"] .blocks-surface')?.dataset.gridAxis==='column');await surface.locator('[data-table-axis=column]').first().click({modifiers:['Shift']});
  await page.waitForFunction(()=>document.querySelectorAll('[data-editor-panel="editor.left"] [data-cell-selected]').length===9);
@@ -170,6 +188,7 @@ try{
   check(!(await touchControls.isVisible()),'touch tables leave controls out of layout before interaction');
   await touchTable.locator('td,th').first().locator('p').tap();
   await touch.waitForFunction(()=>document.querySelector('[data-editor-panel="editor.left"] [data-table-touch]'));
+  check(await touchTable.locator('[data-table-cell-select]').count()===1,'a touch tap mounts the selector for its cell');
   await touchTable.locator(':scope > .blocks-table-scroller > .blocks-table-grid > [data-table-column-selectors] [data-table-axis=column]').first().tap();
   await touch.locator('[data-editor-panel="editor.left"] [data-grid-toolbar]').waitFor();
   check(await editor.getAttribute('data-grid-axis')==='column','tapping a cell exposes touch controls that can select a column');

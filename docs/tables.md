@@ -32,7 +32,7 @@ Documents, quotes, and cells use one shared block flow: first and last children 
 
 ## Selections and controls
 
-Numeric axis controls select rows or columns. Dragging a selector creates a contiguous range; Shift+click extends from the anchor. A cell's top-left control selects that cell. Dragging creates a rectangle; after selecting a cell, Shift+clicking another cell also selects the rectangle. Ordinary content clicks enter editing.
+Numeric axis controls select rows or columns. Dragging a selector creates a contiguous range; Shift+click extends from the anchor. Hovering a cell, focusing it with Tab, or tapping its contents reveals its top-left selector. The selector activates by click or tap. Enter and Space select the cell when it has keyboard focus. Dragging creates a rectangle; after selecting a cell, Shift+clicking another cell also selects the rectangle. Ordinary content clicks enter editing.
 
 Drag selections and fill previews share midpoint thresholds on each axis. They expand only after crossing the next row or column midpoint and contract only after crossing the preceding midpoint. Shift-click remains immediate. Active row/column drop placeholders use a separate drag-feedback layer, so hiding passive hover controls cannot hide the destination.
 

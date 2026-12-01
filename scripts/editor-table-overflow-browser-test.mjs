@@ -29,7 +29,7 @@ try{
  check(isolated.every((item,i)=>item.x===before[i].actual&&item.y<=item.h+1),'stale offscreen control coordinates never enlarge scroll bounds');
  await page.setViewportSize({width:900,height:900});await frames();const narrow=await sizes();check(narrow.some(item=>item.expected>item.client+1&&item.actual>item.client+1),'tables wider than their cells retain real horizontal scrolling');
  const scrolling=surface.locator('.blocks-table-scroller').last();await scrolling.evaluate(el=>el.scrollLeft=60);await frames();
- await scrolling.locator('[data-table-cell-select]').first().evaluate(el=>el.focus({preventScroll:true}));
+ await scrolling.locator('[data-table-cell]').first().evaluate(el=>el.focus({preventScroll:true}));
  const column=await scrolling.evaluate(scroller=>{
   const strip=scroller.querySelector('[data-table-column-selectors]'),selector=strip.querySelector('[data-table-axis]');
   const insert=strip.querySelector('[data-table-insert][data-insert-first=false][data-insert-after=false]');

@@ -74,7 +74,7 @@ try{
   const html=await copyHtml(surface);
   check(await table.getAttribute('data-block-selected')!==null&&html.includes('<table>')&&html.includes('<p>After</p>'),'select all from a table cell or body includes the table and following paragraph');
  }
- await table.locator('[data-table-cell-select]').first().focus();
+ await table.locator('[data-table-cell]').first().focus();
  const keyboardCorner=table.locator(':scope > [data-table-axis-controls] > [data-table-axis=table]');
  await keyboardCorner.waitFor();await keyboardCorner.press('Enter');await toolbar.waitFor();
  await toolbar.press('ControlOrMeta+a');await toolbar.waitFor({state:'hidden'});await frames();

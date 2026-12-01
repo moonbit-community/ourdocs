@@ -1178,6 +1178,7 @@ extern "js" fn register(
   #|      if(entry.inputLocks.size){event.preventDefault();return;}
   #|      if(event.target.closest?.('a[data-block-link],[data-mention-id]'))return;
   #|      if(event.target.closest?.(codeChrome))return;
+  #|      if(event.target.matches?.('[data-table-cell]'))return;
   #|      if(event.target.closest?.(".blocks-todo-control,.blocks-todo-due,.blocks-image button,[data-table-block-handle],[data-table-axis],[data-table-cell-select],[data-table-insert],[data-resize-column],[data-resize-row],[data-heading-toggle]"))return;
   #|      if (manager.active === entry && !entry.state.readOnly) manager.context.focus?.();
   #|      // WebKit can deliver an IME-handled keydown after compositionend.
@@ -1770,7 +1771,7 @@ extern "js" fn register(
   #|            touchSelection = !!doubleTap;
   #|            element.dispatchEvent(new CustomEvent('ourdocs-touch-tap', {
   #|              bubbles: true,
-  #|              detail: event.target.closest('[data-table-id]')?.dataset.tableId,
+  #|              detail: event.target.closest('[data-table-cell]'),
   #|            }));
   #|            beginSelection(event, event.pointerId, doubleTap ? 2 : 1, false);
   #|            schedule(entry);
@@ -1798,7 +1799,12 @@ extern "js" fn register(
   #|        const resize = new ResizeObserver(() => schedule(entry));
   #|        resize.observe(element);
   #|        const mutation = new MutationObserver(records => {
-  #|          if(records.every(record=>record.target.parentElement?.closest('.blocks-code-gutter')||record.target.closest?.('.blocks-code-gutter')))return;
+  #|          if(records.every(record=>{
+  #|            if(record.target.parentElement?.closest('.blocks-code-gutter')||record.target.closest?.('.blocks-code-gutter'))return true;
+  #|            // The selector is transient chrome outside the keyed cell content.
+  #|            return record.type==='childList'&&[...record.addedNodes,...record.removedNodes]
+  #|              .every(node=>node.matches?.('[data-table-cell-select]'));
+  #|          }))return;
   #|          if (entry.annotationMarkers?.length) entry.annotationMarkersDirty = true;
   #|          entry.syntax.schedule();
   #|          // Selection-dependent views may replace equivalent DOM nodes. Rebind

@@ -20,7 +20,7 @@ async function verify(label){
   for(const block of nodes){
    const table=block.querySelector(':scope > .blocks-table-scroller > .blocks-table-grid > table');
    if(!block.contains(document.activeElement)){
-    table.rows[0].cells[0].querySelector(':scope > [data-table-cell-select]').focus({preventScroll:true});
+    table.rows[0].cells[0].focus({preventScroll:true});
    }
    await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
    const grid=table.getBoundingClientRect(),viewport=table.closest('.blocks-table-scroller').getBoundingClientRect();

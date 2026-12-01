@@ -1116,10 +1116,14 @@ dialog:not(:modal) > .ui-toast-region { display: none; }
 .blocks-table th { background: var(--editor-chrome-hover); font-weight: 600; }
 .blocks-table-cell-content { position: relative; min-height: calc(var(--blocks-line-height, 1.6) * 1em); }
 .blocks-table-cell-content .blocks-table { z-index: 1; }
-.blocks-table-cell-select { position: absolute; z-index: 6; left: 1px; top: 1px; width: 12px; height: 12px; padding: 0; border: 0; border-radius: 2px; background: var(--editor-chrome-border); opacity: 0; touch-action: none; transition: opacity 140ms ease-out 120ms; }
+.blocks-table-cell-select { position: absolute; z-index: 6; left: 1px; top: 1px; width: 12px; height: 12px; padding: 0; border: 0; border-radius: 2px; background: var(--editor-chrome-border); touch-action: none; }
 .blocks-table :is([data-table-cell-select], [data-table-axis]) { cursor: crosshair; }
-.blocks-table :is(td,th)[data-cell-hover] > .blocks-table-cell-select, .blocks-table-cell-select:focus-visible { opacity: 1; }
-.blocks-table-cell-select:hover, .blocks-table-cell-select:focus-visible { background: var(--blocks-accent); }
+.blocks-table :is(td, th):focus-visible { outline: 2px solid var(--blocks-accent); outline-offset: -2px; }
+.blocks-table-cell-select:hover, .blocks-table :is(td, th):focus-visible > .blocks-table-cell-select { background: var(--blocks-accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .blocks-table-cell-select { transition: opacity 140ms ease-out 120ms; }
+  @starting-style { .blocks-table-cell-select:not(:hover) { opacity: 0; } }
+}
 /* A composited selection layer tints every child kind without changing content. */
 .blocks-table [data-cell-selected]::after { content: ''; position: absolute; inset: -1px 0 0 -1px; pointer-events: none; z-index: 4; background: var(--blocks-grid-selection-tint); border: solid var(--blocks-accent); border-width: var(--cell-selection-top, 0) var(--cell-selection-right, 0) var(--cell-selection-bottom, 0) var(--cell-selection-left, 0); }
 .blocks-table[data-block-selected] { outline: 2px solid var(--blocks-accent); outline-offset: 2px; }

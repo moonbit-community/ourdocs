@@ -1440,22 +1440,10 @@ fn render_blocks(
             } else {
               attrs
             }
-            let controls = []
-            if !disabled {
-              controls.push(
-                @html.button(
-                  class="blocks-table-cell-select",
-                  attrs=@html.Attrs::build()
-                    .contenteditable("false")
-                    .aria_label(table_labels.cell)
-                    .data_set("table-cell-select", "")
-                    .data_set("hover-affordance", "")
-                    .data_set("table-owner", id)
-                    .data_set("table-target", cell)
-                    .data_set("tooltip", table_labels.cell),
-                  @html.nothing,
-                ),
-              )
+            let attrs = if disabled {
+              attrs
+            } else {
+              attrs.tabindex(0).aria_keyshortcuts("Enter Space")
             }
             let rendered = render_blocks(
               owner,
@@ -1486,13 +1474,7 @@ fn render_blocks(
                 "td"
               },
               attrs,
-              [
-                @html.fragment(controls),
-                @html.div(
-                  class="blocks-table-cell-content blocks-flow",
-                  rendered,
-                ),
-              ],
+              @html.div(class="blocks-table-cell-content blocks-flow", rendered),
             )
           }
           rows[row] = @html.node(
@@ -1524,6 +1506,11 @@ fn render_blocks(
             }
           })
           .join(" ")
+        let attrs = if disabled {
+          attrs
+        } else {
+          attrs.data_set("select-cell-label", table_labels.cell)
+        }
         output["table:" + id] = @html.div(
           class="blocks-table",
           attrs=attrs
