@@ -173,6 +173,66 @@ try {
     await combined.locator('li > [data-list-content] em').textContent() === 'After child',
     'a task between two blocks in Feishu list content keeps its order and owner');
   await reset();
+  // Word desktop retains list definitions outside the selected HTML.
+  const word = [
+    '<html xmlns:w="urn:schemas-microsoft-com:office:word"><head><style>',
+    '@list l3:level1 {mso-level-number-format:decimal;}',
+    '@list l3:level2 {mso-level-number-format:bullet;}',
+    '</style></head><body><div class="WordSection1"><p>Outside the selection</p>',
+    '<!--StartFragment--><h2><b>Office plan</b></h2>',
+    '<p class="MsoListParagraphCxSpFirst" style="mso-list:l3 level1 lfo2">',
+    '<![if !supportLists]><span><span style="mso-list:Ignore">1.&nbsp;</span></span><![endif]>',
+    '<a href="https://example.org/">List owner</a><o:p>&nbsp;</o:p></p>',
+    '<p class="MsoListParagraphCxSpMiddle" style="mso-list:l3 level2 lfo2;margin-left:36pt">',
+    '<!--[if !supportLists]><span style="mso-list:Ignore">•</span><![endif]--><em>Nested bullet</em></p>',
+    '<p class="MsoListParagraphCxSpMiddle"><span style="mso-highlight:yellow"><u>Owned continuation</u></span></p>',
+    '<p class="MsoListParagraphCxSpLast" style="mso-list:l3 level1 lfo2">Second item</p>',
+    '<table class="MsoTableGrid" style="width:360pt"><tr><th colspan="2" valign="middle"><p align="center">Merged title</p></th></tr>',
+    '<tr><td width="60%"><p><b>Cell text</b><br>Soft line</p></td>',
+    '<td width="40%"><p style="mso-list:l3 level1 lfo4"><span style="mso-list:Ignore">1.&nbsp;</span>Table list</p></td></tr></table>',
+    '<!--EndFragment--><p>Also outside</p></div></body></html>',
+  ].join('');
+  await paste({ 'text/html': word, 'text/plain': 'Incorrect plain fallback' });
+  const office = surface(left);
+  const officeOwner = office.locator(':scope > ol > li').first();
+  check(await office.locator('h2 strong').textContent() === 'Office plan' &&
+    await officeOwner.locator('a').textContent() === 'List owner' &&
+    await officeOwner.locator('[data-list-content] ul em').textContent() === 'Nested bullet' &&
+    await officeOwner.locator('[data-list-content] [data-background-color="yellow"] .blocks-underline').textContent() === 'Owned continuation' &&
+    (await text()).startsWith('Office plan\nList owner\nNested bullet\nOwned continuation\nSecond item\n') &&
+    !(await text()).includes('outside'), 'Word fragment boundaries, styled list items and continuations keep their order');
+  const officeTable = office.locator('[data-table-content]');
+  check(await officeTable.locator('col').evaluateAll(cols => cols.map(col => col.style.width).join('|')) === '288px|192px' &&
+    await officeTable.locator('th[colspan="2"]').evaluate(cell => cell.style.textAlign === 'center' && cell.style.verticalAlign === 'middle') &&
+    (await text()).includes('Cell text\u2028Soft line\nTable list') &&
+    await officeTable.locator('td ol > li').textContent() === 'Table list',
+    'Word merges, percentage widths, alignment, soft breaks and lists paste as editable table content');
+  await officeTable.locator('td ol > li').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  const officeExport = (await copy())['text/html'];
+  const externalTable = await page.evaluate(html => {
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    const table = template.content.querySelector('table');
+    return {
+      widths: [...table.querySelectorAll('col')].map(col => col.getAttribute('width')),
+      header: table.rows[0].cells[0].outerHTML,
+      list: table.rows[1].cells[1].querySelector('ol > li').textContent,
+    };
+  }, officeExport);
+  check(externalTable.widths.join('|') === '288|192' && externalTable.list === 'Table list' &&
+    externalTable.header.includes('colspan="2"') && externalTable.header.includes('text-align:center') &&
+    externalTable.header.includes('border:1px solid'), 'copy supplies standard table widths, merges, borders, alignment and list markup');
+  await writeFile(resolve(output, 'copy-office-table.html'), officeExport);
+  await reset();
+  await paste({ 'text/html': '<b id="docs-internal-guid-example" style="font-weight:normal">' +
+    '<h2>Web document</h2><p><span>Plain text</span> <span style="font-weight:700">bold</span> ' +
+    '<i>italic <span style="font-style:normal">upright</span></i></p></b>' });
+  check(await office.locator('h2 strong').count() === 0 &&
+    await office.locator('p strong').allTextContents().then(parts => parts.join()) === 'bold' &&
+    await office.locator('p em').allTextContents().then(parts => parts.join().trim()) === 'italic',
+    'Google Docs wrappers and explicit normal CSS keep emphasis limited to the formatted text');
+  await reset();
   await paste({ 'text/html': '<table><tr><td><p>Outer before</p><table><colgroup><col data-ourdocs-column-width="210"><col></colgroup><tr><th colspan="2">Inner header</th></tr><tr><td><blockquote><p>Inner quote</p></blockquote></td><td><ul><li>Inner list</li></ul></td></tr></table><p>Outer after</p></td></tr></table><p>Outside</p>' });
   await surface(left).locator(':scope > p').last().click();
   await page.keyboard.press('ControlOrMeta+a');

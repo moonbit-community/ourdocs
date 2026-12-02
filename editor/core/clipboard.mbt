@@ -685,8 +685,22 @@ pub fn Fragment::html(
               } else {
                 (tag, "")
               }
+              let style = data.cell_style(id, row, column.id)
+              let horizontal = style.horizontal.css_value()
+              let vertical = style.vertical.css_value()
+              let presentation = if in_cell {
+                " style=\"text-align:\{horizontal};vertical-align:\{vertical}\""
+              } else {
+                let width = if column_span == 1 {
+                  " width=\"\{column.width}\""
+                } else {
+                  ""
+                }
+                width +
+                " style=\"border:1px solid #b6b9bf;padding:4px 8px;text-align:\{horizontal};vertical-align:\{vertical}\""
+              }
               cells.push(
-                "<\{element}\{part} rowspan=\"" +
+                "<\{element}\{part}\{presentation} rowspan=\"" +
                 row_span.to_string() +
                 "\" colspan=\"" +
                 column_span.to_string() +
@@ -714,7 +728,7 @@ pub fn Fragment::html(
               if in_cell {
                 "<span data-ourdocs-nested-part=\"col\"\{attrs}></span>"
               } else {
-                "<col\{attrs}>"
+                "<col width=\"\{column.width}\" style=\"width:\{column.width}px\"\{attrs}>"
               }
             })
             .join("")

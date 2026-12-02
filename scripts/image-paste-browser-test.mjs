@@ -186,6 +186,30 @@ try{
  await alice.keyboard.press('ControlOrMeta+z');
  await mediaCell.waitFor({state:'detached'});
  check((await state()).text==='Start|End','one undo removes the entire combined media paste');
+ await replace('Word source');await select(0,11);
+ const wordMedia = [
+  '<div xmlns:w="urn:schemas-microsoft-com:office:word">',
+  '<p class="MsoListParagraphCxSpFirst" style="mso-list:l0 level1 lfo1">',
+  '<span style="mso-list:Ignore">1.&nbsp;</span>Word item',
+  '<v:shape id="dual" alt="Duplicate representation"><v:imagedata src="file:///word/inline.png"></v:imagedata></v:shape>',
+  '<img src="'+inlineImage+'" v:shapes="dual" alt="Inline Word picture">After inline</p>',
+  '<table><tr><td><p class="MsoNormal"><v:shape id="local">',
+  '<v:imagedata src="file:///word/file.png" o:title="Word table picture"></v:imagedata>',
+  '</v:shape></p><p>After table picture</p></td></tr></table></div>',
+ ].join('');
+ await pasteFiles(['word-picture.png'],{'text/html':wordMedia});
+ const wordImage = surface(alice).locator('td [data-image-attachment]');
+ await wordImage.waitFor();
+ await ready(alice,await wordImage.getAttribute('data-image-attachment'));
+ check(await surface(alice).locator('[data-image-attachment]').count()===2 &&
+  await surface(alice).locator('li > [data-list-content] img[alt="Inline Word picture"]').count()===1 &&
+  await surface(alice).locator('li > [data-list-content]').getByText('After inline').count()===1 &&
+  await wordImage.locator('img').getAttribute('alt')==='Word table picture' &&
+  (await state()).text.includes('After table picture'),
+  'Word image placeholders match clipboard files alongside embedded images and keep their table and list positions');
+ await alice.keyboard.press('ControlOrMeta+z');
+ await wordImage.waitFor({state:'detached'});
+ check((await state()).text==='Word source','mixed Word paste is one undoable edit');
  await replace('Grid source');
  await select(0,11);
  await pasteFiles([],{'text/html':rich});
