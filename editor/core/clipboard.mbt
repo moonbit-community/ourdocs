@@ -545,7 +545,7 @@ pub fn Fragment::html(
   if !self.validate() {
     return ""
   }
-  fn render(blocks : Array[Block]) -> String {
+  fn render(blocks : Array[Block], in_cell : Bool) -> String {
     let out : Array[String] = []
     fn list(
       start : Int32,
@@ -629,42 +629,60 @@ pub fn Fragment::html(
               } else {
                 "td"
               }
+              let (element, part) = if in_cell {
+                ("div", " data-ourdocs-nested-part=\"\{tag}\"")
+              } else {
+                (tag, "")
+              }
               cells.push(
-                "<" +
-                tag +
-                " rowspan=\"" +
+                "<\{element}\{part} rowspan=\"" +
                 row_span.to_string() +
                 "\" colspan=\"" +
                 column_span.to_string() +
                 "\">" +
-                render(data.cell(id, row, column.id)) +
-                "</" +
-                tag +
-                ">",
+                render(data.cell(id, row, column.id), true) +
+                "</\{element}>",
               )
             }
-            rows.push("<tr>" + cells.join("") + "</tr>")
+            let body = cells.join("")
+            rows.push(
+              if in_cell {
+                "<blockquote data-ourdocs-nested-part=\"tr\">\{body}</blockquote>"
+              } else {
+                "<tr>\{body}</tr>"
+              },
+            )
           }
           let columns = data.columns
             .map(column => {
-              "<col data-ourdocs-column-width=\"" +
-              column.width.to_string() +
-              "\" data-ourdocs-fill-column=\"" +
-              (data.fill_column == Some(column.id)).to_string() +
-              "\">"
+              let attrs = " data-ourdocs-column-width=\"" +
+                column.width.to_string() +
+                "\" data-ourdocs-fill-column=\"" +
+                (data.fill_column == Some(column.id)).to_string() +
+                "\""
+              if in_cell {
+                "<span data-ourdocs-nested-part=\"col\"\{attrs}></span>"
+              } else {
+                "<col\{attrs}>"
+              }
             })
             .join("")
-          out.push(
-            "<table><colgroup>" +
-            columns +
-            "</colgroup>" +
-            rows.join("") +
-            "</table>",
-          )
+          let rows = rows.join("")
+          if in_cell {
+            // Feishu drops nested tables but can paste their rows as grouped content.
+            out.push(
+              "<div data-ourdocs-nested-part=\"table\">\{columns}\{rows}</div>",
+            )
+          } else {
+            // Feishu imports this class as an editable document table.
+            out.push(
+              "<table class=\"ace-table\"><colgroup>\{columns}</colgroup><tbody>\{rows}</tbody></table>",
+            )
+          }
           cursor += 1
         }
         Quote(_, children) => {
-          out.push("<blockquote>\{render(children)}</blockquote>")
+          out.push("<blockquote>\{render(children, in_cell)}</blockquote>")
           cursor += 1
         }
         Text(_, kind, _) if kind.is_list() => {
@@ -709,7 +727,7 @@ pub fn Fragment::html(
     out.join("")
   }
   let doc = Document::{ blocks: self.blocks, }.normalize_lists()
-  "<div data-ourdocs-fragment=\"1\" data-open-start=\"\{self.open_start}\" data-open-end=\"\{self.open_end}\" style=\"white-space:pre-wrap\">\{render(doc.blocks)}</div>"
+  "<div data-ourdocs-fragment=\"1\" data-open-start=\"\{self.open_start}\" data-open-end=\"\{self.open_end}\" style=\"white-space:pre-wrap\">\{render(doc.blocks, false)}</div>"
 }
 
 ///|

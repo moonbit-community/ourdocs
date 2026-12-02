@@ -1239,7 +1239,7 @@ test "grid clipboard exports table layout and pastes independent rich cells atom
     .fragment(id, [table.rows[0]], table.columns[:2].map(c => c.id))
     .unwrap()
   assert_true(fragment.validate())
-  assert_true(fragment.html().contains("<table>"))
+  assert_true(fragment.html().contains("<table class=\"ace-table\">"))
   assert_eq(fragment.plain_text(), "Alpha\tBeta")
   assert_true(
     table.accepts_fragment(

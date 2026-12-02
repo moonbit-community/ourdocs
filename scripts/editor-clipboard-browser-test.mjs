@@ -98,6 +98,26 @@ try {
   check(await surface(left).locator('[data-table-content]').count()===1&&await surface(left).locator('[data-table-cell]').count()===2,
     'HTML table import preserves its rectangular cell structure');
   await reset();
+  await paste({ 'text/html': '<table><tr><td><p>Outer before</p><table><colgroup><col data-ourdocs-column-width="210"><col></colgroup><tr><th colspan="2">Inner header</th></tr><tr><td><blockquote><p>Inner quote</p></blockquote></td><td><ul><li>Inner list</li></ul></td></tr></table><p>Outer after</p></td></tr></table><p>Outside</p>' });
+  await surface(left).locator(':scope > p').last().click();
+  await page.keyboard.press('ControlOrMeta+a');
+  const nestedHtml = (await copy())['text/html'];
+  check(nestedHtml.includes('<table class="ace-table">') &&
+    nestedHtml.includes('<blockquote data-ourdocs-nested-part="tr">') &&
+    nestedHtml.indexOf('Outer before') < nestedHtml.indexOf('Inner quote') &&
+    nestedHtml.indexOf('Inner list') < nestedHtml.indexOf('Outer after'),
+    'nested tables export readable row groups in cell order for external paste');
+  await writeFile(resolve(output, 'copy-nested-table.html'), nestedHtml);
+  await reset();
+  await paste({ 'text/html': nestedHtml });
+  const nestedTable = surface(left).locator('[data-table-cell] [data-table-content]');
+  check(await nestedTable.count()===1 &&
+    await nestedTable.locator('th[colspan="2"]').textContent()==='Inner header' &&
+    await nestedTable.locator('col').first().evaluate(col=>col.style.width)==='210px' &&
+    await nestedTable.locator('td blockquote').textContent()==='Inner quote' &&
+    (await nestedTable.locator('td li').textContent())?.trim()==='Inner list',
+    'HTML-only paste restores the nested grid, spans, column widths, and rich cell content');
+  await reset();
   await paste({ 'text/html': '<ol>\n<li>Parent\n  <ul><li>Child</li></ul>\n</li>\n<li>Next</li>\n</ol>' });
   check((await text()).split('\n').map(line => line.trimEnd()).join('\n') === 'Parent\nChild\nNext' && await surface(left).locator('[data-block-id]').count() === 3,
     'HTML indentation around a nested list does not become a phantom paragraph');

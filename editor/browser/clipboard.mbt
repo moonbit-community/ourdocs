@@ -59,7 +59,7 @@ extern "js" fn clipboard_nodes(html : String) -> String =
   #|      if (node.nodeType === Node.TEXT_NODE) return { tag: '#text', text: node.data, attrs: {}, children: [] };
   #|      if (node.nodeType !== Node.ELEMENT_NODE) return null;
   #|      const attrs = {};
-  #|      for (const name of ['type', 'checked', 'data-ourdocs-todo', 'data-checked', 'rowspan', 'colspan', 'href', 'alt', 'class', 'data-language', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end', 'data-ourdocs-text-color', 'data-ourdocs-background-color', 'data-ourdocs-column-width', 'data-ourdocs-fill-column']) {
+  #|      for (const name of ['type', 'checked', 'data-ourdocs-todo', 'data-checked', 'rowspan', 'colspan', 'href', 'alt', 'class', 'data-language', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end', 'data-ourdocs-text-color', 'data-ourdocs-background-color', 'data-ourdocs-column-width', 'data-ourdocs-fill-column', 'data-ourdocs-nested-part']) {
   #|        if (node.hasAttribute(name)) attrs[name] = node.getAttribute(name);
   #|      }
   #|      for (const name of ['font-weight', 'font-style', 'white-space', 'text-decoration', 'text-decoration-line', 'color', 'background-color']) {
@@ -106,6 +106,18 @@ fn html_fragment(html : String) -> @core.Fragment? {
   let own_fragment = nodes.any(node => {
     node.attrs.get("data-ourdocs-fragment") == Some("1")
   })
+  fn restore_nested_table(node : ClipboardNode) -> ClipboardNode {
+    let tag = match (node.tag, node.attrs.get("data-ourdocs-nested-part")) {
+      ("div", Some("table")) => "table"
+      ("blockquote", Some("tr")) => "tr"
+      ("div", Some("th")) => "th"
+      ("div", Some("td")) => "td"
+      ("span", Some("col")) => "col"
+      _ => node.tag
+    }
+    { ..node, tag, children: node.children.map(restore_nested_table), }
+  }
+  let nodes = if own_fragment { nodes.map(restore_nested_table) } else { nodes }
   let mut serial = 0
   fn id() -> String {
     let key = "html:\{serial}"
