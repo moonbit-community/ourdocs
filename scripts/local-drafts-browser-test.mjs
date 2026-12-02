@@ -129,8 +129,12 @@ let other;
 try {
   await start();
   await login(page); await openDocument(); await bodySynced();
-  await page.evaluate(() => navigator.serviceWorker.ready);
-  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  await page.waitForFunction(async () =>
+    (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated');
+  // Navigate after activation so the offline tests start on a controlled page.
+  await page.reload();
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
+  await bodySynced();
   check((await records(page, 'cache:alice:')).length >= 2, 'authorized metadata and body are cached per account');
   other = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const remote = await other.newPage();
