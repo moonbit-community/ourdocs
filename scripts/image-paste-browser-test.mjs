@@ -124,6 +124,81 @@ try{
  await alice.evaluate(()=>navigator.clipboard.writeText(''));
  await alice.locator('[data-clipboard-action=copy]').click();
  check((await copiedImageHtml()).includes('OD clipboard cell B'),'selection toolbar copies the same mixed content');
+ await replace('Source');
+ await select(0,6);
+ const corruptRemote='https://127.0.0.1/private.png';
+ const rich='<div data-lark-html-role="root"><p>Before image</p><table><tr><td><p>Image in cell</p><img src="'+corruptRemote+'" data-lark-image-uri="fixture" alt="Cell picture"><p>After image in cell</p></td></tr></table><p>After table</p></div>';
+ await pasteFiles(['copied-cell.png'],{'text/html':rich});
+ const cellImage=surface(alice).locator('[data-table-cell] [data-image-attachment]');
+ await cellImage.waitFor();
+ const copiedCellId=await cellImage.getAttribute('data-image-attachment');
+ await ready(alice,copiedCellId);
+ check(await cellImage.locator('img').getAttribute('alt')==='Cell picture' &&
+   (await state()).text.includes('Before image')&&(await state()).text.includes('After image in cell'),'image files preserve the surrounding Feishu prose and table cell position');
+ await alice.keyboard.press('ControlOrMeta+z');
+ await cellImage.waitFor({state:'detached'});
+ check((await state()).text==='Source','rich paste undoes as one edit');
+ await select(0,6);
+ await pasteFiles([],{'text/html':rich});
+ await surface(alice).locator('[data-table-cell]').getByText('Cell picture',{exact:true}).waitFor();
+ check((await state()).text.includes('After table')&&await cellImage.count()===0,'unavailable remote images fall back in place and keep adjoining blocks');
+ if(process.env.OURDOCS_TEST_REMOTE_IMAGE_URL){
+  await replace('Remote source');await select(0,13);
+  await pasteFiles([],{'text/html':rich.replace(corruptRemote,process.env.OURDOCS_TEST_REMOTE_IMAGE_URL)});
+  await cellImage.waitFor();
+  const importedId=await cellImage.getAttribute('data-image-attachment');
+  await ready(alice,importedId);
+  check(await cellImage.locator('img').getAttribute('src').then(url=>url.startsWith('/api/documents/')),'successful remote paste renders from a private document attachment');
+ }
+ await replace('Start|End');await select(5,6);
+ const inlineImage='data:image/png;base64,'+sample.toString('base64');
+ const remoteSource=process.env.OURDOCS_TEST_REMOTE_IMAGE_URL||inlineImage;
+ const mixedMedia=[
+  '<div data-lark-html-role="root"><h2><strong>Media heading</strong></h2>',
+  '<blockquote><ul><li data-list="bullet"><div>Media owner</div><ul>',
+  '<div class="ace-line">Owned introduction</div>',
+  '<table class="ace-table"><tr><td colspan="2">',
+  '<ul><li data-list="done"><div>Media reviewed</div></li></ul>',
+  '<blockquote><p>Before inline</p><img alt="Inline diagram" src="'+inlineImage+'"></blockquote>',
+  '<p><em>Between images</em></p><img alt="Unavailable diagram" data-lark-image-uri="missing" src="'+corruptRemote+'">',
+  '<pre><code data-lark-language="JavaScript">const afterFailure = true;</code></pre>',
+  '<img alt="Second diagram" src="'+remoteSource+'"><p>After second</p></td></tr>',
+  '<tr><td>Left cell</td><td>Right cell</td></tr></table>',
+  '<li data-list="bullet"><div>Nested media item</div></li>',
+  '</ul></li></ul></blockquote><p>Media ending</p></div>',
+ ].join('');
+ await pasteFiles([],{'text/html':mixedMedia,'text/plain':'Incorrect plain fallback'});
+ const mediaCell=surface(alice).locator('blockquote li > [data-list-content] td[colspan="2"]');
+ await mediaCell.locator('img[alt="Second diagram"]').waitFor();
+ const blockOrder=await mediaCell.evaluate(cell=>[...cell.querySelectorAll('[data-block-id]')].map(block=>
+  block.querySelector('img')?.alt ?? block.textContent.trim()));
+ check(blockOrder.join('|')==='Media reviewed|Before inline|Inline diagram|Between images|Unavailable diagram|const afterFailure = true;|Second diagram|After second' &&
+  await mediaCell.locator('[data-todo-checkbox]').isChecked() &&
+  await mediaCell.locator('blockquote img[alt="Inline diagram"]').count()===1 &&
+  await mediaCell.locator('em').textContent()==='Between images',
+  'one mixed paste keeps successful and unavailable images in order among tasks, quotes, code and formatted prose');
+ const mediaPeer=surface(charlie).locator('blockquote li > [data-list-content] td[colspan="2"]');
+ await mediaPeer.locator('img[alt="Second diagram"]').waitFor();
+ check(await mediaPeer.locator('img[alt="Inline diagram"]').count()===1 &&
+  (await state()).text.startsWith('Start\nMedia heading\n') &&
+  (await state()).text.endsWith('Media ending\nEnd'),
+  'combined paste replicates with correct ownership and keeps the original focus range boundaries');
+ await alice.keyboard.press('ControlOrMeta+z');
+ await mediaCell.waitFor({state:'detached'});
+ check((await state()).text==='Start|End','one undo removes the entire combined media paste');
+ await replace('Grid source');
+ await select(0,11);
+ await pasteFiles([],{'text/html':rich});
+ await surface(alice).locator('[data-table-cell]').getByText('Cell picture',{exact:true}).waitFor();
+ const gridTable=surface(alice).locator('[data-table-id]');
+ await selectWholeTable(gridTable);
+ const gridHtml='<div data-lark-html-role="root"><table><tr><td><p>Grid destination</p><img alt="Grid picture" src="data:image/png;base64,'+sample.toString('base64')+'"></td></tr></table></div>';
+ await pasteFiles([],{'text/html':gridHtml});
+ await gridTable.getByText('Grid destination',{exact:true}).waitFor();
+ const gridImage=gridTable.locator('img[alt="Grid picture"]');
+ await gridImage.waitFor();
+ check(await gridImage.evaluate(img=>img.closest('[data-table-cell]')!==null),'pasting into a selected grid imports inline image bytes into the matching cell');
+ await alice.keyboard.press('Escape');
  await replace('Quote content');await select(5);await chooseBlockType(alice,'quote');await select(3);await pasteFiles(['quoted.png']);await alice.locator('blockquote [data-image-attachment]').waitFor();check(true,'pasted images remain inside their quote container');
  await replace('');await alice.keyboard.insertText('/table');await alice.locator('[data-command-id=table]').click();await surface(alice).locator('[data-table-cell]').first().locator('p').click();await pasteFiles(['cell.png']);await alice.locator('[data-table-cell] [data-image-attachment]').waitFor();check(true,'cell image paste uses the same upload pipeline');
  const cellId=await alice.locator('[data-table-cell] [data-image-attachment]').getAttribute('data-image-attachment');await ready(alice,cellId);

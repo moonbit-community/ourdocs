@@ -9,11 +9,14 @@ priv struct GridClipboardRequest {
 }
 
 ///|
-/// Native events and toolbar actions use one synchronous fragment codec.
+/// Native events and toolbar actions use the same grid validation.
 fn grid_clipboard_request(
   session : @collab.Session,
   raw : String,
   clipboard_image : (String) -> ClipboardImageRequest?,
+  files : Array[ImageFile],
+  rich_images : Bool,
+  paste : (String, Array[String], Array[String], ClipboardContent) -> Bool,
 ) -> String {
   let empty = empty_clipboard_reply
   let request : GridClipboardRequest = @json.from_json(@json.parse(raw)) catch {
@@ -33,13 +36,13 @@ fn grid_clipboard_request(
       .unwrap_or(empty.to_json().stringify())
   }
   guard request.kind == "paste" &&
-    decode_clipboard_fragment(request.internal, request.html) is Some(fragment) else {
+    decode_clipboard_content(request.internal, request.html, files, rich_images)
+    is Some(content) else {
     return empty.to_json().stringify()
   }
-  let fragment = safe_clipboard_fragment(fragment, view.snapshot.document)
-  guard table.accepts_fragment(rows, columns, fragment) else {
+  guard table.accepts_fragment(rows, columns, content.fragment) &&
+    paste(request.table, rows, columns, content) else {
     return empty.to_json().stringify()
   }
-  session.dispatch(PasteTableCells(request.table, rows, columns, fragment))
   { ..empty, accepted: true, }.to_json().stringify()
 }

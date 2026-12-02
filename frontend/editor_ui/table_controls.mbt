@@ -45,7 +45,7 @@ priv enum GridMsg {
   Pointer(String)
   Menu(@menu.Event)
   Action(String)
-  ClipboardRead(String, String, @core.GridSelection, @core.Fragment?)
+  ClipboardRead(String, String, @core.GridSelection, @browser.ClipboardContent?)
   ClipboardDone(Bool, @core.Fragment?)
 }
 
@@ -66,7 +66,11 @@ priv struct GridEvent {
 
 ///|
 priv suberror TableBinding {
-  TableBinding(String, @rabbita.Emit[GridMsg], (String) -> String)
+  TableBinding(
+    String,
+    @rabbita.Emit[GridMsg],
+    (String, FixedArray[@browser.ImageFile], (@rabbita.Cmd) -> Unit) -> String,
+  )
 }
 
 ///|
@@ -87,9 +91,10 @@ fn load_tables(
     overlay_viewport(),
     @menu.sync,
     @modal.sync_popup_sheet,
-    clipboard,
+    (raw, files) => clipboard(raw, files, command => scheduler.add(command)),
     @browser.copy_clipboard_event,
     @browser.clipboard_event_fragment,
+    @browser.clipboard_event_files,
     raw => scheduler.add(tagger(Pointer(raw))),
   )
   Some({
@@ -502,7 +507,8 @@ fn table_controls(
               @copy.feedback(ok, @i18n.text(language, "clipboard.copied")),
             ]),
           )
-        ClipboardRead(action, table_id, selection, fragment) => {
+        ClipboardRead(action, table_id, selection, content) => {
+          let fragment = content.map(content => content.fragment)
           if action == "probe" {
             return ({ ..state, clipboard: fragment, }, refresh)
           }
@@ -515,6 +521,7 @@ fn table_controls(
               })
             })
           guard valid is Some(fragment) &&
+            content is Some(content) &&
             state.table == table_id &&
             state.selection == selection else {
             return (
@@ -537,14 +544,8 @@ fn table_controls(
               clipboard: Some(fragment),
             },
             @rabbita.batch([
-              editor.command(
-                PasteTableCells(
-                  table_id,
-                  rows,
-                  columns,
-                  @browser.safe_clipboard_fragment(fragment, snapshot.document),
-                ),
-              ),
+              (editor.paste_grid_content)(table_id, rows, columns, content),
+              editor.focus,
               refresh,
             ]),
           )
@@ -570,10 +571,11 @@ fn table_controls(
             }
             return (
               { ..state, clipboard_busy: true, clipboard_error: false, },
-              @browser.read_clipboard_fragment(
-                emit.map(fragment => {
-                  ClipboardRead("paste", state.table, state.selection, fragment)
+              @browser.read_clipboard_content(
+                emit.map(content => {
+                  ClipboardRead("paste", state.table, state.selection, content)
                 }),
+                rich_images=editor.images_enabled,
               ),
             )
           }
@@ -858,7 +860,12 @@ fn table_controls(
             @rabbita.batch([
               @browser.read_clipboard_fragment(
                 emit.map(fragment => {
-                  ClipboardRead("probe", next.table, next.selection, fragment)
+                  ClipboardRead(
+                    "probe",
+                    next.table,
+                    next.selection,
+                    fragment.map(fragment => { fragment, images: None, }),
+                  )
                 }),
               ),
               @cmd.custom_cmd(
@@ -1063,19 +1070,20 @@ extern "js" fn attach_tables(
   overlay_viewport : OverlayViewport,
   sync_menu : (String) -> Unit,
   sync_popup_sheet : (@modal.PopupSheetElement, String, Bool) -> Unit,
-  clipboard : (String) -> String,
+  clipboard : (String, FixedArray[@browser.ImageFile]) -> String,
   copy_clipboard : (@browser.ClipboardEvent, String) -> Bool,
   clipboard_fragment : (@browser.ClipboardEvent) -> String,
+  clipboard_files : (@browser.ClipboardEvent) -> FixedArray[@browser.ImageFile],
   callback : (String) -> Unit,
 ) -> TableBridge =
-  #|(id,feedback,hoverAllowed,overlayViewport,syncMenu,syncPopupSheet,clipboard,copyClipboard,clipboardFragment,callback)=>{
+  #|(id,feedback,hoverAllowed,overlayViewport,syncMenu,syncPopupSheet,clipboard,copyClipboard,clipboardFragment,clipboardFiles,callback)=>{
   #| const abort=new AbortController(),options={signal:abort.signal},owner=()=>document.getElementById(id);
   #| const composition=()=>document.querySelector(`[data-editor-ui="${id}"]`);
   #| const chrome=()=>composition()?.querySelector(':scope > [data-table-selection]');
   #| const emit=(kind,values={})=>callback(JSON.stringify({kind,table:'',target:'',axis:'',width:0,source:'',after:false,anchor_row:'',anchor_column:'',focus_row:'',focus_column:'',...values}));
   #| const registry=document[Symbol.for('ourdocs.table-chrome.v1')] ||= new Map();
   #| document.addEventListener('ourdocs-block-drop',event=>{if(event.detail.owner===id&&chrome())emit('outside');},options);
-  #| const gridRequest=(kind,data={})=>{const root=owner();if(!chrome()||!root?.dataset.gridTable)return null;return clipboard(JSON.stringify({kind,table:root.dataset.gridTable,selection:{mode:root.dataset.gridAxis==='table'?'WholeTable':root.dataset.gridAxis==='column'?'Columns':root.dataset.gridAxis==='row'?'Rows':'Cells',anchor_row:root.dataset.gridAnchorRow,anchor_column:root.dataset.gridAnchorColumn,focus_row:root.dataset.gridFocusRow,focus_column:root.dataset.gridFocusColumn},internal:'',html:'',...data}));};
+  #| const gridRequest=(kind,data={},files=[])=>{const root=owner();if(!chrome()||!root?.dataset.gridTable)return null;return clipboard(JSON.stringify({kind,table:root.dataset.gridTable,selection:{mode:root.dataset.gridAxis==='table'?'WholeTable':root.dataset.gridAxis==='column'?'Columns':root.dataset.gridAxis==='row'?'Rows':'Cells',anchor_row:root.dataset.gridAnchorRow,anchor_column:root.dataset.gridAnchorColumn,focus_row:root.dataset.gridFocusRow,focus_column:root.dataset.gridFocusColumn},internal:'',html:'',...data}),files);};
   #| const remember=internal=>{document[Symbol.for('ourdocs.clipboard.fragment.v1')]=internal;document.dispatchEvent(new Event('ourdocs-clipboard-change'));};
   #| document.addEventListener('ourdocs-clipboard-change',()=>emit('clipboard-changed'),options);
   #| document.addEventListener('copy',event=>{
@@ -1092,7 +1100,7 @@ extern "js" fn attach_tables(
   #|   if(!event.clipboardData)return;
   #|   const internal=clipboardFragment(event);
   #|   const html=event.clipboardData.getData('text/html');
-  #|   const reply=JSON.parse(gridRequest('paste',{internal,html})||'null');
+  #|   const reply=JSON.parse(gridRequest('paste',{internal,html},internal?[]:clipboardFiles(event))||'null');
   #|   emit(reply?.accepted ? 'clipboard-applied' : 'clipboard-rejected');
   #| },{...options,capture:true});
   #| const native=CSS.supports('anchor-name','--table-selection')&&CSS.supports('top','anchor(top)')&&CSS.supports('position-try-fallbacks','flip-block');

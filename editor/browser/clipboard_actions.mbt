@@ -5,7 +5,7 @@ fn clipboard_command(
   session : @collab.Session,
   action : String,
   done : @rabbita.Emit[Bool],
-  receive_images : (Array[ImageFile]) -> @rabbita.Cmd?,
+  receive_images : (String, Array[ImageFile]) -> @rabbita.Cmd?,
   clipboard_image : (String) -> ClipboardImageRequest?,
 ) -> @rabbita.Cmd {
   @cmd.custom_cmd(scheduler => {
@@ -59,9 +59,11 @@ fn clipboard_command(
       let left = doc.offset_of(selection.anchor)
       let right = doc.offset_of(selection.focus)
       let selected = { ..current.snapshot, selection, }
-      if action == "paste" && files.length() > 0 {
+      if action == "paste" &&
+        result.internal.is_empty() &&
+        (!result.html.is_empty() || files.length() > 0) {
         session.dispatch(Select(left, right))
-        if receive_images(files.iter().to_array()) is Some(command) {
+        if receive_images(result.html, files.iter().to_array()) is Some(command) {
           scheduler.add(command)
           scheduler.add(done(true))
           return
@@ -159,22 +161,52 @@ pub extern "js" fn cached_clipboard() -> String =
 pub fn read_clipboard_fragment(
   done : @rabbita.Emit[@core.Fragment?],
 ) -> @rabbita.Cmd {
+  read_clipboard_content(
+    done.map(content => content.map(content => content.fragment)),
+    rich_images=false,
+  )
+}
+
+///|
+pub fn read_clipboard_content(
+  done : @rabbita.Emit[ClipboardContent?],
+  rich_images~ : Bool,
+) -> @rabbita.Cmd {
   @cmd.custom_cmd(scheduler => {
-    clipboard_exchange("paste", "", clipboard_write, (raw, _) => {
+    clipboard_exchange("paste", "", clipboard_write, (raw, files) => {
       let result : ClipboardExchange? = Some(@json.from_json(@json.parse(raw))) catch {
         _ => None
       }
-      let fragment = result.bind(value => {
-        if value.ok {
-          decode_clipboard_fragment(value.internal, value.html)
-        } else {
-          None
+      let content = result.bind(value => {
+        if !value.ok {
+          return None
         }
+        decode_clipboard_content(
+          value.internal,
+          value.html,
+          files.iter().to_array(),
+          rich_images,
+        )
       })
-      scheduler.add(done(fragment))
+      scheduler.add(done(content))
     })
   })
 }
+
+///|
+pub extern "js" fn clipboard_event_files(
+  event : ClipboardEvent,
+) -> FixedArray[ImageFile] =
+  #|event => {
+  #|  const data = event.clipboardData;
+  #|  const files = [...(data?.files || [])].filter(file => file.type.startsWith('image/'));
+  #|  if (!files.length) for (const item of data?.items || []) {
+  #|    if (item.kind !== 'file' || !item.type.startsWith('image/')) continue;
+  #|    const file = item.getAsFile();
+  #|    if (file) files.push(file);
+  #|  }
+  #|  return files;
+  #|}
 
 ///|
 extern "js" fn clipboard_connected(id : String) -> Bool =
@@ -329,8 +361,9 @@ extern "js" fn clipboard_exchange(
   #|   if(action!=='paste'||!navigator.clipboard?.read){finish(false);return;}
   #|   const items=await navigator.clipboard.read();const data={};
   #|   for(const item of items){for(const [type,key] of [[internal,'internal'],['text/html','html'],['text/plain','text']]){
-  #|     if(data[key]||!item.types.includes(type))continue;const blob=await item.getType(type);if(blob.size>limit*4)continue;
-  #|     const value=await blob.text();if(value.length<=limit)data[key]=value;
+  #|     const readLimit = key === 'html' ? 32 * 1024 * 1024 : limit;
+  #|     if(data[key]||!item.types.includes(type))continue;const blob=await item.getType(type);if(blob.size>readLimit*4)continue;
+  #|     const value=await blob.text();if(value.length<=readLimit)data[key]=value;
   #|   }}
   #|   const files=[];
   #|   if(!data.internal)for(const item of items){const type=item.types.find(type=>type.startsWith('image/'));if(type){const blob=await item.getType(type);files.push(new File([blob],'clipboard.'+(type.split('/')[1]||'png'),{type}));}}

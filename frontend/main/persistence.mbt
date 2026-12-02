@@ -249,6 +249,9 @@ fn mounted_document_editor(
         paste_images=(placement, files) => {
           image_emit(PickedImage(placement, files))
         },
+        paste_rich_images=(placement, fragment, files) => {
+          image_emit(PasteRichImages(placement, fragment, files))
+        },
         image_action=(id, kind) => image_emit(ImageEvent("", id, kind)),
         code_language=language.map(language => {
           @i18n.text(language, "editor.codeLanguage")

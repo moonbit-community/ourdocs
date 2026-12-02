@@ -46,13 +46,13 @@ priv struct ClipboardNode {
 ///|
 /// Only inert DOM parsing and bounded serialization live in browser interop.
 /// Tag semantics, mark whitelists and fragment construction belong to MoonBit.
-extern "js" fn clipboard_nodes(html : String) -> String =
-  #|html => {
-  #|  if (!html || html.length > 1048576) return '';
+extern "js" fn clipboard_nodes(html : String, media : Bool) -> String =
+  #|(html, media) => {
+  #|  if (!html || html.length > (media ? 32 * 1024 * 1024 : 1048576)) return '';
   #|  try {
   #|    const template = document.createElement('template');
   #|    template.innerHTML = html;
-  #|    let count = 0;
+  #|    let count = 0, mediaBytes = 0;
   #|    const colors = document.createElement('canvas').getContext('2d');
   #|    const visit = (node, depth) => {
   #|      if (++count > 20000 || depth > 64) throw new Error('Clipboard DOM limit');
@@ -71,6 +71,15 @@ extern "js" fn clipboard_nodes(html : String) -> String =
   #|        if (node.hasAttribute(name)) attrs[name] = node.getAttribute(name);
   #|      }
   #|      if (node.localName === 'img' && node.hasAttribute('data-lark-image-uri')) attrs['data-lark-image'] = 'true';
+  #|      if (media && node.localName === 'img') {
+  #|        const source = node.getAttribute('src') || '';
+  #|        if (/^https:\/\//i.test(source) && source.length <= 4096) attrs.src = source;
+  #|        else if (/^data:image\/(png|jpeg|webp);base64,/i.test(source) &&
+  #|                 source.length <= 14 * 1024 * 1024 && mediaBytes + source.length <= 24 * 1024 * 1024) {
+  #|          mediaBytes += source.length;
+  #|          attrs.src = source;
+  #|        }
+  #|      }
   #|      for (const name of ['font-weight', 'font-style', 'white-space', 'text-decoration', 'text-decoration-line', 'color', 'background-color', 'text-align', 'vertical-align']) {
   #|        const value = node.style?.getPropertyValue(name);
   #|        if (value) {
@@ -104,8 +113,11 @@ extern "js" fn bounded_clipboard_json(value : String) -> String =
   #|}
 
 ///|
-fn html_fragment(html : String) -> @core.Fragment? {
-  let raw = clipboard_nodes(html)
+fn html_fragment(
+  html : String,
+  image_sources? : Array[(String, String)],
+) -> @core.Fragment? {
+  let raw = clipboard_nodes(html, image_sources is Some(_))
   if raw.is_empty() {
     return None
   }
@@ -156,6 +168,15 @@ fn html_fragment(html : String) -> @core.Fragment? {
       alt[:alt.length().min(1000)].to_owned()
     }
   }
+  fn importable_image(node : ClipboardNode) -> Bool {
+    image_sources is Some(_) &&
+    node.tag == "img" &&
+    (!attr(node, "src").is_empty() || feishu_image(node))
+  }
+  fn contains_image(node : ClipboardNode) -> Bool {
+    !ignored(node.tag) &&
+    (importable_image(node) || node.children.any(contains_image))
+  }
   fn block_tag(tag : String) -> Bool {
     [
       "p", "div", "ol", "ul", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "pre",
@@ -164,7 +185,11 @@ fn html_fragment(html : String) -> @core.Fragment? {
   }
   fn contains_blocks(node : ClipboardNode) -> Bool {
     !ignored(node.tag) &&
-    (block_tag(node.tag) || node.children.any(contains_blocks))
+    (
+      importable_image(node) ||
+      block_tag(node.tag) ||
+      node.children.any(contains_blocks)
+    )
   }
   fn marks(
     node : ClipboardNode,
@@ -516,6 +541,9 @@ fn html_fragment(html : String) -> @core.Fragment? {
               list(node, depth + 1, pre, marks(node, marked), flow, false),
             )
             after_children = true
+          } else if feishu && contains_image(node) {
+            flush()
+            owned.append(flow([node], preserve(node, pre), Paragraph, marked))
           } else if !ignored(node.tag) && contains_list(node) {
             content(node.children, marks(node, marked), preserve(node, pre))
           } else {
@@ -555,7 +583,19 @@ fn html_fragment(html : String) -> @core.Fragment? {
       if ignored(node.tag) {
         continue
       }
-      if ["ol", "ul"].contains(node.tag) {
+      if importable_image(node) && image_sources is Some(sources) {
+        flush()
+        if sources.length() >= 16 {
+          out.push(@core.Block::paragraph(id(), image_alt(node)))
+          continue
+        }
+        let number = sources.length().to_string()
+        let slot = "att-" + "0".repeat(32 - number.length()) + number
+        sources.push((slot, attr(node, "src")))
+        out.push(
+          Text(id(), Image(@core.ImageAttributes::new(slot, image_alt(node))), []),
+        )
+      } else if ["ol", "ul"].contains(node.tag) {
         flush()
         out.append(
           list(
@@ -925,6 +965,103 @@ pub fn decode_clipboard_fragment(
     }
   }
   fragment
+}
+
+///|
+pub(all) enum ClipboardImageSource {
+  ClipboardFile(ImageFile)
+  RemoteImage(String)
+}
+
+///|
+pub(all) enum ClipboardDestination {
+  TextSelection(Bytes, Bytes)
+  TableCells(String, Array[String], Array[String])
+}
+
+///|
+pub(all) struct ClipboardContent {
+  fragment : @core.Fragment
+  images : Array[(String, ClipboardImageSource)]?
+}
+
+///|
+fn decode_clipboard_content(
+  internal : String,
+  html : String,
+  files : Array[ImageFile],
+  rich_images : Bool,
+) -> ClipboardContent? {
+  if decode_clipboard_fragment(internal, "") is Some(fragment) {
+    return Some({ fragment, images: None, })
+  }
+  if rich_images &&
+    decode_clipboard_images(html, files) is Some((fragment, sources)) {
+    return Some({ fragment, images: Some(sources), })
+  }
+  html_fragment(html).map(fragment => { fragment, images: None, })
+}
+
+///|
+fn decode_clipboard_images(
+  html : String,
+  files : Array[ImageFile],
+) -> (@core.Fragment, Array[(String, ClipboardImageSource)])? {
+  guard html.contains("<img") || html.contains("<IMG") else { return None }
+  let sources : Array[(String, String)] = []
+  guard html_fragment(html, image_sources=sources) is Some(fragment) &&
+    !sources.is_empty() else {
+    return None
+  }
+  let matched_files = files.length() == sources.length()
+  let inputs : Array[(String, ClipboardImageSource)] = []
+  for index, source in sources {
+    let (slot, url) = source
+    let inline = clipboard_data_image(url)
+    if inline.get(0) is Some(file) {
+      inputs.push((slot, ClipboardFile(file)))
+    } else if matched_files {
+      inputs.push((slot, ClipboardFile(files[index])))
+    } else if url.has_prefix("https://") {
+      inputs.push((slot, RemoteImage(url)))
+    }
+  }
+  Some((fragment, inputs))
+}
+
+///|
+extern "js" fn clipboard_data_image(source : String) -> FixedArray[ImageFile] =
+  #|source => {
+  #|  const format = /^data:image\/(png|jpeg|webp);base64,/i.exec(source);
+  #|  if (!format) return [];
+  #|  try {
+  #|    const bytes = Uint8Array.from(atob(source.slice(format[0].length)), byte => byte.charCodeAt(0));
+  #|    if (!bytes.length || bytes.length > 10485760) return [];
+  #|    const extension = format[1].toLowerCase();
+  #|    return [new File([bytes], 'clipboard-image.' + extension, { type: 'image/' + extension })];
+  #|  } catch { return []; }
+  #|}
+
+///|
+pub fn resolve_clipboard_images(
+  fragment : @core.Fragment,
+  imported : Map[String, @core.ImageAttributes],
+) -> @core.Fragment {
+  fn images(blocks : Array[@core.Block]) -> Array[@core.Block] {
+    blocks.map(block => {
+      match block {
+        Quote(id, children) => Quote(id, images(children))
+        Table(id, data) => Table(id, data.map_cells(id, images))
+        Text(id, Image(attrs), _) =>
+          match imported.get(attrs.attachment_id) {
+            Some(image) => Text(id, Image({ ..image, alt: attrs.alt, }), [])
+            None => @core.Block::paragraph(id, attrs.alt)
+          }
+        _ => block
+      }
+    })
+  }
+  { ..fragment, blocks: images(fragment.blocks), }
 }
 
 ///|

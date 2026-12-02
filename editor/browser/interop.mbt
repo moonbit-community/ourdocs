@@ -7,12 +7,13 @@ extern "js" fn register(
   clipboard : (String) -> String,
   copy_clipboard : (ClipboardEvent, String) -> Bool,
   clipboard_fragment : (ClipboardEvent) -> String,
-  paste_images : (FixedArray[ImageFile]) -> Bool,
+  clipboard_files : (ClipboardEvent) -> FixedArray[ImageFile],
+  paste_images : (String, FixedArray[ImageFile]) -> Bool,
   begin_text_move : (Int32, Int32) -> ((String, Int32, String) -> Unit)?,
   input_context : InputContext,
   syntax : SyntaxBridge,
 ) -> Bridge =
-  #|(id, initial, callback, clipboard, copyClipboard, clipboardFragment, pasteImages, beginTextMove, inputContext, syntax) => {
+  #|(id, initial, callback, clipboard, copyClipboard, clipboardFragment, clipboardFiles, pasteImages, beginTextMove, inputContext, syntax) => {
   #|  const key = Symbol.for('ourdocs.blocks.input.v1');
   #|  if (!document[key]) {
   #|    const selectionName = 'ourdocs-blocks-selection';
@@ -1563,10 +1564,10 @@ extern "js" fn register(
   #|          event.preventDefault();
   #|          if (!event.clipboardData || entry.inputLocks.size || entry.state.readOnly || manager.composing) return;
   #|          const internal = clipboardFragment(event);
-  #|          const files=[...(event.clipboardData.files||[])].filter(file=>file.type.startsWith('image/'));
-  #|          if(!files.length)for(const item of event.clipboardData.items||[]){if(item.kind==='file'&&item.type.startsWith('image/')){const file=item.getAsFile();if(file)files.push(file);}}
-  #|          if(files.length&&!internal&&!entry.plainPaste&&entry.pasteImages(files)){entry.plainPaste=false;return;}
+  #|          const files = clipboardFiles(event);
   #|          const read = type => { const value = event.clipboardData.getData(type); return value.length <= 1048576 ? value : ''; };
+  #|          const html = event.clipboardData.getData('text/html');
+  #|          if(!internal&&!entry.plainPaste&&(html||files.length)&&entry.pasteImages(html,files)){entry.plainPaste=false;return;}
   #|          entry.clipboard(JSON.stringify({ kind: 'paste', internal: internal.length <= 1048576 ? internal : '',
   #|            html: read('text/html'), text: read('text/plain'), plain: entry.plainPaste }));
   #|          entry.plainPaste = false;

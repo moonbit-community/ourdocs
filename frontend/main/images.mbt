@@ -63,6 +63,16 @@ priv enum ImageMsg {
   RefreshImages
   PickImage(@browser.ImagePlacement)
   PickedImage(@browser.ImagePlacement, Array[@browser.ImageFile])
+  PasteRichImages(
+    @browser.ClipboardDestination,
+    @core.Fragment,
+    Array[(String, @browser.ClipboardImageSource)],
+  )
+  ResolvedRichImages(
+    @browser.ClipboardDestination,
+    @core.Fragment,
+    Map[String, @core.ImageAttributes],
+  )
   HashedImage(
     @browser.ImagePlacement,
     @browser.ImageFile,
@@ -318,6 +328,61 @@ fn Images::update(
           _ => empty_image_file()
         }
       })
+    }
+    PasteRichImages(placement, fragment, sources) => {
+      if self.session.view().read_only || self.session.view().composing {
+        return @rabbita.none
+      }
+      self.notice = if sources.is_empty() { "" } else { "image.preparing" }
+      @rabbita.perform(
+        imported => emit(ResolvedRichImages(placement, fragment, imported)),
+        () => {
+          let imported = Map([])
+          for (slot, source) in sources {
+            if self.disposed {
+              break
+            }
+            let image = self.import_clipboard_image(source) catch { _ => None }
+            if image is Some(image) {
+              imported[slot] = image
+            }
+          }
+          imported
+        },
+      )
+    }
+    ResolvedRichImages(placement, fragment, imported) => {
+      let view = self.session.view()
+      guard !self.disposed && !view.read_only && !view.composing else {
+        self.notice = ""
+        return @rabbita.none
+      }
+      let resolved = @browser.resolve_clipboard_images(fragment, imported)
+      let incoming : @core.Document = { blocks: fragment.blocks, }
+      self.notice = if incoming
+        .leaves()
+        .any(leaf => {
+          leaf.kind is Image(attrs) && !imported.contains(attrs.attachment_id)
+        }) {
+        "image.failed"
+      } else {
+        ""
+      }
+      match placement {
+        TextSelection(anchor, focus) =>
+          if self.session.resolve_selection(anchor, focus) is Some(selection) {
+            let document = view.snapshot.document
+            let start = document.offset_of(selection.anchor)
+            let end = document.offset_of(selection.focus)
+            self.session.dispatch_group([
+              Select(start, end),
+              PasteFragment(resolved),
+            ])
+          }
+        TableCells(table, rows, columns) =>
+          self.session.dispatch(PasteTableCells(table, rows, columns, resolved))
+      }
+      self.tick(emit)
     }
     PickedImage(placement, files) => {
       if self.session.view().read_only ||

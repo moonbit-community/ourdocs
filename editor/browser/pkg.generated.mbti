@@ -15,6 +15,8 @@ import {
 // Values
 pub fn cached_clipboard() -> String
 
+pub fn clipboard_event_files(ClipboardEvent) -> FixedArray[ImageFile]
+
 pub fn clipboard_event_fragment(ClipboardEvent) -> String
 
 pub fn code_settings_icon() -> @html.Html
@@ -23,7 +25,7 @@ pub fn copy_clipboard_event(ClipboardEvent, String) -> Bool
 
 pub fn copy_text(String, (Bool) -> Unit) -> Unit
 
-pub fn create(@collab.Session, label~ : @rabbita.Val[String], unsupported~ : @rabbita.Val[String], on_change? : @cmd.Emit[@core.Document], code_language? : @rabbita.Val[String], code_language_picker? : (CodeLanguagePicker) -> @html.Html, code_language_renderer? : @rabbita.Val[CodeLanguageRenderer], code_display_options? : @rabbita.Val[CodeSettingsRenderer], copy_code? : @rabbita.Val[String], copy_feedback? : @rabbita.Val[CodeCopyLabels], code_copy_button? : (CodeCopyButton) -> @html.Html, plain_text? : @rabbita.Val[String], word_wrap? : @rabbita.Val[String], code_view_labels? : @rabbita.Val[CodeViewLabels], continue_writing? : @rabbita.Val[String], paragraph_placeholder? : @rabbita.Val[String], heading_fold_labels? : @rabbita.Val[HeadingFoldLabels], selection_handle_labels? : @rabbita.Val[(String, String)], table_labels? : @rabbita.Val[TableLabels], table_block_actions? : @rabbita.Val[String], table_fill_column_label? : @rabbita.Val[String], todo_label? : @rabbita.Val[String], todo_due_badge? : @rabbita.Val[TodoDueRenderer], images? : @rabbita.Val[Map[String, ImageDisplay]], image_labels? : @rabbita.Val[ImageLabels], choose_image? : (ImagePlacement) -> @cmd.Cmd, paste_images? : (ImagePlacement, Array[ImageFile]) -> @cmd.Cmd, image_action? : (String, String) -> @cmd.Cmd, clipboard_image? : (String) -> ClipboardImageRequest?, backspace_at_start? : () -> @cmd.Cmd) -> Editor
+pub fn create(@collab.Session, label~ : @rabbita.Val[String], unsupported~ : @rabbita.Val[String], on_change? : @cmd.Emit[@core.Document], code_language? : @rabbita.Val[String], code_language_picker? : (CodeLanguagePicker) -> @html.Html, code_language_renderer? : @rabbita.Val[CodeLanguageRenderer], code_display_options? : @rabbita.Val[CodeSettingsRenderer], copy_code? : @rabbita.Val[String], copy_feedback? : @rabbita.Val[CodeCopyLabels], code_copy_button? : (CodeCopyButton) -> @html.Html, plain_text? : @rabbita.Val[String], word_wrap? : @rabbita.Val[String], code_view_labels? : @rabbita.Val[CodeViewLabels], continue_writing? : @rabbita.Val[String], paragraph_placeholder? : @rabbita.Val[String], heading_fold_labels? : @rabbita.Val[HeadingFoldLabels], selection_handle_labels? : @rabbita.Val[(String, String)], table_labels? : @rabbita.Val[TableLabels], table_block_actions? : @rabbita.Val[String], table_fill_column_label? : @rabbita.Val[String], todo_label? : @rabbita.Val[String], todo_due_badge? : @rabbita.Val[TodoDueRenderer], images? : @rabbita.Val[Map[String, ImageDisplay]], image_labels? : @rabbita.Val[ImageLabels], choose_image? : (ImagePlacement) -> @cmd.Cmd, paste_images? : (ImagePlacement, Array[ImageFile]) -> @cmd.Cmd, paste_rich_images? : (ClipboardDestination, @core.Fragment, Array[(String, ClipboardImageSource)]) -> @cmd.Cmd, image_action? : (String, String) -> @cmd.Cmd, clipboard_image? : (String) -> ClipboardImageRequest?, backspace_at_start? : () -> @cmd.Cmd) -> Editor
 
 pub fn decode_clipboard_fragment(String, String, plain? : Bool) -> @core.Fragment?
 
@@ -33,9 +35,13 @@ pub fn encode_clipboard_fragment(@core.Fragment, clipboard_image? : (String) -> 
 
 pub fn input_events(String, @cmd.Emit[InputEvent]) -> @sub.Sub
 
+pub fn read_clipboard_content(@cmd.Emit[ClipboardContent?], rich_images~ : Bool) -> @cmd.Cmd
+
 pub fn read_clipboard_fragment(@cmd.Emit[@core.Fragment?]) -> @cmd.Cmd
 
 pub fn remember_clipboard(String) -> Unit
+
+pub fn resolve_clipboard_images(@core.Fragment, Map[String, @core.ImageAttributes]) -> @core.Fragment
 
 pub fn safe_clipboard_fragment(@core.Fragment, @core.Document) -> @core.Fragment
 
@@ -48,6 +54,16 @@ pub fn write_clipboard_fragment(@core.Fragment, @cmd.Emit[Bool], clipboard_image
 // Errors
 
 // Types and methods
+pub(all) struct ClipboardContent {
+  fragment : @core.Fragment
+  images : Array[(String, ClipboardImageSource)]?
+}
+
+pub(all) enum ClipboardDestination {
+  TextSelection(Bytes, Bytes)
+  TableCells(String, Array[String], Array[String])
+}
+
 #external
 pub type ClipboardEvent
 
@@ -55,6 +71,11 @@ pub type ClipboardEvent
 pub(all) struct ClipboardImageRequest {
   path : String
   owner : String
+}
+
+pub(all) enum ClipboardImageSource {
+  ClipboardFile(ImageFile)
+  RemoteImage(String)
 }
 
 pub(all) struct CodeCopyButton {
@@ -140,8 +161,9 @@ pub(all) struct Editor {
   images_enabled : Bool
   choose_image : (ImagePlacement) -> @cmd.Cmd
   clipboard : (String, @cmd.Emit[Bool]) -> @cmd.Cmd
-  grid_clipboard : (String) -> String
+  grid_clipboard : (String, FixedArray[ImageFile], (@cmd.Cmd) -> Unit) -> String
   copy_grid_fragment : (@core.Fragment, @cmd.Emit[Bool]) -> @cmd.Cmd
+  paste_grid_content : (String, Array[String], Array[String], ClipboardContent) -> @cmd.Cmd
 }
 pub fn Editor::command(Self, @core.Command) -> @cmd.Cmd
 pub fn Editor::commands(Self, Array[@core.Command]) -> @cmd.Cmd
