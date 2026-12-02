@@ -144,6 +144,37 @@ async function fixture(t, configure) {
 const contentPath = id => `/api/documents/welcome/attachments/${id}/content`;
 const metadataPath = id => `/api/documents/welcome/attachments/${id}`;
 
+test('remote image import requires document editing and rejects internal destinations', async t => {
+  const f = await fixture(t);
+  const alice = await f.login();
+  const importImage = (url, cookie, request_id = randomBytes(16).toString('hex')) =>
+    f.request('/api/documents/welcome/attachments/remote-image', { cookie, method: 'POST', json: { url, request_id } });
+  assert.equal((await importImage('https://127.0.0.1/image.png')).status, 401);
+  for (const url of [
+    'http://example.com/image.png',
+    'https://127.0.0.1/image.png',
+    'https://[::1]/image.png',
+    'https://user@example.com/image.png',
+    'https://example.com:8443/image.png',
+  ]) {
+    assert.equal((await importImage(url, alice)).status, 422, url);
+  }
+  const publicImage = process.env.OURDOCS_TEST_REMOTE_IMAGE_URL;
+  if (publicImage) {
+    const requestId = randomBytes(16).toString('hex');
+    const response = await importImage(publicImage, alice, requestId);
+    assert.equal(response.status, 200, await response.clone().text());
+    const image = await response.json();
+    assert.ok(image.width > 0 && image.height > 0);
+    const original = await f.request(contentPath(image.attachment_id), { cookie: alice });
+    assert.equal(original.status, 200);
+    const prepared = await f.request(metadataPath(image.attachment_id) + '/image', { cookie: alice });
+    assert.equal(prepared.status, 200);
+    assert.equal(prepared.headers.get('content-type'), 'image/png');
+    assert.deepEqual((await importImage(publicImage, alice, requestId)).status, 200);
+  }
+});
+
 async function upload(f, cookie, attachment, bytes = sample) {
   const response = await f.request(contentPath(attachment.id), { cookie, method: 'PUT', body: bytes });
   assert.equal(response.status, 200, await response.clone().text());

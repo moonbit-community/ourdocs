@@ -91,6 +91,8 @@ fn attachment_failure(error : Error) -> (Int32, String) {
       (413, "The upload exceeds its reserved size.")
     @attachment_storage.UploadInvalid =>
       (422, "The upload does not match its reserved size, digest or file type.")
+    @attachment_storage.RemoteImageUnavailable =>
+      (422, "The remote image is unavailable.")
     @async.TimeoutError =>
       (408, "The attachment operation timed out. Retry the request.")
     _ =>

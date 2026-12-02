@@ -9,6 +9,8 @@ import {
 // Values
 pub async fn decode_image(String, String, Int32) -> DecodedImage
 
+pub async fn download_remote_image(String, String, Int32) -> RemoteImage
+
 pub fn image_content_type(BytesView) -> String?
 
 pub fn new_staging_name() -> String
@@ -20,6 +22,8 @@ pub async fn receive(&@io.Reader, String, Int32, Int32, String, String) -> Unit
 pub fn valid_object_key(String) -> Bool
 
 // Errors
+pub suberror RemoteImageUnavailable
+
 pub(all) suberror StorageError {
   InvalidStorageConfig(String)
   StorageUnavailable
@@ -93,6 +97,12 @@ pub async fn ObjectStore::delete(Self, String) -> Unit
 pub fn ObjectStore::identity(Self) -> String
 pub async fn ObjectStore::put(Self, String, String, Int32, String, image? : Bool) -> Unit
 pub async fn ObjectStore::read(Self, String, Int32, async (&@io.Reader) -> Unit) -> Unit
+
+pub(all) struct RemoteImage {
+  size : Int32
+  sha256 : String
+  content_type : String
+}
 
 pub(all) struct S3Config {
   endpoint : String
