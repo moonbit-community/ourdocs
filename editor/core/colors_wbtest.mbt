@@ -42,6 +42,12 @@ test "theme values resolve the same color identity and clipboard exports keys wi
   assert_true(
     fragment.html().contains("data-ourdocs-background-color=\"lightYellow\""),
   )
-  assert_true(fragment.html().contains("background-color:#fff895"))
+  assert_true(
+    fragment.html().contains("background-color:rgba(255,246,122,0.8)"),
+  )
+  assert_eq(
+    BackgroundColor::from_css("rgba(255, 246, 122, 0.8)"),
+    Some(background),
+  )
   assert_false(fragment.to_json().stringify().contains("#"))
 }

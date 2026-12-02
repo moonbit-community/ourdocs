@@ -529,7 +529,7 @@ fn clipboard_inline(runs : Array[Run]) -> String {
         Foreground(color) =>
           "<span data-ourdocs-text-color=\"\{color.key()}\" style=\"color:\{color.light_hex()}\">\{html}</span>"
         Background(color) =>
-          "<span data-ourdocs-background-color=\"\{color.key()}\" style=\"background-color:\{color.light_hex()}\">\{html}</span>"
+          "<span data-ourdocs-background-color=\"\{color.key()}\" style=\"background-color:\{color.clipboard_css()}\">\{html}</span>"
         Code => "<code>\{html}</code>"
         Link(url) => "<a href=\"\{clipboard_escape(url)}\">\{html}</a>"
         Mention(_) => html

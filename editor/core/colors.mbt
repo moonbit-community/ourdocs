@@ -220,7 +220,30 @@ pub fn BackgroundColor::from_key(value : String) -> BackgroundColor? {
 }
 
 ///|
-/// External HTML colors are accepted only when they match a product theme swatch.
+// Feishu exports these swatches as translucent colors. Its HTML importer
+// recognizes these exact values; the opaque swatches already match ours.
+let clipboard_background_aliases : Array[(BackgroundColor, String)] = [
+  (LightOrange, "rgba(254,212,164,0.8)"),
+  (LightYellow, "rgba(255,246,122,0.8)"),
+  (LightGreen, "rgba(183,237,177,0.8)"),
+  (LightBlue, "rgba(186,206,253,0.7)"),
+  (LightPurple, "rgba(205,178,250,0.7)"),
+  (Gray, "rgba(222,224,227,0.8)"),
+  (Blue, "rgba(78,131,253,0.55)"),
+  (Purple, "rgba(147,90,246,0.55)"),
+]
+
+///|
+fn BackgroundColor::clipboard_css(self : BackgroundColor) -> String {
+  clipboard_background_aliases
+  .iter()
+  .find_first(pair => pair.0 == self)
+  .map(pair => pair.1)
+  .unwrap_or(self.light_hex())
+}
+
+///|
+/// External HTML colors must match a theme swatch or a known clipboard alias.
 pub fn BackgroundColor::from_css(value : String) -> BackgroundColor? {
   match value.to_lower() {
     "#f2f3f5" | "#353940" => Some(LightGray)
@@ -238,6 +261,13 @@ pub fn BackgroundColor::from_css(value : String) -> BackgroundColor? {
     "#62d256" | "#365c36" => Some(Green)
     "#9ebbfe" | "#354f78" => Some(Blue)
     "#c4a4fa" | "#593d77" => Some(Purple)
+    css if css.has_prefix("rgba(") => {
+      let css = css.replace_all(old=" ", new="")
+      clipboard_background_aliases
+      .iter()
+      .find_first(pair => pair.1 == css)
+      .map(pair => pair.0)
+    }
     _ => None
   }
 }

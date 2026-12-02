@@ -60,7 +60,9 @@ test "mixed selections expose only common formatting and clipboard retains color
   let fragment = state.current.fragment().unwrap()
   assert_true(fragment.html().contains("<u>"))
   assert_true(fragment.html().contains("color:#245bdb"))
-  assert_true(fragment.html().contains("background-color:#fff895"))
+  assert_true(
+    fragment.html().contains("background-color:rgba(255,246,122,0.8)"),
+  )
   assert_eq(fragment.plain_text(), "Alp")
   assert_eq(
     formatting_state().apply(Select(0, 5)).apply(PasteFragment(fragment)).current.document.leaves()[0].runs[0].marks,

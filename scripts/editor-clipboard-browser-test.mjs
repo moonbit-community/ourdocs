@@ -173,6 +173,47 @@ try {
     await combined.locator('li > [data-list-content] em').textContent() === 'After child',
     'a task between two blocks in Feishu list content keeps its order and owner');
   await reset();
+  const feishuHighlights = [
+    ['lightGray', 'rgb(242,243,245)'],
+    ['lightRed', 'rgb(251,191,188)'],
+    ['lightOrange', 'rgba(254,212,164,0.8)'],
+    ['lightYellow', 'rgba(255,246,122,0.8)'],
+    ['lightGreen', 'rgba(183,237,177,0.8)'],
+    ['lightBlue', 'rgba(186,206,253,0.7)'],
+    ['lightPurple', 'rgba(205,178,250,0.7)'],
+    ['gray', 'rgba(222,224,227,0.8)'],
+    ['darkGray', 'rgb(187,191,196)'],
+    ['red', 'rgb(247,105,100)'],
+    ['orange', 'rgb(255,165,61)'],
+    ['yellow', 'rgb(255,233,40)'],
+    ['green', 'rgb(98,210,86)'],
+    ['blue', 'rgba(78,131,253,0.55)'],
+    ['purple', 'rgba(147,90,246,0.55)'],
+  ];
+  await paste({ 'text/html': '<div data-lark-html-role="root"><p>' +
+    feishuHighlights.map(([key, css]) => '<span style="background-color:' + css + '">' + key + '</span>').join(' ') +
+    '</p></div>' });
+  const importedHighlights = () => surface(left).locator('[data-background-color]').evaluateAll(nodes =>
+    nodes.map(node => [node.getAttribute('data-background-color'), node.textContent]));
+  const expectedHighlights = feishuHighlights.map(([key]) => [key, key]);
+  check(JSON.stringify(await importedHighlights()) === JSON.stringify(expectedHighlights),
+    'all 15 native Feishu background colors import with the correct semantic keys');
+  await select(0, 0, 0, expectedHighlights.map(([key]) => key).join(' ').length);
+  const highlightCopy = (await copy())['text/html'];
+  const exportedHighlights = await page.evaluate(html => {
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    return [...template.content.querySelectorAll('[data-ourdocs-background-color]')].map(node =>
+      [node.getAttribute('data-ourdocs-background-color'), node.style.backgroundColor.replaceAll(' ', '')]);
+  }, highlightCopy);
+  check(JSON.stringify(exportedHighlights) === JSON.stringify(feishuHighlights),
+    'clipboard HTML writes all 15 Feishu CSS values along with OurDocs color keys');
+  await writeFile(resolve(output, 'copy-feishu-highlights.html'), highlightCopy);
+  await reset();
+  await paste({ 'text/html': highlightCopy.replaceAll(/ data-ourdocs-background-color="[^"]*"/g, '') });
+  check(JSON.stringify(await importedHighlights()) === JSON.stringify(expectedHighlights),
+    'all 15 backgrounds survive an HTML-only round trip with the semantic keys removed');
+  await reset();
   // Word desktop retains list definitions outside the selected HTML.
   const word = [
     '<html xmlns:w="urn:schemas-microsoft-com:office:word"><head><style>',

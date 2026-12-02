@@ -18,6 +18,8 @@ List content paragraphs export as continuation lines within their parent list it
 
 Outer tables paste into Feishu as editable document tables, including merged cells and rich cell content. An inner table exports its rows as grouped content within the containing cell so Feishu retains their contents. OurDocs reconstructs the nested grid, spans, and column widths from the HTML markers.
 
+Clipboard HTML uses Feishu-compatible CSS values for all 15 text highlights, including translucent swatches. OurDocs keeps the semantic color keys for its own round trips and recognizes the corresponding CSS values when those keys are absent.
+
 Only selected content is copied. Selecting a parent's text does not implicitly copy unselected descendants. Selected list runs are rebased so that a copied child does not require an absent parent. A partially selected quote container is opened; a wholly selected quote retains its container. Fragment IDs describe local topology and are replaced by destination IDs when pasted. Existing target text keeps its own identity.
 
 ## Insertion behavior
