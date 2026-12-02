@@ -494,7 +494,7 @@ try {
   assert.deepEqual(moveRequests.at(-1), { folder_id: renamedId });
   await sidebar.locator('[data-document-folder="' + renamedId + '"]').getByRole('link', { name: moving.title, exact: true }).waitFor();
 
-  const tree = sidebar.locator('nav');
+  const tree = sidebar.locator('.sidebar-tree');
   const rootList = tree.locator('.sidebar-documents[data-document-folder=""]');
   const rootMarker = rootList.and(tree.locator('[data-drop]'));
   async function dragToRootEnd(source, marker = rootMarker) {

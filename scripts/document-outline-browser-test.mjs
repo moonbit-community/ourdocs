@@ -253,7 +253,9 @@ try {
   await alice.waitForFunction(() => document.activeElement?.matches('.topbar-document-tools .document-outline-trigger'));
   for (const width of [1440, 650]) {
     await alice.setViewportSize({ width, height: 900 });
-    assert.ok(await dockedTools.evaluate(tools => {
+    await alice.waitForFunction(() => {
+      const tools = document.querySelector('.topbar-document-tools');
+      if (!tools) return false;
       const bar = tools.closest('.workspace-topbar');
       const crumb = bar.querySelector('.breadcrumbs').getBoundingClientRect();
       const bounds = tools.getBoundingClientRect();
@@ -261,7 +263,7 @@ try {
       return bounds.left - crumb.right >= 5 && bounds.right < account.left &&
         account.right <= bar.getBoundingClientRect().right &&
         getComputedStyle(tools).borderInlineEndWidth === '1px';
-    }), 'The docked tools and the breadcrumb stay separated at width ' + width);
+    }, null, { timeout: 5000 });
     if (width === 1440) assert.ok((await breadcrumb.boundingBox()).width < breadcrumbWidth);
   }
   await alice.setViewportSize({ width: 375, height: 667 });
