@@ -477,7 +477,7 @@ try {
   assert.equal(persisted.structure.locations[moving.id], buffaloId);
   assert.deepEqual(persisted.documents.filter(doc => persisted.structure.locations[doc.id] === buffaloId).map(doc => doc.id), targetOrder);
 
-  const rootDrop = sidebar.getByRole('link', { name: 'All documents', exact: true });
+  const rootDrop = sidebar.locator('.sidebar-tree-heading[data-folder-drop-target]');
   await dragDocument(alice, movingLink, rootDrop);
   const toRoot = applied(moving.id);
   await alice.mouse.up();

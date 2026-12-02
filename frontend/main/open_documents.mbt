@@ -8,6 +8,7 @@ priv struct OpenDocumentState {
   limit : Int32
   pinned : Array[Document]
   pins_busy : Bool
+  pins_loading : Bool
   history : Array[OpenedDocument]
 }
 
@@ -23,6 +24,7 @@ let empty_open_documents : OpenDocumentState = {
   recent: [],
   pinned: [],
   pins_busy: false,
+  pins_loading: false,
   history: [],
   limit: default_open_document_limit,
 }
@@ -252,6 +254,7 @@ fn open_documents_component(
         ..empty_open_documents,
         recent,
         pins_busy: true,
+        pins_loading: true,
         limit: read_open_document_limit(owner),
       }
       open_ids.val = state
@@ -317,7 +320,7 @@ fn open_documents_component(
             request_pinned_documents(MovePin(id, before), owner, emit),
           )
         PinnedDocumentsLoaded(change, response) => {
-          let idle = { ..state, pins_busy: false, }
+          let idle = { ..state, pins_busy: false, pins_loading: false, }
           if response.status == 401 {
             return (idle, expired)
           }
@@ -574,7 +577,7 @@ extern "js" fn focus_open_document(id : String) -> Unit =
   #|  const rows = document.querySelector('.sidebar-open-documents');
   #|  const link = [...(rows?.querySelectorAll('.sidebar-open-link') ?? [])]
   #|    .find(link => link.getAttribute('href') === '/documents/' + id);
-  #|  (link || document.querySelector('.sidebar-tree-heading > .nav-link'))?.focus({preventScroll: true});
+  #|  (link || document.querySelector('.sidebar-heading .brand'))?.focus({preventScroll: true});
   #|}
 
 ///|

@@ -6,12 +6,14 @@ priv struct WorkspacePage {
   document_tools : @html.Html
   show_document_breadcrumb : Bool
   document_panel_available : Bool
+  document_loading : Bool
 }
 
 ///|
 fn workspace_page(
   content : @html.Html,
   document_panel_available~ : Bool = false,
+  document_loading~ : Bool = false,
 ) -> WorkspacePage {
   {
     content,
@@ -19,6 +21,7 @@ fn workspace_page(
     document_tools: nothing,
     show_document_breadcrumb: false,
     document_panel_available,
+    document_loading,
   }
 }
 
@@ -71,6 +74,7 @@ fn reader_component(
             workspace_page(
               loading_view(language, false),
               document_panel_available=true,
+              document_loading=true,
             )
           })
         Ready(data) => {

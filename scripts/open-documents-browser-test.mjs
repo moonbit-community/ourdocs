@@ -104,12 +104,12 @@ async function expectAlignedSidebarActions(page, { touch = false } = {}) {
   if (!touch) triggers.push(page.locator('.sidebar-collapse'));
   const boxes = await Promise.all(triggers.map(trigger => trigger.boundingBox()));
   for (const box of boxes) {
-    assert.ok(Math.abs(box.x - boxes[0].x) < 1, 'Sidebar actions share the same horizontal column');
+    assert.ok(Math.abs(box.x - boxes[0].x) < 1, 'Sidebar actions share the same horizontal column: ' + JSON.stringify(boxes));
     assert.equal(box.width, touch ? 44 : 30);
     assert.equal(box.height, touch ? 44 : 32);
   }
   if (touch) return;
-  await page.locator('.sidebar-tree-heading > a').hover({ position: { x: 10, y: 10 } });
+  await page.locator('.sidebar-tree-heading > .nav-caption').hover({ position: { x: 10, y: 10 } });
   for (const trigger of triggers) {
     assert.equal(await trigger.evaluate(button => getComputedStyle(button).backgroundColor), 'rgba(0, 0, 0, 0)');
   }
@@ -225,7 +225,7 @@ try {
     assert.equal(response.status(), 201, await response.text());
     documents.push((await response.json()).id);
   }
-  await alice.getByRole('link', { name: 'All documents', exact: true }).click();
+  await alice.locator('.sidebar-heading .brand').click();
   for (const [index, id] of documents.slice(0, 4).entries()) {
     await treeLink(alice, id).click();
     await alice.waitForURL('**/documents/' + id);
@@ -273,10 +273,10 @@ try {
   assert.equal(fetches.get(documents[3]), 1);
 
   const treeHeading = alice.locator('.sidebar-tree-heading');
-  const workspaceLink = treeHeading.getByRole('link', { name: 'All documents', exact: true });
-  assert.equal(await alice.getByRole('link', { name: 'All documents', exact: true }).count(), 1);
+  const workspaceCaption = treeHeading.getByRole('heading', { name: 'All documents', exact: true });
+  assert.equal(await treeHeading.getByRole('link').count(), 0);
   assert.equal(await alice.getByText('IN THIS SPACE', { exact: true }).count(), 0);
-  assert.ok(await workspaceLink.isVisible());
+  assert.ok(await workspaceCaption.isVisible());
   const tree = alice.locator('.sidebar-tree');
   assert.equal(await tree.locator('.sidebar-tree-heading').count(), 0);
   const before = [await shelf(alice).boundingBox(), await treeHeading.boundingBox()];
@@ -340,7 +340,7 @@ try {
   await alice.mouse.up();
   await expectOpen(alice, [documents[3], documents[1], documents[2]]);
   assert.equal(new URL(alice.url()).pathname, '/documents/' + documents[2]);
-  assert.equal(await shelf(alice).locator('.sidebar-section-title').innerText(), 'Quick access');
+  assert.equal(await shelf(alice).locator('.nav-caption').textContent(), 'Quick access');
   const isolatedPins = await charlie.request.get('/api/account/pinned-documents');
   assert.ok(isolatedPins.ok());
   assert.deepEqual(await isolatedPins.json(), []);
@@ -376,6 +376,28 @@ try {
     return response.ok && (await response.json())[0]?.id === 'product-notes';
   });
   assert.equal(await alice.evaluate(() => localStorage.getItem('ourdocs.open-document-limit:alice')), '1');
+
+  const { promise: pinsGate, resolve: releasePins } = Promise.withResolvers();
+  const heldPins = new Promise(resolve => {
+    void alice.route('**/api/account/pinned-documents', async route => {
+      resolve();
+      await pinsGate;
+      await route.continue();
+    }, { times: 1 });
+  });
+  await alice.reload();
+  try {
+    await heldPins;
+    await saved(alice);
+    const loadingNavigation = alice.locator('.sidebar-navigation[aria-busy="true"]');
+    await loadingNavigation.waitFor({ state: 'attached' });
+    assert.equal(await treeHeading.isVisible(), false, 'The document tree waits for the pinned layout on reload');
+  } finally {
+    releasePins();
+  }
+  await expectOpen(alice, [documents[3], documents[1], 'product-notes']);
+  await treeHeading.waitFor();
+
   const touch = await login('alice', { viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true });
   const touchNavigation = touch.locator('#workspace-sidebar-navigation-trigger');
   const openedPins = [];

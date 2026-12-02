@@ -87,9 +87,9 @@ try{
  check(await firstSidebarRow.locator('.document-grip').count()===0,'sidebar documents have no separate drag handle');
  check(await sidebarLink.evaluate(link=>{
   const icon = link.querySelector('.icon');
-  const headingIcon = link.closest('nav').querySelector('.sidebar-tree-heading .sidebar-section-title > .icon');
-  return Math.abs(icon.getBoundingClientRect().left - headingIcon.getBoundingClientRect().left) < 1;
- }),'sidebar document icons align with the workspace heading icon');
+  const heading = link.closest('nav').querySelector('.sidebar-tree-heading .nav-caption');
+  return Math.abs(icon.getBoundingClientRect().left - heading.getBoundingClientRect().left) < 1;
+ }),'sidebar document icons align with the workspace caption');
  check(await sidebarLink.evaluate(link=>{
   const title=link.querySelector('span:not(.icon)'),nav=link.closest('.sidebar-tree');
   const [rowBox,navBox]=[link,nav].map(el=>el.getBoundingClientRect());
@@ -248,7 +248,7 @@ try{
  await restoreWelcome.click();await page.waitForFunction(()=>![...document.querySelectorAll('.trash-document-row')].some(row=>row.textContent.includes('Welcome to our shared space')));
  const restored=await(await api.get(baseURL+'/api/documents/welcome')).json();check(restored.content.state===before.content.state&&restored.content.revision===before.content.revision,'restore retains the exact document state and revision');
  await toast('Document restored.').waitFor();
- await page.getByRole('link',{name:'All documents',exact:true}).click();await page.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();check(JSON.stringify(await ids())===JSON.stringify(keyboardOrder),'restored document returns to the manual position');
+ await page.locator('.sidebar-heading .brand').click();await page.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();check(JSON.stringify(await ids())===JSON.stringify(keyboardOrder),'restored document returns to the manual position');
  const welcomeSidebar = page.locator('.sidebar-document-row[data-sort-id="welcome"]');
  await welcomeSidebar.locator('.document-link').click();
  await page.getByRole('heading', { name: 'Welcome to our shared space', exact: true }).waitFor();

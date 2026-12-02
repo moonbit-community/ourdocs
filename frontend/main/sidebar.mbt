@@ -7,11 +7,11 @@ fn sidebar(
   shared : Array[Document],
   open_documents : Array[Document],
   open_state : OpenDocumentState,
+  navigation_ready : Bool,
   close_document : @rabbita.Emit[OpenDocumentMsg],
   reveal_document : @rabbita.Emit[Document],
   document_id : String?,
   current_folder : String?,
-  at_workspace : Bool,
   controls : @html.Html,
   management : DocumentManagement,
   document_actions_emit : @rabbita.Emit[DocumentManagementMsg],
@@ -26,11 +26,6 @@ fn sidebar(
   layout_emit : @rabbita.Emit[SidebarMsg],
 ) -> @html.Html {
   let space_key = space.map(s => encoded(s.id)).unwrap_or("")
-  let space_path = if space is Some(_) {
-    workspace_folder_path(space_key, None)
-  } else {
-    "/"
-  }
   let trail = Set::from_array(
     folders.trail(current_folder).map(folder => folder.id),
   )
@@ -238,25 +233,17 @@ fn sidebar(
     attrs=Attrs::build().aria_label(navigation_label),
     [
       div(
-        class="sidebar-tree-heading",
-        attrs=Attrs::build().data_set("document-drag-region", ""),
+        class="sidebar-section-heading sidebar-tree-heading",
+        attrs=if space is Some(_) {
+          Attrs::build()
+          .data_set("document-drag-region", "")
+          .data_set("folder-drop-target", "")
+          .tabindex(-1)
+        } else {
+          Attrs::build()
+        },
         [
-          a(
-            class=if at_workspace {
-              "nav-link sidebar-section-title selected"
-            } else {
-              "nav-link sidebar-section-title"
-            },
-            href=space_path,
-            attrs=if space is Some(_) {
-              Attrs::build()
-              .data_set("folder-drop-target", "")
-              .aria_current(if at_workspace { "page" } else { "false" })
-            } else {
-              Attrs::build()
-            },
-            [icon("home"), span(@i18n.text(language, "documents.all"))],
-          ),
+          @html.h2(class="nav-caption", @i18n.text(language, "documents.all")),
           if space is Some(_) {
             let id = "sidebar-create"
             let label = @i18n.text(language, "sidebar.create")
@@ -295,10 +282,12 @@ fn sidebar(
               class="shared-documents",
               attrs=Attrs::build().data_set("shared-documents", ""),
               [
-                p(
-                  class="nav-caption",
-                  @i18n.text(language, "share.sharedWithMe"),
-                ),
+                div(class="sidebar-section-heading", [
+                  @html.h2(
+                    class="nav-caption",
+                    @i18n.text(language, "share.sharedWithMe"),
+                  ),
+                ]),
                 div(
                   shared.map(doc => {
                     a(
@@ -320,12 +309,20 @@ fn sidebar(
       ),
     ],
   )
-  let navigation = div(class="sidebar-navigation", [
-    open_documents_view(
-      open_documents, open_state, document_id, language, close_document, reveal_document,
-    ),
-    tree,
-  ])
+  let navigation = div(
+    class="sidebar-navigation",
+    attrs=if navigation_ready {
+      Attrs::build()
+    } else {
+      Attrs::build().aria_busy("true").attribute("inert", "")
+    },
+    [
+      open_documents_view(
+        open_documents, open_state, document_id, language, close_document, reveal_document,
+      ),
+      tree,
+    ],
+  )
   aside(
     class="sidebar",
     hidden~,
@@ -511,11 +508,11 @@ fn open_documents_view(
   }
   let history_label = @i18n.text(language, "navigation.recentlyOpened")
   div(class="sidebar-open-documents", [
-    div(class="sidebar-open-heading", [
-      p(class="sidebar-section-title", [
-        icon("documents"),
-        span(@i18n.text(language, "navigation.quickAccess")),
-      ]),
+    div(class="sidebar-section-heading sidebar-open-heading", [
+      @html.h2(
+        class="nav-caption",
+        @i18n.text(language, "navigation.quickAccess"),
+      ),
       workspace_actions_menu(
         "sidebar-open-history",
         history_label,

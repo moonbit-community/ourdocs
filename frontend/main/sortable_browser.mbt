@@ -229,7 +229,7 @@ extern "js" fn listen_sortable_list(
   #|      const anchor = rows(dropList).find(item => id(item) === state.before) ?? rows(dropList).at(-1);
   #|      const target = anchor?.querySelector('a[href]') ??
   #|        dropList.closest('.sidebar-folder-branch')?.querySelector('.sidebar-folder-link') ??
-  #|        dropList.closest('nav')?.querySelector('a[data-folder-drop-target=""]');
+  #|        dropList.closest('nav')?.querySelector('.sidebar-tree-heading[data-folder-drop-target=""]');
   #|      target?.focus({ preventScroll: true });
   #|      moveItem(id(state.row), parentOf(dropList), state.before);
   #|    } else if (state.active || !state.fromLink) {

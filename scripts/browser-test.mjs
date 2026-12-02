@@ -112,7 +112,7 @@ try {
   await page.goForward();
   await page.getByRole('heading', { name: 'Design principles: let the content lead', exact: true }).waitFor();
   await assertSpa('browser Back and Forward');
-  await page.getByRole('link', { name: 'All documents', exact: true }).click();
+  await page.locator('.sidebar-heading .brand').click();
   await page.getByRole('heading', { name: 'Product & Design', exact: true }).waitFor();
   check(await page.locator('.document-paper').count() === 0, 'workspace route clears the previous reader');
 
@@ -141,7 +141,7 @@ try {
   check(await page.getByRole('heading', { name: 'Design principles: let the content lead', exact: true }).isVisible(), 'late response from disposed reader cannot overwrite current document');
   check(new URL(page.url()).pathname === '/documents/design-principles', 'late response preserves active route');
   await page.unroute('**/api/documents/welcome');
-  await page.getByRole('link', { name: 'All documents', exact: true }).click();
+  await page.locator('.sidebar-heading .brand').click();
   await page.getByRole('heading', { name: 'Product & Design', exact: true }).waitFor();
   await assertSpa('returning to workspace');
   check(spaceRequests === 0, 'document navigation reuses the workspace resource');

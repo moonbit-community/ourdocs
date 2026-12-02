@@ -601,6 +601,7 @@ fn mounted_document_editor(
           None
         },
         document_tools,
+        document_loading: false,
         show_document_breadcrumb: !visibility.1 &&
         !(data.shared_only() && saved.error == "save.access"),
         document_panel_available: !(data.shared_only() &&

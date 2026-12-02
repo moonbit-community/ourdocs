@@ -343,7 +343,11 @@ fn workspace_component(
     current => {
       if document_id(current) is Some(_) {
         return @rabbita.Val::constant(
-          workspace_page(nothing, document_panel_available=true),
+          workspace_page(
+            nothing,
+            document_panel_available=true,
+            document_loading=true,
+          ),
         )
       }
       let content = if document_share_path(current) {
@@ -510,6 +514,7 @@ fn workspace_component(
       (page, account, inbox, dialog, import_dialog, export_dialog, breadcrumbs)
     },
   )
+  let sidebar_initialized : Ref[Bool] = { val: false, }
   sidebar_data.view9(
     path,
     language,
@@ -543,6 +548,18 @@ fn workspace_component(
       let (space, documents, folder_index) = match data {
         Ready(data) => (Some(data.space), data.documents, data.folder_index())
         _ => (None, [], empty_folder_index)
+      }
+      if !sidebar_initialized.val &&
+        !(data is Pending) &&
+        !(shared is Pending) &&
+        !open_documents.pins_loading &&
+        (
+          !page.document_loading ||
+          document_id(path)
+          .map(active => documents.iter().any(doc => encoded(doc.id) == active))
+          .unwrap_or(true)
+        ) {
+        sidebar_initialized.val = true
       }
       let space_document_ids : Set[String] = Set(documents.map(doc => doc.id))
       let shared = match shared {
@@ -602,6 +619,7 @@ fn workspace_component(
               }),
             ],
             open_documents,
+            sidebar_initialized.val,
             close_document,
             @cmd.Emit(doc => {
               let space = encoded(doc.space_id)
@@ -615,7 +633,6 @@ fn workspace_component(
             }),
             document_id(path),
             current_folder,
-            at_workspace,
             controls,
             management,
             document_emit,
