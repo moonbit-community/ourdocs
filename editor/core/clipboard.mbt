@@ -541,6 +541,14 @@ fn clipboard_inline(runs : Array[Run]) -> String {
 }
 
 ///|
+fn clipboard_due_text(due : TodoDue) -> String {
+  " (" +
+  due.text() +
+  (if due.time.is_empty() { "" } else { " " + due.zone }) +
+  ")"
+}
+
+///|
 pub fn Fragment::html(
   self : Fragment,
   image_slot~ : (ImageAttributes) -> Int32? = _ => None,
@@ -585,10 +593,20 @@ pub fn Fragment::html(
             ">"
           _ => ""
         }
-        let due = kind
-          .todo_due()
-          .map(due => " (" + due.text() + ")")
-          .unwrap_or("")
+        let due = match kind.todo_due() {
+          Some(due) => {
+            let datetime = if due.time.is_empty() {
+              due.date
+            } else {
+              due.date + "T" + due.time
+            }
+            let metadata = clipboard_escape(
+              @json.ToJson::to_json(due).stringify(),
+            )
+            "<time datetime=\"\{datetime}\" data-ourdocs-todo-due=\"\{metadata}\">\{clipboard_escape(clipboard_due_text(due))}</time>"
+          }
+          None => ""
+        }
         html.push("<li" + task + ">" + checkbox + clipboard_inline(runs) + due)
         cursor += 1
         if blocks.get(cursor) is Some(Quote(key, content)) &&
@@ -838,7 +856,7 @@ pub fn Fragment::plain_text(self : Fragment) -> String {
             (if inline {
               ""
             } else {
-              kind.todo_due().map(due => " (" + due.text() + ")").unwrap_or("")
+              kind.todo_due().map(clipboard_due_text).unwrap_or("")
             }),
           )
         }

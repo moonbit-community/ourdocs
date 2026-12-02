@@ -59,7 +59,7 @@ extern "js" fn clipboard_nodes(html : String) -> String =
   #|      if (node.nodeType === Node.TEXT_NODE) return { tag: '#text', text: node.data, attrs: {}, children: [] };
   #|      if (node.nodeType !== Node.ELEMENT_NODE) return null;
   #|      const attrs = {};
-  #|      for (const name of ['type', 'checked', 'data-ourdocs-todo', 'data-checked', 'rowspan', 'colspan', 'href', 'alt', 'class', 'data-language', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end', 'data-ourdocs-text-color', 'data-ourdocs-background-color', 'data-ourdocs-column-width', 'data-ourdocs-fill-column', 'data-ourdocs-list-paragraph', 'data-ourdocs-list-content', 'data-ourdocs-nested-part']) {
+  #|      for (const name of ['type', 'checked', 'data-ourdocs-todo', 'data-checked', 'rowspan', 'colspan', 'href', 'alt', 'class', 'data-language', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end', 'data-ourdocs-text-color', 'data-ourdocs-background-color', 'data-ourdocs-column-width', 'data-ourdocs-fill-column', 'data-ourdocs-list-paragraph', 'data-ourdocs-list-content', 'data-ourdocs-todo-due', 'data-ourdocs-nested-part']) {
   #|        if (node.hasAttribute(name)) attrs[name] = node.getAttribute(name);
   #|      }
   #|      for (const name of ['font-weight', 'font-style', 'white-space', 'text-decoration', 'text-decoration-line', 'color', 'background-color']) {
@@ -319,11 +319,34 @@ fn html_fragment(html : String) -> @core.Fragment? {
         None
       }
       let box = checkbox(child.children)
-      let kind = if attr(child, "data-ourdocs-todo") == "true" || box is Some(_) {
-        @core.Todo(
+      let is_todo = attr(child, "data-ourdocs-todo") == "true" || box is Some(_)
+      let due_index = if own_fragment && is_todo {
+        child.children.search_by(node => {
+          node.tag == "time" && node.attrs.contains("data-ourdocs-todo-due")
+        })
+      } else {
+        None
+      }
+      let due = due_index.bind(index => {
+        let raw = attr(child.children[index], "data-ourdocs-todo-due")
+        if raw.length() > 512 {
+          return None
+        }
+        let due : @core.TodoDue = @json.from_json(@json.parse(raw)) catch {
+          _ => return None
+        }
+        if due.valid() {
+          Some(due)
+        } else {
+          None
+        }
+      })
+      let kind = if is_todo {
+        @core.todo_kind(
           attr(child, "data-checked") == "true" ||
           box.map(node => node.attrs.contains("checked")).unwrap_or(false),
           depth.min(@core.max_list_depth),
+          due,
         )
       } else {
         kind
@@ -408,7 +431,13 @@ fn html_fragment(html : String) -> @core.Fragment? {
           }
         }
       }
-      content(child.children, marks(child, inherited), preserve(child, pre))
+      let children = child.children
+      let children = if due is Some(_) && due_index is Some(index) {
+        [..children[:index], ..children[index + 1:]]
+      } else {
+        children
+      }
+      content(children, marks(child, inherited), preserve(child, pre))
       flush()
       if !owned.is_empty() {
         out.push(Quote(@core.list_content_id(owner), owned))
