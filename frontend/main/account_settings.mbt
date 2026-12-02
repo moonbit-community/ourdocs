@@ -40,6 +40,8 @@ fn personal_settings_component(
   apply : @rabbita.Emit[AccountSettings],
   renamed : @rabbita.Emit[String],
   expired : @rabbita.Cmd,
+  open_limit : @rabbita.Val[Int32],
+  change_open_limit : @rabbita.Emit[OpenDocumentMsg],
 ) -> @rabbita.Val[@html.Html] {
   let (state, emit) = @rabbita.create_state_with_input(
     input=language,
@@ -328,7 +330,12 @@ fn personal_settings_component(
   } else {
     @rabbita.Val::constant(nothing)
   }
-  state.view3(language, identity, (state, language, identity) => {
+  state.view4(language, identity, open_limit, (
+    state,
+    language,
+    identity,
+    open_limit,
+  ) => {
     let profile = state.profile
     section(class="workspace-content settings-page", [
       h1(@i18n.text(language, "settings.personal")),
@@ -584,6 +591,26 @@ fn personal_settings_component(
                         )
                       }
                     ],
+                  ),
+                  choice_picker(
+                    "settings-open-document-limit",
+                    @i18n.text(language, "settings.openDocumentLimit"),
+                    open_limit.to_string(),
+                    Array::makei(20, index => {
+                      let value = (index + 1).to_string()
+                      (value, value)
+                    }),
+                    change_open_limit.map(value => {
+                      SetOpenDocumentLimit(
+                        @string.parse_int(value) catch {
+                          _ => default_open_document_limit
+                        },
+                      )
+                    }),
+                  ),
+                  p(
+                    class="settings-description",
+                    @i18n.text(language, "settings.openDocumentLimitHelp"),
                   ),
                   div(class="settings-mention-email", [
                     label(class="settings-mention-email-label", [

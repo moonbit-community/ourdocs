@@ -359,8 +359,10 @@ test('unavailable S3 cleanup cannot starve local cleanup or forget retryable obj
   sql(f, `INSERT INTO attachment_upload_attempts VALUES ('${localAttempt}', '${local.id}', 'local', '${localKey}', 0)`);
   s3.state.deleteUnavailable = true;
   await f.stop(); await f.start();
-  for (let i = 0; i < 100 && sql(f, "SELECT COUNT(*) FROM attachment_upload_attempts WHERE storage_id = 'local'")[0][0]; i++) await delay(20);
-  assert.equal(sql(f, "SELECT COUNT(*) FROM attachment_upload_attempts WHERE storage_id = 'local'")[0][0], 0);
+  const localAttempts = () => sql(f, "SELECT COUNT(*) FROM attachment_upload_attempts WHERE storage_id = 'local'")[0][0];
+  // The cleaner can visit the local store before S3.
+  for (let i = 0; i < 100 && (localAttempts() > 0 || s3.counts.DELETE === 0); i++) await delay(20);
+  assert.equal(localAttempts(), 0);
   assert.equal(sql(f, "SELECT COUNT(*) FROM attachment_upload_attempts WHERE storage_id = 's3'")[0][0], 100);
   assert.equal(s3.counts.DELETE, 1);
   const missing = await readFile(join(f.config.stores.local.root, localKey)).then(() => false, error => error.code === 'ENOENT');

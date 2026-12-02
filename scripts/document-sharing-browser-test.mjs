@@ -237,6 +237,15 @@ try {
   await bob.waitForURL(documentUrl);
   const shared = bob.locator('[data-shared-documents]');
   await shared.getByRole('link', { name: 'Welcome to our shared space', exact: true }).waitFor();
+  await shared.getByRole('heading', { name: 'Shared with me', exact: true }).waitFor();
+  const captions = await bob.locator('#workspace-sidebar .nav-caption').evaluateAll(headings =>
+    headings.map(heading => {
+      const style = getComputedStyle(heading);
+      return [style.fontSize, style.fontWeight, style.letterSpacing, style.textTransform,
+        heading.getBoundingClientRect().left];
+    }));
+  assert.equal(captions.length, 3);
+  for (const caption of captions) assert.deepEqual(caption, captions[0]);
   const body = bob.locator('.blocks-surface');
   await bob.locator('.blocks-surface[aria-readonly=true]').waitFor();
   assert.equal(await bob.locator('.document-title-button').count(), 0);

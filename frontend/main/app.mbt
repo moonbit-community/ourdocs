@@ -2,17 +2,26 @@
 fn main {
   prepare_offline_shell()
   @rabbita.new(() => {
-    let (route, visit_notification) = router_component()
+    let open_ids : Ref[OpenDocumentState] = { val: empty_open_documents, }
+    let document_visited : Ref[@rabbita.Emit[OpenDocumentMsg]?] = { val: None, }
+    let (route, visit_notification) = router_component(
+      open_ids, document_visited,
+    )
     let path = route.map(route => route.path)
     let (session, emit) = session_component()
     let (language, locale) = locale_component(session)
     let page = session.switch_by(
       state => {
+        if state.checking || state.user is None {
+          open_ids.val = empty_open_documents
+          document_visited.val = None
+        }
         if state.checking {
           language.view(language => loading_view(language, true))
         } else if state.user is Some(user) {
           authenticated_component(
-            user, session, emit, route, language, locale, visit_notification,
+            user, session, emit, route, language, locale, visit_notification, open_ids,
+            document_visited,
           )
         } else if state.error == "network" || state.error == "server" {
           language.view(language => {

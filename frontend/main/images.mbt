@@ -795,6 +795,7 @@ fn load_image_binding(
       images.disposed = true
       stop_image_events(events)
       stop_image_viewer(viewer)
+      remove_unsaved("images:" + encoded(images.document_id))
       images.session.unobserve("images:" + images.document_id)
       images.jobs.clear()
       for _, url in images.previews {
@@ -861,6 +862,10 @@ fn image_component(
     update=(_, msg, emit) => {
       let was_open = !images.viewer.block.is_empty()
       let command = images.update(msg, emit)
+      set_unsaved(
+        "images:" + encoded(document_id),
+        images.jobs.iter().any(entry => entry.1.busy),
+      )
       let open = !images.viewer.block.is_empty()
       (
         (

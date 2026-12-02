@@ -86,15 +86,14 @@ try{
  const titleWidth=(await sidebarTitle.boundingBox()).width;
  check(await firstSidebarRow.locator('.document-grip').count()===0,'sidebar documents have no separate drag handle');
  check(await sidebarLink.evaluate(link=>{
-  const name=link.querySelector('span:not(.icon)'),icon=link.querySelector('.icon'),home=link.closest('nav').querySelector('.nav-link:not(.document-link)');
-  const homeName=home.querySelector('span:not(.icon)'),homeIcon=home.querySelector('.icon');
-  return Math.abs(name.getBoundingClientRect().left-homeName.getBoundingClientRect().left)<1&&Math.abs(icon.getBoundingClientRect().left-homeIcon.getBoundingClientRect().left)<1;
- }),'sidebar document icons and names share the workspace navigation columns');
+  const icon = link.querySelector('.icon');
+  const heading = link.closest('nav').querySelector('.sidebar-tree-heading .nav-caption');
+  return Math.abs(icon.getBoundingClientRect().left - heading.getBoundingClientRect().left) < 1;
+ }),'sidebar document icons align with the workspace caption');
  check(await sidebarLink.evaluate(link=>{
-  const title=link.querySelector('span:not(.icon)'),nav=link.closest('nav'),home=nav.querySelector('.nav-link');
+  const title=link.querySelector('span:not(.icon)'),nav=link.closest('.sidebar-tree');
   const [rowBox,navBox]=[link,nav].map(el=>el.getBoundingClientRect());
-  return Math.abs(title.getBoundingClientRect().left-home.querySelector('span:not(.icon)').getBoundingClientRect().left)<1
-   &&Math.abs(rowBox.left-navBox.left-(navBox.right-rowBox.right))<1
+  return Math.abs(rowBox.left-navBox.left-(navBox.right-rowBox.right))<1
    &&Math.abs(rowBox.right-title.getBoundingClientRect().right-parseFloat(getComputedStyle(link).paddingInlineStart))<1;
  }),'sidebar titles align with workspace navigation and use symmetric space without a button slot');
  check(await sidebarMore.evaluate(el=>getComputedStyle(el).opacity==='0'&&getComputedStyle(el).pointerEvents==='none'),'the hidden menu cannot intercept a click');
@@ -104,7 +103,13 @@ try{
   const style=getComputedStyle(el),button=el.closest('.sidebar-document-row').querySelector('.document-more').getBoundingClientRect();
   return style.textOverflow==='ellipsis'&&Math.abs(el.getBoundingClientRect().right-parseFloat(style.paddingInlineEnd)-button.left)<1;
  }),'the title keeps a visible ellipsis immediately before the floating action');
- check(await sidebarMore.evaluate(el=>{const opacity=Number(getComputedStyle(el).opacity);return opacity>0&&opacity<1;}),'row hover reveals a translucent menu button');
+ check(await sidebarMore.evaluate(el => {
+  const style = getComputedStyle(el);
+  return Number(style.opacity) > 0 && style.backgroundColor === 'rgba(0, 0, 0, 0)';
+ }),'row hover reveals the menu icon with a transparent background');
+ await sidebarMore.hover();
+ check(await sidebarMore.evaluate(el => getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)'),
+  'hovering directly over the menu button highlights its background');
  async function editTailInPlace(expected,label){
   const id=expected.at(-1),original=await(await api.get(baseURL+'/api/documents/'+id)).json();
   await page.goto(baseURL+'/documents/'+id);await page.locator('.document-title-button').waitFor();
@@ -243,7 +248,7 @@ try{
  await restoreWelcome.click();await page.waitForFunction(()=>![...document.querySelectorAll('.trash-document-row')].some(row=>row.textContent.includes('Welcome to our shared space')));
  const restored=await(await api.get(baseURL+'/api/documents/welcome')).json();check(restored.content.state===before.content.state&&restored.content.revision===before.content.revision,'restore retains the exact document state and revision');
  await toast('Document restored.').waitFor();
- await page.getByRole('link',{name:'All documents',exact:true}).click();await page.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();check(JSON.stringify(await ids())===JSON.stringify(keyboardOrder),'restored document returns to the manual position');
+ await page.locator('.sidebar-heading .brand').click();await page.getByRole('heading',{name:'Product & Design',exact:true}).waitFor();check(JSON.stringify(await ids())===JSON.stringify(keyboardOrder),'restored document returns to the manual position');
  const welcomeSidebar = page.locator('.sidebar-document-row[data-sort-id="welcome"]');
  await welcomeSidebar.locator('.document-link').click();
  await page.getByRole('heading', { name: 'Welcome to our shared space', exact: true }).waitFor();

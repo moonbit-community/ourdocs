@@ -477,7 +477,7 @@ try {
   assert.equal(persisted.structure.locations[moving.id], buffaloId);
   assert.deepEqual(persisted.documents.filter(doc => persisted.structure.locations[doc.id] === buffaloId).map(doc => doc.id), targetOrder);
 
-  const rootDrop = sidebar.getByRole('link', { name: 'All documents', exact: true });
+  const rootDrop = sidebar.locator('.sidebar-tree-heading[data-folder-drop-target]');
   await dragDocument(alice, movingLink, rootDrop);
   const toRoot = applied(moving.id);
   await alice.mouse.up();
@@ -494,7 +494,7 @@ try {
   assert.deepEqual(moveRequests.at(-1), { folder_id: renamedId });
   await sidebar.locator('[data-document-folder="' + renamedId + '"]').getByRole('link', { name: moving.title, exact: true }).waitFor();
 
-  const tree = sidebar.locator('nav');
+  const tree = sidebar.locator('.sidebar-tree');
   const rootList = tree.locator('.sidebar-documents[data-document-folder=""]');
   const rootMarker = rootList.and(tree.locator('[data-drop]'));
   async function dragToRootEnd(source, marker = rootMarker) {

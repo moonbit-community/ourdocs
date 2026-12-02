@@ -77,7 +77,7 @@ fn document_title_component(
   storage_failed : Bool,
   enter_body : () -> @rabbita.Cmd,
 ) -> (@rabbita.Val[@html.Html], @rabbita.Val[TitleModel], @rabbita.Cmd) {
-  let key = "title:\{document.id}"
+  let key = "title:\{encoded(document.id)}"
   let mut draft_key = local_prefix("title", owner, document.id) +
     document_request_id()
   let last_value : Ref[String] = { val: "", }

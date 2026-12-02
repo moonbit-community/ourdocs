@@ -10,11 +10,27 @@ try{
   try{
    await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');const panel=page.locator('[data-editor-panel="editor.left"]'),surface=panel.locator('.blocks-surface');await surface.waitFor();
    await surface.locator('[data-block-id]').nth(1).hover();const handle=panel.locator('[data-drag-handle]');await handle.waitFor();await page.waitForTimeout(280);
-   await handle.hover();await page.mouse.move(5,5);await panel.locator('[data-presence=retiring]').waitFor();
-   await page.waitForTimeout(reducedMotion==='reduce'?30:170);
-   const retiring=await handle.evaluate(el=>({opacity:Number(getComputedStyle(el).opacity),disabled:el.disabled}));
-   check(retiring.opacity<1&&retiring.opacity>0&&retiring.disabled,'handle remains present during its non-interactive fade out: '+JSON.stringify({reducedMotion,retiring}));
-   check(await panel.locator('[data-block-rail]').count()===1,'retiring presence never duplicates the handle');
+   await handle.hover();
+   await handle.evaluate(button => {
+    window.__retiringHandle = null;
+    function recordFade(event) {
+     const rail = button.closest('[data-block-rail]');
+     if (event.target !== button || event.propertyName !== 'opacity' ||
+         rail?.dataset.presence !== 'retiring') return;
+     button.removeEventListener('transitionrun', recordFade);
+     window.__retiringHandle = {
+      disabled: button.disabled,
+      rails: document.querySelector('[data-editor-panel="editor.left"]')
+       .querySelectorAll('[data-block-rail]').length,
+     };
+    }
+    button.addEventListener('transitionrun', recordFade);
+   });
+   await page.mouse.move(5,5);
+   await page.waitForFunction(() => window.__retiringHandle);
+   const retiring = await page.evaluate(() => window.__retiringHandle);
+   check(retiring.disabled, 'the opacity transition starts on a non-interactive retiring handle');
+   check(retiring.rails === 1, 'retiring presence never duplicates the handle');
    await panel.locator('[data-block-rail]').waitFor({state:'detached'});
    await surface.locator('[data-block-id]').nth(1).hover();await handle.waitFor();
    check(await handle.evaluate(el=>el.closest('[data-block-rail]').dataset.motion)==='enter','a fully absent handle uses entrance feedback');
@@ -45,8 +61,15 @@ try{
    await page.keyboard.press('Escape');await page.keyboard.press('Escape');
    await surface.click();await page.keyboard.press('ControlOrMeta+a');
    await surface.evaluate(el=>{const data=new DataTransfer();data.setData('text/html',Array.from({length:16},(_,i)=>`<p>Motion destination ${i}</p>`).join(''));el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));});
-   await surface.locator('[data-block-id]').first().hover();await page.waitForTimeout(300);
+   await surface.getByText('Motion destination 0', { exact: true }).waitFor();
    const targets=await surface.locator('[data-block-id]').evaluateAll(elements=>elements.map(el=>({id:el.dataset.blockId,x:el.getBoundingClientRect().left+80,y:el.getBoundingClientRect().top+8})));
+   await page.mouse.move(targets[0].x, targets[0].y);
+   await page.waitForFunction(id =>
+    document.querySelector('[data-editor-panel="editor.left"] [data-block-rail]')?.dataset.blockRail === id,
+   targets[0].id);
+   await handle.evaluate(el => Promise.allSettled([
+    ...el.getAnimations(), ...el.parentElement.getAnimations(),
+   ].map(animation => animation.finished)));
    await handle.evaluate(el=>{window.__motionChanges=[];window.__motionObserver=new MutationObserver(changes=>{for(const change of changes)if(change.attributeName==='data-block-rail')window.__motionChanges.push(el.closest('[data-block-rail]').dataset.blockRail);});window.__motionObserver.observe(el.closest('[data-block-rail]'),{attributes:true});});
    for(const target of targets.slice(1))await page.mouse.move(target.x,target.y);
    await page.waitForTimeout(300);

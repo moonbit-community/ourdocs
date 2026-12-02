@@ -7,6 +7,8 @@ fn authenticated_component(
   language : @rabbita.Val[String],
   locale : @rabbita.Val[@html.Html],
   visit_notification : @rabbita.Emit[(String, String, @rabbita.Cmd)],
+  open_ids : Ref[OpenDocumentState],
+  document_visited : Ref[@rabbita.Emit[OpenDocumentMsg]?],
 ) -> @rabbita.Val[@html.Html] {
   let path = route.map(route => route.path)
   let (_, apply_preferences) = account_preferences(user, emit)
@@ -42,11 +44,96 @@ fn authenticated_component(
       selected
     }
   })
+  let (open_documents, close_document) = open_documents_component(
+    path,
+    space_key,
+    open_ids,
+    user.id,
+    emit(Expired),
+    language,
+  )
+  document_visited.val = Some(close_document)
+  let initial_metadata : Map[String, Document] = Map([])
+  let (document_metadata, set_metadata) = @rabbita.create_variable(
+    initial_metadata,
+  )
+  let store_metadata = set_metadata.map((doc : Document) => {
+    docs => {
+      let docs = docs.copy()
+      let id = encoded(doc.id)
+      docs[id] = docs
+        .get(id)
+        .map(current => merge_reader_metadata(current, doc))
+        .unwrap_or(doc)
+      docs
+    }
+  })
+  let metadata_changed = store_metadata
+  let on_saved = set_metadata.map((change : (String, String)) => {
+    docs => {
+      let (id, updated_at) = change
+      let key = encoded(id)
+      guard docs.get(key) is Some(doc) && updated_at > doc.updated_at else {
+        return docs
+      }
+      let docs = docs.copy()
+      docs[key] = { ..doc, updated_at, }
+      docs
+    }
+  })
+  let (shared, refresh_shared) : (@rabbita.Val[LoadState[SharedDocuments]], _) = resource_component(
+    "/api/shared-documents",
+    emit(Expired),
+    owner=user.id,
+    cache=false,
+  )
+  let initial_reveal : Document? = None
+  let (reveal_request, set_reveal_request) = @rabbita.create_variable(
+    initial_reveal,
+  )
+  let newly_created : Ref[String?] = { val: None, }
+  let (export_state, export_emit) = document_export_component(
+    user.id,
+    emit(Expired),
+  )
+  let open_pages = open_documents
+    .map(open => @vector.from_array(open.recent[:]))
+    .assoc_by(
+      (id, _) => {
+        let fragment = route.map(route => {
+          if document_id(route.path) == Some(id) {
+            (route.fragment, route.activation)
+          } else {
+            ("", 0)
+          }
+        })
+        reader_component(
+          id,
+          language,
+          emit(Expired),
+          user.id,
+          metadata_changed,
+          path.map(path => document_id(path) == Some(id)),
+          newly_created,
+          on_saved,
+          refresh_shared(Refresh),
+          fragment,
+          join_invitation,
+          set_space,
+          export_emit,
+          panel_memory,
+        ).map(page => (id, page))
+      },
+      by=id => id,
+    )
   space_key.switch_by(
     id => {
       workspace_component(
         id, user, session, emit, path, language, locale, set_space, apply_preferences,
-        layout, layout_emit, route, notifications, join_invitation, panel_memory,
+        layout, layout_emit, notifications, join_invitation, panel_memory, shared,
+        refresh_shared, open_documents, open_pages, document_metadata, metadata_changed,
+        close_document, newly_created, export_state, export_emit, reveal_request,
+        set_reveal_request,
       )
     },
     by=id => id,
@@ -66,10 +153,21 @@ fn workspace_component(
   apply_preferences : @rabbita.Emit[AccountSettings],
   layout : @rabbita.Val[SidebarLayout],
   layout_emit : @rabbita.Emit[SidebarMsg],
-  route : @rabbita.Val[RouteLocation],
   notifications : @rabbita.Val[@html.Html],
   join_invitation : Ref[SpaceJoinInvitation?],
   panel_memory : DocumentPanelMemory,
+  shared : @rabbita.Val[LoadState[SharedDocuments]],
+  refresh_shared : @rabbita.Emit[ResourceMsg[SharedDocuments]],
+  open_documents : @rabbita.Val[OpenDocumentState],
+  open_pages : @rabbita.Val[@vector.Vector[(String, WorkspacePage)]],
+  document_metadata : @rabbita.Val[Map[String, Document]],
+  metadata_changed : @rabbita.Emit[Document],
+  close_document : @rabbita.Emit[OpenDocumentMsg],
+  newly_created : Ref[String?],
+  export_state : @rabbita.Val[ExportDraft?],
+  export_emit : @rabbita.Emit[ExportMsg],
+  reveal_request : @rabbita.Val[Document?],
+  set_reveal_request : @rabbita.Emit[(Document?) -> Document?],
 ) -> @rabbita.Val[@html.Html] {
   let opened : Ref[Bool] = { val: false, }
   let (data, refresh) : (@rabbita.Val[LoadState[SpaceData]], _) = resource_component(
@@ -91,6 +189,7 @@ fn workspace_component(
     refresh,
     language,
     emit(Expired),
+    close_document,
   )
   let initial_expansion : Map[String, Bool] = Map([])
   let (expanded_folders, set_expanded) = @rabbita.create_variable(
@@ -117,20 +216,67 @@ fn workspace_component(
     management,
     busy,
   ) => { ..management, busy: management.busy || busy, })
-  let (shared, refresh_shared) : (@rabbita.Val[LoadState[SharedDocuments]], _) = resource_component(
-    "/api/shared-documents",
-    emit(Expired),
-    owner=user.id,
-    cache=false,
+  let presentation = data.map2(document_metadata, merge_workspace_metadata)
+  let reveal_ready = reveal_request.map3(presentation, shared, (
+    target,
+    data,
+    shared,
+  ) => {
+    guard target is Some(doc) else { return None }
+    if data is Ready(data) &&
+      data.documents.iter().any(item => item.id == doc.id) {
+      let folders = data.folder_index()
+      Some(
+        (
+          doc.id,
+          folders.trail(folders.locations.get(doc.id)).map(folder => folder.id),
+        ),
+      )
+    } else if shared is Ready(list) &&
+      list.documents.iter().any(item => item.id == doc.id) {
+      Some((doc.id, []))
+    } else {
+      None
+    }
+  })
+  let reveal_effect = reveal_ready.switch_by(
+    target => {
+      guard target is Some((id, parents)) else {
+        return @rabbita.Val::constant(())
+      }
+      let (revealed, _) = @rabbita.create_state_with_init(
+        init=_ => {
+          (
+            (),
+            @rabbita.batch([
+              set_expanded(folders => {
+                let folders = folders.copy()
+                for parent in parents {
+                  folders[parent] = true
+                }
+                folders
+              }),
+              @cmd.custom_cmd(
+                _ => reveal_sidebar_document(encoded(id)),
+                kind=@cmd.after_render,
+              ),
+              set_reveal_request(_ => None),
+            ]),
+          )
+        },
+        update=(state, _ : Unit, _) => (state, @rabbita.none),
+      )
+      revealed
+    },
+    by=target => target.map(value => value.0).unwrap_or(""),
   )
-  let breadcrumb_data = data.map4(shared, path, language, (
+  let breadcrumb_data = presentation.map4(shared, path, language, (
     data,
     shared,
     path,
     language,
   ) => workspace_breadcrumb_data(id, data, shared, path, language))
   let breadcrumbs = workspace_breadcrumbs_component(breadcrumb_data)
-  let newly_created : Ref[String?] = { val: None, }
   let controls = spaces_navigation(
     user,
     path.map(_ => id),
@@ -139,46 +285,6 @@ fn workspace_component(
     emit(Expired),
     load_trash=document_emit(LoadTrash),
   )
-  let metadata_changed = refresh.map((document : Document) => {
-    Modify(data => {
-      if encoded(document.space_id) != id {
-        return data
-      }
-      let current = data.documents
-        .iter()
-        .find_first(doc => doc.id == document.id)
-      let document = match current {
-        Some(current) => {
-          let title = if current.title_revision > document.title_revision {
-            current
-          } else {
-            document
-          }
-          {
-            ..title,
-            updated_at: if current.updated_at > document.updated_at {
-              current.updated_at
-            } else {
-              document.updated_at
-            },
-          }
-        }
-        None => document
-      }
-      let documents = if current is Some(_) {
-        data.documents.map(item => {
-          if item.id == document.id {
-            document
-          } else {
-            item
-          }
-        })
-      } else {
-        [document, ..data.documents]
-      }
-      { ..data, documents, }
-    })
-  })
   let created : @cmd.Emit[((Document, String?, Bool), Bool)] = @cmd.Emit(entry => {
     let (result, focus_new) = entry
     let (document, parent, open) = result
@@ -212,6 +318,7 @@ fn workspace_component(
       @rabbita.batch([
         update,
         reveal,
+        metadata_changed(document),
         @nav.push_url("/documents/\{encoded(document.id)}"),
       ])
     } else {
@@ -232,58 +339,15 @@ fn workspace_component(
     emit(Expired),
     created.map(result => (result, false)),
   )
-  let (export_state, export_emit) = document_export_component(
-    user.id,
-    emit(Expired),
-  )
-  let page = path.switch_by(
+  let workspace_page_view = path.switch_by(
     current => {
-      if document_id(current) is Some(id) {
-        let focus_new = newly_created.val == Some(id)
-        if focus_new {
-          newly_created.val = None
-        }
-        return reader_component(
-          id,
-          language,
-          emit(Expired),
-          select_space,
-          user.id,
-          metadata_changed,
-          focus_new,
-          refresh.map(update => {
-            Modify(data => {
-              let (id, updated_at) = update
-              {
-                ..data,
-                documents: data.documents.map(doc => {
-                  if doc.id == id {
-                    {
-                      ..doc,
-                      updated_at: if updated_at > doc.updated_at {
-                        updated_at
-                      } else {
-                        doc.updated_at
-                      },
-                    }
-                  } else {
-                    doc
-                  }
-                }),
-              }
-            })
-          }),
-          refresh_shared(Refresh),
-          route.map(route => {
-            if document_id(route.path) == Some(id) {
-              (route.fragment, route.activation)
-            } else {
-              ("", 0)
-            }
-          }),
-          join_invitation,
-          export_emit,
-          panel_memory,
+      if document_id(current) is Some(_) {
+        return @rabbita.Val::constant(
+          workspace_page(
+            nothing,
+            document_panel_available=true,
+            document_loading=true,
+          ),
         )
       }
       let content = if document_share_path(current) {
@@ -306,6 +370,8 @@ fn workspace_component(
           apply_preferences,
           emit.map(username => UsernameChanged(username)),
           emit(Expired),
+          open_documents.map(state => state.limit),
+          close_document,
         )
       } else if current == "/spaces/new" {
         create_space_component(user, language, emit(Expired))
@@ -357,7 +423,7 @@ fn workspace_component(
         let (reordering, set_reordering) = @rabbita.create_variable(false)
         let folder_id = workspace_folder_id(current, id)
         let folder_route = current.has_prefix("/spaces/" + id + "/folders/")
-        data.view5(language, create, document_management, reordering, (
+        presentation.view5(language, create, document_management, reordering, (
           data,
           language,
           create,
@@ -401,6 +467,17 @@ fn workspace_component(
     },
     by=current => current,
   )
+  let page = workspace_page_view.map3(open_pages, path, (workspace, pages, path) => {
+    match document_id(path) {
+      Some(id) =>
+        pages
+        .iter()
+        .find_first(entry => entry.0 == id)
+        .map(entry => entry.1)
+        .unwrap_or(workspace)
+      None => workspace
+    }
+  })
   let pending_document = page.map(page => page.pending_export)
   let export_dialog = export_state.view3(language, pending_document, (
     state,
@@ -411,7 +488,7 @@ fn workspace_component(
       pending_document == Some(draft.document)
     export_dialog(state, language, pending, export_emit)
   })
-  let sidebar_data = data.map7(
+  let sidebar_data = presentation.map7(
     controls,
     document_management,
     layout,
@@ -437,115 +514,178 @@ fn workspace_component(
       (page, account, inbox, dialog, import_dialog, export_dialog, breadcrumbs)
     },
   )
-  sidebar_data.view6(path, language, locale, session, chrome, (
-    data,
+  let sidebar_initialized : Ref[Bool] = { val: false, }
+  sidebar_data.view9(
     path,
     language,
     locale,
     session,
     chrome,
-  ) => {
-    let (data, controls, management, layout, shared, expanded, create) = data
-    let (
-      (page, panel_remembered),
-      account,
-      inbox,
-      dialog,
-      import_dialog,
-      export_dialog,
-      breadcrumbs,
-    ) = chrome
-    let (space, documents, folder_index) = match data {
-      Ready(data) => (Some(data.space), data.documents, data.folder_index())
-      _ => (None, [], empty_folder_index)
-    }
-    let space_document_ids : Set[String] = Set(documents.map(doc => doc.id))
-    let shared = match shared {
-      Ready(list) =>
-        list.documents.filter(doc => !space_document_ids.contains(doc.id))
-      _ => []
-    }
-    let active_document = documents
-      .iter()
-      .concat(shared.iter())
-      .find_first(doc => Some(encoded(doc.id)) == document_id(path))
-    let current_folder = match active_document {
-      Some(doc) => folder_index.locations.get(doc.id)
-      None => workspace_folder_id(path, id)
-    }
-    let at_workspace = path == "/" ||
-      path == "/login" ||
-      path == "/spaces/" + id
-    div(
-      class="app-shell",
-      attrs=Attrs::build()
-        .data_set("sidebar-owner", user.id)
-        .data_set("sidebar-collapsed", layout.collapsed.to_string())
-        .style("--sidebar-min-width", "\{sidebar_min_width}px")
-        .style("--sidebar-max-width", "\{sidebar_max_width}px")
-        .style(
-          "--sidebar-width",
-          layout.width
-          .map(width => "\{width}px")
-          .unwrap_or("var(--sidebar-auto-width)"),
-        ),
-      [
-        sidebar(
-          language,
-          space,
-          documents,
-          folder_index,
-          shared,
-          document_id(path),
-          current_folder,
-          at_workspace,
-          controls,
-          management,
-          document_emit,
-          folder_emit,
-          create,
-          create_emit,
-          import_emit,
-          export_emit,
-          expanded,
-          expand,
-          layout,
-          layout_emit,
-        ),
-        workspace_header(
-          breadcrumbs,
-          language,
-          at_workspace,
-          locale,
-          layout,
-          layout_emit,
-          account,
-          inbox,
-          page.document_tools,
-          page.show_document_breadcrumb,
-        ),
-        main_(
-          class="main-panel",
-          attrs=Attrs::build()
-            .id("workspace-main")
-            .tabindex(-1)
-            .data_set("editor-scrollport", "")
-            .data_set(
-              "document-panel-retained",
-              (page.document_panel_available && panel_remembered).to_string(),
-            ),
-          [
-            error_banner(language, session.error),
-            document_management_feedback(management, language, document_emit),
-            page.content,
-            dialog,
-            import_dialog,
-            export_dialog,
-          ],
-        ),
-      ],
-    )
-  })
+    open_documents,
+    document_metadata,
+    reveal_effect,
+    (
+      data,
+      path,
+      language,
+      locale,
+      session,
+      chrome,
+      open_documents,
+      document_metadata,
+      _,
+    ) => {
+      let (data, controls, management, layout, shared, expanded, create) = data
+      let (
+        (page, panel_remembered),
+        account,
+        inbox,
+        dialog,
+        import_dialog,
+        export_dialog,
+        breadcrumbs,
+      ) = chrome
+      let (space, documents, folder_index) = match data {
+        Ready(data) => (Some(data.space), data.documents, data.folder_index())
+        _ => (None, [], empty_folder_index)
+      }
+      if !sidebar_initialized.val &&
+        !(data is Pending) &&
+        !(shared is Pending) &&
+        !open_documents.pins_loading &&
+        (
+          !page.document_loading ||
+          document_id(path)
+          .map(active => documents.iter().any(doc => encoded(doc.id) == active))
+          .unwrap_or(true)
+        ) {
+        sidebar_initialized.val = true
+      }
+      let space_document_ids : Set[String] = Set(documents.map(doc => doc.id))
+      let shared = match shared {
+        Ready(list) =>
+          list.documents.filter(doc => !space_document_ids.contains(doc.id))
+        _ => []
+      }
+      let active_document = documents
+        .iter()
+        .concat(shared.iter())
+        .find_first(doc => Some(encoded(doc.id)) == document_id(path))
+      let current_folder = match active_document {
+        Some(doc) => folder_index.locations.get(doc.id)
+        None => workspace_folder_id(path, id)
+      }
+      let at_workspace = path == "/" ||
+        path == "/login" ||
+        path == "/spaces/" + id
+      div(
+        class="app-shell",
+        attrs=Attrs::build()
+          .data_set("sidebar-owner", user.id)
+          .data_set("sidebar-collapsed", layout.collapsed.to_string())
+          .style("--sidebar-min-width", "\{sidebar_min_width}px")
+          .style("--sidebar-max-width", "\{sidebar_max_width}px")
+          .style(
+            "--sidebar-width",
+            layout.width
+            .map(width => "\{width}px")
+            .unwrap_or("var(--sidebar-auto-width)"),
+          ),
+        [
+          sidebar(
+            language,
+            space,
+            documents,
+            folder_index,
+            shared,
+            [
+              ..open_documents.pinned.map(doc => {
+                document_metadata
+                .get(encoded(doc.id))
+                .map(current => merge_reader_metadata(current, doc))
+                .unwrap_or(doc)
+              }),
+              ..open_documents
+              .unpinned()
+              .filter_map(id => {
+                match document_metadata.get(id) {
+                  Some(doc) => Some(doc)
+                  None =>
+                    documents
+                    .iter()
+                    .concat(shared.iter())
+                    .find_first(doc => encoded(doc.id) == id)
+                }
+              }),
+            ],
+            open_documents,
+            sidebar_initialized.val,
+            close_document,
+            @cmd.Emit(doc => {
+              let space = encoded(doc.space_id)
+              let select = if space == id ||
+                shared.iter().any(item => item.id == doc.id) {
+                @rabbita.none
+              } else {
+                select_space(_ => space)
+              }
+              @rabbita.batch([select, set_reveal_request(_ => Some(doc))])
+            }),
+            document_id(path),
+            current_folder,
+            controls,
+            management,
+            document_emit,
+            folder_emit,
+            create,
+            create_emit,
+            import_emit,
+            export_emit,
+            expanded,
+            expand,
+            layout,
+            layout_emit,
+          ),
+          workspace_header(
+            breadcrumbs,
+            language,
+            at_workspace,
+            locale,
+            layout,
+            layout_emit,
+            account,
+            inbox,
+            page.document_tools,
+            page.show_document_breadcrumb,
+          ),
+          main_(
+            class="main-panel",
+            attrs=Attrs::build()
+              .id("workspace-main")
+              .tabindex(-1)
+              .data_set("editor-scrollport", "")
+              .data_set(
+                "document-panel-retained",
+                (page.document_panel_available && panel_remembered).to_string(),
+              ),
+            Map([
+              ("session-error", error_banner(language, session.error)),
+              (
+                "management-feedback",
+                document_management_feedback(
+                  management, language, document_emit,
+                ),
+              ),
+              ("page:" + path, page.content),
+              ("folder-dialog", dialog),
+              ("import-dialog", import_dialog),
+              ("export-dialog", export_dialog),
+            ]),
+          ),
+        ],
+      )
+    },
+  )
 }
 
 ///|

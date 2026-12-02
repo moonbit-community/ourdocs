@@ -23,6 +23,8 @@ import {
   "moonbit-community/rabbita/sub",
   "moonbit-community/rabbita/url",
   "moonbitlang/core/json",
+  "moonbitlang/core/immut/vector",
+  "moonbitlang/core/string",
 }
 
 pkgtype(kind: "executable")

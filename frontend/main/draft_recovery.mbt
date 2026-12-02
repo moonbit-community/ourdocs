@@ -53,7 +53,8 @@ fn document_editor_component(
   language : @rabbita.Val[String],
   on_saved : @rabbita.Emit[(String, String)],
   metadata_changed : @rabbita.Emit[Document],
-  focus_new : Bool,
+  active : @rabbita.Val[Bool],
+  focus_new : Ref[String?],
   owner : String,
   access_lost : @rabbita.Cmd,
   fragment : @rabbita.Val[(String, Int32)],
@@ -67,7 +68,8 @@ fn document_editor_component(
       language,
       on_saved,
       metadata_changed,
-      false,
+      active,
+      focus_new,
       owner,
       { bodies: [], titles: [], failed: false, },
       access_lost,
@@ -100,8 +102,8 @@ fn document_editor_component(
           })
         Some(records) =>
           mounted_document_editor(
-            data, language, on_saved, metadata_changed, focus_new, owner, records,
-            access_lost, fragment, expired, export_emit, panel_memory,
+            data, language, on_saved, metadata_changed, active, focus_new, owner,
+            records, access_lost, fragment, expired, export_emit, panel_memory,
           )
       }
     },

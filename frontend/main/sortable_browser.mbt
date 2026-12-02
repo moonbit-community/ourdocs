@@ -63,7 +63,8 @@ extern "js" fn listen_sortable_list(
   #|      visibleRow(row).scrollIntoView({ block: 'nearest', inline: 'nearest' });
   #|      row.querySelector(state.focus)?.focus({ preventScroll: true });
   #|    }
-  #|    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  #|    // Quick access animates pinned and open rows together.
+  #|    if (scope === 'pinned-documents' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   #|    for (const item of list) {
   #|      const old = state.rects.get(id(item)), now = item.getBoundingClientRect();
   #|      if (old && Math.abs(old.top - now.top) > 0.5) {
@@ -119,7 +120,7 @@ extern "js" fn listen_sortable_list(
   #|      }
   #|      const parent = folder?.dataset.folderDropTarget;
   #|      setFolderTarget(state, intoFolder && parent !== parentOf(list) && canPlace(id(row), parent) ? folder : null);
-  #|      const belowSidebarItems = hit === region && region?.matches('#workspace-sidebar > nav') &&
+  #|      const belowSidebarItems = hit === region && region?.matches('.sidebar-tree') &&
   #|        y >= region.lastElementChild.getBoundingClientRect().bottom;
   #|      const hoveredList = listAt(hit);
   #|      const overSidebarDocuments = sortsFolders && hoveredList?.matches('.sidebar-documents');
@@ -143,6 +144,16 @@ extern "js" fn listen_sortable_list(
   #|      } else if (state.preview) {
   #|        state.preview.hidden = true;
   #|      }
+  #|    }
+  #|    if (scope === 'pinned-documents') {
+  #|      const bounds = list.getBoundingClientRect();
+  #|      if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) {
+  #|        state.dropList = null;
+  #|        row.style.removeProperty('translate');
+  #|        clearMarker(list);
+  #|        return;
+  #|      }
+  #|      state.dropList = list;
   #|    }
   #|    const dropList = state.dropList;
   #|    if (!dropList) return;
@@ -218,7 +229,7 @@ extern "js" fn listen_sortable_list(
   #|      const anchor = rows(dropList).find(item => id(item) === state.before) ?? rows(dropList).at(-1);
   #|      const target = anchor?.querySelector('a[href]') ??
   #|        dropList.closest('.sidebar-folder-branch')?.querySelector('.sidebar-folder-link') ??
-  #|        dropList.closest('nav')?.querySelector('a[data-folder-drop-target=""]');
+  #|        dropList.closest('nav')?.querySelector('.sidebar-tree-heading[data-folder-drop-target=""]');
   #|      target?.focus({ preventScroll: true });
   #|      moveItem(id(state.row), parentOf(dropList), state.before);
   #|    } else if (state.active || !state.fromLink) {

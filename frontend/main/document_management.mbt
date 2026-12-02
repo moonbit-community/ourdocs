@@ -104,6 +104,7 @@ fn document_management_component(
   refresh : @rabbita.Emit[ResourceMsg[SpaceData]],
   language : @rabbita.Val[String],
   expired : @rabbita.Cmd,
+  forget : @rabbita.Emit[OpenDocumentMsg],
 ) -> (@rabbita.Val[DocumentManagement], @rabbita.Emit[DocumentManagementMsg]) {
   let generation : Ref[Int32] = { val: 0, }
   let refreshing : Ref[Int32?] = { val: None, }
@@ -180,6 +181,7 @@ fn document_management_component(
               { ..state, busy: false, confirm: None, error: "", },
               @rabbita.batch([
                 @modal.close(trash_dialog_id),
+                forget(ForgetDocument(encoded(doc.id))),
                 @toast.show(
                   "documents:trashed:" + space,
                   @i18n.text(language, "documents.trashed"),
@@ -611,12 +613,14 @@ fn workspace_item_actions(
   title : String,
   language : String,
   items : Array[@html.Html],
+  alternate_icon~ : String? = None,
 ) -> @html.Html {
   workspace_actions_menu(
     id,
     @i18n.text(language, "documents.actionsFor", params={ "title": title }),
     @i18n.text(language, "documents.actions"),
     items,
+    alternate_icon~,
   )
 }
 
@@ -628,12 +632,15 @@ fn workspace_actions_menu(
   items : Array[@html.Html],
   trigger_icon~ : String = "more",
   trigger_class~ : String = "document-more",
+  alternate_icon~ : String? = None,
+  on_trigger~ : @rabbita.Cmd = @rabbita.none,
 ) -> @html.Html {
   div(class="document-actions", [
     button(
       type_="button",
       id=id + "-trigger",
       class=trigger_class,
+      on_click=on_trigger,
       style=["anchor-name:--" + id],
       attrs=Attrs::build()
         .aria_label(label)
@@ -643,7 +650,14 @@ fn workspace_actions_menu(
         .attribute("command", "toggle-popover")
         .data_set("document-menu-trigger", "")
         .data_set("tooltip", tooltip),
-      icon(trigger_icon),
+      match alternate_icon {
+        Some(alternate) =>
+          @html.fragment([
+            span(class="document-more-alternate-icon", icon(alternate)),
+            span(class="document-more-primary-icon", icon(trigger_icon)),
+          ])
+        None => icon(trigger_icon)
+      },
     ),
     div(
       id~,
