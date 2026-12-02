@@ -72,6 +72,8 @@ pub fn Store::open(path : String) -> Store raise {
   db.exec_script(document_management_schema)
   db.exec_script(folder_schema)
   db.exec_script(document_sharing_schema)
+  db.exec_script(recent_documents_schema)
+  db.exec_script(pinned_documents_schema)
   db.exec_script(document_comments_schema)
   db.exec_script(comment_import_schema)
   db.exec_script(document_import_schema)

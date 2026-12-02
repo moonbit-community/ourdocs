@@ -28,14 +28,20 @@ pub(all) struct DocumentAccess {
 }
 
 ///|
+let document_access_joins = "LEFT JOIN space_members m ON m.space_id=d.space_id AND m.user_id=?1 LEFT JOIN document_share_grants g ON g.document_id=d.id AND g.user_id=?1"
+
+///|
+let document_access_filter = "(m.user_id IS NOT NULL OR g.user_id IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM document_trash t WHERE t.document_id=d.id)"
+
+///|
 pub fn Store::document_access(
   self : Store,
   user : User,
   id : String,
 ) -> DocumentAccess? raise {
   let rows = self.db.query(
-    "SELECT d.author_id, m.user_id IS NOT NULL AS member, COALESCE(g.role,'') AS grant_role FROM documents d LEFT JOIN space_members m ON m.space_id=d.space_id AND m.user_id=? LEFT JOIN document_share_grants g ON g.document_id=d.id AND g.user_id=? WHERE d.id=? AND (m.user_id IS NOT NULL OR g.user_id IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM document_trash t WHERE t.document_id=d.id)",
-    [Text(user.id), Text(user.id), Text(id)],
+    "SELECT d.author_id, m.user_id IS NOT NULL AS member, COALESCE(g.role,'') AS grant_role FROM documents d \{document_access_joins} WHERE d.id=?2 AND \{document_access_filter}",
+    [Text(user.id), Text(id)],
   )
   guard rows is [row] else { return None }
   let in_space = row.int_by("member") == 1
