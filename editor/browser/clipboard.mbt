@@ -15,6 +15,23 @@ priv struct ClipboardReply {
   internal : String
   html : String
   text : String
+  images : Array[ClipboardImageRequest]
+}
+
+///|
+#derive(ToJson, FromJson)
+pub(all) struct ClipboardImageRequest {
+  path : String
+  owner : String
+}
+
+///|
+let empty_clipboard_reply : ClipboardReply = {
+  accepted: false,
+  internal: "",
+  html: "",
+  text: "",
+  images: [],
 }
 
 ///|
@@ -709,69 +726,86 @@ pub fn safe_clipboard_fragment(
 }
 
 ///|
-pub fn encode_clipboard_fragment(fragment : @core.Fragment) -> String {
-  let empty : ClipboardReply = {
-    accepted: false,
-    internal: "",
-    html: "",
-    text: "",
-  }
+pub fn encode_clipboard_fragment(
+  fragment : @core.Fragment,
+  clipboard_image~ : (String) -> ClipboardImageRequest? = _ => None,
+  omit_large_formats~ : Bool = false,
+) -> String {
+  let empty = empty_clipboard_reply
   if !fragment.validate() {
     return empty.to_json().stringify()
   }
   let internal = fragment.to_json().stringify()
-  let html = fragment.html()
   let text = fragment.plain_text()
-  if internal.length() > @core.clipboard_limit ||
-    html.length() > @core.clipboard_limit ||
-    text.length() > @core.clipboard_limit {
+  let images : Array[ClipboardImageRequest] = []
+  let slots : Map[String, Int32] = Map([])
+  let html = fragment.html(image_slot=attrs => {
+    let attachment = attrs.attachment_id
+    if slots.get(attachment) is Some(slot) {
+      return Some(slot)
+    }
+    clipboard_image(attachment).map(image => {
+      let slot = images.length()
+      images.push(image)
+      slots[attachment] = slot
+      slot
+    })
+  })
+  let internal_fits = internal.length() <= @core.clipboard_limit
+  let html_fits = html.length() <= @core.clipboard_limit
+  if text.length() > @core.clipboard_limit ||
+    (!omit_large_formats && (!internal_fits || !html_fits)) {
     return empty.to_json().stringify()
   }
-  ClipboardReply::{ accepted: true, internal, html, text, }
+  ClipboardReply::{
+    accepted: true,
+    internal: if internal_fits {
+      internal
+    } else {
+      ""
+    },
+    html: if html_fits {
+      html
+    } else {
+      ""
+    },
+    text,
+    images: if html_fits {
+      images
+    } else {
+      []
+    },
+  }
   .to_json()
   .stringify()
 }
 
 ///|
-fn clipboard_request(session : @collab.Session, raw : String) -> String {
-  let empty : ClipboardReply = {
-    accepted: false,
-    internal: "",
-    html: "",
-    text: "",
-  }
+fn clipboard_request(
+  session : @collab.Session,
+  raw : String,
+  clipboard_image~ : (String) -> ClipboardImageRequest? = _ => None,
+) -> String {
+  let empty = empty_clipboard_reply
   let request : ClipboardRequest = @json.from_json(@json.parse(raw)) catch {
     _ => return empty.to_json().stringify()
   }
   let view = session.view()
-  if request.kind == "copy" {
-    return match view.snapshot.fragment() {
-      Some(fragment) => {
-        let internal = fragment.to_json().stringify()
-        let html = fragment.html()
-        let text = fragment.plain_text()
-        if text.length() > @core.clipboard_limit {
-          return empty.to_json().stringify()
-        }
-        ClipboardReply::{
-          accepted: true,
-          internal: if internal.length() <= @core.clipboard_limit {
-            internal
+  if request.kind == "copy" || request.kind == "cut" {
+    return view.snapshot
+      .fragment()
+      .map(fragment => {
+        encode_clipboard_fragment(
+          fragment,
+          clipboard_image=if request.kind == "copy" {
+            clipboard_image
           } else {
-            ""
+            _ => None
           },
-          html: if html.length() <= @core.clipboard_limit {
-            html
-          } else {
-            ""
-          },
-          text,
-        }
-        .to_json()
-        .stringify()
-      }
-      None => empty.to_json().stringify()
-    }
+          omit_large_formats=true,
+        )
+      })
+      .unwrap_or_else(() => empty.to_json().stringify())
   }
   if request.kind != "paste" || view.read_only || view.composing {
     return empty.to_json().stringify()

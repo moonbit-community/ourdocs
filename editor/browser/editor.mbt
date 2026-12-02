@@ -18,6 +18,7 @@ pub(all) struct Editor {
   choose_image : (ImagePlacement) -> @rabbita.Cmd
   clipboard : (String, @rabbita.Emit[Bool]) -> @rabbita.Cmd
   grid_clipboard : (String) -> String
+  copy_grid_fragment : (@core.Fragment, @rabbita.Emit[Bool]) -> @rabbita.Cmd
 }
 
 ///|
@@ -135,6 +136,7 @@ priv suberror InputBinding {
     String,
     @rabbita.Emit[Msg],
     (Array[ImageFile]) -> @rabbita.Cmd?,
+    (String) -> ClipboardImageRequest?,
     (() -> @rabbita.Cmd)?,
   )
 }
@@ -151,6 +153,7 @@ fn load_binding(
       initial,
       emit,
       paste_images,
+      clipboard_image,
       backspace_at_start,
     ) else {
     return None
@@ -206,10 +209,12 @@ fn load_binding(
       }
     },
     raw => {
-      let result = clipboard_request(session, raw)
+      let result = clipboard_request(session, raw, clipboard_image~)
       sync_bridge(id, wire(session.view()))
       result
     },
+    copy_clipboard_event,
+    clipboard_event_fragment,
     files => {
       match paste_images(files.iter().to_array()) {
         Some(command) => {
@@ -230,7 +235,7 @@ fn load_binding(
       dispose(bridge)
     },
     update_tagger: payload => {
-      if payload is InputBinding(_, _, _, updated, _, _) {
+      if payload is InputBinding(_, _, _, updated, _, _, _) {
         tagger = updated
       }
     },
@@ -363,6 +368,7 @@ pub fn create(
     @rabbita.none
   },
   image_action~ : (String, String) -> @rabbita.Cmd = (_, _) => @rabbita.none,
+  clipboard_image~ : (String) -> ClipboardImageRequest? = _ => None,
   backspace_at_start? : () -> @rabbita.Cmd,
 ) -> Editor {
   let initial = session.view()
@@ -457,6 +463,7 @@ pub fn create(
             wire(state),
             emit,
             receive_images,
+            clipboard_image,
             backspace_at_start,
           ),
           @sub.SubLoader(load_binding),
@@ -765,12 +772,17 @@ pub fn create(
   {
     id,
     clipboard: (action, done) => {
-      clipboard_command(id, session, action, done, receive_images)
+      clipboard_command(
+        id, session, action, done, receive_images, clipboard_image,
+      )
     },
     grid_clipboard: raw => {
-      let result = grid_clipboard_request(session, raw)
+      let result = grid_clipboard_request(session, raw, clipboard_image)
       sync_bridge(id, wire(session.view()))
       result
+    },
+    copy_grid_fragment: (fragment, done) => {
+      write_clipboard_fragment(fragment, done, clipboard_image~)
     },
     choose_image,
     images_enabled,

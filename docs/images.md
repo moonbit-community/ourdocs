@@ -18,7 +18,7 @@ Images reuse the editor's atomic-block projection: one logical U+FFFC input unit
 
 Atomic blocks are excluded from local and remote text-highlight ranges, so selecting an image keeps its pixels visible and uses the block outline. Small pointer movement during a click and dragging within the image retain the complete atomic selection; dragging beyond its bounds extends selection into surrounding document content. Image retry buttons remain independent controls.
 
-Internal same-document clipboard fragments preserve image attributes when the attachment is already represented in the target document. Image HTML/plain-text export contains escaped alt text and no private/signed media URL. Images from another document become alt text on paste until authorized cross-document attachment linking is implemented. The backend independently rejects references to attachments outside the document.
+Internal same-document clipboard fragments preserve image attributes when the attachment is already represented in the target document. Copy embeds prepared PNG bytes in HTML through the authenticated document proxy. If the bytes are unavailable or exceed the clipboard budget, HTML uses the image description. Plain text always uses the description. HTML contains no private or signed media URLs. When pasting into OurDocs from another document, image references become alt text. The backend independently rejects references to attachments outside the document.
 
 ## Validated image representations
 

@@ -538,7 +538,10 @@ fn clipboard_inline(runs : Array[Run]) -> String {
 }
 
 ///|
-pub fn Fragment::html(self : Fragment) -> String {
+pub fn Fragment::html(
+  self : Fragment,
+  image_slot~ : (ImageAttributes) -> Int32? = _ => None,
+) -> String {
   if !self.validate() {
     return ""
   }
@@ -679,7 +682,12 @@ pub fn Fragment::html(self : Fragment) -> String {
             continue
           }
           if kind is Image(attrs) {
-            out.push("<p>" + clipboard_escape(attrs.alt) + "</p>")
+            let alt = clipboard_escape(attrs.alt)
+            let slot = match image_slot(attrs) {
+              Some(index) => " data-ourdocs-image-slot=\"\{index}\""
+              None => ""
+            }
+            out.push("<p\{slot}>\{alt}</p>")
             cursor += 1
             continue
           }

@@ -88,6 +88,8 @@ fn load_tables(
     @menu.sync,
     @modal.sync_popup_sheet,
     clipboard,
+    @browser.copy_clipboard_event,
+    @browser.clipboard_event_fragment,
     raw => scheduler.add(tagger(Pointer(raw))),
   )
   Some({
@@ -560,7 +562,7 @@ fn table_controls(
               }
               return (
                 { ..state, clipboard_busy: true, clipboard_error: false, },
-                @browser.write_clipboard_fragment(
+                (editor.copy_grid_fragment)(
                   fragment,
                   emit.map(ok => GridMsg::ClipboardDone(ok, Some(fragment))),
                 ),
@@ -1062,20 +1064,37 @@ extern "js" fn attach_tables(
   sync_menu : (String) -> Unit,
   sync_popup_sheet : (@modal.PopupSheetElement, String, Bool) -> Unit,
   clipboard : (String) -> String,
+  copy_clipboard : (@browser.ClipboardEvent, String) -> Bool,
+  clipboard_fragment : (@browser.ClipboardEvent) -> String,
   callback : (String) -> Unit,
 ) -> TableBridge =
-  #|(id,feedback,hoverAllowed,overlayViewport,syncMenu,syncPopupSheet,clipboard,callback)=>{
+  #|(id,feedback,hoverAllowed,overlayViewport,syncMenu,syncPopupSheet,clipboard,copyClipboard,clipboardFragment,callback)=>{
   #| const abort=new AbortController(),options={signal:abort.signal},owner=()=>document.getElementById(id);
   #| const composition=()=>document.querySelector(`[data-editor-ui="${id}"]`);
   #| const chrome=()=>composition()?.querySelector(':scope > [data-table-selection]');
   #| const emit=(kind,values={})=>callback(JSON.stringify({kind,table:'',target:'',axis:'',width:0,source:'',after:false,anchor_row:'',anchor_column:'',focus_row:'',focus_column:'',...values}));
   #| const registry=document[Symbol.for('ourdocs.table-chrome.v1')] ||= new Map();
   #| document.addEventListener('ourdocs-block-drop',event=>{if(event.detail.owner===id&&chrome())emit('outside');},options);
-  #| const gridRequest=(kind,data={})=>{const root=owner();if(!chrome()||!root?.dataset.gridTable)return null;return JSON.parse(clipboard(JSON.stringify({kind,table:root.dataset.gridTable,selection:{mode:root.dataset.gridAxis==='table'?'WholeTable':root.dataset.gridAxis==='column'?'Columns':root.dataset.gridAxis==='row'?'Rows':'Cells',anchor_row:root.dataset.gridAnchorRow,anchor_column:root.dataset.gridAnchorColumn,focus_row:root.dataset.gridFocusRow,focus_column:root.dataset.gridFocusColumn},internal:'',html:'',...data})));};
+  #| const gridRequest=(kind,data={})=>{const root=owner();if(!chrome()||!root?.dataset.gridTable)return null;return clipboard(JSON.stringify({kind,table:root.dataset.gridTable,selection:{mode:root.dataset.gridAxis==='table'?'WholeTable':root.dataset.gridAxis==='column'?'Columns':root.dataset.gridAxis==='row'?'Rows':'Cells',anchor_row:root.dataset.gridAnchorRow,anchor_column:root.dataset.gridAnchorColumn,focus_row:root.dataset.gridFocusRow,focus_column:root.dataset.gridFocusColumn},internal:'',html:'',...data}));};
   #| const remember=internal=>{document[Symbol.for('ourdocs.clipboard.fragment.v1')]=internal;document.dispatchEvent(new Event('ourdocs-clipboard-change'));};
   #| document.addEventListener('ourdocs-clipboard-change',()=>emit('clipboard-changed'),options);
-  #| document.addEventListener('copy',event=>{if(!chrome()||document.querySelector('[data-menu-component]'))return;event.preventDefault();event.stopImmediatePropagation();const data=gridRequest('copy');if(!data?.accepted||!event.clipboardData)return;event.clipboardData.setData('text/plain',data.text);event.clipboardData.setData('text/html',data.html);try{event.clipboardData.setData('application/x-ourdocs-fragment+json',data.internal);}catch{}remember(data.internal);},{...options,capture:true});
-  #| document.addEventListener('paste',event=>{if(!chrome()||document.querySelector('[data-menu-component]'))return;event.preventDefault();event.stopImmediatePropagation();const data=event.clipboardData;if(data){const internal=data.getData('application/x-ourdocs-fragment+json')||data.getData('web application/x-ourdocs-fragment+json'),html=data.getData('text/html'),reply=gridRequest('paste',{internal,html});if(reply?.accepted)emit('clipboard-applied');else emit('clipboard-rejected');}},{...options,capture:true});
+  #| document.addEventListener('copy',event=>{
+  #|   if(!chrome()||document.querySelector('[data-menu-component]'))return;
+  #|   event.preventDefault();
+  #|   event.stopImmediatePropagation();
+  #|   const exported=gridRequest('copy');
+  #|   if(exported&&copyClipboard(event,exported))remember(JSON.parse(exported).internal);
+  #| },{...options,capture:true});
+  #| document.addEventListener('paste',event=>{
+  #|   if(!chrome()||document.querySelector('[data-menu-component]'))return;
+  #|   event.preventDefault();
+  #|   event.stopImmediatePropagation();
+  #|   if(!event.clipboardData)return;
+  #|   const internal=clipboardFragment(event);
+  #|   const html=event.clipboardData.getData('text/html');
+  #|   const reply=JSON.parse(gridRequest('paste',{internal,html})||'null');
+  #|   emit(reply?.accepted ? 'clipboard-applied' : 'clipboard-rejected');
+  #| },{...options,capture:true});
   #| const native=CSS.supports('anchor-name','--table-selection')&&CSS.supports('top','anchor(top)')&&CSS.supports('position-try-fallbacks','flip-block');
   #| let selecting=null,resize=null,axisDrag=null,fillDrag=null,anchor=null,frame=0,lastToolbar=null;
   #| let parkedGridFocus = null;

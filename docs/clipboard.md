@@ -4,12 +4,12 @@ Copy, cut and paste operate on the editor's logical selection. The browser DOM i
 
 ## Formats and interchange
 
-Copy writes three representations synchronously during the native clipboard event:
+Copy writes three representations during the native clipboard event. Copying a selection with images can then enrich the HTML with embedded PNGs.
 
 | Format | Content |
 | --- | --- |
 | `application/x-ourdocs-fragment+json` | Version 1 domain fragment with open/closed edge information and fragment-local identities |
-| `text/html` | Semantic paragraphs, headings, `ol`/`ul`/`li`, blockquotes, bold, italic, inline code and safe links |
+| `text/html` | Semantic paragraphs, headings, lists, quotes, formatted text, tables and embedded images. |
 | `text/plain` | Readable text with list numbers, indentation and quote prefixes; soft lines retain their continuation indentation |
 
 The custom format is optional: browsers and intervening applications may remove it. Paste tries a valid supported internal fragment first, then HTML, then plain text. Our HTML representation also records slice edges in `data-ourdocs-fragment`, `data-open-start` and `data-open-end`; whitespace preservation uses `white-space:pre-wrap`. Ordinary HTML remains useful if a third party removes these attributes, but exact partial-block boundaries then depend on the remaining markup. No CRDT updates, source document identifiers, authorization data or remote history are placed on the clipboard.

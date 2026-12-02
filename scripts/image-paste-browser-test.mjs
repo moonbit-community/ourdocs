@@ -46,6 +46,22 @@ try{
  async function pasteFiles(names=['pasted.png'],extra={}){
   await surface(alice).evaluate((el,{bytes,names,extra})=>{const data=new DataTransfer();for(const name of names)data.items.add(new File([Uint8Array.from(bytes)],name,{type:'image/png'}));for(const [type,value]of Object.entries(extra))data.setData(type,value);el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));},{bytes:[...sample],names,extra});
  }
+ async function copiedImageHtml(){
+  const deadline=Date.now()+8000;
+  while(Date.now()<deadline){
+   const result=await alice.evaluate(async()=>{
+    try{
+     for(const item of await navigator.clipboard.read()){
+      if(item.types.includes('text/html'))return(await item.getType('text/html')).text();
+     }
+    }catch(error){if(error.name!=='InvalidStateError')throw error;}
+    return '';
+   });
+   if(result.includes('data:image/png;base64,'))return result;
+   await new Promise(resolve=>setTimeout(resolve,30));
+  }
+  assert.fail('Timed out waiting for exported image bytes');
+ }
  await alice.addInitScript(()=>{window.__releasedImageUrls=[];const release=URL.revokeObjectURL;URL.revokeObjectURL=url=>{window.__releasedImageUrls.push(url);return release.call(URL,url);};});
  await alice.reload();await surface(alice).waitFor();await saved(alice);
  await replace('Prefix suffix');await select(7);
@@ -74,6 +90,40 @@ try{
  await replace('Native clipboard');await select(7);
  await alice.evaluate(async bytes=>{await navigator.clipboard.write([new ClipboardItem({'image/png':new Blob([Uint8Array.from(bytes)],{type:'image/png'})})]);},[...sample]);
  await alice.keyboard.press('ControlOrMeta+v');await alice.locator('[data-image-attachment]').waitFor();const nativeId=await alice.locator('[data-image-attachment]').getAttribute('data-image-attachment');await ready(alice,nativeId);check((await state()).leaves.filter(l=>!l.is_atom).map(l=>l.text).join('')==='Native clipboard','real keyboard paste imports image bytes from the browser clipboard');
+ const imageLeaf=(await state()).leaves.find(leaf=>leaf.is_atom);
+ await select(imageLeaf.start,imageLeaf.start+1);
+ await alice.keyboard.press('ControlOrMeta+c');
+ const imageHtml=await copiedImageHtml();
+ await writeFile(join(directory,'copy-image.html'),imageHtml);
+ const imageSrc=await alice.evaluate(html=>new DOMParser().parseFromString(html,'text/html').querySelector('img')?.getAttribute('src'),imageHtml);
+ check(imageSrc?.startsWith('data:image/png;base64,')&&!imageHtml.includes('/attachments/'),'copying one image puts its pixels on the clipboard without an attachment URL: '+imageHtml.slice(0,250));
+ await select((await state()).leaves.at(-1).start);
+ await alice.keyboard.press('ControlOrMeta+v');
+ await alice.waitForFunction(id=>document.querySelectorAll('[data-image-attachment="'+id+'"]').length===2,nativeId);
+ check(true,'keyboard copy and paste within one document retains the source attachment');
+ await alice.keyboard.press('ControlOrMeta+z');
+ await alice.waitForFunction(id=>document.querySelectorAll('[data-image-attachment="'+id+'"]').length===1,nativeId);
+ const tail=(await state()).leaves.at(-1);
+ await select(tail.start+tail.text.length);
+ await surface(alice).evaluate(el=>{
+  const data=new DataTransfer();
+  data.setData('text/html','<table><tbody><tr><td><p>OD clipboard cell A</p></td><td><p>OD clipboard cell B</p></td></tr></tbody></table><p>OD clipboard after table</p>');
+  el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));
+ });
+ await surface(alice).locator('[data-table-content]').waitFor();
+ await alice.keyboard.press('ControlOrMeta+a');
+ await alice.evaluate(()=>navigator.clipboard.writeText(''));
+ await alice.keyboard.press('ControlOrMeta+c');
+ const mixedHtml=await copiedImageHtml();
+ const shape=await alice.evaluate(html=>{
+  const root=new DOMParser().parseFromString(html,'text/html').body;
+  return {order:[...root.querySelectorAll('p > img, table, p')].filter(e=>!e.closest('table')||e.tagName==='TABLE').map(e=>e.tagName==='TABLE'?'table':e.tagName==='IMG'?'image':e.textContent).filter(Boolean),cells:[...root.querySelectorAll('td')].map(e=>e.textContent)};
+ },mixedHtml);
+ check(shape.order.join('|')==='Native |image|clipboard|table|OD clipboard after table'&&shape.cells.join('|')==='OD clipboard cell A|OD clipboard cell B','mixed keyboard copy preserves prose, image and table structure in document order');
+ await writeFile(join(directory,'copy-mixed.html'),mixedHtml);
+ await alice.evaluate(()=>navigator.clipboard.writeText(''));
+ await alice.locator('[data-clipboard-action=copy]').click();
+ check((await copiedImageHtml()).includes('OD clipboard cell B'),'selection toolbar copies the same mixed content');
  await replace('Quote content');await select(5);await chooseBlockType(alice,'quote');await select(3);await pasteFiles(['quoted.png']);await alice.locator('blockquote [data-image-attachment]').waitFor();check(true,'pasted images remain inside their quote container');
  await replace('');await alice.keyboard.insertText('/table');await alice.locator('[data-command-id=table]').click();await surface(alice).locator('[data-table-cell]').first().locator('p').click();await pasteFiles(['cell.png']);await alice.locator('[data-table-cell] [data-image-attachment]').waitFor();check(true,'cell image paste uses the same upload pipeline');
  const cellId=await alice.locator('[data-table-cell] [data-image-attachment]').getAttribute('data-image-attachment');await ready(alice,cellId);

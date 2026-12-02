@@ -10,13 +10,12 @@ priv struct GridClipboardRequest {
 
 ///|
 /// Native events and toolbar actions use one synchronous fragment codec.
-fn grid_clipboard_request(session : @collab.Session, raw : String) -> String {
-  let empty : ClipboardReply = {
-    accepted: false,
-    internal: "",
-    html: "",
-    text: "",
-  }
+fn grid_clipboard_request(
+  session : @collab.Session,
+  raw : String,
+  clipboard_image : (String) -> ClipboardImageRequest?,
+) -> String {
+  let empty = empty_clipboard_reply
   let request : GridClipboardRequest = @json.from_json(@json.parse(raw)) catch {
     _ => return empty.to_json().stringify()
   }
@@ -30,7 +29,7 @@ fn grid_clipboard_request(session : @collab.Session, raw : String) -> String {
   if request.kind == "copy" {
     return table
       .fragment(request.table, rows, columns)
-      .map(fragment => encode_clipboard_fragment(fragment))
+      .map(fragment => encode_clipboard_fragment(fragment, clipboard_image~))
       .unwrap_or(empty.to_json().stringify())
   }
   guard request.kind == "paste" &&
