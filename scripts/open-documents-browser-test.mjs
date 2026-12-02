@@ -94,6 +94,38 @@ async function expectQuickAccessMotion(page, expected) {
   });
 }
 
+async function expectAlignedSidebarActions(page, { touch = false } = {}) {
+  const triggers = [
+    page.locator('#sidebar-open-history-trigger'),
+    page.locator('#sidebar-create-trigger'),
+    shelf(page).locator('.sidebar-open-document .document-more').first(),
+    page.locator('.sidebar-tree .sidebar-document-row .document-more').first(),
+  ];
+  if (!touch) triggers.push(page.locator('.sidebar-collapse'));
+  const boxes = await Promise.all(triggers.map(trigger => trigger.boundingBox()));
+  for (const box of boxes) {
+    assert.ok(Math.abs(box.x - boxes[0].x) < 1, 'Sidebar actions share the same horizontal column');
+    assert.equal(box.width, touch ? 44 : 30);
+    assert.equal(box.height, touch ? 44 : 32);
+  }
+  if (touch) return;
+  await page.locator('.sidebar-tree-heading > a').hover({ position: { x: 10, y: 10 } });
+  for (const trigger of triggers) {
+    assert.equal(await trigger.evaluate(button => getComputedStyle(button).backgroundColor), 'rgba(0, 0, 0, 0)');
+  }
+  let highlight;
+  for (const trigger of triggers) {
+    if (await trigger.evaluate(button => getComputedStyle(button).pointerEvents === 'none')) {
+      await trigger.locator('../..').hover({ position: { x: 10, y: 10 } });
+    }
+    await trigger.hover();
+    const background = await trigger.evaluate(button => getComputedStyle(button).backgroundColor);
+    assert.notEqual(background, 'rgba(0, 0, 0, 0)');
+    highlight ??= background;
+    assert.equal(background, highlight, 'Sidebar actions share the same hover highlight');
+  }
+}
+
 async function expectMatchingRowMetrics(page, height) {
   const metrics = await page.evaluate(() => {
     const measure = (headingSelector, scrollportSelector, rowSelector) => {
@@ -283,6 +315,7 @@ try {
   await row(documents[3]).locator('.document-more-alternate-icon').waitFor({ state: 'attached' });
   await expectOpen(alice, [documents[1], documents[3], documents[2]]);
   await expectMatchingRowMetrics(alice, 39);
+  await expectAlignedSidebarActions(alice);
   const pinnedItem = row(documents[1]);
   const pinGlyph = pinnedItem.locator('.document-more-alternate-icon');
   const moreGlyph = pinnedItem.locator('.document-more-primary-icon');
@@ -374,6 +407,7 @@ try {
   await expectOpen(touch, [documents[3], documents[1], 'product-notes', 'welcome']);
   assert.equal(await touch.evaluate(() => matchMedia('(pointer: coarse)').matches), true);
   await expectMatchingRowMetrics(touch, 44);
+  await expectAlignedSidebarActions(touch, { touch: true });
   await openLink(touch, documents[3]).tap();
   await touch.waitForURL('**/documents/' + documents[3]);
   await touchSheet.waitFor({ state: 'hidden' });
