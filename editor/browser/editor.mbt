@@ -17,7 +17,9 @@ pub(all) struct Editor {
   images_enabled : Bool
   choose_image : (ImagePlacement) -> @rabbita.Cmd
   clipboard : (String, @rabbita.Emit[Bool]) -> @rabbita.Cmd
-  grid_clipboard : (String) -> String
+  grid_clipboard : (String, FixedArray[ImageFile], (@rabbita.Cmd) -> Unit) -> String
+  copy_grid_fragment : (@core.Fragment, @rabbita.Emit[Bool]) -> @rabbita.Cmd
+  paste_grid_content : (String, Array[String], Array[String], ClipboardContent) -> @rabbita.Cmd
 }
 
 ///|
@@ -134,7 +136,8 @@ priv suberror InputBinding {
     @collab.Session,
     String,
     @rabbita.Emit[Msg],
-    (Array[ImageFile]) -> @rabbita.Cmd?,
+    (String, Array[ImageFile]) -> @rabbita.Cmd?,
+    (String) -> ClipboardImageRequest?,
     (() -> @rabbita.Cmd)?,
   )
 }
@@ -151,6 +154,7 @@ fn load_binding(
       initial,
       emit,
       paste_images,
+      clipboard_image,
       backspace_at_start,
     ) else {
     return None
@@ -206,12 +210,15 @@ fn load_binding(
       }
     },
     raw => {
-      let result = clipboard_request(session, raw)
+      let result = clipboard_request(session, raw, clipboard_image~)
       sync_bridge(id, wire(session.view()))
       result
     },
-    files => {
-      match paste_images(files.iter().to_array()) {
+    copy_clipboard_event,
+    clipboard_event_fragment,
+    clipboard_event_files,
+    (html, files) => {
+      match paste_images(html, files.iter().to_array()) {
         Some(command) => {
           scheduler.add(command)
           true
@@ -230,7 +237,7 @@ fn load_binding(
       dispose(bridge)
     },
     update_tagger: payload => {
-      if payload is InputBinding(_, _, _, updated, _, _) {
+      if payload is InputBinding(_, _, _, updated, _, _, _) {
         tagger = updated
       }
     },
@@ -362,12 +369,18 @@ pub fn create(
   paste_images~ : (ImagePlacement, Array[ImageFile]) -> @rabbita.Cmd = (_, _) => {
     @rabbita.none
   },
+  paste_rich_images? : (
+    ClipboardDestination,
+    @core.Fragment,
+    Array[(String, ClipboardImageSource)],
+  ) -> @rabbita.Cmd,
   image_action~ : (String, String) -> @rabbita.Cmd = (_, _) => @rabbita.none,
+  clipboard_image~ : (String) -> ClipboardImageRequest? = _ => None,
   backspace_at_start? : () -> @rabbita.Cmd,
 ) -> Editor {
   let initial = session.view()
   let id = next_editor_id()
-  let receive_images = fn(files : Array[ImageFile]) {
+  let receive_images = fn(html : String, files : Array[ImageFile]) {
     let view = session.view()
     if images is None ||
       view.read_only ||
@@ -381,7 +394,15 @@ pub fn create(
       start=doc.offset_of(selection.anchor),
       end=doc.offset_of(selection.focus),
     )
-    Some(paste_images(AtSelection(selection.focus.block, anchor, focus), files))
+    let placement = AtSelection(selection.focus.block, anchor, focus)
+    if paste_rich_images is Some(paste) &&
+      decode_clipboard_images(html, files) is Some((fragment, sources)) {
+      Some(paste(TextSelection(anchor, focus), fragment, sources))
+    } else if !files.is_empty() {
+      Some(paste_images(placement, files))
+    } else {
+      None
+    }
   }
   let (editor_state, emit) = @rabbita.create_state_with_init(
     init=_ => ((initial, Set([])), @rabbita.none),
@@ -457,6 +478,7 @@ pub fn create(
             wire(state),
             emit,
             receive_images,
+            clipboard_image,
             backspace_at_start,
           ),
           @sub.SubLoader(load_binding),
@@ -765,12 +787,48 @@ pub fn create(
   {
     id,
     clipboard: (action, done) => {
-      clipboard_command(id, session, action, done, receive_images)
+      clipboard_command(
+        id, session, action, done, receive_images, clipboard_image,
+      )
     },
-    grid_clipboard: raw => {
-      let result = grid_clipboard_request(session, raw)
+    grid_clipboard: (raw, files, schedule) => {
+      let result = grid_clipboard_request(
+        session,
+        raw,
+        clipboard_image,
+        files.iter().to_array(),
+        paste_rich_images is Some(_),
+        (table, rows, columns, content) => {
+          if content.images is Some(sources) && paste_rich_images is Some(paste) {
+            schedule(
+              paste(TableCells(table, rows, columns), content.fragment, sources),
+            )
+          } else {
+            let fragment = safe_clipboard_fragment(
+              content.fragment,
+              session.view().snapshot.document,
+            )
+            session.dispatch(PasteTableCells(table, rows, columns, fragment))
+          }
+          true
+        },
+      )
       sync_bridge(id, wire(session.view()))
       result
+    },
+    copy_grid_fragment: (fragment, done) => {
+      write_clipboard_fragment(fragment, done, clipboard_image~)
+    },
+    paste_grid_content: (table, rows, columns, content) => {
+      if content.images is Some(sources) && paste_rich_images is Some(paste) {
+        paste(TableCells(table, rows, columns), content.fragment, sources)
+      } else {
+        let fragment = safe_clipboard_fragment(
+          content.fragment,
+          session.view().snapshot.document,
+        )
+        emit(Dispatch(PasteTableCells(table, rows, columns, fragment)))
+      }
     },
     choose_image,
     images_enabled,

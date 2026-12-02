@@ -78,25 +78,41 @@ async fn AttachmentService::prepare_image(
       output,
       self.config.max_bytes,
     )
-    self.config
-    .store(attempt.storage_id)
-    .put(attempt.object_key, output, image.size, image.sha256, image=true)
-    guard current_user(self.db, req).map(current => current.id) == Some(user.id) else {
-      raise @store.AttachmentMissing
-    }
-    self.db.complete_image_upload(
-      user,
-      document_id,
-      id,
-      attempt,
-      image.width,
-      image.height,
-      image.size,
-      image.sha256,
-      self.config.space_bytes,
-      @attachment_storage.now_seconds(),
+    self.publish_prepared_image(
+      req, user, document_id, id, attempt, output, image,
     )
   })
+}
+
+///|
+async fn AttachmentService::publish_prepared_image(
+  self : AttachmentService,
+  req : @moonback.Request,
+  user : @store.User,
+  document_id : String,
+  id : String,
+  attempt : @store.AttachmentAttempt,
+  output : String,
+  image : @attachment_storage.DecodedImage,
+) -> @store.AttachmentImage {
+  self.config
+  .store(attempt.storage_id)
+  .put(attempt.object_key, output, image.size, image.sha256, image=true)
+  guard current_user(self.db, req).map(current => current.id) == Some(user.id) else {
+    raise @store.AttachmentMissing
+  }
+  self.db.complete_image_upload(
+    user,
+    document_id,
+    id,
+    attempt,
+    image.width,
+    image.height,
+    image.size,
+    image.sha256,
+    self.config.space_bytes,
+    @attachment_storage.now_seconds(),
+  )
 }
 
 ///|
@@ -104,6 +120,22 @@ fn AttachmentService::image_routes(
   self : AttachmentService,
   ctx : @moonback.ModuleContext,
 ) -> Unit raise {
+  ctx.post("/api/documents/:id/attachments/remote-image", (req, res) => {
+    guard attachment_user(self.db, req, res, mutation=true, write=true)
+      is Some(user) else {
+      return
+    }
+    try {
+      guard metadata_body(req, max_size=8192)
+        is Some({ "url": String(url), "request_id": String(request_id), .. }) else {
+        raise @store.AttachmentInvalid
+      }
+      let image = self.import_remote_image(req, user, url, request_id)
+      res.send_json(image.to_json(), headers=private_headers())
+    } catch {
+      error => attachment_error(res, error)
+    }
+  })
   ctx.post("/api/documents/:id/attachments/:attachment/image", (req, res) => {
     guard attachment_user(self.db, req, res, mutation=true, write=true)
       is Some(user) else {

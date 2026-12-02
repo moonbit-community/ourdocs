@@ -67,12 +67,12 @@ try{
  await table.locator('[data-table-cell] p').first().click();
  await page.keyboard.press('ControlOrMeta+a');await toolbar.waitFor();await frames();
  check(await surface.getAttribute('data-grid-axis')==='table'&&await table.locator('[data-cell-selected]').count()===4,'select all in a single-table document selects the whole grid');
- check((await copyHtml(toolbar)).includes('<table>'),'single-table select all copies a structured table');
+ check((await copyHtml(toolbar)).includes('<table class="ace-table">'),'single-table select all copies an editable Feishu table');
  table=await fixture('','<p>After</p>');
  for(const start of [table.locator('[data-table-cell] p').first(),surface.locator(':scope > p').last()]){
   await start.click();await page.keyboard.press('ControlOrMeta+a');await frames();
   const html=await copyHtml(surface);
-  check(await table.getAttribute('data-block-selected')!==null&&html.includes('<table>')&&html.includes('<p>After</p>'),'select all from a table cell or body includes the table and following paragraph');
+  check(await table.getAttribute('data-block-selected')!==null&&html.includes('<table class="ace-table">')&&html.includes('<p>After</p>'),'select all from a table cell or body copies an editable Feishu table with the following paragraph');
  }
  await table.locator('[data-table-cell]').first().focus();
  const keyboardCorner=table.locator(':scope > [data-table-axis-controls] > [data-table-axis=table]');

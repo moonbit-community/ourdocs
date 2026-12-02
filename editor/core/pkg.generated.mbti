@@ -287,7 +287,7 @@ pub(all) struct Fragment {
 }
 pub fn Fragment::equal(Self, Self) -> Bool
 pub fn Fragment::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub fn Fragment::html(Self) -> String
+pub fn Fragment::html(Self, image_slot? : (ImageAttributes) -> Int32?) -> String
 pub fn Fragment::not_equal(Self, Self) -> Bool
 pub fn Fragment::plain_text(Self) -> String
 pub fn Fragment::to_json(Self) -> @json.Json

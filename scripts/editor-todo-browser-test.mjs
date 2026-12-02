@@ -167,6 +167,20 @@ try{
  await date.fill('2026-11-25');await time.fill('01:00');
  await form.getByRole('button',{name:'Save due date'}).click();await converge();
  check((await badge.textContent()).includes('2026-11-25 01:00')&&await badge.getAttribute('data-overdue')==='false','rescheduling updates the timed deadline');
+ await surface.focus();await page.keyboard.press('ControlOrMeta+a');
+ const exportDue=await surface.evaluate(el=>{
+  const data=new DataTransfer();
+  el.dispatchEvent(new ClipboardEvent('copy',{clipboardData:data,bubbles:true,cancelable:true}));
+  return {html:data.getData('text/html'),text:data.getData('text/plain')};
+ });
+ check(exportDue.html.includes('<time datetime="2026-11-25T01:00"')&&exportDue.text.includes('(2026-11-25 01:00 Asia/Shanghai)'),'copy includes a human-readable zoned deadline and semantic HTML');
+ await surface.evaluate((el,html)=>{
+  const data=new DataTransfer();data.setData('text/html',html);
+  el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
+ },exportDue.html);
+ await converge();
+ check((await badge.textContent()).includes('2026-11-25 01:00')&&(await state()).text==='Ship release \nReview','HTML-only paste restores the deadline without duplicating it in the task text');
+ await surface.focus();await page.keyboard.press('ControlOrMeta+z');await converge();
  await badge.click();await form.getByRole('button',{name:'Clear due date'}).click();
  await badge.waitFor({state:'detached'});await page.keyboard.press('ControlOrMeta+z');await badge.waitFor();await converge();
  check((await badge.textContent()).includes('2026-11-25 01:00'),'undo restores a cleared deadline');

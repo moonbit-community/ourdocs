@@ -72,6 +72,23 @@ try {
   await page.keyboard.insertText('Paragraph inside the parent');
   await paragraph.filter({ hasText: 'Paragraph inside the parent' }).waitFor();
   check(await parent.locator(':scope > ul').count() === 0, 'Backspace turns the only empty child into content and places the caret inside');
+  await select(0, 0, 1, 'Paragraph inside'.length);
+  const exported = await surface(left).evaluate(element => {
+    const clipboardData = new DataTransfer();
+    element.dispatchEvent(new ClipboardEvent('copy', { clipboardData, bubbles: true, cancelable: true }));
+    return [clipboardData.getData('text/html'), clipboardData.getData('text/plain')];
+  });
+  check(exported[0].includes('<li>Parent<span data-ourdocs-list-paragraph="true"><br>Paragraph inside</span></li>') &&
+    exported[1] === '- Parent\n  Paragraph inside', 'copy keeps a selected content paragraph inside its list item');
+  await select(2, 4);
+  await surface(left).evaluate((element, html) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/html', html);
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  }, exported[0].replace('data-open-end="true"', 'data-open-end="false"'));
+  await surface(left).locator('[data-list-content] > p').filter({ hasText: /^Paragraph inside$/ }).waitFor();
+  check(true, 'HTML-only paste restores a list content paragraph as its own block');
+  await undo([0, -1, 0]);
   await undo([0, -1, 0]);
   await undo([0, 1, 0]);
   await reset('Plan together\nCapture ideas with enough room for a long item to wrap naturally on a narrow screen\n讨论方案 👩🏽‍💻\nChoose the next step\nShip the plan');

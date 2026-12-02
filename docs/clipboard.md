@@ -4,15 +4,19 @@ Copy, cut and paste operate on the editor's logical selection. The browser DOM i
 
 ## Formats and interchange
 
-Copy writes three representations synchronously during the native clipboard event:
+Copy writes three representations during the native clipboard event. Copying a selection with images can then enrich the HTML with embedded PNGs.
 
 | Format | Content |
 | --- | --- |
 | `application/x-ourdocs-fragment+json` | Version 1 domain fragment with open/closed edge information and fragment-local identities |
-| `text/html` | Semantic paragraphs, headings, `ol`/`ul`/`li`, blockquotes, bold, italic, inline code and safe links |
+| `text/html` | Semantic paragraphs, headings, lists, quotes, formatted text, tables and embedded images. The `ace-table` class lets Feishu Docs paste editable document tables. |
 | `text/plain` | Readable text with list numbers, indentation and quote prefixes; soft lines retain their continuation indentation |
 
 The custom format is optional: browsers and intervening applications may remove it. Paste tries a valid supported internal fragment first, then HTML, then plain text. Our HTML representation also records slice edges in `data-ourdocs-fragment`, `data-open-start` and `data-open-end`; whitespace preservation uses `white-space:pre-wrap`. Ordinary HTML remains useful if a third party removes these attributes, but exact partial-block boundaries then depend on the remaining markup. No CRDT updates, source document identifiers, authorization data or remote history are placed on the clipboard.
+
+List content paragraphs export as continuation lines within their parent list item. Marked wrappers let OurDocs rebuild the original paragraphs and rich child blocks when only HTML is available. Feishu preserves the continuation lines and nested lists, and promotes embedded tables and images to separate document blocks. Todo dates export as readable text with the original time zone for timed deadlines. OurDocs restores the deadline from the HTML metadata. Feishu shows it in the checklist item's text.
+
+Outer tables paste into Feishu as editable document tables, including merged cells and rich cell content. An inner table exports its rows as grouped content within the containing cell so Feishu retains their contents. OurDocs reconstructs the nested grid, spans, and column widths from the HTML markers.
 
 Only selected content is copied. Selecting a parent's text does not implicitly copy unselected descendants. Selected list runs are rebased so that a copied child does not require an absent parent. A partially selected quote container is opened; a wholly selected quote retains its container. Fragment IDs describe local topology and are replaced by destination IDs when pasted. Existing target text keeps its own identity.
 
@@ -38,13 +42,21 @@ Selections containing only atomic blocks use clipboard controls plus a direct De
 
 When the host enables image attachments, native paste and the text selection toolbar also accept clipboard image files through the existing authenticated image-upload controller. Internal rich fragments retain priority, and code/plain-text paste keeps its text alternative. The insertion intent uses captured relative selection anchors, and local previews are not serialized into clipboard fragments or document state. See [Images](images.md#clipboard-images-and-local-previews) for formats, limits, progress, and URL lifetime.
 
+Rich HTML can place clipboard image files, embedded image bytes, and remotely hosted images inside prose, tables, or list content. The server imports HTTPS images into the destination document's private attachments. The source must allow unauthenticated reads. When a source is unavailable, the image description remains in place and the surrounding blocks still paste.
+
 ## HTML import boundary
 
 Browser interop parses HTML in an inert template and serializes a bounded tree. MoonBit owns tag semantics, whitespace handling, mark whitelists, fragment validation and insertion. Imported HTML is never mounted as editor content.
 
+Feishu Docs HTML preserves checked tasks, lists with nested content, table spans, and supported widths and alignments. The importer reads visible HTML and drops the accompanying Feishu record payload.
+
+Word clipboard HTML can store numbered and bulleted lists as styled paragraphs. The importer uses Word list definitions or marker text to rebuild the list, including nested levels and associated continuation paragraphs. It keeps common emphasis and Word's standard yellow highlight. Images can use embedded bytes, public HTTPS URLs, or accompanying clipboard files. A Word image that refers only to a local file keeps its description in place.
+
+Standard rich HTML carries merged cells, column widths and cell alignment across editors. Import can use explicit column or cell widths, including percentages when the table has an absolute width. Export includes standard widths, borders and alignment alongside the editable Feishu table marker. Semantic lists, headings, links and inline marks remain available to desktop and web document editors.
+
 Supported semantics are paragraphs, heading levels 1–3, mixed nested lists, quotes, code blocks, dividers, bold, italic, inline code, safe HTTP/HTTPS/mailto links and soft line breaks. Higher headings map to level 3. `<hr>` imports an atomic [divider](dividers.md) and exports as `---` in plain text. `<pre>` imports a code block and preserves literal whitespace and LF; recognized `language-*` classes on its `<code>` child select the language. A limited set of inline weight/style/whitespace hints helps with document-generated wrappers; arbitrary styling and event attributes are discarded. Block detection traverses wrappers, so a list inside `span`/`b` still retains its block boundary. Empty paragraphs, list items and headings remain explicit. Tables import as native grid blocks with bounded spans; nested lists, quotes and paragraphs in cells retain their order, marks and soft-line boundaries. Internal fragments preserve widths, styles and merges. See [Document tables](tables.md). Images retain their alt text. Scripts, styles, frames, embedded objects, SVG/math and form controls are ignored. Content following a child list is preserved after that child list instead of moving in front of it.
 
-Each incoming format is limited to 1,048,576 UTF-16 code units. Copy requires a valid fragment and plain-text output within that bound; over-limit JSON or HTML representations are omitted. DOM import permits at most 20,000 nodes and depth 64; internal JSON is checked for bounded depth/node count before typed decoding. A valid domain fragment has at most 10,000 text leaves, 32 quote levels and the existing list-depth/link constraints. Invalid or unsupported rich content falls back to a valid lower-priority format. If no usable format exists, paste leaves the selection unchanged.
+Incoming formats have a standard limit of 1,048,576 UTF-16 code units. With image attachments enabled, rich HTML paste accepts up to 33,554,432 UTF-16 code units and imports at most 16 images. Copy requires a valid fragment and plain-text output within the standard bound; over-limit JSON or HTML representations are omitted. DOM import permits at most 20,000 nodes and depth 64; internal JSON is checked for bounded depth/node count before typed decoding. A valid domain fragment has at most 10,000 text leaves, 32 quote levels and the existing list-depth/link constraints. Invalid or unsupported rich content falls back to a valid lower-priority format. If no usable format exists, paste leaves the selection unchanged.
 
 This is interoperability for supported editor semantics, not a lossless importer for Word, Notion, Feishu or arbitrary HTML. Image sources, custom list start values and unsupported formatting remain subject to their import rules. Prose uses its existing supported schema; pasted code requires the [code-block schema and capability](code-blocks.md#persistence-and-compatibility).
 

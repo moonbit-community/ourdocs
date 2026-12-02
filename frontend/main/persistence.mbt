@@ -230,6 +230,12 @@ fn mounted_document_editor(
       let editor = @browser.create(
         session,
         images=image_sources,
+        clipboard_image=attachment => {
+          Some(@browser.ClipboardImageRequest::{
+            path: images.path(attachment, "/image"),
+            owner,
+          })
+        },
         image_labels=language.map(language => {
           loading: @i18n.text(language, "image.loading"),
           uploading: @i18n.text(language, "image.uploading"),
@@ -242,6 +248,9 @@ fn mounted_document_editor(
         choose_image=block => image_emit(PickImage(block)),
         paste_images=(placement, files) => {
           image_emit(PickedImage(placement, files))
+        },
+        paste_rich_images=(placement, fragment, files) => {
+          image_emit(PasteRichImages(placement, fragment, files))
         },
         image_action=(id, kind) => image_emit(ImageEvent("", id, kind)),
         code_language=language.map(language => {

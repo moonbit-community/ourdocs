@@ -15,6 +15,23 @@ priv struct ClipboardReply {
   internal : String
   html : String
   text : String
+  images : Array[ClipboardImageRequest]
+}
+
+///|
+#derive(ToJson, FromJson)
+pub(all) struct ClipboardImageRequest {
+  path : String
+  owner : String
+}
+
+///|
+let empty_clipboard_reply : ClipboardReply = {
+  accepted: false,
+  internal: "",
+  html: "",
+  text: "",
+  images: [],
 }
 
 ///|
@@ -29,30 +46,132 @@ priv struct ClipboardNode {
 ///|
 /// Only inert DOM parsing and bounded serialization live in browser interop.
 /// Tag semantics, mark whitelists and fragment construction belong to MoonBit.
-extern "js" fn clipboard_nodes(html : String) -> String =
-  #|html => {
-  #|  if (!html || html.length > 1048576) return '';
+extern "js" fn clipboard_nodes(html : String, media : Bool) -> String =
+  #|(html, media) => {
+  #|  if (!html || html.length > (media ? 32 * 1024 * 1024 : 1048576)) return '';
   #|  try {
   #|    const template = document.createElement('template');
   #|    template.innerHTML = html;
-  #|    let count = 0;
+  #|    const word = /\b(?:urn:schemas-microsoft-com:office:word\b|mso-list\s*:|mso-application\s+progid=['"]?Word\.Document\b|class=['"]?Mso(?:Normal|TableGrid)\b)/i.test(html);
+  #|    const officeLists = new Map();
+  #|    const declaration = (style, name) => (style.match(new RegExp('(?:^|;)\\s*' + name + '\\s*:\\s*([^;]*)', 'i'))?.[1] || '').trim();
+  #|    if (word) {
+  #|      for (const node of template.content.querySelectorAll('style')) {
+  #|        for (const rule of node.textContent.matchAll(/@list\s+(l\d+):level([1-9])\s*\{([^{}]*)\}/gi)) {
+  #|          officeLists.set(rule[1].toLowerCase() + ':' + rule[2],
+  #|            /^bullet$/i.test(declaration(rule[3], 'mso-level-number-format')) ? 'ul' : 'ol');
+  #|        }
+  #|      }
+  #|    }
+  #|    // Keep the Office list definitions from the context, but copy only the marked selection.
+  #|    const start = html.indexOf('<!--StartFragment-->');
+  #|    const end = start < 0 ? -1 : html.indexOf('<!--EndFragment-->', start);
+  #|    if (word && start >= 0 && end > start) {
+  #|      const comments = document.createTreeWalker(template.content, NodeFilter.SHOW_COMMENT);
+  #|      let first, last;
+  #|      while (comments.nextNode()) {
+  #|        const comment = comments.currentNode;
+  #|        if (comment.data === 'StartFragment' && !first) first = comment;
+  #|        if (comment.data === 'EndFragment' && first) { last = comment; break; }
+  #|      }
+  #|      // Copy whole siblings so table rows keep the context provided by the browser.
+  #|      if (first && last && first.parentNode === last.parentNode &&
+  #|          !['tbody', 'thead', 'tfoot', 'tr', 'td', 'th', 'table'].includes(first.parentNode.localName)) {
+  #|        const range = document.createRange();
+  #|        range.setStartAfter(first);
+  #|        range.setEndBefore(last);
+  #|        template.content.replaceChildren(range.cloneContents());
+  #|      }
+  #|    }
+  #|    const imageShapes = new Set();
+  #|    if (word) {
+  #|      for (const image of template.content.querySelectorAll('img')) {
+  #|        for (const id of (image.getAttribute('v:shapes') || '').trim().split(/\s+/)) {
+  #|          if (id) imageShapes.add(id);
+  #|        }
+  #|      }
+  #|    }
+  #|    let count = 0, mediaBytes = 0;
   #|    const colors = document.createElement('canvas').getContext('2d');
   #|    const visit = (node, depth) => {
   #|      if (++count > 20000 || depth > 64) throw new Error('Clipboard DOM limit');
   #|      if (node.nodeType === Node.TEXT_NODE) return { tag: '#text', text: node.data, attrs: {}, children: [] };
   #|      if (node.nodeType !== Node.ELEMENT_NODE) return null;
+  #|      let tag = node.localName;
   #|      const attrs = {};
-  #|      for (const name of ['type', 'checked', 'data-ourdocs-todo', 'data-checked', 'rowspan', 'colspan', 'href', 'alt', 'class', 'data-language', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end', 'data-ourdocs-text-color', 'data-ourdocs-background-color', 'data-ourdocs-column-width', 'data-ourdocs-fill-column']) {
+  #|      if (node.hasAttribute('data-lark-record-data')) return null;
+  #|      for (const name of [
+  #|        'type', 'checked', 'rowspan', 'colspan', 'span', 'href', 'alt', 'class', 'align', 'data-language',
+  #|        'data-lark-html-role', 'data-lark-language', 'data-list', 'data-ace-table-col-widths',
+  #|        'data-ourdocs-todo', 'data-checked', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end',
+  #|        'data-ourdocs-text-color', 'data-ourdocs-background-color', 'data-ourdocs-column-width',
+  #|        'data-ourdocs-fill-column', 'data-ourdocs-list-paragraph', 'data-ourdocs-list-content',
+  #|        'data-ourdocs-todo-due', 'data-ourdocs-nested-part',
+  #|      ]) {
   #|        if (node.hasAttribute(name)) attrs[name] = node.getAttribute(name);
   #|      }
-  #|      for (const name of ['font-weight', 'font-style', 'white-space', 'text-decoration', 'text-decoration-line', 'color', 'background-color']) {
-  #|        const value = node.style?.getPropertyValue(name);
+  #|      if (node.localName === 'img' && node.hasAttribute('data-lark-image-uri')) attrs['data-lark-image'] = 'true';
+  #|      if (word) {
+  #|        if (tag === 'xml' || tag === 'v:shapetype' ||
+  #|            (tag === 'o:p' && !node.textContent.trim())) return null;
+  #|        const style = node.getAttribute('style') || '';
+  #|        const list = declaration(style, 'mso-list');
+  #|        if (/^ignore$/i.test(list)) return null;
+  #|        const item = /^(l\d+)\s+level([1-9])(?:\s+(lfo\d+))?$/i.exec(list);
+  #|        if (item && /^(p|div|h[1-6])$/.test(tag)) {
+  #|          const [, id, level, instance] = item.map(value => value?.toLowerCase());
+  #|          let marker = node.firstElementChild;
+  #|          for (let i = 0; marker?.localName === 'span' && i < 8; i++, marker = marker.firstElementChild) {
+  #|            if (/^ignore$/i.test(declaration(marker.getAttribute('style') || '', 'mso-list'))) break;
+  #|          }
+  #|          const label = marker?.localName === 'span' &&
+  #|            /^ignore$/i.test(declaration(marker.getAttribute('style') || '', 'mso-list')) ?
+  #|            marker.textContent.trim().slice(0, 32) : '';
+  #|          attrs['office-list'] = instance || id;
+  #|          attrs['office-level'] = level;
+  #|          attrs['office-kind'] = officeLists.get(id + ':' + level) ||
+  #|            (/^(?:\(?[0-9a-z]+[.)]|[0-9]+(?:\.[0-9]+)+)/i.test(label) ? 'ol' : 'ul');
+  #|        }
+  #|        if (attrs['office-list'] || /\bMsoListParagraphCxSp(?:Middle|Last)\b/i.test(attrs.class || '')) {
+  #|          attrs['office-indent'] = node.style?.marginLeft || '';
+  #|        }
+  #|        if (tag === 'v:imagedata') {
+  #|          if (imageShapes.has(node.parentElement?.id)) return null;
+  #|          tag = 'img';
+  #|          attrs.alt = node.getAttribute('o:title') || node.parentElement?.getAttribute('alt') || '';
+  #|        }
+  #|        if (tag === 'img') attrs['office-image'] = 'true';
+  #|      }
+  #|      if (media && tag === 'img') {
+  #|        const source = node.getAttribute('src') || '';
+  #|        if (/^https:\/\//i.test(source) && source.length <= 4096) attrs.src = 'https://' + source.slice(8);
+  #|        else if (/^data:image\/(png|jpeg|webp);base64,/i.test(source) &&
+  #|                 source.length <= 14 * 1024 * 1024 && mediaBytes + source.length <= 24 * 1024 * 1024) {
+  #|          mediaBytes += source.length;
+  #|          attrs.src = source;
+  #|        }
+  #|      }
+  #|      if (['table', 'col', 'td', 'th'].includes(tag)) {
+  #|        const width = (node.style?.width || node.getAttribute('width') || '').trim();
+  #|        const size = /^(\d{1,4}(?:\.\d{1,4})?)(px|pt|in|cm|mm|%)?$/i.exec(width);
+  #|        if (size) {
+  #|          const unit = size[2]?.toLowerCase();
+  #|          const value = Number(size[1]);
+  #|          if (unit === '%') attrs['width-percent'] = String(Math.round(value * 100));
+  #|          else attrs.width = String(Math.round(value * ({ pt: 96/72, in: 96, cm: 96/2.54, mm: 96/25.4 }[unit] || 1)));
+  #|        }
+  #|        attrs.valign = node.getAttribute('valign') || '';
+  #|      }
+  #|      for (const name of ['font-weight', 'font-style', 'white-space', 'text-decoration', 'text-decoration-line', 'color', 'background-color', 'text-align', 'vertical-align']) {
+  #|        const value = node.style?.getPropertyValue(name) ||
+  #|          (word && name === 'background-color' && declaration(node.getAttribute('style') || '', 'mso-highlight'));
   #|        if (value) {
   #|          if (colors && (name === 'color' || name === 'background-color')) { colors.fillStyle = '#000000'; colors.fillStyle = value; attrs[name] = colors.fillStyle; }
   #|          else attrs[name] = value;
   #|        }
   #|      }
-  #|      return { tag: node.localName.toLowerCase(), text: '', attrs,
+  #|      if (word && tag === 'span' && attrs['background-color'] === '#ffff00') attrs['background-color'] = '#ffe928';
+  #|      return { tag, text: '', attrs,
   #|        children: [...node.childNodes].map(child => visit(child, depth + 1)).filter(Boolean) };
   #|    };
   #|    return JSON.stringify([...template.content.childNodes].map(node => visit(node, 0)).filter(Boolean));
@@ -78,8 +197,11 @@ extern "js" fn bounded_clipboard_json(value : String) -> String =
   #|}
 
 ///|
-fn html_fragment(html : String) -> @core.Fragment? {
-  let raw = clipboard_nodes(html)
+fn html_fragment(
+  html : String,
+  image_sources? : Array[(String, String)],
+) -> @core.Fragment? {
+  let raw = clipboard_nodes(html, image_sources is Some(_))
   if raw.is_empty() {
     return None
   }
@@ -89,6 +211,25 @@ fn html_fragment(html : String) -> @core.Fragment? {
   let own_fragment = nodes.any(node => {
     node.attrs.get("data-ourdocs-fragment") == Some("1")
   })
+  let feishu = nodes.any(node => {
+    node.attrs.get("data-lark-html-role") == Some("root")
+  })
+  fn restore_nested_table(node : ClipboardNode) -> ClipboardNode {
+    let tag = match (node.tag, node.attrs.get("data-ourdocs-nested-part")) {
+      ("div", Some("table")) => "table"
+      ("blockquote", Some("tr")) => "tr"
+      ("div", Some("th")) => "th"
+      ("div", Some("td")) => "td"
+      ("span", Some("col")) => "col"
+      _ => node.tag
+    }
+    { ..node, tag, children: node.children.map(restore_nested_table), }
+  }
+  let nodes = if own_fragment {
+    nodes.map(restore_nested_table)
+  } else {
+    normalize_office_lists(nodes)
+  }
   let mut serial = 0
   fn id() -> String {
     let key = "html:\{serial}"
@@ -98,11 +239,48 @@ fn html_fragment(html : String) -> @core.Fragment? {
   fn attr(node : ClipboardNode, key : String) -> String {
     node.attrs.get(key).unwrap_or("")
   }
+  fn dimension(raw : String) -> Int32 {
+    if raw.is_empty() || raw.length() > 5 {
+      return 0
+    }
+    let mut value = 0
+    for ch in raw {
+      if ch < '0' || ch > '9' {
+        return 0
+      }
+      value = value * 10 + ch.to_int() - '0'.to_int()
+    }
+    value
+  }
   fn ignored(tag : String) -> Bool {
     [
       "script", "style", "template", "head", "meta", "link", "iframe", "object",
-      "embed", "svg", "math", "input", "button", "select", "textarea",
+      "embed", "svg", "math", "input", "button", "select", "textarea", "title",
     ].contains(tag)
+  }
+  fn foreign_image(node : ClipboardNode) -> Bool {
+    node.tag == "img" &&
+    (
+      (feishu && attr(node, "data-lark-image") == "true") ||
+      attr(node, "office-image") == "true"
+    )
+  }
+  fn image_alt(node : ClipboardNode) -> String {
+    let alt = attr(node, "alt").replace_all(old="\u0000", new="")
+    if alt.is_empty() {
+      "[Image]"
+    } else {
+      alt[:alt.length().min(1000)].to_owned()
+    }
+  }
+  fn importable_image(node : ClipboardNode) -> Bool {
+    image_sources is Some(_) &&
+    node.tag == "img" &&
+    (!attr(node, "src").is_empty() || foreign_image(node))
+  }
+  fn contains_image(node : ClipboardNode) -> Bool {
+    !ignored(node.tag) &&
+    (importable_image(node) || node.children.any(contains_image))
   }
   fn block_tag(tag : String) -> Bool {
     [
@@ -112,21 +290,29 @@ fn html_fragment(html : String) -> @core.Fragment? {
   }
   fn contains_blocks(node : ClipboardNode) -> Bool {
     !ignored(node.tag) &&
-    (block_tag(node.tag) || node.children.any(contains_blocks))
+    (
+      importable_image(node) ||
+      block_tag(node.tag) ||
+      node.children.any(contains_blocks)
+    )
   }
   fn marks(
     node : ClipboardNode,
     previous : Array[@core.Mark],
   ) -> Array[@core.Mark] {
     let result = previous.copy()
-    if ["b", "strong"].contains(node.tag) ||
-      ["bold", "bolder", "600", "700", "800", "900"].contains(
-        attr(node, "font-weight"),
-      ) {
+    let weight = attr(node, "font-weight")
+    if ["normal", "400"].contains(weight) {
+      result.retain(mark => mark != Bold)
+    } else if ["b", "strong"].contains(node.tag) ||
+      ["bold", "bolder", "600", "700", "800", "900"].contains(weight) {
       result.push(Bold)
     }
-    if ["i", "em"].contains(node.tag) ||
-      ["italic", "oblique"].contains(attr(node, "font-style")) {
+    let slant = attr(node, "font-style")
+    if slant == "normal" {
+      result.retain(mark => mark != Italic)
+    } else if ["i", "em"].contains(node.tag) ||
+      ["italic", "oblique"].contains(slant) {
       result.push(Italic)
     }
     if node.tag == "code" {
@@ -240,7 +426,16 @@ fn html_fragment(html : String) -> @core.Fragment? {
       } else if node.tag == "br" {
         runs.push({ text: "\u2028", marks: marked.copy(), })
       } else if node.tag == "img" {
-        append(runs, attr(node, "alt"), marked, pre)
+        append(
+          runs,
+          if foreign_image(node) {
+            image_alt(node)
+          } else {
+            attr(node, "alt")
+          },
+          marked,
+          pre,
+        )
       } else {
         let block = ["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "pre"].contains(
           node.tag,
@@ -254,11 +449,30 @@ fn html_fragment(html : String) -> @core.Fragment? {
       }
     }
   }
+  fn feishu_list_child(node : ClipboardNode) -> ClipboardNode {
+    if node.children.get(0) is Some(first) &&
+      first.tag == "#text" &&
+      first.text.has_prefix("\u00a0\u00a0") {
+      {
+        ..node,
+        children: [
+          { ..first, text: first.text[2:].to_owned(), },
+          ..node.children[1:],
+        ],
+      }
+    } else {
+      node
+    }
+  }
   fn list(
     node : ClipboardNode,
     depth : Int32,
     pre : Bool,
     inherited : Array[@core.Mark],
+    flow : (Array[ClipboardNode], Bool, @core.TextKind, Array[@core.Mark]) -> Array[
+      @core.Block,
+    ],
+    preserve_blocks : Bool,
   ) -> Array[@core.Block] {
     let out : Array[@core.Block] = []
     let kind : @core.TextKind = (if node.tag == "ol" {
@@ -268,12 +482,20 @@ fn html_fragment(html : String) -> @core.Fragment? {
     }).with_list_depth(depth.min(@core.max_list_depth))
     for child in node.children {
       if child.tag != "li" {
+        if preserve_blocks &&
+          !ignored(child.tag) &&
+          (child.tag != "#text" || !child.text.trim().is_empty()) {
+          out.append(
+            flow([feishu_list_child(child)], pre, Paragraph, inherited),
+          )
+        }
         continue
       }
       // Read task state only from the item's own content, never a nested list.
       fn checkbox(nodes : Array[ClipboardNode]) -> ClipboardNode? {
         for item in nodes {
-          if ["ol", "ul"].contains(item.tag) {
+          if ["ol", "ul"].contains(item.tag) ||
+            (own_fragment && attr(item, "data-ourdocs-list-content") == "true") {
             continue
           }
           if item.tag == "input" && attr(item, "type") == "checkbox" {
@@ -286,18 +508,55 @@ fn html_fragment(html : String) -> @core.Fragment? {
         None
       }
       let box = checkbox(child.children)
-      let kind = if attr(child, "data-ourdocs-todo") == "true" || box is Some(_) {
-        @core.Todo(
+      let list_type = if feishu { attr(child, "data-list") } else { "" }
+      let is_todo = attr(child, "data-ourdocs-todo") == "true" ||
+        box is Some(_) ||
+        ["check", "done"].contains(list_type)
+      let due_index = if own_fragment && is_todo {
+        child.children.search_by(node => {
+          node.tag == "time" && node.attrs.contains("data-ourdocs-todo-due")
+        })
+      } else {
+        None
+      }
+      let due = due_index.bind(index => {
+        let raw = attr(child.children[index], "data-ourdocs-todo-due")
+        if raw.length() > 512 {
+          return None
+        }
+        let due : @core.TodoDue = @json.from_json(@json.parse(raw)) catch {
+          _ => return None
+        }
+        if due.valid() {
+          Some(due)
+        } else {
+          None
+        }
+      })
+      let kind = if is_todo {
+        @core.todo_kind(
           attr(child, "data-checked") == "true" ||
+          list_type == "done" ||
           box.map(node => node.attrs.contains("checked")).unwrap_or(false),
           depth.min(@core.max_list_depth),
+          due,
         )
       } else {
         kind
       }
+      let owner = id()
+      let owned : Array[@core.Block] = []
       let runs : Array[@core.Run] = []
       let mut emitted = false
       let mut after_children = false
+      let mut after_image = false
+      let first_nested = child.children.search_by(node => {
+        node.tag == "ol" || node.tag == "ul"
+      })
+      let ordered_content = first_nested is Some(index) &&
+        child.children[index + 1:]
+        .iter()
+        .any(node => node.tag == "#office-content")
       fn flush() {
         if !emitted || !runs.is_empty() {
           let value = if !own_fragment &&
@@ -307,10 +566,19 @@ fn html_fragment(html : String) -> @core.Fragment? {
           } else {
             runs.copy()
           }
-          out.push(
+          let target = if emitted && after_image && !after_children {
+            owned
+          } else {
+            out
+          }
+          target.push(
             Text(
-              id(),
-              if after_children {
+              if emitted {
+                id()
+              } else {
+                owner
+              },
+              if after_children || after_image {
                 @core.Paragraph
               } else {
                 kind
@@ -333,10 +601,79 @@ fn html_fragment(html : String) -> @core.Fragment? {
         pre : Bool,
       ) {
         for node in nodes {
-          if ["ol", "ul"].contains(node.tag) {
+          if own_fragment &&
+            node.tag == "span" &&
+            attr(node, "data-ourdocs-list-paragraph") == "true" &&
+            node.children.get(0).map(child => child.tag) == Some("br") {
             flush()
-            out.append(list(node, depth + 1, pre, marks(node, marked)))
+            let body : Array[@core.Run] = []
+            inline(
+              node.children[1:].to_owned(),
+              body,
+              marks(node, marked),
+              preserve(node, pre),
+            )
+            owned.push(Text(id(), Paragraph, body))
+          } else if node.tag == "#office-content" ||
+            (
+              own_fragment &&
+              node.tag == "div" &&
+              attr(node, "data-ourdocs-list-content") == "true"
+            ) {
+            flush()
+            owned.append(
+              flow(
+                node.children,
+                preserve(node, pre),
+                Paragraph,
+                marks(node, marked),
+              ),
+            )
+          } else if ["ol", "ul"].contains(node.tag) {
+            flush()
+            if ordered_content {
+              owned.append(flow([node], pre, Paragraph, marked))
+              continue
+            }
+            if feishu {
+              // Feishu places non-list child blocks directly in its nested list.
+              let children = node.children.filter(item => {
+                !ignored(item.tag) &&
+                (item.tag != "#text" || !item.text.trim().is_empty())
+              })
+              let first_item = children
+                .search_by(item => item.tag == "li")
+                .unwrap_or(children.length())
+              let nested_pre = preserve(node, pre)
+              let nested_marks = marks(node, marked)
+              if children[first_item:].iter().any(item => item.tag != "li") {
+                // Keep interleaved blocks and items in one content area so
+                // the list model does not move the blocks ahead of the items.
+                owned.append(
+                  list(node, 0, nested_pre, nested_marks, flow, true),
+                )
+                after_children = true
+                continue
+              }
+              if first_item > 0 {
+                owned.append(
+                  flow(
+                    children[:first_item].to_owned().map(feishu_list_child),
+                    nested_pre,
+                    Paragraph,
+                    nested_marks,
+                  ),
+                )
+              }
+            }
+            out.append(
+              list(node, depth + 1, pre, marks(node, marked), flow, false),
+            )
             after_children = true
+          } else if contains_image(node) {
+            flush()
+            owned.append(flow([node], preserve(node, pre), Paragraph, marked))
+            after_image = true
           } else if !ignored(node.tag) && contains_list(node) {
             content(node.children, marks(node, marked), preserve(node, pre))
           } else {
@@ -344,8 +681,17 @@ fn html_fragment(html : String) -> @core.Fragment? {
           }
         }
       }
-      content(child.children, marks(child, inherited), preserve(child, pre))
+      let children = child.children
+      let children = if due is Some(_) && due_index is Some(index) {
+        [..children[:index], ..children[index + 1:]]
+      } else {
+        children
+      }
+      content(children, marks(child, inherited), preserve(child, pre))
       flush()
+      if !owned.is_empty() {
+        out.push(Quote(@core.list_content_id(owner), owned))
+      }
     }
     out
   }
@@ -367,9 +713,30 @@ fn html_fragment(html : String) -> @core.Fragment? {
       if ignored(node.tag) {
         continue
       }
-      if ["ol", "ul"].contains(node.tag) {
+      if importable_image(node) && image_sources is Some(sources) {
         flush()
-        out.append(list(node, 0, preserve(node, pre), marks(node, inherited)))
+        if sources.length() >= 16 {
+          out.push(@core.Block::paragraph(id(), image_alt(node)))
+          continue
+        }
+        let number = sources.length().to_string()
+        let slot = "att-" + "0".repeat(32 - number.length()) + number
+        sources.push((slot, attr(node, "src")))
+        out.push(
+          Text(id(), Image(@core.ImageAttributes::new(slot, image_alt(node))), []),
+        )
+      } else if ["ol", "ul"].contains(node.tag) {
+        flush()
+        out.append(
+          list(
+            node,
+            0,
+            preserve(node, pre),
+            marks(node, inherited),
+            flow,
+            false,
+          ),
+        )
       } else if node.tag == "table" {
         flush()
         let table = id()
@@ -380,7 +747,10 @@ fn html_fragment(html : String) -> @core.Fragment? {
             if child.tag == "tr" {
               row_nodes.push(child)
             } else if child.tag == "col" {
-              column_nodes.push(child)
+              let count = dimension(attr(child, "span")).clamp(min=1, max=32)
+              for _ in 0..<count.min(32 - column_nodes.length()) {
+                column_nodes.push(child)
+              }
             } else if child.tag != "table" {
               collect(child.children)
             }
@@ -431,24 +801,53 @@ fn html_fragment(html : String) -> @core.Fragment? {
         }
         if count > 0 && !row_nodes.is_empty() {
           let rows = row_nodes.map(_ => id())
+          let feishu_widths = if feishu {
+            attr(node, "data-ace-table-col-widths")
+            .split(";")
+            .iter()
+            .take(32)
+            .map(width => width.to_owned())
+            .to_array()
+          } else {
+            []
+          }
+          let table_width = dimension(attr(node, "width"))
+          fn column_width(node : ClipboardNode) -> Int32 {
+            let width = dimension(attr(node, "width"))
+            let percent = dimension(attr(node, "width-percent"))
+            if width == 0 && percent <= 10000 {
+              (table_width * percent + 5000) / 10000
+            } else {
+              width
+            }
+          }
+          let cell_widths = Array::make(count, 0)
+          for (_, c, _, cs, cell) in positions {
+            if cs == 1 && cell_widths[c] == 0 {
+              cell_widths[c] = column_width(cell)
+            }
+          }
           let columns = Array::makei(count, index => {
-            let raw = column_nodes
-              .get(index)
-              .map(node => attr(node, "data-ourdocs-column-width"))
-              .unwrap_or("")
-            let mut width = 0
-            let mut valid = !raw.is_empty() && raw.length() <= 4
-            for ch in raw {
-              if ch < '0' || ch > '9' {
-                valid = false
-                break
-              }
-              width = width * 10 + ch.to_int() - 48
+            let column = column_nodes.get(index)
+            let explicit = column
+              .map(column => {
+                dimension(attr(column, "data-ourdocs-column-width"))
+              })
+              .unwrap_or(0)
+            let style_width = column.map(column_width).unwrap_or(0)
+            let width = if explicit > 0 {
+              explicit
+            } else if style_width > 0 {
+              style_width
+            } else if feishu && feishu_widths.get(index) is Some(raw) {
+              dimension(raw)
+            } else {
+              cell_widths[index]
             }
             @core.TableColumn::{
               id: id(),
-              width: if valid && width >= 80 && width <= 1600 {
-                width
+              width: if width > 0 {
+                width.clamp(min=80, max=1600)
               } else {
                 @core.default_table_column_width
               },
@@ -466,6 +865,7 @@ fn html_fragment(html : String) -> @core.Fragment? {
             .map(pair => pair.1.id)
           let cells = Map([])
           let merges = []
+          let cell_styles : Map[String, @core.CellStyle] = Map([])
           for (r, c, rs, cs, node) in positions {
             let blocks = flow(
               node.children,
@@ -473,10 +873,48 @@ fn html_fragment(html : String) -> @core.Fragment? {
               Paragraph,
               marks(node, inherited),
             )
-            cells[@core.table_cell_id(table, rows[r], columns[c].id)] = if blocks.is_empty() {
+            let cell = @core.table_cell_id(table, rows[r], columns[c].id)
+            cells[cell] = if blocks.is_empty() {
               [@core.Block::paragraph(id(), "")]
             } else {
               blocks
+            }
+            let horizontal_hint = node.attrs
+              .get("text-align")
+              .unwrap_or_else(() => {
+                let align = attr(node, "align")
+                if !align.is_empty() {
+                  align
+                } else {
+                  let content = node.children.filter(child => {
+                    child.tag != "#text" || !child.text.trim().is_empty()
+                  })
+                  if content is [paragraph] && paragraph.tag == "p" {
+                    paragraph.attrs
+                    .get("text-align")
+                    .unwrap_or(attr(paragraph, "align"))
+                  } else {
+                    ""
+                  }
+                }
+              })
+            let vertical_hint = node.attrs
+              .get("vertical-align")
+              .unwrap_or(attr(node, "valign"))
+            let horizontal : @core.CellAlignment = match
+              horizontal_hint.to_lower() {
+              "center" => Center
+              "right" | "end" => Right
+              _ => Left
+            }
+            let vertical : @core.CellVerticalAlignment = match
+              vertical_hint.to_lower() {
+              "middle" | "center" => Middle
+              "bottom" => Bottom
+              _ => Top
+            }
+            if horizontal != Left || vertical != Top {
+              cell_styles[cell] = { horizontal, vertical, }
             }
             if rs > 1 || cs > 1 {
               merges.push(@core.TableMerge::{
@@ -495,7 +933,7 @@ fn html_fragment(html : String) -> @core.Fragment? {
               header_column: false,
               fill_column,
               alignment: Left,
-              cell_styles: Map([]),
+              cell_styles,
               row_heights: Map([]),
             }),
           )
@@ -533,12 +971,17 @@ fn html_fragment(html : String) -> @core.Fragment? {
           .iter()
           .find_first(child => child.tag == "code")
           .map(child => {
-            attr(child, "class")
-            .split(" ")
-            .iter()
-            .find_first(name => name.has_prefix("language-"))
-            .map(name => name[9:].to_owned())
-            .unwrap_or("text")
+            let name = attr(child, "class")
+              .split(" ")
+              .iter()
+              .find_first(name => name.has_prefix("language-"))
+              .map(name => name[9:].to_owned())
+              .unwrap_or("")
+            if feishu && name.is_empty() {
+              attr(child, "data-lark-language")
+            } else {
+              name
+            }
           })
           .unwrap_or("text")
         let language = @core.normalize_code_language(language).unwrap_or("text")
@@ -684,6 +1127,113 @@ pub fn decode_clipboard_fragment(
 }
 
 ///|
+pub(all) enum ClipboardImageSource {
+  ClipboardFile(ImageFile)
+  RemoteImage(String)
+}
+
+///|
+pub(all) enum ClipboardDestination {
+  TextSelection(Bytes, Bytes)
+  TableCells(String, Array[String], Array[String])
+}
+
+///|
+pub(all) struct ClipboardContent {
+  fragment : @core.Fragment
+  images : Array[(String, ClipboardImageSource)]?
+}
+
+///|
+fn decode_clipboard_content(
+  internal : String,
+  html : String,
+  files : Array[ImageFile],
+  rich_images : Bool,
+) -> ClipboardContent? {
+  if decode_clipboard_fragment(internal, "") is Some(fragment) {
+    return Some({ fragment, images: None, })
+  }
+  if rich_images &&
+    decode_clipboard_images(html, files) is Some((fragment, sources)) {
+    return Some({ fragment, images: Some(sources), })
+  }
+  html_fragment(html).map(fragment => { fragment, images: None, })
+}
+
+///|
+fn decode_clipboard_images(
+  html : String,
+  files : Array[ImageFile],
+) -> (@core.Fragment, Array[(String, ClipboardImageSource)])? {
+  guard html.contains("<img") ||
+    html.contains("<IMG") ||
+    html.contains("<v:imagedata") else {
+    return None
+  }
+  let sources : Array[(String, String)] = []
+  guard html_fragment(html, image_sources=sources) is Some(fragment) &&
+    !sources.is_empty() else {
+    return None
+  }
+  let matched_files = files.length() == sources.length()
+  let unresolved = sources.filter(source => source.1.is_empty()).length()
+  let matched_placeholders = files.length() == unresolved
+  let mut placeholder = 0
+  let inputs : Array[(String, ClipboardImageSource)] = []
+  for index, source in sources {
+    let (slot, url) = source
+    let inline = clipboard_data_image(url)
+    if inline.get(0) is Some(file) {
+      inputs.push((slot, ClipboardFile(file)))
+    } else if matched_files {
+      inputs.push((slot, ClipboardFile(files[index])))
+    } else if url.is_empty() && matched_placeholders {
+      inputs.push((slot, ClipboardFile(files[placeholder])))
+      placeholder += 1
+    } else if url.has_prefix("https://") {
+      inputs.push((slot, RemoteImage(url)))
+    }
+  }
+  Some((fragment, inputs))
+}
+
+///|
+extern "js" fn clipboard_data_image(source : String) -> FixedArray[ImageFile] =
+  #|source => {
+  #|  const format = /^data:image\/(png|jpeg|webp);base64,/i.exec(source);
+  #|  if (!format) return [];
+  #|  try {
+  #|    const bytes = Uint8Array.from(atob(source.slice(format[0].length)), byte => byte.charCodeAt(0));
+  #|    if (!bytes.length || bytes.length > 10485760) return [];
+  #|    const extension = format[1].toLowerCase();
+  #|    return [new File([bytes], 'clipboard-image.' + extension, { type: 'image/' + extension })];
+  #|  } catch { return []; }
+  #|}
+
+///|
+pub fn resolve_clipboard_images(
+  fragment : @core.Fragment,
+  imported : Map[String, @core.ImageAttributes],
+) -> @core.Fragment {
+  fn images(blocks : Array[@core.Block]) -> Array[@core.Block] {
+    blocks.map(block => {
+      match block {
+        Quote(id, children) => Quote(id, images(children))
+        Table(id, data) => Table(id, data.map_cells(id, images))
+        Text(id, Image(attrs), _) =>
+          match imported.get(attrs.attachment_id) {
+            Some(image) => Text(id, Image({ ..image, alt: attrs.alt, }), [])
+            None => @core.Block::paragraph(id, attrs.alt)
+          }
+        _ => block
+      }
+    })
+  }
+  { ..fragment, blocks: images(fragment.blocks), }
+}
+
+///|
 pub fn safe_clipboard_fragment(
   fragment : @core.Fragment,
   document : @core.Document,
@@ -709,69 +1259,86 @@ pub fn safe_clipboard_fragment(
 }
 
 ///|
-pub fn encode_clipboard_fragment(fragment : @core.Fragment) -> String {
-  let empty : ClipboardReply = {
-    accepted: false,
-    internal: "",
-    html: "",
-    text: "",
-  }
+pub fn encode_clipboard_fragment(
+  fragment : @core.Fragment,
+  clipboard_image~ : (String) -> ClipboardImageRequest? = _ => None,
+  omit_large_formats~ : Bool = false,
+) -> String {
+  let empty = empty_clipboard_reply
   if !fragment.validate() {
     return empty.to_json().stringify()
   }
   let internal = fragment.to_json().stringify()
-  let html = fragment.html()
   let text = fragment.plain_text()
-  if internal.length() > @core.clipboard_limit ||
-    html.length() > @core.clipboard_limit ||
-    text.length() > @core.clipboard_limit {
+  let images : Array[ClipboardImageRequest] = []
+  let slots : Map[String, Int32] = Map([])
+  let html = fragment.html(image_slot=attrs => {
+    let attachment = attrs.attachment_id
+    if slots.get(attachment) is Some(slot) {
+      return Some(slot)
+    }
+    clipboard_image(attachment).map(image => {
+      let slot = images.length()
+      images.push(image)
+      slots[attachment] = slot
+      slot
+    })
+  })
+  let internal_fits = internal.length() <= @core.clipboard_limit
+  let html_fits = html.length() <= @core.clipboard_limit
+  if text.length() > @core.clipboard_limit ||
+    (!omit_large_formats && (!internal_fits || !html_fits)) {
     return empty.to_json().stringify()
   }
-  ClipboardReply::{ accepted: true, internal, html, text, }
+  ClipboardReply::{
+    accepted: true,
+    internal: if internal_fits {
+      internal
+    } else {
+      ""
+    },
+    html: if html_fits {
+      html
+    } else {
+      ""
+    },
+    text,
+    images: if html_fits {
+      images
+    } else {
+      []
+    },
+  }
   .to_json()
   .stringify()
 }
 
 ///|
-fn clipboard_request(session : @collab.Session, raw : String) -> String {
-  let empty : ClipboardReply = {
-    accepted: false,
-    internal: "",
-    html: "",
-    text: "",
-  }
+fn clipboard_request(
+  session : @collab.Session,
+  raw : String,
+  clipboard_image~ : (String) -> ClipboardImageRequest? = _ => None,
+) -> String {
+  let empty = empty_clipboard_reply
   let request : ClipboardRequest = @json.from_json(@json.parse(raw)) catch {
     _ => return empty.to_json().stringify()
   }
   let view = session.view()
-  if request.kind == "copy" {
-    return match view.snapshot.fragment() {
-      Some(fragment) => {
-        let internal = fragment.to_json().stringify()
-        let html = fragment.html()
-        let text = fragment.plain_text()
-        if text.length() > @core.clipboard_limit {
-          return empty.to_json().stringify()
-        }
-        ClipboardReply::{
-          accepted: true,
-          internal: if internal.length() <= @core.clipboard_limit {
-            internal
+  if request.kind == "copy" || request.kind == "cut" {
+    return view.snapshot
+      .fragment()
+      .map(fragment => {
+        encode_clipboard_fragment(
+          fragment,
+          clipboard_image=if request.kind == "copy" {
+            clipboard_image
           } else {
-            ""
+            _ => None
           },
-          html: if html.length() <= @core.clipboard_limit {
-            html
-          } else {
-            ""
-          },
-          text,
-        }
-        .to_json()
-        .stringify()
-      }
-      None => empty.to_json().stringify()
-    }
+          omit_large_formats=true,
+        )
+      })
+      .unwrap_or_else(() => empty.to_json().stringify())
   }
   if request.kind != "paste" || view.read_only || view.composing {
     return empty.to_json().stringify()

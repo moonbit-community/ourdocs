@@ -98,6 +98,161 @@ try {
   check(await surface(left).locator('[data-table-content]').count()===1&&await surface(left).locator('[data-table-cell]').count()===2,
     'HTML table import preserves its rectangular cell structure');
   await reset();
+  const feishuHtml = '<meta charset="utf-8"><div data-lark-html-role="root" data-docx-has-block-data="true">' +
+    '<ul class="list-bullet1"><li data-list="bullet"><div>Parent</div><ul class="list-bullet2"><div class="ace-line">&nbsp;&nbsp;<strong>Owned paragraph</strong></div><li data-list="bullet"><div>Child item</div></li></ul></li><li data-list="bullet"><div>Sibling item</div></li></ul>' +
+    '<ul class="list-check1"><li data-list="done"><div>Checked from Feishu</div></li><li data-list="check"><div>Unchecked from Feishu</div></li></ul>' +
+    '<table class="ace-table" data-ace-table-col-widths="186;142"><colgroup><col width="186"><col></colgroup><tbody><tr><td colspan="2" style="text-align:center;vertical-align:middle"><h4>Cell heading</h4><pre><code data-lark-language="JavaScript"><div>let x = 1;\n  x++;</div></code></pre></td></tr><tr><td>Alpha</td><td>Beta</td></tr></tbody></table>' +
+    '</div><span data-lark-record-data="private source data">Ignored source data</span>';
+  await paste({ 'text/html': feishuHtml });
+  const owned = surface(left).locator('li > [data-list-content]');
+  check(await owned.locator('strong').textContent() === 'Owned paragraph' &&
+    await surface(left).locator('ul > li > ul > li').textContent() === 'Child item',
+    'Feishu list content keeps its owner, formatting and nested list');
+  check(await surface(left).locator('[data-todo-checkbox]').first().isChecked() &&
+    !(await surface(left).locator('[data-todo-checkbox]').last().isChecked()),
+    'Feishu checked and unchecked items paste as native tasks');
+  const importedTable = surface(left).locator('[data-table-content]');
+  check(await importedTable.locator('col').evaluateAll(cols => cols.map(col => col.style.width).join('|')) === '186px|142px' &&
+    await importedTable.locator('td[colspan="2"] h4').textContent() === 'Cell heading' &&
+    await importedTable.locator('.blocks-code-block').textContent() === 'let x = 1;\n  x++;' &&
+    !(await text()).includes('Ignored source data'), 'Feishu table columns, merge, and rich cell content survive paste without source records');
+  const feishuPeer = surface(page.locator('[data-editor-panel="editor.right"]'));
+  await feishuPeer.locator('td[colspan="2"] h4').getByText('Cell heading').waitFor();
+  check(await feishuPeer.locator('[data-list-content] strong').textContent() === 'Owned paragraph' &&
+    await feishuPeer.locator('[data-todo-checkbox]').first().isChecked(),
+    'pasted Feishu list content and task state converge on the second editor');
+  await reset('left|right');
+  await select(0, 4, 0, 5);
+  const feishuCombination = [
+    '<div data-lark-html-role="root">',
+    '<h2><strong>Release <span style="color:#d83931;background-color:#ffe928"><u>plan</u></span></strong></h2>',
+    '<blockquote><ol><li data-list="number"><div>Parent item</div><ol>',
+    '<div class="ace-line">&nbsp;&nbsp;<em>Owned notes</em></div>',
+    '<table class="ace-table" data-ace-table-col-widths="160;120"><tbody>',
+    '<tr><td colspan="2" style="text-align:center;vertical-align:middle"><h3>Cell heading</h3>',
+    '<ul><li data-list="done"><div>Done <a href="https://example.org/">review</a></div></li>',
+    '<li data-list="check"><div>Pending <code>deploy()</code></div></li></ul>',
+    '<blockquote><p>First line<br>second line</p></blockquote>',
+    '<pre><code data-lark-language="JavaScript">const x = 1;\n  x++;</code></pre>',
+    '<hr><p>End of cell</p></td></tr>',
+    '<tr><td><table><tr><td>Nested cell</td></tr></table></td><td>Neighbor</td></tr>',
+    '</tbody></table><li data-list="number"><div>Nested item</div></li>',
+    '</ol></li></ol></blockquote><p>After the quote</p></div>',
+  ].join('');
+  await paste({ 'text/html': feishuCombination, 'text/plain': 'Incorrect plain fallback' });
+  const combined = surface(left);
+  const combinedCell = combined.locator('blockquote ol > li > [data-list-content] td[colspan="2"]');
+  check(await combined.locator('h2 .blocks-underline').evaluate(node =>
+    node.textContent === 'plan' && !!node.querySelector('strong') &&
+    !!node.closest('[data-text-color="red"]') && !!node.closest('[data-background-color="yellow"]')),
+    'mixed Feishu paste keeps nested emphasis, foreground and highlight in a heading');
+  const combinedOrder = await combinedCell.evaluate(cell =>
+    [...cell.querySelectorAll('[data-block-id]')].map(block =>
+      block.matches('[data-block-atomic="divider"]') ? 'divider' : block.textContent.trim()));
+  check(combinedOrder.join('|') === 'Cell heading|Done review|Pending deploy()|First line\nsecond line|const x = 1;\n  x++;|divider|End of cell' &&
+    await combinedCell.locator('a').getAttribute('href') === 'https://example.org/' &&
+    await combinedCell.locator('code').first().textContent() === 'deploy()' &&
+    await combinedCell.locator('[data-todo-checkbox]').first().isChecked() &&
+    !(await combinedCell.locator('[data-todo-checkbox]').last().isChecked()),
+    'merged Feishu cell keeps child order, task states, links, code, quote and divider');
+  check(await combinedCell.evaluate(cell => cell.style.textAlign === 'center' && cell.style.verticalAlign === 'middle') &&
+    await combined.locator('blockquote ol > li > [data-list-content] td td').textContent() === 'Nested cell' &&
+    await combined.locator('blockquote ol > li > ol > li').textContent() === 'Nested item' &&
+    (await text()).startsWith('left\nRelease plan\n') &&
+    (await text()).endsWith('After the quote\nright'),
+    'nested tables and list content keep their owners and the selection keeps surrounding prose');
+  await page.keyboard.press('ControlOrMeta+z');
+  await frames(page);
+  check(await text() === 'left|right', 'one undo restores the selection replaced by a mixed Feishu paste');
+  await select(0, 0, 0, 'left|right'.length);
+  await paste({ 'text/html': '<div data-lark-html-role="root"><ul><li data-list="bullet"><div>Owner</div><ul>' +
+    '<div>Before child</div><li data-list="done"><div>Child task</div></li><div><em>After child</em></div>' +
+    '</ul></li></ul></div>' });
+  check(await text() === 'Owner\nBefore child\nChild task\nAfter child' &&
+    await combined.locator('li > [data-list-content] [data-todo-checkbox]').isChecked() &&
+    await combined.locator('li > [data-list-content] em').textContent() === 'After child',
+    'a task between two blocks in Feishu list content keeps its order and owner');
+  await reset();
+  // Word desktop retains list definitions outside the selected HTML.
+  const word = [
+    '<html xmlns:w="urn:schemas-microsoft-com:office:word"><head><style>',
+    '@list l3:level1 {mso-level-number-format:decimal;}',
+    '@list l3:level2 {mso-level-number-format:bullet;}',
+    '</style></head><body><div class="WordSection1"><p>Outside the selection</p>',
+    '<!--StartFragment--><h2><b>Office plan</b></h2>',
+    '<p class="MsoListParagraphCxSpFirst" style="mso-list:l3 level1 lfo2">',
+    '<![if !supportLists]><span><span style="mso-list:Ignore">1.&nbsp;</span></span><![endif]>',
+    '<a href="https://example.org/">List owner</a><o:p>&nbsp;</o:p></p>',
+    '<p class="MsoListParagraphCxSpMiddle" style="mso-list:l3 level2 lfo2;margin-left:36pt">',
+    '<!--[if !supportLists]><span style="mso-list:Ignore">•</span><![endif]--><em>Nested bullet</em></p>',
+    '<p class="MsoListParagraphCxSpMiddle"><span style="mso-highlight:yellow"><u>Owned continuation</u></span></p>',
+    '<p class="MsoListParagraphCxSpLast" style="mso-list:l3 level1 lfo2">Second item</p>',
+    '<table class="MsoTableGrid" style="width:360pt"><tr><th colspan="2" valign="middle"><p align="center">Merged title</p></th></tr>',
+    '<tr><td width="60%"><p><b>Cell text</b><br>Soft line</p></td>',
+    '<td width="40%"><p style="mso-list:l3 level1 lfo4"><span style="mso-list:Ignore">1.&nbsp;</span>Table list</p></td></tr></table>',
+    '<!--EndFragment--><p>Also outside</p></div></body></html>',
+  ].join('');
+  await paste({ 'text/html': word, 'text/plain': 'Incorrect plain fallback' });
+  const office = surface(left);
+  const officeOwner = office.locator(':scope > ol > li').first();
+  check(await office.locator('h2 strong').textContent() === 'Office plan' &&
+    await officeOwner.locator('a').textContent() === 'List owner' &&
+    await officeOwner.locator('[data-list-content] ul em').textContent() === 'Nested bullet' &&
+    await officeOwner.locator('[data-list-content] [data-background-color="yellow"] .blocks-underline').textContent() === 'Owned continuation' &&
+    (await text()).startsWith('Office plan\nList owner\nNested bullet\nOwned continuation\nSecond item\n') &&
+    !(await text()).includes('outside'), 'Word fragment boundaries, styled list items and continuations keep their order');
+  const officeTable = office.locator('[data-table-content]');
+  check(await officeTable.locator('col').evaluateAll(cols => cols.map(col => col.style.width).join('|')) === '288px|192px' &&
+    await officeTable.locator('th[colspan="2"]').evaluate(cell => cell.style.textAlign === 'center' && cell.style.verticalAlign === 'middle') &&
+    (await text()).includes('Cell text\u2028Soft line\nTable list') &&
+    await officeTable.locator('td ol > li').textContent() === 'Table list',
+    'Word merges, percentage widths, alignment, soft breaks and lists paste as editable table content');
+  await officeTable.locator('td ol > li').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  const officeExport = (await copy())['text/html'];
+  const externalTable = await page.evaluate(html => {
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    const table = template.content.querySelector('table');
+    return {
+      widths: [...table.querySelectorAll('col')].map(col => col.getAttribute('width')),
+      header: table.rows[0].cells[0].outerHTML,
+      list: table.rows[1].cells[1].querySelector('ol > li').textContent,
+    };
+  }, officeExport);
+  check(externalTable.widths.join('|') === '288|192' && externalTable.list === 'Table list' &&
+    externalTable.header.includes('colspan="2"') && externalTable.header.includes('text-align:center') &&
+    externalTable.header.includes('border:1px solid'), 'copy supplies standard table widths, merges, borders, alignment and list markup');
+  await writeFile(resolve(output, 'copy-office-table.html'), officeExport);
+  await reset();
+  await paste({ 'text/html': '<b id="docs-internal-guid-example" style="font-weight:normal">' +
+    '<h2>Web document</h2><p><span>Plain text</span> <span style="font-weight:700">bold</span> ' +
+    '<i>italic <span style="font-style:normal">upright</span></i></p></b>' });
+  check(await office.locator('h2 strong').count() === 0 &&
+    await office.locator('p strong').allTextContents().then(parts => parts.join()) === 'bold' &&
+    await office.locator('p em').allTextContents().then(parts => parts.join().trim()) === 'italic',
+    'Google Docs wrappers and explicit normal CSS keep emphasis limited to the formatted text');
+  await reset();
+  await paste({ 'text/html': '<table><tr><td><p>Outer before</p><table><colgroup><col data-ourdocs-column-width="210"><col></colgroup><tr><th colspan="2">Inner header</th></tr><tr><td><blockquote><p>Inner quote</p></blockquote></td><td><ul><li>Inner list</li></ul></td></tr></table><p>Outer after</p></td></tr></table><p>Outside</p>' });
+  await surface(left).locator(':scope > p').last().click();
+  await page.keyboard.press('ControlOrMeta+a');
+  const nestedHtml = (await copy())['text/html'];
+  check(nestedHtml.includes('<table class="ace-table">') &&
+    nestedHtml.includes('<blockquote data-ourdocs-nested-part="tr">') &&
+    nestedHtml.indexOf('Outer before') < nestedHtml.indexOf('Inner quote') &&
+    nestedHtml.indexOf('Inner list') < nestedHtml.indexOf('Outer after'),
+    'nested tables export readable row groups in cell order for external paste');
+  await writeFile(resolve(output, 'copy-nested-table.html'), nestedHtml);
+  await reset();
+  await paste({ 'text/html': nestedHtml });
+  const nestedTable = surface(left).locator('[data-table-cell] [data-table-content]');
+  check(await nestedTable.count()===1 &&
+    await nestedTable.locator('th[colspan="2"]').textContent()==='Inner header' &&
+    await nestedTable.locator('col').first().evaluate(col=>col.style.width)==='210px' &&
+    await nestedTable.locator('td blockquote').textContent()==='Inner quote' &&
+    (await nestedTable.locator('td li').textContent())?.trim()==='Inner list',
+    'HTML-only paste restores the nested grid, spans, column widths, and rich cell content');
+  await reset();
   await paste({ 'text/html': '<ol>\n<li>Parent\n  <ul><li>Child</li></ul>\n</li>\n<li>Next</li>\n</ol>' });
   check((await text()).split('\n').map(line => line.trimEnd()).join('\n') === 'Parent\nChild\nNext' && await surface(left).locator('[data-block-id]').count() === 3,
     'HTML indentation around a nested list does not become a phantom paragraph');

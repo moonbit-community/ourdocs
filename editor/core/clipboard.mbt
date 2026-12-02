@@ -84,7 +84,10 @@ pub fn Snapshot::fragment(self : Snapshot) -> Fragment? {
                 block: original.last().unwrap().id,
                 offset: original.last().unwrap().text.length(),
               })
-            if whole {
+            if whole ||
+              list_content_owner(id)
+              .map(owner => selected.contains(owner))
+              .unwrap_or(false) {
               result.push(Quote(id, children))
             } else {
               result.append(children)
@@ -538,11 +541,22 @@ fn clipboard_inline(runs : Array[Run]) -> String {
 }
 
 ///|
-pub fn Fragment::html(self : Fragment) -> String {
+fn clipboard_due_text(due : TodoDue) -> String {
+  " (" +
+  due.text() +
+  (if due.time.is_empty() { "" } else { " " + due.zone }) +
+  ")"
+}
+
+///|
+pub fn Fragment::html(
+  self : Fragment,
+  image_slot~ : (ImageAttributes) -> Int32? = _ => None,
+) -> String {
   if !self.validate() {
     return ""
   }
-  fn render(blocks : Array[Block]) -> String {
+  fn render(blocks : Array[Block], in_cell : Bool) -> String {
     let out : Array[String] = []
     fn list(
       start : Int32,
@@ -559,7 +573,7 @@ pub fn Fragment::html(self : Fragment) -> String {
       let html = ["<\{tag}\{style}>"]
       let mut cursor = start
       while cursor < blocks.length() {
-        guard blocks[cursor] is Text(_, kind, runs) &&
+        guard blocks[cursor] is Text(owner, kind, runs) &&
           kind.is_list() &&
           kind.list_depth() == depth &&
           kind.list_family() == family else {
@@ -579,12 +593,52 @@ pub fn Fragment::html(self : Fragment) -> String {
             ">"
           _ => ""
         }
-        let due = kind
-          .todo_due()
-          .map(due => " (" + due.text() + ")")
-          .unwrap_or("")
+        let due = match kind.todo_due() {
+          Some(due) => {
+            let datetime = if due.time.is_empty() {
+              due.date
+            } else {
+              due.date + "T" + due.time
+            }
+            let metadata = clipboard_escape(
+              @json.ToJson::to_json(due).stringify(),
+            )
+            "<time datetime=\"\{datetime}\" data-ourdocs-todo-due=\"\{metadata}\">\{clipboard_escape(clipboard_due_text(due))}</time>"
+          }
+          None => ""
+        }
         html.push("<li" + task + ">" + checkbox + clipboard_inline(runs) + due)
         cursor += 1
+        if blocks.get(cursor) is Some(Quote(key, content)) &&
+          list_content_owner(key) == Some(owner) {
+          let mut rich_start = 0
+          fn append_rich(end : Int32) {
+            if rich_start < end {
+              html.push(
+                "<div data-ourdocs-list-content=\"true\">" +
+                render(content[rich_start:end].to_owned(), in_cell) +
+                "</div>",
+              )
+            }
+          }
+          for index, block in content {
+            match block {
+              Text(_, Paragraph, runs) => {
+                append_rich(index)
+                // Feishu keeps line breaks in a list item as continuation lines.
+                html.push(
+                  "<span data-ourdocs-list-paragraph=\"true\"><br>" +
+                  clipboard_inline(runs) +
+                  "</span>",
+                )
+                rich_start = index + 1
+              }
+              _ => ()
+            }
+          }
+          append_rich(content.length())
+          cursor += 1
+        }
         while cursor < blocks.length() {
           guard blocks[cursor] is Text(_, child_kind, _) &&
             child_kind.is_list() &&
@@ -626,42 +680,74 @@ pub fn Fragment::html(self : Fragment) -> String {
               } else {
                 "td"
               }
+              let (element, part) = if in_cell {
+                ("div", " data-ourdocs-nested-part=\"\{tag}\"")
+              } else {
+                (tag, "")
+              }
+              let style = data.cell_style(id, row, column.id)
+              let horizontal = style.horizontal.css_value()
+              let vertical = style.vertical.css_value()
+              let presentation = if in_cell {
+                " style=\"text-align:\{horizontal};vertical-align:\{vertical}\""
+              } else {
+                let width = if column_span == 1 {
+                  " width=\"\{column.width}\""
+                } else {
+                  ""
+                }
+                width +
+                " style=\"border:1px solid #b6b9bf;padding:4px 8px;text-align:\{horizontal};vertical-align:\{vertical}\""
+              }
               cells.push(
-                "<" +
-                tag +
-                " rowspan=\"" +
+                "<\{element}\{part}\{presentation} rowspan=\"" +
                 row_span.to_string() +
                 "\" colspan=\"" +
                 column_span.to_string() +
                 "\">" +
-                render(data.cell(id, row, column.id)) +
-                "</" +
-                tag +
-                ">",
+                render(data.cell(id, row, column.id), true) +
+                "</\{element}>",
               )
             }
-            rows.push("<tr>" + cells.join("") + "</tr>")
+            let body = cells.join("")
+            rows.push(
+              if in_cell {
+                "<blockquote data-ourdocs-nested-part=\"tr\">\{body}</blockquote>"
+              } else {
+                "<tr>\{body}</tr>"
+              },
+            )
           }
           let columns = data.columns
             .map(column => {
-              "<col data-ourdocs-column-width=\"" +
-              column.width.to_string() +
-              "\" data-ourdocs-fill-column=\"" +
-              (data.fill_column == Some(column.id)).to_string() +
-              "\">"
+              let attrs = " data-ourdocs-column-width=\"" +
+                column.width.to_string() +
+                "\" data-ourdocs-fill-column=\"" +
+                (data.fill_column == Some(column.id)).to_string() +
+                "\""
+              if in_cell {
+                "<span data-ourdocs-nested-part=\"col\"\{attrs}></span>"
+              } else {
+                "<col width=\"\{column.width}\" style=\"width:\{column.width}px\"\{attrs}>"
+              }
             })
             .join("")
-          out.push(
-            "<table><colgroup>" +
-            columns +
-            "</colgroup>" +
-            rows.join("") +
-            "</table>",
-          )
+          let rows = rows.join("")
+          if in_cell {
+            // Feishu drops nested tables but can paste their rows as grouped content.
+            out.push(
+              "<div data-ourdocs-nested-part=\"table\">\{columns}\{rows}</div>",
+            )
+          } else {
+            // Feishu imports this class as an editable document table.
+            out.push(
+              "<table class=\"ace-table\"><colgroup>\{columns}</colgroup><tbody>\{rows}</tbody></table>",
+            )
+          }
           cursor += 1
         }
         Quote(_, children) => {
-          out.push("<blockquote>\{render(children)}</blockquote>")
+          out.push("<blockquote>\{render(children, in_cell)}</blockquote>")
           cursor += 1
         }
         Text(_, kind, _) if kind.is_list() => {
@@ -679,7 +765,12 @@ pub fn Fragment::html(self : Fragment) -> String {
             continue
           }
           if kind is Image(attrs) {
-            out.push("<p>" + clipboard_escape(attrs.alt) + "</p>")
+            let alt = clipboard_escape(attrs.alt)
+            let slot = match image_slot(attrs) {
+              Some(index) => " data-ourdocs-image-slot=\"\{index}\""
+              None => ""
+            }
+            out.push("<p\{slot}>\{alt}</p>")
             cursor += 1
             continue
           }
@@ -701,7 +792,7 @@ pub fn Fragment::html(self : Fragment) -> String {
     out.join("")
   }
   let doc = Document::{ blocks: self.blocks, }.normalize_lists()
-  "<div data-ourdocs-fragment=\"1\" data-open-start=\"\{self.open_start}\" data-open-end=\"\{self.open_end}\" style=\"white-space:pre-wrap\">\{render(doc.blocks)}</div>"
+  "<div data-ourdocs-fragment=\"1\" data-open-start=\"\{self.open_start}\" data-open-end=\"\{self.open_end}\" style=\"white-space:pre-wrap\">\{render(doc.blocks, false)}</div>"
 }
 
 ///|
@@ -712,13 +803,15 @@ pub fn Fragment::plain_text(self : Fragment) -> String {
   let doc = Document::{ blocks: self.blocks, }.normalize_lists()
   let inline = doc.leaves().length() == 1 && (self.open_start || self.open_end)
   let lines : Array[String] = []
-  fn walk(blocks : Array[Block], quoted : Bool) {
+  fn walk(blocks : Array[Block], quoted : Bool, indent : String) {
     let counts : Map[Int32, Int32] = Map([])
+    let mut item_indent = indent
     for block in blocks {
       match block {
         Table(id, data) =>
           for row in data.rows {
             lines.push(
+              indent +
               data.columns
               .map(column => {
                 Document::{ blocks: data.cell(id, row, column.id), }.plain_text()
@@ -726,19 +819,21 @@ pub fn Fragment::plain_text(self : Fragment) -> String {
               .join("\t"),
             )
           }
+        Quote(key, children) if list_content_owner(key) is Some(_) =>
+          walk(children, quoted, item_indent)
         Quote(_, children) => {
           counts.clear()
-          walk(children, true)
+          walk(children, true, indent)
         }
         Text(_, kind, runs) => {
           let depth = kind.list_depth()
           if kind is Image(attrs) {
-            lines.push(attrs.alt)
+            lines.push(indent + attrs.alt)
             counts.clear()
             continue
           }
           if kind == Divider {
-            lines.push(if quoted { "> ---" } else { "---" })
+            lines.push(indent + (if quoted { "> ---" } else { "---" }))
             counts.clear()
             continue
           }
@@ -762,9 +857,11 @@ pub fn Fragment::plain_text(self : Fragment) -> String {
             ""
           }
           let quote = if quoted && !inline { "> " } else { "" }
-          let continuation = "\n" + quote + " ".repeat(prefix.length())
+          item_indent = indent + " ".repeat(prefix.length())
+          let continuation = "\n" + quote + item_indent
           lines.push(
             quote +
+            indent +
             prefix +
             runs
             .map(run => run.text)
@@ -773,14 +870,14 @@ pub fn Fragment::plain_text(self : Fragment) -> String {
             (if inline {
               ""
             } else {
-              kind.todo_due().map(due => " (" + due.text() + ")").unwrap_or("")
+              kind.todo_due().map(clipboard_due_text).unwrap_or("")
             }),
           )
         }
       }
     }
   }
-  walk(doc.blocks, false)
+  walk(doc.blocks, false, "")
   lines.join("\n")
 }
 
