@@ -334,6 +334,7 @@ try {
   await page.evaluate(() => { IDBObjectStore.prototype.put = window.__originalPut; });
   await bodyLocal();
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('#workspace-sidebar-navigation-trigger').waitFor();
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'local save and offline states fit the narrow viewport');
   await page.screenshot({ path: join(directory, 'offline-mobile.png'), fullPage: true });
   await reconnect();

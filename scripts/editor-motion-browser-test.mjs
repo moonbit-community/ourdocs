@@ -45,8 +45,15 @@ try{
    await page.keyboard.press('Escape');await page.keyboard.press('Escape');
    await surface.click();await page.keyboard.press('ControlOrMeta+a');
    await surface.evaluate(el=>{const data=new DataTransfer();data.setData('text/html',Array.from({length:16},(_,i)=>`<p>Motion destination ${i}</p>`).join(''));el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));});
-   await surface.locator('[data-block-id]').first().hover();await page.waitForTimeout(300);
+   await surface.getByText('Motion destination 0', { exact: true }).waitFor();
    const targets=await surface.locator('[data-block-id]').evaluateAll(elements=>elements.map(el=>({id:el.dataset.blockId,x:el.getBoundingClientRect().left+80,y:el.getBoundingClientRect().top+8})));
+   await page.mouse.move(targets[0].x, targets[0].y);
+   await page.waitForFunction(id =>
+    document.querySelector('[data-editor-panel="editor.left"] [data-block-rail]')?.dataset.blockRail === id,
+   targets[0].id);
+   await handle.evaluate(el => Promise.allSettled([
+    ...el.getAnimations(), ...el.parentElement.getAnimations(),
+   ].map(animation => animation.finished)));
    await handle.evaluate(el=>{window.__motionChanges=[];window.__motionObserver=new MutationObserver(changes=>{for(const change of changes)if(change.attributeName==='data-block-rail')window.__motionChanges.push(el.closest('[data-block-rail]').dataset.blockRail);});window.__motionObserver.observe(el.closest('[data-block-rail]'),{attributes:true});});
    for(const target of targets.slice(1))await page.mouse.move(target.x,target.y);
    await page.waitForTimeout(300);
