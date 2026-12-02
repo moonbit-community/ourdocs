@@ -59,7 +59,7 @@ extern "js" fn clipboard_nodes(html : String) -> String =
   #|      if (node.nodeType === Node.TEXT_NODE) return { tag: '#text', text: node.data, attrs: {}, children: [] };
   #|      if (node.nodeType !== Node.ELEMENT_NODE) return null;
   #|      const attrs = {};
-  #|      for (const name of ['type', 'checked', 'data-ourdocs-todo', 'data-checked', 'rowspan', 'colspan', 'href', 'alt', 'class', 'data-language', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end', 'data-ourdocs-text-color', 'data-ourdocs-background-color', 'data-ourdocs-column-width', 'data-ourdocs-fill-column', 'data-ourdocs-nested-part']) {
+  #|      for (const name of ['type', 'checked', 'data-ourdocs-todo', 'data-checked', 'rowspan', 'colspan', 'href', 'alt', 'class', 'data-language', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end', 'data-ourdocs-text-color', 'data-ourdocs-background-color', 'data-ourdocs-column-width', 'data-ourdocs-fill-column', 'data-ourdocs-list-paragraph', 'data-ourdocs-list-content', 'data-ourdocs-nested-part']) {
   #|        if (node.hasAttribute(name)) attrs[name] = node.getAttribute(name);
   #|      }
   #|      for (const name of ['font-weight', 'font-style', 'white-space', 'text-decoration', 'text-decoration-line', 'color', 'background-color']) {
@@ -288,6 +288,9 @@ fn html_fragment(html : String) -> @core.Fragment? {
     depth : Int32,
     pre : Bool,
     inherited : Array[@core.Mark],
+    flow : (Array[ClipboardNode], Bool, @core.TextKind, Array[@core.Mark]) -> Array[
+      @core.Block,
+    ],
   ) -> Array[@core.Block] {
     let out : Array[@core.Block] = []
     let kind : @core.TextKind = (if node.tag == "ol" {
@@ -302,7 +305,8 @@ fn html_fragment(html : String) -> @core.Fragment? {
       // Read task state only from the item's own content, never a nested list.
       fn checkbox(nodes : Array[ClipboardNode]) -> ClipboardNode? {
         for item in nodes {
-          if ["ol", "ul"].contains(item.tag) {
+          if ["ol", "ul"].contains(item.tag) ||
+            (own_fragment && attr(item, "data-ourdocs-list-content") == "true") {
             continue
           }
           if item.tag == "input" && attr(item, "type") == "checkbox" {
@@ -324,6 +328,8 @@ fn html_fragment(html : String) -> @core.Fragment? {
       } else {
         kind
       }
+      let owner = id()
+      let owned : Array[@core.Block] = []
       let runs : Array[@core.Run] = []
       let mut emitted = false
       let mut after_children = false
@@ -338,7 +344,11 @@ fn html_fragment(html : String) -> @core.Fragment? {
           }
           out.push(
             Text(
-              id(),
+              if emitted {
+                id()
+              } else {
+                owner
+              },
               if after_children {
                 @core.Paragraph
               } else {
@@ -362,9 +372,34 @@ fn html_fragment(html : String) -> @core.Fragment? {
         pre : Bool,
       ) {
         for node in nodes {
-          if ["ol", "ul"].contains(node.tag) {
+          if own_fragment &&
+            node.tag == "span" &&
+            attr(node, "data-ourdocs-list-paragraph") == "true" &&
+            node.children.get(0).map(child => child.tag) == Some("br") {
             flush()
-            out.append(list(node, depth + 1, pre, marks(node, marked)))
+            let body : Array[@core.Run] = []
+            inline(
+              node.children[1:].to_owned(),
+              body,
+              marks(node, marked),
+              preserve(node, pre),
+            )
+            owned.push(Text(id(), Paragraph, body))
+          } else if own_fragment &&
+            node.tag == "div" &&
+            attr(node, "data-ourdocs-list-content") == "true" {
+            flush()
+            owned.append(
+              flow(
+                node.children,
+                preserve(node, pre),
+                Paragraph,
+                marks(node, marked),
+              ),
+            )
+          } else if ["ol", "ul"].contains(node.tag) {
+            flush()
+            out.append(list(node, depth + 1, pre, marks(node, marked), flow))
             after_children = true
           } else if !ignored(node.tag) && contains_list(node) {
             content(node.children, marks(node, marked), preserve(node, pre))
@@ -375,6 +410,9 @@ fn html_fragment(html : String) -> @core.Fragment? {
       }
       content(child.children, marks(child, inherited), preserve(child, pre))
       flush()
+      if !owned.is_empty() {
+        out.push(Quote(@core.list_content_id(owner), owned))
+      }
     }
     out
   }
@@ -398,7 +436,9 @@ fn html_fragment(html : String) -> @core.Fragment? {
       }
       if ["ol", "ul"].contains(node.tag) {
         flush()
-        out.append(list(node, 0, preserve(node, pre), marks(node, inherited)))
+        out.append(
+          list(node, 0, preserve(node, pre), marks(node, inherited), flow),
+        )
       } else if node.tag == "table" {
         flush()
         let table = id()

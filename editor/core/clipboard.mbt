@@ -84,7 +84,10 @@ pub fn Snapshot::fragment(self : Snapshot) -> Fragment? {
                 block: original.last().unwrap().id,
                 offset: original.last().unwrap().text.length(),
               })
-            if whole {
+            if whole ||
+              list_content_owner(id)
+              .map(owner => selected.contains(owner))
+              .unwrap_or(false) {
               result.push(Quote(id, children))
             } else {
               result.append(children)
@@ -562,7 +565,7 @@ pub fn Fragment::html(
       let html = ["<\{tag}\{style}>"]
       let mut cursor = start
       while cursor < blocks.length() {
-        guard blocks[cursor] is Text(_, kind, runs) &&
+        guard blocks[cursor] is Text(owner, kind, runs) &&
           kind.is_list() &&
           kind.list_depth() == depth &&
           kind.list_family() == family else {
@@ -588,6 +591,36 @@ pub fn Fragment::html(
           .unwrap_or("")
         html.push("<li" + task + ">" + checkbox + clipboard_inline(runs) + due)
         cursor += 1
+        if blocks.get(cursor) is Some(Quote(key, content)) &&
+          list_content_owner(key) == Some(owner) {
+          let mut rich_start = 0
+          fn append_rich(end : Int32) {
+            if rich_start < end {
+              html.push(
+                "<div data-ourdocs-list-content=\"true\">" +
+                render(content[rich_start:end].to_owned(), in_cell) +
+                "</div>",
+              )
+            }
+          }
+          for index, block in content {
+            match block {
+              Text(_, Paragraph, runs) => {
+                append_rich(index)
+                // Feishu keeps line breaks in a list item as continuation lines.
+                html.push(
+                  "<span data-ourdocs-list-paragraph=\"true\"><br>" +
+                  clipboard_inline(runs) +
+                  "</span>",
+                )
+                rich_start = index + 1
+              }
+              _ => ()
+            }
+          }
+          append_rich(content.length())
+          cursor += 1
+        }
         while cursor < blocks.length() {
           guard blocks[cursor] is Text(_, child_kind, _) &&
             child_kind.is_list() &&
@@ -738,13 +771,15 @@ pub fn Fragment::plain_text(self : Fragment) -> String {
   let doc = Document::{ blocks: self.blocks, }.normalize_lists()
   let inline = doc.leaves().length() == 1 && (self.open_start || self.open_end)
   let lines : Array[String] = []
-  fn walk(blocks : Array[Block], quoted : Bool) {
+  fn walk(blocks : Array[Block], quoted : Bool, indent : String) {
     let counts : Map[Int32, Int32] = Map([])
+    let mut item_indent = indent
     for block in blocks {
       match block {
         Table(id, data) =>
           for row in data.rows {
             lines.push(
+              indent +
               data.columns
               .map(column => {
                 Document::{ blocks: data.cell(id, row, column.id), }.plain_text()
@@ -752,19 +787,21 @@ pub fn Fragment::plain_text(self : Fragment) -> String {
               .join("\t"),
             )
           }
+        Quote(key, children) if list_content_owner(key) is Some(_) =>
+          walk(children, quoted, item_indent)
         Quote(_, children) => {
           counts.clear()
-          walk(children, true)
+          walk(children, true, indent)
         }
         Text(_, kind, runs) => {
           let depth = kind.list_depth()
           if kind is Image(attrs) {
-            lines.push(attrs.alt)
+            lines.push(indent + attrs.alt)
             counts.clear()
             continue
           }
           if kind == Divider {
-            lines.push(if quoted { "> ---" } else { "---" })
+            lines.push(indent + (if quoted { "> ---" } else { "---" }))
             counts.clear()
             continue
           }
@@ -788,9 +825,11 @@ pub fn Fragment::plain_text(self : Fragment) -> String {
             ""
           }
           let quote = if quoted && !inline { "> " } else { "" }
-          let continuation = "\n" + quote + " ".repeat(prefix.length())
+          item_indent = indent + " ".repeat(prefix.length())
+          let continuation = "\n" + quote + item_indent
           lines.push(
             quote +
+            indent +
             prefix +
             runs
             .map(run => run.text)
@@ -806,7 +845,7 @@ pub fn Fragment::plain_text(self : Fragment) -> String {
       }
     }
   }
-  walk(doc.blocks, false)
+  walk(doc.blocks, false, "")
   lines.join("\n")
 }
 

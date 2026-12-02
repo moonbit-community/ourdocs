@@ -14,6 +14,8 @@ Copy writes three representations during the native clipboard event. Copying a s
 
 The custom format is optional: browsers and intervening applications may remove it. Paste tries a valid supported internal fragment first, then HTML, then plain text. Our HTML representation also records slice edges in `data-ourdocs-fragment`, `data-open-start` and `data-open-end`; whitespace preservation uses `white-space:pre-wrap`. Ordinary HTML remains useful if a third party removes these attributes, but exact partial-block boundaries then depend on the remaining markup. No CRDT updates, source document identifiers, authorization data or remote history are placed on the clipboard.
 
+List content paragraphs export as continuation lines within their parent list item. Marked wrappers let OurDocs rebuild the original paragraphs and rich child blocks when only HTML is available. Feishu preserves the continuation lines and nested lists, and promotes embedded tables and images to separate document blocks.
+
 Outer tables paste into Feishu as editable document tables, including merged cells and rich cell content. An inner table exports its rows as grouped content within the containing cell so Feishu retains their contents. OurDocs reconstructs the nested grid, spans, and column widths from the HTML markers.
 
 Only selected content is copied. Selecting a parent's text does not implicitly copy unselected descendants. Selected list runs are rebased so that a copied child does not require an absent parent. A partially selected quote container is opened; a wholly selected quote retains its container. Fragment IDs describe local topology and are replaced by destination IDs when pasted. Existing target text keeps its own identity.
