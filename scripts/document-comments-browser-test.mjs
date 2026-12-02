@@ -696,7 +696,10 @@ try {
   await alice.waitForFunction(() => {
     const main = document.querySelector('#workspace-main');
     const dialog = main.querySelector('.comments-dialog[open]');
-    return Math.abs(main.getBoundingClientRect().right - dialog.getBoundingClientRect().left) < 1;
+    if (!dialog || getComputedStyle(main).getPropertyValue('--document-panel-space').trim() !== '1') return false;
+    const frame = dialog.getBoundingClientRect();
+    return Math.abs(document.documentElement.clientWidth - frame.right) < 1 &&
+      Math.abs(main.getBoundingClientRect().right - frame.left) < 1;
   });
   await tablePort.scrollIntoViewIfNeeded();
   const tableScroll = await tablePort.evaluate(port => {
