@@ -206,7 +206,7 @@ extern "js" fn listen_sidebar_resize(
   #| const navSize=new ResizeObserver(alignNavigation);
   #| const syncCurrent=()=>{
   #|   mountedHandle=[...document.querySelectorAll('[data-sidebar-resize]')].find(handle);
-  #|   const nextNav=mountedHandle?.closest('.sidebar')?.querySelector('nav');
+  #|   const nextNav=mountedHandle?.closest('.sidebar')?.querySelector('.sidebar-tree');
   #|   if(nextNav!==nav){
   #|     navSize.disconnect();nav=nextNav;
   #|     if(nav){navSize.observe(nav);alignNavigation();}

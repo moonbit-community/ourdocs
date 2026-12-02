@@ -33,8 +33,12 @@ fn icon(name : String) -> @html.Html {
   let d = match name {
     "document" =>
       "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 13h8 M8 17h5"
+    "documents" =>
+      "M8 4h8l4 4v11a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M16 4v4h4 M4 8v12a2 2 0 0 0 2 2h10 M11 12h5 M11 16h5"
     "bell" =>
       "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21a2 2 0 0 0 4 0"
+    "pin" => "m16 3 5 5-3 1-4 4v4l-1 1-7-7 1-1h4l4-4 1-3ZM9 15l-6 6"
+    "history" => "M3 12a9 9 0 1 1 3 6.7M3 12V5m0 7h7m2-5v5l3 2"
     "home" => "m3 10 9-7 9 7 M5 9v11h14V9 M9 20v-7h6v7"
     "folder" =>
       "M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"

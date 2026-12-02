@@ -27,14 +27,15 @@ fn reader_component(
   id : String,
   language : @rabbita.Val[String],
   expired : @rabbita.Cmd,
-  select_space : @rabbita.Emit[(String) -> String],
   owner : String,
   metadata_changed : @rabbita.Emit[Document],
-  focus_new : Bool,
+  active : @rabbita.Val[Bool],
+  focus_new : Ref[String?],
   on_saved : @rabbita.Emit[(String, String)],
   refresh_shared : @rabbita.Cmd,
   fragment : @rabbita.Val[(String, Int32)],
   pending_invitation : Ref[SpaceJoinInvitation?],
+  select_space : @rabbita.Emit[(String) -> String],
   export_emit : @rabbita.Emit[ExportMsg],
   panel_memory : DocumentPanelMemory,
 ) -> @rabbita.Val[WorkspacePage] {
@@ -42,18 +43,27 @@ fn reader_component(
     "/api/documents/\{id}",
     expired,
     owner~,
-    loaded=doc => {
-      if doc.shared_only() {
-        @rabbita.none
-      } else {
-        @rabbita.batch([
-          select_space(_ => encoded(doc.document.space_id)),
-          metadata_changed(doc.document),
-        ])
-      }
-    },
+    loaded=doc => metadata_changed(doc.document),
   )
-  data.switch_by(
+  let space = data.map2(active, (data, active) => {
+    if active && data is Ready(doc) && !doc.shared_only() {
+      Some(encoded(doc.document.space_id))
+    } else {
+      None
+    }
+  })
+  let selecting_space = space.switch_by(
+    space => {
+      guard space is Some(space) else { return @rabbita.Val::constant(()) }
+      let (selected, _) = @rabbita.create_state_with_init(
+        init=_ => ((), select_space(_ => space)),
+        update=(state, _ : Unit, _) => (state, @rabbita.none),
+      )
+      selected
+    },
+    by=space => space.unwrap_or(""),
+  )
+  let reader = data.switch_by(
     data => {
       match data {
         Pending =>
@@ -69,6 +79,7 @@ fn reader_component(
             language,
             on_saved,
             metadata_changed,
+            active,
             focus_new,
             owner,
             @rabbita.batch([refresh(Refresh), refresh_shared]),
@@ -106,4 +117,5 @@ fn reader_component(
       }
     },
   )
+  reader.map2(selecting_space, (page, _) => page)
 }

@@ -35,16 +35,26 @@ fn route_location(
 }
 
 ///|
-fn router_component() -> (
+fn router_component(
+  open_ids : Ref[OpenDocumentState],
+  document_visited : Ref[@rabbita.Emit[OpenDocumentMsg]?],
+) -> (
   @rabbita.Val[RouteLocation],
   @rabbita.Emit[(String, String, @rabbita.Cmd)],
 ) {
+  fn visit(path : String) -> @rabbita.Cmd {
+    match (document_id(path), document_visited.val) {
+      (Some(id), Some(emit)) => emit(VisitDocument(id))
+      _ => @rabbita.none
+    }
+  }
   let (route, emit) = @rabbita.create_state_with_init(
     init=_ => (route_location(pathname(), location_hash(), 0), @rabbita.none),
     update=(route, msg, _) => {
       match msg {
         VisitNotification(path, fragment, mark_read) => {
-          if path != route.path && !navigation_allowed() {
+          if path != route.path &&
+            !document_navigation_allowed(open_ids.val, path) {
             return (route, @rabbita.none)
           }
           let navigate = if path == route.path && fragment == route.fragment {
@@ -54,7 +64,15 @@ fn router_component() -> (
           }
           (
             route_location(path, fragment, route.activation + 1),
-            @rabbita.batch([navigate, mark_read]),
+            @rabbita.batch([
+              navigate,
+              mark_read,
+              if path != route.path {
+                visit(path)
+              } else {
+                @rabbita.none
+              },
+            ]),
           )
         }
         Navigate(Internal(url)) => {
@@ -65,12 +83,30 @@ fn router_component() -> (
           )
           if next == route {
             (route, @rabbita.none)
-          } else if next.path == route.path || navigation_allowed() {
+          } else if next.path == route.path ||
+            document_navigation_allowed(open_ids.val, next.path) {
             let navigate = @nav.push_url(url.to_string())
             if next.path != route.path && next.fragment.is_empty() {
-              (next, @rabbita.batch([navigate, reset_route_scroll()]))
+              (
+                next,
+                @rabbita.batch([
+                  navigate,
+                  reset_route_scroll(),
+                  visit(next.path),
+                ]),
+              )
             } else {
-              (next, navigate)
+              (
+                next,
+                @rabbita.batch([
+                  navigate,
+                  if next.path != route.path {
+                    visit(next.path)
+                  } else {
+                    @rabbita.none
+                  },
+                ]),
+              )
             }
           } else {
             (route, @rabbita.none)
@@ -88,14 +124,17 @@ fn router_component() -> (
             (route, @rabbita.none)
           } else if next.path == route.path {
             (next, @rabbita.none)
-          } else if navigation_allowed() {
+          } else if document_navigation_allowed(open_ids.val, next.path) {
             (
               next,
-              if next.fragment.is_empty() {
-                reset_route_scroll()
-              } else {
-                @rabbita.none
-              },
+              @rabbita.batch([
+                visit(next.path),
+                if next.fragment.is_empty() {
+                  reset_route_scroll()
+                } else {
+                  @rabbita.none
+                },
+              ]),
             )
           } else {
             (

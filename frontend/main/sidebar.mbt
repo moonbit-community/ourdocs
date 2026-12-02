@@ -5,6 +5,10 @@ fn sidebar(
   documents : Array[Document],
   folders : FolderIndex,
   shared : Array[Document],
+  open_documents : Array[Document],
+  open_state : OpenDocumentState,
+  close_document : @rabbita.Emit[OpenDocumentMsg],
+  reveal_document : @rabbita.Emit[Document],
   document_id : String?,
   current_folder : String?,
   at_workspace : Bool,
@@ -229,76 +233,99 @@ fn sidebar(
   let navigation_id = "workspace-sidebar-navigation"
   let navigation_trigger = navigation_id + "-trigger"
   let navigation_label = @i18n.text(language, "navigation.label")
-  let navigation = nav(
-    attrs=Attrs::build()
-      .aria_label(navigation_label)
-      .data_set("document-drag-region", ""),
+  let tree = nav(
+    class="sidebar-space-navigation",
+    attrs=Attrs::build().aria_label(navigation_label),
     [
-      a(
-        class=if at_workspace { "nav-link selected" } else { "nav-link" },
-        href=space_path,
-        attrs=if space is Some(_) {
-          Attrs::build().data_set("folder-drop-target", "")
-        } else {
-          Attrs::build()
-        },
-        [icon("home"), span(@i18n.text(language, "documents.all"))],
+      div(
+        class="sidebar-tree-heading",
+        attrs=Attrs::build().data_set("document-drag-region", ""),
+        [
+          a(
+            class=if at_workspace {
+              "nav-link sidebar-section-title selected"
+            } else {
+              "nav-link sidebar-section-title"
+            },
+            href=space_path,
+            attrs=if space is Some(_) {
+              Attrs::build()
+              .data_set("folder-drop-target", "")
+              .aria_current(if at_workspace { "page" } else { "false" })
+            } else {
+              Attrs::build()
+            },
+            [icon("home"), span(@i18n.text(language, "documents.all"))],
+          ),
+          if space is Some(_) {
+            let id = "sidebar-create"
+            let label = @i18n.text(language, "sidebar.create")
+            workspace_actions_menu(
+              id,
+              label,
+              label,
+              sidebar_create_actions(
+                None,
+                space.map(space => space.name).unwrap_or(""),
+                id + "-trigger",
+                language,
+                management.busy,
+                create,
+                create_emit,
+                folder_emit,
+                import_emit,
+              ),
+              trigger_icon="plus",
+              trigger_class="icon-button sidebar-create-trigger",
+            )
+          } else {
+            nothing
+          },
+        ],
       ),
-      div(class="sidebar-tree-heading", [
-        p(class="nav-caption", @i18n.text(language, "navigation.documents")),
-        if space is Some(_) {
-          let id = "sidebar-create"
-          let label = @i18n.text(language, "sidebar.create")
-          workspace_actions_menu(
-            id,
-            label,
-            label,
-            sidebar_create_actions(
-              None,
-              space.map(space => space.name).unwrap_or(""),
-              id + "-trigger",
-              language,
-              management.busy,
-              create,
-              create_emit,
-              folder_emit,
-              import_emit,
-            ),
-            trigger_icon="plus",
-            trigger_class="icon-button sidebar-create-trigger",
-          )
-        } else {
-          nothing
-        },
-      ]),
-      contents("", 0),
-      if shared.is_empty() {
-        nothing
-      } else {
-        div(
-          class="shared-documents",
-          attrs=Attrs::build().data_set("shared-documents", ""),
-          [
-            p(class="nav-caption", @i18n.text(language, "share.sharedWithMe")),
+      div(
+        class="sidebar-tree",
+        attrs=Attrs::build().data_set("document-drag-region", ""),
+        [
+          contents("", 0),
+          if shared.is_empty() {
+            nothing
+          } else {
             div(
-              shared.map(doc => {
-                a(
-                  class=if document_id == Some(encoded(doc.id)) {
-                    "nav-link document-link selected"
-                  } else {
-                    "nav-link document-link"
-                  },
-                  href="/documents/" + encoded(doc.id),
-                  attrs=Attrs::build().data_set("tooltip", doc.title),
-                  [icon("document"), span(doc.title)],
-                )
-              }),
-            ),
-          ],
-        )
-      },
+              class="shared-documents",
+              attrs=Attrs::build().data_set("shared-documents", ""),
+              [
+                p(
+                  class="nav-caption",
+                  @i18n.text(language, "share.sharedWithMe"),
+                ),
+                div(
+                  shared.map(doc => {
+                    a(
+                      class=if document_id == Some(encoded(doc.id)) {
+                        "nav-link document-link selected"
+                      } else {
+                        "nav-link document-link"
+                      },
+                      href="/documents/" + encoded(doc.id),
+                      attrs=Attrs::build().data_set("tooltip", doc.title),
+                      [icon("document"), span(doc.title)],
+                    )
+                  }),
+                ),
+              ],
+            )
+          },
+        ],
+      ),
     ],
   )
+  let navigation = div(class="sidebar-navigation", [
+    open_documents_view(
+      open_documents, open_state, document_id, language, close_document, reveal_document,
+    ),
+    tree,
+  ])
   aside(
     class="sidebar",
     hidden~,
@@ -374,4 +401,170 @@ fn sidebar(
       ),
     ],
   )
+}
+
+///|
+extern "js" fn reveal_sidebar_document(id : String) -> Unit =
+  #|(id) => requestAnimationFrame(() => {
+  #|  const tree = document.querySelector('.sidebar-tree');
+  #|  const link = [...(tree?.querySelectorAll('a.document-link') ?? [])]
+  #|    .find(link => link.getAttribute('href') === '/documents/' + id && link.getClientRects().length);
+  #|  if (!link) return;
+  #|  link.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  #|  link.focus({preventScroll: true});
+  #|})
+
+///|
+fn open_documents_view(
+  documents : Array[Document],
+  state : OpenDocumentState,
+  active : String?,
+  language : String,
+  emit : @rabbita.Emit[OpenDocumentMsg],
+  reveal : @rabbita.Emit[Document],
+) -> @html.Html {
+  guard !documents.is_empty() || !state.history.is_empty() else {
+    return nothing
+  }
+  fn rows(pinned : Bool) -> Map[String, @html.Html] {
+    let rows = Map([])
+    for doc in documents {
+      let id = encoded(doc.id)
+      guard state.is_pinned(id) == pinned else { continue }
+      let selected = active == Some(id)
+      let link_attrs = Attrs::build()
+        .aria_current(if selected { "page" } else { "false" })
+        .data_set("tooltip", doc.title)
+      let row_attrs = Attrs::build().data_set("open-document", id)
+      let row_attrs = if pinned {
+        row_attrs.data_set("sort-id", id).data_set("sort-title", doc.title)
+      } else {
+        row_attrs
+      }
+      rows[id] = @html.li(class="sidebar-open-document", attrs=row_attrs, [
+        a(
+          class=if selected {
+            "nav-link sidebar-open-link selected"
+          } else {
+            "nav-link sidebar-open-link"
+          },
+          href="/documents/" + id,
+          attrs=if pinned && state.pinned.length() > 1 {
+            sortable_title(link_attrs)
+          } else {
+            link_attrs
+          },
+          [icon("document"), span(doc.title)],
+        ),
+        workspace_item_actions(
+          "sidebar-open-action-" + id,
+          doc.title,
+          language,
+          [
+            button(
+              type_="button",
+              class="document-action-item",
+              attrs=Attrs::build().disabled(state.pins_busy),
+              on_click=emit(TogglePinned(id)),
+              [
+                icon("pin"),
+                span(
+                  @i18n.text(
+                    language,
+                    if pinned {
+                      "navigation.unpinDocument"
+                    } else {
+                      "navigation.pinDocument"
+                    },
+                  ),
+                ),
+              ],
+            ),
+            button(
+              type_="button",
+              class="document-action-item",
+              on_click=reveal(doc),
+              [
+                icon("folder-open"),
+                span(@i18n.text(language, "navigation.revealDocument")),
+              ],
+            ),
+            if state.recent.contains(id) {
+              button(
+                type_="button",
+                class="document-action-item",
+                on_click=emit(CloseDocument(id)),
+                [
+                  icon("close"),
+                  span(@i18n.text(language, "navigation.closeDocumentAction")),
+                ],
+              )
+            } else {
+              nothing
+            },
+          ],
+          alternate_icon=if pinned { Some("pin") } else { None },
+        ),
+      ])
+    }
+    rows
+  }
+  let history_label = @i18n.text(language, "navigation.recentlyOpened")
+  div(class="sidebar-open-documents", [
+    div(class="sidebar-open-heading", [
+      p(class="sidebar-section-title", [
+        icon("documents"),
+        span(@i18n.text(language, "navigation.quickAccess")),
+      ]),
+      workspace_actions_menu(
+        "sidebar-open-history",
+        history_label,
+        history_label,
+        if state.history.is_empty() {
+          [
+            p(
+              class="sidebar-recent-empty",
+              @i18n.text(language, "navigation.recentlyOpenedEmpty"),
+            ),
+          ]
+        } else {
+          state.history.map(item => {
+            a(
+              class="document-action-item",
+              href="/documents/" + encoded(item.id),
+              [icon("document"), span(item.title)],
+            )
+          })
+        },
+        trigger_icon="history",
+        trigger_class="icon-button sidebar-history-trigger",
+        on_trigger=emit(RefreshRecentDocuments),
+      ),
+    ]),
+    div(class="sidebar-open-document-lists", [
+      if state.pinned.is_empty() {
+        nothing
+      } else {
+        @html.ul(
+          attrs=Attrs::build()
+            .data_set("sort-scope", "pinned-documents")
+            .aria_busy(state.pins_busy.to_string())
+            .aria_label(@i18n.text(language, "navigation.pinnedDocuments")),
+          rows(true),
+        )
+      },
+      @html.ul(
+        class="sidebar-open-recent-list",
+        attrs=Attrs::build().aria_label(
+          @i18n.text(language, "navigation.openDocuments"),
+        ),
+        rows(false),
+      ),
+    ]),
+    div(
+      class="sidebar-open-list-exits",
+      attrs=Attrs::build().aria_hidden("true").attribute("inert", ""),
+      nothing,
+    ),
+  ])
 }
