@@ -158,6 +158,11 @@ try {
     { path: '/documents/product-notes', frames: { translate: ['0 -6px', '0 0'], opacity: [.45, 1] } },
     { path: '/documents/welcome', frames: { translate: ['0 -42px', '0 0'] } },
   ]);
+  await alice.evaluate(async () => {
+    await Promise.allSettled(document.getAnimations()
+      .filter(animation => animation.id === 'quick-access-rows')
+      .map(animation => animation.finished));
+  });
   await surface(charlie).getByText('Saved while another document was active', { exact: true }).waitFor();
   await insert(charlie, 'Received by the background document');
   await saved(charlie);
@@ -169,7 +174,7 @@ try {
   await expectOpen(alice, ['welcome', 'product-notes']);
   await alice.waitForFunction(() => window.quickAccessMotion.length === 2);
   assert.deepEqual(await alice.evaluate(() => window.quickAccessMotion.splice(0)), [
-    { path: '/documents/welcome', frames: { translate: ['0 -6px', '0 0'], opacity: [.45, 1] } },
+    { path: '/documents/welcome', frames: { translate: ['0 42px', '0 0'] } },
     { path: '/documents/product-notes', frames: { translate: ['0 -42px', '0 0'] } },
   ]);
   await alice.emulateMedia({ reducedMotion: 'reduce' });

@@ -554,7 +554,6 @@ fn open_documents_view(
         )
       },
       @html.ul(
-        class="sidebar-open-recent-list",
         attrs=Attrs::build().aria_label(
           @i18n.text(language, "navigation.openDocuments"),
         ),

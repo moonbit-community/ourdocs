@@ -491,7 +491,6 @@ extern "js" fn capture_quick_access_motion(
   #|  const rows = () => Array.from(viewport.querySelectorAll(':scope > ul > li'), row => ({
   #|    row,
   #|    id: row.dataset.openDocument,
-  #|    inOpenList: row.parentElement.classList.contains('sidebar-open-recent-list'),
   #|  }));
   #|  const oldViewport = viewport.getBoundingClientRect();
   #|  const oldShelf = shelf.getBoundingClientRect();
@@ -499,7 +498,6 @@ extern "js" fn capture_quick_access_motion(
   #|    ...entry,
   #|    rect: entry.row.getBoundingClientRect(),
   #|  }]));
-  #|  const oldHead = Array.from(previous.values()).find(entry => entry.inOpenList);
   #|  const animationId = 'quick-access-rows';
   #|  const timing = { id: animationId, duration: 210, easing: 'cubic-bezier(.32,.55,.42,1)' };
   #|  let observer, timeout;
@@ -526,18 +524,14 @@ extern "js" fn capture_quick_access_motion(
   #|        if (animation.id === animationId) animation.cancel();
   #|      }
   #|    }
-  #|    const newHead = current.find(entry => entry.inOpenList);
-  #|    const movedToTop = oldHead && newHead && oldHead.id !== newHead.id &&
-  #|      previous.get(newHead.id)?.inOpenList &&
-  #|      current.some(entry => entry.inOpenList && entry.id === oldHead.id);
   #|    const shelfTop = shelf.getBoundingClientRect().top;
   #|    const moves = current.map(entry => ({
   #|      ...entry,
   #|      old: previous.get(entry.id),
   #|      top: entry.row.getBoundingClientRect().top,
   #|    }));
-  #|    for (const { row, id, old, top } of moves) {
-  #|      if (!old || (movedToTop && id === newHead.id)) {
+  #|    for (const { row, old, top } of moves) {
+  #|      if (!old) {
   #|        row.animate({ translate: ['0 -6px', '0 0'], opacity: [.45, 1] }, timing);
   #|      } else {
   #|        const delta = old.rect.top - oldShelf.top - (top - shelfTop);
