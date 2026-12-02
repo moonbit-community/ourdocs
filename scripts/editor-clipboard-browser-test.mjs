@@ -98,6 +98,81 @@ try {
   check(await surface(left).locator('[data-table-content]').count()===1&&await surface(left).locator('[data-table-cell]').count()===2,
     'HTML table import preserves its rectangular cell structure');
   await reset();
+  const feishuHtml = '<meta charset="utf-8"><div data-lark-html-role="root" data-docx-has-block-data="true">' +
+    '<ul class="list-bullet1"><li data-list="bullet"><div>Parent</div><ul class="list-bullet2"><div class="ace-line">&nbsp;&nbsp;<strong>Owned paragraph</strong></div><li data-list="bullet"><div>Child item</div></li></ul></li><li data-list="bullet"><div>Sibling item</div></li></ul>' +
+    '<ul class="list-check1"><li data-list="done"><div>Checked from Feishu</div></li><li data-list="check"><div>Unchecked from Feishu</div></li></ul>' +
+    '<table class="ace-table" data-ace-table-col-widths="186;142"><colgroup><col width="186"><col></colgroup><tbody><tr><td colspan="2" style="text-align:center;vertical-align:middle"><h4>Cell heading</h4><pre><code data-lark-language="JavaScript"><div>let x = 1;\n  x++;</div></code></pre></td></tr><tr><td>Alpha</td><td>Beta</td></tr></tbody></table>' +
+    '</div><span data-lark-record-data="private source data">Ignored source data</span>';
+  await paste({ 'text/html': feishuHtml });
+  const owned = surface(left).locator('li > [data-list-content]');
+  check(await owned.locator('strong').textContent() === 'Owned paragraph' &&
+    await surface(left).locator('ul > li > ul > li').textContent() === 'Child item',
+    'Feishu list content keeps its owner, formatting and nested list');
+  check(await surface(left).locator('[data-todo-checkbox]').first().isChecked() &&
+    !(await surface(left).locator('[data-todo-checkbox]').last().isChecked()),
+    'Feishu checked and unchecked items paste as native tasks');
+  const importedTable = surface(left).locator('[data-table-content]');
+  check(await importedTable.locator('col').evaluateAll(cols => cols.map(col => col.style.width).join('|')) === '186px|142px' &&
+    await importedTable.locator('td[colspan="2"] h4').textContent() === 'Cell heading' &&
+    await importedTable.locator('.blocks-code-block').textContent() === 'let x = 1;\n  x++;' &&
+    !(await text()).includes('Ignored source data'), 'Feishu table columns, merge, and rich cell content survive paste without source records');
+  const feishuPeer = surface(page.locator('[data-editor-panel="editor.right"]'));
+  await feishuPeer.locator('td[colspan="2"] h4').getByText('Cell heading').waitFor();
+  check(await feishuPeer.locator('[data-list-content] strong').textContent() === 'Owned paragraph' &&
+    await feishuPeer.locator('[data-todo-checkbox]').first().isChecked(),
+    'pasted Feishu list content and task state converge on the second editor');
+  await reset('left|right');
+  await select(0, 4, 0, 5);
+  const feishuCombination = [
+    '<div data-lark-html-role="root">',
+    '<h2><strong>Release <span style="color:#d83931;background-color:#ffe928"><u>plan</u></span></strong></h2>',
+    '<blockquote><ol><li data-list="number"><div>Parent item</div><ol>',
+    '<div class="ace-line">&nbsp;&nbsp;<em>Owned notes</em></div>',
+    '<table class="ace-table" data-ace-table-col-widths="160;120"><tbody>',
+    '<tr><td colspan="2" style="text-align:center;vertical-align:middle"><h3>Cell heading</h3>',
+    '<ul><li data-list="done"><div>Done <a href="https://example.org/">review</a></div></li>',
+    '<li data-list="check"><div>Pending <code>deploy()</code></div></li></ul>',
+    '<blockquote><p>First line<br>second line</p></blockquote>',
+    '<pre><code data-lark-language="JavaScript">const x = 1;\n  x++;</code></pre>',
+    '<hr><p>End of cell</p></td></tr>',
+    '<tr><td><table><tr><td>Nested cell</td></tr></table></td><td>Neighbor</td></tr>',
+    '</tbody></table><li data-list="number"><div>Nested item</div></li>',
+    '</ol></li></ol></blockquote><p>After the quote</p></div>',
+  ].join('');
+  await paste({ 'text/html': feishuCombination, 'text/plain': 'Incorrect plain fallback' });
+  const combined = surface(left);
+  const combinedCell = combined.locator('blockquote ol > li > [data-list-content] td[colspan="2"]');
+  check(await combined.locator('h2 .blocks-underline').evaluate(node =>
+    node.textContent === 'plan' && !!node.querySelector('strong') &&
+    !!node.closest('[data-text-color="red"]') && !!node.closest('[data-background-color="yellow"]')),
+    'mixed Feishu paste keeps nested emphasis, foreground and highlight in a heading');
+  const combinedOrder = await combinedCell.evaluate(cell =>
+    [...cell.querySelectorAll('[data-block-id]')].map(block =>
+      block.matches('[data-block-atomic="divider"]') ? 'divider' : block.textContent.trim()));
+  check(combinedOrder.join('|') === 'Cell heading|Done review|Pending deploy()|First line\nsecond line|const x = 1;\n  x++;|divider|End of cell' &&
+    await combinedCell.locator('a').getAttribute('href') === 'https://example.org/' &&
+    await combinedCell.locator('code').first().textContent() === 'deploy()' &&
+    await combinedCell.locator('[data-todo-checkbox]').first().isChecked() &&
+    !(await combinedCell.locator('[data-todo-checkbox]').last().isChecked()),
+    'merged Feishu cell keeps child order, task states, links, code, quote and divider');
+  check(await combinedCell.evaluate(cell => cell.style.textAlign === 'center' && cell.style.verticalAlign === 'middle') &&
+    await combined.locator('blockquote ol > li > [data-list-content] td td').textContent() === 'Nested cell' &&
+    await combined.locator('blockquote ol > li > ol > li').textContent() === 'Nested item' &&
+    (await text()).startsWith('left\nRelease plan\n') &&
+    (await text()).endsWith('After the quote\nright'),
+    'nested tables and list content keep their owners and the selection keeps surrounding prose');
+  await page.keyboard.press('ControlOrMeta+z');
+  await frames(page);
+  check(await text() === 'left|right', 'one undo restores the selection replaced by a mixed Feishu paste');
+  await select(0, 0, 0, 'left|right'.length);
+  await paste({ 'text/html': '<div data-lark-html-role="root"><ul><li data-list="bullet"><div>Owner</div><ul>' +
+    '<div>Before child</div><li data-list="done"><div>Child task</div></li><div><em>After child</em></div>' +
+    '</ul></li></ul></div>' });
+  check(await text() === 'Owner\nBefore child\nChild task\nAfter child' &&
+    await combined.locator('li > [data-list-content] [data-todo-checkbox]').isChecked() &&
+    await combined.locator('li > [data-list-content] em').textContent() === 'After child',
+    'a task between two blocks in Feishu list content keeps its order and owner');
+  await reset();
   await paste({ 'text/html': '<table><tr><td><p>Outer before</p><table><colgroup><col data-ourdocs-column-width="210"><col></colgroup><tr><th colspan="2">Inner header</th></tr><tr><td><blockquote><p>Inner quote</p></blockquote></td><td><ul><li>Inner list</li></ul></td></tr></table><p>Outer after</p></td></tr></table><p>Outside</p>' });
   await surface(left).locator(':scope > p').last().click();
   await page.keyboard.press('ControlOrMeta+a');

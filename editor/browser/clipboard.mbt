@@ -59,10 +59,19 @@ extern "js" fn clipboard_nodes(html : String) -> String =
   #|      if (node.nodeType === Node.TEXT_NODE) return { tag: '#text', text: node.data, attrs: {}, children: [] };
   #|      if (node.nodeType !== Node.ELEMENT_NODE) return null;
   #|      const attrs = {};
-  #|      for (const name of ['type', 'checked', 'data-ourdocs-todo', 'data-checked', 'rowspan', 'colspan', 'href', 'alt', 'class', 'data-language', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end', 'data-ourdocs-text-color', 'data-ourdocs-background-color', 'data-ourdocs-column-width', 'data-ourdocs-fill-column', 'data-ourdocs-list-paragraph', 'data-ourdocs-list-content', 'data-ourdocs-todo-due', 'data-ourdocs-nested-part']) {
+  #|      if (node.hasAttribute('data-lark-record-data')) return null;
+  #|      for (const name of [
+  #|        'type', 'checked', 'rowspan', 'colspan', 'href', 'alt', 'class', 'width', 'data-language',
+  #|        'data-lark-html-role', 'data-lark-language', 'data-list', 'data-ace-table-col-widths',
+  #|        'data-ourdocs-todo', 'data-checked', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end',
+  #|        'data-ourdocs-text-color', 'data-ourdocs-background-color', 'data-ourdocs-column-width',
+  #|        'data-ourdocs-fill-column', 'data-ourdocs-list-paragraph', 'data-ourdocs-list-content',
+  #|        'data-ourdocs-todo-due', 'data-ourdocs-nested-part',
+  #|      ]) {
   #|        if (node.hasAttribute(name)) attrs[name] = node.getAttribute(name);
   #|      }
-  #|      for (const name of ['font-weight', 'font-style', 'white-space', 'text-decoration', 'text-decoration-line', 'color', 'background-color']) {
+  #|      if (node.localName === 'img' && node.hasAttribute('data-lark-image-uri')) attrs['data-lark-image'] = 'true';
+  #|      for (const name of ['font-weight', 'font-style', 'white-space', 'text-decoration', 'text-decoration-line', 'color', 'background-color', 'text-align', 'vertical-align']) {
   #|        const value = node.style?.getPropertyValue(name);
   #|        if (value) {
   #|          if (colors && (name === 'color' || name === 'background-color')) { colors.fillStyle = '#000000'; colors.fillStyle = value; attrs[name] = colors.fillStyle; }
@@ -106,6 +115,9 @@ fn html_fragment(html : String) -> @core.Fragment? {
   let own_fragment = nodes.any(node => {
     node.attrs.get("data-ourdocs-fragment") == Some("1")
   })
+  let feishu = nodes.any(node => {
+    node.attrs.get("data-lark-html-role") == Some("root")
+  })
   fn restore_nested_table(node : ClipboardNode) -> ClipboardNode {
     let tag = match (node.tag, node.attrs.get("data-ourdocs-nested-part")) {
       ("div", Some("table")) => "table"
@@ -132,6 +144,17 @@ fn html_fragment(html : String) -> @core.Fragment? {
       "script", "style", "template", "head", "meta", "link", "iframe", "object",
       "embed", "svg", "math", "input", "button", "select", "textarea",
     ].contains(tag)
+  }
+  fn feishu_image(node : ClipboardNode) -> Bool {
+    feishu && node.tag == "img" && attr(node, "data-lark-image") == "true"
+  }
+  fn image_alt(node : ClipboardNode) -> String {
+    let alt = attr(node, "alt").replace_all(old="\u0000", new="")
+    if alt.is_empty() {
+      "[Image]"
+    } else {
+      alt[:alt.length().min(1000)].to_owned()
+    }
   }
   fn block_tag(tag : String) -> Bool {
     [
@@ -269,7 +292,16 @@ fn html_fragment(html : String) -> @core.Fragment? {
       } else if node.tag == "br" {
         runs.push({ text: "\u2028", marks: marked.copy(), })
       } else if node.tag == "img" {
-        append(runs, attr(node, "alt"), marked, pre)
+        append(
+          runs,
+          if feishu_image(node) {
+            image_alt(node)
+          } else {
+            attr(node, "alt")
+          },
+          marked,
+          pre,
+        )
       } else {
         let block = ["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "pre"].contains(
           node.tag,
@@ -283,6 +315,21 @@ fn html_fragment(html : String) -> @core.Fragment? {
       }
     }
   }
+  fn feishu_list_child(node : ClipboardNode) -> ClipboardNode {
+    if node.children.get(0) is Some(first) &&
+      first.tag == "#text" &&
+      first.text.has_prefix("\u00a0\u00a0") {
+      {
+        ..node,
+        children: [
+          { ..first, text: first.text[2:].to_owned(), },
+          ..node.children[1:],
+        ],
+      }
+    } else {
+      node
+    }
+  }
   fn list(
     node : ClipboardNode,
     depth : Int32,
@@ -291,6 +338,7 @@ fn html_fragment(html : String) -> @core.Fragment? {
     flow : (Array[ClipboardNode], Bool, @core.TextKind, Array[@core.Mark]) -> Array[
       @core.Block,
     ],
+    preserve_blocks : Bool,
   ) -> Array[@core.Block] {
     let out : Array[@core.Block] = []
     let kind : @core.TextKind = (if node.tag == "ol" {
@@ -300,6 +348,13 @@ fn html_fragment(html : String) -> @core.Fragment? {
     }).with_list_depth(depth.min(@core.max_list_depth))
     for child in node.children {
       if child.tag != "li" {
+        if preserve_blocks &&
+          !ignored(child.tag) &&
+          (child.tag != "#text" || !child.text.trim().is_empty()) {
+          out.append(
+            flow([feishu_list_child(child)], pre, Paragraph, inherited),
+          )
+        }
         continue
       }
       // Read task state only from the item's own content, never a nested list.
@@ -319,7 +374,10 @@ fn html_fragment(html : String) -> @core.Fragment? {
         None
       }
       let box = checkbox(child.children)
-      let is_todo = attr(child, "data-ourdocs-todo") == "true" || box is Some(_)
+      let list_type = if feishu { attr(child, "data-list") } else { "" }
+      let is_todo = attr(child, "data-ourdocs-todo") == "true" ||
+        box is Some(_) ||
+        ["check", "done"].contains(list_type)
       let due_index = if own_fragment && is_todo {
         child.children.search_by(node => {
           node.tag == "time" && node.attrs.contains("data-ourdocs-todo-due")
@@ -344,6 +402,7 @@ fn html_fragment(html : String) -> @core.Fragment? {
       let kind = if is_todo {
         @core.todo_kind(
           attr(child, "data-checked") == "true" ||
+          list_type == "done" ||
           box.map(node => node.attrs.contains("checked")).unwrap_or(false),
           depth.min(@core.max_list_depth),
           due,
@@ -422,7 +481,40 @@ fn html_fragment(html : String) -> @core.Fragment? {
             )
           } else if ["ol", "ul"].contains(node.tag) {
             flush()
-            out.append(list(node, depth + 1, pre, marks(node, marked), flow))
+            if feishu {
+              // Feishu places non-list child blocks directly in its nested list.
+              let children = node.children.filter(item => {
+                !ignored(item.tag) &&
+                (item.tag != "#text" || !item.text.trim().is_empty())
+              })
+              let first_item = children
+                .search_by(item => item.tag == "li")
+                .unwrap_or(children.length())
+              let nested_pre = preserve(node, pre)
+              let nested_marks = marks(node, marked)
+              if children[first_item:].iter().any(item => item.tag != "li") {
+                // Keep interleaved blocks and items in one content area so
+                // the list model does not move the blocks ahead of the items.
+                owned.append(
+                  list(node, 0, nested_pre, nested_marks, flow, true),
+                )
+                after_children = true
+                continue
+              }
+              if first_item > 0 {
+                owned.append(
+                  flow(
+                    children[:first_item].to_owned().map(feishu_list_child),
+                    nested_pre,
+                    Paragraph,
+                    nested_marks,
+                  ),
+                )
+              }
+            }
+            out.append(
+              list(node, depth + 1, pre, marks(node, marked), flow, false),
+            )
             after_children = true
           } else if !ignored(node.tag) && contains_list(node) {
             content(node.children, marks(node, marked), preserve(node, pre))
@@ -466,7 +558,14 @@ fn html_fragment(html : String) -> @core.Fragment? {
       if ["ol", "ul"].contains(node.tag) {
         flush()
         out.append(
-          list(node, 0, preserve(node, pre), marks(node, inherited), flow),
+          list(
+            node,
+            0,
+            preserve(node, pre),
+            marks(node, inherited),
+            flow,
+            false,
+          ),
         )
       } else if node.tag == "table" {
         flush()
@@ -529,11 +628,34 @@ fn html_fragment(html : String) -> @core.Fragment? {
         }
         if count > 0 && !row_nodes.is_empty() {
           let rows = row_nodes.map(_ => id())
+          let feishu_widths = if feishu {
+            attr(node, "data-ace-table-col-widths")
+            .split(";")
+            .iter()
+            .take(32)
+            .map(width => width.to_owned())
+            .to_array()
+          } else {
+            []
+          }
           let columns = Array::makei(count, index => {
             let raw = column_nodes
               .get(index)
               .map(node => attr(node, "data-ourdocs-column-width"))
               .unwrap_or("")
+            let raw = if raw.is_empty() && feishu {
+              let width = column_nodes
+                .get(index)
+                .map(node => attr(node, "width"))
+                .unwrap_or("")
+              if width.is_empty() {
+                feishu_widths.get(index).unwrap_or("")
+              } else {
+                width
+              }
+            } else {
+              raw
+            }
             let mut width = 0
             let mut valid = !raw.is_empty() && raw.length() <= 4
             for ch in raw {
@@ -564,6 +686,7 @@ fn html_fragment(html : String) -> @core.Fragment? {
             .map(pair => pair.1.id)
           let cells = Map([])
           let merges = []
+          let cell_styles : Map[String, @core.CellStyle] = Map([])
           for (r, c, rs, cs, node) in positions {
             let blocks = flow(
               node.children,
@@ -571,10 +694,28 @@ fn html_fragment(html : String) -> @core.Fragment? {
               Paragraph,
               marks(node, inherited),
             )
-            cells[@core.table_cell_id(table, rows[r], columns[c].id)] = if blocks.is_empty() {
+            let cell = @core.table_cell_id(table, rows[r], columns[c].id)
+            cells[cell] = if blocks.is_empty() {
               [@core.Block::paragraph(id(), "")]
             } else {
               blocks
+            }
+            if feishu {
+              let horizontal : @core.CellAlignment = match
+                attr(node, "text-align") {
+                "center" => Center
+                "right" | "end" => Right
+                _ => Left
+              }
+              let vertical : @core.CellVerticalAlignment = match
+                attr(node, "vertical-align") {
+                "middle" => Middle
+                "bottom" => Bottom
+                _ => Top
+              }
+              if horizontal != Left || vertical != Top {
+                cell_styles[cell] = { horizontal, vertical, }
+              }
             }
             if rs > 1 || cs > 1 {
               merges.push(@core.TableMerge::{
@@ -593,7 +734,7 @@ fn html_fragment(html : String) -> @core.Fragment? {
               header_column: false,
               fill_column,
               alignment: Left,
-              cell_styles: Map([]),
+              cell_styles,
               row_heights: Map([]),
             }),
           )
@@ -631,12 +772,17 @@ fn html_fragment(html : String) -> @core.Fragment? {
           .iter()
           .find_first(child => child.tag == "code")
           .map(child => {
-            attr(child, "class")
-            .split(" ")
-            .iter()
-            .find_first(name => name.has_prefix("language-"))
-            .map(name => name[9:].to_owned())
-            .unwrap_or("text")
+            let name = attr(child, "class")
+              .split(" ")
+              .iter()
+              .find_first(name => name.has_prefix("language-"))
+              .map(name => name[9:].to_owned())
+              .unwrap_or("")
+            if feishu && name.is_empty() {
+              attr(child, "data-lark-language")
+            } else {
+              name
+            }
           })
           .unwrap_or("text")
         let language = @core.normalize_code_language(language).unwrap_or("text")
