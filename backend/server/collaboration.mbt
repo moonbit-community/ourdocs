@@ -315,13 +315,13 @@ async fn Rooms::serve(
           break
         }
         let buffer = @buffer.Buffer()
-        while message.read_some(max_len=65536) is Some(chunk) {
+        while message.read() is Some(chunk) {
           if buffer.length() + chunk.length() > @sync.max_packet {
             socket.send_close(code=MessageTooBig, reason="too-large")
             peer.stop()
             return
           }
-          buffer.write_bytes(chunk[:])
+          buffer.write_bytesview(chunk[:])
         }
         guard authorized(db, peer, id) is Some(user) else {
           socket.send_close(code=PolicyViolation, reason="access")

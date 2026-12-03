@@ -4,16 +4,16 @@ A block-based shared document app built with MoonBit. It supports sign-in, share
 
 ## Stack
 
-- Frontend: MoonBit JavaScript target and Rabbita 0.17.0
-- Backend: MoonBit native target and MoonBack 0.8.9
-- Database interface: moondb 0.1.8, with moonsqlite 0.3.0 for local SQLite storage
+- Frontend: MoonBit JavaScript target and Rabbita 0.18.0
+- Backend: MoonBit native target and MoonBack 0.9.0
+- Database interface: moondb 0.3.2, with moonsqlite 0.4.2 for local SQLite storage
 - Password hashing: moonbitlang/x/bcrypt, cost 12, randomly salted
 
 A standalone `ourdocs/blocks` editor provides rich text, a tree document model, and collaboration through `bobzhang/yrs`. The signed-in application uses the editor with authenticated database persistence; the local playground demonstrates in-memory replica exchange. See [Blocks editor](docs/editor.md) for architecture and integration contracts.
 
 ## Local preview
 
-Install FFmpeg (including FFprobe) for image preparation. Install the MoonBit toolchain (`moonc v0.10.23+c329ad057`, matching CI and the deployment build, with `moon 0.1.20261120`), a native C toolchain, and Node.js 22 or newer. Install the pinned npm dependencies for syntax-highlighting assets before running either preview. No external database is required. The first build downloads MoonBit dependencies.
+Install FFmpeg (including FFprobe) for image preparation. Install the MoonBit toolchain (`moonc v1.0.0-rc1+3c0520448`, matching CI and the deployment build, with `moon 0.1.20261126`), a native C toolchain, and Node.js 22 or newer. Install the pinned npm dependencies for syntax-highlighting assets before running either preview. No external database is required. The first build downloads MoonBit dependencies.
 
 ```sh
 npm ci --ignore-scripts

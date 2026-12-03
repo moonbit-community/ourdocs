@@ -28,7 +28,7 @@ async fn avatar_upload(
       defer file.close()
       let reader = req.body.reader()
       let mut total = 0
-      while reader.read_some(max_len=65536) is Some(chunk) {
+      while reader.read() is Some(chunk) {
         total += chunk.length()
         if total > 2097152 {
           raise @store.AccountError::Invalid("avatar")

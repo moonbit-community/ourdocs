@@ -2,7 +2,6 @@
 package "ourdocs/backend/attachment_storage"
 
 import {
-  "moonbitlang/async/io",
   "moonbitlang/core/json",
 }
 
@@ -17,7 +16,7 @@ pub fn new_staging_name() -> String
 
 pub fn now_seconds() -> Int64
 
-pub async fn receive(&@io.Reader, String, Int32, Int32, String, String) -> Unit
+pub async fn receive(&@moonbitlang/core/async/io.BinaryReader, String, Int32, Int32, String, String) -> Unit
 
 pub fn valid_object_key(String) -> Bool
 
@@ -96,7 +95,7 @@ pub fn ObjectStore::allows_origin(Self, String) -> Bool
 pub async fn ObjectStore::delete(Self, String) -> Unit
 pub fn ObjectStore::identity(Self) -> String
 pub async fn ObjectStore::put(Self, String, String, Int32, String, image? : Bool) -> Unit
-pub async fn ObjectStore::read(Self, String, Int32, async (&@io.Reader) -> Unit) -> Unit
+pub async fn ObjectStore::read(Self, String, Int32, async (&@moonbitlang/async/io.Reader) -> Unit) -> Unit
 
 pub(all) struct RemoteImage {
   size : Int32

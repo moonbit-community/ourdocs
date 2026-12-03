@@ -2,10 +2,22 @@
 suberror AccountWriteFailure
 
 ///|
-struct AccountFailingWriter {}
+struct AccountFailingWriter {
+  controller : @io.BinaryWriterController
+}
 
 ///|
-impl @io.Writer for AccountFailingWriter with fn write_once(
+impl @io.BinaryWriterImpl for AccountFailingWriter with fn name(_self) {
+  "account response test"
+}
+
+///|
+impl @io.BinaryWriterImpl for AccountFailingWriter with fn get_controller(self) {
+  self.controller
+}
+
+///|
+impl @io.BinaryWriterImpl for AccountFailingWriter with fn raw_write_impl(
   _self,
   _buf,
   offset~,
@@ -14,6 +26,16 @@ impl @io.Writer for AccountFailingWriter with fn write_once(
   let _ = (offset, len)
   raise AccountWriteFailure
 }
+
+///|
+impl @io.BinaryWriterImpl for AccountFailingWriter with fn flush_partial_data(
+  _self,
+) {
+  ()
+}
+
+///|
+impl @io.BinaryWriter for AccountFailingWriter
 
 ///|
 impl @moonback.Flusher for AccountFailingWriter with fn flush(_self) -> Unit {
@@ -29,7 +51,7 @@ async test "account responses never retry committed headers after a body write f
     let statuses : Array[Int32] = []
     let res = @moonback.Responder((status, _) => {
       statuses.push(status)
-      AccountFailingWriter::{ }
+      AccountFailingWriter::{ controller: @io.BinaryWriterController(), }
     })
     let failed = try {
       account_reply(res, () => {
@@ -40,7 +62,7 @@ async test "account responses never retry committed headers after a body write f
       })
       false
     } catch {
-      AccountWriteFailure => true
+      @io.WriterError::TransportError(AccountWriteFailure, ..) => true
       error => raise error
     }
     assert_true(failed)

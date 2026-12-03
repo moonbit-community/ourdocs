@@ -19,11 +19,11 @@ async fn metadata_body(
 ) -> Json? {
   let input = req.body.reader()
   let body = @buffer.Buffer()
-  while input.read_some(max_len=4096) is Some(chunk) {
+  while input.read() is Some(chunk) {
     if body.length() + chunk.length() > max_size {
       return None
     }
-    body.write_bytes(chunk[:])
+    body.write_bytesview(chunk[:])
   }
   Some(@json.parse(@utf8.decode(body.to_bytes()))) catch {
     _ => None
@@ -446,7 +446,7 @@ async fn main {
       // Bound the stream even when Content-Length is missing or untrusted.
       let input = req.body.reader()
       let body = @buffer.Buffer()
-      while input.read_some(max_len=65536) is Some(chunk) {
+      while input.read() is Some(chunk) {
         if body.length() + chunk.length() > 2800000 {
           res.send_json(
             { "message": "Document state is too large." },
@@ -455,7 +455,7 @@ async fn main {
           )
           return
         }
-        body.write_bytes(chunk[:])
+        body.write_bytesview(chunk[:])
       }
       let request : SaveRequest = @json.from_json(
         @json.parse(@utf8.decode(body.to_bytes())),

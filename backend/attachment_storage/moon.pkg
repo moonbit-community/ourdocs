@@ -2,6 +2,7 @@ import {
   "moonbitlang/async",
   "moonbitlang/async/fs",
   "moonbitlang/async/io",
+  "moonbitlang/core/async/io" @binary_io,
   "moonbitlang/async/http",
   "moonbitlang/async/socket",
   "moonbitlang/async/process",
@@ -16,3 +17,7 @@ import {
 }
 
 supported_targets = "native"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/async/io" ],
+)
