@@ -67,11 +67,11 @@ fn AttachmentService::import_plan(
 async fn read_import_file(req : @moonback.Request, limit : Int32) -> Bytes {
   let input = req.body.reader()
   let buffer = @buffer.Buffer()
-  while input.read_some(max_len=65536) is Some(chunk) {
+  while input.read() is Some(chunk) {
     guard chunk.length() <= limit - buffer.length() else {
       raise @transfer.TooLarge
     }
-    buffer.write_bytes(chunk[:])
+    buffer.write_bytesview(chunk[:])
   }
   buffer.to_bytes()
 }

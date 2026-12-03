@@ -168,13 +168,13 @@ async test "streaming uploads enforce actual size digest and file signature" {
   defer @fs.rmdir(root, recursive=true)
   let bytes = b"\x89PNG\r\n\x1a\nhello"
   let digest = @crypto.bytes_to_hex_string(@crypto.sha256(bytes))
-  let input = @io.MemoryReader(writer => {
+  let input = @binary_io.MemoryReader(writer => {
     writer.write(bytes[:2])
     writer.write(bytes[2:])
   })
   defer input.close()
   receive(input, root + "/valid", 100, bytes.length(), digest, "image/png")
-  let oversized = @io.MemoryReader(writer => writer.write(bytes))
+  let oversized = @binary_io.MemoryReader(writer => writer.write(bytes))
   defer oversized.close()
   assert_true(
     try {
@@ -185,7 +185,7 @@ async test "streaming uploads enforce actual size digest and file signature" {
       _ => false
     },
   )
-  let truncated = @io.MemoryReader(writer => writer.write(bytes[:4]))
+  let truncated = @binary_io.MemoryReader(writer => writer.write(bytes[:4]))
   defer truncated.close()
   assert_true(
     try {
@@ -203,7 +203,7 @@ async test "streaming uploads enforce actual size digest and file signature" {
       _ => false
     },
   )
-  let corrupt = @io.MemoryReader(writer => writer.write(bytes))
+  let corrupt = @binary_io.MemoryReader(writer => writer.write(bytes))
   defer corrupt.close()
   assert_true(
     try {

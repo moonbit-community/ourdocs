@@ -23,7 +23,7 @@ pub fn image_content_type(prefix : BytesView) -> String? {
 /// Stream to a private staging file with bounded memory even for chunked input.
 /// Magic bytes are a download policy, not proof that an image can be decoded.
 pub async fn receive(
-  reader : &@io.Reader,
+  reader : &@binary_io.BinaryReader,
   path : String,
   max_bytes : Int32,
   expected_size : Int32,
@@ -35,7 +35,7 @@ pub async fn receive(
   let digest = @crypto.SHA256::new()
   let prefix = @buffer.Buffer()
   let mut size = 0
-  while reader.read_some(max_len=65536) is Some(chunk) {
+  while reader.read() is Some(chunk) {
     if chunk.length() > max_bytes - size ||
       chunk.length() > expected_size - size {
       raise UploadTooLarge
@@ -46,7 +46,7 @@ pub async fn receive(
       } else {
         12 - prefix.length()
       }
-      prefix.write_bytes(chunk[:count])
+      prefix.write_bytesview(chunk[:count])
     }
     size += chunk.length()
     digest.update(chunk)

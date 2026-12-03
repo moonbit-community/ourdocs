@@ -8,7 +8,7 @@ import {
   "ourdocs/blocks/core",
   "ourdocs/blocks/sync",
   "ourdocs/blocks/collab",
-  "moonbitlang/async/websocket",
+  "moonbitlang/core/async/websocket",
   "moonbitlang/async/aqueue",
   "moonbitlang/core/encoding/base64",
   "moonbitlang/core/buffer",
@@ -25,7 +25,14 @@ import {
 pkgtype(kind: "executable")
 
 import {
-  "moonbitlang/async/io",
+  "moonbitlang/core/async/io",
 } for "wbtest"
 
 supported_targets = "native"
+
+options(
+  "allow-experimental-packages": [
+    "moonbitlang/core/async/io",
+    "moonbitlang/core/async/websocket",
+  ],
+)
