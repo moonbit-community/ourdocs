@@ -112,9 +112,9 @@ extern "js" fn attach(
   #|   const menu=root();if(!menu||suspended()||event.isComposing||event.keyCode===229)return;
   #|   if(event.target.closest?.('[data-ui-selectable]')&&!['Escape','Tab'].includes(event.key))return;
   #|   if(!menu.contains(event.target)&&!host()?.contains(event.target))return;
-  #|   if(menu.dataset.menuFocus==='pointer'&&host()?.contains(event.target)&&!menu.contains(event.target)&&(event.key.length===1||['Backspace','Delete'].includes(event.key)||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey&&event.key.startsWith('Arrow'))){emit('outside');return;}
-  #|   if(event.ctrlKey||event.metaKey||event.altKey)return;
   #|   const suggestion=menu.dataset.menuMode==='suggestions';
+  #|   if(!suggestion&&menu.dataset.menuFocus==='pointer'&&host()?.contains(event.target)&&!menu.contains(event.target)&&(event.key.length===1||['Backspace','Delete'].includes(event.key)||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey&&event.key.startsWith('Arrow'))){emit('outside');return;}
+  #|   if(event.ctrlKey||event.metaKey||event.altKey)return;
   #|   const navigation=['ArrowDown','ArrowUp','Home','End','Enter','Escape','Tab'];
   #|   const handled=navigation.includes(event.key)||!suggestion&&(['ArrowLeft','ArrowRight',' '].includes(event.key)||event.key.length===1);
   #|   if(!handled)return;
@@ -188,47 +188,42 @@ extern "js" fn attach(
   #|   const sheet = wantsSheet(menu);
   #|   if (!sheet && (menu.hasAttribute('data-selection-offscreen') ||
   #|       menu.closest('[data-table-selection][data-selection-offscreen]'))) return;
-  #|   if (sheet) menu.removeAttribute('data-menu-trigger-offscreen');
   #|   syncSheet(menu, sheet);
   #|   const panels=[menu,...menu.querySelectorAll('[data-menu-depth]')],suggestions=menu.dataset.menuMode==='suggestions';
-  #|   const editorMenu = menu.classList.contains('editor-floating');
-  #|   const pane = editorMenu && menu.closest('[data-editor-scrollport]');
-  #|   const surface = pane && menu.closest('.blocks-surface');
-  #|   let contentPositioned = !!pane && !menu.closest('[data-positioning="docked"]');
+  #|   const editorMenu = !!menu.closest('[data-editor-ui]');
   #|   const viewport = window.visualViewport;
-  #|   const bounds = pane ? pane.getBoundingClientRect() : null;
-  #|   const paneLeft = pane ? bounds.left + pane.clientLeft : 0;
-  #|   const paneTop = pane ? bounds.top + pane.clientTop : 0;
-  #|   const leftEdge = Math.max(paneLeft, viewport?.offsetLeft ?? 0);
-  #|   const topEdge = Math.max(paneTop, viewport?.offsetTop ?? 0);
-  #|   const rightEdge = Math.min(pane ? paneLeft + pane.clientWidth : document.documentElement.clientWidth,
-  #|     (viewport?.offsetLeft ?? 0) + (viewport?.width ?? innerWidth));
-  #|   const bottomEdge = Math.min(pane ? paneTop + pane.clientHeight : innerHeight,
-  #|     (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight));
+  #|   const leftEdge = viewport?.offsetLeft ?? 0, topEdge = viewport?.offsetTop ?? 0;
+  #|   const rightEdge = Math.min(document.documentElement.clientWidth, leftEdge + (viewport?.width ?? innerWidth));
+  #|   const bottomEdge = Math.min(innerHeight, topEdge + (viewport?.height ?? innerHeight));
+  #|   const placeInViewport = panel => {
+  #|     panel.dataset.positioning = 'viewport';
+  #|     set(panel, '--ui-menu-available-width', `${Math.max(0, rightEdge - leftEdge - 16)}px`);
+  #|     set(panel, '--ui-menu-available-height', `${Math.max(0, bottomEdge - topEdge - 16)}px`);
+  #|     if (panel.showPopover && !panel.matches(':popover-open')) {
+  #|       panel.setAttribute('popover', 'manual');
+  #|       panel.showPopover();
+  #|     }
+  #|   };
   #|   if(menu.dataset.menuAnchor==='trigger'){
   #|     triggerLocks.set(id,{owner,target:menu.dataset.menuTarget});cancelHover();
   #|     const trigger=[...document.querySelectorAll('[data-menu-trigger]')].find(el=>el.dataset.menuTrigger===id&&el.dataset.menuTarget===menu.dataset.menuTarget);
   #|     if(!trigger){menu.style.visibility='hidden';return;}
-  #|     contentPositioned &&= !trigger.closest('[data-positioning="docked"]');
-  #|     const anchored=native&&!contentPositioned&&menu.dataset.menuPositioning!=='fallback';
+  #|     const anchored=native&&!editorMenu&&menu.dataset.menuPositioning!=='fallback';
   #|     if (sheet) clearTrigger();
   #|     else {
   #|     const target = trigger.getBoundingClientRect();
-  #|     const offscreen = contentPositioned && (target.bottom <= topEdge || target.top >= bottomEdge ||
-  #|       target.right <= leftEdge || target.left >= rightEdge);
-  #|     menu.toggleAttribute('data-menu-trigger-offscreen', offscreen);
-  #|     if (offscreen) return;
-  #|     menu.dataset.positioning = anchored ? 'anchor' : surface ? 'surface' : 'fallback';
-  #|     if (contentPositioned) set(menu, '--editor-overlay-max-width', `${Math.max(0, rightEdge - leftEdge - 16)}px`);
+  #|     if (editorMenu) placeInViewport(menu);
+  #|     else menu.dataset.positioning = anchored ? 'anchor' : 'fallback';
   #|     const box = menu.getBoundingClientRect();
   #|     set(menu, '--ui-menu-width', `${box.width}px`);
   #|     set(menu, '--ui-menu-height', `${box.height}px`);
   #|     if(anchored){if(rootTrigger!==trigger){clearTrigger();rootTrigger=trigger;triggerName=trigger.style.anchorName;trigger.style.anchorName=`--${id}-trigger`;}set(menu,'--ui-menu-anchor',`--${id}-trigger`);}
   #|     else{
-  #|       const host=surface||menu.offsetParent,base=host?.getBoundingClientRect();
+  #|       const host=menu.offsetParent,base=host?.getBoundingClientRect();
   #|       const left=menu.dataset.menuAlign==='end'?target.right-box.width:target.left;
-  #|       let top = target.bottom + 6;
-  #|       if (top + box.height > bottomEdge - 8) top = Math.max(topEdge + 8, target.top - box.height - 6);
+  #|       const below = target.bottom + 6, above = target.top - box.height - 6;
+  #|       const maxTop = bottomEdge - box.height - 8;
+  #|       const top = Math.max(topEdge + 8, Math.min(below <= maxTop ? below : above, maxTop));
   #|       const x=Math.max(leftEdge+8,Math.min(left,rightEdge-box.width-8));
   #|       set(menu,'left',`${x-(base?.left??0)+(host?.scrollLeft??0)}px`);
   #|       set(menu,'top',`${top-(base?.top??0)+(host?.scrollTop??0)}px`);
@@ -245,16 +240,16 @@ extern "js" fn attach(
   #|       panel.style.visibility = 'visible';
   #|       continue;
   #|     }
-  #|     const anchored = native && !contentPositioned;
-  #|     panel.dataset.positioning=anchored?'anchor':surface?'surface':'fallback';
-  #|     if (contentPositioned) set(panel, '--editor-overlay-max-width', `${Math.max(0, rightEdge - leftEdge - 16)}px`);
+  #|     const anchored = native && !editorMenu;
+  #|     if (editorMenu) placeInViewport(panel);
+  #|     else panel.dataset.positioning = anchored ? 'anchor' : 'fallback';
   #|     const box=panel.getBoundingClientRect();set(panel,'--ui-menu-height',`${box.height}px`);set(panel,'--ui-menu-width',`${box.width}px`);
   #|     if(!anchored){
   #|       const trigger=document.getElementById(panel.dataset.menuParentItem);if(!trigger)continue;
-  #|       const target=trigger.getBoundingClientRect(),host=surface||panel.offsetParent,base=host.getBoundingClientRect();let left=target.right+4;if(left+box.width>rightEdge-8)left=target.left-box.width-4;
-  #|       set(panel,'left',`${Math.max(leftEdge+8,Math.min(left,rightEdge-box.width-8))-base.left+host.scrollLeft}px`);
+  #|       const target=trigger.getBoundingClientRect(),host=panel.offsetParent,base=host?.getBoundingClientRect();let left=target.right+4;if(left+box.width>rightEdge-8)left=target.left-box.width-4;
+  #|       set(panel,'left',`${Math.max(leftEdge+8,Math.min(left,rightEdge-box.width-8))-(base?.left??0)+(host?.scrollLeft??0)}px`);
   #|       const top = Math.max(topEdge + 8, Math.min(target.top, bottomEdge - box.height - 8));
-  #|       set(panel, 'top', `${top - base.top + host.scrollTop}px`);
+  #|       set(panel, 'top', `${top - (base?.top ?? 0) + (host?.scrollTop ?? 0)}px`);
   #|     }
   #|     panel.style.visibility='visible';
   #|   }
@@ -266,13 +261,11 @@ extern "js" fn attach(
   #| const resize=new ResizeObserver(schedule);let observed=[];
   #| const refresh=()=>{const menu=root(),panels=menu?[menu,...menu.querySelectorAll('[data-menu-depth]')]:[];if(panels.length!==observed.length||panels.some((panel,i)=>observed[i]!==panel)){resize.disconnect();observed=panels;panels.forEach(panel=>resize.observe(panel));}sync();};
   #| window.addEventListener('scroll', event => {
-  #|   const pane = root()?.closest('[data-editor-scrollport]');
-  #|   if (!native || (pane &&
-  #|       pane.scrollTop >= -1 && pane.scrollTop <= pane.scrollHeight - pane.clientHeight + 1 &&
-  #|       (event.target === pane || pane.contains(event.target)))) schedule();
+  #|   const menu = root();
+  #|   if (menu && (menu.closest('[data-editor-ui]') ? menu.contains(event.target) : !native)) schedule();
   #| }, {...options,capture:true,passive:true});
   #| window.addEventListener('resize',schedule,options);
-  #| window.visualViewport?.addEventListener('resize', () => { if (wantsSheet(root())) schedule(); }, options);
+  #| window.visualViewport?.addEventListener('resize', () => { if (root()) schedule(); }, options);
   #| window.visualViewport?.addEventListener('scroll', () => { if (wantsSheet(root())) schedule(); }, options);
   #| const registry=document[Symbol.for('ourdocs.menu.v1')] ||= new Map();registry.set(id,refresh);
   #| return {dispose(){cancelHover();clearTrigger();triggerLocks.delete(id);abort.abort();resize.disconnect();cancelAnimationFrame(frame);registry.delete(id);const el=host();if(el?.getAttribute('aria-controls')===id){el.removeAttribute('aria-controls');el.removeAttribute('aria-expanded');el.removeAttribute('aria-activedescendant');}}};

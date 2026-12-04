@@ -280,7 +280,7 @@ Code block handles align with the toolbar above the code and appear from both th
 
 Tables use the same document spacing and typography inside and outside cells. Row and column selectors use 75% opaque backgrounds that remain distinct from header fills. Cell selection handles are 12px square with 1px insets. Insertion controls have 15px square hit areas and reveal 20px buttons. Selected rectangles use a shared outer boundary without doubled internal selection borders. Selection tools follow the resulting area: cells, complete rows, complete columns or the whole table.
 
-CSS anchors keep menus, toolbars and table guides tied to their owning elements while scrolling. Floating roots stay free of transforms so anchored children retain their coordinate space. Feedback and reveal timings live in the sidecar; reduced-motion preferences remove spatial movement.
+Editor command menus open beside the caret or trigger and fit within the viewport. Background scrolling pauses while a menu is open. CSS anchors keep handles, toolbars and table guides tied to their owning elements while scrolling. Floating roots stay free of transforms so anchored children retain their coordinate space. Feedback and reveal timings live in the sidecar. Reduced-motion preferences remove spatial movement.
 
 ### Images
 

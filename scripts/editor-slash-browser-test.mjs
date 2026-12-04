@@ -257,6 +257,30 @@ try{
  check(await surface.locator('li code').textContent()==='value','inline code preserves the enclosing list item');
  await chooseBlockType(panel,'paragraph');
 
+ await page.setViewportSize({width:800,height:360});
+ await reset();
+ await page.keyboard.type('/');await menu.waitFor();await frames();
+ const desktop = await menu.boundingBox(), desktopMode = await menu.getAttribute('data-positioning');
+ check(desktopMode === 'viewport' && desktop.y >= 7 && desktop.y + desktop.height <= 353,
+   'the full slash menu fits inside a short viewport: '+JSON.stringify({desktop,desktopMode}));
+ const scrollBefore = await page.evaluate(() => scrollY);
+ await page.mouse.move(2, 180);
+ await page.mouse.wheel(0, 240);
+ await frames();
+ check(await page.evaluate(() => scrollY) === scrollBefore, 'wheel scrolling leaves the page stationary behind the slash menu');
+ const list = menu.locator('.ui-menu-items');
+ const listBox = await list.boundingBox();
+ await page.mouse.move(listBox.x + listBox.width - 12, listBox.y + listBox.height / 2);
+ await page.mouse.wheel(0, 240);
+ await page.waitForFunction(list => list.scrollTop > 0, await list.elementHandle());
+ await list.evaluate(element => { element.scrollTop = element.scrollHeight; });
+ await page.mouse.wheel(0, 240);
+ await frames();
+ check(await page.evaluate(() => scrollY) === scrollBefore, 'an overflowing slash list scrolls internally and contains scrolling at its boundary');
+ await page.keyboard.type('h2');
+ await menu.getByRole('option', {name:'Heading 2', exact:true}).waitFor();
+ await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
+
  await page.setViewportSize({width:390,height:540});
  await reset();
  await page.keyboard.type('/');await menu.waitFor();await frames();

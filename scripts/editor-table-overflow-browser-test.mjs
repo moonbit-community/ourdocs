@@ -122,8 +122,11 @@ try{
  await more.click();
  const gridMenu = panel.locator('[data-table-selection] [data-menu-component]');
  await gridMenu.waitFor();
- check(await gridMenu.evaluate(menu => menu.getBoundingClientRect().right <= menu.closest('[data-editor-scrollport]').getBoundingClientRect().left +
-  menu.closest('[data-editor-scrollport]').clientWidth - 6), 'the table actions menu fits inside the visible pane');
+ check(await gridMenu.evaluate(menu => {
+  const box = menu.getBoundingClientRect();
+  return menu.dataset.positioning === 'viewport' && box.left >= 7 && box.right <= innerWidth - 7 &&
+   box.top >= 7 && box.bottom <= innerHeight - 7;
+ }), 'the table actions menu fits inside the viewport');
  for (const edge of ['top', 'bottom']) {
   await panel.evaluate((element, edge) => {
    const pane = element.getBoundingClientRect();

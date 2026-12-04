@@ -517,11 +517,18 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 .editor-formatting-stack[data-positioning="anchor"] { max-width: calc(100% - 16px); left: clamp(8px, anchor(left), calc(100% - var(--editor-panel-width) - 8px)); top: auto; bottom: calc(anchor(top) + 8px); }
 .editor-formatting-stack[data-positioning="anchor"][data-selection-direction="backward"] { left: clamp(8px, calc(anchor(right) - var(--editor-panel-width)), calc(100% - var(--editor-panel-width) - 8px)); bottom: auto; top: calc(anchor(bottom) + 8px); }
 .editor-floating[data-selection-offscreen],
-.editor-floating[data-menu-trigger-offscreen],
 [data-table-selection][data-selection-offscreen] > :is(.editor-floating, .editor-grid-fill, .editor-grid-clipboard-error) { display: none; }
 .editor-floating[data-positioning="fallback"] { position: absolute; max-width: var(--editor-overlay-max-width, calc(100vw - 16px)); }
-:is(.editor-command-menu[data-menu-mode="suggestions"], .editor-emoji-picker)[data-positioning="anchor"][data-retry-anchor] { position-try-fallbacks: --editor-floating-above; }
-@position-try --editor-floating-above { top: auto; bottom: calc(anchor(top) + 8px); }
+:is(.editor-floating, .ui-menu)[data-positioning="viewport"] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  border: 0;
+  max-width: var(--ui-menu-available-width, calc(100vw - 16px));
+  max-height: var(--ui-menu-available-height, calc(100dvh - 16px));
+}
+.ui-menu[data-positioning="viewport"] { overflow: visible; }
+.editor-link-popover[data-positioning="viewport"] { overflow: auto; overscroll-behavior: contain; }
 .editor-selection-toolbar { display: flex; align-items: center; gap: 2px; padding: 5px; background: var(--ui-overlay-background); border-radius: 6px; box-shadow: var(--ui-overlay-shadow); }
 [data-editor-ui] { anchor-scope: --editor-color-toolbar, --editor-color-trigger; }
 .editor-formatting-stack { width: max-content; background: transparent; box-shadow: none; border-radius: 0; pointer-events: none; anchor-name: --editor-color-toolbar; }
@@ -937,9 +944,6 @@ dialog:not(:modal) > .ui-toast-region { display: none; }
 @position-try --ui-menu-left { left: auto; right: calc(anchor(left) + 4px); }
 @position-try --ui-menu-aligned { left: clamp(8px, anchor(left), calc(100vw - var(--ui-menu-width) - 8px)); right: auto; }
 .ui-submenu[data-positioning="fallback"] { position: absolute; }
-:is(.editor-floating, .ui-submenu)[data-positioning="surface"], .ui-submenu[data-positioning="fallback"] {
-  max-width: var(--editor-overlay-max-width, calc(100vw - 16px));
-}
 
 .editor-clipboard-error { margin: 4px 0 0; padding: 8px; max-width: 300px; border-radius: 4px; color: var(--blocks-error, #a9262c); background: var(--ui-overlay-background); box-shadow: var(--ui-overlay-shadow); font-size: 12px; pointer-events: auto; }
 
@@ -1414,7 +1418,8 @@ html.editor-resizing-table [data-hover-affordance]:not([data-hover-pinned=true])
 
 /* Compact overlays do not reserve an empty scrollbar track. */
 .ui-menu-items { scrollbar-gutter: auto; scrollbar-width: thin; }
-.editor-color-popover { scrollbar-gutter: auto; }
+.editor-color-popover { overscroll-behavior: contain; scrollbar-gutter: auto; }
+.editor-emoji-categories { overscroll-behavior-inline: contain; }
 
 /* Editor and application overlays use the same surface and feedback contract. */
 .editor-floating, .editor-selection-toolbar, .ui-menu { --editor-chrome-hover: var(--ui-overlay-hover); }

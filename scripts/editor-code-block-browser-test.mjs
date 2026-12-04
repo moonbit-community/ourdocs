@@ -282,6 +282,12 @@ try {
   await languages.getByRole('option', { name: 'Zig', exact: true }).waitFor();
   await page.mouse.move(2, 2);
   check(await visible(), 'the language menu keeps its trigger and neighboring actions visible');
+  await page.evaluate(() => { document.body.style.paddingBottom = '100vh'; });
+  const scrollBeforeLanguage = await page.evaluate(() => scrollY);
+  await page.mouse.wheel(0, 220);
+  await frames();
+  check(await page.evaluate(() => scrollY) === scrollBeforeLanguage, 'the code language menu holds background scrolling');
+  await page.evaluate(() => { document.body.style.removeProperty('padding-bottom'); });
   check(await search.evaluate(field => {
     const style = getComputedStyle(field);
     const rgb = getComputedStyle(document.documentElement).getPropertyValue('--ui-field-focus-edge').trim()
@@ -309,6 +315,13 @@ try {
     'closing the picker releases its option nodes');
   check(await language.evaluate(button => button.matches(':focus-visible')) && await visible(),
     'keyboard focus reveals the header actions without pointer hover');
+
+  await header.locator('[data-code-settings]').click();
+  const settings = panel.locator('.blocks-code-settings-menu');
+  await settings.waitFor();
+  check(await settings.getAttribute('data-positioning') === 'viewport', 'code display settings open in the viewport layer');
+  await page.keyboard.press('Escape');
+  await settings.waitFor({ state: 'hidden' });
 
   check(await panel.locator('[data-copy-code]').count() === 1, 'code block exposes a copy action');
   await panel.locator('[data-copy-code]').click();await page.waitForFunction(()=>window.__copiedCode.length>0);

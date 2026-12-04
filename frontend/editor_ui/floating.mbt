@@ -113,7 +113,6 @@ extern "js" fn attach_floating(
   #|       panel.style.visibility = 'visible';
   #|       return;
   #|     }
-  #|     panel.removeAttribute('popover');
   #|   }
   #|   if(panel.dataset.menuAnchor==='trigger' || compact.matches && panel.dataset.responsiveMenuSheet === 'true'){anchor?.remove();anchor=null;return;}
   #|   if (compact.matches && panel.dataset.floatingPanel === 'selection') {
@@ -147,6 +146,28 @@ extern "js" fn attach_floating(
   #|   // visible until geometry catches up; hiding its input drops native focus.
   #|   // New panels already start hidden in CSS until their first placement.
   #|   if(!rect)return;
+  #|   if (panel.dataset.menuMode === 'suggestions' || panel.matches('[data-emoji-picker], .editor-datetime-popover')) {
+  #|     if (panel.dataset.menuMode === 'suggestions') syncPopupSheet(panel, 'menu', false);
+  #|     anchor?.remove();
+  #|     anchor = null;
+  #|     const { top, bottom, left, right } = overlayViewport(null);
+  #|     const gap = 8;
+  #|     panel.dataset.positioning = 'viewport';
+  #|     panel.removeAttribute('data-selection-offscreen');
+  #|     set(panel, '--ui-menu-available-width', `${Math.max(0, right - left - 2 * gap)}px`);
+  #|     set(panel, '--ui-menu-available-height', `${Math.max(0, bottom - top - 2 * gap)}px`);
+  #|     if (panel.showPopover && !panel.matches(':popover-open')) {
+  #|       panel.setAttribute('popover', 'manual');
+  #|       panel.showPopover();
+  #|     }
+  #|     const box = panel.getBoundingClientRect();
+  #|     const below = rect.bottom + gap, above = rect.top - box.height - gap;
+  #|     const maxTop = bottom - box.height - gap;
+  #|     set(panel, 'left', `${Math.max(left + gap, Math.min(rect.left, right - box.width - gap))}px`);
+  #|     set(panel, 'top', `${Math.max(top + gap, Math.min(below <= maxTop ? below : above, maxTop))}px`);
+  #|     set(panel, 'visibility', 'visible');
+  #|     return;
+  #|   }
   #|   const selection = panel.dataset.floatingPanel === 'selection';
   #|   const colors = root.querySelector('[data-color-dialog]');
   #|   // Absolute positioning keeps the pane's compositor-driven bounce.
@@ -164,8 +185,7 @@ extern "js" fn attach_floating(
   #|   for(const [property,value] of Object.entries({left:anchorLeft-base.left+parent.scrollLeft,top:rect.top-base.top+parent.scrollTop,width:anchorRight-anchorLeft,height:rect.bottom-rect.top}))set(anchor,property,`${Math.round(value*64)/64}px`);
   #|   const gap = 8;
   #|   panel.dataset.positioning = anchored ? 'anchor' : 'fallback';
-  #|   const followsVisibility = selection || panel.hasAttribute('data-link-preview') ||
-  #|     panel.hasAttribute('data-emoji-picker') || panel.dataset.menuMode === 'suggestions';
+  #|   const followsVisibility = selection || panel.hasAttribute('data-link-preview');
   #|   const offscreen = followsVisibility && (rect.bottom <= topEdge || rect.top >= bottomEdge ||
   #|     rect.right < leftEdge || rect.left >= rightEdge);
   #|   panel.toggleAttribute('data-selection-offscreen', offscreen);
@@ -181,14 +201,6 @@ extern "js" fn attach_floating(
   #|   const backward = selection && panel.dataset.selectionDirection === 'backward';
   #|   const above = selection && !backward;
   #|   set(panel,'--editor-panel-width',`${box.width}px`);
-  #|   if(anchored&&(panel.dataset.menuMode==='suggestions'||panel.hasAttribute('data-emoji-picker'))){
-  #|     const height=`${box.height}px`;
-  #|     // Reset the browser's remembered fallback when filtering resizes the menu.
-  #|     if(panel.style.getPropertyValue('--editor-panel-height')!==height){
-  #|       set(panel,'--editor-panel-height',height);
-  #|       panel.toggleAttribute('data-retry-anchor',!panel.hasAttribute('data-retry-anchor'));
-  #|     }
-  #|   }
   #|   if(!anchored){
   #|     const host=panel.offsetParent,hostBox=host.getBoundingClientRect();
   #|     const top = vertical(rect.top - box.height - gap, rect.bottom + gap, box.height, above);
@@ -223,8 +235,7 @@ extern "js" fn attach_floating(
   #|   if (pane && (pane.scrollTop < -1 || pane.scrollTop > pane.scrollHeight - pane.clientHeight + 1)) return;
   #|   const target = event.target;
   #|   const contentPopup = observedPanel && (observedPanel.dataset.floatingPanel === 'selection' ||
-  #|     observedPanel.hasAttribute('data-link-preview') || observedPanel.hasAttribute('data-emoji-picker') ||
-  #|     observedPanel.dataset.menuMode === 'suggestions');
+  #|     observedPanel.hasAttribute('data-link-preview'));
   #|   const contentScroll = contentPopup &&
   #|     (target === document || target instanceof Element && (target.contains(owner) || owner?.contains(target)));
   #|   if (!native || (pane && (target === pane || pane.contains(target))) || contentScroll) schedule();

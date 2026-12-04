@@ -165,9 +165,16 @@ try {
   for(const key of ['ArrowDown','ArrowUp','ArrowUp']){await page.keyboard.press(key);await frames();}
   check(await page.evaluate(()=>scrollY)===initialScroll,'submenu arrow navigation preserves page scroll');
   await page.keyboard.press('ArrowLeft');await page.keyboard.press('Home');await frames();
-  const menuScroll = await measure(left, 12);
-  check(menuScroll.error <= 1, `block menu stays anchored while the document scrolls: ${JSON.stringify(menuScroll)}`);
+  const menuBox = await menu.boundingBox();
+  await page.mouse.move(4, 400);
+  await page.mouse.wheel(0, 240);
+  await page.keyboard.press('PageDown');
+  await frames();
+  check(await page.evaluate(() => scrollY) === initialScroll, 'wheel and Page Down leave the page stationary behind a block menu');
+  check((await menu.boundingBox()).y === menuBox.y, 'the open block menu stays in its viewport position');
   await page.keyboard.press('Escape');await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
+  await page.mouse.wheel(0, -120);
+  await page.waitForFunction(scroll => scrollY < scroll, initialScroll);
 
   // Exercise the document's native scroll layer, including when scroll events are absent.
   await left.evaluate(element => {
@@ -198,6 +205,11 @@ try {
   const nestedBefore={page:await page.evaluate(()=>scrollY),editor:await left.evaluate(el=>el.scrollTop)};
   for(const key of ['Home','ArrowDown','ArrowUp','ArrowRight','End','ArrowDown','ArrowUp','ArrowLeft']){await page.keyboard.press(key);await frames();}
   check(await page.evaluate(()=>scrollY)===nestedBefore.page&&await left.evaluate(el=>el.scrollTop)===nestedBefore.editor,'keyboard menu navigation preserves page and nested editor scroll offsets');
+  const editorBox = await left.boundingBox();
+  await page.mouse.move(editorBox.x + editorBox.width - 15, 450);
+  await page.mouse.wheel(0, 220);
+  await frames();
+  check(await left.evaluate(el => el.scrollTop) === nestedBefore.editor, 'wheel scrolling leaves the nested editor stationary behind a block menu');
   await page.keyboard.press('Escape');await selectBlock(left,6);await toolbar.waitFor();await frames();
   const nestedToolbarBefore=await toolbar.boundingBox();
   await left.getByRole('button',{name:'Text and background color',exact:true}).click();await colors.waitFor();await frames();
@@ -364,6 +376,6 @@ try {
   await page.waitForFunction(() => !document.querySelector('[data-editor-anchor]'));
   check(await page.locator('[data-editor-anchor]').count() === 0, 'unmount disposes selection anchors and positioning subscriptions');
   check(errors.length === 0, `no browser exceptions: ${errors.join(', ')}`);
-  await writeFile(resolve(output, 'scroll-metrics.json'), JSON.stringify({ pageScroll, colorScroll, railScroll, linkScroll, menuScroll, nested, nestedColors, nestedRail }, null, 2));
+  await writeFile(resolve(output, 'scroll-metrics.json'), JSON.stringify({ pageScroll, colorScroll, railScroll, linkScroll, nested, nestedColors, nestedRail }, null, 2));
   console.log(`Floating editor positioning passed (${assertions} assertions; ${engine}${fallback ? ', fallback' : ', CSS anchor'}). Evidence: ${output}`);
 } finally { await context.close(); await browser.close(); }
