@@ -6,39 +6,132 @@ priv struct CellPlacement {
 }
 
 ///|
-/// Ordering is a separate CRDT sequence of intentions. Moving a leaf never
-/// deletes/reinserts its characters, so concurrent text edits and sticky indices
-/// continue to address the same shared items. Replay order is deterministic.
-fn ordered_entries(store : Store, physical? : Array[Entry]) -> Array[Entry] {
-  let physical = physical.unwrap_or_else(() => entries(store))
-  let ids : Array[String] = []
-  let known : Set[String] = Set([])
+struct OrderReplay {
+  physical : Array[String]
+  ids : Array[String]
+  cells : Map[String, CellPlacement]
+}
+
+///|
+priv struct OrderNode {
+  id : String
+  mut previous : Int32?
+  mut next : Int32?
+}
+
+///|
+priv struct OrderList {
+  nodes : Map[String, Array[Int32]]
+  items : Array[OrderNode]
+  mut first : Int32?
+  mut last : Int32?
+}
+
+///|
+fn OrderList::insert_after(
+  self : OrderList,
+  anchor : Int32?,
+  id : String,
+) -> Int32 {
+  let next = match anchor {
+    Some(node) => self.items[node].next
+    None => self.first
+  }
+  let node = self.items.length()
+  self.items.push({ id, previous: anchor, next, })
+  if anchor is Some(previous) {
+    self.items[previous].next = Some(node)
+  } else {
+    self.first = Some(node)
+  }
+  if next is Some(next) {
+    self.items[next].previous = Some(node)
+  } else {
+    self.last = Some(node)
+  }
+  self.nodes.get_or_init(id, () => []).push(node)
+  node
+}
+
+///|
+fn OrderList::detach(self : OrderList, index : Int32) -> Unit {
+  let node = self.items[index]
+  if node.previous is Some(previous) {
+    self.items[previous].next = node.next
+  } else {
+    self.first = node.next
+  }
+  if node.next is Some(next) {
+    self.items[next].previous = node.previous
+  } else {
+    self.last = node.previous
+  }
+}
+
+///|
+fn OrderList::find(self : OrderList, id : String) -> Int32? {
+  self.nodes.get(id).bind(nodes => nodes.get(0))
+}
+
+///|
+fn OrderList::apply_move(
+  self : OrderList,
+  target : String,
+  group : Array[String],
+  after : Bool,
+) -> Unit {
+  if !self.nodes.contains(target) {
+    self.insert_after(self.last, target) |> ignore
+  }
+  for id in group {
+    if self.nodes.get(id) is Some(nodes) {
+      for node in nodes {
+        self.detach(node)
+      }
+      self.nodes.remove(id)
+    }
+  }
+  let mut anchor = match self.find(target) {
+    Some(node) => if after { Some(node) } else { self.items[node].previous }
+    None => None
+  }
+  for id in group {
+    anchor = Some(self.insert_after(anchor, id))
+  }
+}
+
+///|
+fn replay_block_order(store : Store, physical : Array[String]) -> OrderReplay {
+  if store.order_replay is Some(replay) && replay.physical == physical {
+    return replay
+  }
+  let order : OrderList = {
+    nodes: Map([]),
+    items: [],
+    first: None,
+    last: None,
+  }
   let events = store.order.to_array()
   for event in events {
     if event is Value(Array(base)) {
       for value in base {
-        if value is String(id) && !known.contains(id) {
-          ids.push(id)
-          known.add(id)
+        if value is String(id) && !order.nodes.contains(id) {
+          order.insert_after(order.last, id) |> ignore
         }
       }
     }
   }
   // New physical leaves remain visible even before their ordering delta arrives.
-  let mut at = 0
+  let mut anchor : Int32? = None
   let mut previous : String? = None
-  for item in physical {
-    if known.contains(item.id) {
-      previous = Some(item.id)
+  for id in physical {
+    if order.nodes.contains(id) {
+      previous = Some(id)
     } else {
       if previous is Some(previous_id) {
-        at = ids
-          .search_by(id => id == previous_id)
-          .map_or(ids.length(), index => index + 1)
+        anchor = order.find(previous_id)
       }
-      ids.insert(at, item.id)
-      known.add(item.id)
-      at += 1
+      anchor = Some(order.insert_after(anchor, id))
       previous = None
     }
   }
@@ -77,35 +170,49 @@ fn ordered_entries(store : Store, physical? : Array[Entry]) -> Array[Entry] {
       if !table.is_empty() && !cell.is_empty() {
         cell_placements[cell] = { table, cell, reference: target, }
       }
-      if !ids.contains(target) {
-        ids.push(target)
-      }
-      if group.is_empty() {
-        group = [source]
-      }
-      let next = ids.filter(id => !group.contains(id))
-      ids.clear()
-      ids.append(next)
-      let mut at = 0
-      for i, id in ids {
-        if id == target {
-          at = i + (if after { 1 } else { 0 })
-          break
-        }
-      }
-      for i, id in group {
-        ids.insert(at + i, id)
-      }
+      order.apply_move(
+        target,
+        if group.is_empty() {
+          [source]
+        } else {
+          group
+        },
+        after,
+      )
     }
   }
+  let visible = Set::from_array(physical)
+  let ids = []
+  let mut cursor = order.first
+  while cursor is Some(index) {
+    let node = order.items[index]
+    if visible.contains(node.id) {
+      ids.push(node.id)
+    }
+    cursor = node.next
+  }
+  let replay = { physical, ids, cells: cell_placements, }
+  store.order_replay = Some(replay)
+  replay
+}
+
+///|
+/// Moving a leaf never reinserts its characters. Replay only when the order
+/// intentions or marker IDs change, then project the current text and paths.
+fn ordered_entries(store : Store, physical? : Array[Entry]) -> Array[Entry] {
+  let physical = physical.unwrap_or_else(() => entries(store))
+  if physical.length() < 2 {
+    return physical
+  }
+  let replay = replay_block_order(store, physical.map(item => item.id))
   let by_id : Map[String, Entry] = Map([])
   for item in physical {
     if !by_id.contains(item.id) {
       by_id[item.id] = item
     }
   }
-  let mut ordered = ids.iter().filter_map(id => by_id.get(id)).to_array()
-  for _, placement in cell_placements {
+  let mut ordered = replay.ids.map(id => by_id[id])
+  for _, placement in replay.cells {
     ordered = place_table_cell(ordered, placement)
   }
   place_list_content(merge_fragments(ordered))
@@ -269,7 +376,30 @@ fn record_group_move(
   if ids.is_empty() || ids.contains(target) {
     return
   }
-  let id = ids[0]
+  let logical = ordered_entries(store)
+  let group : Array[String] = []
+  for id in ids {
+    group.append(
+      logical
+      .iter()
+      .find_first(item => item.id == id)
+      .map(item => item.pieces.map(piece => piece.id))
+      .unwrap_or([id]),
+    )
+  }
+  append_order_move(store, ids[0], group, target, after, cell_placement?)
+}
+
+///|
+fn append_order_move(
+  store : Store,
+  id : String,
+  group : Array[String],
+  target : String,
+  after : Bool,
+  cell_placement? : (String, String),
+) -> Unit {
+  store.order_replay = None
   if store.order.length() == 0 {
     store.order.push_back(
       Value(
@@ -281,17 +411,6 @@ fn record_group_move(
       ),
     )
     |> ignore
-  }
-  let logical = ordered_entries(store)
-  let group : Array[String] = []
-  for id in ids {
-    group.append(
-      logical
-      .iter()
-      .find_first(item => item.id == id)
-      .map(item => item.pieces.map(piece => piece.id))
-      .unwrap_or([id]),
-    )
   }
   // Canonical IDs determine visible block positions. Suffix fragments may be
   // nonadjacent after concurrent edits/undo, so targeting a suffix instead of
@@ -351,7 +470,7 @@ fn logical_spans(
 }
 
 ///|
-fn replace_ordered_range(
+fn replace_range_with_text(
   store : Store,
   left : @core.Point,
   right : @core.Point,
@@ -361,9 +480,63 @@ fn replace_ordered_range(
   projection? : BlockProjection,
 ) -> Unit {
   let projection = projection.unwrap_or_else(() => project_blocks(store))
+  let first = projection.ordered
+    .iter()
+    .find_first(item => item.id == left.block)
+  guard first is Some(first) else { return }
+  let rich : Array[@core.RichPart] = parts.mapi((index, text) => {
+    runs: if text.is_empty() {
+      []
+    } else {
+      [{ text, marks, }]
+    },
+    marker: if index == 0 {
+      None
+    } else {
+      Some((ids[index - 1], first.kind.continuation_kind(), first.path))
+    },
+  })
+  replace_ordered_range(store, left, right, rich, projection~)
+}
+
+///|
+fn replace_ordered_range(
+  store : Store,
+  left : @core.Point,
+  right : @core.Point,
+  parts : Array[@core.RichPart],
+  projection? : BlockProjection,
+) -> Unit {
+  let projection = projection.unwrap_or_else(() => project_blocks(store))
   let { physical, ordered, } = projection
+  // There is no suffix to route when a replacement covers the complete body.
+  // Leave the first marker as the anchor for concurrent text, and tombstone
+  // the rest in one range so future splits need not reparent empty fragments.
+  if store.tables.length() == 0 &&
+    physical.get(0) is Some(head) &&
+    ordered.get(0) is Some(first) &&
+    ordered.last() is Some(last) &&
+    head.id == first.id &&
+    left.block == first.id &&
+    left.offset == 0 &&
+    right.block == last.id &&
+    !last.kind.is_atomic() &&
+    right.offset ==
+    last.runs.fold(init=0, (size, run) => size + run.text.length()) &&
+    left != right {
+    let start = head.marker + 1
+    store.text.remove_range(start, store.text.length() - start)
+    insert_range_parts(store.text, start, parts)
+    if store.order.length() > 0 {
+      let ids = parts.filter_map(part => part.marker.map(marker => marker.0))
+      if ids is [first_id, ..] {
+        append_order_move(store, first_id, ids, head.id, true)
+      }
+    }
+    return
+  }
   if !uses_ordered_ranges(store, physical~) {
-    replace_physical_range(store, left, right, parts, marks, ids, projection)
+    replace_physical_range(store, left, right, parts, projection)
     return
   }
   let logical = logical_spans(store, left, right, ordered~)
@@ -399,53 +572,64 @@ fn replace_ordered_range(
     }
   }
   // Preserve suffix shared items even across noncontiguous physical ranges.
-  for i, (item, _, _) in logical {
-    if i > 0 {
-      for piece in item.pieces {
-        store.text.format(piece.marker, 1, [("merge-parent", String(first.id))])
-      }
-    }
-  }
+  let donors = logical[1:]
+    .iter()
+    .flat_map(item => item.0.pieces.iter().map(piece => piece.marker))
+    .to_array()
+  format_markers(store.text, donors, [("merge-parent", String(first.id))])
   deletions.sort_by((a, b) => b.0.compare(a.0))
   for (at, length) in deletions {
     store.text.remove_range(at, length)
   }
-  let mut cursor = if left == right {
+  let cursor = if left == right {
     raw_offset(store, left, ordered~)
   } else {
     raw_offset(store, left)
   }
-  let mut previous = left.block
-  for i, part in parts {
-    if i > 0 {
-      let id = ids[i - 1]
-      put_marker(
-        store.text,
-        cursor,
-        id,
-        first.kind.continuation_kind(),
-        first.path,
-      )
-      cursor += 1
-      record_move(store, id, previous, true)
-      previous = id
+  insert_range_parts(store.text, cursor, parts)
+  let ids = parts.filter_map(part => part.marker.map(marker => marker.0))
+  if ids is [first_id, ..] {
+    // The inserted blocks are all fresh markers in clipboard order.
+    append_order_move(store, first_id, ids, left.block, true)
+    if tail.is_empty() {
+      return
     }
-    let text = part
-    if !text.is_empty() {
-      store.text.insert_with_attributes(cursor, text, inline_attributes(marks))
-      cursor += text.length()
+    let previous = ids.last().unwrap()
+    let physical = entries(store)
+    let by_id = Map::from_array(physical.rev().map(item => (item.id, item)))
+    let suffix = tail.filter_map(id => by_id.get(id))
+    if suffix is [first_suffix, ..] {
+      append_order_move(
+        store,
+        first_suffix.id,
+        suffix.map(item => item.id),
+        previous,
+        true,
+      )
+      let offsets = suffix.map(item => item.marker)
+      format_markers(store.text, offsets, [("merge-parent", String(previous))])
     }
   }
-  if !ids.is_empty() {
-    let physical = entries(store)
-    let mut anchor = previous
-    for id in tail {
-      if physical.iter().find_first(item => item.id == id) is Some(item) {
-        record_move(store, item.id, anchor, true)
-        store.text.format(item.marker, 1, [("merge-parent", String(previous))])
-        anchor = item.id
-      }
+}
+
+///|
+fn format_markers(
+  text : @yrs.Text,
+  offsets : Array[Int32],
+  attributes : ReadOnlyArray[(String, @yrs.Any)],
+) -> Unit {
+  offsets.sort()
+  let delta : Array[@yrs.TextDelta] = []
+  let mut cursor = 0
+  for offset in offsets {
+    if offset >= cursor {
+      delta.push(@yrs.DeltaOf::retain(offset - cursor))
+      delta.push(Retain(1, attributes))
+      cursor = offset + 1
     }
+  }
+  if !delta.is_empty() {
+    text.apply_delta(delta)
   }
 }
 
@@ -472,13 +656,10 @@ fn replace_physical_range(
   store : Store,
   left : @core.Point,
   right : @core.Point,
-  parts : Array[String],
-  marks : Array[@core.Mark],
-  ids : Array[String],
+  parts : Array[@core.RichPart],
   projection : BlockProjection,
 ) -> Unit {
   let { physical, ordered, } = projection
-  let first = physical.iter().find_first(item => item.id == left.block).unwrap()
   let start = raw_offset(store, left, ordered~)
   let right_item = physical
     .iter()
@@ -495,23 +676,45 @@ fn replace_physical_range(
   if end > start {
     store.text.remove_range(start, end - start)
   }
-  let mut cursor = start
-  for index, part in parts {
-    if index > 0 {
-      put_marker(
-        store.text,
-        cursor,
-        ids[index - 1],
-        first.kind.continuation_kind(),
-        first.path,
+  insert_range_parts(store.text, start, parts)
+}
+
+///|
+fn insert_range_parts(
+  text : @yrs.Text,
+  start : Int32,
+  parts : Array[@core.RichPart],
+) -> Unit {
+  if parts is [{ marker: None, runs: [run], }] {
+    if !run.text.is_empty() {
+      text.insert_with_attributes(start, run.text, inline_attributes(run.marks))
+    }
+    return
+  }
+  // A multiline edit walks the physical text once, including its tombstones.
+  let delta = [@yrs.DeltaOf::retain(start)]
+  for part in parts {
+    if part.marker is Some((id, kind, path)) {
+      delta.push(
+        @yrs.DeltaOf::insert_with(
+          Value(Object([("block", String(id))])),
+          ReadOnlyArray::from_array(marker_attributes(kind, path)[:]),
+        ),
       )
-      cursor += 1
     }
-    let text = part
-    if !text.is_empty() {
-      store.text.insert_with_attributes(cursor, text, inline_attributes(marks))
-      cursor += text.length()
+    for run in part.runs {
+      if !run.text.is_empty() {
+        delta.push(
+          @yrs.DeltaOf::insert_with(
+            Value(String(run.text)),
+            ReadOnlyArray::from_array(inline_attributes(run.marks)[:]),
+          ),
+        )
+      }
     }
+  }
+  if delta.length() > 1 {
+    text.apply_delta(delta)
   }
 }
 
@@ -526,22 +729,33 @@ fn merge_fragments(items : Array[Entry]) -> Array[Entry] {
       by_id[item.id] = item
     }
   }
+  let owners : Map[String, String] = Map([])
   fn owner(item : Entry) -> String {
     let mut item = item
-    let seen : Array[String] = []
-    while true {
-      if seen.contains(item.id) {
-        seen.sort()
-        return seen[0]
+    let chain : Array[String] = []
+    let visited : Set[String] = Set([])
+    let root = while true {
+      if owners.get(item.id) is Some(root) {
+        break root
       }
-      seen.push(item.id)
+      if visited.contains(item.id) {
+        // Preserve the historical cycle rule for this starting marker.
+        chain.sort()
+        return chain[0]
+      }
+      chain.push(item.id)
+      visited.insert(item.id)
       guard item.parent is Some(parent) && by_id.get(parent) is Some(parent) else {
-        return item.id
+        break item.id
       }
       item = parent
     } nobreak {
       item.id
     }
+    for id in chain {
+      owners[id] = root
+    }
+    root
   }
   let roots : Array[Entry] = []
   let suffixes : Map[String, Array[Entry]] = Map([])

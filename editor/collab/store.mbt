@@ -58,6 +58,10 @@ pub struct Store {
   doc : @yrs.Doc
   text : @yrs.Text
   order : @yrs.ArrayRef
+  // Invalidate at mutations so yrs need not materialize collection events.
+  mut order_replay : OrderReplay?
+  // Filled by the committed view and dropped before the next shared mutation.
+  priv mut entry_cache : Array[Entry]?
   tables : @yrs.ArrayRef
   mut undo : @yrs.UndoManager[Anchors?]
 }
@@ -331,6 +335,9 @@ fn marks_of(attrs : ReadOnlyArray[(String, @yrs.Any)]) -> Array[@core.Mark] {
 
 ///|
 fn entries(store : Store) -> Array[Entry] {
+  if store.entry_cache is Some(entries) {
+    return entries
+  }
   let output : Array[Entry] = []
   let mut offset = 0
   for chunk in store.text.to_delta() {
@@ -474,21 +481,33 @@ fn entries(store : Store) -> Array[Entry] {
 /// Contiguous quote paths form containers. Disjoint fragments receive stable
 /// derived IDs. Projection repairs never write back to shared state, so peers
 /// cannot race by emitting conflicting normalization operations.
-fn Store::document(self : Store) -> @core.Document {
+fn Store::document(
+  self : Store,
+  ordered? : Array[Entry],
+  cache_entries~ : Bool = false,
+) -> @core.Document {
   let definitions = table_definitions(self)
   let cell_keys = definitions.map((id, data) => table_content_keys(id, data))
-  let items = ordered_entries(self).filter(item => {
-    for index, id in item.path {
-      if cell_keys.get(id) is Some(keys) &&
-        (
-          index + 1 >= item.path.length() ||
-          !keys.contains(item.path[index + 1])
-        ) {
-        return false
+  let items = ordered
+    .unwrap_or_else(() => {
+      let physical = entries(self)
+      if cache_entries {
+        self.entry_cache = Some(physical)
       }
-    }
-    true
-  })
+      ordered_entries(self, physical~)
+    })
+    .filter(item => {
+      for index, id in item.path {
+        if cell_keys.get(id) is Some(keys) &&
+          (
+            index + 1 >= item.path.length() ||
+            !keys.contains(item.path[index + 1])
+          ) {
+          return false
+        }
+      }
+      true
+    })
   if items.is_empty() {
     return @core.Document::empty()
   }
@@ -801,7 +820,15 @@ fn Store::new(
   let order = doc.get_or_insert_array("ourdocs.block-order.v1")
   let tables = doc.get_or_insert_array("ourdocs.tables.v1")
   let undo = history(text, order, tables)
-  let store = { doc, text, order, tables, undo, }
+  let store = {
+    doc,
+    text,
+    order,
+    order_replay: None,
+    entry_cache: None,
+    tables,
+    undo,
+  }
   if initial is Some(document) {
     for id, data in document.table_definitions() {
       edit_table(store, id, Create(data.rows, data.columns))
@@ -848,7 +875,7 @@ fn apply_operation(
   match operation {
     EditTable(id, edit) => edit_table(store, id, edit)
     ReplaceRange(left, right, value, marks, ids) =>
-      replace_ordered_range(
+      replace_range_with_text(
         store,
         left,
         right,
@@ -858,7 +885,17 @@ fn apply_operation(
         projection?,
       )
     ReplaceParts(left, right, parts, marks, ids) =>
-      replace_ordered_range(store, left, right, parts, marks, ids, projection?)
+      replace_range_with_text(
+        store,
+        left,
+        right,
+        parts,
+        marks,
+        ids,
+        projection?,
+      )
+    ReplaceRichParts(left, right, parts) =>
+      replace_ordered_range(store, left, right, parts, projection?)
     MoveTextBlock(id, target, after) => record_move(store, id, target, after)
     MoveListSubtree(ids, target, after) =>
       record_group_move(store, ids, target, after)
@@ -953,9 +990,12 @@ fn apply_operation(
       }
     }
     SetBlockKind(id, kind) =>
-      if ordered_entries(store).iter().find_first(item => item.id == id)
+      if projection
+        .map(value => value.ordered)
+        .unwrap_or_else(() => ordered_entries(store))
+        .iter()
+        .find_first(item => item.id == id)
         is Some(logical) {
-        // A reordered join retains donor pieces; all belong to the same kind.
         for piece in logical.pieces {
           let mut at = piece.marker + 1
           for run in piece.runs {
@@ -981,41 +1021,40 @@ fn apply_operation(
             }
             at += run.text.length()
           }
-          store.text.format(
-            piece.marker,
-            1,
-            [
-              ("block-kind", kind_value(kind)),
-              (
-                "todo-checked",
-                if kind.is_todo() {
-                  @yrs.Bool(kind.todo_checked())
-                } else {
-                  Null
-                },
-              ),
-              ("todo-due", todo_due_attribute(kind.todo_due())),
-              ..image_marker_attributes(kind),
-            ],
-          )
-          store.text.format(piece.marker, 1, [
-            (
-              "code-language",
-              match kind.code_language() {
-                Some(language) => @yrs.String(language)
-                None => Null
-              },
-            ),
-          ])
-          if !kind.is_code() || !logical.kind.is_code() {
-            store.text.format(piece.marker, 1, code_metadata_attributes(kind))
-          }
-          if !kind.is_list() {
-            store.text.format(piece.marker, 1, [
-              ("list-depth", @yrs.Integer(0L)),
-            ])
-          }
         }
+        // Donor markers share the same logical kind. Format them in physical
+        // order so each retained prefix is visited only once.
+        let attributes = [
+          ("block-kind", kind_value(kind)),
+          (
+            "todo-checked",
+            if kind.is_todo() {
+              @yrs.Bool(kind.todo_checked())
+            } else {
+              Null
+            },
+          ),
+          ("todo-due", todo_due_attribute(kind.todo_due())),
+          ..image_marker_attributes(kind),
+          (
+            "code-language",
+            match kind.code_language() {
+              Some(language) => String(language)
+              None => Null
+            },
+          ),
+        ]
+        if !kind.is_code() || !logical.kind.is_code() {
+          attributes.append(code_metadata_attributes(kind))
+        }
+        if !kind.is_list() {
+          attributes.push(("list-depth", @yrs.Integer(0L)))
+        }
+        format_markers(
+          store.text,
+          logical.pieces.map(piece => piece.marker),
+          ReadOnlyArray::from_array(attributes[:]),
+        )
       }
     SetImageAlignment(id, _) | SetImageHiDpi(id, _) =>
       if ordered_entries(store)
@@ -1079,7 +1118,14 @@ fn apply_operation(
         }
       }
     FormatRange(left, right, mark, enabled) => {
-      let spans = piece_spans(logical_spans(store, left, right))
+      let spans = piece_spans(
+        logical_spans(
+          store,
+          left,
+          right,
+          ordered?=projection.map(p => p.ordered),
+        ),
+      )
       let (key, value) = match mark {
         Bold => ("bold", @yrs.Bool(true))
         Italic => ("italic", Bool(true))
@@ -1110,7 +1156,9 @@ fn apply_operation(
 fn quote_path_repairs(
   store : Store,
   operations : Array[@core.Operation],
+  ordered : Array[Entry],
 ) -> Array[@core.Operation] {
+  guard ordered.any(item => !item.path.is_empty()) else { return [] }
   let touched : Set[String] = Set([])
   for operation in operations {
     match operation {
@@ -1131,13 +1179,17 @@ fn quote_path_repairs(
       ReplaceRange(left, right, text, _, ids) if left.block != right.block ||
         !ids.is_empty() ||
         text.contains("\n") =>
-        for (item, _, _) in logical_spans(store, left, right) {
+        for (item, _, _) in logical_spans(store, left, right, ordered~) {
           touched.add(item.id)
         }
       ReplaceParts(left, right, parts, _, ids) if left.block != right.block ||
         !ids.is_empty() ||
         parts.length() > 1 =>
-        for (item, _, _) in logical_spans(store, left, right) {
+        for (item, _, _) in logical_spans(store, left, right, ordered~) {
+          touched.add(item.id)
+        }
+      ReplaceRichParts(left, right, _) =>
+        for (item, _, _) in logical_spans(store, left, right, ordered~) {
           touched.add(item.id)
         }
       _ => ()
@@ -1146,15 +1198,14 @@ fn quote_path_repairs(
   if touched.is_empty() {
     return []
   }
-  let items = ordered_entries(store)
   let roots : Set[String] = Set([])
-  for index, item in items {
+  for index, item in ordered {
     if touched.contains(item.id) {
       let from = (index - 1).max(0)
-      let until = (index + 2).min(items.length())
+      let until = (index + 2).min(ordered.length())
       for i in from..<until {
-        if !items[i].path.is_empty() {
-          roots.add(items[i].path[0])
+        if !ordered[i].path.is_empty() {
+          roots.add(ordered[i].path[0])
         }
       }
     }
@@ -1162,8 +1213,8 @@ fn quote_path_repairs(
   if roots.is_empty() {
     return []
   }
-  let visible = store.document().quote_paths()
-  items
+  let visible = store.document(ordered~).quote_paths()
+  ordered
   .iter()
   .filter_map(item => {
     if !item.path.is_empty() &&
@@ -1184,7 +1235,10 @@ fn quote_path_repairs(
 fn list_depth_repairs(
   store : Store,
   operations : Array[@core.Operation],
+  projection : BlockProjection,
 ) -> Array[@core.Operation] {
+  let { physical, ordered, } = projection
+  guard ordered.any(item => item.kind.is_list()) else { return [] }
   let touched : Set[String] = Set([])
   for operation in operations {
     match operation {
@@ -1217,14 +1271,17 @@ fn list_depth_repairs(
         touched.add(left.block)
         touched.add(right.block)
       }
+      ReplaceRichParts(left, right, _) => {
+        touched.add(left.block)
+        touched.add(right.block)
+      }
       _ => ()
     }
   }
   if touched.is_empty() {
     return []
   }
-  let physical = entries(store)
-  let document = store.document()
+  let document = store.document(ordered~)
   let paths = document.quote_paths()
   let leaves = document.leaves()
   let direct = touched.copy()
@@ -1273,6 +1330,42 @@ fn list_depth_repairs(
 }
 
 ///|
+/// A newline at the end of a lone root paragraph adds one marker. Its physical
+/// position and empty contents follow from the committed insertion.
+fn appended_paragraph_entries(
+  projection : BlockProjection,
+  operations : Array[@core.Operation],
+  previous_length : Int32,
+) -> Array[Entry]? {
+  guard operations is [ReplaceRange(left, right, "\n", _, [id])] &&
+    left == right &&
+    projection.physical is [head] &&
+    head.kind == Paragraph &&
+    head.path.is_empty() &&
+    head.parent is None &&
+    head.pieces.length() == 1 &&
+    head.marker == 0 &&
+    head.id == left.block &&
+    head.runs.fold(init=0, (size, run) => size + run.text.length()) ==
+    left.offset &&
+    left.offset + 1 == previous_length else {
+    return None
+  }
+  Some([
+    head,
+    {
+      id,
+      kind: Paragraph,
+      path: [],
+      runs: [],
+      marker: previous_length,
+      parent: None,
+      pieces: [{ id, marker: previous_length, runs: [], }],
+    },
+  ])
+}
+
+///|
 /// History retains CRDT deltas and relative selections, never document snapshots.
 /// Callers explicitly opt in to extending the previous undo item.
 fn Store::commit(
@@ -1317,7 +1410,8 @@ fn Store::commit(
       | SetCodeBracketMatching(id, _) => [id]
       FormatRange(left, right, _, _)
       | ReplaceRange(left, right, _, _, _)
-      | ReplaceParts(left, right, _, _, _) => [left.block, right.block]
+      | ReplaceParts(left, right, _, _, _)
+      | ReplaceRichParts(left, right, _) => [left.block, right.block]
       _ => []
     }
     for reference in references {
@@ -1327,9 +1421,9 @@ fn Store::commit(
   if empty_code is Some((point, _, _)) {
     prepare(point.block)
   }
-  let repairs = list_depth_repairs(self, operations)
-  let quote_repairs = quote_path_repairs(self, operations)
   let projection = project_blocks(self)
+  let repairs = list_depth_repairs(self, operations, projection)
+  let quote_repairs = quote_path_repairs(self, operations, projection.ordered)
   let anchors = {
     ..self.projected_anchors(before, projection),
     empty_code: empty_code.map(edit => {
@@ -1360,6 +1454,8 @@ fn Store::commit(
   self.undo.observe_item_added("selection", (event, _) => {
     event.set_meta(Some(anchors))
   })
+  let previous_length = self.text.length()
+  self.entry_cache = None
   try! self.doc.transact(
     _ => {
       for operation in quote_repairs {
@@ -1368,21 +1464,34 @@ fn Store::commit(
       for operation in repairs {
         apply_operation(self, operation)
       }
-      for index, operation in operations {
-        // Repair writes and earlier operations can change the block offsets.
-        let projection = if index == 0 &&
-          repairs.is_empty() &&
-          quote_repairs.is_empty() {
-          Some(projection)
-        } else {
-          None
+      // Formatting changes attributes but leaves text positions and block
+      // order intact, so consecutive ranges can share the same projection.
+      let mut positions = if repairs.is_empty() && quote_repairs.is_empty() {
+        Some(projection)
+      } else {
+        None
+      }
+      for operation in operations {
+        let formats = operation is FormatRange(_, _, _, _)
+        if formats && positions is None {
+          positions = Some(project_blocks(self))
         }
-        apply_operation(self, operation, projection?)
+        apply_operation(self, operation, projection?=positions)
+        if !formats {
+          positions = None
+        }
       }
     },
     origin=b"editor",
   )
   self.undo.unobserve_item_added("selection") |> ignore
+  if repairs.is_empty() &&
+    quote_repairs.is_empty() &&
+    self.text.length() == previous_length + 1 {
+    self.entry_cache = appended_paragraph_entries(
+      projection, operations, previous_length,
+    )
+  }
 }
 
 ///|
@@ -1458,6 +1567,8 @@ fn Store::travel_history(
       }),
     )
   })
+  self.order_replay = None
+  self.entry_cache = None
   let changed = if redo { self.undo.redo() } else { self.undo.undo() }
   self.undo.unobserve_item_added("selection") |> ignore
   if changed && target is Some(target) {
@@ -1516,6 +1627,8 @@ fn Store::diff(self : Store, remote : Bytes) -> Result[Bytes, String] {
 
 ///|
 fn Store::receive(self : Store, update : Bytes) -> Result[Unit, String] {
+  self.order_replay = None
+  self.entry_cache = None
   try {
     self.doc.transact(_ => self.doc.apply_update_v1(update), origin=b"remote")
     Ok(())

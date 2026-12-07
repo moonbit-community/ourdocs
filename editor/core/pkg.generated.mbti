@@ -404,6 +404,7 @@ pub fn Mention::valid(Self) -> Bool
 pub(all) enum Operation {
   ReplaceRange(Point, Point, String, Array[Mark], Array[String])
   ReplaceParts(Point, Point, Array[String], Array[Mark], Array[String])
+  ReplaceRichParts(Point, Point, Array[RichPart])
   SetBlockKind(String, TextKind)
   SetImageAlignment(String, ImageAlignment)
   SetImageHiDpi(String, Bool)
@@ -442,6 +443,12 @@ pub fn Point::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.Jso
 pub fn Point::not_equal(Self, Self) -> Bool
 pub fn Point::to_json(Self) -> @json.Json
 pub fn Point::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RichPart {
+  runs : Array[Run]
+  marker : (String, TextKind, Array[String])?
+}
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct Run {

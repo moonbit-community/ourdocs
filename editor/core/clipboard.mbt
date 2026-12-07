@@ -350,6 +350,18 @@ fn paste_fragment(
   let first_index = leaves.filter(leaf => leaf.start < first.start).length()
   let offset = if before { 1 } else { 0 }
   let operations = next.operations.copy()
+  let replacement = match operations {
+    [
+      ReplaceRange(left, right, _, _, ids)
+      | ReplaceParts(left, right, _, _, ids),
+    ] if !ids.is_empty() &&
+      first.text.is_empty() &&
+      doc.blocks is [Text(_, _, _)] => Some((left, right))
+    _ => None
+  }
+  // An empty body has no visible prefix or suffix to reformat. Insert the
+  // incoming markers and their runs together in the original replacement.
+  let rich : Array[RichPart] = []
   let mut counter = next.next_id
   let mut reserved = next.current.document
   let quotes : Map[String, String] = Map([])
@@ -423,17 +435,16 @@ fn paste_fragment(
       result.append(source_paths[item.id].map(id => quotes[id]))
       result[:result.length().min(32)].to_owned()
     }
+    let inserted_runs = if kind.is_code() {
+      item.runs.map(run => { text: run.text, marks: [], })
+    } else {
+      item.runs.map(run => {
+        ..run,
+        text: run.text.replace_all(old="\n", new="\u2028"),
+      })
+    }
     let runs = slice_runs(target.runs, 0, run_start)
-    runs.append(
-      if kind.is_code() {
-        item.runs.map(run => { text: run.text, marks: [], })
-      } else {
-        item.runs.map(run => {
-          ..run,
-          text: run.text.replace_all(old="\n", new="\u2028"),
-        })
-      },
-    )
+    runs.append(inserted_runs)
     runs.append(
       slice_runs(
         target.runs,
@@ -450,16 +461,30 @@ fn paste_fragment(
         normalize_runs(runs)
       },
     }
-    if target.kind.list_base() != kind.list_base() {
+    if replacement is Some(_) {
+      rich.push({
+        runs: inserted_runs,
+        marker: if index == 0 {
+          None
+        } else {
+          Some((target.id, kind, path))
+        },
+      })
+    }
+    let inserted_marker = replacement is Some(_) && index != 0
+    if !inserted_marker && target.kind.list_base() != kind.list_base() {
       operations.push(SetBlockKind(target.id, kind.list_base()))
     }
-    if kind.is_list() {
+    if !inserted_marker && kind.is_list() {
       operations.push(SetListDepth(target.id, kind.list_depth()))
     }
-    if paths[target.id] != path {
+    if !inserted_marker && paths[target.id] != path {
       operations.push(SetQuotePath(target.id, path))
     }
     paths[target.id] = path
+    if replacement is Some(_) {
+      continue
+    }
     let mut position = run_start
     for run in item.runs {
       for mark in run.marks {
@@ -485,6 +510,9 @@ fn paste_fragment(
     }
     paths[target.id] = original_paths[last.id]
     operations.push(SetQuotePath(target.id, paths[target.id]))
+  }
+  if replacement is Some((left, right)) {
+    operations[0] = ReplaceRichParts(left, right, rich)
   }
   let document = clipboard_document(leaves, paths)
     .restore_tables(definitions)

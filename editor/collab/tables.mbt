@@ -235,6 +235,7 @@ fn ensure_table_paragraph(store : Store, block : String) -> Unit {
   let reference = ordered_entries(store, physical~)
     .iter()
     .find_first(item => leaves.contains(item.id))
+  store.entry_cache = None
   try! store.doc.transact(
     _ => {
       put_marker(store.text, store.text.length(), block, Paragraph, path)

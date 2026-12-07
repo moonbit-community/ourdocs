@@ -59,7 +59,7 @@ pub fn Session::join(
       if entries(store).is_empty() {
         store.destroy()
         Err("Initial update does not contain a block document.")
-      } else if store.document().validate() is Some(error) {
+      } else if store.document(cache_entries=true).validate() is Some(error) {
         store.destroy()
         Err(error)
       } else {
@@ -71,7 +71,7 @@ pub fn Session::join(
 ///|
 fn make_session(store : Store, client_id : UInt64, read_only : Bool) -> Session {
   let state = @core.State::new(
-    store.document(),
+    store.document(cache_entries=true),
     read_only~,
     prefix=client_id.to_string(),
   ).unwrap()
@@ -164,7 +164,7 @@ fn Session::refresh_at_anchors(
 ) -> @core.State {
   let store = self.store
   self.state.refresh(
-    store.document(),
+    store.document(cache_entries=true),
     selection,
     empty_inline_code_points=empty_codes.map(item => {
       let (point, anchor) = item
@@ -259,7 +259,7 @@ pub fn Session::dispatch(
         )
         selection = planned.selection
         typing = time.map(now => (now, selection.focus))
-        next = step.refresh(self.store.document(), selection)
+        next = step.refresh(self.store.document(cache_entries=true), selection)
       }
       next
     }

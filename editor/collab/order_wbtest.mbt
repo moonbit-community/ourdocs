@@ -108,6 +108,27 @@ test "cross-order merging retains concurrent suffix edits and relative anchors" 
 }
 
 ///|
+test "replacing an ordered body retires the selected markers without losing remote text or undo" {
+  let (a, b) = pair()
+  defer a.destroy()
+  defer b.destroy()
+  a.dispatch(MoveBlock("b", "c", true))
+  exchange(a, b)
+  let before = a.view().snapshot.document
+  let last = before.leaves().last().unwrap()
+  b.dispatch(Replace(last.start + 2, last.start + 2, "REMOTE"))
+  a.dispatch(Replace(0, before.plain_text().length(), ""))
+  assert_eq(ids(a), ["a"])
+  assert_eq(entries(a.store).length(), 1)
+  exchange(a, b)
+  assert_eq(a.view().snapshot.document.plain_text(), "REMOTE")
+  a.dispatch(Undo)
+  exchange(a, b)
+  assert_eq(ids(a), before.leaves().map(leaf => leaf.id))
+  assert_true(a.view().snapshot.document.plain_text().contains("woREMOTErld"))
+}
+
+///|
 test "same-block concurrent moves resolve deterministically without duplicating identities" {
   let (a, b) = pair()
   defer a.destroy()

@@ -27,6 +27,8 @@ pub struct EmptyCodeAnchor {
   created : Bool
 }
 
+type OrderReplay
+
 #derive(Eq, @json.ToJson)
 pub(all) struct RemoteCursor {
   id : Int32
@@ -93,8 +95,10 @@ pub struct Store {
   doc : @yrs.Doc
   text : @yrs.Text
   order : @yrs.ArrayRef
+  mut order_replay : OrderReplay?
   tables : @yrs.ArrayRef
   mut undo : @yrs.UndoManager[Anchors?]
+  // private fields
 }
 
 pub(all) struct TextRange {

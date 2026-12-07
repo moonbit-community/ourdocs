@@ -102,12 +102,20 @@ pub(all) struct Leaf {
 }
 
 ///|
+#derive(Eq, Debug)
+pub(all) struct RichPart {
+  runs : Array[Run]
+  marker : (String, TextKind, Array[String])?
+}
+
+///|
 /// Storage-neutral mutations emitted by the command planner. UTF-16 points
 /// refer to the document at the start of this transaction.
 #derive(Eq, Debug)
 pub(all) enum Operation {
   ReplaceRange(Point, Point, String, Array[Mark], Array[String])
   ReplaceParts(Point, Point, Array[String], Array[Mark], Array[String])
+  ReplaceRichParts(Point, Point, Array[RichPart])
   SetBlockKind(String, TextKind)
   SetImageAlignment(String, ImageAlignment)
   SetImageHiDpi(String, Bool)
