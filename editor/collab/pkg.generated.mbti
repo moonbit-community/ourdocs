@@ -74,6 +74,7 @@ pub fn Session::dispatch_group(Self, Array[@core.Command]) -> Unit
 pub fn Session::export_update(Self) -> Bytes
 pub fn Session::has_block_order(Self) -> Bool
 pub fn Session::has_pending_updates(Self) -> Bool
+pub fn Session::index_text(Self) -> Unit
 pub fn Session::is_focused(Self) -> Bool
 pub fn Session::join(client_id~ : UInt64, Bytes, read_only? : Bool) -> Result[Self, String]
 pub fn Session::new(client_id~ : UInt64, initial~ : @core.Document, read_only? : Bool) -> Result[Self, String]

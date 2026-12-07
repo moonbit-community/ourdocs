@@ -230,6 +230,7 @@ fn load_binding(
     input_context(),
     syntax_bridge(id),
   )
+  session.index_text()
   session.observe(id, () => scheduler.add(tagger(Refresh)))
   Some({
     unload: _ => {

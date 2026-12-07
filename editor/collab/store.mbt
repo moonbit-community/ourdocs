@@ -62,6 +62,8 @@ pub struct Store {
   mut order_replay : OrderReplay?
   // Filled by the committed view and dropped before the next shared mutation.
   priv mut entry_cache : Array[Entry]?
+  priv mut prior_entries : Array[Entry]?
+  priv mut indexes_text : Bool
   tables : @yrs.ArrayRef
   mut undo : @yrs.UndoManager[Anchors?]
 }
@@ -826,6 +828,8 @@ fn Store::new(
     order,
     order_replay: None,
     entry_cache: None,
+    prior_entries: None,
+    indexes_text: false,
     tables,
     undo,
   }
@@ -1455,7 +1459,13 @@ fn Store::commit(
     event.set_meta(Some(anchors))
   })
   let previous_length = self.text.length()
+  if self.indexes_text {
+    self.prior_entries = Some(projection.physical)
+  }
   self.entry_cache = None
+  defer {
+    self.prior_entries = None
+  }
   try! self.doc.transact(
     _ => {
       for operation in quote_repairs {
@@ -1485,7 +1495,8 @@ fn Store::commit(
     origin=b"editor",
   )
   self.undo.unobserve_item_added("selection") |> ignore
-  if repairs.is_empty() &&
+  if self.entry_cache is None &&
+    repairs.is_empty() &&
     quote_repairs.is_empty() &&
     self.text.length() == previous_length + 1 {
     self.entry_cache = appended_paragraph_entries(
@@ -1568,7 +1579,13 @@ fn Store::travel_history(
     )
   })
   self.order_replay = None
+  if self.indexes_text {
+    self.prior_entries = self.entry_cache
+  }
   self.entry_cache = None
+  defer {
+    self.prior_entries = None
+  }
   let changed = if redo { self.undo.redo() } else { self.undo.undo() }
   self.undo.unobserve_item_added("selection") |> ignore
   if changed && target is Some(target) {
@@ -1628,7 +1645,13 @@ fn Store::diff(self : Store, remote : Bytes) -> Result[Bytes, String] {
 ///|
 fn Store::receive(self : Store, update : Bytes) -> Result[Unit, String] {
   self.order_replay = None
+  if self.indexes_text {
+    self.prior_entries = self.entry_cache
+  }
   self.entry_cache = None
+  defer {
+    self.prior_entries = None
+  }
   try {
     self.doc.transact(_ => self.doc.apply_update_v1(update), origin=b"remote")
     Ok(())
@@ -1655,6 +1678,7 @@ fn Store::unobserve(self : Store, key : String) -> Unit {
 
 ///|
 fn Store::destroy(self : Store) -> Unit {
+  self.doc.unobserve_after_transaction("ourdocs.block-projection") |> ignore
   self.undo.destroy()
   self.doc.destroy()
 }

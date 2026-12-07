@@ -307,6 +307,14 @@ pub fn Session::receive(self : Session, update : Bytes) -> Result[Unit, String] 
 }
 
 ///|
+/// Index the shared text for interactive editing after the initial load.
+pub fn Session::index_text(self : Session) -> Unit {
+  if !self.disposed {
+    self.store.index_text()
+  }
+}
+
+///|
 pub fn Session::observe(
   self : Session,
   key : String,
