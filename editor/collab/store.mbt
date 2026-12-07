@@ -548,7 +548,7 @@ fn Store::document(
             }
           }
           if !used.contains(original) {
-            used.add(original)
+            used.insert(original)
             output.push(
               Table(
                 original,
@@ -564,7 +564,7 @@ fn Store::document(
           while used.contains(id) {
             id += "~"
           }
-          used.add(id)
+          used.insert(id)
           output.push(
             Quote(id, build(items[cursor:next].to_owned(), depth + 1)),
           )
@@ -1167,34 +1167,34 @@ fn quote_path_repairs(
   for operation in operations {
     match operation {
       SetQuotePath(id, _) | RemoveTextBlock(id) | DuplicateTextBlock(id, _) =>
-        touched.add(id)
+        touched.insert(id)
       MoveTextBlock(id, target, _) => {
-        touched.add(id)
-        touched.add(target)
+        touched.insert(id)
+        touched.insert(target)
       }
       MoveListSubtree(ids, target, _)
       | MoveSectionBlocks(_, ids, target, _, _)
       | MoveContainerBlock(_, ids, target, _, _) => {
         for id in ids {
-          touched.add(id)
+          touched.insert(id)
         }
-        touched.add(target)
+        touched.insert(target)
       }
       ReplaceRange(left, right, text, _, ids) if left.block != right.block ||
         !ids.is_empty() ||
         text.contains("\n") =>
         for (item, _, _) in logical_spans(store, left, right, ordered~) {
-          touched.add(item.id)
+          touched.insert(item.id)
         }
       ReplaceParts(left, right, parts, _, ids) if left.block != right.block ||
         !ids.is_empty() ||
         parts.length() > 1 =>
         for (item, _, _) in logical_spans(store, left, right, ordered~) {
-          touched.add(item.id)
+          touched.insert(item.id)
         }
       ReplaceRichParts(left, right, _) =>
         for (item, _, _) in logical_spans(store, left, right, ordered~) {
-          touched.add(item.id)
+          touched.insert(item.id)
         }
       _ => ()
     }
@@ -1209,7 +1209,7 @@ fn quote_path_repairs(
       let until = (index + 2).min(ordered.length())
       for i in from..<until {
         if !ordered[i].path.is_empty() {
-          roots.add(ordered[i].path[0])
+          roots.insert(ordered[i].path[0])
         }
       }
     }
@@ -1250,34 +1250,34 @@ fn list_depth_repairs(
       | SetBlockKind(id, _)
       | SetQuotePath(id, _)
       | RemoveTextBlock(id)
-      | DuplicateTextBlock(id, _) => touched.add(id)
+      | DuplicateTextBlock(id, _) => touched.insert(id)
       MoveTextBlock(id, target, _) => {
-        touched.add(id)
-        touched.add(target)
+        touched.insert(id)
+        touched.insert(target)
       }
       MoveListSubtree(ids, target, _)
       | MoveSectionBlocks(_, ids, target, _, _)
       | MoveContainerBlock(_, ids, target, _, _) => {
         for id in ids {
-          touched.add(id)
+          touched.insert(id)
         }
-        touched.add(target)
+        touched.insert(target)
       }
       ReplaceRange(left, right, text, _, ids) if left.block != right.block ||
         !ids.is_empty() ||
         text.contains("\n") => {
-        touched.add(left.block)
-        touched.add(right.block)
+        touched.insert(left.block)
+        touched.insert(right.block)
       }
       ReplaceParts(left, right, parts, _, ids) if left.block != right.block ||
         !ids.is_empty() ||
         parts.length() > 1 => {
-        touched.add(left.block)
-        touched.add(right.block)
+        touched.insert(left.block)
+        touched.insert(right.block)
       }
       ReplaceRichParts(left, right, _) => {
-        touched.add(left.block)
-        touched.add(right.block)
+        touched.insert(left.block)
+        touched.insert(right.block)
       }
       _ => ()
     }
@@ -1292,17 +1292,17 @@ fn list_depth_repairs(
   let path_changes : Set[String] = Set([])
   for operation in operations {
     if operation is SetQuotePath(id, _) {
-      path_changes.add(id)
+      path_changes.insert(id)
     }
   }
   for index, leaf in leaves {
     if direct.contains(leaf.id) &&
       (!leaf.kind.is_list() || path_changes.contains(leaf.id)) {
       if index > 0 {
-        touched.add(leaves[index - 1].id)
+        touched.insert(leaves[index - 1].id)
       }
       if index + 1 < leaves.length() {
-        touched.add(leaves[index + 1].id)
+        touched.insert(leaves[index + 1].id)
       }
     }
   }
@@ -1388,7 +1388,7 @@ fn Store::commit(
   let prepared : Set[String] = Set([])
   fn prepare(block : String) {
     if !prepared.contains(block) {
-      prepared.add(block)
+      prepared.insert(block)
       ensure_table_paragraph(self, block)
     }
   }

@@ -205,7 +205,7 @@ pub fn Store::publish_import(
   let references = Set([])
   for leaf in session.view().snapshot.document.leaves() {
     if leaf.kind is Image(image) {
-      references.add(image.attachment_id)
+      references.insert(image.attachment_id)
     }
   }
   guard image_ids.length() == images.length() &&

@@ -461,7 +461,7 @@ async fn AttachmentService::read_export_asset(
       guard reader.read_some(max_len=remaining.min(65536)) is Some(chunk) else {
         raise @attachment_storage.StorageUnavailable
       }
-      buffer.write_bytes(chunk[:])
+      buffer.write_bytesview(chunk[:])
     }
   })
   let bytes = buffer.to_bytes()

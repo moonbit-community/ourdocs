@@ -533,7 +533,7 @@ fn document_title_component(
         if selected_record.val is Some(record) {
           let chosen = restored(record)
           if chosen is Some(draft) {
-            resolved_titles.add(draft.draft)
+            resolved_titles.insert(draft.draft)
           }
           let related = records.copy()
           for key, value in owned_records {

@@ -41,7 +41,7 @@ pub fn Snapshot::fragment(self : Snapshot) -> Fragment? {
     }
     if active &&
       (!leaf.kind.is_atomic() || (leaf.start < end && leaf.start + 1 > start)) {
-      selected.add(leaf.id)
+      selected.insert(leaf.id)
     }
     if leaf.id == right.block {
       break
@@ -194,7 +194,7 @@ fn clipboard_document(
         while used.contains(id) {
           id += "~"
         }
-        used.add(id)
+        used.insert(id)
         out.push(Quote(id, build(cursor, next, depth + 1)))
         cursor = next
       }

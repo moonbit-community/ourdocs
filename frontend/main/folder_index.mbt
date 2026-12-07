@@ -20,7 +20,7 @@ fn FolderIndex::trail(self : FolderIndex, id : String?) -> Array[Folder] {
         !visited.contains(id) &&
         self.find(id) is Some(folder) {
     path.push(folder)
-    visited.add(id)
+    visited.insert(id)
     next = folder.parent_id
   }
   path.rev()

@@ -781,7 +781,7 @@ fn Images::update(
         if display.status != "ready" || self.downloads.contains(id) {
           return @rabbita.none
         }
-        self.downloads.add(id)
+        self.downloads.insert(id)
         self.notice = ""
         return @rabbita.perform(success => emit(DownloadedImage(id, success)), () => {
           download_image_file(self.path(id, ""), self.owner).wait() catch {

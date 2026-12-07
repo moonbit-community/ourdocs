@@ -792,7 +792,7 @@ fn html_fragment(
             positions.push((r, c, rs, cs, node))
             for ri in r..<(r + rs) {
               for ci in c..<(c + cs) {
-                occupied.add(ri.to_string() + ":" + ci.to_string())
+                occupied.insert(ri.to_string() + ":" + ci.to_string())
               }
             }
             count = count.max(c + cs)
@@ -1241,7 +1241,7 @@ pub fn safe_clipboard_fragment(
   let allowed : Set[String] = Set([])
   for leaf in document.leaves() {
     if leaf.kind is Image(attrs) {
-      allowed.add(attrs.attachment_id)
+      allowed.insert(attrs.attachment_id)
     }
   }
   fn safe_images(blocks : Array[@core.Block]) -> Array[@core.Block] {

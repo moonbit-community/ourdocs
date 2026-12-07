@@ -204,7 +204,7 @@ async fn image_tool_output(reader : &@io.Reader, limit : Int32) -> Bytes {
   let output = @buffer.Buffer()
   while reader.read_some(max_len=4096) is Some(chunk) {
     guard chunk.length() <= limit - output.length() else { raise UploadInvalid }
-    output.write_bytes(chunk[:])
+    output.write_bytesview(chunk[:])
   }
   output.to_bytes()
 }

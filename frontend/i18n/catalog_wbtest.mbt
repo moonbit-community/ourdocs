@@ -15,7 +15,7 @@ test "registered locales provide matching keys and named placeholders" {
   let ids : Set[String] = Set([])
   for entry in locales {
     assert_false(ids.contains(entry.id))
-    ids.add(entry.id)
+    ids.insert(entry.id)
     assert_false(entry.tag.is_empty())
     assert_false(entry.label.is_empty())
     for key, english in en_messages {

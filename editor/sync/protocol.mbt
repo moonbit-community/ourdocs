@@ -90,7 +90,7 @@ pub fn packet(
 ///|
 pub fn encode(value : Packet) -> Bytes {
   let output = @buffer.Buffer()
-  output.write_bytes(b"OD\x01"[:])
+  output.write_bytesview(b"OD\x01"[:])
   output.write_byte(
     match value.kind {
       Hello => b'\x00'
@@ -113,9 +113,9 @@ pub fn encode(value : Packet) -> Bytes {
     ] {
     output.write_int_be(number)
   }
-  output.write_bytes(value.vector[:])
-  output.write_bytes(@utf8.encode(value.updated_at)[:])
-  output.write_bytes(value.update[:])
+  output.write_bytesview(value.vector[:])
+  output.write_bytesview(@utf8.encode(value.updated_at)[:])
+  output.write_bytesview(value.update[:])
   output.to_bytes()
 }
 

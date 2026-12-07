@@ -163,13 +163,13 @@ fn fresh_id(doc : Document, next : Int32, prefix : String) -> (String, Int32) {
   fn walk(blocks : Array[Block]) {
     for block in blocks {
       match block {
-        Text(id, _, _) => ids.add(id)
+        Text(id, _, _) => ids.insert(id)
         Table(id, data) => {
-          ids.add(id)
+          ids.insert(id)
           walk(data.children(id))
         }
         Quote(id, children) => {
-          ids.add(id)
+          ids.insert(id)
           walk(children)
         }
       }
@@ -409,7 +409,7 @@ fn replace_text(
   let removed : Set[String] = Set([])
   for leaf in leaves {
     if leaf.start >= first.start && leaf.start <= last.start {
-      removed.add(leaf.id)
+      removed.insert(leaf.id)
     }
   }
   let normalized = value
@@ -554,10 +554,10 @@ fn selected_ids(snapshot : Snapshot) -> Set[String] {
   for leaf in snapshot.document.leaves() {
     if start == end {
       if leaf.id == snapshot.selection.focus.block {
-        ids.add(leaf.id)
+        ids.insert(leaf.id)
       }
     } else if leaf.start < end && leaf.start + leaf.text.length() >= start {
-      ids.add(leaf.id)
+      ids.insert(leaf.id)
     }
   }
   ids

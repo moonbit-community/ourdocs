@@ -197,7 +197,7 @@ fn indent_list(state : State, outdent : Bool) -> State {
         }
       }
       for id in group {
-        changed.add(id)
+        changed.insert(id)
       }
     }
   }

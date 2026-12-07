@@ -138,7 +138,7 @@ async fn download_remote_image_hop(
         guard buffer.length() + chunk.length() <= 8192 else {
           raise RemoteImageUnavailable
         }
-        buffer.write_bytes(chunk[:])
+        buffer.write_bytesview(chunk[:])
       }
       @utf8.decode(buffer.to_bytes())
     })
@@ -148,7 +148,7 @@ async fn download_remote_image_hop(
     while body.read_some(max_len=65536) is Some(chunk) {
       guard chunk.length() <= max_bytes - size else { raise UploadTooLarge }
       if prefix.length() < 12 {
-        prefix.write_bytes(chunk[:chunk.length().min(12 - prefix.length())])
+        prefix.write_bytesview(chunk[:chunk.length().min(12 - prefix.length())])
       }
       digest.update(chunk)
       file.write(chunk)
