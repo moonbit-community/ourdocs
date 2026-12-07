@@ -176,9 +176,14 @@ try {
   await treeLink(alice, 'welcome').click();
   await saved(alice);
   await expectOpen(alice, ['welcome']);
+  assert.equal(fetches.get('welcome'), 1, 'Opening a document fetches its body once');
   await charlie.goto('/documents/welcome');
   await saved(charlie);
 
+  // Acknowledged local edits refresh the offline baseline through the same GET.
+  const refreshedBaseline = alice.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/documents/welcome' &&
+    response.request().method() === 'GET' && response.ok());
   await insert(alice, 'Saved while another document was active');
   await alice.emulateMedia({ reducedMotion: 'no-preference' });
   await monitorQuickAccessMotion(alice);
@@ -200,6 +205,8 @@ try {
   await saved(charlie);
   const welcomeSocket = sockets.get('welcome')[0];
   assert.equal(welcomeSocket.isClosed(), false);
+  await (await refreshedBaseline).finished();
+  const fetchesBeforeReturning = fetches.get('welcome');
   const welcomeLink = await openLink(alice, 'welcome').elementHandle();
   await openLink(alice, 'welcome').click();
   await surface(alice).getByText('Received by the background document', { exact: true }).waitFor();
@@ -212,7 +219,7 @@ try {
   await alice.emulateMedia({ reducedMotion: 'reduce' });
   assert.ok(await welcomeLink.evaluate(link => link.parentElement === document.querySelector('.sidebar-open-document')), 'Opening a recent document moves its original row to the top');
   await welcomeLink.dispose();
-  assert.equal(fetches.get('welcome'), 1, 'Returning to an open document does not reload its body');
+  assert.equal(fetches.get('welcome'), fetchesBeforeReturning, 'Returning to an open document does not reload its body');
   assert.deepEqual(sockets.get('welcome'), [welcomeSocket], 'Returning does not rejoin collaboration');
   assert.equal(await openLink(alice, 'welcome').getAttribute('aria-current'), 'page');
   assert.equal(await surface(alice).count(), 1, 'Only the active editor is in the DOM');
