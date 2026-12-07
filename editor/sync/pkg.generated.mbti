@@ -20,6 +20,8 @@ pub fn encode_cursor(Cursor) -> Bytes
 
 pub fn encode_roster(Roster) -> Bytes
 
+pub let max_document_bytes : Int32
+
 pub let max_packet : Int32
 
 pub fn member_color(String) -> Int32

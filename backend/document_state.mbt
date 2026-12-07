@@ -130,7 +130,7 @@ fn Store::commit_document_update(
   expected : Int32?,
   supported_schema : Int32,
 ) -> SaveResult raise {
-  if bytes.length() > 2097152 {
+  if bytes.length() > @sync.max_document_bytes {
     return TooLarge
   }
   self.db.begin()
@@ -188,7 +188,7 @@ fn Store::commit_document_update(
     }
   }
   let merged = incoming.export_update()
-  if merged.length() > 2097152 {
+  if merged.length() > @sync.max_document_bytes {
     return TooLarge
   }
   // Duplicate/reconnect updates need acknowledgment, not another revision.

@@ -422,6 +422,11 @@ fn LiveProvider::flush(self : LiveProvider) -> Unit {
     self.checkpoint()
   }
   let update = match self.session.diff(self.vector) {
+    Ok(update) if update.length() > @sync.max_document_bytes =>
+      self.session.compact_diff(self.vector)
+    result => result
+  }
+  let update = match update {
     Ok(update) => update
     Err(_) => {
       self.disconnect(error="save.invalid")

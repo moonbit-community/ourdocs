@@ -2,6 +2,7 @@ import {
   "moonbitlang/core/encoding/base64",
   "ourdocs/blocks/core",
   "ourdocs/blocks/collab",
+  "ourdocs/blocks/sync",
   "moonbitstack/moondb",
   "moonbitstack/moonsqlite",
   "moonbitlang/x/bcrypt",

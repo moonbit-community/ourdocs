@@ -358,6 +358,24 @@ pub fn Session::diff(self : Session, vector : Bytes) -> Result[Bytes, String] {
 }
 
 ///|
+/// Encode against a disposable replica so deleted payloads retained for local
+/// undo do not count toward a large outbound update's size.
+pub fn Session::compact_diff(
+  self : Session,
+  vector : Bytes,
+) -> Result[Bytes, String] {
+  let doc = @yrs.Doc(client_id=0UL, skip_gc=false, cleanup_formatting=false)
+  defer doc.destroy()
+  try {
+    let remote = @yrs.StateVector::decode_v1(vector)
+    doc.apply_update_v1(self.export_update())
+    Ok(doc.encode_diff_v1(remote))
+  } catch {
+    _ => Err("Invalid collaborative update.")
+  }
+}
+
+///|
 /// Release retained undo/redo items without changing the shared document.
 /// Composition must finish first so one IME commit remains an atomic undo unit.
 pub fn Session::clear_history(self : Session) -> Result[Unit, String] {
