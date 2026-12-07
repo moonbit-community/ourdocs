@@ -340,6 +340,14 @@ pub fn Session::export_update(self : Session) -> Bytes {
 }
 
 ///|
+/// Combine incremental packets for replay against a cached document baseline.
+pub fn merge_updates(updates : Array[Bytes]) -> Result[Bytes, String] {
+  Ok(@yrs.merge_updates_v1(updates)) catch {
+    _ => Err("Invalid collaborative update.")
+  }
+}
+
+///|
 pub fn Session::state_vector(self : Session) -> Bytes {
   self.store.state_vector()
 }
