@@ -76,6 +76,27 @@ try{
  await saved(alice);
  await charlie.locator('[data-image-attachment="'+id+'"]').waitFor();
  check(await charlie.locator('[data-image-attachment="'+id+'"] img').count()===0,'a collaborator sees the saved placeholder before reservation');
+ const accessBeforeReservation = await charlie.request.post(baseURL+'/api/documents/welcome/attachment-access', {
+  headers: {'X-Ourdocs-Request': '1'}, data: {attachment_ids: [id], representation: 'image'},
+ });
+ const pendingAccess = (await accessBeforeReservation.json()).attachments?.[id];
+ const metadataBeforeReservation = await charlie.request.get(baseURL+'/api/documents/welcome/attachments/'+id);
+ check(accessBeforeReservation.ok() && pendingAccess?.error?.status===409 && !pendingAccess.access &&
+  metadataBeforeReservation.ok() && (await metadataBeforeReservation.json()).status==='pending',
+  'older collaborators keep polling a placeholder before reservation without receiving attachment access');
+ const wrongDocument = await alice.request.get(baseURL+'/api/documents/product-notes/attachments/'+id);
+ const outsider = await request.newContext({baseURL, extraHTTPHeaders: {'X-Ourdocs-Request': '1'}});
+ try {
+  assert.ok((await outsider.post('/api/login', {data: {username: 'bob', password: 'Ourdocs123!'}})).ok());
+  const outsiderMetadata = await outsider.get('/api/documents/welcome/attachments/'+id);
+  const outsiderAccess = await outsider.post('/api/documents/welcome/attachment-access', {
+   data: {attachment_ids: [id], representation: 'image'},
+  });
+  check(outsiderMetadata.status()===404 && outsiderAccess.status()===404 && wrongDocument.status()===404,
+   'unreserved clipboard images still require the correct document and membership');
+ } finally {
+  await outsider.dispose();
+ }
  releaseReservation();
  const uploading=alice.locator('[data-image-status=uploading]');await uploading.waitFor();
  await alice.waitForFunction(id=>{const i=document.querySelector('[data-image-attachment="'+id+'"] img');return i?.complete&&i.naturalWidth>0;},id);
@@ -274,6 +295,26 @@ try{
  check(await retry.evaluate(button=>{const image=button.closest('[data-image-attachment]').getBoundingClientRect(),r=button.getBoundingClientRect();return r.width>=72&&r.height>=32&&r.left>=image.left&&r.right<=image.right&&r.top>=image.top&&r.bottom<=image.bottom&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===button;}),'narrow cell image errors retain a fully visible and hit-testable retry button');
  const retryUpload=alice.waitForRequest(req=>req.method()==='PUT'&&req.url().includes('/attachments/'+failedId+'/content'));
  await failed.getByRole('button',{name:'Try again',exact:true}).click();await retryUpload;await ready(alice,failedId);check(await alice.locator('[data-image-attachment]').count()===1,'retry retains one image block and the attachment identity');await alice.unroute('**/attachments/*/content');
+ await replace('Delete during reservation');
+ let releasePendingReservation;
+ const pendingReservation = new Promise(resolve => { releasePendingReservation = resolve; });
+ await alice.route('**/attachments', async route => {
+  if (route.request().method() === 'POST') await pendingReservation;
+  await route.continue().catch(() => {});
+ });
+ const reserving = alice.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/attachments'));
+ await pasteFiles(['deferred-reservation.png']);
+ await reserving;
+ const reservingBlock = surface(alice).locator('[data-image-attachment]');
+ const reservingId = await reservingBlock.getAttribute('data-image-attachment');
+ const cancelledReservation = alice.waitForResponse(response => response.request().method() === 'DELETE' && response.url().endsWith('/attachments/'+reservingId));
+ await surface(alice).focus();
+ await alice.keyboard.press('ControlOrMeta+a');
+ await alice.keyboard.press('Backspace');
+ await reservingBlock.waitFor({state:'detached'});
+ releasePendingReservation();
+ check((await (await cancelledReservation).json()).status === 'cancelled', 'deleting before reservation completes still releases the server reservation');
+ await alice.unroute('**/attachments');
  await replace('Repeated image paste');
  const reservedNames = [];
  await alice.route('**/attachments', async route => {
@@ -296,11 +337,13 @@ try{
   lastDeletedIds = await blocks.evaluateAll(nodes => nodes.map(node => node.dataset.imageAttachment));
   const activePreview = await blocks.first().locator('img').getAttribute('src');
   const stopped = alice.waitForEvent('requestfailed', { predicate: req => req === uploadRequest, timeout: 10000 });
+  const cancelled = alice.waitForResponse(response => response.request().method() === 'DELETE' && response.url().endsWith('/attachments/'+lastDeletedIds[0]));
   await surface(alice).focus();
   await alice.keyboard.press('ControlOrMeta+a');
   await alice.keyboard.press('Backspace');
   await blocks.first().waitFor({state:'detached'});
   await stopped;
+  check((await (await cancelled).json()).status === 'cancelled', 'deleting a pending block releases its server reservation');
   releaseHeldUpload();
   await alice.unroute('**/attachments/*/content');
   check(await alice.evaluate(url => window.__releasedImageUrls.includes(url), activePreview), 'deleting a pending block releases its local preview');

@@ -167,6 +167,29 @@ test "clipboard placeholders save before reservation and retain document scope" 
   let (retried, created) = reserve(1001L)
   assert_false(created)
   assert_eq(retried.id, id)
+  assert_eq(store.attachment_space_bytes("product", 1001L), 100L)
+  let attempt = store.begin_attachment_upload(
+    alice, "welcome", id, "local", 100, 1002L,
+  )
+  assert_eq(
+    store.cancel_attachment(alice, "welcome", id, 1003L).status,
+    "cancelled",
+  )
+  assert_eq(store.attachment_space_bytes("product", 1003L), 0L)
+  let (resumed, created) = reserve(1004L)
+  assert_false(created)
+  assert_eq(resumed.id, id)
+  assert_eq(resumed.status, "pending")
+  assert_true(
+    try {
+      store.complete_attachment_upload(alice, "welcome", attempt, 1005L)
+      |> ignore
+      false
+    } catch {
+      AttachmentInactive => true
+      _ => false
+    },
+  )
 }
 
 ///|

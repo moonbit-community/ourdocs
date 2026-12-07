@@ -62,7 +62,7 @@ Images require document schema 7 and Hello capability `awareness-v1;block-order-
 
 Dimension hints are optional additive image attributes. Existing image-v1 readers can ignore them, and readers of older image blocks accept their absence without a schema migration. Hints have the same dimension/pixel bounds as prepared images, but only decoded PNG dimensions are used as trusted presentation metadata.
 
-A pending/failed reservation may appear in a collaborative placeholder, but the identity must already belong to that document. References to fabricated or cross-document attachment IDs are rejected before a durable CRDT update is acknowledged. Deleting blocks does not delete completed original/presentation objects, preserving undo and collaborative history.
+A collaborative placeholder can refer to an existing attachment in the document or use a document-scoped clipboard ID before the reservation exists. The server rejects references to attachment IDs outside those cases before acknowledging a durable CRDT update. Completed original and presentation objects survive block deletion, preserving undo and collaborative history.
 
 ## Runtime and verification
 
@@ -92,6 +92,6 @@ Image paste applies the entire fragment as one edit before starting attachment p
 
 Each placeholder is a regular image block with a stable document-scoped attachment identity. The attachment reservation derives the same identity using the authenticated writer and paste request key. Collaborators can see, move, or remove the placeholder before the reservation exists. Images become viewable in the same blocks as preparation succeeds, without a second document edit or undo entry.
 
-The inserting browser can show a temporary local preview after reading file dimensions. The block reports upload and preparation progress and keeps the local preview while the authorized representation decodes. Failures stay inside the image block with a retry action. Removing the last block that references a pending pasted image stops its transfer and releases the local preview. Undo can restore the same block and resume preparation while the document remains open. Object URLs, file bytes, and remote source URLs stay outside document content and collaboration state.
+The inserting browser can show a temporary local preview after reading file dimensions. The block reports upload and preparation progress and keeps the local preview while the authorized representation decodes. Failures stay inside the image block with a retry action. Removing the last block that references an active paste stops its transfer, releases the local preview, and requests cancellation of its incomplete reservation. Undo can restore the same block and reopen that reservation while the document remains open. Object URLs, file bytes, and remote source URLs stay outside document content and collaboration state.
 
 Run `npm run test:images:paste` for native clipboard events, toolbar paste, local previews during held transfers and representation loads, retry, undo, repeated paste and deletion during an upload, multiple images, quote/cell insertion, internal-fragment precedence, code-context fallback, and reload. Set `OURDOCS_FORCE_FALLBACK=1` to exercise compatibility input. The existing image block suite verifies file-picker previews and progress in both input modes.

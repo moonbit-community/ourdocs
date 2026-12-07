@@ -64,6 +64,7 @@ fn Images::paste_clipboard_images(
 ///|
 fn Images::queue_clipboard_image(self : Images, id : String) -> Unit {
   self.clipboard_queue.push(id)
+  self.clipboard_refs.insert(id)
   for leaf in self.session.view().snapshot.document.leaves() {
     if leaf.kind is Image(attrs) && attrs.attachment_id == id {
       self.sources.remove("block:" + leaf.id + ":" + id) |> ignore
@@ -81,16 +82,22 @@ fn Images::sync_clipboard_images(
   self : Images,
   emit : @rabbita.Emit[ImageMsg],
 ) -> @rabbita.Cmd {
+  guard !self.clipboard_refs.is_empty() || !self.clipboard_jobs.is_empty() else {
+    return @rabbita.none
+  }
   let present : Set[String] = Set([])
   for leaf in self.session.view().snapshot.document.leaves() {
-    if leaf.kind is Image(image) {
+    if leaf.kind is Image(image) &&
+      (
+        self.clipboard_refs.contains(image.attachment_id) ||
+        self.clipboard_jobs.contains(image.attachment_id)
+      ) {
       present.insert(image.attachment_id)
     }
   }
   let removed : Set[String] = Set([])
   for id in self.clipboard_refs {
-    if !present.contains(id) &&
-      @core.is_clipboard_attachment_id(self.document_id, id) {
+    if !present.contains(id) {
       removed.insert(id)
       if self.clipboard_jobs.get(id) is Some(job) {
         job.paused = true
@@ -150,13 +157,21 @@ fn Images::start_clipboard_image(
   @cmd.custom_cmd(scheduler => {
     scheduler.add(
       @rabbita.perform(result => emit(ClipboardImageFinished(id, result)), () => {
-        self.import_clipboard_image(id, job, transfer, msg => {
+        let success = self.import_clipboard_image(id, job, transfer, msg => {
           if !self.disposed && !image_transfer_stopped(transfer) {
             scheduler.add(emit(msg))
           }
         }) catch {
           _ => false
         }
+        if image_transfer_stopped(transfer) {
+          // Release the reservation before a queued undo can retry this ID.
+          (fetch_response(self.path(id, ""), "DELETE", "null", self.owner).wait()
+          |> ignore) catch {
+            _ => ()
+          }
+        }
+        success
       }),
     )
   })
@@ -214,16 +229,13 @@ async fn Images::import_clipboard_image(
       }
       let reservation : Response = @json.from_json(
         @json.parse(
-          clipboard_image_response(
-            base,
-            body.stringify(),
-            self.owner,
-            10000,
-            transfer,
-          ).wait(),
+          // Wait for the bounded reservation request so a deletion can
+          // cancel the reservation even when it occurs during this call.
+          fetch_response(base, "POST", body.stringify(), self.owner).wait(),
         ),
       )
       guard !self.disposed &&
+        !image_transfer_stopped(transfer) &&
         (reservation.status == 200 || reservation.status == 201) &&
         reservation.data
         is { "id": String(reserved), "status": String(status), .. } &&

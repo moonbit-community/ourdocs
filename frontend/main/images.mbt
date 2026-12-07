@@ -142,11 +142,16 @@ fn Images::clipboard_uploading(self : Images, id : String) -> Bool {
 ///|
 fn Images::entry(self : Images, id : String) -> ImageCache {
   self.cache.get_or_init(id, () => {
-    next_request: 0.0,
-    retried: false,
-    retryable: false,
-    waiting_since: now_ms(),
-    waiting_for_clipboard: false,
+    if @core.is_clipboard_attachment_id(self.document_id, id) {
+      self.clipboard_refs.insert(id)
+    }
+    {
+      next_request: 0.0,
+      retried: false,
+      retryable: false,
+      waiting_since: now_ms(),
+      waiting_for_clipboard: false,
+    }
   })
 }
 
