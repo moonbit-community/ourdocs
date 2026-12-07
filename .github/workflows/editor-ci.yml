@@ -330,6 +330,8 @@ jobs:
             .preview/editor-ci/
             .preview/editor-screenshots/
             .preview/editor-interactions-*/
+            .preview/editor-history-*/*.jsonl
+            .preview/editor-history-*/failure.txt
       - name: Upload editor geometry evidence
         if: always()
         uses: actions/upload-artifact@v4

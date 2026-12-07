@@ -63,6 +63,7 @@
     "test:editor:ci": "node scripts/editor-ci.mjs",
     "test:editor:toolbar-clipboard": "node scripts/editor-toolbar-clipboard-browser-test.mjs",
     "test:editor:clipboard": "node scripts/editor-clipboard-browser-test.mjs",
+    "test:editor:history": "node scripts/editor-history-browser-test.mjs",
     "test:editor:nested-lists": "node scripts/editor-nested-lists-browser-test.mjs",
     "test:editor:lists": "node scripts/editor-lists-browser-test.mjs",
     "test:editor:ime-activation": "node scripts/editor-ime-activation-browser-test.mjs",
