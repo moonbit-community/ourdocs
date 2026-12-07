@@ -158,6 +158,7 @@ pub fn Store::reserve_attachment(
   content_type : String,
   limits : AttachmentLimits,
   now : Int64,
+  clipboard~ : Bool = false,
 ) -> (Attachment, Bool) raise {
   self.db.begin()
   let mut committed = false
@@ -187,17 +188,29 @@ pub fn Store::reserve_attachment(
     "SELECT * FROM document_attachments WHERE document_id = ? AND creator_id = ? AND request_id = ?",
     [Text(document_id), Text(user.id), Text(request_id)],
   )
+  let clipboard_id = if clipboard {
+    Some(@core.clipboard_attachment_id(document_id, user.id, request_id))
+  } else {
+    None
+  }
+  let mut restart = false
   if !previous.is_empty() {
     let existing = row_attachment(previous[0], now)
     guard existing.filename == filename &&
       existing.size == size &&
       existing.sha256 == sha256 &&
-      existing.content_type == content_type else {
+      existing.content_type == content_type &&
+      clipboard_id.map(id => id == existing.id).unwrap_or(true) else {
       raise AttachmentConflict
     }
-    self.db.commit()
-    committed = true
-    return (existing, false)
+    if clipboard &&
+      (existing.status == "cancelled" || existing.status == "expired") {
+      restart = true
+    } else {
+      self.db.commit()
+      committed = true
+      return (existing, false)
+    }
   }
   guard size <= limits.max_bytes else { raise AttachmentLimit }
   self.db.execute(
@@ -214,27 +227,36 @@ pub fn Store::reserve_attachment(
     size.to_int64() <= limits.space_bytes - used else {
     raise AttachmentLimit
   }
-  let id = "att-" + random_hex(16)
-  self.db.execute(
-    "INSERT INTO document_attachments(id, document_id, creator_id, request_id, filename, size, sha256, content_type, status, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
-    [
-      Text(id),
-      Text(document_id),
-      Text(user.id),
-      Text(request_id),
-      Text(filename),
-      Int(size),
-      Text(sha256),
-      Text(content_type),
-      Int64(now),
-      Int64(now + limits.reservation_seconds.to_int64()),
-    ],
-  )
-  |> ignore
+  let id = clipboard_id.unwrap_or_else(() => "att-" + random_hex(16))
+  let expires_at = now + limits.reservation_seconds.to_int64()
+  if restart {
+    self.db.execute(
+      "UPDATE document_attachments SET status = 'pending', expires_at = ?, upload_id = NULL WHERE id = ?",
+      [Int64(expires_at), Text(id)],
+    )
+    |> ignore
+  } else {
+    self.db.execute(
+      "INSERT INTO document_attachments(id, document_id, creator_id, request_id, filename, size, sha256, content_type, status, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
+      [
+        Text(id),
+        Text(document_id),
+        Text(user.id),
+        Text(request_id),
+        Text(filename),
+        Int(size),
+        Text(sha256),
+        Text(content_type),
+        Int64(now),
+        Int64(expires_at),
+      ],
+    )
+    |> ignore
+  }
   let attachment = self.attachment(user, document_id, id, now)
   self.db.commit()
   committed = true
-  (attachment, true)
+  (attachment, !restart)
 }
 
 ///|

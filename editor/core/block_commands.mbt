@@ -23,10 +23,10 @@ fn delete_block(
     if doc.block(list_content_id(owner)) is Some(content) {
       let attached : Document = { blocks: [content], }
       for leaf in attached.leaves() {
-        group.add(leaf.id)
+        group.insert(leaf.id)
       }
       for table, _ in attached.table_definitions() {
-        tables.add(table)
+        tables.insert(table)
       }
     }
   }

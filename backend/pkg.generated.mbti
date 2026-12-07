@@ -539,7 +539,7 @@ pub fn Store::rename_document(Self, User, String, String, Int32) -> RenameDocume
 pub fn Store::reorder_documents(Self, User, String, Array[String], scope? : DocumentOrderScope) -> Unit raise
 pub fn Store::reorder_spaces(Self, User, Array[String]) -> Unit raise
 pub fn Store::request_password_reset(Self, String) -> Unit raise
-pub fn Store::reserve_attachment(Self, User, String, String, String, Int32, String, String, AttachmentLimits, Int64) -> (Attachment, Bool) raise
+pub fn Store::reserve_attachment(Self, User, String, String, String, Int32, String, String, AttachmentLimits, Int64, clipboard? : Bool) -> (Attachment, Bool) raise
 pub fn Store::reset_password(Self, String, String, String) -> Bool raise
 pub fn Store::resolve_document_comment(Self, User, String, String, Bool) -> Unit raise
 pub fn Store::restore_document(Self, User, String) -> Document raise

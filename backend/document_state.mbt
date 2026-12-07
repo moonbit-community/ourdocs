@@ -175,14 +175,17 @@ fn Store::commit_document_update(
   }
   for leaf in document.leaves() {
     if leaf.kind is Image(attrs) {
-      // Pending/failed identities remain valid for collaborative placeholders;
-      // only same-document reservations may enter durable content.
-      if self.db
-        .query(
-          "SELECT id FROM document_attachments WHERE id = ? AND document_id = ?",
-          [@moondb.Text(attrs.attachment_id), @moondb.Text(id)],
-        )
-        .is_empty() {
+      let rows = self.db.query(
+        "SELECT document_id FROM document_attachments WHERE id = ?",
+        [@moondb.Text(attrs.attachment_id)],
+      )
+      // Clipboard placeholders can arrive before the writer reserves them.
+      // Once an attachment exists, its stored document is authoritative.
+      let belongs = match rows.get(0) {
+        Some(row) => row.text(0) == id
+        None => @core.is_clipboard_attachment_id(id, attrs.attachment_id)
+      }
+      if !belongs {
         return Invalid
       }
     }

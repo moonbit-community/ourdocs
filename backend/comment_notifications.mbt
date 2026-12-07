@@ -28,7 +28,7 @@ fn comment_mentions(text : String) -> Set[String] {
         index += 1
       }
       if index - start >= 3 && index - start <= 32 {
-        handles.add(name.to_string().to_lower())
+        handles.insert(name.to_string().to_lower())
       }
     } else {
       index += 1

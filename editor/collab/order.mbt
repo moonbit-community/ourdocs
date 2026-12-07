@@ -256,7 +256,7 @@ fn place_list_content(ordered : Array[Entry]) -> Array[Entry] {
     if emitted.contains(item.id) {
       return
     }
-    emitted.add(item.id)
+    emitted.insert(item.id)
     result.push(item)
     if attached.get(item.id) is Some(children) {
       for (child, index) in children {

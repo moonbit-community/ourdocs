@@ -268,7 +268,7 @@ fn table_content_keys(id : String, data : @core.TableData) -> Set[String] {
   for region in data.merges {
     for row in region.rows {
       for column in region.columns {
-        keys.add(@core.table_cell_id(id, row, column))
+        keys.insert(@core.table_cell_id(id, row, column))
       }
     }
   }

@@ -792,7 +792,7 @@ fn html_fragment(
             positions.push((r, c, rs, cs, node))
             for ri in r..<(r + rs) {
               for ci in c..<(c + cs) {
-                occupied.add(ri.to_string() + ":" + ci.to_string())
+                occupied.insert(ri.to_string() + ":" + ci.to_string())
               }
             }
             count = count.max(c + cs)
@@ -1169,12 +1169,12 @@ fn decode_clipboard_images(
   guard html.contains("<img") ||
     html.contains("<IMG") ||
     html.contains("<v:imagedata") else {
-    return None
+    return clipboard_file_fragment(files)
   }
   let sources : Array[(String, String)] = []
   guard html_fragment(html, image_sources=sources) is Some(fragment) &&
     !sources.is_empty() else {
-    return None
+    return clipboard_file_fragment(files)
   }
   let matched_files = files.length() == sources.length()
   let unresolved = sources.filter(source => source.1.is_empty()).length()
@@ -1199,13 +1199,41 @@ fn decode_clipboard_images(
 }
 
 ///|
+fn clipboard_file_fragment(
+  files : Array[ImageFile],
+) -> (@core.Fragment, Array[(String, ClipboardImageSource)])? {
+  guard !files.is_empty() else { return None }
+  let blocks = []
+  let sources = []
+  // The caller rejects a paste beyond the sixteen-image limit.
+  for index, file in files[:files.length().min(17)] {
+    let slot = "clipboard-image-" + index.to_string()
+    blocks.push(
+      @core.Block::Text(
+        slot,
+        Image(@core.ImageAttributes::new(slot, clipboard_file_name(file))),
+        [],
+      ),
+    )
+    sources.push((slot, ClipboardFile(file)))
+  }
+  Some(({ version: 1, blocks, open_start: false, open_end: false, }, sources))
+}
+
+///|
+extern "js" fn clipboard_file_name(file : ImageFile) -> String =
+  #|file => (file.name || '').slice(0, 255).replaceAll('\u0000', '')
+
+///|
 extern "js" fn clipboard_data_image(source : String) -> FixedArray[ImageFile] =
   #|source => {
   #|  const format = /^data:image\/(png|jpeg|webp);base64,/i.exec(source);
   #|  if (!format) return [];
   #|  try {
-  #|    const bytes = Uint8Array.from(atob(source.slice(format[0].length)), byte => byte.charCodeAt(0));
-  #|    if (!bytes.length || bytes.length > 10485760) return [];
+  #|    const decoded = atob(source.slice(format[0].length));
+  #|    if (!decoded.length || decoded.length > 10485760) return [];
+  #|    const bytes = new Uint8Array(decoded.length);
+  #|    for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i);
   #|    const extension = format[1].toLowerCase();
   #|    return [new File([bytes], 'clipboard-image.' + extension, { type: 'image/' + extension })];
   #|  } catch { return []; }
@@ -1241,7 +1269,7 @@ pub fn safe_clipboard_fragment(
   let allowed : Set[String] = Set([])
   for leaf in document.leaves() {
     if leaf.kind is Image(attrs) {
-      allowed.add(attrs.attachment_id)
+      allowed.insert(attrs.attachment_id)
     }
   }
   fn safe_images(blocks : Array[@core.Block]) -> Array[@core.Block] {

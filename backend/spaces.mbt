@@ -115,7 +115,7 @@ pub fn Store::reorder_spaces(
     if seen.contains(id) || self.space(user, id) is None {
       raise AccountError::Invalid("spaceOrder")
     }
-    seen.add(id)
+    seen.insert(id)
   }
   self.db.execute("DELETE FROM space_order WHERE user_id=?", [Text(user.id)])
   |> ignore

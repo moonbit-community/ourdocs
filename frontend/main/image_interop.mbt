@@ -11,23 +11,45 @@ extern "js" fn image_file_size(file : @browser.ImageFile) -> Double =
   #|file => file.size
 
 ///|
+#external
+priv type ImageTransfer
+
+///|
+extern "js" fn image_transfer() -> ImageTransfer =
+  #|() => new AbortController()
+
+///|
+extern "js" fn stop_image_transfer(transfer : ImageTransfer) -> Unit =
+  #|transfer => transfer.abort()
+
+///|
+extern "js" fn image_transfer_stopped(transfer : ImageTransfer) -> Bool =
+  #|transfer => transfer.signal.aborted
+
+///|
 extern "js" fn image_file_info(
   file : @browser.ImageFile,
+  transfer : ImageTransfer,
 ) -> @js.Promise[String] =
-  #|async file => {
+  #|async (file,transfer) => {
+  #| const {signal} = transfer;
+  #| if (signal.aborted) throw signal.reason;
   #| const url=URL.createObjectURL(file), image=new Image();
-  #| let timer;
+  #| let timer, stop;
   #| try {
   #|   const dimensions=await new Promise((resolve,reject)=>{
+  #|     stop=()=>reject(signal.reason);
+  #|     signal.addEventListener('abort',stop,{once:true});
   #|     image.onload=()=>resolve({width:image.naturalWidth,height:image.naturalHeight});
   #|     image.onerror=()=>reject(new Error('Image dimensions unavailable'));
   #|     timer=setTimeout(()=>reject(new Error('Image dimensions timed out')),10000);
   #|     image.src=url;
   #|   });
   #|   const bytes=await file.arrayBuffer();
+  #|   if (signal.aborted) throw signal.reason;
   #|   const digest=await crypto.subtle.digest('SHA-256',bytes);
   #|   return JSON.stringify({name:file.name,size:file.size,prefix:Array.from(new Uint8Array(bytes,0,Math.min(12,bytes.byteLength))),dimensions,sha256:Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('')});
-  #| }finally{clearTimeout(timer);image.onload=image.onerror=null;image.removeAttribute('src');URL.revokeObjectURL(url);}
+  #| }finally{clearTimeout(timer);signal.removeEventListener('abort',stop);image.onload=image.onerror=null;image.removeAttribute('src');URL.revokeObjectURL(url);}
   #| }
 
 ///|
@@ -36,13 +58,20 @@ extern "js" fn upload_image_file(
   file : @browser.ImageFile,
   owner : String,
   progress : (Int32) -> Unit,
+  transfer : ImageTransfer,
 ) -> @js.Promise[String] =
-  #|(path,file,owner,progress)=>new Promise(resolve=>{
+  #|(path,file,owner,progress,transfer)=>new Promise(resolve=>{
+  #| const {signal} = transfer;
+  #| const failed = {status:0,data:null};
+  #| if (signal.aborted) { resolve(JSON.stringify(failed)); return; }
   #| const request=new XMLHttpRequest();request.open('PUT',path);request.timeout=125000;
+  #| const stop=()=>request.abort();
+  #| const finish=result=>{signal.removeEventListener('abort',stop);resolve(JSON.stringify(result));};
+  #| signal.addEventListener('abort',stop,{once:true});
   #| for(const [key,value]of Object.entries({'X-Ourdocs-Request':'1','X-Ourdocs-User':owner,'Content-Type':'application/octet-stream'}))request.setRequestHeader(key,value);
   #| request.upload.onprogress=event=>{if(event.lengthComputable)progress(Math.min(100,Math.round(event.loaded/event.total*100)));};
-  #| request.onload=()=>{let data=null;try{data=JSON.parse(request.responseText);}catch{}resolve(JSON.stringify({status:request.status,data}));};
-  #| request.onerror=request.ontimeout=request.onabort=()=>resolve(JSON.stringify({status:0,data:null}));
+  #| request.onload=()=>{let data=null;try{data=JSON.parse(request.responseText);}catch{}finish({status:request.status,data});};
+  #| request.onerror=request.ontimeout=request.onabort=()=>finish(failed);
   #| request.send(file);
   #| })
 

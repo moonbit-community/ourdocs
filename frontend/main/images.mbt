@@ -23,10 +23,8 @@ fn image_content_type(prefix : Array[Int32]) -> String? {
 priv struct ImageJob {
   file : @browser.ImageFile
   info : ImageFileInfo
-  request_id : String
   placement : @browser.ImagePlacement
   previous_text : String
-  remaining : Array[@browser.ImageFile]
   mut busy : Bool
 }
 
@@ -36,6 +34,7 @@ priv struct ImageCache {
   mut retried : Bool
   mut retryable : Bool
   mut waiting_since : Double
+  mut waiting_for_clipboard : Bool
 }
 
 ///|
@@ -45,6 +44,10 @@ priv struct Images {
   owner : String
   sources : Map[String, @browser.ImageDisplay]
   jobs : Map[String, ImageJob]
+  clipboard_jobs : Map[String, ClipboardImageJob]
+  clipboard_queue : Array[String]
+  mut clipboard_active : (String, ImageTransfer)?
+  mut clipboard_refs : Set[String]
   cache : Map[String, ImageCache]
   mut editor_id : String
   mut notice : String
@@ -62,23 +65,15 @@ priv enum ImageMsg {
   TickImages
   RefreshImages
   PickImage(@browser.ImagePlacement)
-  PickedImage(@browser.ImagePlacement, Array[@browser.ImageFile])
-  PasteRichImages(
+  PickedImage(@browser.ImagePlacement, @browser.ImageFile)
+  PasteClipboardImages(
     @browser.ClipboardDestination,
     @core.Fragment,
     Array[(String, @browser.ClipboardImageSource)],
   )
-  ResolvedRichImages(
-    @browser.ClipboardDestination,
-    @core.Fragment,
-    Map[String, @core.ImageAttributes],
-  )
-  HashedImage(
-    @browser.ImagePlacement,
-    @browser.ImageFile,
-    Array[@browser.ImageFile],
-    String,
-  )
+  ClipboardImagePreview(String, @browser.ImageFile, @core.ImageDimensions)
+  ClipboardImageFinished(String, Bool)
+  HashedImage(@browser.ImagePlacement, @browser.ImageFile, String)
   UploadProgress(String, Int32)
   DecodedImage(String, @browser.ImageDisplay, Bool)
   ReservedImage(ImageJob, Response)
@@ -138,12 +133,25 @@ fn Images::path(self : Images, id : String, suffix : String) -> String {
 }
 
 ///|
+fn Images::clipboard_uploading(self : Images, id : String) -> Bool {
+  self.clipboard_active is Some((active, transfer)) &&
+  active == id &&
+  !image_transfer_stopped(transfer)
+}
+
+///|
 fn Images::entry(self : Images, id : String) -> ImageCache {
   self.cache.get_or_init(id, () => {
-    next_request: 0.0,
-    retried: false,
-    retryable: false,
-    waiting_since: now_ms(),
+    if @core.is_clipboard_attachment_id(self.document_id, id) {
+      self.clipboard_refs.insert(id)
+    }
+    {
+      next_request: 0.0,
+      retried: false,
+      retryable: false,
+      waiting_since: now_ms(),
+      waiting_for_clipboard: false,
+    }
   })
 }
 
@@ -166,8 +174,10 @@ fn Images::failed(
       }
     }
   }
-  self.entry(id).next_request = 1.0 / 0.0
-  self.entry(id).retryable = retryable
+  let entry = self.entry(id)
+  entry.next_request = 1.0 / 0.0
+  entry.retryable = retryable
+  entry.waiting_for_clipboard = false
 }
 
 ///|
@@ -197,11 +207,17 @@ fn Images::send_upload(
       @rabbita.perform(response => emit(UploadedImage(id, response)), () => {
         @json.from_json(
           @json.parse(
-            upload_image_file(self.path(id, "/content"), job.file, self.owner, progress => {
-              if !self.disposed {
-                scheduler.add(emit(UploadProgress(id, progress)))
-              }
-            }).wait(),
+            upload_image_file(
+              self.path(id, "/content"),
+              job.file,
+              self.owner,
+              progress => {
+                if !self.disposed {
+                  scheduler.add(emit(UploadProgress(id, progress)))
+                }
+              },
+              image_transfer(),
+            ).wait(),
           ),
         ) catch {
           _ => { status: 0, data: Json::null(), }
@@ -209,6 +225,27 @@ fn Images::send_upload(
       }),
     )
   })
+}
+
+///|
+fn Images::image_prepared(
+  self : Images,
+  id : String,
+  emit : @rabbita.Emit[ImageMsg],
+) -> @rabbita.Cmd {
+  for leaf in self.session.view().snapshot.document.leaves() {
+    if leaf.kind is Image(attrs) &&
+      attrs.attachment_id == id &&
+      self.image_display(leaf.id, id).status != "ready" {
+      self.sources.remove("block:" + leaf.id + ":" + id) |> ignore
+    }
+  }
+  self.entry(id).next_request = 0
+  self.sources[id] = {
+    ..self.sources.get(id).unwrap_or(@browser.ImageDisplay::empty()),
+    status: "loading",
+  }
+  self.tick(emit)
 }
 
 ///|
@@ -240,9 +277,10 @@ fn Images::tick(self : Images, emit : @rabbita.Emit[ImageMsg]) -> @rabbita.Cmd {
         display.status != "ready" ||
         (self.viewer.block == item.block && self.viewer.loaded.is_empty())
       ) &&
-      display.status != "failed" &&
+      (display.status != "failed" || entry.waiting_for_clipboard) &&
       entry.next_request <= now_ms() &&
       !wanted.contains(id) &&
+      !self.clipboard_jobs.contains(id) &&
       self.jobs.get(id).map(job => job.busy) != Some(true) {
       wanted.push(id)
       if wanted.length() == 32 {
@@ -286,15 +324,28 @@ fn Images::update(
         self.image_attachment(self.viewer.block) != Some(self.viewer.attachment) {
         self.viewer = ImageViewer::empty()
       }
-      self.tick(emit)
+      if msg is RefreshImages {
+        @rabbita.batch([self.sync_clipboard_images(emit), self.tick(emit)])
+      } else {
+        self.tick(emit)
+      }
     }
     ViewerEvent(input) => self.viewer_input(input, emit)
     UploadProgress(id, progress) => {
-      if self.jobs.get(id).map(job => job.busy) == Some(true) {
+      if self.jobs.get(id).map(job => job.busy) == Some(true) ||
+        self.clipboard_uploading(id) {
         let display = self.sources
           .get(id)
           .unwrap_or(@browser.ImageDisplay::empty())
-        self.sources[id] = { ..display, progress, }
+        self.sources[id] = {
+          ..display,
+          progress,
+          status: if progress == -1 {
+            "processing"
+          } else {
+            display.status
+          },
+        }
       }
       @rabbita.none
     }
@@ -323,80 +374,50 @@ fn Images::update(
       if self.session.view().read_only || self.session.view().composing {
         return @rabbita.none
       }
-      @rabbita.perform(file => emit(PickedImage(placement, [file])), () => {
+      @rabbita.perform(file => emit(PickedImage(placement, file)), () => {
         pick_image_file().wait() catch {
           _ => empty_image_file()
         }
       })
     }
-    PasteRichImages(placement, fragment, sources) => {
-      if self.session.view().read_only || self.session.view().composing {
-        return @rabbita.none
+    PasteClipboardImages(placement, fragment, sources) =>
+      self.paste_clipboard_images(placement, fragment, sources, emit)
+    ClipboardImagePreview(id, file, dimensions) => {
+      if self.clipboard_uploading(id) {
+        let preview = self.previews.get_or_init(id, () => local_image_url(file))
+        self.sources[id] = {
+          ..@browser.ImageDisplay::empty(),
+          url: preview,
+          width: dimensions.width,
+          height: dimensions.height,
+          progress: 0,
+          status: "uploading",
+        }
       }
-      self.notice = if sources.is_empty() { "" } else { "image.preparing" }
-      @rabbita.perform(
-        imported => emit(ResolvedRichImages(placement, fragment, imported)),
-        () => {
-          let imported = Map([])
-          for (slot, source) in sources {
-            if self.disposed {
-              break
-            }
-            let image = self.import_clipboard_image(source) catch { _ => None }
-            if image is Some(image) {
-              imported[slot] = image
-            }
-          }
-          imported
-        },
-      )
+      @rabbita.none
     }
-    ResolvedRichImages(placement, fragment, imported) => {
-      let view = self.session.view()
-      guard !self.disposed && !view.read_only && !view.composing else {
-        self.notice = ""
+    ClipboardImageFinished(id, success) => {
+      guard self.clipboard_active is Some((active, transfer)) && active == id else {
         return @rabbita.none
       }
-      let resolved = @browser.resolve_clipboard_images(fragment, imported)
-      let incoming : @core.Document = { blocks: fragment.blocks, }
-      self.notice = if incoming
-        .leaves()
-        .any(leaf => {
-          leaf.kind is Image(attrs) && !imported.contains(attrs.attachment_id)
-        }) {
-        "image.failed"
+      self.clipboard_active = None
+      if image_transfer_stopped(transfer) {
+        self.start_clipboard_image(emit)
+      } else if success {
+        self.clipboard_jobs.remove(id) |> ignore
+        @rabbita.batch([
+          self.image_prepared(id, emit),
+          self.start_clipboard_image(emit),
+        ])
       } else {
-        ""
+        self.failed(id)
+        self.start_clipboard_image(emit)
       }
-      match placement {
-        TextSelection(anchor, focus) =>
-          if self.session.resolve_selection(anchor, focus) is Some(selection) {
-            let document = view.snapshot.document
-            let start = document.offset_of(selection.anchor)
-            let end = document.offset_of(selection.focus)
-            self.session.dispatch_group([
-              Select(start, end),
-              PasteFragment(resolved),
-            ])
-          }
-        TableCells(table, rows, columns) =>
-          self.session.dispatch(PasteTableCells(table, rows, columns, resolved))
-      }
-      self.tick(emit)
     }
-    PickedImage(placement, files) => {
+    PickedImage(placement, file) => {
       if self.session.view().read_only ||
         self.session.view().composing ||
-        files.is_empty() {
-        return @rabbita.none
-      }
-      if files.length() > 16 {
-        self.notice = "image.invalid"
-        return @rabbita.none
-      }
-      let file = files[0]
-      let remaining = files[1:].to_owned()
-      if image_file_size(file) == 0 {
+        image_file_size(file) == 0 {
         return @rabbita.none
       }
       if image_file_size(file) > 10485760 {
@@ -404,12 +425,13 @@ fn Images::update(
         return @rabbita.none
       }
       self.notice = "image.preparing"
-      @rabbita.perform(
-        raw => emit(HashedImage(placement, file, remaining, raw)),
-        () => image_file_info(file).wait() catch { _ => "" },
-      )
+      @rabbita.perform(raw => emit(HashedImage(placement, file, raw)), () => {
+        image_file_info(file, image_transfer()).wait() catch {
+          _ => ""
+        }
+      })
     }
-    HashedImage(placement, file, remaining, raw) => {
+    HashedImage(placement, file, raw) => {
       let block = placement.reference()
       // Detect supported formats from the same bytes used for the digest.
       let json = @json.parse(raw) catch {
@@ -451,17 +473,15 @@ fn Images::update(
       let job : ImageJob = {
         file,
         info,
-        request_id: document_request_id(),
         placement,
         previous_text: leaf.text,
-        remaining,
         busy: false,
       }
       request(
         "/api/documents/" + encoded(self.document_id) + "/attachments",
         "POST",
         {
-          "request_id": Json(job.request_id),
+          "request_id": Json(document_request_id()),
           "filename": Json(name),
           "size": Json(info.size),
           "sha256": Json(sha256),
@@ -560,21 +580,7 @@ fn Images::update(
       }
       self.session.dispatch_group(commands)
       self.notice = ""
-      @rabbita.batch([
-        self.send_upload(id, emit),
-        if !job.remaining.is_empty() {
-          let image = self.session.view().snapshot.document
-            .leaves()
-            .iter()
-            .find_first(leaf => {
-              leaf.kind is Image(attrs) && attrs.attachment_id == id
-            })
-            .unwrap()
-          emit(PickedImage(AfterBlock(image.id), job.remaining))
-        } else {
-          @rabbita.none
-        },
-      ])
+      self.send_upload(id, emit)
     }
     UploadedImage(id, response) => {
       guard self.jobs.get(id) is Some(job) else { return @rabbita.none }
@@ -607,19 +613,7 @@ fn Images::update(
         return @rabbita.none
       }
       self.jobs.remove(id) |> ignore
-      for leaf in self.session.view().snapshot.document.leaves() {
-        if leaf.kind is Image(attrs) &&
-          attrs.attachment_id == id &&
-          self.image_display(leaf.id, id).status != "ready" {
-          self.sources.remove("block:" + leaf.id + ":" + id) |> ignore
-        }
-      }
-      self.entry(id).next_request = 0
-      self.sources[id] = {
-        ..self.sources.get(id).unwrap_or(@browser.ImageDisplay::empty()),
-        status: "loading",
-      }
-      self.tick(emit)
+      self.image_prepared(id, emit)
     }
     AccessImages(ids, response) => {
       self.access_busy = false
@@ -633,7 +627,7 @@ fn Images::update(
       let commands = []
       for id in ids {
         // A response started before a local upload must not replace its state.
-        if self.jobs.contains(id) {
+        if self.jobs.contains(id) || self.clipboard_jobs.contains(id) {
           continue
         }
         let entry = self.entry(id)
@@ -677,7 +671,8 @@ fn Images::update(
                 let previous = self.sources.get("block:" + leaf.id + ":" + id)
                 if previous
                   .map(display => {
-                    display.status == "ready" || display.status == "failed"
+                    display.status == "ready" ||
+                    (display.status == "failed" && !entry.waiting_for_clipboard)
                   })
                   .unwrap_or(false) {
                   continue
@@ -698,6 +693,21 @@ fn Images::update(
             .map(refresh => refresh - access.server_time - elapsed)
             .unwrap_or(3600.0) *
             1000
+          entry.waiting_for_clipboard = false
+        } else if result.bind(result => result.error).map(error => error.status)
+          is (Some(404) | Some(409)) &&
+          @core.is_clipboard_attachment_id(self.document_id, id) {
+          // Peers receive the block before the reservation. Keep checking less
+          // often if the initial wait ends before the attachment is ready.
+          if now_ms() - entry.waiting_since < 60000 {
+            entry.next_request = now_ms() + 1500
+          } else {
+            if !entry.waiting_for_clipboard {
+              self.failed(id, retryable=true)
+            }
+            entry.waiting_for_clipboard = true
+            entry.next_request = now_ms() + 15000
+          }
         } else if result.bind(result => result.error).map(error => error.status) ==
           Some(409) &&
           now_ms() - entry.waiting_since < 60000 {
@@ -781,7 +791,7 @@ fn Images::update(
         if display.status != "ready" || self.downloads.contains(id) {
           return @rabbita.none
         }
-        self.downloads.add(id)
+        self.downloads.insert(id)
         self.notice = ""
         return @rabbita.perform(success => emit(DownloadedImage(id, success)), () => {
           download_image_file(self.path(id, ""), self.owner).wait() catch {
@@ -797,6 +807,12 @@ fn Images::update(
         return @rabbita.none
       }
       if kind == "retry" {
+        if self.clipboard_jobs.contains(id) {
+          if !self.clipboard_uploading(id) && !self.clipboard_queue.contains(id) {
+            self.queue_clipboard_image(id)
+          }
+          return self.start_clipboard_image(emit)
+        }
         instance.retried = false
         entry.waiting_since = now_ms()
         entry.next_request = 0
@@ -863,6 +879,11 @@ fn load_image_binding(
       remove_unsaved("images:" + encoded(images.document_id))
       images.session.unobserve("images:" + images.document_id)
       images.jobs.clear()
+      if images.clipboard_active is Some((_, transfer)) {
+        stop_image_transfer(transfer)
+      }
+      images.clipboard_jobs.clear()
+      images.clipboard_queue.clear()
       for _, url in images.previews {
         release_image_url(url)
       }
@@ -898,6 +919,10 @@ fn image_component(
     owner,
     sources,
     jobs: Map([]),
+    clipboard_jobs: Map([]),
+    clipboard_queue: [],
+    clipboard_active: None,
+    clipboard_refs: Set([]),
     cache: Map([]),
     editor_id: "",
     notice: "",
@@ -929,7 +954,9 @@ fn image_component(
       let command = images.update(msg, emit)
       set_unsaved(
         "images:" + encoded(document_id),
-        images.jobs.iter().any(entry => entry.1.busy),
+        images.jobs.iter().any(entry => entry.1.busy) ||
+        images.clipboard_active is Some(_) ||
+        !images.clipboard_queue.is_empty(),
       )
       let open = !images.viewer.block.is_empty()
       (

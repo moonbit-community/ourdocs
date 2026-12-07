@@ -4,7 +4,9 @@ Attachments are private document resources with immutable file contents. The edi
 
 ## API contract
 
-All document endpoints require a valid `ourdocs_session`. Mutations and batch access requests require `X-Ourdocs-Request: 1`; callers should also send `X-Ourdocs-User` to bind work to their active account. Every operation joins the authenticated user to the document's space. Absent and unauthorized documents or attachments return 404. Members can read metadata and completed files; only the reservation creator can upload or cancel.
+All document endpoints require a valid `ourdocs_session`. Mutations and batch access requests require `X-Ourdocs-Request: 1`; callers should also send `X-Ourdocs-User` to bind work to their active account. Every operation joins the authenticated user to the document's space. Missing or unauthorized documents and unauthorized attachments return 404. Members can read metadata and completed files. Only the reservation creator can upload or cancel.
+
+Missing attachments return 404 by default. A document member requesting metadata for a properly scoped clipboard image ID before reservation receives `{ "id": "…", "status": "pending" }`. Batch image access reports a per-attachment 409 and issues no URL until there is a prepared representation.
 
 | Method | Path | Result |
 | --- | --- | --- |
@@ -46,6 +48,8 @@ The request ID is 16 random bytes encoded as 32 lowercase hex characters. It is 
 Times are numeric Unix seconds. `expires_at` on attachment metadata is the reservation deadline, not a deadline for a completed attachment. States are `pending`, `ready`, `cancelled` and `expired`. Uploads are whole-file retries. A retry of a ready upload still reads and validates the entire input but does not rewrite its object. Concurrent attempts return 409 with a retryable busy message. Interrupted and failed uploads remain pending until retried, cancelled or expired. Server restarts preserve reservations; an interrupted attempt's lease can take the upload timeout plus 60 seconds to expire.
 
 Default limits are 10 MiB per file, 32 pending reservations per user, 1 GiB of pending plus completed attachment bytes per space, a 24-hour reservation deadline, four simultaneous uploads per process and a 120-second upload timeout. Space quota is reserved transactionally before accepting bytes. Expired and cancelled reservations release quota. Completed attachments continue to consume it.
+
+An exact retry of a cancelled or expired clipboard reservation can reopen the same ID under the current quota and with a fresh deadline. Each upload still requires a fresh lease.
 
 The service checks actual streamed size, SHA-256 and PNG/JPEG/WebP magic bytes with bounded memory, regardless of Content-Length. These checks do not establish that an image decodes successfully. This release serves downloads as `application/octet-stream`, `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`, with a restrictive CSP on proxied responses. SVG and arbitrary file types are rejected. The separate image representation API supplies decoder validation, pixel limits and trustworthy dimensions before inline delivery; see [Image blocks](images.md).
 

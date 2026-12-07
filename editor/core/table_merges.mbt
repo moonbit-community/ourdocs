@@ -91,13 +91,13 @@ pub fn TableData::expand_cells(
         region_columns.any(column => selected_columns.contains(column)) {
         for row in region_rows {
           if !selected_rows.contains(row) {
-            selected_rows.add(row)
+            selected_rows.insert(row)
             changed = true
           }
         }
         for column in region_columns {
           if !selected_columns.contains(column) {
-            selected_columns.add(column)
+            selected_columns.insert(column)
             changed = true
           }
         }
@@ -331,7 +331,7 @@ pub fn TableData::normalize_merged_content(
         if self.cells.get(table_cell_id(table, row, column)) is Some(blocks) {
           for block in blocks {
             if !seen.contains(block.id()) {
-              seen.add(block.id())
+              seen.insert(block.id())
               content.push(block)
             }
           }
@@ -369,7 +369,7 @@ pub fn TableData::expand_axis(
       if ids.any(id => selected.contains(id)) {
         for id in ids {
           if !selected.contains(id) {
-            selected.add(id)
+            selected.insert(id)
             changed = true
           }
         }

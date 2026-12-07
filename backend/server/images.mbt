@@ -126,11 +126,17 @@ fn AttachmentService::image_routes(
       return
     }
     try {
-      guard metadata_body(req, max_size=8192)
-        is Some({ "url": String(url), "request_id": String(request_id), .. }) else {
+      guard metadata_body(req, max_size=8192) is Some(body) &&
+        body is { "url": String(url), "request_id": String(request_id), .. } else {
         raise @store.AttachmentInvalid
       }
-      let image = self.import_remote_image(req, user, url, request_id)
+      let image = self.import_remote_image(
+        req,
+        user,
+        url,
+        request_id,
+        clipboard=body is { "clipboard": True, .. },
+      )
       res.send_json(image.to_json(), headers=private_headers())
     } catch {
       error => attachment_error(res, error)

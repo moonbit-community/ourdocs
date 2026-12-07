@@ -155,6 +155,7 @@ priv struct AttachmentReservation {
   size : Int32
   sha256 : String
   content_type : String
+  clipboard : Bool?
 }
 
 ///|
@@ -330,6 +331,7 @@ fn AttachmentService::routes(
         request.content_type,
         self.limits(),
         @attachment_storage.now_seconds(),
+        clipboard=request.clipboard.unwrap_or(false),
       )
       res.send_json(
         attachment.to_json(),
@@ -342,15 +344,27 @@ fn AttachmentService::routes(
   })
   ctx.get("/api/documents/:id/attachments/:attachment", (req, res) => {
     guard attachment_user(self.db, req, res) is Some(user) else { return }
+    let document_id = req.params["id"].to_owned()
+    let id = req.params["attachment"].to_owned()
     try {
       let attachment = self.db.attachment(
         user,
-        req.params["id"].to_owned(),
-        req.params["attachment"].to_owned(),
+        document_id,
+        id,
         @attachment_storage.now_seconds(),
       )
       res.send_json(attachment.to_json(), headers=private_headers())
     } catch {
+      @store.AttachmentMissing if @core.is_clipboard_attachment_id(
+          document_id, id,
+        ) &&
+        self.db.document_access(user, document_id) is Some(_) =>
+        // Open pages from a previous release poll this status after image
+        // access reports that the representation is still being prepared.
+        res.send_json(
+          { "id": id, "status": "pending" },
+          headers=private_headers(),
+        )
       error => attachment_error(res, error)
     }
   })
@@ -480,7 +494,13 @@ fn AttachmentService::routes(
             }
           } catch {
             error => {
-              let (status, message) = attachment_failure(error)
+              let (status, message) = if image &&
+                error is @store.AttachmentMissing &&
+                @core.is_clipboard_attachment_id(document_id, id) {
+                (409, "The clipboard image is being prepared.")
+              } else {
+                attachment_failure(error)
+              }
               {
                 "attachment_id": Json(id),
                 "error": { "status": Json(status), "message": Json(message) },

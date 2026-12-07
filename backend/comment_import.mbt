@@ -244,7 +244,7 @@ fn Store::import_comment_thread(
       message.created_at <= 253402300799L else {
       raise AccountError::Invalid("commentImportMessage")
     }
-    seen.add(message.id)
+    seen.insert(message.id)
     if self.db.query(
         "SELECT 1 FROM comment_import_messages WHERE thread_id = ? AND external_id = ?",
         [Text(thread_id), Text(message.id)],
@@ -318,7 +318,7 @@ pub fn Store::import_comments(
       valid_comment_import_url(input.url, input.id) else {
       raise AccountError::Invalid("commentImportDocument")
     }
-    seen.add(document)
+    seen.insert(document)
     guard self.document_metadata(actor, document) is Some(metadata) &&
       metadata.space_id == space &&
       self.document_access(actor, document) is Some({ can_edit: true, .. }) else {
@@ -493,7 +493,7 @@ fn Store::import_comment_document(
   let seen : Set[String] = Set([])
   for thread in input.threads {
     guard !seen.contains(thread.id) else { raise AccountError::Conflict }
-    seen.add(thread.id)
+    seen.insert(thread.id)
     self.import_comment_thread(
       space, source, document, input, thread, anchor, revision, authors, stats,
     )

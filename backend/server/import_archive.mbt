@@ -24,7 +24,7 @@ async fn archive_file(path : String, limit : Int32) -> Bytes {
     guard chunk.length() <= limit - data.length() else {
       raise @transfer.TooLarge
     }
-    data.write_bytes(chunk[:])
+    data.write_bytesview(chunk[:])
   }
   data.to_bytes()
 }
@@ -104,7 +104,7 @@ async fn import_archive(
     }
     let bytes = archive_package(directory, document.id, entry)
     images += attachments.import_plan(document.title + entry.extension, bytes).images.length()
-    seen.add(document.id)
+    seen.insert(document.id)
   }
   if !apply {
     let result : Json = {

@@ -108,6 +108,10 @@ fn Images::open_viewer(self : Images, block : String) -> Unit {
     return
   }
   let display = self.image_display(block, attrs.attachment_id)
+  if display.url.is_empty() &&
+    @core.is_clipboard_attachment_id(self.document_id, attrs.attachment_id) {
+    return
+  }
   let dimensions = attrs.dimensions
   self.viewer = {
     ..ImageViewer::empty(),

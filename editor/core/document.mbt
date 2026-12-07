@@ -28,7 +28,7 @@ pub fn Document::validate(self : Document) -> String? {
       if id.is_empty() || ids.contains(id) {
         return Some("Block IDs must be nonempty and unique.")
       }
-      ids.add(id)
+      ids.insert(id)
       match block {
         Table(table, data) => {
           if data.rows.is_empty() ||
@@ -84,7 +84,7 @@ pub fn Document::validate(self : Document) -> String? {
                 if merged_cells.contains(cell) {
                   return Some("Merged cells must not overlap.")
                 }
-                merged_cells.add(cell)
+                merged_cells.insert(cell)
               }
             }
           }
@@ -107,7 +107,7 @@ pub fn Document::validate(self : Document) -> String? {
               if ids.contains(cell) {
                 return Some("Table cell IDs must be unique.")
               }
-              ids.add(cell)
+              ids.insert(cell)
               if !data.cell_visible(row, column.id) {
                 continue
               }

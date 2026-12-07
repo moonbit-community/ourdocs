@@ -84,7 +84,7 @@ pub fn decode_roster(bytes : Bytes) -> Result[Roster, String] {
         decode_cursor(encode_cursor(entry.cursor)) is Err(_) {
         return Err("Invalid roster member")
       }
-      seen.add(entry.peer_id)
+      seen.insert(entry.peer_id)
     }
     Ok(roster)
   } catch {

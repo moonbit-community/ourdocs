@@ -5,6 +5,7 @@ async fn AttachmentService::import_remote_image(
   user : @store.User,
   url : String,
   request_id : String,
+  clipboard~ : Bool = false,
 ) -> @store.AttachmentImage {
   guard request_id.length() == 32 &&
     request_id.iter().all(ch => ch.is_ascii_digit() || (ch >= 'a' && ch <= 'f')) else {
@@ -56,10 +57,11 @@ async fn AttachmentService::import_remote_image(
       remote.content_type,
       self.limits(),
       @attachment_storage.now_seconds(),
+      clipboard~,
     )
     let id = attachment.id
     let mut ready = attachment.status == "ready"
-    defer (if created && !ready {
+    defer (if created && !ready && !clipboard {
       (self.db.cancel_attachment(
         user,
         document_id,

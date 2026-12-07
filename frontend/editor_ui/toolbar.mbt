@@ -27,7 +27,7 @@ fn selection_toolbar(
   let axis_tables : Set[String] = Set([])
   for leaf in view.snapshot.selected_leaves() {
     if block_table_owner(view.snapshot, leaf.id) is Some(table) {
-      axis_tables.add(table)
+      axis_tables.insert(table)
     }
   }
   let controls : Map[String, @html.Html] = Map([])

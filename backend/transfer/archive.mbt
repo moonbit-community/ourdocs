@@ -121,7 +121,7 @@ pub fn read_package(
       ) else {
       raise InvalidArchive
     }
-    seen.add(key)
+    seen.insert(key)
     if directory || key.has_prefix("__MACOSX/") {
       continue
     }
@@ -167,9 +167,9 @@ pub fn write_package(
   assets : Array[(String, Bytes)],
 ) -> Bytes raise TransferError {
   let archive = @zip.Archive()
-  archive.add(markdown_name, markdown, compression=Store)
+  archive.insert(markdown_name, markdown, compression=Store)
   for asset in assets {
-    archive.add(asset.0, asset.1[:], compression=Store)
+    archive.insert(asset.0, asset.1[:], compression=Store)
   }
   @zip.write(archive, max_output_bytes=archive_limit) catch {
     @zip.ZipError(LimitExceeded(..), _) => raise TooLarge

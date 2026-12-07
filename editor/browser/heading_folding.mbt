@@ -60,7 +60,7 @@ fn set_heading_fold(
     next.remove(id)
     return next
   }
-  next.add(id)
+  next.insert(id)
   let body : @core.Document = { blocks: section[1:].to_owned(), }
   if body.block(selection.anchor.block) is Some(_) ||
     body.block(selection.focus.block) is Some(_) {
