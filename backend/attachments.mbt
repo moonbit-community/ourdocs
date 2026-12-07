@@ -158,6 +158,7 @@ pub fn Store::reserve_attachment(
   content_type : String,
   limits : AttachmentLimits,
   now : Int64,
+  clipboard~ : Bool = false,
 ) -> (Attachment, Bool) raise {
   self.db.begin()
   let mut committed = false
@@ -187,12 +188,18 @@ pub fn Store::reserve_attachment(
     "SELECT * FROM document_attachments WHERE document_id = ? AND creator_id = ? AND request_id = ?",
     [Text(document_id), Text(user.id), Text(request_id)],
   )
+  let clipboard_id = if clipboard {
+    Some(@core.clipboard_attachment_id(document_id, user.id, request_id))
+  } else {
+    None
+  }
   if !previous.is_empty() {
     let existing = row_attachment(previous[0], now)
     guard existing.filename == filename &&
       existing.size == size &&
       existing.sha256 == sha256 &&
-      existing.content_type == content_type else {
+      existing.content_type == content_type &&
+      clipboard_id.map(id => id == existing.id).unwrap_or(true) else {
       raise AttachmentConflict
     }
     self.db.commit()
@@ -214,7 +221,7 @@ pub fn Store::reserve_attachment(
     size.to_int64() <= limits.space_bytes - used else {
     raise AttachmentLimit
   }
-  let id = "att-" + random_hex(16)
+  let id = clipboard_id.unwrap_or_else(() => "att-" + random_hex(16))
   self.db.execute(
     "INSERT INTO document_attachments(id, document_id, creator_id, request_id, filename, size, sha256, content_type, status, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
     [

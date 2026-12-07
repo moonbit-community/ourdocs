@@ -155,6 +155,7 @@ priv struct AttachmentReservation {
   size : Int32
   sha256 : String
   content_type : String
+  clipboard : Bool?
 }
 
 ///|
@@ -330,6 +331,7 @@ fn AttachmentService::routes(
         request.content_type,
         self.limits(),
         @attachment_storage.now_seconds(),
+        clipboard=request.clipboard.unwrap_or(false),
       )
       res.send_json(
         attachment.to_json(),

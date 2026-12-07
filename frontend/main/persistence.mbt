@@ -245,11 +245,8 @@ fn mounted_document_editor(
           download: @i18n.text(language, "image.download"),
         }),
         choose_image=block => image_emit(PickImage(block)),
-        paste_images=(placement, files) => {
-          image_emit(PickedImage(placement, files))
-        },
         paste_rich_images=(placement, fragment, files) => {
-          image_emit(PasteRichImages(placement, fragment, files))
+          image_emit(PasteClipboardImages(placement, fragment, files))
         },
         image_action=(id, kind) => image_emit(ImageEvent("", id, kind)),
         code_language=language.map(language => {

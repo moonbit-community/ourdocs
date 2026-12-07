@@ -65,9 +65,19 @@ try{
  await alice.addInitScript(()=>{window.__releasedImageUrls=[];const release=URL.revokeObjectURL;URL.revokeObjectURL=url=>{window.__releasedImageUrls.push(url);return release.call(URL,url);};});
  await alice.reload();await surface(alice).waitFor();await saved(alice);
  await replace('Prefix suffix');await select(7);
+ let releaseReservation;const reservationHeld=new Promise(resolve=>releaseReservation=resolve);
+ await alice.route('**/attachments',async route=>{if(route.request().method()==='POST')await reservationHeld;await route.continue();});
  let releaseUpload;const held=new Promise(resolve=>releaseUpload=resolve);
  await alice.route('**/attachments/*/content',async route=>{if(route.request().method()==='PUT')await held;await route.continue();});
- await pasteFiles();const uploading=alice.locator('[data-image-status=uploading]');await uploading.waitFor();const id=await uploading.getAttribute('data-image-attachment'),block=await uploading.getAttribute('data-block-id');
+ await pasteFiles();
+ const placeholder=surface(alice).locator('[data-image-attachment]');await placeholder.waitFor();
+ const id=await placeholder.getAttribute('data-image-attachment'),block=await placeholder.getAttribute('data-block-id');
+ check(await alice.locator('.image-upload-notice').count()===0,'pasting starts image work inside the image block');
+ await saved(alice);
+ await charlie.locator('[data-image-attachment="'+id+'"]').waitFor();
+ check(await charlie.locator('[data-image-attachment="'+id+'"] img').count()===0,'a collaborator sees the saved placeholder before reservation');
+ releaseReservation();
+ const uploading=alice.locator('[data-image-status=uploading]');await uploading.waitFor();
  await alice.waitForFunction(id=>{const i=document.querySelector('[data-image-attachment="'+id+'"] img');return i?.complete&&i.naturalWidth>0;},id);
  const local=await uploading.locator('img').getAttribute('src');check(local.startsWith('blob:'),'image paste displays local pixels while upload is held');
  check(await uploading.locator('[role=progressbar]').count()===1,'upload progress is separate from the visible image');
@@ -77,15 +87,16 @@ try{
  let releaseRemote;const remote=new Promise(resolve=>releaseRemote=resolve);await alice.route('**/attachments/'+id+'/image',async route=>{if(route.request().method()==='GET')await remote;await route.continue();});
  releaseUpload();await alice.locator('[data-image-attachment="'+id+'"][data-image-status=loading]').waitFor();check(await alice.locator('[data-image-attachment="'+id+'"] img').getAttribute('src')===local,'server preparation does not remove the local preview while remote bytes are pending');
  releaseRemote();await ready(alice,id);await ready(charlie,id);await saved(alice);
+ await alice.unroute('**/attachments');
  check(!(await alice.locator('[data-image-attachment="'+id+'"] img').getAttribute('src')).startsWith('blob:'),'successful remote decode replaces the local URL');
  check(await alice.evaluate(url=>window.__releasedImageUrls.includes(url),local),'replaced local object URL is released');
  const doc=await(await alice.context().request.get(baseURL+'/api/documents/welcome')).json();check(!JSON.stringify(doc).includes('blob:'),'blob URLs never enter the saved document response');
  await alice.unroute('**/attachments/*/content');await alice.unroute('**/attachments/'+id+'/image');
  await surface(alice).focus();await alice.keyboard.press('ControlOrMeta+z');await alice.locator('[data-block-id="'+block+'"]').waitFor({state:'detached'});check((await state()).text==='Prefix suffix','one undo restores the exact prose after image paste');await alice.keyboard.press('ControlOrMeta+Shift+z');await ready(alice,id);
  await replace('Select this tail');await select(0,11);await pasteFiles(['first.png','second.png']);await alice.waitForFunction(()=>document.querySelectorAll('[data-image-attachment]').length===2);
+ for(const attachment of await alice.locator('[data-image-attachment]').evaluateAll(nodes=>nodes.map(n=>n.dataset.imageAttachment)))await ready(alice,attachment);
  const names=await alice.locator('[data-image-attachment] img').evaluateAll(nodes=>nodes.map(n=>n.alt));check(JSON.stringify(names)===JSON.stringify(['first.png','second.png']),'multiple pasted images preserve clipboard order');
  check((await state()).text.endsWith(' tail'),'image paste replaces only the selected text');
- for(const attachment of await alice.locator('[data-image-attachment]').evaluateAll(nodes=>nodes.map(n=>n.dataset.imageAttachment)))await ready(alice,attachment);
  await alice.context().grantPermissions(['clipboard-read','clipboard-write']);
  await replace('Native clipboard');await select(7);
  await alice.evaluate(async bytes=>{await navigator.clipboard.write([new ClipboardItem({'image/png':new Blob([Uint8Array.from(bytes)],{type:'image/png'})})]);},[...sample]);
@@ -128,20 +139,43 @@ try{
  await select(0,6);
  const corruptRemote='https://127.0.0.1/private.png';
  const rich='<div data-lark-html-role="root"><p>Before image</p><table><tr><td><p>Image in cell</p><img src="'+corruptRemote+'" data-lark-image-uri="fixture" alt="Cell picture"><p>After image in cell</p></td></tr></table><p>After table</p></div>';
+ let releasePreparation;const preparationHeld=new Promise(resolve=>releasePreparation=resolve);
+ await alice.route('**/attachments/*/image',async route=>{if(route.request().method()==='POST')await preparationHeld;await route.continue();});
  await pasteFiles(['copied-cell.png'],{'text/html':rich});
  const cellImage=surface(alice).locator('[data-table-cell] [data-image-attachment]');
  await cellImage.waitFor();
- const copiedCellId=await cellImage.getAttribute('data-image-attachment');
+ const copiedCellId=await cellImage.getAttribute('data-image-attachment'), copiedBlockId=await cellImage.getAttribute('data-block-id');
+ await surface(alice).getByText('After table',{exact:true}).waitFor();
+ check(await cellImage.getAttribute('data-image-status')!=='ready'&&
+   await alice.locator('.image-upload-notice').count()===0,'mixed rich paste inserts its complete structure before the image is prepared');
+ await surface(alice).getByText('After table',{exact:true}).click();
+ await alice.keyboard.press('End');
+ await alice.keyboard.insertText(' while loading');
+ await surface(alice).getByText('After table while loading',{exact:true}).waitFor();
+ releasePreparation();
  await ready(alice,copiedCellId);
+ await alice.unroute('**/attachments/*/image');
+ check(await cellImage.getAttribute('data-block-id')===copiedBlockId &&
+   await cellImage.locator('[data-image-view]').count()===1,'preparation makes the original image block viewable');
  check(await cellImage.locator('img').getAttribute('alt')==='Cell picture' &&
    (await state()).text.includes('Before image')&&(await state()).text.includes('After image in cell'),'image files preserve the surrounding Feishu prose and table cell position');
+ await alice.keyboard.press('ControlOrMeta+z');
+ await surface(alice).getByText('After table',{exact:true}).waitFor();
  await alice.keyboard.press('ControlOrMeta+z');
  await cellImage.waitFor({state:'detached'});
  check((await state()).text==='Source','rich paste undoes as one edit');
  await select(0,6);
+ let releaseImport;const importHeld=new Promise(resolve=>releaseImport=resolve);
+ await alice.route('**/attachments/remote-image',async route=>{await importHeld;await route.continue();});
  await pasteFiles([],{'text/html':rich});
- await surface(alice).locator('[data-table-cell]').getByText('Cell picture',{exact:true}).waitFor();
- check((await state()).text.includes('After table')&&await cellImage.count()===0,'unavailable remote images fall back in place and keep adjoining blocks');
+ await surface(alice).getByText('After table',{exact:true}).waitFor();
+ await cellImage.locator('.blocks-image-placeholder').waitFor();
+ const remoteBlock=await cellImage.getAttribute('data-block-id');
+ check(await cellImage.locator('img').count()===0,'remote image paste uses a placeholder in the original document position');
+ releaseImport();
+ await cellImage.locator('.blocks-image-error').waitFor();
+ await alice.unroute('**/attachments/remote-image');
+ check(await cellImage.getAttribute('data-block-id')===remoteBlock,'an unavailable remote image keeps its original block and retry action');
  if(process.env.OURDOCS_TEST_REMOTE_IMAGE_URL){
   await replace('Remote source');await select(0,13);
   await pasteFiles([],{'text/html':rich.replace(corruptRemote,process.env.OURDOCS_TEST_REMOTE_IMAGE_URL)});
@@ -171,8 +205,8 @@ try{
  const mediaCell=surface(alice).locator('blockquote li > [data-list-content] td[colspan="2"]');
  await mediaCell.locator('img[alt="Second diagram"]').waitFor();
  const blockOrder=await mediaCell.evaluate(cell=>[...cell.querySelectorAll('[data-block-id]')].map(block=>
-  block.querySelector('img')?.alt ?? block.textContent.trim()));
- check(blockOrder.join('|')==='Media reviewed|Before inline|Inline diagram|Between images|Unavailable diagram|const afterFailure = true;|Second diagram|After second' &&
+  block.matches('[data-image-status=failed]') ? '(failed image)' : block.querySelector('img')?.alt ?? block.textContent.trim()));
+ check(blockOrder.join('|')==='Media reviewed|Before inline|Inline diagram|Between images|(failed image)|const afterFailure = true;|Second diagram|After second' &&
   await mediaCell.locator('[data-todo-checkbox]').isChecked() &&
   await mediaCell.locator('blockquote img[alt="Inline diagram"]').count()===1 &&
   await mediaCell.locator('em').textContent()==='Between images',
@@ -213,7 +247,7 @@ try{
  await replace('Grid source');
  await select(0,11);
  await pasteFiles([],{'text/html':rich});
- await surface(alice).locator('[data-table-cell]').getByText('Cell picture',{exact:true}).waitFor();
+ await surface(alice).locator('[data-table-cell]').getByText('After image in cell',{exact:true}).waitFor();
  const gridTable=surface(alice).locator('[data-table-id]');
  await selectWholeTable(gridTable);
  const gridHtml='<div data-lark-html-role="root"><table><tr><td><p>Grid destination</p><img alt="Grid picture" src="data:image/png;base64,'+sample.toString('base64')+'"></td></tr></table></div>';
@@ -240,6 +274,42 @@ try{
  check(await retry.evaluate(button=>{const image=button.closest('[data-image-attachment]').getBoundingClientRect(),r=button.getBoundingClientRect();return r.width>=72&&r.height>=32&&r.left>=image.left&&r.right<=image.right&&r.top>=image.top&&r.bottom<=image.bottom&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===button;}),'narrow cell image errors retain a fully visible and hit-testable retry button');
  const retryUpload=alice.waitForRequest(req=>req.method()==='PUT'&&req.url().includes('/attachments/'+failedId+'/content'));
  await failed.getByRole('button',{name:'Try again',exact:true}).click();await retryUpload;await ready(alice,failedId);check(await alice.locator('[data-image-attachment]').count()===1,'retry retains one image block and the attachment identity');await alice.unroute('**/attachments/*/content');
+ await replace('Repeated image paste');
+ const reservedNames = [];
+ await alice.route('**/attachments', async route => {
+  if (route.request().method() === 'POST') reservedNames.push(route.request().postDataJSON().filename);
+  await route.continue();
+ });
+ let lastDeletedIds = [];
+ for (let round = 0; round < 3; round++) {
+  let releaseHeldUpload;
+  const holdUpload = new Promise(resolve => { releaseHeldUpload = resolve; });
+  await alice.route('**/attachments/*/content', async route => {
+   if (route.request().method() === 'PUT') await holdUpload;
+   await route.continue().catch(() => {});
+  });
+  const uploadingRequest = alice.waitForRequest(req => req.method() === 'PUT' && req.url().endsWith('/content'));
+  await pasteFiles([`active-${round}.png`, `queued-${round}.png`]);
+  const uploadRequest = await uploadingRequest;
+  const blocks = surface(alice).locator('[data-image-attachment]');
+  await alice.waitForFunction(() => document.querySelectorAll('.blocks-surface [data-image-attachment]').length === 2);
+  lastDeletedIds = await blocks.evaluateAll(nodes => nodes.map(node => node.dataset.imageAttachment));
+  const activePreview = await blocks.first().locator('img').getAttribute('src');
+  const stopped = alice.waitForEvent('requestfailed', { predicate: req => req === uploadRequest, timeout: 10000 });
+  await surface(alice).focus();
+  await alice.keyboard.press('ControlOrMeta+a');
+  await alice.keyboard.press('Backspace');
+  await blocks.first().waitFor({state:'detached'});
+  await stopped;
+  releaseHeldUpload();
+  await alice.unroute('**/attachments/*/content');
+  check(await alice.evaluate(url => window.__releasedImageUrls.includes(url), activePreview), 'deleting a pending block releases its local preview');
+ }
+ check(JSON.stringify(reservedNames) === JSON.stringify(['active-0.png', 'active-1.png', 'active-2.png']), 'repeated paste skips queued uploads when their blocks were deleted');
+ await alice.keyboard.press('ControlOrMeta+z');
+ for (const restored of lastDeletedIds) await ready(alice, restored);
+ check(await surface(alice).locator('[data-image-attachment]').count() === 2, 'undo restores the two original blocks and resumes their transfers');
+ await alice.unroute('**/attachments');
  await replace('Internal');await select(0,8);
  const copied=await surface(alice).evaluate(el=>JSON.parse(document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).clipboard(JSON.stringify({kind:'copy',internal:'',html:'',text:'',plain:false}))));
  await select(8);await pasteFiles(['ignored.png'],{'application/x-ourdocs-fragment+json':copied.internal});await alice.waitForFunction(()=>document.querySelector('.blocks-surface').textContent.includes('InternalInternal'));check(await alice.locator('[data-image-attachment]').count()===0&&(await state()).leaves.map(l=>l.text).join('')==='InternalInternal','internal rich fragments take precedence over clipboard file representations');

@@ -108,10 +108,10 @@ fn render_image(
         class="blocks-image-placeholder",
         @html.span(
           attrs=@html.Attrs::build().role("status"),
-          if display.status == "uploading" {
-            labels.uploading
-          } else {
-            labels.loading
+          match display.status {
+            "uploading" => labels.uploading
+            "processing" => labels.processing
+            _ => labels.loading
           },
         ),
       )

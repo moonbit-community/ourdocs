@@ -111,6 +111,65 @@ test "image document saves require same-document attachment identities and prote
 }
 
 ///|
+test "clipboard placeholders save before reservation and retain document scope" {
+  let (store, alice, _, _) = attachment_test_setup()
+  defer store.close()
+  let nonce = "3".repeat(32)
+  let id = @core.clipboard_attachment_id("welcome", alice.id, nonce)
+  let content = store.document_state(alice, "welcome").unwrap()
+  let session = @collab.Session::join(
+    client_id=832UL,
+    @base64.decode(content.state),
+  ).unwrap()
+  defer session.destroy()
+  session.dispatch(InsertImage(@core.ImageAttributes::new(id, "Clipboard")))
+  let update = @base64.encode(session.export_update())
+  assert_true(
+    store.save_document_state(alice, "welcome", update, 7, content.revision)
+    is Saved(_),
+  )
+  assert_true(
+    store.save_document_state(
+      alice,
+      "product-notes",
+      update,
+      7,
+      store.document_state(alice, "product-notes").unwrap().revision,
+    )
+    is Invalid,
+  )
+  assert_true(
+    try {
+      store.attachment(alice, "welcome", id, 1000L) |> ignore
+      false
+    } catch {
+      AttachmentMissing => true
+      _ => false
+    },
+  )
+  let reserve = fn(now) raise {
+    store.reserve_attachment(
+      alice,
+      "welcome",
+      nonce,
+      "clipboard.png",
+      100,
+      "a".repeat(64),
+      "image/png",
+      attachment_test_limits(),
+      now,
+      clipboard=true,
+    )
+  }
+  let (attachment, created) = reserve(1000L)
+  assert_true(created)
+  assert_eq(attachment.id, id)
+  let (retried, created) = reserve(1001L)
+  assert_false(created)
+  assert_eq(retried.id, id)
+}
+
+///|
 test "image representation commits are immutable authorized and quota checked" {
   let (store, alice, bob, charlie) = attachment_test_setup()
   defer store.close()
