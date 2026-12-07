@@ -43,6 +43,11 @@ extern "js" fn local_transaction(
   #|   transaction.oncomplete = () => resolve(JSON.stringify(result));
   #|   transaction.onabort = transaction.onerror = () => reject(transaction.error);
   #|   if (operation === 'put') records.put(value, key);
+  #|   else if (operation === 'put-records') {
+  #|     try {
+  #|       for (const record of JSON.parse(value)) records.put(record.value, record.key);
+  #|     } catch { transaction.abort(); }
+  #|   }
   #|   else if (operation === 'acknowledge') {
   #|     const payload = JSON.parse(value);
   #|     const current = records.get(key);
@@ -340,19 +345,29 @@ async fn commit_baseline(
 }
 
 ///|
-fn write_baseline(
+fn refresh_baseline(
   owner : String,
   path : String,
-  baseline : String,
+  revision : Int32,
   records : Array[LocalRecord],
   done : (Bool) -> Unit,
 ) -> Unit {
   local_completion(
     @js.Promise::from_async(() => {
-      if commit_baseline(owner, path, baseline, records) {
-        "true"
-      } else {
-        "false"
+      try {
+        let response : Response = @json.from_json(
+          @json.parse(fetch_response(path, "GET", "", owner).wait()),
+        )
+        guard response.status == 200 else { return "false" }
+        let baseline : DocumentData = @json.from_json(response.data)
+        guard baseline.content.revision >= revision else { return "false" }
+        if commit_baseline(owner, path, response.data.stringify(), records) {
+          "true"
+        } else {
+          "false"
+        }
+      } catch {
+        _ => "false"
       }
     }),
     raw => done(raw == "true"),

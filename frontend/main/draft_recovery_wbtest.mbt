@@ -55,6 +55,48 @@ test "invalid recovery records stay separate from valid recoverable content" {
 }
 
 ///|
+test "incremental draft replay follows dependencies across journal rows and isolates a missing writer prefix" {
+  let base = @collab.Session::new(client_id=8300UL, initial={
+    blocks: [Text("body", Paragraph, [{ text: "Base", marks: [], }])],
+  }).unwrap()
+  defer base.destroy()
+  let initial = base.export_update()
+  let alice = @collab.Session::join(client_id=8301UL, initial).unwrap()
+  let bob = @collab.Session::join(client_id=8302UL, initial).unwrap()
+  defer alice.destroy()
+  defer bob.destroy()
+  let updates = []
+  alice.observe_updates("test", bytes => updates.push(bytes))
+  bob.dispatch(Insert("Remote "))
+  alice.receive(bob.diff(base.state_vector()).unwrap()).unwrap()
+  alice.dispatch(Select(6, 6))
+  alice.dispatch(Insert(" draft"))
+  let first : LocalRecord = {
+    key: "alice:0",
+    value: body_updates_value([updates[0]]),
+  }
+  let second : LocalRecord = {
+    key: "alice:1",
+    value: body_updates_value([updates[1]]),
+  }
+  let replay = @collab.Session::join(client_id=8303UL, initial).unwrap()
+  defer replay.destroy()
+  let (restored, failed) = restore_body(replay, [second, first])
+  assert_false(failed)
+  assert_true(restored == [second, first])
+  assert_eq(replay.view().snapshot.document, alice.view().snapshot.document)
+
+  let safe = @collab.Session::join(client_id=8304UL, initial).unwrap()
+  defer safe.destroy()
+  let legacy = body_record(base, "legacy")
+  let (restored, failed) = restore_body(safe, [second, legacy])
+  assert_true(failed)
+  assert_true(restored == [legacy])
+  assert_false(safe.has_pending_updates())
+  assert_eq(safe.view().snapshot.document, base.view().snapshot.document)
+}
+
+///|
 test "cached baselines retain independently newer body, title, and contributor revisions" {
   let document : Document = {
     id: "doc",

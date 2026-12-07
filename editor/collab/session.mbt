@@ -59,7 +59,7 @@ pub fn Session::join(
       if entries(store).is_empty() {
         store.destroy()
         Err("Initial update does not contain a block document.")
-      } else if store.document().validate() is Some(error) {
+      } else if store.document(cache_entries=true).validate() is Some(error) {
         store.destroy()
         Err(error)
       } else {
@@ -71,7 +71,7 @@ pub fn Session::join(
 ///|
 fn make_session(store : Store, client_id : UInt64, read_only : Bool) -> Session {
   let state = @core.State::new(
-    store.document(),
+    store.document(cache_entries=true),
     read_only~,
     prefix=client_id.to_string(),
   ).unwrap()
@@ -164,7 +164,7 @@ fn Session::refresh_at_anchors(
 ) -> @core.State {
   let store = self.store
   self.state.refresh(
-    store.document(),
+    store.document(cache_entries=true),
     selection,
     empty_inline_code_points=empty_codes.map(item => {
       let (point, anchor) = item
@@ -259,7 +259,7 @@ pub fn Session::dispatch(
         )
         selection = planned.selection
         typing = time.map(now => (now, selection.focus))
-        next = step.refresh(self.store.document(), selection)
+        next = step.refresh(self.store.document(cache_entries=true), selection)
       }
       next
     }
@@ -307,6 +307,14 @@ pub fn Session::receive(self : Session, update : Bytes) -> Result[Unit, String] 
 }
 
 ///|
+/// Index the shared text for interactive editing after the initial load.
+pub fn Session::index_text(self : Session) -> Unit {
+  if !self.disposed {
+    self.store.index_text()
+  }
+}
+
+///|
 pub fn Session::observe(
   self : Session,
   key : String,
@@ -340,6 +348,14 @@ pub fn Session::export_update(self : Session) -> Bytes {
 }
 
 ///|
+/// Combine incremental packets for replay against a cached document baseline.
+pub fn merge_updates(updates : Array[Bytes]) -> Result[Bytes, String] {
+  Ok(@yrs.merge_updates_v1(updates)) catch {
+    _ => Err("Invalid collaborative update.")
+  }
+}
+
+///|
 pub fn Session::state_vector(self : Session) -> Bytes {
   self.store.state_vector()
 }
@@ -347,6 +363,24 @@ pub fn Session::state_vector(self : Session) -> Bytes {
 ///|
 pub fn Session::diff(self : Session, vector : Bytes) -> Result[Bytes, String] {
   self.store.diff(vector)
+}
+
+///|
+/// Encode against a disposable replica so deleted payloads retained for local
+/// undo do not count toward a large outbound update's size.
+pub fn Session::compact_diff(
+  self : Session,
+  vector : Bytes,
+) -> Result[Bytes, String] {
+  let doc = @yrs.Doc(client_id=0UL, skip_gc=false, cleanup_formatting=false)
+  defer doc.destroy()
+  try {
+    let remote = @yrs.StateVector::decode_v1(vector)
+    doc.apply_update_v1(self.export_update())
+    Ok(doc.encode_diff_v1(remote))
+  } catch {
+    _ => Err("Invalid collaborative update.")
+  }
 }
 
 ///|

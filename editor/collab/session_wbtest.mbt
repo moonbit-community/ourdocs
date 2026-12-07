@@ -29,6 +29,31 @@ fn exchange(a : Session, b : Session) -> Unit raise {
 }
 
 ///|
+test "compacted deltas merge concurrent edits and preserve local undo" {
+  let (a, b) = pair()
+  defer a.destroy()
+  defer b.destroy()
+  let vector = b.state_vector()
+  let inserted = "retained".repeat(2048)
+  a.dispatch(Replace(2, 2, inserted))
+  a.dispatch(Replace(2, 2 + inserted.length(), ""))
+  b.dispatch(Replace(4, 4, "REMOTE"))
+  let compact = a.compact_diff(vector).unwrap()
+  assert_true(compact.length() < a.diff(vector).unwrap().length())
+  let concurrent = b.diff(vector).unwrap()
+  b.receive(compact).unwrap()
+  a.receive(concurrent).unwrap()
+  assert_eq(b.state_vector(), a.state_vector())
+  assert_eq(b.view().snapshot.document, a.view().snapshot.document)
+  a.dispatch(Undo)
+  b.receive(a.diff(b.state_vector()).unwrap()).unwrap()
+  let restored = a.view().snapshot.document
+  assert_true(restored.plain_text().contains(inserted))
+  assert_true(restored.plain_text().contains("REMOTE"))
+  assert_eq(b.view().snapshot.document, restored)
+}
+
+///|
 test "domain projection and operations preserve split merge marks and quote paths" {
   let a = Session::new(client_id=1UL, initial=sample()).unwrap()
   assert_eq(a.view().snapshot.document, sample())

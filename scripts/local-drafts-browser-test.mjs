@@ -113,6 +113,12 @@ async function bodySynced(target = page) {
   await target.locator('[data-connection-status="connected"]').waitFor({ state: 'attached' });
   await target.locator('[data-body-save-status="saved"]').waitFor({ state: 'attached' });
 }
+async function waitForBodyJournalCleanup() {
+  const deadline = Date.now() + 8000;
+  while ((await records(page, 'body:alice:welcome:')).length && Date.now() < deadline) {
+    await page.waitForTimeout(50);
+  }
+}
 async function reconnect() {
   await context.setOffline(false);
   await page.keyboard.press('ControlOrMeta+s');
@@ -155,11 +161,18 @@ try {
     delete document.hidden;
   });
   await bodyLocal();
-  check((await records(page, 'body:alice:welcome:')).length === 1, 'hiding the page checkpoints even before the pause elapses');
+  const firstBodyCheckpoint = await records(page, 'body:alice:welcome:');
+  check(firstBodyCheckpoint.length === 1, 'hiding the page checkpoints even before the pause elapses');
+  const incrementalDraft = JSON.parse(firstBodyCheckpoint[0].value);
+  check(incrementalDraft.version === 2 && incrementalDraft.updates.length > 0, 'the checkpoint persists transaction updates as a versioned journal');
   await page.evaluate(() => {
     Date.now = window.__draftRealNow;
     delete window.__draftRealNow;
   });
+  await insert(page, 'SECOND OFFLINE CHECKPOINT ');
+  await bodyLocal();
+  const journal = await records(page, 'body:alice:welcome:');
+  check(journal.length === 2 && journal.some(record => record.key === firstBodyCheckpoint[0].key && record.value === firstBodyCheckpoint[0].value), 'a later checkpoint appends and preserves the earlier recovery row');
   await page.getByRole('button', { name: /^Edit title:/ }).click();
   await titleInput().fill('Offline title draft');
   await page.locator('[data-title-local-status="saved"]').waitFor({ state: 'attached' });
@@ -180,7 +193,7 @@ try {
   await page.waitForTimeout(50);
   check(await page.evaluate(() => window.__titleWrites.every(value => !value.includes('zhongwen'))), 'compositionend preceding the final input never checkpoints pinyin');
   await page.evaluate(() => { IDBObjectStore.prototype.put = window.__draftOriginalPut; });
-  check((await records(page, 'body:alice:welcome:')).length === 1, 'unsynced body has its own durable writer record');
+  check((await records(page, 'body:alice:welcome:')).length === 2, 'unsynced body keeps its durable writer journal');
   check((await records(page, 'title:alice:welcome:')).length === 1, 'title draft is stored separately from body changes');
   await page.screenshot({ path: join(directory, 'offline-desktop.png'), fullPage: true });
   await page.close({ runBeforeUnload: false });
@@ -188,7 +201,7 @@ try {
   await openDocument();
   await page.waitForFunction(() => document.querySelector('.blocks-surface')?.textContent.includes('LOCAL OFFLINE 中文 🚀 '));
   check(await titleInput().inputValue() === 'Offline title draft', 'forced page close and offline reopen recover the title draft');
-  check((await page.locator('.blocks-surface').textContent()).includes('LOCAL OFFLINE 中文 🚀 '), 'offline app shell and body restore after page close');
+  check((await page.locator('.blocks-surface').textContent()).includes('SECOND OFFLINE CHECKPOINT LOCAL OFFLINE 中文 🚀 '), 'offline reopening replays both body checkpoints');
   check(await page.getByRole('alert').filter({ hasText: 'Offline' }).count() === 1, 'offline identity is disclosed instead of claiming online authorization');
 
   await insert(remote, 'REMOTE CONCURRENT '); await bodySynced(remote);
@@ -211,6 +224,7 @@ try {
   await page.getByRole('button', { name: 'Save my title', exact: true }).click();
   await titleButton('Offline title draft').waitFor();
   await page.waitForFunction(() => document.querySelector('[data-body-local-status]')?.dataset.bodyLocalStatus === 'ready');
+  await waitForBodyJournalCleanup();
   check((await records(page, 'body:alice:welcome:')).length === 0, 'matching durable server acknowledgement clears recovered body records');
   check((await records(page, 'title:alice:welcome:')).length === 0, 'explicit title save clears only its recovered title record');
   await page.reload(); await bodySynced(); await titleButton('Offline title draft').waitFor();
@@ -234,7 +248,8 @@ try {
     for (const [socket, data] of window.__draftAcks.splice(0)) socket.dispatchEvent(new MessageEvent('message', { data }));
   });
   await bodySynced();
-  await page.waitForTimeout(100);
+  check((await records(page, 'body:alice:welcome:')).length > 0, 'acknowledged edits remain in the journal until idle baseline refresh');
+  await waitForBodyJournalCleanup();
   check((await records(page, 'body:alice:welcome:')).length === 0, 'the matching final acknowledgement clears the current writer record');
 
   // Server acknowledgement must not remove the outbox before its replacement
@@ -247,7 +262,7 @@ try {
     };
   });
   await insert(page, 'ACK BASELINE MUST SURVIVE '); await bodySynced();
-  await page.waitForTimeout(100);
+  await page.locator('[data-body-local-status="error"]').waitFor({ state: 'attached' });
   check((await records(page, 'body:alice:welcome:')).length > 0, 'failed acknowledged-baseline write retains the recovery outbox');
   await disconnect(); await page.close({ runBeforeUnload: false });
   page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
@@ -267,7 +282,7 @@ try {
   });
   await late.goto(baseURL + '/documents/welcome'); await fetchedOld;
   await insert(page, 'NEWER ACKNOWLEDGED BASELINE '); await bodySynced();
-  await page.waitForTimeout(100);
+  await waitForBodyJournalCleanup();
   const newestBaseline = JSON.parse((await records(page, 'cache:alice:%2Fapi%2Fdocuments%2Fwelcome'))[0].value).content.revision;
   releaseOld(); await late.locator('.blocks-surface').waitFor();
   check(JSON.parse((await records(page, 'cache:alice:%2Fapi%2Fdocuments%2Fwelcome'))[0].value).content.revision >= newestBaseline, 'a delayed document GET cannot downgrade a newer acknowledged offline baseline');

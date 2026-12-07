@@ -95,7 +95,6 @@ fn mounted_document_editor(
   let provider = LiveProvider::new(session, key, data.document.id, data.content)
   provider.read_only = read_only
   provider.owner = owner
-  provider.document = Some(data.document)
   if data.contributors is Some(contributors) {
     provider.view = { ..provider.view, contributors, }
   }
@@ -105,6 +104,7 @@ fn mounted_document_editor(
   provider.recovery_error = records.failed || invalid
   if !restored.is_empty() {
     provider.generation = 1
+    provider.local_generation = 1
   }
   let (saved, emit) = @rabbita.create_state_with_init(
     init=_ => (provider.view, @rabbita.none),
@@ -187,7 +187,6 @@ fn mounted_document_editor(
     data.document,
     language,
     @cmd.Emit(document => {
-      provider.document = Some(document)
       local_write(
         "put",
         cache_key(owner, "/api/document-metadata/" + encoded(document.id)),

@@ -9,7 +9,7 @@ A block-based shared document app built with MoonBit. It supports sign-in, share
 - Database interface: moondb 0.3.2, with moonsqlite 0.4.2 for local SQLite storage
 - Password hashing: moonbitlang/x/bcrypt, cost 12, randomly salted
 
-A standalone `ourdocs/blocks` editor provides rich text, a tree document model, and collaboration through `bobzhang/yrs`. The signed-in application uses the editor with authenticated database persistence; the local playground demonstrates in-memory replica exchange. See [Blocks editor](docs/editor.md) for architecture and integration contracts.
+A standalone `ourdocs/blocks` editor provides rich text, a tree document model, and collaboration through `moonbit-community/yrs`. The signed-in application uses the editor with authenticated database persistence; the local playground demonstrates in-memory replica exchange. See [Blocks editor](docs/editor.md) for architecture and integration contracts.
 
 ## Local preview
 
@@ -55,6 +55,23 @@ npm run preview:editor
 Open `http://127.0.0.1:4501` in a desktop browser with CSS Custom Highlights. Native EditContext is preferred; Safari/Firefox use the bundled editor-scoped textarea compatibility adapter. Alice and Bob have separate selections and undo histories. Pause sync, edit both copies, and resume to merge concurrent changes. The playground is in memory and resets on reload; it needs no database or sign-in. Its responsive layout also supports narrow screens, without implying mobile input-method support.
 
 With the playground running, `PLAYWRIGHT_CHANNEL=chrome npm run test:editor:browser` runs browser acceptance checks. Set `OURDOCS_EDITOR_CAPTURE=1` to capture desktop/mobile screenshots under ignored `.preview/editor-screenshots/`. See [Blocks editor](docs/editor.md) for the full test and compatibility contract.
+
+### Edit history stress tests
+
+With the playground running, run `npm run test:editor:history`. Editor CI runs the short sequence with both browser input adapters. The browser generates nested lists, quotes, styled text, and different document sizes from a seed. It mixes clipboard operations, typing, deletion, formatting, and undo, and verifies the second editor reaches the same content. Between rounds it clears the document and measures the same short typing, Enter, and undo sequence. The report compares three initial probes with the last three probes and records individual edit latency and browser long tasks.
+
+```sh
+npm run test:editor:history -- --seed 23 --seed 947 --rounds 20 --scale 2 --strict-growth
+OURDOCS_EDITOR_POLYFILL=1 npm run test:editor:history -- --seed 947 --rounds 20
+```
+
+Use `--app-url http://127.0.0.1:4600` with a dedicated seeded preview to include image placeholders, save acknowledgments, and reload. The suite creates a test document for each seed. With `--settle-every 4`, it waits for synchronization every four rounds and records the saved state size. Without that option it waits at the end, exercising a continuous editing burst.
+
+Pass `--fixture-html` with an HTML clipboard capture ending in a plain paragraph to run the same generated actions against a specific document shape. Keep private captures under `.preview/`. The default fixtures are generated from the seed and contain synthetic data.
+
+Replay a failure with the seed, rounds, scale, and input mode in its `.preview/editor-history-*/` report. An operation exceeding eight seconds stops the run and closes the browser process. Growth is reported when the aged median reaches 200 ms and is at least four times the initial median. Pass `--strict-growth` to make growth a failure, as CI does. Add `--profile` to keep a Chromium CPU profile of the last completed round, including when the following round times out.
+
+Enter probes also record Chromium Event Timing when available, including input delay, event processing, and time to the next paint. The report separately records when the second line appears in the DOM and receives a rendering opportunity. Use `--enter-budget-ms 50` to require both the new line and its paint within 50 ms. For short or unsupported Event Timing samples, the following animation frame serves as a conservative estimate for paint.
 
 ## Development checks
 

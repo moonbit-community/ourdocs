@@ -29,7 +29,7 @@ test "body drafts wait for a pause and keep a deadline during continuous input" 
 }
 
 ///|
-test "failed draft writes keep their retry delay while synced edits need no checkpoint" {
+test "failed checkpoints retain their retry delay until the baseline is durable" {
   let provider = inbox_provider()
   defer provider.session.destroy()
   provider.generation = 1
@@ -38,6 +38,8 @@ test "failed draft writes keep their retry delay while synced edits need no chec
   assert_true(provider.checkpoint_due(1100.0))
   provider.acknowledged = 1
   assert_false(provider.checkpoint_due(1100.0))
+  provider.baseline_pending = true
+  assert_true(provider.checkpoint_due(1100.0))
 }
 
 ///|

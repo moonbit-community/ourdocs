@@ -6,6 +6,22 @@ struct BodyDraft {
 }
 
 ///|
+#derive(@json.FromJson, @json.ToJson)
+priv struct BodyDraftUpdates {
+  version : Int32
+  updates : Array[String]
+}
+
+///|
+fn body_updates_value(updates : Array[Bytes]) -> String {
+  let record : BodyDraftUpdates = {
+    version: 2,
+    updates: updates.map(bytes => @base64.encode(bytes[:])),
+  }
+  @json.ToJson::to_json(record).stringify()
+}
+
+///|
 #derive(Eq, @json.FromJson, @json.ToJson)
 struct TitleDraft {
   version : Int32
@@ -118,18 +134,37 @@ fn restore_body(
 ) -> (Array[LocalRecord], Bool) {
   let restored = []
   let mut failed = false
+  let incremental : Array[(LocalRecord, Bytes)] = []
   for record in records {
     let valid = try {
-      let draft : BodyDraft = @json.from_json(@json.parse(record.value))
+      let raw = @json.parse(record.value)
+      if raw is { "version": Number(2.0, ..), .. } {
+        let draft : BodyDraftUpdates = @json.from_json(raw)
+        let mut size = 0
+        let packets = []
+        for update in draft.updates {
+          size += update.length()
+          guard size <= 2796204 else { fail("Oversized draft update") }
+          packets.push(@base64.decode(update))
+        }
+        guard !packets.is_empty() &&
+          @collab.merge_updates(packets) is Ok(update) else {
+          fail("Invalid draft update")
+        }
+        incremental.push((record, update))
+        continue
+      }
+      let draft : BodyDraft = @json.from_json(raw)
       guard draft.version == 1 && draft.state.length() <= 2796204 else {
         fail("Unsupported draft")
       }
       let bytes = @base64.decode(draft.state)
-      let checked = @collab.Session::join(client_id=client_id(), bytes).unwrap()
+      guard @collab.Session::join(client_id=client_id(), bytes) is Ok(checked) else {
+        fail("Invalid draft")
+      }
       defer checked.destroy()
       guard !checked.has_pending_updates() else { fail("Incomplete draft") }
-      session.receive(bytes).unwrap()
-      true
+      session.receive(bytes) is Ok(_)
     } catch {
       _ => false
     }
@@ -139,5 +174,55 @@ fn restore_body(
       failed = true
     }
   }
+  if !incremental.is_empty() {
+    let updates = incremental.map(entry => entry.1)
+    if replay_body_updates(session, updates) {
+      restored.append(incremental.map(entry => entry.0))
+    } else {
+      // An incomplete writer must not leave missing dependencies in the open
+      // editor. Restore independent writers where possible and keep failed rows.
+      let writers : Map[String, Array[(LocalRecord, Bytes)]] = Map([])
+      for entry in incremental {
+        let key = entry.0.key
+        let writer = key
+          .rev_find(":")
+          .map(index => key[:index].to_owned())
+          .unwrap_or(key)
+        writers.get_or_init(writer, () => []).push(entry)
+      }
+      let mut waiting = writers.values().to_array()
+      while !waiting.is_empty() {
+        let remaining = waiting.filter(entries => {
+          if replay_body_updates(session, entries.map(entry => entry.1)) {
+            restored.append(entries.map(entry => entry.0))
+            false
+          } else {
+            true
+          }
+        })
+        if remaining.length() == waiting.length() {
+          failed = true
+          break
+        }
+        waiting = remaining
+      }
+    }
+  }
   (restored, failed)
+}
+
+///|
+fn replay_body_updates(
+  session : @collab.Session,
+  updates : Array[Bytes],
+) -> Bool {
+  guard @collab.merge_updates(updates) is Ok(merged) &&
+    @collab.Session::join(client_id=client_id(), session.export_update())
+    is Ok(checked) else {
+    return false
+  }
+  defer checked.destroy()
+  checked.receive(merged) is Ok(_) &&
+  !checked.has_pending_updates() &&
+  session.receive(merged) is Ok(_)
 }

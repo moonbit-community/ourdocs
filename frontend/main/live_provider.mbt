@@ -24,6 +24,9 @@ let body_checkpoint_idle_ms = 300.0
 let body_checkpoint_max_delay_ms = 1000.0
 
 ///|
+let body_baseline_idle_ms = 2000.0
+
+///|
 #external
 priv type Socket
 
@@ -64,15 +67,17 @@ struct LiveProvider {
   mut presence_at : Double
   mut notify : () -> Unit
   mut owner : String
-  mut document : Document?
   mut draft_key : String
   mut recovered : Array[LocalRecord]
+  mut draft_packets : Array[Bytes]
+  mut draft_cursor : Int32
+  mut draft_busy : Bool
   mut checkpoint_deadline : Double?
   mut local_generation : Int32
   mut local_error : Bool
   mut recovery_error : Bool
   mut checkpoint_at : Double
-  mut draft_value : String
+  mut baseline_busy : Bool
   mut baseline_pending : Bool
   mut baseline_at : Double
 }
@@ -87,7 +92,7 @@ fn LiveProvider::new(
   {
     session,
     key,
-    path: "/api/documents/\{encoded(id)}/sync",
+    path: "/api/documents/\{encoded(id)}",
     view: {
       connection: "connecting",
       dirty: false,
@@ -131,15 +136,17 @@ fn LiveProvider::new(
     presence_at: 0.0,
     notify: () => (),
     owner: "",
-    document: None,
     draft_key: "",
     recovered: [],
+    draft_packets: [],
+    draft_cursor: 0,
+    draft_busy: false,
     checkpoint_deadline: None,
     local_generation: 0,
     local_error: false,
     recovery_error: false,
     checkpoint_at: 0.0,
-    draft_value: "",
+    baseline_busy: false,
     baseline_pending: false,
     baseline_at: 0.0,
   }
@@ -218,12 +225,13 @@ fn LiveProvider::connect(self : LiveProvider) -> Unit {
   self.sequence = 0
   self.view = { ..self.view, connection: "connecting", error: "", }
   self.last_received = clock_ms()
+  let path = self.path + "/sync"
   self.socket = Some(
     socket_open(
       if self.owner.is_empty() {
-        self.path
+        path
       } else {
-        self.path + "?owner=" + encoded(self.owner)
+        path + "?owner=" + encoded(self.owner)
       },
       (kind, bytes, code, reason) => {
         if !self.alive || self.epoch != epoch {
@@ -321,6 +329,9 @@ fn LiveProvider::drain(self : LiveProvider) -> Unit {
         // Server-to-client order is guaranteed by one bounded queue per socket.
         // An ack for our submitted generation alone can clear local dirty work.
         if packet.revision >= self.view.revision {
+          if packet.revision > self.view.revision && !self.read_only {
+            self.baseline_pending = true
+          }
           self.vector = packet.vector
           self.view = {
             ..self.view,
@@ -411,6 +422,11 @@ fn LiveProvider::flush(self : LiveProvider) -> Unit {
     self.checkpoint()
   }
   let update = match self.session.diff(self.vector) {
+    Ok(update) if update.length() > @sync.max_document_bytes =>
+      self.session.compact_diff(self.vector)
+    result => result
+  }
+  let update = match update {
     Ok(update) => update
     Err(_) => {
       self.disconnect(error="save.invalid")
@@ -439,11 +455,6 @@ fn LiveProvider::tick(self : LiveProvider) -> Unit {
     return
   }
   let now = clock_ms()
-  if self.baseline_pending &&
-    self.generation == self.acknowledged &&
-    now - self.baseline_at >= 1000.0 {
-    self.clear_drafts()
-  }
   if !self.owner.is_empty() && local_user_id() != self.owner {
     if self.socket is Some(_) {
       self.disconnect(error="save.account")
@@ -464,6 +475,9 @@ fn LiveProvider::tick(self : LiveProvider) -> Unit {
     return
   }
   self.drain()
+  if self.baseline_pending && self.ready {
+    self.clear_drafts()
+  }
   if self.generation == self.acknowledged ||
     now - self.last_edit_at >= body_save_delay_ms {
     self.flush()
@@ -490,7 +504,11 @@ fn LiveProvider::start(self : LiveProvider, notify : () -> Unit) -> Unit {
   self.alive = true
   self.notify = notify
   set_unsaved(self.key, self.generation != self.acknowledged)
-  self.session.observe_updates(self.key, _ => {
+  self.session.observe_updates(self.key, update => {
+    if !self.draft_key.is_empty() && !self.read_only {
+      // Remote packets also close causal gaps in an older cached baseline.
+      self.draft_packets.push(update)
+    }
     if self.importing {
       return
     }
@@ -512,7 +530,7 @@ fn LiveProvider::start(self : LiveProvider, notify : () -> Unit) -> Unit {
 
 ///|
 fn LiveProvider::destroy(self : LiveProvider) -> Unit {
-  // Export committed text before releasing yrs; preedit remains memory-only.
+  // Persist committed packets before releasing yrs; preedit remains in memory.
   self.checkpoint()
   self.alive = false
   self.epoch += 1
@@ -533,8 +551,9 @@ fn LiveProvider::destroy(self : LiveProvider) -> Unit {
 
 ///|
 fn LiveProvider::checkpoint_due(self : LiveProvider, now : Double) -> Bool {
-  self.generation != self.acknowledged &&
+  (self.generation != self.acknowledged || self.baseline_pending) &&
   self.local_generation < self.generation &&
+  !self.draft_busy &&
   (match self.checkpoint_deadline {
     Some(deadline) =>
       now >= deadline || now - self.last_edit_at >= body_checkpoint_idle_ms
@@ -543,82 +562,133 @@ fn LiveProvider::checkpoint_due(self : LiveProvider, now : Double) -> Bool {
 }
 
 ///|
+fn LiveProvider::discard_cached_packets(
+  self : LiveProvider,
+  through : Int32,
+) -> Unit {
+  if through > self.draft_cursor {
+    let count = through - self.draft_cursor
+    self.draft_packets = self.draft_packets[count:].to_owned()
+    self.draft_cursor = through
+  }
+}
+
+///|
 fn LiveProvider::checkpoint(self : LiveProvider) -> Unit {
   if self.draft_key.is_empty() ||
-    self.generation == self.acknowledged ||
+    self.draft_busy ||
     self.local_generation >= self.generation ||
-    self.session.view().composing {
+    (self.alive && self.session.view().composing) {
     return
   }
   self.checkpoint_deadline = None
-  let generation = self.generation
   self.checkpoint_at = clock_ms()
-  let bytes = self.session.export_update()
-  if bytes.length() > 2097152 {
-    self.local_error = true
-    self.publish()
+  let generation = self.generation
+  let through = self.draft_cursor + self.draft_packets.length()
+  let records : Array[LocalRecord] = []
+  let batch : Array[Bytes] = []
+  let mut size = 0
+  let mut start = self.draft_cursor
+  for index, bytes in self.draft_packets {
+    let encoded_size = (bytes.length() + 2) / 3 * 4
+    if encoded_size > 2796204 {
+      self.local_error = true
+      self.publish()
+      return
+    }
+    if size + encoded_size > 2796204 {
+      records.push({
+        key: self.draft_key + ":" + start.to_string(),
+        value: body_updates_value(batch),
+      })
+      batch.clear()
+      start = self.draft_cursor + index
+      size = 0
+    }
+    batch.push(bytes)
+    size += encoded_size
+  }
+  if !batch.is_empty() {
+    records.push({
+      key: self.draft_key + ":" + start.to_string(),
+      value: body_updates_value(batch),
+    })
+  }
+  if records.is_empty() {
     return
   }
-  let draft : BodyDraft = { version: 1, state: @base64.encode(bytes[:]), }
-  let value = @json.ToJson::to_json(draft).stringify()
-  self.draft_value = value
-  local_write("put", self.draft_key, value, ok => {
-    if ok {
-      self.local_generation = self.local_generation.max(generation)
-    }
-    self.local_error = !ok
-    if self.alive {
-      if self.acknowledged == self.generation && generation <= self.acknowledged {
-        self.clear_drafts()
+  self.draft_busy = true
+  local_write(
+    "put-records",
+    self.draft_key,
+    @json.to_json(records).stringify(),
+    ok => {
+      self.draft_busy = false
+      if ok {
+        self.discard_cached_packets(through)
+        self.local_generation = generation
+        self.recovered.append(records)
       }
-      self.publish()
-    }
-  })
+      self.local_error = !ok
+      if self.alive {
+        if ok && self.acknowledged == self.generation {
+          self.clear_drafts()
+        }
+        self.publish()
+      } else if ok {
+        self.checkpoint()
+      }
+    },
+  )
 }
 
 ///|
 fn LiveProvider::clear_drafts(self : LiveProvider) -> Unit {
-  if self.session.view().composing {
-    self.baseline_pending = true
+  if self.read_only ||
+    self.draft_key.is_empty() ||
+    (
+      !self.baseline_pending &&
+      self.recovered.is_empty() &&
+      self.draft_packets.is_empty()
+    ) {
     return
   }
+  self.baseline_pending = true
+  let now = clock_ms()
+  if self.baseline_busy ||
+    self.draft_busy ||
+    self.session.view().composing ||
+    self.acknowledged != self.generation ||
+    now - self.last_edit_at < body_baseline_idle_ms ||
+    now - self.baseline_at < body_baseline_idle_ms {
+    return
+  }
+  self.baseline_pending = false
+  self.baseline_busy = true
+  let generation = self.generation
+  let revision = self.view.revision
+  let through = self.draft_cursor + self.draft_packets.length()
   let records = self.recovered.copy()
-  if !self.draft_value.is_empty() {
-    records.push({ key: self.draft_key, value: self.draft_value, })
-  }
-  if self.document is Some(document) {
-    let generation = self.generation
-    let content : StoredState = {
-      state: @base64.encode(self.session.export_update()[:]),
-      schema_version: self.session.required_schema(),
-      revision: self.view.revision,
-      updated_at: self.view.updated_at,
+  self.baseline_at = now
+  // Fetch the server's already encoded revision. An offline cache write only
+  // retires journal rows covered by that revision.
+  refresh_baseline(self.owner, self.path, revision, records, ok => {
+    self.baseline_busy = false
+    if ok {
+      self.local_generation = self.local_generation.max(generation)
+      self.discard_cached_packets(through)
+      let removed = Set::from_array(records.map(record => record.key))
+      self.recovered = self.recovered.filter(record => {
+        !removed.contains(record.key)
+      })
+    } else {
+      self.baseline_pending = true
     }
-    let baseline = Json::object({
-      "document": @json.ToJson::to_json(document),
-      "content": @json.ToJson::to_json(content),
-      "contributors": @json.ToJson::to_json(self.view.contributors),
-    }).stringify()
-    self.baseline_at = clock_ms()
-    write_baseline(
-      self.owner,
-      "/api/documents/" + encoded(document.id),
-      baseline,
-      records,
-      ok => {
-        self.baseline_pending = !ok
-        if ok {
-          self.recovered = self.recovered.filter(current => {
-            !records.any(record => record == current)
-          })
-        }
-        if self.alive && generation == self.generation {
-          self.local_error = !ok
-          self.publish()
-        }
-      },
-    )
-  }
+    if self.alive && generation == self.generation {
+      self.local_error = !ok
+      self.publish()
+    }
+  })
 }
 
 ///|

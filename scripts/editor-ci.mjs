@@ -27,6 +27,7 @@ const inputSuites = [
   'editor-lists-browser-test.mjs',
   'editor-nested-lists-browser-test.mjs',
   'editor-clipboard-browser-test.mjs',
+  'editor-history-browser-test.mjs',
   'editor-toolbar-clipboard-browser-test.mjs',
   'editor-text-drag-browser-test.mjs',
   'editor-formatting-browser-test.mjs',
@@ -116,6 +117,7 @@ async function run(script, overrides = {}) {
   // reap them per suite so a long matrix cannot exhaust the runner's PID limit.
   const command = reaper || process.execPath;
   const args = reaper ? ['-s', '-g', '--', process.execPath, 'scripts/' + script] : ['scripts/' + script];
+  if (script === 'editor-history-browser-test.mjs') args.push('--strict-growth');
   const child = spawn(command, args, {
     cwd: root, env: { ...env, ...diagnostics, ...overrides }, stdio: 'inherit',
   });

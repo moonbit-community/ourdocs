@@ -1,5 +1,5 @@
 import {
   "moonbitlang/core/json",
   "ourdocs/blocks/core",
-  "bobzhang/yrs",
+  "moonbit-community/yrs",
 }
