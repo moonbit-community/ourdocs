@@ -9,7 +9,7 @@ A block-based shared document app built with MoonBit. It supports sign-in, share
 - Database interface: moondb 0.3.2, with moonsqlite 0.4.2 for local SQLite storage
 - Password hashing: moonbitlang/x/bcrypt, cost 12, randomly salted
 
-A standalone `ourdocs/blocks` editor provides rich text, a tree document model, and collaboration through `bobzhang/yrs`. The signed-in application uses the editor with authenticated database persistence; the local playground demonstrates in-memory replica exchange. See [Blocks editor](docs/editor.md) for architecture and integration contracts.
+A standalone `ourdocs/blocks` editor provides rich text, a tree document model, and collaboration through `moonbit-community/yrs`. The signed-in application uses the editor with authenticated database persistence; the local playground demonstrates in-memory replica exchange. See [Blocks editor](docs/editor.md) for architecture and integration contracts.
 
 ## Local preview
 

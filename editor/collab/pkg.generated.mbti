@@ -2,7 +2,7 @@
 package "ourdocs/blocks/collab"
 
 import {
-  "bobzhang/yrs",
+  "moonbit-community/yrs",
   "moonbitlang/core/json",
   "ourdocs/blocks/core",
 }

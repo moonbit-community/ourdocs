@@ -6,7 +6,7 @@
 web
 
 ## Stack
-MoonBit JS with Rabbita on the frontend; MoonBit native with MoonBack on the backend. Database access uses moondb, with moonsqlite / SQLite for local preview. Passwords use moonbitlang/x/bcrypt. The blocks editor uses bobzhang/yrs, with full CRDT state persisted as a SQLite BLOB.
+MoonBit JS with Rabbita on the frontend; MoonBit native with MoonBack on the backend. Database access uses moondb, with moonsqlite / SQLite for local preview. Passwords use moonbitlang/x/bcrypt. The blocks editor uses moonbit-community/yrs, with full CRDT state persisted as a SQLite BLOB.
 
 ## Product Purpose
 A block-based shared document product. Users sign in, enter their shared space, create and browse documents, edit titles, and write rich-text document bodies with automatic saving and recovery across reloads.
