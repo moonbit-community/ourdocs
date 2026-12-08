@@ -217,6 +217,7 @@ pub(all) struct CommentImportThread {
 pub(all) struct CommentMessage {
   id : String
   author : String
+  author_id : String?
   text : String
   created_at : String
 }
