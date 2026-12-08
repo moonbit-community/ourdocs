@@ -532,8 +532,8 @@ try {
   await charlieResolvedHeading.and(charlie.locator('[aria-current="true"]')).waitFor();
   assert.ok(await charlieResolvedHeading.evaluate(heading => document.activeElement === heading));
   await resolvedSummary.press('Space');
+  await resolvedThread.waitFor({ state: 'hidden' });
   assert.equal(await resolvedList(alice).evaluate(element => element.open), false);
-  assert.equal(await resolvedThread.isVisible(), false);
   await resolvedSummary.press('Enter');
   await resolvedThread.waitFor({ state: 'visible' });
   await resolvedSummary.press('Space');

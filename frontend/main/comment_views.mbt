@@ -244,14 +244,17 @@ fn comment_list_view(
         [
           @html.summary(
             class="comment-resolved-trigger",
-            attrs=if resolved_count is Some(count) {
+            attrs=(if resolved_count is Some(count) {
               Attrs::build().attribute(
                 "aria-description",
                 @i18n.text(language, "comments.resolvedCount", count~),
               )
             } else {
               Attrs::build()
-            },
+            }).on_click(event => {
+              event.prevent_default()
+              emit(ResolvedCommentsToggled(!resolved.expanded))
+            }),
             [
               icon("chevron-down"),
               span(@i18n.text(language, "comments.resolvedSection")),

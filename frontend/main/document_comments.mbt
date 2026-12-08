@@ -838,11 +838,13 @@ fn update_comments(
         _ => ({ ..card, error: "comments.loadFailed", }, @rabbita.none)
       }
       let next = state.set_card(id, card)
-      let reveal_resolved = state.selected() == Some(id) &&
-        state.comments_open() &&
-        state.reveal is FollowDiscussion &&
+      let selected = state.selected() == Some(id) && state.comments_open()
+      let first_detail = state.card(id).detail is None
+      let linked = state.reveal is FollowDiscussion
+      let reveal_resolved = selected &&
+        linked &&
         card.detail is Some({ thread: { resolved: true, .. }, .. }) &&
-        (!state.resolved.expanded || state.card(id).detail is None)
+        (!state.resolved.expanded || first_detail || !state.thread_resolved(id))
       let (next, resolved_list) = if reveal_resolved && !next.resolved.expanded {
         load_resolved_comments(
           { ..next, resolved: { ..next.resolved, expanded: true, }, },
@@ -862,14 +864,14 @@ fn update_comments(
       } else {
         next
       }
-      let focus = if reveal_resolved {
-        reveal_comment_card(dialog, id, focus=true)
-      } else if next.comments_open() &&
-        next.replying &&
-        next.selected() == Some(id) &&
-        state.card(id).detail is None &&
-        card.detail is Some({ thread: { resolved: false, .. }, .. }) {
-        reveal_comment_card(dialog, id, focus=true, slot="input")
+      let focus = if selected &&
+        (reveal_resolved || (first_detail && (linked || next.replying))) {
+        reveal_comment_card(
+          dialog,
+          id,
+          focus=true,
+          slot=if next.replying { "input" } else { "thread" },
+        )
       } else {
         @rabbita.none
       }
@@ -1220,7 +1222,12 @@ fn finish_comment_write(
       thread: { ..detail.thread, resolved, },
     })
     let next = {
-      ..state.set_card(id, { ..card, detail, }),
+      ..state.set_card(id, {
+        ..card,
+        detail,
+        ticket: card.ticket + 1,
+        loading: false,
+      }),
       resolved: if resolved {
         { ..state.resolved, expanded: true, }
       } else {
