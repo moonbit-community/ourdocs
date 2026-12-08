@@ -11,13 +11,9 @@ fn comment_message_view(
   }
   let locale = @i18n.locale(language).tag
   let time_attrs = Attrs::build()
+    .tabindex(0)
     .attribute("datetime", message.created_at)
     .data_set("tooltip", comment_absolute_time(message.created_at, locale))
-  let time_attrs = if !is_card_heading {
-    time_attrs.tabindex(0)
-  } else {
-    time_attrs
-  }
   let author_attrs = match message.author_id {
     Some(id) => {
       let attrs = Attrs::build().data_set("comment-author", id)
@@ -505,6 +501,7 @@ fn comment_card_view(
           .on_keydown(event => {
             if event.is_composing() ||
               event.get_default_prevented() ||
+              !comment_heading_key_target(event) ||
               (event.key() != "Enter" && event.key() != " ") {
               return @rabbita.none
             }

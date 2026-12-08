@@ -94,6 +94,10 @@ extern "js" fn click_selects_comment_text(event : @dom.MouseEvent) -> Bool =
   #|}
 
 ///|
+extern "js" fn comment_heading_key_target(event : @dom.KeyboardEvent) -> Bool =
+  #|event => event.target === event.currentTarget
+
+///|
 fn reveal_comment_card(
   dialog : String,
   id : String,
@@ -152,7 +156,11 @@ extern "js" fn paint_comment_range(
   text : String,
   jump : Int32,
 ) -> Unit =
-  #|(id, block, start, end, text, jump) => document[Symbol.for('ourdocs.blocks.input.v1')]?.annotate(id, block, start, end, text, jump)
+  #|(id, block, start, end, text, jump) => {
+  #|  const sheet = document.getElementById(id + '-comments');
+  #|  const covered = sheet?.matches(':modal') ? sheet.offsetHeight : 0;
+  #|  document[Symbol.for('ourdocs.blocks.input.v1')]?.annotate(id, block, start, end, text, jump, covered);
+  #|}
 
 ///|
 extern "js" fn paint_comment_markers(editor : String, markers : String) -> Unit =

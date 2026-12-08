@@ -425,7 +425,9 @@ fn load_expanded_comments(
   if !state.comments_open() {
     return (state, @rabbita.none)
   }
-  let ids = state.visible_threads.copy()
+  let ids = state.visible_threads.filter(id => {
+    !state.collapsed_threads.contains(id)
+  })
   if state.selected() is Some(id) && !ids.contains(id) {
     ids.push(id)
   }
@@ -702,7 +704,9 @@ fn update_comments(
         path,
         owner,
         emit,
-        refresh=!state.card(id).loading,
+        cursor=if origin is CommentLink { "" } else { next.card(id).cursor },
+        refresh=!state.card(id).loading ||
+          (origin is CommentLink && state.card(id).cursor != ""),
       )
       let (next, list) = if next.page is None && !next.loading {
         load_comments(next, path, owner, emit)
@@ -1216,7 +1220,7 @@ fn document_panel_component(
       }
       let open = remembered is Some(_)
       let preferred = if open { Some(panel) } else { None }
-      let remember = if preferred != input.2 {
+      let remember = if !comments_compact() && preferred != input.2 {
         (memory.remember)(preferred)
       } else {
         @rabbita.none
@@ -1306,7 +1310,7 @@ fn document_panel_component(
       } else {
         next
       }
-      let remember = if state.open && !next.open {
+      let remember = if state.open && !next.open && !comments_compact() {
         (memory.remember)(None)
       } else if next.open &&
         (!state.open || state.panel != next.panel) &&

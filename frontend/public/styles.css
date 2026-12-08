@@ -817,7 +817,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
     --document-panel-width: 344px;
     margin-inline-end: calc(var(--document-panel-width) * var(--document-panel-space));
   }
-  .main-panel:is(:has(> .reading-area > .comments-dialog[open]), [data-document-panel-retained="true"]) {
+  .main-panel:is(:has(> .reading-area > .comments-dialog[open]), [data-document-panel-retained="true"]:not(:has(> .reading-area > .comments-dialog))) {
     --document-panel-space: 1;
   }
   .reading-area {
@@ -861,7 +861,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
   .comments-dialog:not([open]):dir(rtl) { transform: translateX(-100%); }
 }
 @media (max-width: 1050px) {
-  .reading-area:has(> .comments-dialog[open][data-document-outline="true"]) {
+  .reading-area:has(> .comments-dialog[open]:is([data-document-outline="true"], [data-show-comments="true"])) {
     padding-block-end: calc(var(--ui-bottom-sheet-height) + 16px);
   }
 }

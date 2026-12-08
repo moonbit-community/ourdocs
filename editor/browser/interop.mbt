@@ -450,7 +450,7 @@ extern "js" fn register(
   #|        label.style.top = `${top}px`;
   #|      }
   #|    };
-  #|    const revealAnnotation = (leaf, current) => {
+  #|    const revealAnnotation = (leaf, current, covered) => {
   #|      const pane = leaf.closest('[data-editor-scrollport]');
   #|      const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
   #|      const nestedScrolls = [];
@@ -498,9 +498,10 @@ extern "js" fn register(
   #|      const frame = pane?.getBoundingClientRect();
   #|      const left = (frame?.left ?? 0) + (pane?.clientLeft ?? 0);
   #|      const top = (frame?.top ?? 0) + (pane?.clientTop ?? 0);
+  #|      const height = pane?.clientHeight ?? innerHeight;
   #|      (pane || window).scrollBy({
   #|        left: nearest(box.left, box.right, left, left + (pane?.clientWidth ?? innerWidth)),
-  #|        top: box.top - top - (pane?.clientHeight ?? innerHeight) * 0.33,
+  #|        top: box.top - top - Math.max(0, height - covered) * 0.33,
   #|        behavior,
   #|      });
   #|    };
@@ -696,7 +697,7 @@ extern "js" fn register(
   #|      const underline = CSS.highlights.get(line);
   #|      if (underline) underline.priority = -1;
   #|      if (annotation.jump > 0 && entry.annotationJump !== annotation.jump) {
-  #|        revealAnnotation(leaf, current);
+  #|        revealAnnotation(leaf, current, annotation.covered);
   #|        entry.annotationJump = annotation.jump;
   #|      }
   #|      if (fallback) return { block: leaf, range: current };
@@ -1877,13 +1878,14 @@ extern "js" fn register(
   #|      if (manager.active === entry && selectionChanged && matchesRender(entry)) paint(entry);
   #|      else schedule(entry);
   #|    };
-  #|    manager.annotate = (id, block, start, end, text, jump) => {
+  #|    manager.annotate = (id, block, start, end, text, jump, covered = 0) => {
   #|      const entry = manager.entries.get(id);
   #|      if (!entry || entry.disposed) return;
   #|      const previous = entry.annotation;
   #|      if (!block && !previous || previous?.block === block && previous.start === start &&
-  #|          previous.end === end && previous.text === text && previous.jump === jump) return;
-  #|      entry.annotation = block ? { block, start, end, text, jump } : null;
+  #|          previous.end === end && previous.text === text && previous.jump === jump &&
+  #|          previous.covered === covered) return;
+  #|      entry.annotation = block ? { block, start, end, text, jump, covered } : null;
   #|      schedule(entry);
   #|    };
   #|    manager.annotateMarkers = (id, raw) => {

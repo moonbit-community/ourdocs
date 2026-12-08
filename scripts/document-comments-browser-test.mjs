@@ -400,6 +400,11 @@ try {
   }).format(new Date(element.dateTime)));
   await commentDate.hover();
   await charlie.locator('[data-ui-tooltip]:visible').getByText(absolute, { exact: true }).waitFor();
+  await charlie.mouse.move(0, 0);
+  await commentHeading.focus();
+  await charlie.keyboard.press('Tab');
+  assert.ok(await commentDate.evaluate(element => document.activeElement === element));
+  await charlie.locator('[data-ui-tooltip]:visible').getByText(absolute, { exact: true }).waitFor();
   const charlieInbox = await responseJson(await charlie.request.get(commentInbox));
   assert.deepEqual(charlieInbox.items.map(item => [item.thread_id, item.comment_kind]), [[thread, 'mention']]);
   assert.deepEqual(await responseJson(await charlie.request.get(notifications)), { items: [], unread: 0 });
@@ -817,6 +822,18 @@ try {
   await cardHeading(bob, anchored).click();
   await cardHeading(bob, anchored).and(bob.locator('[aria-expanded="false"]')).click();
   await expectHighlightedQuote(bob, anchorText);
+  await bob.waitForFunction(() => {
+    const surface = document.querySelector('.blocks-surface');
+    const sheet = document.querySelector('.comments-dialog:modal');
+    const [target] = CSS.highlights.get('ourdocs-annotation-' + surface.id) ?? [];
+    if (!target || !sheet) return false;
+    const range = document.createRange();
+    range.setStart(target.startContainer, target.startOffset);
+    range.setEnd(target.endContainer, target.endOffset);
+    const box = range.getBoundingClientRect();
+    return box.top >= surface.closest('[data-editor-scrollport]').getBoundingClientRect().top &&
+      box.bottom <= sheet.getBoundingClientRect().top;
+  });
   const mobileClose = panel(bob).getByRole('button', { name: 'Close comments', exact: true });
   await mobileClose.click();
   await panel(bob).waitFor({ state: 'hidden' });
