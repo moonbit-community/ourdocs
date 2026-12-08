@@ -55,6 +55,14 @@ pub(all) struct DocumentCommentSummary {
   anchors : Array[CommentAnchor]
   unresolved_count : Int32
   resolved_count : Int32
+  activity : Map[String, CommentThreadActivity]
+}
+
+///|
+#derive(ToJson)
+pub(all) struct CommentThreadActivity {
+  resolved : Bool
+  reply_count : Int32
 }
 
 ///|
@@ -140,14 +148,24 @@ pub fn Store::document_comment_summary(
   guard self.document_access(user, document) is Some(_) else {
     raise AccountError::Missing
   }
-  let counts = self.db.query(
-      "SELECT count(CASE WHEN resolved = 0 THEN 1 END), count(CASE WHEN resolved = 1 THEN 1 END) FROM document_comment_threads WHERE document_id = ?",
+  let activity : Map[String, CommentThreadActivity] = Map([])
+  let mut resolved_count = 0
+  for
+    row in self.db.query(
+      "SELECT t.id, t.resolved, (SELECT count(*) - 1 FROM document_comment_messages m WHERE m.thread_id = t.id) FROM document_comment_threads t WHERE t.document_id = ?",
       [Text(document)],
-    )[0]
+    ) {
+    let resolved = row.int(1) == 1
+    if resolved {
+      resolved_count += 1
+    }
+    activity[row.text(0)] = { resolved, reply_count: row.int(2), }
+  }
   {
     anchors: self.unresolved_comment_anchors(document),
-    unresolved_count: counts.int(0),
-    resolved_count: counts.int(1),
+    unresolved_count: activity.length() - resolved_count,
+    resolved_count,
+    activity,
   }
 }
 

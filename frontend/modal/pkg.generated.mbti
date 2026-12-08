@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn bottom_sheet(String, Array[@html.Html], class~ : String, attrs~ : @html.Attrs, on_close? : @cmd.Cmd, light_dismiss? : Bool, fallback_focus? : String) -> @html.Html
+pub fn bottom_sheet(String, Array[@html.Html], class~ : String, attrs~ : @html.Attrs, on_close? : @cmd.Cmd, on_cancel? : @cmd.Cmd, light_dismiss? : Bool, fallback_focus? : String) -> @html.Html
 
 pub fn close(String) -> @cmd.Cmd
 
@@ -19,7 +19,7 @@ pub fn show(String, opener? : String) -> @cmd.Cmd
 
 pub fn sync_popup_sheet(PopupSheetElement, String, Bool) -> Unit
 
-pub fn view(String, Array[@html.Html], class? : String, attrs? : @html.Attrs, on_close? : @cmd.Cmd, dismissible? : Bool, light_dismiss? : Bool, fallback_focus? : String) -> @html.Html
+pub fn view(String, Array[@html.Html], class? : String, attrs? : @html.Attrs, on_close? : @cmd.Cmd, on_cancel? : @cmd.Cmd, dismissible? : Bool, light_dismiss? : Bool, fallback_focus? : String) -> @html.Html
 
 // Errors
 

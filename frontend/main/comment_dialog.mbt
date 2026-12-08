@@ -75,11 +75,14 @@ fn focus_comment_heading(id : String, slot : String) -> @rabbita.Cmd {
 extern "js" fn focus_comments_slot(id : String, slot : String) -> Unit =
   #|(id, slot) => {
   #|  const dialog = document.getElementById(id);
-  #|  const target = dialog?.querySelector('[data-comment-focus="' + slot + '"]');
+  #|  const scope = slot === 'input' || slot === 'new' ? dialog?.querySelector('.comment-new-card') : dialog;
+  #|  const target = scope?.querySelector('[data-comment-focus="' + slot + '"]');
   #|  if (!target) return;
   #|  if (slot === 'input' || slot === 'new') {
   #|    const body = dialog.querySelector('.comments-body');
-  #|    if (body) body.scrollTop = body.scrollHeight;
+  #|    const frame = body.getBoundingClientRect(), box = target.getBoundingClientRect();
+  #|    if (box.top < frame.top) body.scrollTop += box.top - frame.top - 8;
+  #|    else if (box.bottom > frame.bottom) body.scrollTop += box.bottom - frame.bottom + 8;
   #|  }
   #|  target.focus({ preventScroll: true });
   #|}
@@ -198,6 +201,7 @@ extern "js" fn watch_comments(
   #|      mounts.disconnect();
   #|      size.observe(viewport);
   #|      size.observe(surface);
+  #|      size.observe(dialog);
   #|      panel.observe(dialog, { attributes: true, attributeFilter: ['open', 'data-document-outline', 'data-show-comments'] });
   #|    }
   #|    const showing = dialog.open && dialog.dataset.showComments === 'true';
@@ -205,7 +209,7 @@ extern "js" fn watch_comments(
   #|    wasShowing = showing;
   #|    scrolled = false;
   #|    const ids = showing
-  #|      ? document[Symbol.for('ourdocs.blocks.input.v1')]?.visibleAnnotations(editor) ?? []
+  #|      ? document[Symbol.for('ourdocs.blocks.input.v1')]?.visibleAnnotations(editor, dialog.matches(':modal') ? dialog.offsetHeight : 0) ?? []
   #|      : [];
   #|    const key = ids.join(',');
   #|    if (key !== last) {

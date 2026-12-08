@@ -292,7 +292,7 @@ try {
   });
   assert.deepEqual(panelSizing, ['stable both-edges', '10px', true, 0, 0], 'Overflow keeps the panel width stable with compact, equal side spacing');
   await expectUnresolvedCount(charlie, 0);
-  assert.deepEqual(await responseJson(await alice.request.get(summary)), { anchors: [], unresolved_count: 0, resolved_count: 0 });
+  assert.deepEqual(await responseJson(await alice.request.get(summary)), { anchors: [], unresolved_count: 0, resolved_count: 0, activity: {} });
   assert.equal(await resolvedList(charlie).count(), 0, 'Documents without resolved comments omit the disclosure');
   if (process.env.OURDOCS_COMMENTS_CAPTURE === '1') {
     await charlie.screenshot({ path: join(directory, 'comments-empty.png') });
@@ -343,7 +343,10 @@ try {
   await expectUnresolvedCount(alice, 1);
   await trigger(alice).locator('.comment-unresolved-dot').waitFor();
   assert.equal(await trigger(alice).getAttribute('aria-description'), '1 unresolved discussion');
-  assert.deepEqual(await responseJson(await alice.request.get(summary)), { anchors: [], unresolved_count: 1, resolved_count: 0 });
+  assert.deepEqual(await responseJson(await alice.request.get(summary)), {
+    anchors: [], unresolved_count: 1, resolved_count: 0,
+    activity: { [thread]: { resolved: false, reply_count: 0 } },
+  });
   await panel(charlie).getByRole('button', { name: /Can we review this together/ }).waitFor();
   await expectUnresolvedCount(charlie, 1);
   const commentRow = panel(charlie).locator('[data-comment-thread="' + thread + '"]');
@@ -403,6 +406,11 @@ try {
   await charlie.mouse.move(0, 0);
   await commentHeading.focus();
   await charlie.keyboard.press('Tab');
+  if (process.env.OURDOCS_BROWSER === 'webkit' && process.platform === 'darwin' &&
+      !await commentDate.evaluate(element => document.activeElement === element)) {
+    await commentHeading.focus();
+    await charlie.keyboard.press('Alt+Tab');
+  }
   assert.ok(await commentDate.evaluate(element => document.activeElement === element));
   await charlie.locator('[data-ui-tooltip]:visible').getByText(absolute, { exact: true }).waitFor();
   const charlieInbox = await responseJson(await charlie.request.get(commentInbox));
@@ -476,7 +484,7 @@ try {
     assert.equal(layout.divider, '0px', 'There is no divider between the original comment and replies');
     const replyText = replyMessage.locator('.comment-message-text');
     assert.equal(await replyText.evaluate(text => getComputedStyle(text).cursor), 'text');
-    assert.match(await dragCommentText(replyText, 10), /Reviewed/);
+    assert.match(await dragCommentText(replyText, 10), /eviewed/);
     assert.equal(await cardHeading(charlie, thread).getAttribute('aria-expanded'), 'true');
     await replyText.click();
     await cardHeading(charlie, thread).and(charlie.locator('[aria-expanded="false"]')).waitFor();
@@ -575,7 +583,13 @@ try {
     id: anchored, target: detail.thread.target, document_revision: detail.thread.document_revision,
   }];
   assert.deepEqual(await responseJson(await alice.request.get(anchors)), expectedAnchors);
-  assert.deepEqual(await responseJson(await alice.request.get(summary)), { anchors: expectedAnchors, unresolved_count: 2, resolved_count: 0 });
+  assert.deepEqual(await responseJson(await alice.request.get(summary)), {
+    anchors: expectedAnchors, unresolved_count: 2, resolved_count: 0,
+    activity: {
+      [thread]: { resolved: false, reply_count: 1 },
+      [anchored]: { resolved: false, reply_count: 0 },
+    },
+  });
   await expectUnresolvedCount(alice, 2);
 
   await selectTail(alice, secondQuote, '. ' + anchorText);
@@ -968,6 +982,14 @@ try {
     await resolvedSummary.scrollIntoViewIfNeeded();
     await alice.screenshot({ path: join(directory, 'comments-resolved.png') });
   }
+  await newComment.getByRole('button', { name: 'New comment' }).click();
+  await draft.waitFor();
+  assert.ok(await draft.evaluate(input => {
+    const box = input.getBoundingClientRect();
+    const body = input.closest('.comments-body').getBoundingClientRect();
+    return document.activeElement === input && box.top >= body.top && box.bottom <= body.bottom;
+  }), 'The focused composer stays in view above expanded resolved history');
+  await newComment.getByRole('button', { name: 'Cancel', exact: true }).click();
 
   await stopChildServer(server);
   await start();

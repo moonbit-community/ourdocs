@@ -19,6 +19,14 @@ priv struct CommentSummary {
   anchors : Array[CommentAnchor]
   unresolved_count : Int32
   resolved_count : Int32?
+  activity : Map[String, CommentThreadActivity]?
+}
+
+///|
+#derive(Eq, FromJson)
+priv struct CommentThreadActivity {
+  resolved : Bool
+  reply_count : Int32
 }
 
 ///|
@@ -26,6 +34,7 @@ let empty_comment_summary : CommentSummary = {
   anchors: [],
   unresolved_count: 0,
   resolved_count: None,
+  activity: None,
 }
 
 ///|
@@ -254,7 +263,6 @@ priv enum CommentMsg {
   ToggleDocumentPanel(DocumentPanel, String)
   SelectDocumentPanel(DocumentPanel)
   CloseComments
-  CommentsClosed
   NewComment(Bool)
   OpenComment(String, CommentOrigin)
   CommentLinkCleared
@@ -330,7 +338,11 @@ fn load_resolved_comments(
   emit : @rabbita.Emit[CommentMsg],
 ) -> (Comments, @rabbita.Cmd) {
   let resolved = state.resolved
-  guard state.comments_open() && resolved.expanded else {
+  guard state.comments_open() &&
+    (
+      resolved.expanded ||
+      (state.summary.resolved_count is None && !state.summary_loading)
+    ) else {
     return (state, @rabbita.none)
   }
   let cursor = if resolved.cursor.is_empty() {
@@ -434,7 +446,19 @@ fn load_expanded_comments(
   let mut next = state
   let commands = []
   for id in ids {
-    if !next.card(id).loading {
+    let card = next.card(id)
+    let refresh = refresh &&
+      (match (state.summary.activity, card.detail) {
+        (Some(activity), Some(detail)) =>
+          match activity.get(id) {
+            Some(activity) =>
+              activity.reply_count != detail.thread.reply_count ||
+              activity.resolved != detail.thread.resolved
+            None => true
+          }
+        _ => true
+      })
+    if !card.loading {
       let (loaded, command) = load_comment_card(
         next,
         id,
@@ -467,13 +491,7 @@ fn refresh_comment_panel(
   } else {
     load_resolved_comments(next, path, owner, emit)
   }
-  let (next, cards) = load_expanded_comments(
-    next,
-    path,
-    owner,
-    emit,
-    refresh=true,
-  )
+  let (next, cards) = load_expanded_comments(next, path, owner, emit)
   (next, @rabbita.batch([active, resolved, cards]))
 }
 
@@ -636,17 +654,6 @@ fn update_comments(
           hovered_quote: None,
         },
         change_comments_dialog(dialog, false),
-      )
-    CommentsClosed if state.open =>
-      (
-        {
-          ..state,
-          open: false,
-          pending_link: None,
-          reveal: FollowDiscussion,
-          hovered_quote: None,
-        },
-        @rabbita.none,
       )
     NewComment(range) if can_edit && !state.posting => {
       let draft = state.new_draft
@@ -915,7 +922,23 @@ fn update_comments(
           } else {
             next.resolved
           }
-          ({ ..next, summary, resolved, }, @rabbita.none)
+          let (next, cards) = load_expanded_comments(
+            { ..next, summary, resolved, },
+            path,
+            owner,
+            emit,
+            refresh=true,
+          )
+          if summary.resolved_count is None &&
+            !resolved.loading &&
+            resolved.page is None {
+            let (next, fallback) = load_resolved_comments(
+              next, path, owner, emit,
+            )
+            (next, @rabbita.batch([cards, fallback]))
+          } else {
+            (next, cards)
+          }
         }
         _ => (next, @rabbita.none)
       }

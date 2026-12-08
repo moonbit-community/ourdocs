@@ -214,6 +214,16 @@ fn comment_list_view(
   emit : @rabbita.Emit[CommentMsg],
 ) -> @html.Html {
   let resolved = state.resolved
+  let resolved_count = state.summary.resolved_count
+  let has_resolved = resolved_count.unwrap_or(
+      if resolved.page is Some(page) &&
+        (!page.threads.is_empty() || !resolved.cursor.is_empty()) {
+        1
+      } else {
+        0
+      },
+    ) >
+    0
   @html.fragment([
     comment_list_page(
       state, id, false, language, can_edit, live, ranges, anchor_order, emit,
@@ -230,7 +240,7 @@ fn comment_list_view(
     } else {
       nothing
     },
-    if state.summary.resolved_count is Some(count) && count > 0 {
+    if has_resolved {
       @html.details(
         id=id + "-resolved",
         class="comment-resolved",
@@ -238,18 +248,26 @@ fn comment_list_view(
         [
           @html.summary(
             class="comment-resolved-trigger",
-            attrs=Attrs::build().attribute(
-              "aria-description",
-              @i18n.text(language, "comments.resolvedCount", count~),
-            ),
+            attrs=if resolved_count is Some(count) {
+              Attrs::build().attribute(
+                "aria-description",
+                @i18n.text(language, "comments.resolvedCount", count~),
+              )
+            } else {
+              Attrs::build()
+            },
             [
               icon("chevron-down"),
               span(@i18n.text(language, "comments.resolvedSection")),
-              span(
-                class="document-panel-count",
-                attrs=Attrs::build().aria_hidden("true"),
-                count.to_string(),
-              ),
+              if resolved_count is Some(count) {
+                span(
+                  class="document-panel-count",
+                  attrs=Attrs::build().aria_hidden("true"),
+                  count.to_string(),
+                )
+              } else {
+                nothing
+              },
             ],
           ),
           if !resolved.load_error.is_empty() {
@@ -800,7 +818,7 @@ fn document_panel_view(
     id,
     class="comments-dialog",
     attrs=if state.open { attrs } else { attrs.attribute("inert", "") },
-    on_close=emit(CommentsClosed),
+    on_cancel=emit(CloseComments),
     light_dismiss=false,
     fallback_focus=if compact_document_tools() {
       "reader-actions-trigger"

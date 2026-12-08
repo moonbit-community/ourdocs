@@ -1897,14 +1897,14 @@ extern "js" fn register(
   #|      entry.element?.removeAttribute('data-annotation-hover');
   #|      schedule(entry);
   #|    };
-  #|    manager.visibleAnnotations = id => {
+  #|    manager.visibleAnnotations = (id, covered = 0) => {
   #|      const entry = manager.entries.get(id);
   #|      const surface = entry?.element;
   #|      const viewport = surface?.closest('[data-editor-scrollport]');
   #|      if (!viewport || !entry.annotationTargets?.size) return [];
   #|      const clip = viewport.getBoundingClientRect();
   #|      const left = clip.left + viewport.clientLeft, top = clip.top + viewport.clientTop;
-  #|      const frame = { left, top, right: left + viewport.clientWidth, bottom: top + viewport.clientHeight };
+  #|      const frame = { left, top, right: left + viewport.clientWidth, bottom: top + viewport.clientHeight - covered };
   #|      const visible = [];
   #|      for (const [block, markers] of entry.annotationTargets) {
   #|        if (!block.isConnected || foldedContent(block)) continue;
