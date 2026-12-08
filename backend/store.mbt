@@ -87,6 +87,10 @@ pub fn Store::open(path : String) -> Store raise {
   if version < 2 {
     db.exec_script("PRAGMA user_version = 2;")
   }
+  db.begin_write()
+  errdefer (db.rollback() catch { _ => () })
+  store.refresh_document_search()
+  db.commit()
   store
 }
 

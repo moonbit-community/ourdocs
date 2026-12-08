@@ -429,6 +429,17 @@ test "PostgreSQL preserves CRDT edits, conflicts, and mention occurrences" {
   defer other.close()
   let restored = other.document_state(charlie, document.id).unwrap()
   assert_eq(restored.revision, saved.revision)
+  let hits = other.search_documents(charlie, "product", "协作文档")
+  assert_true(
+    hits
+    .iter()
+    .any(hit => {
+      hit.id == document.id && hit.snippet.iter().any(part => part.matched)
+    }),
+  )
+  assert_true(
+    other.search_documents(charlie, "engineering", "协作文档").is_empty(),
+  )
   let reader = test_state_session(restored, 406UL)
   defer reader.destroy()
   assert_eq(reader.view().snapshot.document, writer.view().snapshot.document)

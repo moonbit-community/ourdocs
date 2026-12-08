@@ -24,6 +24,7 @@ fn sidebar(
   expand : @rabbita.Emit[(String, Bool)],
   layout : SidebarLayout,
   layout_emit : @rabbita.Emit[SidebarMsg],
+  search_emit : @rabbita.Emit[SearchMsg],
 ) -> @html.Html {
   let space_key = space.map(s => encoded(s.id)).unwrap_or("")
   let trail = Set::from_array(
@@ -244,27 +245,30 @@ fn sidebar(
         },
         [
           @html.h2(class="nav-caption", @i18n.text(language, "documents.all")),
-          if space is Some(_) {
+          if space is Some(space) {
             let id = "sidebar-create"
             let label = @i18n.text(language, "sidebar.create")
-            workspace_actions_menu(
-              id,
-              label,
-              label,
-              sidebar_create_actions(
-                None,
-                space.map(space => space.name).unwrap_or(""),
-                id + "-trigger",
-                language,
-                management.busy,
-                create,
-                create_emit,
-                folder_emit,
-                import_emit,
+            div(class="sidebar-tree-actions", [
+              search_trigger(space, language, search_emit),
+              workspace_actions_menu(
+                id,
+                label,
+                label,
+                sidebar_create_actions(
+                  None,
+                  space.name,
+                  id + "-trigger",
+                  language,
+                  management.busy,
+                  create,
+                  create_emit,
+                  folder_emit,
+                  import_emit,
+                ),
+                trigger_icon="plus",
+                trigger_class="icon-button sidebar-create-trigger",
               ),
-              trigger_icon="plus",
-              trigger_class="icon-button sidebar-create-trigger",
-            )
+            ])
           } else {
             nothing
           },

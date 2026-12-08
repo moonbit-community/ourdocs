@@ -245,6 +245,7 @@ pub fn Store::publish_import(
     [Text(id), Blob(state), Int(schema)],
   )
   |> ignore
+  self.index_document_text(id, session.view().snapshot.document.plain_text(), 1)
   for image in images {
     self.publish_import_image(id, user.id, image, now)
   }

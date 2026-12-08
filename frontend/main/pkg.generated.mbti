@@ -28,6 +28,8 @@ type PreferenceBinding
 
 type PresenceBinding
 
+type SearchKeyBinding
+
 type SettingsBinding
 
 type SidebarBinding
@@ -170,6 +172,20 @@ type RouteMsg
 type SaveStatus
 
 type SaveUpdateListener
+
+#derive(Eq, @json.FromJson)
+type SearchFragment
+
+#derive(Eq, @json.FromJson)
+type SearchHit
+
+type SearchMsg
+
+#derive(@json.FromJson)
+type SearchResponse
+
+#derive(Eq)
+type SearchState
 
 type SessionMsg
 
