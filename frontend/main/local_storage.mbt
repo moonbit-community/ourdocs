@@ -373,3 +373,20 @@ fn refresh_baseline(
     raw => done(raw == "true"),
   )
 }
+
+///|
+extern "js" fn load_document_panel(owner : String) -> String =
+  #|owner => {
+  #|  try { return localStorage.getItem('ourdocs.document-panel.v1:' + owner) ?? ''; }
+  #|  catch { return ''; }
+  #|}
+
+///|
+extern "js" fn store_document_panel(owner : String, value : String) -> Unit =
+  #|(owner, value) => {
+  #|  try {
+  #|    const key = 'ourdocs.document-panel.v1:' + owner;
+  #|    if (value) localStorage.setItem(key, value);
+  #|    else localStorage.removeItem(key);
+  #|  } catch {}
+  #|}

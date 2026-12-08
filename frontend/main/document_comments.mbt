@@ -165,6 +165,40 @@ priv struct DocumentPanelMemory {
 }
 
 ///|
+fn document_panel_memory(owner : String) -> DocumentPanelMemory {
+  let (current, remember) = @rabbita.create_state_with_init(
+    init=_ => {
+      let panel = match load_document_panel(owner) {
+        "comments" => Some(CommentsPanel)
+        "outline" => Some(OutlinePanel)
+        "sharing" => Some(SharingPanel)
+        _ => None
+      }
+      (panel, @rabbita.none)
+    },
+    update=(current, panel, _) => {
+      if current == panel {
+        return (current, @rabbita.none)
+      }
+      let value = match panel {
+        Some(CommentsPanel) => "comments"
+        Some(OutlinePanel) => "outline"
+        Some(SharingPanel) => "sharing"
+        None => ""
+      }
+      (
+        panel,
+        @cmd.custom_cmd(
+          _ => store_document_panel(owner, value),
+          kind=@cmd.after_render,
+        ),
+      )
+    },
+  )
+  { current, remember, }
+}
+
+///|
 fn DocumentPanel::trigger_id(self : DocumentPanel, dialog : String) -> String {
   dialog +
   (match self {
