@@ -384,6 +384,46 @@ test "incremental writes share snapshot authority and duplicate delivery is idem
 }
 
 ///|
+test "search backfill keeps titles available for unreadable document states" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed(rich_documents=true)
+  let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
+  assert_true(
+    store
+    .search_documents(alice, "product", "shared workspace")
+    .iter()
+    .any(hit => hit.id == "welcome"),
+  )
+  let unreadable = b"\xff"
+  store.db.execute(
+    "UPDATE document_states SET state=?,revision=revision+1 WHERE document_id='welcome'",
+    [Blob(unreadable)],
+  )
+  |> ignore
+  store.refresh_document_search()
+  assert_true(
+    store
+    .search_documents(alice, "product", "Welcome to our shared space")
+    .iter()
+    .any(hit => hit.id == "welcome"),
+  )
+  assert_true(
+    store
+    .search_documents(alice, "product", "shared workspace")
+    .iter()
+    .all(hit => hit.id != "welcome"),
+  )
+  assert_eq(
+    store.db.query(
+      "SELECT state FROM document_states WHERE document_id='welcome'",
+      [],
+    )[0].blob(0),
+    unreadable,
+  )
+}
+
+///|
 test "PostgreSQL preserves CRDT edits, conflicts, and mention occurrences" {
   guard @env.get_env_var("OURDOCS_TEST_PG_DSN") is Some(dsn) else { return }
   let store = Store::open_postgres(dsn)
@@ -429,6 +469,17 @@ test "PostgreSQL preserves CRDT edits, conflicts, and mention occurrences" {
   defer other.close()
   let restored = other.document_state(charlie, document.id).unwrap()
   assert_eq(restored.revision, saved.revision)
+  let hits = other.search_documents(charlie, "product", "协作文档")
+  assert_true(
+    hits
+    .iter()
+    .any(hit => {
+      hit.id == document.id && hit.snippet.iter().any(part => part.matched)
+    }),
+  )
+  assert_true(
+    other.search_documents(charlie, "engineering", "协作文档").is_empty(),
+  )
   let reader = test_state_session(restored, 406UL)
   defer reader.destroy()
   assert_eq(reader.view().snapshot.document, writer.view().snapshot.document)

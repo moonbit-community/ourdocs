@@ -1,5 +1,12 @@
 ///|
 let en_messages : Map[String, String] = {
+  "search.open": "Search documents",
+  "search.close": "Close search",
+  "search.placeholder": "Search titles, content, and comments",
+  "search.hint": "Enter a keyword to search this space.",
+  "search.loading": "Searching…",
+  "search.empty": "No matching documents in this space.",
+  "search.failed": "Search couldn’t load. Try updating your query.",
   "transfer.import": "Import Markdown",
   "transfer.export": "Export Markdown",
   "transfer.file": "Markdown file or ZIP with images",

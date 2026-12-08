@@ -70,7 +70,7 @@ pub fn Store::document_state(
     Err(error) => fail("Legacy document conversion failed: \{error}")
   }
   defer session.destroy()
-  self.db.execute(
+  let inserted = self.db.execute(
     "INSERT INTO document_states(document_id, state, schema_version, revision, updated_at) VALUES (?, ?, 1, 1, ?) ON CONFLICT(document_id) DO NOTHING",
     [
       @moondb.Text(id),
@@ -78,7 +78,9 @@ pub fn Store::document_state(
       @moondb.Text(document.updated_at),
     ],
   )
-  |> ignore
+  if inserted.rows_affected == 1L {
+    self.index_document_text(id, initial.plain_text(), 1)
+  }
   Some(
     state_from_row(
       self.db.query("SELECT * FROM document_states WHERE document_id = ?", [
@@ -226,6 +228,7 @@ fn Store::commit_document_update(
   if document != previous_document {
     self.record_document_contribution(id, user)
   }
+  self.index_document_text(id, document.plain_text(), revision + 1)
   if schema_version >= 11 {
     self.reconcile_mentions(
       user,

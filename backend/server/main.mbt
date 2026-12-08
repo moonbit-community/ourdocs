@@ -221,6 +221,24 @@ async fn main {
           )
       }
     })
+    ctx.get("/api/spaces/:id/search", (req, res) => {
+      guard share_user(db, req, res) is Some(user) else { return }
+      let space = req.params["id"].to_owned()
+      let query = req.query().get("q").unwrap_or("").trim().to_owned()
+      account_reply(res, () => {
+        guard db.space(user, space) is Some(_) else {
+          raise @store.AccountError::Missing
+        }
+        guard query.length() <= 160 else {
+          raise @store.AccountError::Invalid("query")
+        }
+        (
+          { "results": @json.to_json(db.search_documents(user, space, query)) },
+          200,
+          private_headers(),
+        )
+      })
+    })
     ctx.get("/api/spaces/:id/documents", (req, res) => {
       guard current_user(db, req) is Some(user) else {
         res.send_json(

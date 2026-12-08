@@ -31,6 +31,7 @@ using @html {
 ///|
 fn icon(name : String) -> @html.Html {
   let d = match name {
+    "search" => "M15.25 15.25 19 19 M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0"
     "document" =>
       "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 13h8 M8 17h5"
     "bell" =>

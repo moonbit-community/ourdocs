@@ -131,6 +131,7 @@ fn Store::seed_with_password_hasher(
   )
   self.ensure_demo_space_owners()
   self.initialize_document_order()
+  self.refresh_document_search()
   self.db.commit()
 }
 

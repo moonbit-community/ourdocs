@@ -133,7 +133,7 @@ fn authenticated_component(
         layout, layout_emit, notifications, join_invitation, panel_memory, shared,
         refresh_shared, open_documents, open_pages, document_metadata, metadata_changed,
         close_document, newly_created, export_state, export_emit, reveal_request,
-        set_reveal_request,
+        set_reveal_request, visit_notification,
       )
     },
     by=id => id,
@@ -168,7 +168,12 @@ fn workspace_component(
   export_emit : @rabbita.Emit[ExportMsg],
   reveal_request : @rabbita.Val[Document?],
   set_reveal_request : @rabbita.Emit[(Document?) -> Document?],
+  visit_fragment : @rabbita.Emit[(String, String, @rabbita.Cmd)],
 ) -> @rabbita.Val[@html.Html] {
+  let (search, search_emit) = search_component(user.id, emit(Expired))
+  let search_view = search.view2(language, (state, language) => {
+    search_dialog(state, language, search_emit, visit_fragment)
+  })
   let opened : Ref[Bool] = { val: false, }
   let (data, refresh) : (@rabbita.Val[LoadState[SpaceData]], _) = resource_component(
     "/api/spaces/\{id}/documents",
@@ -509,9 +514,13 @@ fn workspace_component(
     folder_dialog,
     import_dialog,
     export_dialog,
-    breadcrumbs,
-    (page, account, inbox, dialog, import_dialog, export_dialog, breadcrumbs) => {
-      (page, account, inbox, dialog, import_dialog, export_dialog, breadcrumbs)
+    breadcrumbs.map2(search_view, (breadcrumbs, search_view) => {
+      (breadcrumbs, search_view)
+    }),
+    (page, account, inbox, dialog, import_dialog, export_dialog, search_chrome) => {
+      (
+        page, account, inbox, dialog, import_dialog, export_dialog, search_chrome,
+      )
     },
   )
   let sidebar_initialized : Ref[Bool] = { val: false, }
@@ -543,7 +552,7 @@ fn workspace_component(
         dialog,
         import_dialog,
         export_dialog,
-        breadcrumbs,
+        (breadcrumbs, search_view),
       ) = chrome
       let (space, documents, folder_index) = match data {
         Ready(data) => (Some(data.space), data.documents, data.folder_index())
@@ -645,6 +654,7 @@ fn workspace_component(
             expand,
             layout,
             layout_emit,
+            search_emit,
           ),
           workspace_header(
             breadcrumbs,
@@ -680,6 +690,7 @@ fn workspace_component(
               ("folder-dialog", dialog),
               ("import-dialog", import_dialog),
               ("export-dialog", export_dialog),
+              ("search-dialog", search_view),
             ]),
           ),
         ],

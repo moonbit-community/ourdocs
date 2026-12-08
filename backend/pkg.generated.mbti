@@ -301,6 +301,15 @@ pub(all) enum DocumentOrderScope {
 }
 
 #derive(@json.ToJson)
+pub(all) struct DocumentSearchResult {
+  id : String
+  title : String
+  title_match : Array[SearchFragment]
+  snippet : Array[SearchFragment]
+  comment_thread : String?
+}
+
+#derive(@json.ToJson)
 pub(all) struct DocumentState {
   state : String
   schema_version : Int32
@@ -397,6 +406,12 @@ pub(all) enum SaveResult {
   Missing
   Invalid
   TooLarge
+}
+
+#derive(@json.ToJson)
+pub(all) struct SearchFragment {
+  text : String
+  matched : Bool
 }
 
 #derive(@json.ToJson)
@@ -553,6 +568,7 @@ pub fn Store::revoke_other_sessions(Self, User, String) -> Unit raise
 pub fn Store::save_account_settings(Self, User, String, String, String, String, String, email_missed_mentions? : Bool) -> AccountSettings raise
 pub fn Store::save_avatar(Self, User, Bytes) -> AccountSettings raise
 pub fn Store::save_document_state(Self, User, String, String, Int32, Int32) -> SaveResult raise
+pub fn Store::search_documents(Self, User, String, String) -> Array[DocumentSearchResult] raise
 pub fn Store::seed(Self, rich_documents? : Bool, preview_image? : ImportImage) -> Unit raise
 pub fn Store::session_count(Self, User) -> Int32 raise
 pub fn Store::shared_documents(Self, User) -> Array[Document] raise

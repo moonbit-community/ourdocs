@@ -211,6 +211,8 @@ Primary buttons use Action Blue with white text in light appearance and dark ink
 
 Fields use the current paper fill, a distinct neutral stroke, the control corner, and readable muted placeholders. Field strokes have more contrast than layout dividers. Hover strengthens the stroke; focus changes the border to blue. Labels remain close above their fields. Buttons, links, and inputs have a visible keyboard outline with an offset.
 
+Workspace controls share the `--ui-focus-color`, `--ui-focus-width`, and `--ui-focus-offset` tokens in `frontend/public/styles.css`. Native controls inherit the keyboard outline automatically. Apply `ui-focus-inset` to rows whose surrounding container would clip the outline, and `ui-compact-field` to search inputs that show focus along their lower edge. Forced-colors mode uses the system highlight. The document body indicates editing focus with its caret and text selection.
+
 ### Navigation
 
 Rows combine outlined icons and compact labels. Selection changes both text and fill; document names truncate in the sidebar. Language and appearance use anchored menus with an explicit current choice. Icon-only actions retain accessible names.

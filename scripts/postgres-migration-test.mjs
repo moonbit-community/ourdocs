@@ -145,6 +145,15 @@ try {
   assert.ok((await request(next, '/api/me', { cookie: alice })).body);
   const charlie = await login(next, 'charlie');
   assert.ok((await request(next, '/api/me', { cookie: charlie })).body);
+  const search = (query, cookie = alice) =>
+    request(next, '/api/spaces/product/search?q=' + encodeURIComponent(query), { cookie });
+  const titleHits = (await search('迁移文档')).body.results;
+  assert.equal(titleHits[0].id, created.body.id);
+  assert.equal(titleHits[0].title_match.filter(part => part.matched).map(part => part.text).join(''), '迁移文档');
+  const bodyHits = (await search('shared workspace')).body.results;
+  assert.ok(bodyHits.find(hit => hit.id === 'welcome')?.snippet.some(part => part.matched));
+  await request(next, '/api/spaces/product/search?q=迁移文档', { cookie: bob, status: 404 });
+  await request(next, '/api/spaces/engineering/search?q=迁移文档', { cookie: alice, status: 404 });
   for (let attempt = 0; attempt < 30; attempt++) {
     const response = await request(next, '/api/password/reset', { method: 'POST', body: {}, status: 400 });
     assert.equal(response.body.error, 'account.invalid.fields');
@@ -161,6 +170,24 @@ try {
   assert.ok(archive.ok);
   assert.deepEqual(Buffer.from(await archive.arrayBuffer()), oldArchive);
 
+  const titleFixture = await request(next, '/api/spaces/product/documents', {
+    cookie: alice, method: 'POST', status: 201, body: { title: 'Shared workspace', request_id: key() },
+  });
+  const commentOnly = await request(next, path + '/comments', {
+    cookie: alice, method: 'POST', status: 201, body: { text: 'Shared workspace & review', request_id: key() },
+  });
+  const sorted = (await search('shared workspace')).body.results;
+  const positions = [titleFixture.body.id, 'welcome', created.body.id].map(id => sorted.findIndex(hit => hit.id === id));
+  assert.ok(0 <= positions[0] && positions[0] < positions[1] && positions[1] < positions[2]);
+  assert.equal(sorted.filter(hit => hit.id === created.body.id).length, 1);
+  const commentHit = sorted[positions[2]];
+  assert.equal(commentHit.comment_thread, commentOnly.body.id);
+  assert.ok(commentHit.snippet.map(part => part.text).join('').includes(' & review'));
+  await request(next, path + '/comments/' + commentOnly.body.id, {
+    cookie: alice, method: 'PUT', status: 204, body: { resolved: true },
+  });
+  assert.deepEqual((await search('shared workspace')).body.results, sorted);
+
   const replay = await request(next, '/api/spaces/product/documents', { cookie: alice, method: 'POST', body: creation });
   assert.equal(replay.body.id, created.body.id);
   await request(next, path + '/title', {
@@ -173,6 +200,8 @@ try {
     cookie: alice, method: 'POST', status: 201, body: { text: '迁移后的回复', request_id: key() },
   });
   assert.ok(reply.body.id);
+  const replyHits = (await search('迁移后的回复')).body.results;
+  assert.equal(replyHits.find(hit => hit.id === 'welcome')?.comment_thread, comment.body.id);
   await request(next, comments + '/' + comment.body.id, { cookie: alice });
   await request(next, '/api/account/settings', { cookie: alice });
   await request(next, '/api/notifications', { cookie: alice });
@@ -184,12 +213,15 @@ try {
   await request(next, path + '/shares/people/bob', { cookie: alice, method: 'DELETE', status: 204 });
   await request(next, path, { cookie: bob, status: 404 });
   await request(next, path, { cookie: alice, method: 'DELETE', status: 204 });
+  assert.ok(!(await search('已更新')).body.results.some(hit => hit.id === created.body.id));
+  assert.ok(!(await search('shared workspace')).body.results.some(hit => hit.id === created.body.id));
   await request(next, path, { cookie: alice, status: 404 });
   await request(next, path + '/restore', { cookie: alice, method: 'POST' });
+  assert.ok((await search('已更新')).body.results.some(hit => hit.id === created.body.id));
   await stopChildServer(next.child);
   next = await start(postgres);
   assert.equal((await request(next, path, { cookie: alice })).body.document.title, '已更新');
-  console.log('PostgreSQL import, authorization, writes, attachments and restart verified.');
+  console.log('PostgreSQL import, authorization, writes, attachments, search and restart verified.');
 } finally {
   if (old) await stopChildServer(old.child);
   if (next) await stopChildServer(next.child);
