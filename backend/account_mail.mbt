@@ -84,7 +84,7 @@ pub fn Store::complete_account_mail(
     |> ignore
   } else {
     self.db.execute(
-      "UPDATE account_email_outbox SET status=CASE WHEN attempts>=8 THEN 'failed' ELSE 'pending' END,next_attempt=unixepoch()+MIN(attempts,8)*60 WHERE id=? AND status='sending'",
+      "UPDATE account_email_outbox SET status=CASE WHEN attempts>=8 THEN 'failed' ELSE 'pending' END,next_attempt=unixepoch()+(CASE WHEN attempts<8 THEN attempts ELSE 8 END)*60 WHERE id=? AND status='sending'",
       [Text(id)],
     )
     |> ignore

@@ -34,7 +34,7 @@ pub fn Store::trash_document(
     raise AccountError::Missing
   }
   self.db.execute(
-    "INSERT OR IGNORE INTO document_trash(document_id,deleted_by) VALUES (?,?)",
+    "INSERT INTO document_trash(document_id,deleted_by) VALUES (?,?) ON CONFLICT(document_id) DO NOTHING",
     [Text(id), Text(user.id)],
   )
   |> ignore

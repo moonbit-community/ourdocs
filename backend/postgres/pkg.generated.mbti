@@ -1,0 +1,30 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ourdocs/backend/postgres"
+
+import {
+  "moonbitstack/moondb",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Connection {
+  dsn : String
+  mut handle : Int64
+  mut transaction : Bool
+}
+pub fn Connection::begin(Self) -> Unit raise @moondb.DbError
+pub fn Connection::close(Self) -> Unit
+pub fn Connection::commit(Self) -> Unit raise @moondb.DbError
+pub fn Connection::exec_script(Self, String) -> Unit raise @moondb.DbError
+pub fn Connection::execute(Self, String, Array[@moondb.Value]) -> @moondb.ExecResult raise @moondb.DbError
+pub fn Connection::open(String) -> Self raise @moondb.DbError
+pub fn Connection::query(Self, String, Array[@moondb.Value]) -> Array[@moondb.Row] raise @moondb.DbError
+pub fn Connection::rollback(Self) -> Unit raise @moondb.DbError
+pub impl @moondb.Driver for Connection
+
+// Type aliases
+
+// Traits

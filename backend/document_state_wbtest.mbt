@@ -382,3 +382,60 @@ test "incremental writes share snapshot authority and duplicate delivery is idem
     deleted.state,
   )
 }
+
+///|
+test "PostgreSQL preserves CRDT edits, conflicts, and mention occurrences" {
+  guard @env.get_env_var("OURDOCS_TEST_PG_DSN") is Some(dsn) else { return }
+  let store = Store::open_postgres(dsn)
+  defer store.close()
+  let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
+  let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
+  guard store.create_document(
+      alice,
+      "product",
+      random_hex(16),
+      "PostgreSQL collaboration",
+    )
+    is Created(document) else {
+    fail("Could not create a PostgreSQL collaboration fixture.")
+  }
+  let initial = store.document_state(alice, document.id).unwrap()
+  let writer = test_state_session(initial, 405UL)
+  defer writer.destroy()
+  writer.dispatch(Insert("协作文档"))
+  let occurrence = random_hex(16)
+  add_test_mention(writer, occurrence, charlie.id, charlie.display_name)
+  let update = writer.export_update()
+  let saved = match store.apply_document_update(alice, document.id, update) {
+    Saved(state) => state
+    _ => fail("The PostgreSQL store did not persist the edit.")
+  }
+  assert_eq(saved.revision, initial.revision + 1)
+  assert_eq(
+    store.apply_document_update(alice, document.id, update) is Saved(_),
+    true,
+  )
+  assert_true(
+    store.save_document_state(
+      alice,
+      document.id,
+      initial.state,
+      13,
+      initial.revision,
+    )
+    is Conflict(_),
+  )
+  let other = Store::open_postgres(dsn)
+  defer other.close()
+  let restored = other.document_state(charlie, document.id).unwrap()
+  assert_eq(restored.revision, saved.revision)
+  let reader = test_state_session(restored, 406UL)
+  defer reader.destroy()
+  assert_eq(reader.view().snapshot.document, writer.view().snapshot.document)
+  let mentions = other.db.query(
+    "SELECT recipient_id FROM document_mentions WHERE document_id=? AND mention_id=?",
+    [Text(document.id), Text(occurrence)],
+  )
+  assert_eq(mentions.length(), 1)
+  assert_eq(mentions[0].text(0), charlie.id)
+}

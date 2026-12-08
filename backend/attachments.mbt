@@ -90,7 +90,7 @@ pub fn Store::register_attachment_store(
     fail("An attachment store changed location. Use a new store identifier.")
   }
   self.db.execute(
-    "INSERT OR IGNORE INTO attachment_stores(id, identity) VALUES (?, ?)",
+    "INSERT INTO attachment_stores(id, identity) VALUES (?, ?) ON CONFLICT(id) DO NOTHING",
     [Text(id), Text(identity)],
   )
   |> ignore
@@ -507,7 +507,7 @@ pub fn Store::release_attachment_attempt(
   // Keep the object key for delayed cleanup in case an upstream write completed
   // after a disconnected or cancelled request.
   self.db.execute(
-    "UPDATE attachment_upload_attempts SET expires_at = MIN(expires_at, ?) WHERE id = ?",
+    "UPDATE attachment_upload_attempts SET expires_at = CASE WHEN expires_at < ?1 THEN expires_at ELSE ?1 END WHERE id = ?2",
     [Int64(now), Text(id)],
   )
   |> ignore

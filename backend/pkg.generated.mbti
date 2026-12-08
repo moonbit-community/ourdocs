@@ -4,7 +4,6 @@ package "ourdocs/backend"
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
-  "moonbitstack/moonsqlite",
   "ourdocs/blocks/core",
 }
 
@@ -253,6 +252,8 @@ pub(all) enum CreateDocumentResult {
   Invalid
 }
 
+type Database
+
 #derive(@json.ToJson)
 pub(all) struct Document {
   id : String
@@ -443,7 +444,7 @@ pub(all) struct SpaceSettings {
 pub fn SpaceSettings::to_json(Self) -> @json.Json
 
 pub struct Store {
-  db : @moonsqlite.SqliteDriver
+  db : Database
 }
 pub fn Store::accept_space_invitation(Self, User, String) -> Space? raise
 pub fn Store::account_emails(Self, User) -> Array[AccountEmail] raise
@@ -504,6 +505,7 @@ pub fn Store::forget_attachment_attempt(Self, String) -> Unit raise
 pub fn Store::image_content(Self, User, String, String, Int64) -> (AttachmentImage, AttachmentObject) raise
 pub fn Store::import_comments(Self, CommentImportArchive, CommentImportDestination, apply? : Bool) -> CommentImportReport raise
 pub fn Store::import_recent_documents(Self, User, Array[String]) -> Array[RecentDocument] raise
+pub fn Store::import_sqlite_snapshot(Self, String, apply? : Bool) -> Map[String, Int64] raise
 pub fn Store::invitation_space(Self, User, String) -> Space? raise
 pub fn Store::invite_to_space(Self, User, String, String, String) -> Unit raise
 pub fn Store::is_image_object(Self, String) -> Bool raise
@@ -520,6 +522,8 @@ pub fn Store::needs_seed(Self) -> Bool raise
 pub fn Store::next_account_mail(Self, origin~ : String) -> AccountMail? raise
 pub fn Store::notifications(Self, User, Int64, Bool, summary? : Bool, include_comments? : Bool) -> NotificationPage raise
 pub fn Store::open(String) -> Self raise
+pub fn Store::open_configured(String) -> Self raise
+pub fn Store::open_postgres(String) -> Self raise
 pub fn Store::owns_space(Self, User, String) -> Bool raise
 pub fn Store::patch_preference(Self, User, String, String) -> AccountSettings raise
 pub fn Store::pinned_documents(Self, User) -> Array[Document] raise
@@ -527,6 +531,7 @@ pub fn Store::post_document_comment(Self, User, String, String, String, thread? 
 pub fn Store::publish_import(Self, User, String, String?, String, String, String, @core.Document, Array[ImportImage], Int64, Int64) -> (Document, Bool) raise
 pub fn Store::queue_missed_mention_mail(Self) -> Unit raise
 pub fn Store::read_notifications(Self, User, Int64?, include_comments? : Bool) -> Unit raise
+pub fn Store::ready(Self) -> Bool
 pub fn Store::recent_documents(Self, User) -> Array[RecentDocument] raise
 pub fn Store::record_recent_document(Self, User, String) -> Array[RecentDocument] raise
 pub fn Store::register_attachment_store(Self, String, String) -> Unit raise

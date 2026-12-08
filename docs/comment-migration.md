@@ -12,7 +12,7 @@ The dry run validates the packages and reports document and image counts. Add `-
 
 1. Use the same release for the destination server and the migration command. Build the command with `moon build backend/comment_migration --release`.
 2. Import the document packages into the target space. Use the `document-reference.json` supplied with the comment export to fill `destination.template.json`. Set `space_id` and the ID of a space owner. For each Feishu document ID, enter the matched OurDocs document ID. The command checks the target space, matching document titles, and edit access. The destination file belongs to this environment.
-3. Rehearse against a copy of the destination database using `OURDOCS_DB`. The command reports new and existing messages, and the number of restored and unanchored selections. Archive files contain private document and account information and should be kept with the migration data.
+3. Rehearse against a copy of the destination database using `OURDOCS_DB` for SQLite or `OURDOCS_PG_DSN` for PostgreSQL. The command reports new and existing messages, and the number of restored and unanchored selections. Archive files contain private document and account information and should be kept with the migration data.
 
 Run the following examples from the repository root. Use the same command against the intended database and add `--apply` to commit after review.
 

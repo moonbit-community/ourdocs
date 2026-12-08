@@ -92,7 +92,7 @@ fn Store::verify_current_password(
 ///|
 /// Reserve the write transaction before checking account identities and limits.
 fn Store::begin_account_write(self : Store) -> Unit raise {
-  self.db.execute("BEGIN IMMEDIATE", []) |> ignore
+  self.db.begin_write()
 }
 
 ///|
@@ -107,7 +107,7 @@ pub fn Store::account_limit(
   self.db.execute("DELETE FROM account_limits WHERE reset_at <= unixepoch()", [])
   |> ignore
   let updated = self.db.execute(
-    "INSERT INTO account_limits(key,count,reset_at) VALUES (?,1,unixepoch()+?) ON CONFLICT(key) DO UPDATE SET count=count+1 WHERE count < ?",
+    "INSERT INTO account_limits(key,count,reset_at) VALUES (?,1,unixepoch()+?) ON CONFLICT(key) DO UPDATE SET count=account_limits.count+1 WHERE account_limits.count < ?",
     [Text(key), Int(seconds), Int(maximum)],
   )
   updated.rows_affected == 1L
@@ -120,7 +120,7 @@ fn Store::challenge_allowed(
   purpose : String,
 ) -> Bool raise {
   let rows = self.db.query(
-    "SELECT count(*) AS count, COALESCE(MAX(created_at)>unixepoch()-60,0) AS cooling FROM account_challenges WHERE email=? AND purpose=? AND created_at>unixepoch()-3600",
+    "SELECT count(*) AS count, CASE WHEN MAX(created_at)>unixepoch()-60 THEN 1 ELSE 0 END AS cooling FROM account_challenges WHERE email=? AND purpose=? AND created_at>unixepoch()-3600",
     [Text(email), Text(purpose)],
   )
   rows[0].int_by("count") < 5 && rows[0].int_by("cooling") == 0

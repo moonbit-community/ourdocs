@@ -10,10 +10,15 @@ fn main raise {
   if apply {
     args.pop() |> ignore
   }
-  guard @env.get_env_var("OURDOCS_DB") is Some(path) && !path.is_empty() else {
-    fail("Set OURDOCS_DB to the destination database.")
+  let db = match @env.get_env_var("OURDOCS_PG_DSN") {
+    Some(dsn) => @store.Store::open_postgres(dsn)
+    None => {
+      guard @env.get_env_var("OURDOCS_DB") is Some(path) && !path.is_empty() else {
+        fail("Set OURDOCS_PG_DSN or OURDOCS_DB to the destination database.")
+      }
+      @store.Store::open(path)
+    }
   }
-  let db = @store.Store::open(path)
   defer db.close()
   let result : Json = match args {
     [_, "import", archive, destination] => {

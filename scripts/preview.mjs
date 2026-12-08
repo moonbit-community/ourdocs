@@ -16,6 +16,10 @@ for (const arg of args) {
 const port = Number(process.env.OURDOCS_PORT || 4500);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('OURDOCS_PORT must be between 1 and 65535.');
 const db = resolve(process.env.OURDOCS_DB || join(preview, 'ourdocs.sqlite'));
+const usesPostgres = process.env.OURDOCS_PG_DSN !== undefined;
+if (usesPostgres && args.has('--reset')) {
+  throw new Error('Use a new PostgreSQL database to reset preview fixtures.');
+}
 const assets = join(preview, 'public');
 const lock = join(preview, 'runner.json');
 const env = { ...process.env, OURDOCS_DB: db, OURDOCS_ASSETS: assets, OURDOCS_PORT: String(port), OURDOCS_PREVIEW: '1' };
@@ -67,8 +71,10 @@ try {
   if (!args.has('--prepare')) {
     console.log(`Preview URL: http://127.0.0.1:${port}`);
     console.log('Test usernames: alice, bob, charlie | Password: Ourdocs123!');
-    console.log(`SQLite: ${db}`);
-    console.log('Press Ctrl+C to stop. Restarting preserves data; use --reset to reset fixtures.');
+    console.log(usesPostgres ? "Database: PostgreSQL" : `SQLite: ${db}`);
+    console.log(usesPostgres
+      ? 'Press Ctrl+C to stop. Restarting preserves data.'
+      : 'Press Ctrl+C to stop. Restarting preserves data; use --reset to reset fixtures.');
     await processes.run(join(root, '_build/native/release/build/ourdocs/backend/server/server.exe'), []);
   }
 } catch (error) {

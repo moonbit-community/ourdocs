@@ -22,7 +22,7 @@ let mention_cooldown_seconds = 300
 
 ///|
 fn Store::initialize_notifications(self : Store) -> Unit raise {
-  self.db.exec_script("BEGIN IMMEDIATE;")
+  self.db.begin_write()
   let mut committed = false
   defer (if !committed { self.db.rollback() catch { _ => () } })
   self.db.exec_script(notification_schema)

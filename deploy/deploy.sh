@@ -80,60 +80,118 @@ if [ "$(source_git rev-parse "refs/heads/$branch")" != "$revision" ]; then
   printf 'OURDOCS_DEPLOY_SUPERSEDED:%s\n' "$revision"
   exit 0
 fi
-if [ -f "$OURDOCS_DATABASE" ]; then
-  backup="$OURDOCS_ROOT/backups/$(date -u +%Y%m%dT%H%M%SZ)-$revision.sqlite"
-  python3 - "$OURDOCS_DATABASE" "$backup" <<'PY'
+runtime_config=${OURDOCS_RUNTIME_CONFIG:-/etc/ourdocs/runtime.env}
+backup_service=${OURDOCS_PG_BACKUP_SERVICE:-}
+if [ -f "$runtime_config" ] &&
+  grep -Eq '^[[:space:]]*OURDOCS_PG_DSN[[:space:]]*=' "$runtime_config"; then
+  if [ -z "$backup_service" ]; then
+    printf 'Set OURDOCS_PG_BACKUP_SERVICE before deploying in PostgreSQL mode.\n' >&2
+    exit 1
+  fi
+elif [ -n "$backup_service" ]; then
+  printf 'Set OURDOCS_PG_DSN before configuring PostgreSQL backups.\n' >&2
+  exit 1
+fi
+if [ -n "$backup_service" ] || [ -f "$OURDOCS_DATABASE" ]; then
+  suffix=sqlite
+  if [ -n "$backup_service" ]; then suffix=pgdump; fi
+  backup="$OURDOCS_ROOT/backups/$(date -u +%Y%m%dT%H%M%SZ)-$revision.$suffix"
+  PGSERVICE="$backup_service" PGSERVICEFILE="${OURDOCS_PG_SERVICE_FILE:-/etc/ourdocs/pg_service.conf}" \
+    python3 - "$OURDOCS_DATABASE" "$backup" "$suffix" <<'PYTHON'
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import sqlite3
+import subprocess
 import sys
 
+os.umask(0o077)
 snapshot = Path(sys.argv[2])
-with sqlite3.connect(sys.argv[1]) as source, sqlite3.connect(snapshot) as target:
-    source.backup(target)
-    os.chmod(snapshot, 0o600)
-    tables = {row[0] for row in target.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-    if {"attachment_objects", "attachment_stores"}.issubset(tables):
-        directory = Path(str(snapshot) + ".attachments")
-        directory.mkdir(mode=0o700)
-        stores = dict(target.execute("SELECT id, identity FROM attachment_stores"))
-        manifest = []
-        for object_id, store_id, key, size, digest in target.execute(
-            "SELECT id, storage_id, object_key, size, sha256 FROM attachment_objects ORDER BY id"
-        ):
-            if not re.fullmatch(r"[A-Za-z0-9-]{1,63}", store_id) or not re.fullmatch(r"objects/[a-f0-9]{64}", key):
-                raise RuntimeError("Invalid attachment identity in database backup")
-            identity = json.loads(stores[store_id])
-            entry = dict(id=object_id, storage_id=store_id, object_key=key, size=size, sha256=digest)
-            if identity[0] == "fs":
-                destination = directory / store_id / key
-                destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                actual_digest = hashlib.sha256()
-                actual_size = 0
-                with open(Path(identity[1]) / key, "rb") as input_file, open(destination, "xb") as output_file:
-                    os.chmod(destination, 0o600)
-                    while chunk := input_file.read(1024 * 1024):
-                        actual_size += len(chunk)
-                        actual_digest.update(chunk)
-                        output_file.write(chunk)
-                    output_file.flush()
-                    os.fsync(output_file.fileno())
-                if actual_size != size or actual_digest.hexdigest() != digest:
-                    raise RuntimeError("Attachment backup failed integrity verification")
-                entry["backup_path"] = str(destination.relative_to(directory))
-            elif identity[0] != "s3":
-                raise RuntimeError("Unknown attachment storage in database backup")
-            manifest.append(entry)
-        manifest_path = directory / "manifest.json"
-        with open(manifest_path, "x") as output_file:
-            os.chmod(manifest_path, 0o600)
-            json.dump(dict(stores={key: json.loads(value) for key, value in stores.items()}, objects=manifest), output_file, indent=2)
-            output_file.flush()
-            os.fsync(output_file.fileno())
-PY
+metadata = None
+if sys.argv[3] == "pgdump":
+    # Take attachment metadata from exactly the snapshot archived by pg_dump.
+    with subprocess.Popen(
+        ["psql", "-XqAt", "-w", "-v", "ON_ERROR_STOP=1"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+    ) as session:
+        session.stdin.write(
+            "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SELECT pg_export_snapshot();\n"
+        )
+        session.stdin.flush()
+        pg_snapshot = session.stdout.readline().strip()
+        if not re.fullmatch(r"[0-9A-Fa-f]+-[0-9A-Fa-f]+-[0-9]+", pg_snapshot):
+            raise RuntimeError("Could not export PostgreSQL backup snapshot")
+        with snapshot.open("xb") as archive:
+            subprocess.run(
+                ["pg_dump", "-w", "--format=custom", f"--snapshot={pg_snapshot}"],
+                stdout=archive, check=True,
+            )
+            archive.flush()
+            os.fsync(archive.fileno())
+        session.stdin.write("""
+            SELECT json_build_object(
+                'stores', COALESCE((SELECT json_object_agg(id,identity) FROM public.attachment_stores), '{}'),
+                'objects', COALESCE((SELECT json_agg(json_build_array(id,storage_id,object_key,size,sha256) ORDER BY id)
+                                     FROM public.attachment_objects), '[]')
+            );
+            ROLLBACK;
+        """)
+        session.stdin.close()
+        metadata = json.loads(session.stdout.readline())
+        if session.wait() != 0:
+            raise RuntimeError("Could not read PostgreSQL attachment metadata")
+else:
+    with sqlite3.connect(sys.argv[1]) as source, sqlite3.connect(snapshot) as target:
+        source.backup(target)
+        if target.execute("PRAGMA journal_mode=DELETE").fetchone() != ("delete",):
+            raise RuntimeError("Could not make a standalone SQLite backup")
+        os.chmod(snapshot, 0o600)
+        tables = {row[0] for row in target.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        if {"attachment_objects", "attachment_stores"}.issubset(tables):
+            metadata = dict(
+                stores=dict(target.execute("SELECT id, identity FROM attachment_stores")),
+                objects=list(target.execute(
+                    "SELECT id, storage_id, object_key, size, sha256 FROM attachment_objects ORDER BY id"
+                )),
+            )
+if metadata is not None:
+    directory = Path(str(snapshot) + ".attachments")
+    directory.mkdir(mode=0o700)
+    stores = metadata["stores"]
+    manifest = []
+    for object_id, store_id, key, size, digest in metadata["objects"]:
+        if not re.fullmatch(r"[A-Za-z0-9-]{1,63}", store_id) or not re.fullmatch(r"objects/[a-f0-9]{64}", key):
+            raise RuntimeError("Invalid attachment identity in database backup")
+        identity = json.loads(stores[store_id])
+        entry = dict(id=object_id, storage_id=store_id, object_key=key, size=size, sha256=digest)
+        if identity[0] == "fs":
+            destination = directory / store_id / key
+            destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            actual_digest = hashlib.sha256()
+            actual_size = 0
+            with open(Path(identity[1]) / key, "rb") as input_file, open(destination, "xb") as output_file:
+                os.chmod(destination, 0o600)
+                while chunk := input_file.read(1024 * 1024):
+                    actual_size += len(chunk)
+                    actual_digest.update(chunk)
+                    output_file.write(chunk)
+                output_file.flush()
+                os.fsync(output_file.fileno())
+            if actual_size != size or actual_digest.hexdigest() != digest:
+                raise RuntimeError("Attachment backup failed integrity verification")
+            entry["backup_path"] = str(destination.relative_to(directory))
+        elif identity[0] != "s3":
+            raise RuntimeError("Unknown attachment storage in database backup")
+        manifest.append(entry)
+    manifest_path = directory / "manifest.json"
+    with open(manifest_path, "x") as output_file:
+        os.chmod(manifest_path, 0o600)
+        json.dump(dict(stores={key: json.loads(value) for key, value in stores.items()}, objects=manifest), output_file, indent=2)
+        output_file.flush()
+        os.fsync(output_file.fileno())
+PYTHON
   chmod 600 "$backup"
 fi
 release="$OURDOCS_ROOT/releases/$revision"

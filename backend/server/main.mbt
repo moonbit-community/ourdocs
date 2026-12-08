@@ -35,9 +35,29 @@ async fn main {
   let db_path = @env.get_env_var("OURDOCS_DB").unwrap_or(
     "../.preview/ourdocs.sqlite",
   )
-  let db = @store.Store::open(db_path)
+  let args = @env.args()
+  if args
+    is ([_, "migrate-sqlite", source]
+    | [_, "migrate-sqlite", source, "--apply"]) {
+    guard @env.get_env_var("OURDOCS_PG_DSN") is Some(dsn) else {
+      fail("Set OURDOCS_PG_DSN to the PostgreSQL destination.")
+    }
+    let file = @fs.open(source, mode=ReadOnly)
+    file.close()
+    let db = @store.Store::open_postgres(dsn)
+    defer db.close()
+    let apply = args.last() == Some("--apply")
+    let copied = db.import_sqlite_snapshot(source, apply~)
+    let result : Json = {
+      "applied": Json(apply),
+      "tables": @json.to_json(copied),
+    }
+    println(result.stringify())
+    return
+  }
+  let db = @store.Store::open_configured(db_path)
   defer db.close()
-  match @env.args() {
+  match args {
     [_, "import-archive", directory] => {
       import_archive(db, db_path, directory, apply=false)
       return
@@ -47,7 +67,9 @@ async fn main {
       return
     }
     [_, ..] if @env.args().length() > 1 =>
-      fail("Usage: server.exe [import-archive directory [--apply]]")
+      fail(
+        "Usage: server.exe [import-archive DIRECTORY [--apply] | migrate-sqlite BACKUP [--apply]]",
+      )
     _ => ()
   }
   let port = @string.parse_uint(
@@ -109,7 +131,15 @@ async fn main {
       }),
     )
     ctx.get("/api/health", (_req, res) => {
-      res.send_json({ "status": "ok" }, headers=private_headers())
+      if db.ready() {
+        res.send_json({ "status": "ok" }, headers=private_headers())
+      } else {
+        res.send_json(
+          { "status": "unavailable" },
+          status=503,
+          headers=private_headers(),
+        )
+      }
     })
     ctx.post("/api/login", (req, res) => {
       guard account_source(req) else {

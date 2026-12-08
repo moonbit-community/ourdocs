@@ -35,7 +35,7 @@ pub fn Store::update_pinned_documents(
   user : User,
   change : PinnedDocumentChange,
 ) -> Array[Document] raise {
-  self.db.execute("BEGIN IMMEDIATE", []) |> ignore
+  self.db.begin_write()
   let mut committed = false
   defer (if !committed { self.db.rollback() catch { _ => () } })
   match change {
