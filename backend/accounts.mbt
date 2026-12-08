@@ -107,7 +107,7 @@ pub fn Store::account_limit(
   self.db.execute("DELETE FROM account_limits WHERE reset_at <= unixepoch()", [])
   |> ignore
   let updated = self.db.execute(
-    "INSERT INTO account_limits(key,count,reset_at) VALUES (?,1,unixepoch()+?) ON CONFLICT(key) DO UPDATE SET count=count+1 WHERE count < ?",
+    "INSERT INTO account_limits(key,count,reset_at) VALUES (?,1,unixepoch()+?) ON CONFLICT(key) DO UPDATE SET count=account_limits.count+1 WHERE account_limits.count < ?",
     [Text(key), Int(seconds), Int(maximum)],
   )
   updated.rows_affected == 1L

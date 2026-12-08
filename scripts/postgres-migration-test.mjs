@@ -143,6 +143,14 @@ try {
 
   next = await start(postgres);
   assert.ok((await request(next, '/api/me', { cookie: alice })).body);
+  const charlie = await login(next, 'charlie');
+  assert.ok((await request(next, '/api/me', { cookie: charlie })).body);
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const response = await request(next, '/api/password/reset', { method: 'POST', body: {}, status: 400 });
+    assert.equal(response.body.error, 'account.invalid.fields');
+  }
+  const limited = await request(next, '/api/password/reset', { method: 'POST', body: {}, status: 429 });
+  assert.equal(limited.body.error, 'account.limited');
   assert.equal((await request(next, '/api/documents/welcome', { cookie: alice })).body.content.state,
     original.body.content.state);
   assert.deepEqual((await request(next, comments, { cookie: alice })).body, originalComments.body);

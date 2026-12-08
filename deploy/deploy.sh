@@ -82,9 +82,14 @@ if [ "$(source_git rev-parse "refs/heads/$branch")" != "$revision" ]; then
 fi
 runtime_config=${OURDOCS_RUNTIME_CONFIG:-/etc/ourdocs/runtime.env}
 backup_service=${OURDOCS_PG_BACKUP_SERVICE:-}
-if [ -z "$backup_service" ] && [ -f "$runtime_config" ] &&
+if [ -f "$runtime_config" ] &&
   grep -Eq '^[[:space:]]*OURDOCS_PG_DSN[[:space:]]*=' "$runtime_config"; then
-  printf 'Set OURDOCS_PG_BACKUP_SERVICE before deploying in PostgreSQL mode.\n' >&2
+  if [ -z "$backup_service" ]; then
+    printf 'Set OURDOCS_PG_BACKUP_SERVICE before deploying in PostgreSQL mode.\n' >&2
+    exit 1
+  fi
+elif [ -n "$backup_service" ]; then
+  printf 'Set OURDOCS_PG_DSN before configuring PostgreSQL backups.\n' >&2
   exit 1
 fi
 if [ -n "$backup_service" ] || [ -f "$OURDOCS_DATABASE" ]; then
@@ -140,6 +145,8 @@ if sys.argv[3] == "pgdump":
 else:
     with sqlite3.connect(sys.argv[1]) as source, sqlite3.connect(snapshot) as target:
         source.backup(target)
+        if target.execute("PRAGMA journal_mode=DELETE").fetchone() != ("delete",):
+            raise RuntimeError("Could not make a standalone SQLite backup")
         os.chmod(snapshot, 0o600)
         tables = {row[0] for row in target.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         if {"attachment_objects", "attachment_stores"}.issubset(tables):

@@ -132,13 +132,44 @@ test('the deployed revision is a no-op and fresh failed installs stop their serv
 test('release switches create a consistent restricted SQLite backup', t => {
   const f = fixture(t);
   const db = join(f.dir, 'live.sqlite');
-  let r = spawnSync('python3', ['-c', 'import sqlite3,sys; db=sqlite3.connect(sys.argv[1]); db.execute("CREATE TABLE edits(value TEXT)"); db.execute("INSERT INTO edits VALUES (?)", ("preserved",)); db.commit()', db], { encoding: 'utf8' });
+  let r = spawnSync('python3', ['-c', `
+import sqlite3, sys
+with sqlite3.connect(sys.argv[1]) as db:
+    db.execute("PRAGMA journal_mode=WAL")
+    db.execute("CREATE TABLE edits(value TEXT)")
+    db.execute("INSERT INTO edits VALUES (?)", ("preserved",))
+`, db], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   writeFileSync(f.config, readFileSync(f.config, 'utf8').replace('absent.sqlite', 'live.sqlite'));
   r = f.run(); assert.equal(r.status, 0, r.stderr);
-  r = spawnSync('python3', ['-c', 'import glob,sqlite3,sys; files=glob.glob(sys.argv[1]+"/backups/*.sqlite"); assert len(files)==1; db=sqlite3.connect(files[0]); assert db.execute("SELECT value FROM edits").fetchone()==("preserved",); print(files[0])', f.root], { encoding: 'utf8' });
+  r = spawnSync('python3', ['-c', `
+from pathlib import Path
+import sqlite3, sys
+files = list(Path(sys.argv[1], "backups").glob("*.sqlite"))
+assert len(files) == 1
+with sqlite3.connect(files[0].as_uri() + "?mode=ro", uri=True) as db:
+    assert db.execute("PRAGMA journal_mode").fetchone() == ("delete",)
+    assert db.execute("SELECT value FROM edits").fetchone() == ("preserved",)
+print(files[0])
+`, f.root], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(statSync(r.stdout.trim()).mode & 0o777, 0o600);
+});
+
+test('deployment stops when the application and backup database modes disagree', t => {
+  for (const usesPostgres of [true, false]) {
+    const f = fixture(t);
+    const runtime = join(f.dir, 'runtime.env');
+    writeFileSync(runtime, usesPostgres ? 'OURDOCS_PG_DSN=service=ourdocs\n' : '');
+    const backupConfig = usesPostgres ? '' : 'OURDOCS_PG_BACKUP_SERVICE=ourdocs-backup\n';
+    writeFileSync(f.config, readFileSync(f.config, 'utf8') +
+      `OURDOCS_RUNTIME_CONFIG='${runtime}'\n` + backupConfig);
+    const result = f.run();
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, usesPostgres ? /Set OURDOCS_PG_BACKUP_SERVICE/ : /Set OURDOCS_PG_DSN/);
+    assert.equal(f.current(), join(f.root, 'releases', oldSha));
+    assert.doesNotMatch(f.events(), /service:/);
+  }
 });
 
 test('pipeline deploys only its pinned current main commit and retries explicitly', t => {
