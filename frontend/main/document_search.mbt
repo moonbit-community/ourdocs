@@ -230,6 +230,7 @@ fn search_dialog(
   state : SearchState?,
   language : String,
   emit : @rabbita.Emit[SearchMsg],
+  visit_fragment : @rabbita.Emit[(String, String, @rabbita.Cmd)],
 ) -> @html.Html {
   let title = @i18n.text(language, "search.open")
   @modal.view(
@@ -291,21 +292,35 @@ fn search_dialog(
             ),
             @html.ul(
               state.results.map(hit => {
+                let path = "/documents/" + encoded(hit.id)
+                let fragment = hit.comment_thread.map(thread => {
+                  "comment-" + encoded(thread)
+                })
                 @html.li(
                   a(
                     class="space-search-result ui-focus-inset",
-                    href="/documents/" +
-                      encoded(hit.id) +
-                      hit.comment_thread
-                      .map(thread => "#comment-" + encoded(thread))
-                      .unwrap_or(""),
+                    href=path + fragment.map(value => "#" + value).unwrap_or(""),
+                    escape=fragment is Some(_),
                     attrs=Attrs::build()
                       .data_set("search-result", "")
-                      .on_click(_ => {
-                        @rabbita.batch([
+                      .on_click(event => {
+                        if event.get_meta_key() ||
+                          event.get_ctrl_key() ||
+                          event.get_shift_key() ||
+                          event.get_alt_key() {
+                          return @rabbita.none
+                        }
+                        let close = @rabbita.batch([
                           @modal.close(search_dialog_id),
                           @modal.close("workspace-sidebar-navigation"),
                         ])
+                        match fragment {
+                          Some(fragment) => {
+                            event.prevent_default()
+                            visit_fragment((path, fragment, close))
+                          }
+                          None => close
+                        }
                       }),
                     [
                       span(

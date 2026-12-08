@@ -133,7 +133,7 @@ fn authenticated_component(
         layout, layout_emit, notifications, join_invitation, panel_memory, shared,
         refresh_shared, open_documents, open_pages, document_metadata, metadata_changed,
         close_document, newly_created, export_state, export_emit, reveal_request,
-        set_reveal_request,
+        set_reveal_request, visit_notification,
       )
     },
     by=id => id,
@@ -168,10 +168,11 @@ fn workspace_component(
   export_emit : @rabbita.Emit[ExportMsg],
   reveal_request : @rabbita.Val[Document?],
   set_reveal_request : @rabbita.Emit[(Document?) -> Document?],
+  visit_fragment : @rabbita.Emit[(String, String, @rabbita.Cmd)],
 ) -> @rabbita.Val[@html.Html] {
   let (search, search_emit) = search_component(user.id, emit(Expired))
   let search_view = search.view2(language, (state, language) => {
-    search_dialog(state, language, search_emit)
+    search_dialog(state, language, search_emit, visit_fragment)
   })
   let opened : Ref[Bool] = { val: false, }
   let (data, refresh) : (@rabbita.Val[LoadState[SpaceData]], _) = resource_component(

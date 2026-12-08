@@ -85,17 +85,22 @@ fn Store::refresh_document_search(self : Store) -> Unit raise {
       let body = if revision == 0 {
         self.legacy_blocks(id).map(block => block.content).join("\n")
       } else {
-        let session = match
+        match
           @collab.Session::join(
             client_id=fresh_client(),
             row.blob_by("state"),
             read_only=true,
           ) {
-          Ok(session) => session
-          Err(error) => fail("Could not index document \{id}: \{error}")
+          Ok(session) => {
+            defer session.destroy()
+            session.view().snapshot.document.plain_text()
+          }
+          Err(_) => {
+            // Keep the title searchable and leave the saved state untouched.
+            println("Could not index the body of document \{id}.")
+            ""
+          }
         }
-        defer session.destroy()
-        session.view().snapshot.document.plain_text()
       }
       self.index_document_text(id, body, revision, reconcile=true)
     }
