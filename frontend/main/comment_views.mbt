@@ -115,10 +115,6 @@ fn comment_list_page(
       by_id[thread.id] = thread
     }
   }
-  let selected_in_resolved = selected is Some(id) &&
-    state.resolved.page is Some(page) &&
-    page.threads.iter().any(thread => thread.id == id) &&
-    state.card(id).detail.map(detail => detail.thread.resolved).unwrap_or(true)
   let visible = Set::from_array(state.visible_threads)
   let ids : Map[String, Unit] = Map([])
   for id in by_id.keys() {
@@ -130,9 +126,9 @@ fn comment_list_page(
         ids[id] = ()
       }
     }
-    if !selected_in_resolved && selected is Some(id) {
-      ids[id] = ()
-    }
+  }
+  if selected is Some(id) && state.thread_resolved(id) == resolved {
+    ids[id] = ()
   }
   let empty = if page is Some(_) && by_id.is_empty() {
     if !cursor.is_empty() {
@@ -222,7 +218,8 @@ fn comment_list_view(
         0
       },
     ) >
-    0
+    0 ||
+    (state.selected() is Some(id) && state.thread_resolved(id))
   @html.fragment([
     comment_list_page(
       state, id, false, language, can_edit, live, ranges, anchor_order, emit,

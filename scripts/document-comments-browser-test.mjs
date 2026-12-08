@@ -513,11 +513,14 @@ try {
   assert.ok(await resolvedList(alice).evaluate(section =>
     section.previousElementSibling.matches('.comment-new-card')), 'New comment is above the resolved section divider');
   await resolvedList(charlie).locator('.document-panel-count').getByText('1', { exact: true }).waitFor();
+  await charlie.evaluate(() => { location.hash = ''; });
+  await charlie.waitForURL(url => url.hash === '');
   await charlie.reload();
   const charlieResolved = resolvedList(charlie);
   const charlieResolvedSummary = charlieResolved.locator('summary');
   await charlieResolvedSummary.press('Enter');
   const charlieResolvedHeading = charlieResolved.locator('.comment-row');
+  await charlieResolvedHeading.waitFor({ state: 'visible' });
   await charlieResolvedHeading.press('Enter');
   await charlieResolved.getByRole('button', { name: 'Reopen', exact: true }).waitFor();
   assert.equal(await charlie.locator('.comments-body > .comment-list').count(), 0);
@@ -525,6 +528,10 @@ try {
   await charlieResolvedSummary.press('Space');
   await charlieResolvedHeading.waitFor({ state: 'hidden' });
   assert.equal(await charlie.locator('.comments-body > .comment-list').count(), 0);
+  await charlie.evaluate(id => { location.hash = 'comment-' + id; }, thread);
+  await charlieResolvedHeading.and(charlie.locator('[aria-current="true"]')).waitFor();
+  assert.ok(await charlieResolvedHeading.evaluate(heading => document.activeElement === heading));
+  await resolvedSummary.press('Space');
   assert.equal(await resolvedList(alice).evaluate(element => element.open), false);
   assert.equal(await resolvedThread.isVisible(), false);
   await resolvedSummary.press('Enter');
@@ -533,8 +540,10 @@ try {
   await resolvedThread.waitFor({ state: 'hidden' });
   await resolvedSummary.click();
   await resolvedThread.locator('.comment-row').click();
-  await panel(alice).getByRole('button', { name: 'Reopen', exact: true }).click();
-  await panel(alice).getByRole('button', { name: 'Resolve', exact: true }).waitFor();
+  await panel(alice).getByRole('button', { name: 'Reopen', exact: true }).press('Enter');
+  await card(alice, thread).getByRole('textbox', { name: 'Reply', exact: true }).waitFor();
+  assert.ok(await card(alice, thread).getByRole('textbox', { name: 'Reply', exact: true })
+    .evaluate(input => document.activeElement === input));
   await expectUnresolvedCount(alice, 1);
   await resolvedList(alice).waitFor({ state: 'detached' });
   await resolvedList(charlie).waitFor({ state: 'detached' });

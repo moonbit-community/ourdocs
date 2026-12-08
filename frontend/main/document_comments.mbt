@@ -387,6 +387,19 @@ fn Comments::card(self : Comments, id : String) -> CommentCard {
 }
 
 ///|
+fn Comments::thread_resolved(self : Comments, id : String) -> Bool {
+  if self.card(id).detail is Some(detail) {
+    detail.thread.resolved
+  } else if self.summary.activity.bind(activity => activity.get(id))
+    is Some(activity) {
+    activity.resolved
+  } else {
+    self.resolved.page is Some(page) &&
+    page.threads.iter().any(thread => thread.id == id)
+  }
+}
+
+///|
 fn Comments::set_card(
   self : Comments,
   id : String,
@@ -691,13 +704,18 @@ fn update_comments(
       } else {
         state.switch_to(ReadThread(id))
       }
-      let open_reply = can_edit &&
-        !(next.card(id).detail is Some({ thread: { resolved: true, .. }, .. }))
+      let resolved = next.thread_resolved(id)
+      let open_reply = can_edit && !resolved
       let (next, load) = load_comment_card(
         {
           ..next.allow_expansion(id),
           open: true,
           panel: CommentsPanel,
+          resolved: if origin is CommentLink && resolved {
+            { ..next.resolved, expanded: true, }
+          } else {
+            next.resolved
+          },
           replying: next.replying || open_reply,
           jump: state.jump + 1,
           hovered_quote: None,
@@ -720,6 +738,13 @@ fn update_comments(
       } else {
         (next, @rabbita.none)
       }
+      let (next, resolved_list) = if origin is CommentLink &&
+        resolved &&
+        !next.resolved.loading {
+        load_resolved_comments(next, path, owner, emit)
+      } else {
+        (next, @rabbita.none)
+      }
       let opens_panel = match origin {
         CommentListRow => @rabbita.none
         CommentLink => change_comments_dialog(dialog, true)
@@ -729,6 +754,7 @@ fn update_comments(
       let focus_reply = open_reply &&
         next.card(id).detail is Some({ thread: { resolved: false, .. }, .. })
       let focus = focus_reply ||
+        (origin is CommentLink && resolved) ||
         origin is CommentListRow ||
         (origin is CommentMarkerClick && comments_compact())
       (
@@ -736,6 +762,7 @@ fn update_comments(
         @rabbita.batch([
           load,
           list,
+          resolved_list,
           opens_panel,
           reveal_comment_card(
             dialog,
@@ -811,6 +838,21 @@ fn update_comments(
         _ => ({ ..card, error: "comments.loadFailed", }, @rabbita.none)
       }
       let next = state.set_card(id, card)
+      let reveal_resolved = state.selected() == Some(id) &&
+        state.comments_open() &&
+        state.reveal is FollowDiscussion &&
+        card.detail is Some({ thread: { resolved: true, .. }, .. }) &&
+        (!state.resolved.expanded || state.card(id).detail is None)
+      let (next, resolved_list) = if reveal_resolved && !next.resolved.expanded {
+        load_resolved_comments(
+          { ..next, resolved: { ..next.resolved, expanded: true, }, },
+          path,
+          owner,
+          emit,
+        )
+      } else {
+        (next, @rabbita.none)
+      }
       let next = if state.selected() == Some(id) &&
         (
           card.detail is None ||
@@ -820,7 +862,9 @@ fn update_comments(
       } else {
         next
       }
-      let focus = if next.comments_open() &&
+      let focus = if reveal_resolved {
+        reveal_comment_card(dialog, id, focus=true)
+      } else if next.comments_open() &&
         next.replying &&
         next.selected() == Some(id) &&
         state.card(id).detail is None &&
@@ -829,7 +873,7 @@ fn update_comments(
       } else {
         @rabbita.none
       }
-      (next, @rabbita.batch([command, focus]))
+      (next, @rabbita.batch([command, resolved_list, focus]))
     }
     CommentLinkCleared => ({ ..state, pending_link: None, }, @rabbita.none)
     ResolvedCommentsToggled(expanded) if state.resolved.expanded != expanded => {
@@ -839,11 +883,24 @@ fn update_comments(
         ticket: state.resolved.ticket + 1,
         loading: false,
       }
-      load_resolved_comments({ ..state, resolved, }, path, owner, emit)
+      let next = if !expanded &&
+        state.selected() is Some(id) &&
+        state.thread_resolved(id) &&
+        !state.posting {
+        state.switch_to(BrowseComments)
+      } else {
+        state
+      }
+      load_resolved_comments({ ..next, resolved, }, path, owner, emit)
     }
-    ResolvedCommentsCursor(cursor) if !state.resolved.loading => {
+    ResolvedCommentsCursor(cursor) if !state.resolved.loading && !state.posting => {
       let resolved = { ..state.resolved, cursor, page: None, load_error: "", }
-      load_resolved_comments({ ..state, resolved, }, path, owner, emit)
+      let next = if state.selected() is Some(id) && state.thread_resolved(id) {
+        state.switch_to(BrowseComments)
+      } else {
+        state
+      }
+      load_resolved_comments({ ..next, resolved, }, path, owner, emit)
     }
     CloseCommentCard(id) if !state.posting => {
       let next = if state.selected() == Some(id) {
@@ -1164,6 +1221,11 @@ fn finish_comment_write(
     })
     let next = {
       ..state.set_card(id, { ..card, detail, }),
+      resolved: if resolved {
+        { ..state.resolved, expanded: true, }
+      } else {
+        state.resolved
+      },
       replying: !resolved,
       reveal: StayAtMarker,
       summary: if resolved {
@@ -1175,7 +1237,19 @@ fn finish_comment_write(
         state.summary
       },
     }
-    return refresh_comment_panel(next, path, owner, emit)
+    let (next, load) = refresh_comment_panel(next, path, owner, emit)
+    return (
+      next,
+      @rabbita.batch([
+        load,
+        reveal_comment_card(
+          dialog,
+          id,
+          focus=true,
+          slot=if resolved { "thread" } else { "input" },
+        ),
+      ]),
+    )
   }
   let error = match response.data {
     { "error": String("account.invalid.commentAnchor"), .. } =>
