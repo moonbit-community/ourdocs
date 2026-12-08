@@ -855,10 +855,11 @@ fn update_comments(
       let selected = state.selected() == Some(id) && state.comments_open()
       let first_detail = state.card(id).detail is None
       let linked = state.reveal is FollowDiscussion
+      let moved = card.detail is Some(detail) &&
+        state.thread_resolved(id) != detail.thread.resolved
       let reveal_resolved = selected &&
-        linked &&
         card.detail is Some({ thread: { resolved: true, .. }, .. }) &&
-        (!state.resolved.expanded || first_detail || !state.thread_resolved(id))
+        (moved || (linked && (!state.resolved.expanded || first_detail)))
       let (next, resolved_list) = if reveal_resolved && !next.resolved.expanded {
         load_resolved_comments(
           { ..next, resolved: { ..next.resolved, expanded: true, }, },
@@ -875,11 +876,17 @@ fn update_comments(
           card.detail is Some({ thread: { resolved: true, .. }, .. })
         ) {
         { ..next, replying: false, }
+      } else if selected && moved {
+        { ..next, replying: can_edit, }
       } else {
         next
       }
       let focus = if selected &&
-        (reveal_resolved || (first_detail && (linked || next.replying))) {
+        (
+          moved ||
+          reveal_resolved ||
+          (first_detail && (linked || next.replying))
+        ) {
         reveal_comment_card(
           dialog,
           id,
@@ -1237,6 +1244,14 @@ fn finish_comment_write(
       ..detail,
       thread: { ..detail.thread, resolved, },
     })
+    let open_page = state.page.map(page => {
+      ..page,
+      threads: page.threads.filter(thread => thread.id != id || !resolved),
+    })
+    let resolved_page = state.resolved.page.map(page => {
+      ..page,
+      threads: page.threads.filter(thread => thread.id != id || resolved),
+    })
     let next = {
       ..state.set_card(id, {
         ..card,
@@ -1244,10 +1259,15 @@ fn finish_comment_write(
         ticket: card.ticket + 1,
         loading: false,
       }),
-      resolved: if resolved {
-        { ..state.resolved, expanded: true, }
-      } else {
-        state.resolved
+      page: open_page,
+      ticket: state.ticket + 1,
+      loading: false,
+      resolved: {
+        ..state.resolved,
+        page: resolved_page,
+        expanded: resolved || state.resolved.expanded,
+        ticket: state.resolved.ticket + 1,
+        loading: false,
       },
       replying: !resolved,
       reveal: StayAtMarker,
