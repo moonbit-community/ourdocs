@@ -200,7 +200,7 @@ pub fn Store::document_comments(
   }
   let rows = self.db.query(
     comment_threads_sql +
-    " AND t.resolved = ? AND (? = 0 OR t.rowid < ?) ORDER BY t.rowid DESC LIMIT 21",
+    " AND t.resolved = ? AND (CAST(? AS BIGINT) = 0 OR t.rowid < ?) ORDER BY t.rowid DESC LIMIT 21",
     [
       Text(document),
       Int(if resolved { 1 } else { 0 }),
@@ -242,7 +242,7 @@ pub fn Store::document_comment(
     comment_author_display +
     ", m.body, m.created_at FROM document_comment_messages m " +
     comment_author_sql +
-    " WHERE m.thread_id = ? AND m.id <> m.thread_id AND (? = 0 OR m.rowid < ?) ORDER BY m.rowid DESC LIMIT 51",
+    " WHERE m.thread_id = ? AND m.id <> m.thread_id AND (CAST(? AS BIGINT) = 0 OR m.rowid < ?) ORDER BY m.rowid DESC LIMIT 51",
     [Text(id), Int64(before), Int64(before)],
   )
   let count = rows.length().min(50)

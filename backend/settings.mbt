@@ -396,9 +396,10 @@ pub fn Store::patch_preference(
   self.db.begin()
   let mut committed = false
   defer (if !committed { self.db.rollback() catch { _ => () } })
-  self.db.execute("INSERT OR IGNORE INTO user_settings(user_id) VALUES (?)", [
-    Text(user.id),
-  ])
+  self.db.execute(
+    "INSERT INTO user_settings(user_id) VALUES (?) ON CONFLICT(user_id) DO NOTHING",
+    [Text(user.id)],
+  )
   |> ignore
   if field == "language" {
     self.db.execute("UPDATE user_settings SET language=? WHERE user_id=?", [

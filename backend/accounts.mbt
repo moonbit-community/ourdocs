@@ -92,7 +92,7 @@ fn Store::verify_current_password(
 ///|
 /// Reserve the write transaction before checking account identities and limits.
 fn Store::begin_account_write(self : Store) -> Unit raise {
-  self.db.execute("BEGIN IMMEDIATE", []) |> ignore
+  self.db.begin_write()
 }
 
 ///|
@@ -120,7 +120,7 @@ fn Store::challenge_allowed(
   purpose : String,
 ) -> Bool raise {
   let rows = self.db.query(
-    "SELECT count(*) AS count, COALESCE(MAX(created_at)>unixepoch()-60,0) AS cooling FROM account_challenges WHERE email=? AND purpose=? AND created_at>unixepoch()-3600",
+    "SELECT count(*) AS count, CASE WHEN MAX(created_at)>unixepoch()-60 THEN 1 ELSE 0 END AS cooling FROM account_challenges WHERE email=? AND purpose=? AND created_at>unixepoch()-3600",
     [Text(email), Text(purpose)],
   )
   rows[0].int_by("count") < 5 && rows[0].int_by("cooling") == 0

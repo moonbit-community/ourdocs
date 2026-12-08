@@ -1,9 +1,13 @@
 ///|
 async fn main {
+  if @env.get_env_var("OURDOCS_PG_DSN") is Some(_) &&
+    @env.get_env_var("OURDOCS_PREVIEW") != Some("1") {
+    return
+  }
   let path = @env.get_env_var("OURDOCS_DB").unwrap_or(
     "../.preview/ourdocs.sqlite",
   )
-  let db = @store.Store::open(path)
+  let db = @store.Store::open_configured(path)
   defer db.close()
   let preview_image = match @env.args() {
     [_, "--preview-image", image] if db.needs_seed() =>

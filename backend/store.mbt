@@ -7,11 +7,12 @@ extend @moonsqlite.SqliteDriver with @moondb.Driver::{
   commit,
   rollback,
   close,
+  query_stream,
 }
 
 ///|
 pub struct Store {
-  db : @moonsqlite.SqliteDriver
+  db : Database
 }
 
 ///|
@@ -55,7 +56,7 @@ pub(all) struct Block {
 
 ///|
 pub fn Store::open(path : String) -> Store raise {
-  let db = @moonsqlite.SqliteDriver::open(path)
+  let db = SQLite(@moonsqlite.SqliteDriver::open(path))
   errdefer db.close()
   db.exec_script("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;")
   let version = db.query("PRAGMA user_version", [])[0].int(0)
@@ -92,6 +93,13 @@ pub fn Store::open(path : String) -> Store raise {
 ///|
 pub fn Store::close(self : Store) -> Unit {
   self.db.close()
+}
+
+///|
+pub fn Store::ready(self : Store) -> Bool {
+  (self.db.query("SELECT 1", []).length() == 1) catch {
+    _ => false
+  }
 }
 
 ///|

@@ -44,7 +44,7 @@ pub fn Store::account_emails(
 ) -> Array[AccountEmail] raise {
   self.db
   .query(
-    "SELECT e.email,COALESCE(e.email=p.email,0) AS is_primary FROM account_emails e LEFT JOIN account_profiles p ON p.user_id=e.user_id AND p.verified_at>0 WHERE e.user_id=? ORDER BY is_primary DESC,e.verified_at,e.email",
+    "SELECT e.email,CASE WHEN e.email=p.email THEN 1 ELSE 0 END AS is_primary FROM account_emails e LEFT JOIN account_profiles p ON p.user_id=e.user_id AND p.verified_at>0 WHERE e.user_id=? ORDER BY is_primary DESC,e.verified_at,e.email",
     [Text(user.id)],
   )
   .map(row => { address: row.text(0), primary: row.int(1) == 1, })
@@ -67,7 +67,7 @@ pub fn Store::begin_email_binding(
     raise AccountError::ConflictOn("emailTaken")
   }
   let row = self.db.query(
-      "SELECT count(*),COALESCE(MAX(created_at)>unixepoch()-60,0) FROM account_email_challenges WHERE email=? AND created_at>unixepoch()-3600",
+      "SELECT count(*),CASE WHEN MAX(created_at)>unixepoch()-60 THEN 1 ELSE 0 END FROM account_email_challenges WHERE email=? AND created_at>unixepoch()-3600",
       [Text(email)],
     )[0]
   guard row.int(0) < 5 && row.int(1) == 0 else { raise AccountError::Limited }

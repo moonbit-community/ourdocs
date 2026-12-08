@@ -6,7 +6,7 @@ A block-based shared document app built with MoonBit. It supports sign-in, share
 
 - Frontend: MoonBit JavaScript target and Rabbita 0.18.0
 - Backend: MoonBit native target and MoonBack 0.9.0
-- Database interface: moondb 0.3.2, with moonsqlite 0.4.2 for local SQLite storage
+- Database interface: moondb 0.3.2, with PostgreSQL 18 for server storage and moonsqlite 0.4.2 for SQLite preview
 - Password hashing: moonbitlang/x/bcrypt, cost 12, randomly salted
 
 A standalone `ourdocs/blocks` editor provides rich text, a tree document model, and collaboration through `moonbit-community/yrs`. The signed-in application uses the editor with authenticated database persistence; the local playground demonstrates in-memory replica exchange. See [Blocks editor](docs/editor.md) for architecture and integration contracts.
@@ -43,6 +43,8 @@ OURDOCS_PREVIEW_DIR=.preview/isolated OURDOCS_PORT=4600 node scripts/preview.mjs
 ```
 
 `--reset` deletes the configured preview SQLite database, including sessions. Stop an active runner first. The runner refuses concurrent invocations sharing its preview directory. `OURDOCS_PREVIEW_DIR` selects an independent asset directory, runner lock and default database; it defaults to `.preview/`. Separate previews also need different ports, and an explicit `OURDOCS_DB` overrides the default database. The server binds to `127.0.0.1`. This command is intended for local evaluation.
+
+Set `OURDOCS_PG_DSN` to run the preview on a disposable PostgreSQL database. See [PostgreSQL storage and manual migration](docs/postgresql.md).
 
 Private document attachments support configurable FS/S3 stores, authorized downloads and expiring S3/CDN access URLs. Image blocks now use validated PNG representations with collaborative insertion, retry, movement and undo; see [Image blocks](docs/images.md). See [Attachment service](docs/attachments.md) for configuration, permissions and verification.
 

@@ -85,7 +85,7 @@ pub fn Store::folder_index(
   guard self.space(user, space) is Some(_) else { raise AccountError::Missing }
   let folders = self.db
     .query(
-      "SELECT f.id,f.name,f.parent_id,o.position FROM space_folders f LEFT JOIN space_folder_order o ON o.folder_id=f.id WHERE f.space_id=? ORDER BY o.position IS NULL,o.position,f.name COLLATE NOCASE,f.id",
+      "SELECT f.id,f.name,f.parent_id,o.position FROM space_folders f LEFT JOIN space_folder_order o ON o.folder_id=f.id WHERE f.space_id=? ORDER BY o.position IS NULL,o.position,lower(f.name),f.id",
       [Text(space)],
     )
     .map(folder_row)
@@ -141,9 +141,16 @@ fn Store::require_unique_folder_name(
   name : String,
   except : String,
 ) -> Unit raise {
+  let name_key = if self.db.is_postgres() {
+    "lower(CAST(? AS TEXT) COLLATE \"C\")"
+  } else {
+    "lower(?)"
+  }
   if !self.db
     .query(
-      "SELECT 1 FROM space_folders WHERE space_id=? AND COALESCE(parent_id,'')=? AND name=? COLLATE NOCASE AND id<>?",
+      "SELECT 1 FROM space_folders WHERE space_id=? AND COALESCE(parent_id,'')=? AND lower(name)=" +
+      name_key +
+      " AND id<>?",
       [Text(space), Text(parent.unwrap_or("")), Text(name), Text(except)],
     )
     .is_empty() {
@@ -215,7 +222,7 @@ fn Store::position_folder(
 ) -> Int32 raise {
   let siblings = self.db
     .query(
-      "SELECT f.id FROM space_folders f LEFT JOIN space_folder_order o ON o.folder_id=f.id WHERE f.space_id=? AND f.parent_id IS ? AND f.id<>? ORDER BY o.position IS NULL,o.position,f.name COLLATE NOCASE,f.id",
+      "SELECT f.id FROM space_folders f LEFT JOIN space_folder_order o ON o.folder_id=f.id WHERE f.space_id=? AND f.parent_id IS NOT DISTINCT FROM ? AND f.id<>? ORDER BY o.position IS NULL,o.position,lower(f.name),f.id",
       [Text(space), folder_value(parent), Text(id)],
     )
     .map(row => row.text(0))
@@ -369,7 +376,7 @@ pub fn Store::move_document_to_folder(
   let previous = self.document_folder(user, id)
   if before is Some(anchor) {
     let position = self.db.query(
-      "SELECT o.position FROM document_order o JOIN documents d ON d.id=o.document_id LEFT JOIN document_folders f ON f.document_id=d.id WHERE d.id=? AND d.id<>? AND d.space_id=? AND f.folder_id IS ? AND NOT EXISTS(SELECT 1 FROM document_trash t WHERE t.document_id=d.id)",
+      "SELECT o.position FROM document_order o JOIN documents d ON d.id=o.document_id LEFT JOIN document_folders f ON f.document_id=d.id WHERE d.id=? AND d.id<>? AND d.space_id=? AND f.folder_id IS NOT DISTINCT FROM ? AND NOT EXISTS(SELECT 1 FROM document_trash t WHERE t.document_id=d.id)",
       [Text(anchor), Text(id), Text(space), folder_value(folder)],
     )
     guard position is [row] else {

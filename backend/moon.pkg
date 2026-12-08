@@ -5,6 +5,7 @@ import {
   "ourdocs/blocks/sync",
   "moonbitstack/moondb",
   "moonbitstack/moonsqlite",
+  "ourdocs/backend/postgres",
   "moonbitlang/x/bcrypt",
   "moonbitlang/x/crypto",
   "moonbitlang/core/encoding/utf8",

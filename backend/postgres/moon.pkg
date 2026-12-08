@@ -1,0 +1,12 @@
+import {
+  "moonbitlang/core/encoding/hex",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/string",
+  "moonbitstack/moondb",
+}
+
+supported_targets = "native"
+
+options(
+  "native-stub": [ "libpq.c" ],
+)

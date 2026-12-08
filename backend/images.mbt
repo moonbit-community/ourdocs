@@ -103,7 +103,7 @@ pub fn Store::begin_image_upload(
     object_key: "objects/" + random_hex(32),
   }
   self.db.execute(
-    "INSERT INTO attachment_upload_attempts VALUES (?, ?, ?, ?, ?)",
+    "INSERT INTO attachment_upload_attempts(id,attachment_id,storage_id,object_key,expires_at) VALUES (?, ?, ?, ?, ?)",
     [
       Text(attempt.id),
       Text(identity),

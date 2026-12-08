@@ -253,6 +253,9 @@ fn Store::activate_document_schema(
   self : Store,
   schema_version : Int32,
 ) -> Unit raise {
+  if self.db.is_postgres() {
+    return
+  }
   if schema_version == 13 &&
     self.db.query("PRAGMA user_version", [])[0].int(0) < 14 {
     self.db.exec_script(code_languages_migration)
