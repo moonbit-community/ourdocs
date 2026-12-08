@@ -54,6 +54,7 @@ pub(all) struct CommentAnchor {
 pub(all) struct DocumentCommentSummary {
   anchors : Array[CommentAnchor]
   unresolved_count : Int32
+  resolved_count : Int32
 }
 
 ///|
@@ -139,11 +140,15 @@ pub fn Store::document_comment_summary(
   guard self.document_access(user, document) is Some(_) else {
     raise AccountError::Missing
   }
-  let unresolved_count = self.db.query(
-    "SELECT count(*) FROM document_comment_threads WHERE document_id = ? AND resolved = 0",
-    [Text(document)],
-  )[0].int(0)
-  { anchors: self.unresolved_comment_anchors(document), unresolved_count, }
+  let counts = self.db.query(
+      "SELECT count(CASE WHEN resolved = 0 THEN 1 END), count(CASE WHEN resolved = 1 THEN 1 END) FROM document_comment_threads WHERE document_id = ?",
+      [Text(document)],
+    )[0]
+  {
+    anchors: self.unresolved_comment_anchors(document),
+    unresolved_count: counts.int(0),
+    resolved_count: counts.int(1),
+  }
 }
 
 ///|

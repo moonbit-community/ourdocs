@@ -119,6 +119,7 @@ let zh_messages : Map[String, String] = {
   "comments.new": "新建评论",
   "comments.continueDraft": "继续编辑草稿",
   "comments.resolvedSection": "已解决的评论",
+  "comments.resolvedCount.other": "{count} 条已解决的讨论",
   "comments.justNow": "刚刚",
   "comments.resolve": "解决",
   "comments.reopen": "重新打开",

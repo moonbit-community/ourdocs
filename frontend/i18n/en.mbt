@@ -120,6 +120,8 @@ let en_messages : Map[String, String] = {
   "comments.new": "New comment",
   "comments.continueDraft": "Continue draft",
   "comments.resolvedSection": "Resolved comments",
+  "comments.resolvedCount.one": "{count} resolved discussion",
+  "comments.resolvedCount.other": "{count} resolved discussions",
   "comments.justNow": "Just now",
   "comments.resolve": "Resolve",
   "comments.reopen": "Reopen",

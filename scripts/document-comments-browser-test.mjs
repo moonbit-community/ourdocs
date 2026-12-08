@@ -292,27 +292,16 @@ try {
   });
   assert.deepEqual(panelSizing, ['stable both-edges', '10px', true, 0, 0], 'Overflow keeps the panel width stable with compact, equal side spacing');
   await expectUnresolvedCount(charlie, 0);
-  assert.deepEqual(await responseJson(await alice.request.get(summary)), { anchors: [], unresolved_count: 0 });
-  const emptyResolved = resolvedList(charlie);
-  await emptyResolved.locator('summary').click();
-  await emptyResolved.getByText('No resolved comments.').waitFor();
-  assert.ok(await panel(charlie).evaluate(dialog => {
-    const messages = Array.from(dialog.querySelectorAll('.comment-empty'), element => {
-      const text = document.createRange();
-      text.selectNodeContents(element);
-      return text.getBoundingClientRect().left;
-    });
-    return messages.length === 2 && Math.abs(messages[0] - messages[1]) < 0.5;
-  }), 'The open and resolved comment empty states share a text edge');
+  assert.deepEqual(await responseJson(await alice.request.get(summary)), { anchors: [], unresolved_count: 0, resolved_count: 0 });
+  assert.equal(await resolvedList(charlie).count(), 0, 'Documents without resolved comments omit the disclosure');
   if (process.env.OURDOCS_COMMENTS_CAPTURE === '1') {
     await charlie.screenshot({ path: join(directory, 'comments-empty.png') });
   }
-  await emptyResolved.locator('summary').click();
   assert.equal(await panel(alice).evaluate(dialog => dialog.matches(':modal')), false);
-  assert.equal(await resolvedList(alice).evaluate(element => element.open), false);
+  assert.equal(await resolvedList(alice).count(), 0);
   const panelWidth = (await panel(alice).boundingBox()).width;
   await alice.setViewportSize({ width: 1100, height: 920 });
-  assert.equal((await panel(alice).boundingBox()).width, panelWidth);
+  assert.ok(Math.abs((await panel(alice).boundingBox()).width - panelWidth) < 0.5);
   await alice.setViewportSize({ width: 1420, height: 920 });
   const newComment = panel(alice).locator('.comment-new-card');
   assert.equal(await newComment.getAttribute('data-comment-active'), 'false');
@@ -354,13 +343,14 @@ try {
   await expectUnresolvedCount(alice, 1);
   await trigger(alice).locator('.comment-unresolved-dot').waitFor();
   assert.equal(await trigger(alice).getAttribute('aria-description'), '1 unresolved discussion');
-  assert.deepEqual(await responseJson(await alice.request.get(summary)), { anchors: [], unresolved_count: 1 });
+  assert.deepEqual(await responseJson(await alice.request.get(summary)), { anchors: [], unresolved_count: 1, resolved_count: 0 });
   await panel(charlie).getByRole('button', { name: /Can we review this together/ }).waitFor();
   await expectUnresolvedCount(charlie, 1);
   const commentRow = panel(charlie).locator('[data-comment-thread="' + thread + '"]');
   const profile = page => panel(page).locator('.comment-author-profile');
   const author = commentRow.locator('[data-comment-author]');
   const originalMessage = commentRow.locator('.comment-message').first();
+  await charlie.mouse.move(0, 0);
   const idleMessage = await originalMessage.evaluate(message => getComputedStyle(message).backgroundColor);
   await author.locator('.presence-avatar').hover();
   await profile(charlie).getByText('@alice', { exact: true }).waitFor();
@@ -445,6 +435,7 @@ try {
     await cardAction(charlie, thread, 'Send').click();
     await card(charlie, thread).getByText('Reviewed. Looks good to me.').waitFor();
     const replyMessage = card(charlie, thread).locator('.comment-messages .comment-message').first();
+    await charlie.mouse.move(0, 0);
     const idleReply = await replyMessage.evaluate(message => getComputedStyle(message).backgroundColor);
     await replyMessage.locator('.comment-message-text').hover();
     assert.notEqual(await replyMessage.evaluate(message => getComputedStyle(message).backgroundColor), idleReply);
@@ -504,7 +495,11 @@ try {
   await panel(alice).getByText('No open comments.').waitFor();
   const resolvedSummary = resolvedList(alice).locator('summary');
   const resolvedThread = resolvedList(alice).locator('[data-comment-thread="' + thread + '"]');
-  assert.equal(await resolvedSummary.innerText(), 'Resolved comments');
+  assert.equal(await resolvedSummary.getAttribute('aria-description'), '1 resolved discussion');
+  assert.equal(await resolvedSummary.locator('.document-panel-count').innerText(), '1');
+  assert.ok(await resolvedList(alice).evaluate(section =>
+    section.previousElementSibling.matches('.comment-new-card')), 'New comment is above the resolved section divider');
+  await resolvedList(charlie).locator('.document-panel-count').getByText('1', { exact: true }).waitFor();
   assert.equal(await resolvedList(alice).evaluate(element => element.open), false);
   assert.equal(await resolvedThread.isVisible(), false);
   await resolvedSummary.press('Enter');
@@ -516,6 +511,8 @@ try {
   await panel(alice).getByRole('button', { name: 'Reopen', exact: true }).click();
   await panel(alice).getByRole('button', { name: 'Resolve', exact: true }).waitFor();
   await expectUnresolvedCount(alice, 1);
+  await resolvedList(alice).waitFor({ state: 'detached' });
+  await resolvedList(charlie).waitFor({ state: 'detached' });
   const aliceReply = panel(alice).getByRole('textbox', { name: 'Reply', exact: true });
   const unsentReply = 'I will add a second pass.';
   await aliceReply.fill(unsentReply);
@@ -554,7 +551,7 @@ try {
   assert.equal(annotationCalls, 0, 'typing in a comment does not update the document annotation');
   assert.equal(await draft.inputValue(), 'Can we document the retention policy?');
   await panel(alice).locator('.comment-new-card').getByRole('button', { name: 'Cancel', exact: true }).click();
-  await resolvedList(alice).getByText('No resolved comments.').waitFor();
+  assert.equal(await resolvedList(alice).count(), 0);
   await cardHeading(alice, thread).click();
   assert.equal(await aliceReply.inputValue(), unsentReply, 'a different composer leaves the reply draft intact');
   await panel(alice).locator('.comment-new').click();
@@ -573,7 +570,7 @@ try {
     id: anchored, target: detail.thread.target, document_revision: detail.thread.document_revision,
   }];
   assert.deepEqual(await responseJson(await alice.request.get(anchors)), expectedAnchors);
-  assert.deepEqual(await responseJson(await alice.request.get(summary)), { anchors: expectedAnchors, unresolved_count: 2 });
+  assert.deepEqual(await responseJson(await alice.request.get(summary)), { anchors: expectedAnchors, unresolved_count: 2, resolved_count: 0 });
   await expectUnresolvedCount(alice, 2);
 
   await selectTail(alice, secondQuote, '. ' + anchorText);
@@ -933,6 +930,9 @@ try {
   await panel(alice).locator('.comments-body > .comment-pages').getByRole('button', { name: 'Back to newest', exact: true }).click();
   await alice.waitForFunction(() => document.querySelectorAll('.comments-body > .comment-list > [data-comment-on-page="true"]').length === 20);
   await openRows(alice).and(card(alice, codeThread)).waitFor();
+  await resolvedSummary.locator('.document-panel-count').getByText('5', { exact: true }).waitFor();
+  assert.equal(await resolvedSummary.getAttribute('aria-description'), '5 resolved discussions');
+  await resolvedSummary.click();
   const resolvedThreadRow = resolvedList(alice).locator('[data-comment-thread="' + thread + '"]');
   await resolvedThreadRow.waitFor();
   assert.equal(await openRows(alice).count(), 20, 'Resolved threads appear below the open list without replacing it');

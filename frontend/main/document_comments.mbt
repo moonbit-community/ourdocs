@@ -18,12 +18,14 @@ priv struct CommentAnchor {
 priv struct CommentSummary {
   anchors : Array[CommentAnchor]
   unresolved_count : Int32
+  resolved_count : Int32?
 }
 
 ///|
 let empty_comment_summary : CommentSummary = {
   anchors: [],
   unresolved_count: 0,
+  resolved_count: None,
 }
 
 ///|
@@ -888,15 +890,28 @@ fn update_comments(
               // Earlier servers return the anchors array without a count.
               Array(_) =>
                 {
+                  ..empty_comment_summary,
                   anchors: @json.from_json(response.data),
-                  unresolved_count: 0,
                 }
               _ => @json.from_json(response.data)
             }
           } catch {
             _ => state.summary
           }
-          ({ ..next, summary, }, @rabbita.none)
+          let resolved = if summary.resolved_count == Some(0) &&
+            state.summary.resolved_count != Some(0) {
+            {
+              expanded: false,
+              cursor: "",
+              page: None,
+              ticket: next.resolved.ticket + 1,
+              loading: false,
+              load_error: "",
+            }
+          } else {
+            next.resolved
+          }
+          ({ ..next, summary, resolved, }, @rabbita.none)
         }
         _ => (next, @rabbita.none)
       }

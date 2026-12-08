@@ -229,56 +229,72 @@ fn comment_list_view(
       state.loading || state.posting,
       emit.map(cursor => CommentCursor(cursor)),
     ),
-    @html.details(
-      id=id + "-resolved",
-      class="comment-resolved",
-      open=resolved.expanded,
-      [
-        @html.summary(class="comment-resolved-trigger", [
-          icon("chevron-down"),
-          span(@i18n.text(language, "comments.resolvedSection")),
-        ]),
-        if !resolved.load_error.is_empty() {
-          div(class="comment-panel-notice", [
-            p(
-              attrs=Attrs::build().role("status"),
-              @i18n.text(language, resolved.load_error),
-            ),
-            if resolved.load_error == "comments.loadFailed" {
-              button(
-                type_="button",
-                class="text-button",
-                disabled=resolved.loading,
-                on_click=emit(RefreshComments),
-                @i18n.text(language, "save.retry"),
-              )
-            } else {
-              nothing
-            },
-          ])
-        } else if resolved.loading && resolved.page is None {
-          p(
-            class="comment-panel-status",
-            attrs=Attrs::build().role("status"),
-            @i18n.text(language, "comments.loading"),
-          )
-        } else {
-          nothing
-        },
-        comment_list_page(
-          state, id, true, language, can_edit, live, ranges, anchor_order, emit,
-        ),
-        comment_pagination(
-          resolved.cursor,
-          resolved.page.bind(page => page.next),
-          language,
-          resolved.loading || state.posting,
-          emit.map(cursor => ResolvedCommentsCursor(cursor)),
-        ),
-      ],
-    ),
     if can_edit {
       comment_new_card(state, id, language, target_status, emit)
+    } else {
+      nothing
+    },
+    if state.summary.resolved_count is Some(count) && count > 0 {
+      @html.details(
+        id=id + "-resolved",
+        class="comment-resolved",
+        open=resolved.expanded,
+        [
+          @html.summary(
+            class="comment-resolved-trigger",
+            attrs=Attrs::build().attribute(
+              "aria-description",
+              @i18n.text(language, "comments.resolvedCount", count~),
+            ),
+            [
+              icon("chevron-down"),
+              span(@i18n.text(language, "comments.resolvedSection")),
+              span(
+                class="document-panel-count",
+                attrs=Attrs::build().aria_hidden("true"),
+                count.to_string(),
+              ),
+            ],
+          ),
+          if !resolved.load_error.is_empty() {
+            div(class="comment-panel-notice", [
+              p(
+                attrs=Attrs::build().role("status"),
+                @i18n.text(language, resolved.load_error),
+              ),
+              if resolved.load_error == "comments.loadFailed" {
+                button(
+                  type_="button",
+                  class="text-button",
+                  disabled=resolved.loading,
+                  on_click=emit(RefreshComments),
+                  @i18n.text(language, "save.retry"),
+                )
+              } else {
+                nothing
+              },
+            ])
+          } else if resolved.loading && resolved.page is None {
+            p(
+              class="comment-panel-status",
+              attrs=Attrs::build().role("status"),
+              @i18n.text(language, "comments.loading"),
+            )
+          } else {
+            nothing
+          },
+          comment_list_page(
+            state, id, true, language, can_edit, live, ranges, anchor_order, emit,
+          ),
+          comment_pagination(
+            resolved.cursor,
+            resolved.page.bind(page => page.next),
+            language,
+            resolved.loading || state.posting,
+            emit.map(cursor => ResolvedCommentsCursor(cursor)),
+          ),
+        ],
+      )
     } else {
       nothing
     },
