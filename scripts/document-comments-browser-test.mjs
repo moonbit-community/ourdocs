@@ -540,7 +540,9 @@ try {
   await resolvedThread.waitFor({ state: 'hidden' });
   await resolvedSummary.click();
   await resolvedThread.locator('.comment-row').click();
-  await panel(alice).getByRole('button', { name: 'Reopen', exact: true }).press('Enter');
+  const reopenThread = resolvedThread.locator('button.comment-resolve:enabled');
+  await reopenThread.waitFor();
+  await reopenThread.press('Enter');
   await card(alice, thread).getByRole('textbox', { name: 'Reply', exact: true }).waitFor();
   assert.ok(await card(alice, thread).getByRole('textbox', { name: 'Reply', exact: true })
     .evaluate(input => document.activeElement === input));

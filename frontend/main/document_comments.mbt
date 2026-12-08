@@ -131,7 +131,7 @@ priv enum CommentMode {
 
 ///|
 priv enum CommentOrigin {
-  CommentListRow
+  CommentListRow(Bool)
   CommentLink
   CommentMarkerClick
 }
@@ -704,7 +704,20 @@ fn update_comments(
       } else {
         state.switch_to(ReadThread(id))
       }
-      let resolved = next.thread_resolved(id)
+      let resolved = match origin {
+        CommentListRow(resolved) => resolved
+        _ => next.thread_resolved(id)
+      }
+      let cached = next.card(id)
+      let next = if cached.detail is Some(detail) &&
+        detail.thread.resolved != resolved {
+        next.set_card(id, {
+          ..cached,
+          detail: Some({ ..detail, thread: { ..detail.thread, resolved, }, }),
+        })
+      } else {
+        next
+      }
       let open_reply = can_edit && !resolved
       let (next, load) = load_comment_card(
         {
@@ -721,7 +734,7 @@ fn update_comments(
           hovered_quote: None,
           reveal: match origin {
             CommentMarkerClick => StayAtMarker
-            CommentListRow => ViewCommentSource
+            CommentListRow(_) => ViewCommentSource
             CommentLink => FollowDiscussion
           },
         },
@@ -731,6 +744,7 @@ fn update_comments(
         emit,
         cursor=if origin is CommentLink { "" } else { next.card(id).cursor },
         refresh=!state.card(id).loading ||
+          (origin is CommentListRow(_) && next.card(id).detail != cached.detail) ||
           (origin is CommentLink && state.card(id).cursor != ""),
       )
       let (next, list) = if next.page is None && !next.loading {
@@ -746,7 +760,7 @@ fn update_comments(
         (next, @rabbita.none)
       }
       let opens_panel = match origin {
-        CommentListRow => @rabbita.none
+        CommentListRow(_) => @rabbita.none
         CommentLink => change_comments_dialog(dialog, true)
         CommentMarkerClick =>
           change_comments_dialog(dialog, true, from_marker=true)
@@ -754,8 +768,8 @@ fn update_comments(
       let focus_reply = open_reply &&
         next.card(id).detail is Some({ thread: { resolved: false, .. }, .. })
       let focus = focus_reply ||
-        (origin is CommentLink && resolved) ||
-        origin is CommentListRow ||
+        origin is CommentLink ||
+        origin is CommentListRow(_) ||
         (origin is CommentMarkerClick && comments_compact())
       (
         next,
@@ -1125,7 +1139,9 @@ fn update_comments(
         ),
       )
     }
-    SetCommentResolved(id, resolved) if can_edit && !state.posting => {
+    SetCommentResolved(id, resolved) if can_edit &&
+      !state.posting &&
+      !state.card(id).loading => {
       let next = if state.selected() == Some(id) {
         state
       } else {

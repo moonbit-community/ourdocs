@@ -487,7 +487,12 @@ fn comment_card_view(
   let activate = if selected {
     emit(CloseCommentCard(id))
   } else {
-    emit(OpenComment(id, CommentListRow))
+    emit(
+      OpenComment(
+        id,
+        CommentListRow(thread.map(thread => thread.resolved).unwrap_or(false)),
+      ),
+    )
   }
   let on_message_click = event => {
     if click_selects_comment_text(event) {
@@ -636,7 +641,7 @@ fn comment_card_view(
               let resolve = button(
                 type_="button",
                 class="text-button comment-resolve",
-                disabled=state.posting,
+                disabled=state.posting || card.loading,
                 on_click=emit(SetCommentResolved(id, !thread.resolved)),
                 @i18n.text(
                   language,
