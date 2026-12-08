@@ -513,6 +513,18 @@ try {
   assert.ok(await resolvedList(alice).evaluate(section =>
     section.previousElementSibling.matches('.comment-new-card')), 'New comment is above the resolved section divider');
   await resolvedList(charlie).locator('.document-panel-count').getByText('1', { exact: true }).waitFor();
+  await charlie.reload();
+  const charlieResolved = resolvedList(charlie);
+  const charlieResolvedSummary = charlieResolved.locator('summary');
+  await charlieResolvedSummary.press('Enter');
+  const charlieResolvedHeading = charlieResolved.locator('.comment-row');
+  await charlieResolvedHeading.press('Enter');
+  await charlieResolved.getByRole('button', { name: 'Reopen', exact: true }).waitFor();
+  assert.equal(await charlie.locator('.comments-body > .comment-list').count(), 0);
+  assert.ok(await charlieResolvedHeading.evaluate(heading => document.activeElement === heading));
+  await charlieResolvedSummary.press('Space');
+  await charlieResolvedHeading.waitFor({ state: 'hidden' });
+  assert.equal(await charlie.locator('.comments-body > .comment-list').count(), 0);
   assert.equal(await resolvedList(alice).evaluate(element => element.open), false);
   assert.equal(await resolvedThread.isVisible(), false);
   await resolvedSummary.press('Enter');

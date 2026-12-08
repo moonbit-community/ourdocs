@@ -115,11 +115,10 @@ fn comment_list_page(
       by_id[thread.id] = thread
     }
   }
-  let selected_in_resolved = state.resolved.expanded &&
-    selected is Some(id) &&
-    state.card(id).detail is Some({ thread: { resolved: true, .. }, .. }) &&
+  let selected_in_resolved = selected is Some(id) &&
     state.resolved.page is Some(page) &&
-    page.threads.iter().any(thread => thread.id == id)
+    page.threads.iter().any(thread => thread.id == id) &&
+    state.card(id).detail.map(detail => detail.thread.resolved).unwrap_or(true)
   let visible = Set::from_array(state.visible_threads)
   let ids : Map[String, Unit] = Map([])
   for id in by_id.keys() {
