@@ -230,6 +230,14 @@ test "clipboard serializers emit semantic nested lists escaped marks and readabl
 }
 
 ///|
+test "clipboard HTML retains strikethrough marks" {
+  let fragment = clip([
+    Text("source", Paragraph, [{ text: "removed", marks: [Strikethrough], }]),
+  ])
+  assert_true(fragment.html().contains("<s>removed</s>"))
+}
+
+///|
 test "partial quote selections open their container instead of inventing a nested quote" {
   let initial : Document = {
     blocks: [

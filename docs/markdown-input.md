@@ -15,6 +15,7 @@ The editor converts completed Markdown input into existing domain block kinds an
 | `---`, `***`, `___` as the whole paragraph | Space or Enter | Divider followed by a paragraph |
 | `**text**` or `__text__` | Last marker character | Bold |
 | `*text*` or `_text_` | Last marker character | Italic |
+| `~~text~~` | Second closing tilde | Strikethrough |
 | A single backtick on either side of text | Closing backtick | Inline code |
 | Two adjacent backticks after text on the same line | Second backtick | Empty inline code with the caret inside |
 | `[text](URL)` | Closing parenthesis | Link with the existing safe-URL policy |

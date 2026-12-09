@@ -175,6 +175,7 @@ fn format_tool(
   emit : @rabbita.Emit[String],
 ) -> @html.Html {
   @html.button(
+    type_="button",
     class="editor-tool",
     disabled~,
     on_click=emit(action),
@@ -186,6 +187,7 @@ fn format_tool(
           "bold" => "Control+b Meta+b"
           "italic" => "Control+i Meta+i"
           "underline" => "Control+u Meta+u"
+          "strikethrough" => "Control+Shift+x Meta+Shift+x"
           _ => ""
         },
       )

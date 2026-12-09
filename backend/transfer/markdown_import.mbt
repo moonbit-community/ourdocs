@@ -432,8 +432,7 @@ fn MarkdownImport::inline(
     }
     ExtStrikethrough(node) => {
       let @cmark.InlineStrikethrough(child) = node.v
-      warn(self.warnings, "formatting")
-      self.inline(child, marks, parts, depth + 1)
+      self.inline(child, with_mark(marks, Strikethrough), parts, depth + 1)
     }
     ExtMathSpan(node) => {
       warn(self.warnings, "formatting")

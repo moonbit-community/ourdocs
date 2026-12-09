@@ -267,7 +267,7 @@ fn MarkdownExport::runs(
         _ => ()
       }
     }
-    for mark in [@core.Bold, @core.Italic, @core.Code] {
+    for mark in [@core.Bold, @core.Italic, @core.Strikethrough, @core.Code] {
       if run.marks.contains(mark) {
         marks.push(mark)
       }
@@ -314,13 +314,18 @@ fn write_runs(
     }
     let text = inner.to_string()
     match mark {
-      Bold | Italic => {
+      Bold | Italic | Strikethrough => {
         let inner = text.trim(chars=" \t")
         let left = text.length() - text.trim_start(chars=" \t").length()
         if inner.is_empty() {
           out.write_string(text)
         } else {
-          let mark = if mark == Bold { "**" } else { "*" }
+          let mark = match mark {
+            Bold => "**"
+            Italic => "*"
+            Strikethrough => "~~"
+            _ => ""
+          }
           out.write_view(text[:left])
           out.write_string(mark)
           out.write_view(inner)

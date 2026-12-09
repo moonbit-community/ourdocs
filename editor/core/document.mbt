@@ -178,7 +178,7 @@ pub fn Document::validate(self : Document) -> String? {
 ///|
 fn normalize_marks(marks : Array[Mark]) -> Array[Mark] {
   let result : Array[Mark] = []
-  for expected in [Bold, Italic, Underline, Code] {
+  for expected in [Bold, Italic, Underline, Strikethrough, Code] {
     if marks.contains(expected) {
       result.push(expected)
     }

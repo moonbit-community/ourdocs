@@ -319,6 +319,7 @@ button.blocks-todo-due:hover { color: var(--blocks-ink); background: var(--ui-ov
 .blocks-surface a { color: var(--blocks-accent, #245bdb); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .blocks-surface a:focus-visible, .editor-link-destination:focus-visible { outline: 2px solid var(--blocks-accent, #245bdb); outline-offset: 2px; }
 .blocks-underline { text-decoration: underline; text-underline-offset: 3px; }
+.blocks-strikethrough { text-decoration: line-through; }
 .blocks-surface .blocks-code-block { display: block; box-sizing: border-box; min-inline-size: 0; margin: 0; padding: 14px 16px; color: var(--blocks-code-text); font: 14px/22px ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre; overflow-x: auto; overflow-wrap: normal; tab-size: 2; min-height: 50px; }
 .blocks-code-controls {
   --blocks-code-control-size: 28px;
@@ -579,7 +580,7 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 .editor-tool-divider { height: 18px; width: 1px; margin-inline: 3px; background: var(--editor-chrome-hover, #e4e7ed); }
 @media (max-width: 440px) and (pointer: fine) {
   .editor-selection-toolbar { gap: 1px; }
-  .editor-selection-toolbar .editor-tool:not(.editor-grip-button, .editor-split-button .editor-tool) { padding-inline: 7px; }
+  .editor-selection-toolbar .editor-tool:not(.editor-grip-button, .editor-split-button .editor-tool) { min-inline-size: 28px; padding-inline: 5px; }
   .editor-selection-toolbar .editor-tool-divider { margin-inline: 1px; }
 }
 @media (pointer: fine) {

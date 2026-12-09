@@ -15,7 +15,7 @@ pub fn State::input_steps(self : State, command : Command) -> Array[State] {
     !self.composing &&
     !(self.empty_inline_code_side is Some(Inside | Selected)) &&
     start == end &&
-    [" ", "\n", "*", "_", "`", ")"].contains(text) else {
+    [" ", "\n", "*", "_", "~", "`", ")"].contains(text) else {
     return [self.apply_literal(command)]
   }
   let doc = self.current.document
@@ -35,7 +35,7 @@ pub fn State::input_steps(self : State, command : Command) -> Array[State] {
   if rule is None &&
     (
       text.length() != 1 ||
-      ![42, 95, 96, 41].contains(text.unsafe_get(0).to_int())
+      ![42, 95, 96, 126, 41].contains(text.unsafe_get(0).to_int())
     ) {
     return [self.apply_literal(command)]
   }
@@ -254,7 +254,7 @@ fn markdown_inline_rule(
   let text = leaf.text
   guard end > 0 && end <= text.length() else { return None }
   let last = text.unsafe_get(end - 1)
-  guard [42, 95, 96, 41].contains(last.to_int()) && inserted.length() == 1 else {
+  guard [42, 95, 96, 126, 41].contains(last.to_int()) && inserted.length() == 1 else {
     return None
   }
   if markdown_escaped(text, end - 1) {
@@ -335,7 +335,8 @@ fn markdown_inline_rule(
   if last != 96 && end >= 2 && text.unsafe_get(end - 2) == last {
     width = 2
   }
-  if end > width && text.unsafe_get(end - width - 1) == last {
+  if (last == 126 && width != 2) ||
+    (end > width && text.unsafe_get(end - width - 1) == last) {
     return None
   }
   let close = end - width
@@ -353,6 +354,8 @@ fn markdown_inline_rule(
         "*"
       } else if last == 95 {
         "_"
+      } else if last == 126 {
+        "~"
       } else {
         "`"
       }
@@ -372,6 +375,8 @@ fn markdown_inline_rule(
             end,
             mark: if last == 96 {
               Code
+            } else if last == 126 {
+              Strikethrough
             } else if width == 2 {
               Bold
             } else {

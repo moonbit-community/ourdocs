@@ -497,6 +497,7 @@ fn execute_action(
     "bold" => Some(ToggleMark(Bold))
     "italic" => Some(ToggleMark(Italic))
     "underline" => Some(ToggleMark(Underline))
+    "strikethrough" => Some(ToggleMark(Strikethrough))
     "code" => Some(ToggleMark(Code))
     "undo" => Some(Undo)
     "redo" => Some(Redo)

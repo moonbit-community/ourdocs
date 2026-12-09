@@ -26,9 +26,14 @@ test "document Markdown round trip retains native block structure" {
     #|
     #|[ref]: https://example.com/guide?q=1
   let first = import_markdown(@utf8.encode(source), _ => None)
-  assert_eq(first.warnings.map(warning => warning.code), ["formatting"])
+  assert_true(first.warnings.is_empty())
   let leaves = first.document.leaves()
   assert_eq(leaves[0].kind, @core.Heading(1))
+  assert_true(
+    leaves[1].runs.any(run => {
+      run.text == "obsolete" && run.marks.contains(@core.Strikethrough)
+    }),
+  )
   assert_eq(leaves[2].kind, @core.BulletedList)
   assert_eq(leaves[3].kind, @core.NestedList(true, 1))
   assert_eq(leaves[5].kind, @core.Todo(true, 0))
@@ -36,10 +41,15 @@ test "document Markdown round trip retains native block structure" {
   assert_eq(leaves[8].kind, @core.CodeBlock("javascript"))
   assert_eq(leaves[8].text, "  const value = 1;\n")
   let exported = export_markdown(first.document, _ => (None, ""))
+  assert_true(exported.markdown.contains("~~obsolete~~"))
   let second = import_markdown(@utf8.encode(exported.markdown), _ => None)
   assert_eq(
     second.document.leaves().map(leaf => (leaf.kind, leaf.text)),
     leaves.map(leaf => (leaf.kind, leaf.text)),
+  )
+  assert_eq(
+    second.document.leaves().map(leaf => leaf.runs),
+    leaves.map(leaf => leaf.runs),
   )
   assert_eq(
     export_markdown(second.document, _ => (None, "")).markdown,

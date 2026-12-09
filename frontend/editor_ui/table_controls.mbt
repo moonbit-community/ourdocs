@@ -332,6 +332,7 @@ fn grid_action(
         "format:bold" => Some(Bold)
         "format:italic" => Some(Italic)
         "format:underline" => Some(Underline)
+        "format:strikethrough" => Some(Strikethrough)
         "format:code" => Some(Code)
         _ => None
       }
@@ -1849,6 +1850,7 @@ extern "js" fn attach_tables(
   #|   const drag=event.target.closest?.('[data-grid-drag]');if(drag&&toolbar?.contains(drag)&&event.altKey&&event.shiftKey&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();const column=drag.dataset.gridDrag==='column',table=[...owner().querySelectorAll('[data-table-id]')].find(el=>el.dataset.tableId===drag.dataset.tableOwner)?.querySelector('table'),ids=column?tableNodes(table,'col').map(col=>col.dataset.tableColumn):tableNodes(table,'tr').map(row=>row.dataset.tableRow),source=drag.dataset.tableTarget,index=ids.indexOf(source),after=['ArrowRight','ArrowDown'].includes(event.key),target=ids[index+(after?1:-1)];if(target)emit('move',{table:drag.dataset.tableOwner,source,target,axis:column?'column':'row',after});return;}
   #|   if(!chrome()||chrome().querySelector('[data-menu-component]'))return;
   #|   if((event.ctrlKey||event.metaKey)&&!event.altKey&&['b','i','u','`'].includes(event.key.toLowerCase())){event.preventDefault();event.stopImmediatePropagation();emit('format:'+({b:'bold',i:'italic',u:'underline','`':'code'}[event.key.toLowerCase()]));return;}
+  #|   if((event.ctrlKey||event.metaKey)&&event.shiftKey&&!event.altKey&&event.key.toLowerCase()==='x'){event.preventDefault();event.stopImmediatePropagation();emit('format:strikethrough');return;}
   #|   if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();emit('escape');}
   #|   else if(['Backspace','Delete'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();emit(owner()?.dataset.gridAxis==='table'?'delete':'clear');}
   #|   else if((event.ctrlKey||event.metaKey)&&['c','v'].includes(event.key.toLowerCase())){event.preventDefault();event.stopImmediatePropagation();emit(event.key.toLowerCase()==='c'?'copy':'paste');}
@@ -2001,7 +2003,9 @@ fn grid_toolbar(
   }
   let formatting = emit.map(action => {
     Action(
-      if ["bold", "italic", "underline", "code"].contains(action) {
+      if ["bold", "italic", "underline", "strikethrough", "code"].contains(
+          action,
+        ) {
         "format:" + action
       } else {
         action

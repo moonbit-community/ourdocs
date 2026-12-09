@@ -330,6 +330,7 @@ fn apply_input(session : @collab.Session, event : InputEvent) -> Unit {
     "bold" => session.dispatch(ToggleMark(Bold))
     "italic" => session.dispatch(ToggleMark(Italic))
     "underline" => session.dispatch(ToggleMark(Underline))
+    "strikethrough" => session.dispatch(ToggleMark(Strikethrough))
     "code" => session.dispatch(ToggleMark(Code))
     "undo" => session.dispatch(Undo)
     "redo" => session.dispatch(Redo)
@@ -879,6 +880,7 @@ fn render_run(
       Bold => @html.strong(result)
       Italic => @html.em(result)
       Underline => @html.span(class="blocks-underline", result)
+      Strikethrough => @html.span(class="blocks-strikethrough", result)
       Foreground(color) =>
         @html.span(
           attrs=@html.Attrs::build()

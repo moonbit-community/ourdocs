@@ -30,6 +30,7 @@ pub(all) enum Mark {
   Bold
   Italic
   Underline
+  Strikethrough
   Foreground(TextColor)
   Background(BackgroundColor)
   Code
