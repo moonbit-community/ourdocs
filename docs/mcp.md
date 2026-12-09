@@ -56,8 +56,8 @@ Start the native server executable with the `mcp-stdio` argument and pass the da
 | `append_document` | Write | Append Markdown when `expected_revision` matches the current body revision. A conflict returns the latest revision. Reuse the same request ID only for an exact retry. |
 | `ourdocs://documents/{document_id}` | Read | Read an authorized Markdown snapshot with revision metadata. |
 
-Search checks exact case-insensitive substrings in titles and CRDT text blocks. The current implementation scans authorized documents and decodes their state for each query. It does not yet search comments. Append accepts Markdown text and does not upload image blocks. Deletion, sharing, and comment operations are not exposed through MCP.
+Search checks exact case-insensitive substrings in titles and CRDT text blocks. Each page scans up to 64 authorized documents. Follow `next_cursor` while `has_more` is true, even if a page has no matches. Search currently covers titles and body blocks. Append accepts Markdown text and does not upload image blocks. Deletion, sharing, and comment operations are not exposed through MCP.
 
 ## Local verification
 
-Run `npm run test:mcp` for an isolated HTTP and stdio round trip, including space scoping, read-only tokens, revision conflicts, token revocation, and MCP 2026-07-28 request headers. Start the native MCP server against a local preview database with `OURDOCS_MCP_TOKEN` set and `server.exe mcp-stdio`. For the remote endpoint, start the ordinary Ourdocs server and connect to `/mcp` on its configured origin.
+Run `npm run test:mcp` for an isolated HTTP and stdio round trip, including space scoping, read-only tokens, revision conflicts, token revocation, and MCP 2026-07-28 request headers. Set `OURDOCS_TEST_PG_DSN` to a disposable PostgreSQL test database to run the same checks there. Start the native MCP server against a local preview database with `OURDOCS_MCP_TOKEN` set and `server.exe mcp-stdio`. For the remote endpoint, start the ordinary Ourdocs server and connect to `/mcp` on its configured origin.

@@ -119,3 +119,48 @@ test "MCP documents search canonical text and append with revision and retry che
     1,
   )
 }
+
+///|
+test "literal MCP search pages by scanned document and leaves legacy state untouched" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed_for_test()
+  let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
+  for i in 0..<65 {
+    store.db.execute(
+      "INSERT INTO documents(id,space_id,title,summary,author_id) VALUES(?,'product','Fixture','',?)",
+      [Text("a-fixture-" + i.to_string()), Text(alice.id)],
+    )
+    |> ignore
+  }
+  let first = store.search_documents_for_mcp(
+    alice,
+    "product",
+    "early ideas",
+    None,
+    20,
+  )
+  assert_true(first.results.is_empty())
+  assert_true(first.has_more)
+  let second = store.search_documents_for_mcp(
+    alice,
+    "product",
+    "early ideas",
+    first.next_cursor,
+    20,
+  )
+  assert_false(second.has_more)
+  assert_true(second.next_cursor is None)
+  assert_true(
+    second.results
+    is [{ document_id: "welcome", matched_in: "body", block_id: Some(_), .. }],
+  )
+  assert_true(
+    store.db
+    .query(
+      "SELECT document_id FROM document_states WHERE document_id='welcome'",
+      [],
+    )
+    .is_empty(),
+  )
+}

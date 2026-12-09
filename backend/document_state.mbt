@@ -100,7 +100,6 @@ pub fn Store::save_document_state(
   state : String,
   schema_version : Int32,
   revision : Int32,
-  mcp_request~ : (String, String)? = None,
 ) -> SaveResult raise {
   if state.length() > 2796204 {
     return TooLarge
@@ -109,14 +108,7 @@ pub fn Store::save_document_state(
   if (schema_version < 1 || schema_version > 13) || revision < 1 {
     return Invalid
   }
-  self.commit_document_update(
-    user,
-    id,
-    bytes,
-    Some(revision),
-    schema_version,
-    mcp_request~,
-  )
+  self.commit_document_update(user, id, bytes, Some(revision), schema_version)
 }
 
 ///|

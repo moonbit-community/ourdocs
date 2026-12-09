@@ -65,6 +65,41 @@ fn mcp_snippet(text : String, query : String) -> String {
 }
 
 ///|
+fn Store::mcp_body_hit(
+  self : Store,
+  id : String,
+  query : String,
+) -> (String, String, Int32)? raise {
+  let rows = self.db.query(
+    "SELECT state,revision FROM document_states WHERE document_id=?",
+    [Text(id)],
+  )
+  if rows is [row] {
+    let session = match
+      @collab.Session::join(
+        client_id=fresh_client(),
+        row.blob_by("state"),
+        read_only=true,
+      ) {
+      Ok(session) => session
+      Err(_) => return None
+    }
+    defer session.destroy()
+    session.view().snapshot.document
+    .leaves()
+    .iter()
+    .find_first(leaf => leaf.text.to_lower().contains(query))
+    .map(leaf => (leaf.id, leaf.text, row.int_by("revision")))
+  } else {
+    self
+    .legacy_blocks(id)
+    .iter()
+    .find_first(block => block.content.to_lower().contains(query))
+    .map(block => (block.id, block.content, 1))
+  }
+}
+
+///|
 pub fn Store::search_documents_for_mcp(
   self : Store,
   user : User,
@@ -77,70 +112,55 @@ pub fn Store::search_documents_for_mcp(
   guard !query.is_empty() && query.length() <= 256 && limit >= 1 && limit <= 50 else {
     raise AccountError::Invalid("search")
   }
-  guard self.space(user, space_id) is Some(_) else {
-    raise AccountError::Missing
+  let after = cursor.unwrap_or("")
+  guard after.length() <= 256 && !after.contains("\u0000") else {
+    raise AccountError::Invalid("cursor")
   }
-  let documents = self.documents(user, space_id)
-  let start = match cursor {
-    None => 0
-    Some(id) =>
-      match documents.search_by(document => document.id == id) {
-        Some(index) => index + 1
-        None => raise AccountError::Invalid("cursor")
-      }
-  }
+  let rows = self.db.query(
+    (
+      #|SELECT d.id,d.title,d.updated_at,COALESCE(v.revision,1) AS title_revision,
+      #| COALESCE(s.revision,1) AS body_revision
+      #| FROM documents d LEFT JOIN document_title_versions v ON v.document_id=d.id
+      #| LEFT JOIN document_states s ON s.document_id=d.id
+    ) +
+    document_search_membership +
+    " AND d.id>?3 ORDER BY d.id LIMIT 65",
+    [Text(user.id), Text(space_id), Text(after)],
+  )
   let results : Array[McpSearchHit] = []
-  let mut index = start
-  let mut next_cursor : String? = None
-  while index < documents.length() &&
-        index - start < 64 &&
-        results.length() < limit {
-    let document = documents[index]
+  let mut index = 0
+  let mut next_cursor = None
+  while index < rows.length() && index < 64 && results.length() < limit {
+    let row = rows[index]
+    let id = row.text_by("id")
+    let title = row.text_by("title")
     index += 1
-    next_cursor = Some(document.id)
-    guard self.document_state(user, document.id) is Some(state) else {
-      continue
-    }
-    if document.title.to_lower().contains(query) {
-      results.push({
-        document_id: document.id,
-        title: document.title,
-        url: "/documents/" + document.id,
-        updated_at: document.updated_at,
-        matched_in: "title",
-        block_id: None,
-        snippet: mcp_snippet(document.title, query),
-        title_revision: document.title_revision,
-        body_revision: state.revision,
-      })
+    next_cursor = Some(id)
+    let (block_id, text, body_revision) = if title.to_lower().contains(query) {
+      (None, title, row.int_by("body_revision"))
     } else {
-      let bytes = @base64.decode(state.state) catch { _ => b"" }
-      let session = match
-        @collab.Session::join(client_id=fresh_client(), bytes) {
-        Ok(session) => session
-        Err(_) => continue
+      guard self.mcp_body_hit(id, query) is Some((block, text, revision)) else {
+        continue
       }
-      let hit = session.view().snapshot.document
-        .leaves()
-        .iter()
-        .find_first(leaf => leaf.text.to_lower().contains(query))
-      session.destroy()
-      if hit is Some(leaf) {
-        results.push({
-          document_id: document.id,
-          title: document.title,
-          url: "/documents/" + document.id,
-          updated_at: document.updated_at,
-          matched_in: "body",
-          block_id: Some(leaf.id),
-          snippet: mcp_snippet(leaf.text, query),
-          title_revision: document.title_revision,
-          body_revision: state.revision,
-        })
-      }
+      (Some(block), text, revision)
     }
+    results.push({
+      document_id: id,
+      title,
+      url: "/documents/" + id,
+      updated_at: row.text_by("updated_at"),
+      matched_in: if block_id is Some(_) {
+        "body"
+      } else {
+        "title"
+      },
+      block_id,
+      snippet: mcp_snippet(text, query),
+      title_revision: row.int_by("title_revision"),
+      body_revision,
+    })
   }
-  let has_more = index < documents.length()
+  let has_more = index < rows.length()
   { results, next_cursor: if has_more { next_cursor } else { None }, has_more, }
 }
 
@@ -276,12 +296,12 @@ pub fn Store::append_document_for_mcp(
     // A rejected paste leaves the placeholder untouched.
     return (Invalid, imported.warnings)
   }
-  let result = self.save_document_state(
+  let result = self.commit_document_update(
     user,
     id,
-    @base64.encode(session.export_update()[:]),
+    session.export_update(),
+    Some(expected_revision),
     current.schema_version.max(session.required_schema()),
-    expected_revision,
     mcp_request=Some((request_id, fingerprint)),
   )
   (result, imported.warnings)

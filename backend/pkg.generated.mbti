@@ -650,7 +650,7 @@ pub fn Store::revoke_mcp_token(Self, User, String) -> Bool raise
 pub fn Store::revoke_other_sessions(Self, User, String) -> Unit raise
 pub fn Store::save_account_settings(Self, User, String, String, String, String, String, email_missed_mentions? : Bool) -> AccountSettings raise
 pub fn Store::save_avatar(Self, User, Bytes) -> AccountSettings raise
-pub fn Store::save_document_state(Self, User, String, String, Int32, Int32, mcp_request? : (String, String)?) -> SaveResult raise
+pub fn Store::save_document_state(Self, User, String, String, Int32, Int32) -> SaveResult raise
 pub fn Store::search_documents(Self, User, String, String) -> Array[DocumentSearchResult] raise
 pub fn Store::search_documents_for_mcp(Self, User, String, String, String?, Int32) -> McpSearchPage raise
 pub fn Store::seed(Self, rich_documents? : Bool, preview_image? : ImportImage) -> Unit raise

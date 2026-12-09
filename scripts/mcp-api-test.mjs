@@ -188,7 +188,9 @@ test(`Ourdocs MCP enforces transport and token scopes with ${postgresDsn ? 'Post
   const listed = await toolList.json();
   const discovery = await post(rpcRequest('server/discover', {}));
   assert.equal(discovery.status, 200, await discovery.clone().text());
-  assert.deepEqual((await discovery.json()).result.supportedVersions, ['2026-07-28']);
+  const discoveryResult = (await discovery.json()).result;
+  assert.deepEqual(discoveryResult.supportedVersions, ['2026-07-28']);
+  assert.deepEqual(discoveryResult.capabilities, { tools: {}, resources: {} });
   const toolNames = listed.result.tools.map(tool => tool.name);
   for (const name of ['list_spaces', 'search_documents', 'read_document', 'create_document', 'append_document']) {
     assert.ok(toolNames.includes(name), `missing MCP tool ${name}`);

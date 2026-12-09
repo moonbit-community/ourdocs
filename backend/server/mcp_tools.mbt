@@ -514,12 +514,15 @@ fn mcp_request_headers_match(
     return false
   }
   let header_name = headers.get("mcp-name").bind(mcp_header_name)
-  match operation_name {
-    "tools/call" | "prompts/get" =>
-      params.get("name") is Some(String(name)) && header_name == Some(name)
-    "resources/read" =>
-      params.get("uri") is Some(String(uri)) && header_name == Some(uri)
-    _ => true
+  let named = match operation_name {
+    "tools/call" | "prompts/get" => params.get("name")
+    "resources/read" => params.get("uri")
+    _ => None
+  }
+  if named is Some(String(name)) {
+    header_name == Some(name)
+  } else {
+    true
   }
 }
 
@@ -655,6 +658,8 @@ fn register_mcp_route(
         if message is { "method": String("server/discover"), .. } &&
           response is { "result": Object(result), .. } {
           result["supportedVersions"] = Json([mcp_http_protocol_version])
+          // This transport exposes static tools and resources without a stream.
+          result["capabilities"] = { "tools": {}, "resources": {} }
         }
         res.send_json(
           response,
