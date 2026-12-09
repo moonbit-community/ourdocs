@@ -725,6 +725,61 @@ try {
     block.scrollIntoView({ block: 'center' });
   });
   await card(alice, second).locator('.comment-card-detail').waitFor();
+  await alice.setViewportSize({ width: 1420, height: 470 });
+  await nearComments.evaluate(block => {
+    block.style.marginBlockStart = '120vh';
+    block.closest('[data-editor-scrollport]').scrollTop = 0;
+  });
+  await alice.waitForFunction(id => document.querySelector('[data-comment-thread="' + id + '"]')
+    ?.dataset.commentInView === 'false', anchored);
+  await nearComments.evaluate(block => {
+    block.style.removeProperty('margin-block-start');
+    block.scrollIntoView({ block: 'center' });
+  });
+  await card(alice, second).and(alice.locator('[data-comment-in-view="true"]')).waitFor();
+  await alice.waitForFunction(() => {
+    const body = document.querySelector('.comments-body');
+    return [...body.querySelectorAll('.comment-card[data-comment-in-view="true"]')]
+      .filter(card => card.querySelector('.comment-row[aria-expanded="true"]'))
+      .every(card => [...card.querySelectorAll('.comment-card-expansion')]
+        .flatMap(element => element.getAnimations())
+        .every(animation => animation.playState !== 'running'));
+  });
+  await alice.waitForFunction(() => {
+    const body = document.querySelector('.comments-body');
+    const frame = body.getBoundingClientRect();
+    const top = frame.top + body.clientTop;
+    const bottom = top + body.clientHeight;
+    const active = body.querySelector('.comment-card[data-comment-in-view="true"][data-comment-active="true"]');
+    if (!active) return true;
+    const box = active.getBoundingClientRect();
+    return box.top >= top - 1 && box.bottom <= bottom + 1;
+  });
+  const overflowGroup = await panel(alice).locator('.comments-body').evaluate(body => {
+    const frame = body.getBoundingClientRect();
+    const top = frame.top + body.clientTop;
+    const bottom = top + body.clientHeight;
+    const cards = [...body.querySelectorAll('.comment-card[data-comment-in-view="true"]')]
+      .filter(card => card.querySelector('.comment-row[aria-expanded="true"]'))
+      .map(card => ({
+        active: card.dataset.commentActive === 'true',
+        box: card.getBoundingClientRect(),
+      }));
+    return {
+      groupTooTall: Math.max(...cards.map(({ box }) => box.bottom)) -
+        Math.min(...cards.map(({ box }) => box.top)) > bottom - top,
+      activeVisible: cards.filter(card => card.active).every(({ box }) => box.top >= top - 1 && box.bottom <= bottom + 1),
+      actionsVisible: [...body.querySelectorAll('.comment-card[data-comment-active="true"] .comment-compose-actions > button')]
+        .every(button => {
+          const box = button.getBoundingClientRect();
+          return box.top >= top - 1 && box.bottom <= bottom + 1;
+        }),
+    };
+  });
+  assert.equal(overflowGroup.groupTooTall, true, 'The test constrains the expanded group beyond the panel viewport');
+  assert.equal(overflowGroup.activeVisible, true, 'The active card remains fully visible when the whole group cannot fit');
+  assert.equal(overflowGroup.actionsVisible, true, 'Active reply actions stay visible when the expanded group overflows');
+  await alice.setViewportSize({ width: 1420, height: 920 });
   assert.equal(await aliceReply.count(), 1);
   await cardAction(alice, anchored, 'Cancel').click();
   await cardHeading(alice, anchored).click();

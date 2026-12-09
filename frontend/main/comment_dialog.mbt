@@ -190,13 +190,49 @@ extern "js" fn reset_comments_position(dialog : String) -> Unit =
   #|      const frame = body.getBoundingClientRect();
   #|      const top = frame.top + body.clientTop, bottom = top + body.clientHeight;
   #|      const boxes = cards.map(card => card.getBoundingClientRect());
-  #|      const groupTop = Math.min(...boxes.map(box => box.top));
-  #|      const groupBottom = Math.max(...boxes.map(box => box.bottom));
-  #|      const groupHeight = groupBottom - groupTop, frameHeight = bottom - top;
+  #|      const frameHeight = bottom - top, viewCenter = (top + bottom) / 2;
+  #|      const activeIndex = cards.findIndex(card => card.dataset.commentActive === 'true');
+  #|      let first = 0, last = boxes.length - 1;
+  #|      let groupTop = boxes[first].top, groupBottom = boxes[last].bottom;
+  #|      if (groupBottom - groupTop > frameHeight - 16) {
+  #|        let bestCount = 0, bestDistance = Infinity, bestFirst = -1, bestLast = -1;
+  #|        for (let start = 0; start < boxes.length; start++) {
+  #|          for (let end = start; end < boxes.length; end++) {
+  #|            if (boxes[end].bottom - boxes[start].top > frameHeight - 16) break;
+  #|            if (activeIndex >= 0 && (activeIndex < start || activeIndex > end)) continue;
+  #|            const count = end - start + 1;
+  #|            const center = (boxes[start].top + boxes[end].bottom) / 2;
+  #|            const distance = Math.abs(center - viewCenter);
+  #|            if (count > bestCount || (count === bestCount && distance < bestDistance)) {
+  #|              bestCount = count;
+  #|              bestDistance = distance;
+  #|              bestFirst = start;
+  #|              bestLast = end;
+  #|            }
+  #|          }
+  #|        }
+  #|        if (bestFirst >= 0) {
+  #|          first = bestFirst;
+  #|          last = bestLast;
+  #|        } else if (activeIndex >= 0) {
+  #|          first = activeIndex;
+  #|          last = activeIndex;
+  #|        } else {
+  #|          const nearest = boxes.reduce((best, box, index) => {
+  #|            const distance = Math.abs((box.top + box.bottom) / 2 - viewCenter);
+  #|            return distance < best.distance ? { index, distance } : best;
+  #|          }, { index: 0, distance: Infinity }).index;
+  #|          first = nearest;
+  #|          last = nearest;
+  #|        }
+  #|        groupTop = boxes[first].top;
+  #|        groupBottom = boxes[last].bottom;
+  #|      }
+  #|      const groupHeight = groupBottom - groupTop;
   #|      let delta = 0;
   #|      if (groupHeight > frameHeight) delta = (groupTop + groupBottom - top - bottom) / 2;
-  #|      else if (groupTop < top) delta = groupTop - top - 8;
-  #|      else if (groupBottom > bottom) delta = groupBottom - bottom + 8;
+  #|      else if (groupTop < top + 8) delta = groupTop - top - 8;
+  #|      else if (groupBottom > bottom - 8) delta = groupBottom - bottom + 8;
   #|      if (delta) body.scrollTop += delta;
   #|    };
   #|    if (pending.length) Promise.allSettled(pending.map(animation => animation.finished))
