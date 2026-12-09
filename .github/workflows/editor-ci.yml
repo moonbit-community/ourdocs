@@ -68,6 +68,9 @@ jobs:
           export OURDOCS_FFPROBE="$PWD/.preview/editor-ci-deps/root/usr/bin/ffprobe"
           export OURDOCS_IMAGE_LIBRARY_PATH="$(cat .preview/editor-ci-deps/library-path)"
           node --test scripts/attachment-api-test.mjs
+      - name: Test Ourdocs MCP transports and permissions
+        timeout-minutes: 3
+        run: node --test scripts/mcp-api-test.mjs
       - name: Test image blocks and collaborative uploads
         timeout-minutes: 5
         run: |

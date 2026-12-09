@@ -100,6 +100,7 @@ pub fn Store::save_document_state(
   state : String,
   schema_version : Int32,
   revision : Int32,
+  mcp_request~ : (String, String)? = None,
 ) -> SaveResult raise {
   if state.length() > 2796204 {
     return TooLarge
@@ -108,7 +109,14 @@ pub fn Store::save_document_state(
   if (schema_version < 1 || schema_version > 13) || revision < 1 {
     return Invalid
   }
-  self.commit_document_update(user, id, bytes, Some(revision), schema_version)
+  self.commit_document_update(
+    user,
+    id,
+    bytes,
+    Some(revision),
+    schema_version,
+    mcp_request~,
+  )
 }
 
 ///|
@@ -131,11 +139,16 @@ fn Store::commit_document_update(
   bytes : Bytes,
   expected : Int32?,
   supported_schema : Int32,
+  mcp_request~ : (String, String)? = None,
 ) -> SaveResult raise {
   if bytes.length() > @sync.max_document_bytes {
     return TooLarge
   }
-  self.db.begin()
+  if mcp_request is Some(_) {
+    self.db.begin_write()
+  } else {
+    self.db.begin()
+  }
   let mut committed = false
   defer (if !committed { self.db.rollback() catch { _ => () } })
   guard self.document_access(user, id) is Some({ can_edit: true, .. }) else {
@@ -149,6 +162,20 @@ fn Store::commit_document_update(
     return Missing
   }
   let current = state_from_row(rows[0])
+  if mcp_request is Some((request, fingerprint)) {
+    guard attachment_hex(request, 32) && attachment_hex(fingerprint, 64) else {
+      return Invalid
+    }
+    match self.mcp_write_was_committed(user, id, request, fingerprint) {
+      Some(true) => {
+        self.db.commit()
+        committed = true
+        return Saved(current)
+      }
+      Some(false) => return Invalid
+      None => ()
+    }
+  }
   if supported_schema < current.schema_version {
     return Invalid
   }
@@ -198,6 +225,9 @@ fn Store::commit_document_update(
   }
   // Duplicate/reconnect updates need acknowledgment, not another revision.
   if merged == existing {
+    if mcp_request is Some((request, fingerprint)) {
+      self.record_mcp_write(user, request, fingerprint, id)
+    }
     self.db.commit()
     committed = true
     return Saved(current)
@@ -219,6 +249,9 @@ fn Store::commit_document_update(
   )
   if result.rows_affected != 1L {
     return Conflict(current)
+  }
+  if mcp_request is Some((request, fingerprint)) {
+    self.record_mcp_write(user, request, fingerprint, id)
   }
   self.db.execute(
     "UPDATE documents SET updated_at = (SELECT updated_at FROM document_states WHERE document_id = ?) WHERE id = ?",

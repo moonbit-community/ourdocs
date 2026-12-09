@@ -111,6 +111,7 @@ pub fn Store::open_postgres(dsn : String) -> Store raise {
     [row] if row.int(0) == 1 => ()
     _ => fail("Unsupported OurDocs PostgreSQL schema version.")
   }
+  db.exec_script(mcp_token_schema)
   let store = { db, }
   store.refresh_document_search()
   db.commit()

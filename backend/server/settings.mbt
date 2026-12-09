@@ -55,6 +55,101 @@ fn settings_routes(
   db : @store.Store,
   attachments : AttachmentService,
 ) -> Unit raise {
+  ctx.get("/api/account/mcp-tokens", (req, res) => {
+    guard current_user(db, req) is Some(user) else {
+      res.send_json(
+        { "error": "session" },
+        status=401,
+        headers=private_headers(),
+      )
+      return
+    }
+    account_reply(res, () => {
+      (@json.to_json(db.mcp_tokens(user)), 200, private_headers())
+    })
+  })
+  ctx.post("/api/account/mcp-tokens", (req, res) => {
+    if !account_source(req) {
+      account_error(res, @store.AccountError::Forbidden)
+      return
+    }
+    guard current_user(db, req) is Some(user) else {
+      res.send_json(
+        { "error": "session" },
+        status=401,
+        headers=private_headers(),
+      )
+      return
+    }
+    guard metadata_body(req) is Some(body) else {
+      account_error(res, @store.AccountError::Invalid("mcpToken"))
+      return
+    }
+    guard body is { "label": String(label), .. } else {
+      account_error(res, @store.AccountError::Invalid("mcpToken"))
+      return
+    }
+    let write_access = match body {
+      { "write": value, .. } =>
+        match value {
+          True => true
+          False => false
+          _ => {
+            account_error(res, @store.AccountError::Invalid("mcpTokenScopes"))
+            return
+          }
+        }
+      _ => false
+    }
+    let scopes = if write_access { "read write" } else { "read" }
+    let space_ids = match body {
+      { "space_ids": Array(values), .. } => {
+        if !values.all(value => value is String(_)) {
+          account_error(res, @store.AccountError::Invalid("mcpTokenSpaces"))
+          return
+        }
+        values.map(value => {
+          match value {
+            String(id) => id
+            _ => ""
+          }
+        })
+      }
+      { "space_ids": _, .. } => {
+        account_error(res, @store.AccountError::Invalid("mcpTokenSpaces"))
+        return
+      }
+      _ => [user.main_space_id]
+    }
+    account_reply(res, () => {
+      (
+        @json.to_json(db.create_mcp_token(user, label, scopes, space_ids)),
+        201,
+        private_headers(),
+      )
+    })
+  })
+  ctx.add_route(Delete, "/api/account/mcp-tokens/:id", (req, res) => {
+    if !account_source(req) {
+      account_error(res, @store.AccountError::Forbidden)
+      return
+    }
+    guard current_user(db, req) is Some(user) else {
+      res.send_json(
+        { "error": "session" },
+        status=401,
+        headers=private_headers(),
+      )
+      return
+    }
+    account_reply(res, () => {
+      (
+        { "revoked": db.revoke_mcp_token(user, req.params["id"].to_owned()) },
+        200,
+        private_headers(),
+      )
+    })
+  })
   ctx.get("/api/account/settings", (req, res) => {
     guard current_user(db, req) is Some(user) else {
       res.send_json(

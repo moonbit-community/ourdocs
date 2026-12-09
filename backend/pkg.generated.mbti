@@ -4,6 +4,7 @@ package "ourdocs/backend"
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
+  "ourdocs/backend/transfer",
   "ourdocs/blocks/core",
 }
 
@@ -259,6 +260,12 @@ pub(all) enum CreateDocumentResult {
   Invalid
 }
 
+#derive(@json.ToJson)
+pub(all) struct CreatedMcpToken {
+  token : String
+  info : McpTokenInfo
+}
+
 type Database
 
 #derive(@json.ToJson)
@@ -352,6 +359,64 @@ pub(all) struct ImportImage {
   filename : String
   original : AttachmentObject
   presentation : AttachmentObject
+}
+
+#derive(@json.ToJson)
+pub(all) struct McpDocumentMetadata {
+  document_id : String
+  space_id : String
+  title : String
+  updated_at : String
+  title_revision : Int32
+}
+
+#derive(@json.ToJson)
+pub(all) struct McpDocumentPayload {
+  document : McpDocumentMetadata
+  markdown : String
+  warnings : Array[@transfer.Warning]
+  title_revision : Int32
+  body_revision : Int32
+}
+
+#derive(@json.ToJson)
+pub(all) struct McpIdentity {
+  user : User
+  scopes : String
+  space_ids : Array[String]
+}
+pub fn McpIdentity::allows_space(Self, String) -> Bool
+pub fn McpIdentity::can_read(Self) -> Bool
+pub fn McpIdentity::can_write(Self) -> Bool
+
+#derive(@json.ToJson)
+pub(all) struct McpSearchHit {
+  document_id : String
+  title : String
+  url : String
+  updated_at : String
+  matched_in : String
+  block_id : String?
+  snippet : String
+  title_revision : Int32
+  body_revision : Int32
+}
+
+#derive(@json.ToJson)
+pub(all) struct McpSearchPage {
+  results : Array[McpSearchHit]
+  next_cursor : String?
+  has_more : Bool
+}
+
+#derive(@json.ToJson)
+pub(all) struct McpTokenInfo {
+  id : String
+  label : String
+  scopes : String
+  created_at : Int64
+  expires_at : Int64
+  space_ids : Array[String]
 }
 
 #derive(@json.ToJson)
@@ -474,6 +539,7 @@ pub fn Store::accept_space_invitation(Self, User, String) -> Space? raise
 pub fn Store::account_emails(Self, User) -> Array[AccountEmail] raise
 pub fn Store::account_limit(Self, String, Int32, Int32) -> Bool raise
 pub fn Store::account_settings(Self, User) -> AccountSettings raise
+pub fn Store::append_document_for_mcp(Self, User, String, String, Int32, String) -> (SaveResult, Array[@transfer.Warning]) raise
 pub fn Store::apply_document_update(Self, User, String, Bytes, supported_schema? : Int32) -> SaveResult raise
 pub fn Store::attachment(Self, User, String, String, Int64) -> Attachment raise
 pub fn Store::attachment_content(Self, User, String, String, Int64) -> AttachmentObject raise
@@ -499,8 +565,10 @@ pub fn Store::complete_image_upload(Self, User, String, String, AttachmentAttemp
 pub fn Store::configure_attachment_stores(Self, Map[String, String]) -> Unit raise
 pub fn Store::create_account_session(Self, User) -> String raise
 pub fn Store::create_document(Self, User, String, String, String, folder? : String?) -> CreateDocumentResult raise
+pub fn Store::create_document_for_mcp(Self, User, String, String?, String, String, String) -> (Document, Bool, Array[@transfer.Warning]) raise
 pub fn Store::create_document_share(Self, User, String, String) -> @json.Json raise
 pub fn Store::create_folder(Self, User, String, String?, String, String) -> Folder raise
+pub fn Store::create_mcp_token(Self, User, String, String, Array[String]) -> CreatedMcpToken raise
 pub fn Store::create_space(Self, User, String, String, String) -> Space raise
 pub fn Store::current_user(Self, String) -> User? raise
 pub fn Store::delete_folder(Self, User, String, String) -> Unit raise
@@ -514,6 +582,7 @@ pub fn Store::document_comments(Self, User, String, Bool, Int64) -> CommentPage 
 pub fn Store::document_contributors(Self, User, String) -> DocumentContributors? raise
 pub fn Store::document_contributors_version(Self, String) -> Int32 raise
 pub fn Store::document_folder(Self, User, String) -> String? raise
+pub fn Store::document_for_mcp(Self, McpIdentity, String) -> Document? raise
 pub fn Store::document_image_dimensions(Self, User, String) -> Map[String, @core.ImageDimensions] raise
 pub fn Store::document_metadata(Self, User, String) -> Document? raise
 pub fn Store::document_shares(Self, User, String) -> @json.Json raise
@@ -537,6 +606,9 @@ pub fn Store::leave_space(Self, User, String) -> Unit raise
 pub fn Store::link_comment_import_accounts(Self, CommentImportAccounts, apply? : Bool, unlink? : Bool) -> Int32 raise
 pub fn Store::login(Self, String, String) -> (User, String)? raise
 pub fn Store::logout(Self, String) -> Unit raise
+pub fn Store::mcp_identity(Self, String) -> McpIdentity? raise
+pub fn Store::mcp_identity_by_user(Self, String) -> User? raise
+pub fn Store::mcp_tokens(Self, User) -> Array[McpTokenInfo] raise
 pub fn Store::mention_avatar(Self, User, String, String) -> Bytes? raise
 pub fn Store::mention_candidates(Self, User, String, String) -> Array[MentionCandidate] raise
 pub fn Store::mention_profile(Self, User, String, String) -> MentionProfile? raise
@@ -554,6 +626,7 @@ pub fn Store::pinned_documents(Self, User) -> Array[Document] raise
 pub fn Store::post_document_comment(Self, User, String, String, String, thread? : String?, target? : CommentTarget?) -> String raise
 pub fn Store::publish_import(Self, User, String, String?, String, String, String, @core.Document, Array[ImportImage], Int64, Int64) -> (Document, Bool) raise
 pub fn Store::queue_missed_mention_mail(Self) -> Unit raise
+pub fn Store::read_document_for_mcp(Self, User, String) -> @json.Json? raise
 pub fn Store::read_notifications(Self, User, Int64?, include_comments? : Bool) -> Unit raise
 pub fn Store::ready(Self) -> Bool
 pub fn Store::recent_documents(Self, User) -> Array[RecentDocument] raise
@@ -573,11 +646,13 @@ pub fn Store::reset_password(Self, String, String, String) -> Bool raise
 pub fn Store::resolve_document_comment(Self, User, String, String, Bool) -> Unit raise
 pub fn Store::restore_document(Self, User, String) -> Document raise
 pub fn Store::revoke_invitation(Self, User, String, String) -> Unit raise
+pub fn Store::revoke_mcp_token(Self, User, String) -> Bool raise
 pub fn Store::revoke_other_sessions(Self, User, String) -> Unit raise
 pub fn Store::save_account_settings(Self, User, String, String, String, String, String, email_missed_mentions? : Bool) -> AccountSettings raise
 pub fn Store::save_avatar(Self, User, Bytes) -> AccountSettings raise
-pub fn Store::save_document_state(Self, User, String, String, Int32, Int32) -> SaveResult raise
+pub fn Store::save_document_state(Self, User, String, String, Int32, Int32, mcp_request? : (String, String)?) -> SaveResult raise
 pub fn Store::search_documents(Self, User, String, String) -> Array[DocumentSearchResult] raise
+pub fn Store::search_documents_for_mcp(Self, User, String, String, String?, Int32) -> McpSearchPage raise
 pub fn Store::seed(Self, rich_documents? : Bool, preview_image? : ImportImage) -> Unit raise
 pub fn Store::session_count(Self, User) -> Int32 raise
 pub fn Store::shared_documents(Self, User) -> Array[Document] raise
