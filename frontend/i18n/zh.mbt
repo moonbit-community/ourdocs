@@ -538,6 +538,7 @@ let zh_messages : Map[String, String] = {
   "editor.bold": "粗体",
   "editor.italic": "斜体",
   "editor.underline": "下划线",
+  "editor.strikethrough": "删除线",
   "editor.colors": "文字与背景颜色",
   "editor.applyColor": "应用颜色",
   "editor.clearBackground": "清除背景色",

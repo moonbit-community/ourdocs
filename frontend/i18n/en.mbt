@@ -542,6 +542,7 @@ let en_messages : Map[String, String] = {
   "editor.bold": "Bold",
   "editor.italic": "Italic",
   "editor.underline": "Underline",
+  "editor.strikethrough": "Strikethrough",
   "editor.colors": "Text and background color",
   "editor.applyColor": "Apply color",
   "editor.clearBackground": "Clear background color",

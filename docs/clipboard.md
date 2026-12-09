@@ -60,6 +60,8 @@ Supported semantics are paragraphs, heading levels 1–3, mixed nested lists, qu
 
 Incoming formats have a standard limit of 1,048,576 UTF-16 code units. With image attachments enabled, rich HTML paste accepts up to 33,554,432 UTF-16 code units and imports at most 16 images. Copy requires a valid fragment and plain-text output within the standard bound; over-limit JSON or HTML representations are omitted. DOM import permits at most 20,000 nodes and depth 64; internal JSON is checked for bounded depth/node count before typed decoding. A valid domain fragment has at most 10,000 text leaves, 32 quote levels and the existing list-depth/link constraints. Invalid or unsupported rich content falls back to a valid lower-priority format. If no usable format exists, paste leaves the selection unchanged.
 
+Inline strikethrough imports from `<s>`, `<del>`, `<strike>` and CSS `line-through`, and exports as `<s>` in clipboard HTML.
+
 This is interoperability for supported editor semantics, not a lossless importer for Word, Notion, Feishu or arbitrary HTML. Image sources, custom list start values and unsupported formatting remain subject to their import rules. Prose uses its existing supported schema; pasted code requires the [code-block schema and capability](code-blocks.md#persistence-and-compatibility).
 
 ## Verification

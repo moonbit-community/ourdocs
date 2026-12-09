@@ -246,6 +246,7 @@ fn marker_attributes(
     ("bold", Null),
     ("italic", Null),
     ("underline", Null),
+    ("strikethrough", Null),
     ("foreground", Null),
     ("background", Null),
     ("code", Null),
@@ -268,6 +269,7 @@ fn inline_attributes(marks : Array[@core.Mark]) -> Array[(String, @yrs.Any)] {
     ("bold", Null),
     ("italic", Null),
     ("underline", Null),
+    ("strikethrough", Null),
     ("foreground", Null),
     ("background", Null),
     ("code", Null),
@@ -295,6 +297,7 @@ fn inline_attributes(marks : Array[@core.Mark]) -> Array[(String, @yrs.Any)] {
         Bold => ("bold", Bool(true))
         Italic => ("italic", Bool(true))
         Underline => ("underline", Bool(true))
+        Strikethrough => ("strikethrough", Bool(true))
         Foreground(color) => ("foreground", String(color.key()))
         Background(color) => ("background", String(color.key()))
         Code => ("code", Bool(true))
@@ -315,6 +318,7 @@ fn marks_of(attrs : ReadOnlyArray[(String, @yrs.Any)]) -> Array[@core.Mark] {
       ("bold", Bool(true)) => marks.push(Bold)
       ("italic", Bool(true)) => marks.push(Italic)
       ("underline", Bool(true)) => marks.push(Underline)
+      ("strikethrough", Bool(true)) => marks.push(Strikethrough)
       ("foreground", String(value)) if @core.TextColor::from_key(value)
         is Some(color) => marks.push(Foreground(color))
       ("background", String(value)) if @core.BackgroundColor::from_key(value)
@@ -1134,6 +1138,7 @@ fn apply_operation(
         Bold => ("bold", @yrs.Bool(true))
         Italic => ("italic", Bool(true))
         Underline => ("underline", Bool(true))
+        Strikethrough => ("strikethrough", Bool(true))
         Foreground(color) => ("foreground", String(color.key()))
         Background(color) => ("background", String(color.key()))
         Code => ("code", Bool(true))

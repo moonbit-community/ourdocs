@@ -230,6 +230,7 @@ test "Markdown inline completion keeps Unicode and restores plain typing marks" 
       ("__bold__", "bold", Bold),
       ("*emphasis*", "emphasis", Italic),
       ("_emphasis_", "emphasis", Italic),
+      ("~~removed~~", "removed", Strikethrough),
       ("`中文😀`", "中文😀", Code),
       (
         "[文字😀](https://example.com)",

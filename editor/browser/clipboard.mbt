@@ -323,6 +323,11 @@ fn html_fragment(
       attr(node, "text-decoration-line").contains("underline") {
       result.push(Underline)
     }
+    if ["s", "del", "strike"].contains(node.tag) ||
+      attr(node, "text-decoration").contains("line-through") ||
+      attr(node, "text-decoration-line").contains("line-through") {
+      result.push(Strikethrough)
+    }
     let foreground = match
       @core.TextColor::from_key(attr(node, "data-ourdocs-text-color")) {
       Some(color) => Some(color)

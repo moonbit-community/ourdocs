@@ -36,6 +36,15 @@ fn inline_format_tools(
     ),
     format_tool(
       language,
+      "editor.strikethrough",
+      "strikethrough",
+      glyph("strikethrough"),
+      marks.contains(Strikethrough),
+      disabled,
+      emit,
+    ),
+    format_tool(
+      language,
       "editor.code",
       "code",
       @html.code("</>"),

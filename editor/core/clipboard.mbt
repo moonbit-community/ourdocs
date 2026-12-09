@@ -554,6 +554,7 @@ fn clipboard_inline(runs : Array[Run]) -> String {
         Bold => "<strong>\{html}</strong>"
         Italic => "<em>\{html}</em>"
         Underline => "<u>\{html}</u>"
+        Strikethrough => "<s>\{html}</s>"
         Foreground(color) =>
           "<span data-ourdocs-text-color=\"\{color.key()}\" style=\"color:\{color.light_hex()}\">\{html}</span>"
         Background(color) =>

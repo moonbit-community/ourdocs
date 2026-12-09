@@ -162,6 +162,17 @@ try {
   equal(await left.locator('[data-color-dialog]').count(), 0, 'keyboard activation of the primary half keeps the palette closed');
   await converge();
 
+  await reset('Alpha Beta');
+  const strike = left.getByRole('button', { name: 'Strikethrough', exact: true });
+  await strike.click(); await frames();
+  equal(await strike.getAttribute('aria-pressed'), 'true', 'strikethrough reports its active state');
+  const struck = surface(left).locator('.blocks-strikethrough');
+  equal(await struck.textContent(), 'Alpha', 'strikethrough formats only the selected text');
+  equal(await struck.evaluate(el => getComputedStyle(el).textDecorationLine), 'line-through', 'strikethrough paints a line through the text');
+  await converge();
+  await page.keyboard.press('ControlOrMeta+Shift+x'); await frames();
+  equal(await struck.count(), 0, 'the keyboard shortcut toggles strikethrough off');
+
   await reset();
   const before = await state();
   await left.getByRole('button', { name: 'Underline', exact: true }).click();
@@ -234,18 +245,19 @@ try {
   await reset();
   await select(14, 0);
   await left.getByRole('button', { name: 'Underline', exact: true }).click();
+  await strike.click();
   await color('Blue text'); await color('Green background');
   equal([(await state()).anchor, (await state()).focus], [14, 0], 'reversed cross-block selections survive color selection');
   check(await surface(left).locator('.blocks-underline').count() === 2, 'formatting spans both selected blocks');
   await converge();
   const copied = await transfer('copy');
-  check(copied['text/html'].includes('<u>') && copied['text/html'].includes('color:#245bdb') && copied['text/html'].includes('background-color:#62d256'), 'HTML copy exports all three formats');
+  check(copied['text/html'].includes('<s><u>') && copied['text/html'].includes('color:#245bdb') && copied['text/html'].includes('background-color:#62d256'), 'HTML copy exports all four formats');
   await reset('Replace');
   await select(0, 7); await transfer('paste', { 'text/html': copied['text/html'] }); await frames();
-  equal(await firstMarks(), ['Underline', ['Foreground', 'blue'], ['Background', 'green']], 'HTML-only clipboard round trips all formatting');
+  equal(await firstMarks(), ['Underline', 'Strikethrough', ['Foreground', 'blue'], ['Background', 'green']], 'HTML-only clipboard round trips all formatting');
   await converge();
   await reset('Replace'); await select(0, 7); await transfer('paste', copied); await frames();
-  equal(await firstMarks(), ['Underline', ['Foreground', 'blue'], ['Background', 'green']], 'internal clipboard round trips all formatting');
+  equal(await firstMarks(), ['Underline', 'Strikethrough', ['Foreground', 'blue'], ['Background', 'green']], 'internal clipboard round trips all formatting');
 
   await reset('Alpha');
   dialog = await palette();
@@ -287,7 +299,7 @@ try {
   const narrowTools = await left.getByRole('toolbar').boundingBox();
   check(narrowTools.height <= 44 && Math.abs(narrowTools.x) < 1 &&
     Math.abs(narrowTools.width - 390) < 1 && Math.abs(narrowTools.y+narrowTools.height-844)<1,
-  'the narrow toolbar fills the bottom edge in one compact row');
+  'the narrow toolbar fills the bottom edge in one compact row: ' + JSON.stringify(narrowTools));
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'formatting controls introduce no horizontal overflow');
   await page.screenshot({ path: resolve(output, 'mobile.png'), fullPage: true });
   await dialog.getByRole('radio', { name: 'Light purple background', exact: true }).click();

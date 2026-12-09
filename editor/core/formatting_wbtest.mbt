@@ -50,6 +50,21 @@ test "colors are idempotent typing attributes and reject unsafe values" {
 }
 
 ///|
+test "strikethrough toggles across a selection and reports common formatting" {
+  let formatted = formatting_state()
+    .apply(Select(0, 5))
+    .apply(ToggleMark(Strikethrough))
+  assert_eq(formatted.current.document.leaves()[0].runs[0].marks, [
+    Strikethrough,
+  ])
+  assert_eq(formatted.current.selection_marks(), [Strikethrough])
+  assert_eq(
+    formatted.apply(ToggleMark(Strikethrough)).current.document,
+    formatting_state().current.document,
+  )
+}
+
+///|
 test "mixed selections expose only common formatting and clipboard retains colors" {
   let state = formatting_state()
     .apply(Select(0, 3))
