@@ -70,6 +70,31 @@ fn Store::initialize_comment_notifications(self : Store) -> Unit raise {
 }
 
 ///|
+fn Store::upgrade_postgres_comment_notifications(self : Store) -> Unit raise {
+  // The expanded constraint preserves the schema version for binary rollback.
+  let legacy = self.db.query(
+      (
+        #|SELECT pg_get_constraintdef(oid)
+        #|FROM pg_constraint
+        #|WHERE conrelid = 'document_comment_notifications'::regclass
+        #|  AND conname = 'document_comment_notifications_kind_check'
+      ),
+      [],
+    )
+    is [row] &&
+    !row.text(0).contains("'comment'")
+  if legacy {
+    self.db.exec_script(
+      (
+        #|ALTER TABLE document_comment_notifications
+        #|  DROP CONSTRAINT document_comment_notifications_kind_check,
+        #|  ADD CONSTRAINT document_comment_notifications_kind_check CHECK(kind IN ('comment', 'reply', 'mention'));
+      ),
+    )
+  }
+}
+
+///|
 /// Prefer a mention when a message targets the same person both ways.
 fn Store::record_comment_notifications(
   self : Store,
