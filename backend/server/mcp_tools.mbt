@@ -440,6 +440,17 @@ fn parse_bearer(value : String) -> String? {
 }
 
 ///|
+async fn mcp_auth_required(res : @moonback.Responder) -> Unit {
+  let headers = private_headers()
+  headers["WWW-Authenticate"] = "Bearer realm=\"Ourdocs MCP\""
+  res.send_json(
+    { "message": "A valid MCP bearer token is required." },
+    status=401,
+    headers~,
+  )
+}
+
+///|
 fn mcp_http_headers(req : @moonback.Request) -> Map[String, String] {
   let headers : Map[String, String] = Map([])
   for name in ["mcp-protocol-version", "mcp-method", "mcp-name"] {
@@ -571,21 +582,12 @@ fn register_mcp_route(
       mcp_http_error(res, "Request Origin or Host is not allowed.", 403)
       return
     }
-    let authorization = req.headers
+    guard req.headers
       .get("authorization")
       .bind(value => parse_bearer(value.to_owned()))
-    let identity = match authorization {
-      Some(token) => db.mcp_identity(token)
-      None => None
-    }
-    guard identity is Some(identity) else {
-      let headers = private_headers()
-      headers["WWW-Authenticate"] = "Bearer realm=\"Ourdocs MCP\""
-      res.send_json(
-        { "message": "A valid MCP bearer token is required." },
-        status=401,
-        headers~,
-      )
+      is Some(token) &&
+      db.mcp_identity(token) is Some(_) else {
+      mcp_auth_required(res)
       return
     }
     guard req.headers.get("content-type") is Some(content_type) &&
@@ -609,6 +611,11 @@ fn register_mcp_route(
         status=400,
         headers=private_headers(),
       )
+      return
+    }
+    // The token and its space membership can change while reading the body.
+    guard db.mcp_identity(token) is Some(identity) else {
+      mcp_auth_required(res)
       return
     }
     let headers = mcp_http_headers(req)

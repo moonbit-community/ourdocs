@@ -261,7 +261,14 @@ pub fn Store::append_document_for_mcp(
     return (Missing, [])
   }
   match self.mcp_write_was_committed(user, id, request_id, fingerprint) {
-    Some(true) => return (Saved(current), [])
+    Some(true) => {
+      // A different process may have committed this request since the first
+      // snapshot was loaded. Read again after observing its durable receipt.
+      guard self.document_state(user, id) is Some(saved) else {
+        return (Missing, [])
+      }
+      return (Saved(saved), [])
+    }
     Some(false) => raise McpRequestConflict
     None => ()
   }
