@@ -4,6 +4,7 @@ package "ourdocs/backend/server"
 // Values
 
 // Errors
+type RestError
 
 // Types and methods
 type AttachmentService
@@ -12,6 +13,12 @@ type Outbound
 
 type Peer
 
+type RestContext
+
+type RestReply[Operation]
+
+type RestRequest[Operation]
+
 type Room
 
 type Rooms
@@ -19,3 +26,4 @@ type Rooms
 // Type aliases
 
 // Traits
+trait RestOperation

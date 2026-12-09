@@ -35,8 +35,11 @@ jobs:
         timeout-minutes: 5
         run: npx playwright install --only-shell chromium
       - name: Build release fixtures
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: sh scripts/run-browser-ci.sh moon build --release
+      - name: Test Ourdocs MCP, REST API, and CLI
+        timeout-minutes: 3
+        run: node --test scripts/mcp-api-test.mjs
       - name: Test preview lifecycle and local collaboration
         timeout-minutes: 5
         run: |

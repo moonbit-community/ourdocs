@@ -66,9 +66,13 @@ async fn main {
       import_archive(db, db_path, directory, apply=true)
       return
     }
-    [_, ..] if @env.args().length() > 1 =>
+    [_, "mcp-stdio"] => {
+      serve_mcp_stdio(db)
+      return
+    }
+    [_, ..] if args.length() > 1 =>
       fail(
-        "Usage: server.exe [import-archive DIRECTORY [--apply] | migrate-sqlite BACKUP [--apply]]",
+        "Usage: server.exe [import-archive DIRECTORY [--apply] | migrate-sqlite BACKUP [--apply] | mcp-stdio]",
       )
     _ => ()
   }
@@ -574,6 +578,8 @@ async fn main {
     document_sharing_routes(ctx, db, rooms)
     document_comment_routes(ctx, db)
     notification_routes(ctx, db)
+    register_mcp_route(ctx, db, origins, rooms)
+    register_rest_api(ctx, db, rooms)
     // Never serve the SPA as a successful response to a missing API endpoint.
     ctx.get("/api/*path", (_req, res) => {
       res.send_json(

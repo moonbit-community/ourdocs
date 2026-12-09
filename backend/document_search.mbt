@@ -97,7 +97,7 @@ fn Store::refresh_document_search(self : Store) -> Unit raise {
           }
           Err(_) => {
             // Keep the title searchable and leave the saved state untouched.
-            println("Could not index the body of document \{id}.")
+            eprintln("Could not index the body of document \{id}.")
             ""
           }
         }

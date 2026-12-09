@@ -3,6 +3,8 @@ import {
   "ourdocs/blocks/core",
   "ourdocs/blocks/collab",
   "ourdocs/blocks/sync",
+  "ourdocs/backend/transfer",
+  "moonbitlang/core/json",
   "moonbitstack/moondb",
   "moonbitstack/moonsqlite",
   "ourdocs/backend/postgres",
