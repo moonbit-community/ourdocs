@@ -677,6 +677,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 }
 .comments-body, .document-share-body { min-block-size: 0; overflow: auto; overscroll-behavior: none; padding: 14px 18px 18px; }
 .comments-body { padding-inline: 10px; scrollbar-gutter: stable both-edges; }
+.comments-body[data-comment-following] { overflow-anchor: none; }
 .comment-new-card { margin-block-start: 12px; }
 .comment-new-card .comment-new { display: flex; align-items: center; gap: 7px; color: var(--accent); font-weight: 550; }
 .comment-new .icon { inline-size: 16px; block-size: 16px; }
