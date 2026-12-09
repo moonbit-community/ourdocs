@@ -436,6 +436,7 @@ fn inbox_view(
           }
           let href = path + "#" + fragment
           let message = match item.comment_kind {
+            Some("comment") => "inbox.commentPosted"
             Some("reply") => "inbox.commentReply"
             Some("mention") => "inbox.commentMention"
             _ => "inbox.mentioned"

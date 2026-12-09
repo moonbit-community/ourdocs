@@ -105,10 +105,19 @@ pub fn Store::open_postgres(dsn : String) -> Store raise {
   match db.query("SELECT version FROM ourdocs_schema WHERE id=1", []) {
     [] => {
       db.exec_script(postgres_schema)
-      db.execute("INSERT INTO ourdocs_schema(id,version) VALUES(1,1)", [])
+      db.execute("INSERT INTO ourdocs_schema(id,version) VALUES(1,2)", [])
       |> ignore
     }
-    [row] if row.int(0) == 1 => ()
+    [row] if row.int(0) == 1 =>
+      db.exec_script(
+        (
+          #|ALTER TABLE document_comment_notifications
+          #|  DROP CONSTRAINT document_comment_notifications_kind_check,
+          #|  ADD CONSTRAINT document_comment_notifications_kind_check CHECK(kind IN ('comment', 'reply', 'mention'));
+          #|UPDATE ourdocs_schema SET version = 2 WHERE id = 1;
+        ),
+      )
+    [row] if row.int(0) == 2 => ()
     _ => fail("Unsupported OurDocs PostgreSQL schema version.")
   }
   db.exec_script(mcp_token_schema)

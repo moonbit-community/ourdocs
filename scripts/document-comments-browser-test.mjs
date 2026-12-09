@@ -1221,6 +1221,16 @@ try {
   assert.ok((await underlineRows(alice, tablePort, tableClip)).length > 0,
     'The in-cell comment underline remains visible over existing underline formatting');
 
+  const postedComment = await responseJson(await charlie.request.post(comments, {
+    headers, data: { text: 'A new comment for the document author.', request_id: 'f'.repeat(32) },
+  }), 201);
+  await alice.getByRole('button', { name: 'Close comments' }).click();
+  await alice.locator('#notification-bell').click();
+  const newCommentNotification = alice.getByRole('link', { name: /Charlie Zhou posted a comment/ });
+  await newCommentNotification.click();
+  await alice.waitForURL('**#comment-' + postedComment.id);
+  await card(alice, postedComment.id).getByText('A new comment for the document author.').waitFor();
+
   assert.deepEqual(errors, []);
   console.log('Document comments passed. Evidence:', directory);
 } finally {

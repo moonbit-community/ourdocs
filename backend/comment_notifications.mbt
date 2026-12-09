@@ -38,7 +38,39 @@ fn comment_mentions(text : String) -> Set[String] {
 }
 
 ///|
-/// Prefer a mention when a reply targets the same person both ways.
+fn Store::initialize_comment_notifications(self : Store) -> Unit raise {
+  let legacy = self.db.query(
+      "SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'document_comment_notifications'",
+      [],
+    )
+    is [row] &&
+    !row.text(0).contains("'comment'")
+  if legacy {
+    self.db.exec_script(
+      (
+        #|ALTER TABLE document_comment_notifications RENAME TO legacy_comment_notifications;
+        #|DROP INDEX comment_notifications_by_recipient;
+      ),
+    )
+  }
+  self.db.exec_script(comment_notifications_schema)
+  if legacy {
+    // Keep notification IDs, read state, and the high-water mark for deleted IDs.
+    self.db.exec_script(
+      (
+        #|INSERT INTO document_comment_notifications(id, message_id, recipient_id, kind, created_at, read_at)
+        #|  SELECT id, message_id, recipient_id, kind, created_at, read_at FROM legacy_comment_notifications;
+        #|DELETE FROM sqlite_sequence WHERE name = 'document_comment_notifications';
+        #|INSERT INTO sqlite_sequence(name, seq)
+        #|  SELECT 'document_comment_notifications', seq FROM sqlite_sequence WHERE name = 'legacy_comment_notifications';
+        #|DROP TABLE legacy_comment_notifications;
+      ),
+    )
+  }
+}
+
+///|
+/// Prefer a mention when a message targets the same person both ways.
 fn Store::record_comment_notifications(
   self : Store,
   actor : User,
@@ -58,7 +90,25 @@ fn Store::record_comment_notifications(
     )
     |> ignore
   }
-  if message != thread {
+  if message == thread {
+    self.db.execute(
+      (
+        #|WITH target AS (SELECT id, space_id, author_id FROM documents WHERE id = ?),
+        #|     recipients(id) AS (
+        #|       SELECT author_id FROM target
+        #|       UNION
+        #|       SELECT c.user_id FROM document_contributors c JOIN target ON c.document_id = target.id
+        #|     )
+        #|INSERT INTO document_comment_notifications(message_id, recipient_id, kind)
+        #|SELECT ?, u.id, 'comment'
+        #|FROM target d CROSS JOIN recipients u
+        #|WHERE u.id IS NOT NULL
+      ) +
+      allowed,
+      [Text(document), Text(message), Text(actor.id)],
+    )
+    |> ignore
+  } else {
     self.db.execute(
       "INSERT INTO document_comment_notifications(message_id, recipient_id, kind) SELECT ?, u.id, 'reply' FROM document_comment_messages m LEFT JOIN comment_import_messages cm ON cm.message_id = m.id LEFT JOIN comment_import_authors a ON a.id = cm.author_id JOIN users u ON u.id = COALESCE(m.author_id, a.user_id) JOIN documents d ON d.id = ? WHERE m.id = ?" +
       allowed,
