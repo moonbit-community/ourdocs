@@ -25,7 +25,7 @@ priv enum MentionProfileMsg {
 
 ///|
 priv suberror MentionProfileBinding {
-  MentionProfileBinding(String, @rabbita.Emit[MentionProfileMsg])
+  MentionProfileBinding(String, Bool, @rabbita.Emit[MentionProfileMsg])
 }
 
 ///|
@@ -33,51 +33,70 @@ priv suberror MentionProfileBinding {
 // without canceling its events or placing focus in the floating card.
 extern "js" fn watch_mention_profile(
   id : String,
+  comment_authors : Bool,
   inspect : (String, String) -> Unit,
 ) -> () -> Unit =
-  #|(id,inspect)=>{
+  #|(id,commentAuthors,inspect)=>{
   #|  const abort=new AbortController(), options={capture:true,signal:abort.signal};
   #|  const panel=()=>document.getElementById(`${id}-mention-profile`);
-  #|  const selector='[data-mention-id][data-mention-user]';
+  #|  const selector=commentAuthors?'[data-comment-author]':'[data-mention-id][data-mention-user]';
+  #|  const personId=node=>commentAuthors?node.dataset.commentAuthor:node.dataset.mentionUser;
   #|  let editor, active, pending, touch, timer, frame, attach;
   #|  const mention=node=>{const candidate=node?.closest?.(selector);return editor?.contains(candidate)?candidate:null;};
   #|  const inCard=node=>node instanceof Node&&panel()?.contains(node);
+  #|  const focusedTrigger=node=>mention(node) ??
+  #|    (commentAuthors&&editor?.contains(node)&&node?.matches('.comment-row:focus-visible')?node.querySelector(selector):null);
   #|  const hide=()=>{
   #|    clearTimeout(timer);pending=null;
   #|    if(!active)return;
-  #|    active.element.removeAttribute('aria-describedby');active=null;
-  #|    panel()?.removeAttribute('data-positioned');inspect('','');
+  #|    active.trigger.removeAttribute('aria-describedby');active=null;
+  #|    const card=panel();
+  #|    if(card?.hidePopover&&card.matches(':popover-open'))card.hidePopover();
+  #|    card?.removeAttribute('data-positioned');inspect('','');
   #|  };
   #|  const place=()=>{
   #|    if(!active)return;
   #|    const node=active.element, card=panel();
-  #|    if(!node.isConnected||node.dataset.mentionId!==active.id||node.dataset.mentionUser!==active.person){hide();return;}
+  #|    if(!node.isConnected||node.dataset.mentionId!==active.id||personId(node)!==active.person){hide();return;}
   #|    if(!card)return;
-  #|    const r=node.getBoundingClientRect(), viewport=window.visualViewport, pad=8, gap=6;
-  #|    const x=viewport?.offsetLeft??0, y=viewport?.offsetTop??0;
-  #|    const right=x+(viewport?.width??innerWidth), bottom=y+(viewport?.height??innerHeight);
+  #|    if(commentAuthors&&(!editor.open||node.closest('[inert]'))){hide();return;}
+  #|    if(card.showPopover&&card.hasAttribute('popover')&&!card.matches(':popover-open'))card.showPopover();
+  #|    const anchor=commentAuthors?(node.querySelector('.presence-avatar')??node):node;
+  #|    const r=anchor.getBoundingClientRect(), viewport=window.visualViewport, pad=8, gap=6;
+  #|    let x=viewport?.offsetLeft??0, y=viewport?.offsetTop??0;
+  #|    let right=x+(viewport?.width??innerWidth), bottom=y+(viewport?.height??innerHeight);
+  #|    if(commentAuthors){
+  #|      const scrollport=node.closest('.comments-body')?.getBoundingClientRect();
+  #|      if(scrollport&&(r.bottom<=scrollport.top||r.top>=scrollport.bottom)){hide();return;}
+  #|      if(!card.showPopover){
+  #|        const frame=editor.getBoundingClientRect();
+  #|        x=Math.max(x,frame.left);y=Math.max(y,frame.top);
+  #|        right=Math.min(right,frame.right);bottom=Math.min(bottom,frame.bottom);
+  #|      }
+  #|    }
   #|    card.style.maxWidth=`${Math.max(0,right-x-2*pad)}px`;
   #|    if(r.bottom<y||r.top>bottom||r.right<x||r.left>right){hide();return;}
   #|    const top=r.bottom+gap+card.offsetHeight<=bottom-pad?r.bottom+gap:r.top-gap-card.offsetHeight;
   #|    card.style.left=`${Math.max(x+pad,Math.min(r.left,right-card.offsetWidth-pad))}px`;
   #|    card.style.top=`${Math.max(y+pad,top)}px`;
-  #|    card.dataset.positioned='';node.setAttribute('aria-describedby',card.id);
+  #|    card.dataset.positioned='';active.trigger.setAttribute('aria-describedby',card.id);
   #|  };
   #|  const schedule=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(place);};
-  #|  const show=(element,wait=260)=>{
+  #|  const show=(element,wait=260,trigger=element)=>{
   #|    clearTimeout(timer);pending=element;
   #|    if(active?.element===element){schedule();return;}
   #|    timer=setTimeout(()=>{
   #|      if(!element.isConnected||pending!==element)return;
-  #|      active?.element.removeAttribute('aria-describedby');
-  #|      const person=element.dataset.mentionUser;
-  #|      active={element,person,id:element.dataset.mentionId};
-  #|      inspect(person,element.textContent.slice(1));schedule();
+  #|      active?.trigger.removeAttribute('aria-describedby');
+  #|      const person=personId(element);
+  #|      active={element,trigger,person,id:element.dataset.mentionId};
+  #|      const label=commentAuthors?element.querySelector('strong')?.textContent??'':element.textContent.slice(1);
+  #|      inspect(person,label);schedule();
   #|    },wait);
   #|  };
   #|  const leave=()=>{
-  #|    const focused=mention(document.activeElement);
-  #|    if(focused){show(focused,0);return;}
+  #|    const focused=focusedTrigger(document.activeElement);
+  #|    if(focused){show(focused,0,document.activeElement);return;}
   #|    clearTimeout(timer);pending=null;timer=setTimeout(hide,220);
   #|  };
   #|  const pointer=(event)=>event.pointerType!=='touch'&&!event.buttons;
@@ -103,7 +122,7 @@ extern "js" fn watch_mention_profile(
   #|    if(tap?.id===event.pointerId&&event.isPrimary&&Math.hypot(event.clientX-tap.x,event.clientY-tap.y)<6&&mention(document.elementFromPoint(event.clientX,event.clientY))===tap.target)show(tap.target,0);
   #|  },options);
   #|  document.addEventListener('pointercancel',()=>{touch=null;},options);
-  #|  document.addEventListener('focusin',event=>{const target=mention(event.target);if(target&&!target.hasAttribute('data-mention-highlight'))show(target,0);else if(!inCard(event.target)&&!touch)hide();},options);
+  #|  document.addEventListener('focusin',event=>{const target=focusedTrigger(event.target);if(target&&!target.hasAttribute('data-mention-highlight'))show(target,0,event.target);else if(!inCard(event.target)&&!touch)hide();},options);
   #|  window.addEventListener('keydown',event=>{
   #|    if(event.key==='Escape'&&(active||pending)){
   #|      // Close this card without asking the editor chrome to restore focus.
@@ -121,14 +140,14 @@ extern "js" fn watch_mention_profile(
   #|    node.querySelectorAll(selector).forEach(mention=>{mention.tabIndex=0;});
   #|  };
   #|  const changes=new MutationObserver(records=>{
-  #|    for(const record of records)for(const node of record.addedNodes)makeReachable(node);
+  #|    if(!commentAuthors)for(const record of records)for(const node of record.addedNodes)makeReachable(node);
   #|    if(active)schedule();
   #|  });
   #|  const size=new ResizeObserver(()=>{if(active)schedule();});
   #|  const mount=()=>{
   #|    editor=document.getElementById(id);
   #|    if(!editor){attach=requestAnimationFrame(mount);return;}
-  #|    makeReachable(editor);changes.observe(editor,{childList:true,subtree:true,attributes:true,attributeFilter:['data-mention-id','data-mention-user']});
+  #|    if(!commentAuthors)makeReachable(editor);changes.observe(editor,{childList:true,subtree:true,attributes:true,attributeFilter:commentAuthors?['open','inert','data-comment-author']:['data-mention-id','data-mention-user']});
   #|    const card=panel();if(card)size.observe(card);
   #|  };
   #|  mount();
@@ -140,15 +159,17 @@ fn load_mention_profile(
   payload : Error,
   scheduler : &@cmd.Scheduler,
 ) -> @sub.RunningSub? {
-  guard payload is MentionProfileBinding(id, emit) else { return None }
+  guard payload is MentionProfileBinding(id, comment_authors, emit) else {
+    return None
+  }
   let mut emit = emit
-  let stop = watch_mention_profile(id, (person, label) => {
+  let stop = watch_mention_profile(id, comment_authors, (person, label) => {
     scheduler.add(emit(InspectMention(person, label)))
   })
   Some({
     unload: _ => stop(),
     update_tagger: value => {
-      if value is MentionProfileBinding(_, next) {
+      if value is MentionProfileBinding(_, _, next) {
         emit = next
       }
     },
@@ -161,6 +182,7 @@ fn mention_profile_card(
   document : String,
   owner : String,
   language : @rabbita.Val[String],
+  comment_authors~ : Bool = false,
 ) -> @rabbita.Val[@html.Html] {
   let profile_path = "/api/documents/" + encoded(document) + "/mention-people/"
   let (state, _) = @rabbita.create_state_with_init(
@@ -206,7 +228,7 @@ fn mention_profile_card(
       @sub.custom_sub(
         "mention-profile:" + editor,
         Local,
-        MentionProfileBinding(editor, emit),
+        MentionProfileBinding(editor, comment_authors, emit),
         @sub.SubLoader(load_mention_profile),
       )
     },
@@ -218,10 +240,19 @@ fn mention_profile_card(
       Some("shared") => "mention.profileShared"
       _ => ""
     }
+    let attrs = Attrs::build().role("tooltip")
     div(
       id=editor + "-mention-profile",
-      class="mention-profile",
-      attrs=Attrs::build().role("tooltip"),
+      class=if comment_authors {
+        "comment-author-profile"
+      } else {
+        "mention-profile"
+      },
+      attrs=if comment_authors {
+        attrs.attribute("popover", "manual")
+      } else {
+        attrs
+      },
       [
         if state.details is Some({ has_avatar: true, .. }) {
           @html.img(

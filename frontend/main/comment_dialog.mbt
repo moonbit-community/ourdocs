@@ -73,7 +73,82 @@ fn focus_comment_heading(id : String, slot : String) -> @rabbita.Cmd {
 
 ///|
 extern "js" fn focus_comments_slot(id : String, slot : String) -> Unit =
-  #|(id, slot) => document.getElementById(id)?.querySelector('[data-comment-focus="' + slot + '"]')?.focus({ preventScroll: true })
+  #|(id, slot) => {
+  #|  const dialog = document.getElementById(id);
+  #|  const scope = slot === 'input' || slot === 'new' ? dialog?.querySelector('.comment-new-card') : dialog;
+  #|  const target = scope?.querySelector('[data-comment-focus="' + slot + '"]');
+  #|  if (!target) return;
+  #|  if (slot === 'input' || slot === 'new') {
+  #|    const body = dialog.querySelector('.comments-body');
+  #|    const frame = body.getBoundingClientRect(), box = target.getBoundingClientRect();
+  #|    if (box.top < frame.top) body.scrollTop += box.top - frame.top - 8;
+  #|    else if (box.bottom > frame.bottom) body.scrollTop += box.bottom - frame.bottom + 8;
+  #|  }
+  #|  target.focus({ preventScroll: true });
+  #|}
+
+///|
+extern "js" fn click_selects_comment_text(event : @dom.MouseEvent) -> Bool =
+  #|event => {
+  #|  const row = event.currentTarget;
+  #|  const selection = row.ownerDocument.getSelection();
+  #|  return event.detail > 0 && !!selection?.rangeCount && !selection.isCollapsed &&
+  #|    selection.getRangeAt(0).intersectsNode(row);
+  #|}
+
+///|
+extern "js" fn comment_heading_key_target(event : @dom.KeyboardEvent) -> Bool =
+  #|event => event.target === event.currentTarget
+
+///|
+fn reveal_comment_card(
+  dialog : String,
+  id : String,
+  focus~ : Bool = false,
+  slot~ : String = "thread",
+) -> @rabbita.Cmd {
+  @cmd.custom_cmd(
+    _ => scroll_comment_card(dialog, id, focus, slot),
+    kind=@cmd.after_render,
+  )
+}
+
+///|
+extern "js" fn scroll_comment_card(
+  dialog : String,
+  id : String,
+  focus : Bool,
+  slot : String,
+) -> Unit =
+  #|(dialog, id, focus, slot) => {
+  #|  const panel = document.getElementById(dialog);
+  #|  const body = panel?.querySelector('.comments-body');
+  #|  const card = body?.querySelector('[data-comment-thread="' + CSS.escape(id) + '"]');
+  #|  if (!panel?.open || !card) return;
+  #|  const target = card.querySelector('[data-comment-focus="' + slot + '"]') ?? card;
+  #|  const frame = body.getBoundingClientRect(), box = target.getBoundingClientRect();
+  #|  if (box.top < frame.top) body.scrollTop += box.top - frame.top - 8;
+  #|  else if (box.bottom > frame.bottom) body.scrollTop += box.bottom - frame.bottom + 8;
+  #|  if (focus) target.focus({ preventScroll: true });
+  #|}
+
+///|
+fn follow_visible_comments(dialog : String) -> @rabbita.Cmd {
+  @cmd.custom_cmd(_ => reset_comments_position(dialog), kind=@cmd.after_render)
+}
+
+///|
+extern "js" fn reset_comments_position(dialog : String) -> Unit =
+  #|dialog => {
+  #|  const body = document.getElementById(dialog)?.querySelector('.comments-body');
+  #|  if (!body || body.contains(document.activeElement)) return;
+  #|  const card = body.querySelector('[data-comment-in-view="true"]');
+  #|  if (!card) return;
+  #|  const frame = body.getBoundingClientRect(), box = card.getBoundingClientRect();
+  #|  if (box.top < frame.top || box.bottom > frame.bottom) {
+  #|    body.scrollTop += box.top - frame.top - 8;
+  #|  }
+  #|}
 
 ///|
 extern "js" fn paint_comment_range(
@@ -84,7 +159,11 @@ extern "js" fn paint_comment_range(
   text : String,
   jump : Int32,
 ) -> Unit =
-  #|(id, block, start, end, text, jump) => document[Symbol.for('ourdocs.blocks.input.v1')]?.annotate(id, block, start, end, text, jump)
+  #|(id, block, start, end, text, jump) => {
+  #|  const sheet = document.getElementById(id + '-comments');
+  #|  const covered = sheet?.matches(':modal') ? sheet.offsetHeight : 0;
+  #|  document[Symbol.for('ourdocs.blocks.input.v1')]?.annotate(id, block, start, end, text, jump, covered);
+  #|}
 
 ///|
 extern "js" fn paint_comment_markers(editor : String, markers : String) -> Unit =
@@ -97,12 +176,57 @@ extern "js" fn watch_comments(
   refresh : () -> Unit,
   resize : (Bool) -> Unit,
   open_marker : (String) -> Unit,
-  toggle_resolved : (Bool) -> Unit,
+  visible_changed : (FixedArray[String], Bool) -> Unit,
 ) -> () -> Unit =
-  #|(id, editor, refresh, resize, openMarker, toggleResolved) => {
+  #|(id, editor, refresh, resize, openMarker, visibleChanged) => {
   #|  const abort = new AbortController();
   #|  const options = { signal: abort.signal };
   #|  const media = matchMedia('(max-width: 1050px)');
+  #|  let frame = 0, last = '', surface, dialog;
+  #|  let wasShowing = false, scrolled = false;
+  #|  const size = new ResizeObserver(() => schedule());
+  #|  const panel = new MutationObserver(() => schedule());
+  #|  const mounts = new MutationObserver(() => schedule());
+  #|  function schedule() {
+  #|    if (!frame) frame = requestAnimationFrame(measure);
+  #|  }
+  #|  function measure() {
+  #|    frame = 0;
+  #|    if (!surface || !dialog) {
+  #|      surface = document.getElementById(editor);
+  #|      dialog = document.getElementById(id);
+  #|      const viewport = surface?.closest('[data-editor-scrollport]');
+  #|      if (!viewport || !dialog) { surface = null; return; }
+  #|      mounts.disconnect();
+  #|      size.observe(viewport);
+  #|      size.observe(surface);
+  #|      size.observe(dialog);
+  #|      panel.observe(dialog, { attributes: true, attributeFilter: ['open', 'data-document-outline', 'data-show-comments'] });
+  #|    }
+  #|    const showing = dialog.open && dialog.dataset.showComments === 'true';
+  #|    const animate = wasShowing && showing && scrolled;
+  #|    wasShowing = showing;
+  #|    scrolled = false;
+  #|    const ids = showing
+  #|      ? document[Symbol.for('ourdocs.blocks.input.v1')]?.visibleAnnotations(editor, dialog.matches(':modal') ? dialog.offsetHeight : 0) ?? []
+  #|      : [];
+  #|    const key = ids.join(',');
+  #|    if (key !== last) {
+  #|      last = key;
+  #|      visibleChanged(ids, animate);
+  #|    }
+  #|  }
+  #|  document.addEventListener('scroll', event => {
+  #|    if (event.target instanceof Element && (surface?.contains(event.target) || event.target.contains(surface))) {
+  #|      scrolled = true;
+  #|      schedule();
+  #|    }
+  #|  }, { ...options, capture: true, passive: true });
+  #|  document.addEventListener('ourdocs-annotation-markers', event => {
+  #|    if (event.target.id === editor) schedule();
+  #|  }, options);
+  #|  mounts.observe(document.getElementById('app'), { childList: true, subtree: true });
+  #|  schedule();
   #|  const syncMode = () => {
   #|    const dialog = document.getElementById(id);
   #|    const compact = media.matches;
@@ -119,14 +243,15 @@ extern "js" fn watch_comments(
   #|  document.addEventListener('ourdocs-annotation-open', event => {
   #|    if (event.target.id === editor) openMarker(event.detail);
   #|  }, options);
-  #|  document.addEventListener('toggle', event => {
-  #|    if (event.target instanceof HTMLDetailsElement && event.target.id === id + '-resolved') {
-  #|      toggleResolved(event.target.open);
-  #|    }
-  #|  }, { ...options, capture: true });
   #|  window.addEventListener('online', refresh, options);
   #|  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); }, options);
-  #|  return () => abort.abort();
+  #|  return () => {
+  #|    abort.abort();
+  #|    cancelAnimationFrame(frame);
+  #|    mounts.disconnect();
+  #|    panel.disconnect();
+  #|    size.disconnect();
+  #|  };
   #|}
 
 ///|
@@ -147,7 +272,11 @@ fn load_comments_binding(
     () => scheduler.add(emit(RefreshComments)),
     compact => @modal.set_open(id, true, modal=compact),
     thread => scheduler.add(emit(OpenComment(thread, CommentMarkerClick))),
-    open => scheduler.add(emit(ResolvedCommentsToggled(open))),
+    (ids, animate) => {
+      scheduler.add(
+        emit(VisibleCommentsChanged(ids.iter().to_array(), animate)),
+      )
+    },
   )
   Some({
     unload: _ => stop(),

@@ -1,6 +1,6 @@
 # Import historical Feishu comments
 
-The native migration command adds historical threads to documents already imported into OurDocs. It keeps thread and reply order, the Feishu author attribution, original message times, and the resolved state. When a quote identifies one text range in the saved document, the importer anchors the thread to that range. The comment panel shows the source quote and the Feishu link for other threads. Imports run in one transaction and do not generate mentions, notifications, or email.
+The native migration command adds historical threads to documents already imported into OurDocs. It keeps thread and reply order, the Feishu author attribution, original message times, and the resolved state. When a quote identifies one text range in the saved document, the importer anchors the thread to that range. For threads without a matching text range, the comment panel keeps the imported quote. Imports run in one transaction and do not generate mentions, notifications, or email.
 
 ## Import documents and comments together
 

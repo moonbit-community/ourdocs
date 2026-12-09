@@ -537,6 +537,11 @@ try {
   assert.equal(await alice.locator('.comments-dialog[open]').count(), 0, 'The compact panel closes on document navigation');
   await alice.setViewportSize({ width: 1440, height: 900 });
   assert.equal(await panelMargin(), 0, 'Widening the window leaves no gap for the closed panel');
+  await alice.reload();
+  await saved(alice);
+  await comments.getByText('Product notes discussion', { exact: true }).waitFor();
+  await comments.getByRole('button', { name: 'Close comments', exact: true }).click();
+  await comments.waitFor({ state: 'hidden' });
   await trigger(alice).press('Enter');
   await rightPanel.waitFor();
   await rightPanel.getByRole('button', { name: 'Close document outline' }).click();

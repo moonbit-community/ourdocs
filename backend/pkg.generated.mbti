@@ -217,6 +217,7 @@ pub(all) struct CommentImportThread {
 pub(all) struct CommentMessage {
   id : String
   author : String
+  author_id : String?
   text : String
   created_at : String
 }
@@ -242,6 +243,12 @@ pub(all) struct CommentThread {
   document_revision : Int32
   resolved : Bool
   root : CommentMessage
+  reply_count : Int32
+}
+
+#derive(@json.ToJson)
+pub(all) struct CommentThreadActivity {
+  resolved : Bool
   reply_count : Int32
 }
 
@@ -279,6 +286,8 @@ pub fn DocumentAccess::to_json(Self) -> @json.Json
 pub(all) struct DocumentCommentSummary {
   anchors : Array[CommentAnchor]
   unresolved_count : Int32
+  resolved_count : Int32
+  activity : Map[String, CommentThreadActivity]
 }
 
 #derive(@json.ToJson)

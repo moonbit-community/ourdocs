@@ -6,6 +6,7 @@ pub fn view(
   class~ : String = "",
   attrs~ : @html.Attrs = @html.Attrs::build(),
   on_close~ : @cmd.Cmd = @cmd.none,
+  on_cancel? : @cmd.Cmd,
   dismissible~ : Bool = true,
   light_dismiss~ : Bool = false,
   fallback_focus~ : String = "",
@@ -17,7 +18,7 @@ pub fn view(
   } else {
     None
   }
-  let cancel = if dismissible { None } else { Some(@cmd.none) }
+  let cancel = if dismissible { on_cancel } else { Some(@cmd.none) }
   @html.dialog(
     id~,
     class=if class.is_empty() { "ui-modal" } else { "ui-modal " + class },
@@ -46,6 +47,7 @@ pub fn bottom_sheet(
   class~ : String,
   attrs~ : @html.Attrs,
   on_close~ : @cmd.Cmd = @cmd.none,
+  on_cancel? : @cmd.Cmd,
   light_dismiss~ : Bool = true,
   fallback_focus~ : String = "",
 ) -> @html.Html {
@@ -54,6 +56,7 @@ pub fn bottom_sheet(
     class=bottom_sheet_class + " " + class,
     attrs~,
     on_close~,
+    on_cancel?,
     light_dismiss~,
     fallback_focus~,
     children,

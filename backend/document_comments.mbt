@@ -54,6 +54,15 @@ pub(all) struct CommentAnchor {
 pub(all) struct DocumentCommentSummary {
   anchors : Array[CommentAnchor]
   unresolved_count : Int32
+  resolved_count : Int32
+  activity : Map[String, CommentThreadActivity]
+}
+
+///|
+#derive(ToJson)
+pub(all) struct CommentThreadActivity {
+  resolved : Bool
+  reply_count : Int32
 }
 
 ///|
@@ -61,6 +70,7 @@ pub(all) struct DocumentCommentSummary {
 pub(all) struct CommentMessage {
   id : String
   author : String
+  author_id : String?
   text : String
   created_at : String
 }
@@ -104,9 +114,14 @@ let comment_author_sql : String =
 let comment_author_display : String = "COALESCE(u.display_name, linked_author.display_name, imported_author.display_name, '')"
 
 ///|
+let comment_author_id : String = "COALESCE(u.id, linked_author.id, '')"
+
+///|
 let comment_threads_sql : String = "SELECT t.rowid, t.id, t.anchor, t.focus, t.quote, t.document_revision, t.resolved, " +
   comment_author_display +
-  ", m.body, m.created_at, (SELECT count(*) - 1 FROM document_comment_messages r WHERE r.thread_id = t.id), COALESCE(imported_thread.url, '') " +
+  ", m.body, m.created_at, (SELECT count(*) - 1 FROM document_comment_messages r WHERE r.thread_id = t.id), COALESCE(imported_thread.url, ''), " +
+  comment_author_id +
+  " " +
   "FROM document_comment_threads t JOIN document_comment_messages m ON m.id = t.id AND m.thread_id = t.id " +
   "LEFT JOIN comment_import_threads imported_thread ON imported_thread.thread_id = t.id " +
   comment_author_sql +
@@ -133,11 +148,25 @@ pub fn Store::document_comment_summary(
   guard self.document_access(user, document) is Some(_) else {
     raise AccountError::Missing
   }
-  let unresolved_count = self.db.query(
-    "SELECT count(*) FROM document_comment_threads WHERE document_id = ? AND resolved = 0",
-    [Text(document)],
-  )[0].int(0)
-  { anchors: self.unresolved_comment_anchors(document), unresolved_count, }
+  let activity : Map[String, CommentThreadActivity] = Map([])
+  let mut resolved_count = 0
+  for
+    row in self.db.query(
+      "SELECT t.id, t.resolved, (SELECT count(*) - 1 FROM document_comment_messages m WHERE m.thread_id = t.id) FROM document_comment_threads t WHERE t.document_id = ?",
+      [Text(document)],
+    ) {
+    let resolved = row.int(1) == 1
+    if resolved {
+      resolved_count += 1
+    }
+    activity[row.text(0)] = { resolved, reply_count: row.int(2), }
+  }
+  {
+    anchors: self.unresolved_comment_anchors(document),
+    unresolved_count: activity.length() - resolved_count,
+    resolved_count,
+    activity,
+  }
 }
 
 ///|
@@ -162,6 +191,7 @@ fn comment_thread(row : @moondb.Row) -> CommentThread raise {
   let id = row.text(1)
   let anchor = row.text(2)
   let source_url = row.text(11)
+  let author_id = row.text(12)
   {
     id,
     target: if anchor.is_empty() {
@@ -180,6 +210,11 @@ fn comment_thread(row : @moondb.Row) -> CommentThread raise {
     root: {
       id,
       author: row.text(7),
+      author_id: if author_id.is_empty() {
+        None
+      } else {
+        Some(author_id)
+      },
       text: row.text(8),
       created_at: row.text(9),
     },
@@ -240,7 +275,9 @@ pub fn Store::document_comment(
   let rows = self.db.query(
     "SELECT m.rowid, m.id, " +
     comment_author_display +
-    ", m.body, m.created_at FROM document_comment_messages m " +
+    ", m.body, m.created_at, " +
+    comment_author_id +
+    " FROM document_comment_messages m " +
     comment_author_sql +
     " WHERE m.thread_id = ? AND m.id <> m.thread_id AND (CAST(? AS BIGINT) = 0 OR m.rowid < ?) ORDER BY m.rowid DESC LIMIT 51",
     [Text(id), Int64(before), Int64(before)],
@@ -252,10 +289,18 @@ pub fn Store::document_comment(
     .to_owned()
     .rev()
     .map(row => {
-      id: row.text(1),
-      author: row.text(2),
-      text: row.text(3),
-      created_at: row.text(4),
+      let author_id = row.text(5)
+      {
+        id: row.text(1),
+        author: row.text(2),
+        author_id: if author_id.is_empty() {
+          None
+        } else {
+          Some(author_id)
+        },
+        text: row.text(3),
+        created_at: row.text(4),
+      }
     }),
     next: if rows.length() > count {
       Some(rows[count - 1].int64(0).to_string())

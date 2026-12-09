@@ -20,12 +20,7 @@ fn authenticated_component(
     emit(Expired),
     visit_notification,
   )
-  let closed_panel : DocumentPanel? = None
-  let (current_panel, set_panel) = @rabbita.create_variable(closed_panel)
-  let panel_memory : DocumentPanelMemory = {
-    current: current_panel,
-    remember: set_panel.map(panel => _ => panel),
-  }
+  let panel_memory = document_panel_memory(user.id)
   let join_invitation : Ref[SpaceJoinInvitation?] = { val: None, }
   let remembered = last_opened_space(user.id)
   let (selected_space, set_space) = @rabbita.create_variable(

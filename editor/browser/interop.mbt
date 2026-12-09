@@ -450,8 +450,10 @@ extern "js" fn register(
   #|        label.style.top = `${top}px`;
   #|      }
   #|    };
-  #|    const revealAnnotation = (leaf, current) => {
+  #|    const revealAnnotation = (leaf, current, covered) => {
   #|      const pane = leaf.closest('[data-editor-scrollport]');
+  #|      const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+  #|      const nestedScrolls = [];
   #|      const firstRect = () => [...current.getClientRects()].find(box => box.width && box.height);
   #|      const nearest = (start, end, min, max) => {
   #|        if (start < min) return start - min;
@@ -473,24 +475,34 @@ extern "js" fn register(
   #|        const bounds = port.dataset.codeScroll === 'true' ? codeViewport(port) : null;
   #|        const frame = port.getBoundingClientRect();
   #|        const left = frame.left + port.clientLeft, top = frame.top + port.clientTop;
+  #|        const previousLeft = port.scrollLeft, previousTop = port.scrollTop;
   #|        port.scrollBy({
   #|          left: x ? nearest(box.left, box.right, bounds?.left ?? left, bounds?.right ?? left + port.clientWidth) : 0,
   #|          top: y ? nearest(box.top, box.bottom, bounds?.top ?? top, bounds?.bottom ?? top + port.clientHeight) : 0,
   #|          behavior: 'instant',
   #|        });
+  #|        if (behavior === 'smooth' && (port.scrollLeft !== previousLeft || port.scrollTop !== previousTop)) {
+  #|          nestedScrolls.push({ port, previousLeft, previousTop, left: port.scrollLeft, top: port.scrollTop });
+  #|        }
   #|      }
   #|      const box = firstRect();
+  #|      // Resolve the final coordinates first. Restore and animate each inner port before the frame paints.
+  #|      for (const { port, previousLeft, previousTop, left, top } of nestedScrolls) {
+  #|        port.scrollTo({ left: previousLeft, top: previousTop, behavior: 'instant' });
+  #|        port.scrollTo({ left, top, behavior });
+  #|      }
   #|      if (!box) {
-  #|        leaf.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+  #|        leaf.scrollIntoView({ block: 'center', inline: 'nearest', behavior });
   #|        return;
   #|      }
   #|      const frame = pane?.getBoundingClientRect();
   #|      const left = (frame?.left ?? 0) + (pane?.clientLeft ?? 0);
   #|      const top = (frame?.top ?? 0) + (pane?.clientTop ?? 0);
+  #|      const height = pane?.clientHeight ?? innerHeight;
   #|      (pane || window).scrollBy({
   #|        left: nearest(box.left, box.right, left, left + (pane?.clientWidth ?? innerWidth)),
-  #|        top: box.top - top - (pane?.clientHeight ?? innerHeight) * 0.33,
-  #|        behavior: 'instant',
+  #|        top: box.top - top - Math.max(0, height - covered) * 0.33,
+  #|        behavior,
   #|      });
   #|    };
   #|    // WebKit skips custom highlight paint on user-select:none (webkit.org/b/278455).
@@ -685,7 +697,7 @@ extern "js" fn register(
   #|      const underline = CSS.highlights.get(line);
   #|      if (underline) underline.priority = -1;
   #|      if (annotation.jump > 0 && entry.annotationJump !== annotation.jump) {
-  #|        revealAnnotation(leaf, current);
+  #|        revealAnnotation(leaf, current, annotation.covered);
   #|        entry.annotationJump = annotation.jump;
   #|      }
   #|      if (fallback) return { block: leaf, range: current };
@@ -705,7 +717,11 @@ extern "js" fn register(
   #|        }
   #|      }
   #|      paintPeers(entry);
+  #|      const markersChanged = entry.annotationMarkersDirty;
   #|      paintAnnotationMarkers(entry, rendered);
+  #|      if (markersChanged) {
+  #|        entry.element.dispatchEvent(new Event('ourdocs-annotation-markers', { bubbles: true }));
+  #|      }
   #|      const annotation = (entry.annotation || entry.annotationStyle) && paintAnnotation(entry);
   #|      paintAnnotationFallback(entry, annotation);
   #|      const caret = entry.element.parentElement.querySelector('[data-blocks-caret]');
@@ -1862,13 +1878,14 @@ extern "js" fn register(
   #|      if (manager.active === entry && selectionChanged && matchesRender(entry)) paint(entry);
   #|      else schedule(entry);
   #|    };
-  #|    manager.annotate = (id, block, start, end, text, jump) => {
+  #|    manager.annotate = (id, block, start, end, text, jump, covered = 0) => {
   #|      const entry = manager.entries.get(id);
   #|      if (!entry || entry.disposed) return;
   #|      const previous = entry.annotation;
   #|      if (!block && !previous || previous?.block === block && previous.start === start &&
-  #|          previous.end === end && previous.text === text && previous.jump === jump) return;
-  #|      entry.annotation = block ? { block, start, end, text, jump } : null;
+  #|          previous.end === end && previous.text === text && previous.jump === jump &&
+  #|          previous.covered === covered) return;
+  #|      entry.annotation = block ? { block, start, end, text, jump, covered } : null;
   #|      schedule(entry);
   #|    };
   #|    manager.annotateMarkers = (id, raw) => {
@@ -1879,6 +1896,31 @@ extern "js" fn register(
   #|      entry.annotationMarkersDirty = true;
   #|      entry.element?.removeAttribute('data-annotation-hover');
   #|      schedule(entry);
+  #|    };
+  #|    manager.visibleAnnotations = (id, covered = 0) => {
+  #|      const entry = manager.entries.get(id);
+  #|      const surface = entry?.element;
+  #|      const viewport = surface?.closest('[data-editor-scrollport]');
+  #|      if (!viewport || !entry.annotationTargets?.size) return [];
+  #|      const clip = viewport.getBoundingClientRect();
+  #|      const left = clip.left + viewport.clientLeft, top = clip.top + viewport.clientTop;
+  #|      const frame = { left, top, right: left + viewport.clientWidth, bottom: top + viewport.clientHeight - covered };
+  #|      const visible = [];
+  #|      for (const [block, markers] of entry.annotationTargets) {
+  #|        if (!block.isConnected || foldedContent(block)) continue;
+  #|        const box = block.getBoundingClientRect();
+  #|        if (box.bottom <= frame.top || box.top >= frame.bottom) continue;
+  #|        const bounds = annotationBounds(block, surface, frame);
+  #|        for (const marker of markers) {
+  #|          for (const rect of marker.range.getClientRects()) {
+  #|            if (Math.min(rect.right, bounds.right) <= Math.max(rect.left, bounds.left) ||
+  #|                Math.min(rect.bottom, bounds.bottom) <= Math.max(rect.top, bounds.top)) continue;
+  #|            visible.push({ id: marker.id, start: marker.start, top: rect.top });
+  #|            break;
+  #|          }
+  #|        }
+  #|      }
+  #|      return visible.sort((a, b) => a.top - b.top || a.start - b.start).map(marker => marker.id);
   #|    };
   #|    manager.geometry = (id, offset) => {
   #|      const entry = manager.entries.get(id);

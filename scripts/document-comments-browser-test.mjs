@@ -43,7 +43,11 @@ const surface = page => page.locator('.blocks-surface');
 const panel = page => page.getByRole('dialog', { name: 'Comments', exact: true });
 const trigger = page => page.locator('.document-panel-triggers').getByRole('button', { name: 'Comments', exact: true });
 const resolvedList = page => panel(page).locator('.comment-resolved');
-const openRows = page => panel(page).locator('.comments-body > .comment-list [data-comment-thread]');
+const openRows = page => panel(page).locator('.comments-body > .comment-list > [data-comment-on-page="true"]');
+const card = (page, id) => panel(page).locator('[data-comment-thread="' + id + '"]:visible');
+const cardHeading = (page, id) => card(page, id).locator('.comment-row');
+const replyTrigger = (page, id) => card(page, id).locator('.comment-reply-trigger');
+const cardAction = (page, id, name) => card(page, id).getByRole('button', { name, exact: true });
 const saved = page => page.locator('[data-connection-status="connected"][data-body-save-status="saved"]').waitFor({ state: 'attached' });
 const open = async page => {
   if (await trigger(page).isVisible()) return trigger(page).click();
@@ -70,7 +74,7 @@ async function login(username, options = {}) {
     await context.addInitScript(() => Object.defineProperty(window, 'EditContext', { value: undefined, configurable: true }));
   }
   const page = await context.newPage();
-  page.on('pageerror', error => errors.push(error.message));
+  page.on('pageerror', error => errors.push(error.stack ?? error.message));
   await page.goto('/login');
   const form = page.locator('.login-panel form');
   await form.getByLabel('Username or email', { exact: true }).fill(username);
@@ -174,6 +178,27 @@ async function expectHighlight(page, expected) {
   }, expected);
 }
 
+async function commentFieldAppearance(field) {
+  await field.focus();
+  return field.evaluate(input => {
+    const style = getComputedStyle(input);
+    return [style.padding, style.borderRadius, style.minBlockSize, style.outlineWidth, style.outlineOffset];
+  });
+}
+
+async function expectHighlightedQuote(page, quote) {
+  await page.waitForFunction(quote => {
+    const editor = document.querySelector('.blocks-surface');
+    const highlight = CSS.highlights.get('ourdocs-annotation-' + editor.id);
+    return [...highlight ?? []].some(target => {
+      const range = document.createRange();
+      range.setStart(target.startContainer, target.startOffset);
+      range.setEnd(target.endContainer, target.endOffset);
+      return range.toString() === quote;
+    });
+  }, quote);
+}
+
 async function expectCodeQuoteVisible(page, quote) {
   await page.waitForFunction(text => {
     const editor = document.querySelector('.blocks-surface');
@@ -229,33 +254,65 @@ try {
   await saved(charlie);
   const initial = await responseJson(await alice.request.get(api));
   await open(alice);
+  await panel(alice).waitFor();
+  await alice.reload();
+  await panel(alice).waitFor();
+  await panel(alice).getByRole('button', { name: 'Outline', exact: true }).click();
+  const outlinePanel = alice.getByRole('dialog', { name: 'Document outline', exact: true });
+  await outlinePanel.waitFor();
+  await alice.reload();
+  await outlinePanel.waitFor();
+  await outlinePanel.getByRole('button', { name: 'Close document outline', exact: true }).click();
+  await outlinePanel.waitFor({ state: 'hidden' });
+  await alice.reload();
+  await trigger(alice).and(alice.locator('[aria-expanded="false"]')).waitFor();
+  await open(alice);
   await open(charlie);
   await panel(charlie).getByText('No open comments.').waitFor();
+  const panelSizing = await panel(charlie).locator('.comments-body').evaluate(body => {
+    const scrollbarStyle = document.createElement('style');
+    scrollbarStyle.textContent = '.comments-body::-webkit-scrollbar { width: 16px; }';
+    document.head.append(scrollbarStyle);
+    const width = body.clientWidth;
+    const bounds = body.getBoundingClientRect();
+    const content = body.querySelector('.comment-empty').getBoundingClientRect();
+    const extra = document.createElement('div');
+    extra.style.blockSize = '100vh';
+    body.append(extra);
+    const result = [
+      getComputedStyle(body).scrollbarGutter,
+      getComputedStyle(body).paddingInline,
+      body.scrollHeight > body.clientHeight,
+      body.clientWidth - width,
+      Math.abs((content.left - bounds.left) - (bounds.right - content.right)),
+    ];
+    extra.remove();
+    scrollbarStyle.remove();
+    return result;
+  });
+  assert.deepEqual(panelSizing, ['stable both-edges', '10px', true, 0, 0], 'Overflow keeps the panel width stable with compact, equal side spacing');
   await expectUnresolvedCount(charlie, 0);
-  assert.deepEqual(await responseJson(await alice.request.get(summary)), { anchors: [], unresolved_count: 0 });
-  const emptyResolved = resolvedList(charlie);
-  await emptyResolved.locator('summary').click();
-  await emptyResolved.getByText('No resolved comments.').waitFor();
-  assert.ok(await panel(charlie).evaluate(dialog => {
-    const messages = Array.from(dialog.querySelectorAll('.comment-empty'), element => {
-      const text = document.createRange();
-      text.selectNodeContents(element);
-      return text.getBoundingClientRect().left;
-    });
-    return messages.length === 2 && Math.abs(messages[0] - messages[1]) < 0.5;
-  }), 'The open and resolved comment empty states share a text edge');
+  assert.deepEqual(await responseJson(await alice.request.get(summary)), { anchors: [], unresolved_count: 0, resolved_count: 0, activity: {} });
+  assert.equal(await resolvedList(charlie).count(), 0, 'Documents without resolved comments omit the disclosure');
   if (process.env.OURDOCS_COMMENTS_CAPTURE === '1') {
     await charlie.screenshot({ path: join(directory, 'comments-empty.png') });
   }
-  await emptyResolved.locator('summary').click();
   assert.equal(await panel(alice).evaluate(dialog => dialog.matches(':modal')), false);
-  assert.equal(await resolvedList(alice).evaluate(element => element.open), false);
+  assert.equal(await resolvedList(alice).count(), 0);
   const panelWidth = (await panel(alice).boundingBox()).width;
   await alice.setViewportSize({ width: 1100, height: 920 });
-  assert.equal((await panel(alice).boundingBox()).width, panelWidth);
+  assert.ok(Math.abs((await panel(alice).boundingBox()).width - panelWidth) < 0.5);
   await alice.setViewportSize({ width: 1420, height: 920 });
-  await panel(alice).getByRole('button', { name: 'New comment' }).click();
-  const draft = panel(alice).getByRole('textbox', { name: 'Comment', exact: true });
+  const newComment = panel(alice).locator('.comment-new-card');
+  assert.equal(await newComment.getAttribute('data-comment-active'), 'false');
+  await newComment.getByRole('button', { name: 'New comment' }).click();
+  const draft = newComment.getByRole('textbox', { name: 'Comment', exact: true });
+  await draft.waitFor();
+  assert.equal(await newComment.getAttribute('data-comment-active'), 'true');
+  assert.equal(await draft.evaluate(input => input.closest('.comment-new-card') === input.closest('.comments-body').lastElementChild), true);
+  const newFieldAppearance = await commentFieldAppearance(draft);
+  assert.deepEqual(newFieldAppearance.slice(-2), ['1px', '-1px'], 'The new comment uses one thin inset focus ring');
+  assert.equal(await panel(alice).getByText('Use @username to notify someone.').count(), 0);
   await draft.fill('Can we review this together? @charlie @charlie');
   const lostRequests = [];
   await alice.route('**' + comments, async route => {
@@ -269,7 +326,9 @@ try {
   await panel(alice).getByRole('alert').getByText('Couldn’t save your change. Try again.').waitFor();
   assert.equal(await draft.inputValue(), 'Can we review this together? @charlie @charlie');
   await alice.unroute('**' + comments);
-  await panel(alice).getByRole('button', { name: 'All comments' }).click();
+  await newComment.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await newComment.getByRole('button', { name: 'Continue draft' }).waitFor();
+  assert.equal(await newComment.getAttribute('data-comment-active'), 'false');
   await panel(alice).getByRole('button', { name: /Can we review this together/ }).waitFor();
   await panel(alice).getByRole('button', { name: 'Continue draft' }).click();
   assert.equal(await draft.inputValue(), 'Can we review this together? @charlie @charlie');
@@ -282,10 +341,59 @@ try {
   const list = await responseJson(await alice.request.get(comments));
   assert.equal(list.threads.length, 1, 'retry after a lost response creates one thread');
   await expectUnresolvedCount(alice, 1);
-  assert.deepEqual(await responseJson(await alice.request.get(summary)), { anchors: [], unresolved_count: 1 });
+  await trigger(alice).locator('.comment-unresolved-dot').waitFor();
+  assert.equal(await trigger(alice).getAttribute('aria-description'), '1 unresolved discussion');
+  assert.deepEqual(await responseJson(await alice.request.get(summary)), {
+    anchors: [], unresolved_count: 1, resolved_count: 0,
+    activity: { [thread]: { resolved: false, reply_count: 0 } },
+  });
   await panel(charlie).getByRole('button', { name: /Can we review this together/ }).waitFor();
   await expectUnresolvedCount(charlie, 1);
   const commentRow = panel(charlie).locator('[data-comment-thread="' + thread + '"]');
+  const profile = page => panel(page).locator('.comment-author-profile');
+  const author = commentRow.locator('[data-comment-author]');
+  const originalMessage = commentRow.locator('.comment-message').first();
+  await charlie.mouse.move(0, 0);
+  const idleMessage = await originalMessage.evaluate(message => getComputedStyle(message).backgroundColor);
+  await author.locator('.presence-avatar').hover();
+  await profile(charlie).getByText('@alice', { exact: true }).waitFor();
+  assert.notEqual(await originalMessage.evaluate(message => getComputedStyle(message).backgroundColor), idleMessage);
+  const avatar = await author.locator('.presence-avatar').boundingBox();
+  const profileBox = await profile(charlie).boundingBox();
+  assert.ok(Math.abs(profileBox.x - avatar.x) < 1, 'The profile aligns to the avatar');
+  await author.locator('strong').hover();
+  assert.equal(await profile(charlie).getByText('@alice', { exact: true }).isVisible(), true);
+  assert.equal((await profile(charlie).boundingBox()).x, profileBox.x);
+  assert.equal(await commentRow.getAttribute('data-comment-active'), 'false');
+  await charlie.keyboard.press('Escape');
+  await profile(charlie).waitFor({ state: 'hidden' });
+  await panel(charlie).waitFor();
+  const commentText = originalMessage.locator('.comment-message-text');
+  const dragCommentText = async (messageText, length) => {
+    await messageText.scrollIntoViewIfNeeded();
+    const textBox = await messageText.evaluate((text, length) => {
+      const range = document.createRange();
+      range.setStart(text.firstChild, 0);
+      range.setEnd(text.firstChild, length);
+      const box = range.getBoundingClientRect();
+      return { start: box.left + 1, end: box.right - 1, y: box.top + box.height / 2 };
+    }, length);
+    await charlie.mouse.move(textBox.start, textBox.y);
+    await charlie.mouse.down();
+    await charlie.mouse.move(textBox.end, textBox.y, { steps: 6 });
+    await charlie.mouse.up();
+    return charlie.evaluate(() => getSelection().toString());
+  };
+  assert.equal(await commentText.evaluate(text => getComputedStyle(text).cursor), 'pointer');
+  assert.equal(await commentText.evaluate(text => getComputedStyle(text.closest('.comment-row')).userSelect), 'none');
+  await commentText.click();
+  const commentHeading = cardHeading(charlie, thread);
+  await commentHeading.and(charlie.locator('[aria-current="true"]')).waitFor();
+  assert.equal(await commentText.evaluate(text => getComputedStyle(text).cursor), 'text');
+  assert.match(await dragCommentText(commentText, 13), /Can we review/);
+  assert.equal(await commentHeading.getAttribute('aria-expanded'), 'true', 'Selecting text does not collapse the active card');
+  await commentHeading.press('Enter');
+  await commentHeading.and(charlie.locator('[aria-expanded="false"]')).waitFor();
   const commentDate = commentRow.locator('time');
   assert.equal(await commentDate.textContent(), 'Just now');
   const timestamp = await commentDate.getAttribute('datetime');
@@ -294,6 +402,16 @@ try {
     dateStyle: 'medium', timeStyle: 'long',
   }).format(new Date(element.dateTime)));
   await commentDate.hover();
+  await charlie.locator('[data-ui-tooltip]:visible').getByText(absolute, { exact: true }).waitFor();
+  await charlie.mouse.move(0, 0);
+  await commentHeading.focus();
+  await charlie.keyboard.press('Tab');
+  if (process.env.OURDOCS_BROWSER === 'webkit' && process.platform === 'darwin' &&
+      !await commentDate.evaluate(element => document.activeElement === element)) {
+    await commentHeading.focus();
+    await charlie.keyboard.press('Alt+Tab');
+  }
+  assert.ok(await commentDate.evaluate(element => document.activeElement === element));
   await charlie.locator('[data-ui-tooltip]:visible').getByText(absolute, { exact: true }).waitFor();
   const charlieInbox = await responseJson(await charlie.request.get(commentInbox));
   assert.deepEqual(charlieInbox.items.map(item => [item.thread_id, item.comment_kind]), [[thread, 'mention']]);
@@ -309,11 +427,71 @@ try {
   await charlie.getByRole('link', { name: /Alice Lin mentioned you in a comment/ }).click();
   await charlie.waitForURL('**#comment-' + thread);
   const reply = panel(charlie).getByRole('textbox', { name: 'Reply' });
+  await reply.waitFor();
   await reply.fill('Reviewed. Looks good to me.');
-  await panel(charlie).getByRole('button', { name: 'All comments' }).click();
-  await panel(charlie).getByRole('button', { name: /Can we review this together/ }).click();
+  assert.deepEqual(await commentFieldAppearance(reply), newFieldAppearance, 'New comment and reply inputs share the same appearance');
+  const replyActions = card(charlie, thread).locator('.comment-compose-actions');
+  assert.deepEqual(await replyActions.getByRole('button').allTextContents(), ['Resolve', 'Cancel', 'Send']);
+  const actionCenters = await replyActions.getByRole('button').evaluateAll(buttons => buttons.map(button => {
+    const box = button.getBoundingClientRect();
+    return box.top + box.height / 2;
+  }));
+  assert.ok(Math.max(...actionCenters) - Math.min(...actionCenters) < 1, 'Reply actions share a row');
+  assert.equal(await panel(charlie).getByText('Use @username to notify someone.').count(), 0);
+  await cardAction(charlie, thread, 'Cancel').click();
+  await replyTrigger(charlie, thread).click();
   assert.equal(await reply.inputValue(), 'Reviewed. Looks good to me.');
-  await panel(charlie).getByRole('button', { name: 'Reply', exact: true }).click();
+  const listWithoutReply = await responseJson(await charlie.request.get(comments));
+  const openCommentList = /\/comments\?resolved=0&before=0$/;
+  await charlie.route(openCommentList, route => route.fulfill({ json: listWithoutReply }));
+  try {
+    await cardAction(charlie, thread, 'Send').click();
+    await card(charlie, thread).getByText('Reviewed. Looks good to me.').waitFor();
+    const replyMessage = card(charlie, thread).locator('.comment-messages .comment-message').first();
+    await charlie.mouse.move(0, 0);
+    const idleReply = await replyMessage.evaluate(message => getComputedStyle(message).backgroundColor);
+    await replyMessage.locator('.comment-message-text').hover();
+    assert.notEqual(await replyMessage.evaluate(message => getComputedStyle(message).backgroundColor), idleReply);
+    await replyMessage.locator('[data-comment-author]').focus();
+    await profile(charlie).getByText('@charlie', { exact: true }).waitFor();
+    await charlie.keyboard.press('Escape');
+    await profile(charlie).waitFor({ state: 'hidden' });
+    await cardAction(charlie, thread, 'Cancel').click();
+    await replyTrigger(charlie, thread).waitFor();
+    const threadActions = card(charlie, thread).locator('.comment-thread-tools');
+    assert.deepEqual(await threadActions.getByRole('button').allTextContents(), ['Resolve', 'Reply']);
+    const layout = await card(charlie, thread).evaluate(card => {
+      const resolve = card.querySelector('.comment-resolve');
+      const actionStart = resolve.getBoundingClientRect().left + parseFloat(getComputedStyle(resolve).paddingInlineStart);
+      const messages = [...card.querySelectorAll('.comment-message')];
+      const aligned = messages.every(message => {
+        const avatar = message.querySelector('.presence-avatar').getBoundingClientRect();
+        const text = message.querySelector('.comment-message-text');
+        const box = text.getBoundingClientRect();
+        const author = message.querySelector('.comment-byline strong');
+        const textStart = box.left + parseFloat(getComputedStyle(text).paddingInlineStart);
+        return Math.abs(textStart - actionStart) < 1 && box.top >= avatar.bottom &&
+          getComputedStyle(author).color !== getComputedStyle(text).color;
+      });
+      return {
+        aligned,
+        spacing: messages[1].getBoundingClientRect().top - messages[0].getBoundingClientRect().bottom,
+        divider: getComputedStyle(card.querySelector('.comment-messages')).borderBlockStartWidth,
+      };
+    });
+    assert.equal(layout.aligned, true, 'Comment text aligns with the left action below a muted author');
+    assert.ok(layout.spacing >= 10, 'Space separates the original comment and the first reply');
+    assert.equal(layout.divider, '0px', 'There is no divider between the original comment and replies');
+    const replyText = replyMessage.locator('.comment-message-text');
+    assert.equal(await replyText.evaluate(text => getComputedStyle(text).cursor), 'text');
+    assert.match(await dragCommentText(replyText, 10), /eviewed/);
+    assert.equal(await cardHeading(charlie, thread).getAttribute('aria-expanded'), 'true');
+    await replyText.click();
+    await cardHeading(charlie, thread).and(charlie.locator('[aria-expanded="false"]')).waitFor();
+    await card(charlie, thread).getByText('1 reply', { exact: true }).waitFor();
+  } finally {
+    await charlie.unroute(openCommentList);
+  }
   await panel(alice).getByText('Reviewed. Looks good to me.').waitFor();
   await expectUnresolvedCount(alice, 1);
   assert.equal((await responseJson(await alice.request.get(summary))).unresolved_count, 1);
@@ -321,25 +499,56 @@ try {
   assert.deepEqual(aliceInbox.items.map(item => [item.thread_id, item.comment_kind]), [[thread, 'reply']]);
   const afterComments = await responseJson(await alice.request.get(api));
   assert.equal(afterComments.content.revision, initial.content.revision);
-  await panel(alice).getByRole('button', { name: 'Resolve', exact: true }).click();
-  await panel(alice).getByRole('button', { name: 'Reopen', exact: true }).waitFor();
+  await cardAction(alice, thread, 'Resolve').click();
+  await cardAction(alice, thread, 'Reopen').waitFor();
   await expectUnresolvedCount(alice, 0);
-  await panel(alice).getByRole('button', { name: 'All comments' }).click();
+  await trigger(alice).locator('.comment-unresolved-dot').waitFor({ state: 'detached' });
+  assert.equal(await trigger(alice).getAttribute('aria-description'), null);
+  await cardHeading(alice, thread).click();
   await panel(alice).getByText('No open comments.').waitFor();
   const resolvedSummary = resolvedList(alice).locator('summary');
   const resolvedThread = resolvedList(alice).locator('[data-comment-thread="' + thread + '"]');
-  assert.equal(await resolvedSummary.innerText(), 'Resolved comments');
+  assert.equal(await resolvedSummary.getAttribute('aria-description'), '1 resolved discussion');
+  assert.equal(await resolvedSummary.locator('.document-panel-count').innerText(), '1');
+  assert.ok(await resolvedList(alice).evaluate(section =>
+    section.previousElementSibling.matches('.comment-new-card')), 'New comment is above the resolved section divider');
+  await resolvedList(charlie).locator('.document-panel-count').getByText('1', { exact: true }).waitFor();
+  await charlie.evaluate(() => { location.hash = ''; });
+  await charlie.waitForURL(url => url.hash === '');
+  await charlie.reload();
+  const charlieResolved = resolvedList(charlie);
+  const charlieResolvedSummary = charlieResolved.locator('summary');
+  await charlieResolvedSummary.press('Enter');
+  const charlieResolvedHeading = charlieResolved.locator('.comment-row');
+  await charlieResolvedHeading.waitFor({ state: 'visible' });
+  await charlieResolvedHeading.press('Enter');
+  await charlieResolved.getByRole('button', { name: 'Reopen', exact: true }).waitFor();
+  assert.equal(await charlie.locator('.comments-body > .comment-list').count(), 0);
+  assert.ok(await charlieResolvedHeading.evaluate(heading => document.activeElement === heading));
+  await charlieResolvedSummary.press('Space');
+  await charlieResolvedHeading.waitFor({ state: 'hidden' });
+  assert.equal(await charlie.locator('.comments-body > .comment-list').count(), 0);
+  await charlie.evaluate(id => { location.hash = 'comment-' + id; }, thread);
+  await charlieResolvedHeading.and(charlie.locator('[aria-current="true"]')).waitFor();
+  assert.ok(await charlieResolvedHeading.evaluate(heading => document.activeElement === heading));
+  await resolvedSummary.press('Space');
+  await resolvedThread.waitFor({ state: 'hidden' });
   assert.equal(await resolvedList(alice).evaluate(element => element.open), false);
-  assert.equal(await resolvedThread.isVisible(), false);
   await resolvedSummary.press('Enter');
   await resolvedThread.waitFor({ state: 'visible' });
   await resolvedSummary.press('Space');
   await resolvedThread.waitFor({ state: 'hidden' });
   await resolvedSummary.click();
-  await resolvedThread.click();
-  await panel(alice).getByRole('button', { name: 'Reopen', exact: true }).click();
-  await panel(alice).getByRole('button', { name: 'Resolve', exact: true }).waitFor();
+  await resolvedThread.locator('.comment-row').click();
+  const reopenThread = resolvedThread.locator('button.comment-resolve:enabled');
+  await reopenThread.waitFor();
+  await reopenThread.press('Enter');
+  await card(alice, thread).getByRole('textbox', { name: 'Reply', exact: true }).waitFor();
+  assert.ok(await card(alice, thread).getByRole('textbox', { name: 'Reply', exact: true })
+    .evaluate(input => document.activeElement === input));
   await expectUnresolvedCount(alice, 1);
+  await resolvedList(alice).waitFor({ state: 'detached' });
+  await resolvedList(charlie).waitFor({ state: 'detached' });
   const aliceReply = panel(alice).getByRole('textbox', { name: 'Reply', exact: true });
   const unsentReply = 'I will add a second pass.';
   await aliceReply.fill(unsentReply);
@@ -377,12 +586,11 @@ try {
   }, 'Can we document the retention policy?');
   assert.equal(annotationCalls, 0, 'typing in a comment does not update the document annotation');
   assert.equal(await draft.inputValue(), 'Can we document the retention policy?');
-  await panel(alice).getByRole('button', { name: 'All comments' }).click();
-  await resolvedList(alice).getByText('No resolved comments.').waitFor();
-  await openRows(alice).filter({ hasText: 'Can we review this together?' }).click();
+  await panel(alice).locator('.comment-new-card').getByRole('button', { name: 'Cancel', exact: true }).click();
+  assert.equal(await resolvedList(alice).count(), 0);
+  await cardHeading(alice, thread).click();
   assert.equal(await aliceReply.inputValue(), unsentReply, 'a different composer leaves the reply draft intact');
-  await panel(alice).getByRole('button', { name: 'All comments' }).click();
-  await panel(alice).getByRole('button', { name: 'Continue draft' }).click();
+  await panel(alice).locator('.comment-new').click();
   assert.equal(await draft.inputValue(), 'Can we document the retention policy?');
   await panel(alice).getByText(anchorText, { exact: true }).waitFor();
   const rangePosted = alice.waitForResponse(r => new URL(r.url()).pathname === comments && r.request().method() === 'POST');
@@ -391,13 +599,20 @@ try {
   const detail = await responseJson(await alice.request.get(comments + '/' + anchored));
   assert.equal(detail.thread.quote, anchorText);
   assert.ok(detail.thread.target.anchor && detail.thread.target.focus);
-  assert.equal(await aliceReply.inputValue(), '', 'a second thread has its own reply draft');
+  assert.equal(await card(alice, anchored).getByRole('textbox', { name: 'Reply' }).inputValue(), '',
+    'a second thread has its own reply draft');
   await expectMarkers(alice, [anchorText]);
   const expectedAnchors = [{
     id: anchored, target: detail.thread.target, document_revision: detail.thread.document_revision,
   }];
   assert.deepEqual(await responseJson(await alice.request.get(anchors)), expectedAnchors);
-  assert.deepEqual(await responseJson(await alice.request.get(summary)), { anchors: expectedAnchors, unresolved_count: 2 });
+  assert.deepEqual(await responseJson(await alice.request.get(summary)), {
+    anchors: expectedAnchors, unresolved_count: 2, resolved_count: 0,
+    activity: {
+      [thread]: { resolved: false, reply_count: 1 },
+      [anchored]: { resolved: false, reply_count: 0 },
+    },
+  });
   await expectUnresolvedCount(alice, 2);
 
   await selectTail(alice, secondQuote, '. ' + anchorText);
@@ -406,6 +621,119 @@ try {
   await draft.fill('Check this schedule with the team.');
   await panel(alice).getByRole('button', { name: 'Post comment' }).click();
   await panel(alice).getByText('Check this schedule with the team.', { exact: true }).waitFor();
+  await surface(alice).locator('p[data-block-id]').filter({ hasText: anchorText }).scrollIntoViewIfNeeded();
+  const second = (await responseJson(await alice.request.get(comments))).threads
+    .find(item => item.quote === secondQuote).id;
+  for (const id of [anchored, second]) {
+    await card(alice, id).locator('.comment-card-detail').waitFor();
+    assert.equal(await card(alice, id).getAttribute('data-comment-in-view'), 'true');
+  }
+  const visibleOrder = await panel(alice).locator('[data-comment-in-view="true"]')
+    .evaluateAll(cards => cards.map(card => card.dataset.commentThread));
+  assert.deepEqual(visibleOrder, [second, anchored], 'Cards follow quote position within a paragraph');
+  for (const [index, text] of ['Check the meeting date.', 'Send the calendar invite.'].entries()) {
+    await responseJson(await alice.request.post(comments + '/' + second + '/replies', {
+      headers, data: { text, request_id: (index + 128).toString(16).padStart(32, '0') },
+    }), 201);
+  }
+  await card(alice, second).getByText('Send the calendar invite.', { exact: true }).waitFor();
+  const scheduleHeading = cardHeading(alice, second);
+  await cardHeading(alice, anchored).click();
+  await card(alice, anchored).getByRole('textbox', { name: 'Reply' }).waitFor();
+  await scheduleHeading.and(alice.locator('[aria-current="false"][aria-expanded="true"]')).click();
+  await scheduleHeading.and(alice.locator('[aria-current="true"][aria-expanded="true"]')).waitFor();
+  await card(alice, second).getByRole('textbox', { name: 'Reply' }).waitFor();
+  await scheduleHeading.click();
+  const secondCount = card(alice, second).getByText('2 replies', { exact: true });
+  await secondCount.waitFor();
+  assert.equal(await card(alice, second).getAttribute('data-comment-in-view'), 'true');
+  assert.equal(await cardHeading(alice, second).getAttribute('aria-expanded'), 'false');
+  await card(alice, second).locator('.comment-card-detail').waitFor({ state: 'hidden' });
+  await scheduleHeading.click();
+  await scheduleHeading.and(alice.locator('[aria-current="true"][aria-expanded="true"]')).waitFor();
+  await secondCount.waitFor({ state: 'hidden' });
+  await card(alice, second).getByRole('textbox', { name: 'Reply' }).waitFor();
+  await cardHeading(alice, anchored).click();
+  await card(alice, anchored).getByRole('textbox').fill('Keep this draft with the retention discussion.');
+  const nearComments = surface(alice).locator('p[data-block-id]').filter({ hasText: anchorText });
+  await expectHighlightedQuote(alice, anchorText);
+  await nearComments.evaluate(block => block.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await card(alice, second).and(alice.locator('[data-comment-in-view="true"]')).waitFor();
+  await scheduleHeading.click();
+  assert.equal(await card(alice, second).getByRole('textbox').inputValue(), '');
+  assert.equal(await aliceReply.count(), 1);
+  assert.equal(await card(alice, anchored).getByRole('textbox').count(), 0);
+  await cardHeading(alice, anchored).click();
+  assert.equal(await card(alice, anchored).getByRole('textbox').inputValue(), 'Keep this draft with the retention discussion.');
+  await expectHighlightedQuote(alice, anchorText);
+  await nearComments.evaluate(block => {
+    block.style.marginBlockStart = '120vh';
+    block.closest('[data-editor-scrollport]').scrollTop = 0;
+  });
+  await alice.waitForFunction(id => document.querySelector('[data-comment-thread="' + id + '"]')
+    ?.dataset.commentInView === 'false', anchored);
+  await card(alice, second).locator('.comment-card-detail').waitFor({ state: 'hidden' });
+  assert.equal(await card(alice, anchored).getByRole('textbox').inputValue(), 'Keep this draft with the retention discussion.');
+  await nearComments.evaluate(block => {
+    block.style.removeProperty('margin-block-start');
+    block.scrollIntoView({ block: 'center' });
+  });
+  await card(alice, second).locator('.comment-card-detail').waitFor();
+  assert.equal(await aliceReply.count(), 1);
+  await cardAction(alice, anchored, 'Cancel').click();
+  await cardHeading(alice, anchored).click();
+  const headerGeometry = () => cardHeading(alice, second).evaluate(heading => {
+    const card = heading.closest('.comment-card');
+    const top = card.getBoundingClientRect().top;
+    return [card.querySelector('.comment-card-quote'), heading.querySelector('.comment-message')]
+      .map(child => child.getBoundingClientRect().top - top);
+  });
+  const secondHeading = cardHeading(alice, second);
+  const secondQuotePreview = card(alice, second).locator('.comment-list-quote');
+  const background = locator => locator.evaluate(element => getComputedStyle(element).backgroundColor);
+  const headerBackground = await background(secondHeading);
+  await secondHeading.hover();
+  assert.equal(await background(secondHeading), headerBackground, 'Only the quote has hover fill');
+  const quoteBackground = await background(secondQuotePreview);
+  await secondQuotePreview.hover();
+  assert.notEqual(await background(secondQuotePreview), quoteBackground, 'The quote uses the document hover surface');
+  const expandedHeader = await headerGeometry();
+  await panel(alice).evaluate(panel => {
+    window.commentExpansionEvents = [];
+    panel.addEventListener('transitionrun', event => {
+      if (event.propertyName === 'grid-template-rows' && event.target.matches('.comment-card-expansion')) {
+        window.commentExpansionEvents.push([event.target.closest('.comment-card').dataset.commentThread, event.target.dataset.expanded]);
+      }
+    });
+  });
+  await nearComments.evaluate(block => {
+    block.style.marginBlockStart = '120vh';
+    block.closest('[data-editor-scrollport]').scrollTop = 0;
+  });
+  await card(alice, second).locator('.comment-card-detail').waitFor({ state: 'hidden' });
+  assert.deepEqual(await headerGeometry(), expandedHeader, 'Expanding a discussion keeps its quote and original message in place');
+  await nearComments.evaluate(block => {
+    block.style.removeProperty('margin-block-start');
+    block.scrollIntoView({ block: 'center' });
+  });
+  await card(alice, second).locator('.comment-card-detail').waitFor();
+  await alice.waitForFunction(id => ['false', 'true'].every(expanded =>
+    window.commentExpansionEvents.some(([thread, value]) => thread === id && value === expanded)), second);
+  await panel(alice).getByRole('button', { name: 'Outline', exact: true }).click();
+  const commentsTab = outlinePanel.getByRole('button', { name: 'Comments', exact: true });
+  await commentsTab.waitFor();
+  await alice.evaluate(() => { window.commentExpansionEvents.length = 0; });
+  await commentsTab.click();
+  await card(alice, second).locator('.comment-card-detail').waitFor();
+  await alice.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.deepEqual(await alice.evaluate(() => window.commentExpansionEvents), [], 'Switching to Comments shows cards without animating them');
+  await panel(alice).getByRole('button', { name: 'Close comments' }).click();
+  await panel(alice).waitFor({ state: 'hidden' });
+  await alice.evaluate(() => { window.commentExpansionEvents.length = 0; });
+  await open(alice);
+  await card(alice, second).locator('.comment-card-detail').waitFor();
+  await alice.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.deepEqual(await alice.evaluate(() => window.commentExpansionEvents), [], 'Opening Comments shows cards without animating them');
   await expectMarkers(alice, [anchorText, secondQuote]);
   await panel(alice).getByRole('button', { name: 'Close comments' }).click();
   await panel(alice).waitFor({ state: 'hidden' });
@@ -428,7 +756,21 @@ try {
   await alice.mouse.click(point.x, point.y);
   await panel(alice).getByText('Can we document the retention policy?', { exact: true }).waitFor();
   await expectHighlight(alice, true);
-  assert.ok(await surface(alice).evaluate(element => element === document.activeElement));
+  const activeReply = card(alice, anchored).getByRole('textbox', { name: 'Reply' });
+  await activeReply.waitFor();
+  assert.equal(await activeReply.inputValue(), 'Keep this draft with the retention discussion.');
+  await activeReply.evaluate(element => element === document.activeElement).then(focused => assert.equal(focused, true));
+  assert.equal(await card(alice, anchored).getAttribute('data-comment-active'), 'true');
+  assert.equal(await card(alice, second).getAttribute('data-comment-active'), 'false');
+  assert.equal(await aliceReply.count(), 1);
+  const readingPosition = () => surface(alice).evaluate(editor => editor.closest('[data-editor-scrollport]').scrollTop);
+  const positionBeforePreview = await readingPosition();
+  await secondQuotePreview.hover();
+  await expectHighlightedQuote(alice, secondQuote);
+  assert.equal(await card(alice, anchored).getAttribute('data-comment-active'), 'true');
+  assert.equal(await readingPosition(), positionBeforePreview);
+  await cardHeading(alice, second).hover();
+  await expectHighlightedQuote(alice, anchorText);
   await markedParagraph.evaluate(block => block.style.maxInlineSize = '110px');
   try {
     const rows = await underlineRows(alice, markedParagraph);
@@ -441,26 +783,33 @@ try {
     await markedParagraph.evaluate(block => block.style.removeProperty('max-inline-size'));
   }
   await expectMarkers(alice, [anchorText, secondQuote]);
-  await panel(alice).getByRole('button', { name: 'All comments' }).click();
+  const secondPoint = await markerPoint(alice, secondQuote);
+  await alice.mouse.click(secondPoint.x, secondPoint.y);
+  await card(alice, second).getByRole('textbox', { name: 'Reply' }).waitFor();
+  assert.equal(await card(alice, second).getAttribute('data-comment-active'), 'true');
+  assert.equal(await card(alice, anchored).getAttribute('data-comment-active'), 'false');
+  assert.equal(await aliceReply.count(), 1);
+  await cardHeading(alice, second).click();
   await expectHighlight(alice, false);
   await expectMarkers(alice, [anchorText, secondQuote]);
-  await panel(alice).getByRole('button', { name: /Can we document the retention policy/ }).press('Enter');
+  await cardHeading(alice, anchored).press('Enter');
   await expectHighlight(alice, true);
 
   await panel(charlie).getByRole('button', { name: 'Close comments' }).click();
   await expectMarkers(charlie, [anchorText, secondQuote]);
-  await panel(alice).getByRole('button', { name: 'Resolve', exact: true }).click();
-  await panel(alice).getByRole('button', { name: 'Reopen', exact: true }).waitFor();
+  await cardAction(alice, anchored, 'Resolve').click();
+  await cardAction(alice, anchored, 'Reopen').waitFor();
+  await panel(alice).locator('.comments-header').hover();
   await expectHighlight(alice, false);
   await expectMarkers(alice, [secondQuote]);
   await expectMarkers(charlie, [secondQuote]);
   assert.ok((await responseJson(await alice.request.get(anchors))).every(item => item.id !== anchored));
-  await panel(alice).getByRole('button', { name: 'View in document' }).click();
-  await expectHighlight(alice, true);
+  await card(alice, anchored).locator('.comment-list-quote').hover();
+  await expectHighlightedQuote(alice, anchorText);
   await panel(alice).getByRole('button', { name: 'Close comments' }).click();
   await expectHighlight(alice, false);
   await open(alice);
-  const reopen = panel(alice).getByRole('button', { name: 'Reopen', exact: true });
+  const reopen = cardAction(alice, anchored, 'Reopen');
   await reopen.waitFor();
   await expectHighlight(alice, false);
   await reopen.click();
@@ -507,12 +856,26 @@ try {
   if (process.env.OURDOCS_COMMENTS_CAPTURE === '1') {
     await bob.screenshot({ path: join(directory, 'comments-mobile.png') });
   }
-  await panel(bob).getByRole('button', { name: 'View in document' }).click();
+  await cardHeading(bob, anchored).click();
+  await cardHeading(bob, anchored).and(bob.locator('[aria-expanded="false"]')).click();
+  await expectHighlightedQuote(bob, anchorText);
+  await bob.waitForFunction(() => {
+    const surface = document.querySelector('.blocks-surface');
+    const sheet = document.querySelector('.comments-dialog:modal');
+    const [target] = CSS.highlights.get('ourdocs-annotation-' + surface.id) ?? [];
+    if (!target || !sheet) return false;
+    const range = document.createRange();
+    range.setStart(target.startContainer, target.startOffset);
+    range.setEnd(target.endContainer, target.endOffset);
+    const box = range.getBoundingClientRect();
+    return box.top >= surface.closest('[data-editor-scrollport]').getBoundingClientRect().top &&
+      box.bottom <= sheet.getBoundingClientRect().top;
+  });
+  const mobileClose = panel(bob).getByRole('button', { name: 'Close comments', exact: true });
+  await mobileClose.click();
   await panel(bob).waitFor({ state: 'hidden' });
-  await expectHighlight(bob, true);
   await open(bob);
-  await panel(bob).waitFor();
-  await panel(bob).getByRole('button', { name: 'Close comments', exact: true }).focus();
+  await mobileClose.focus();
   await bob.setViewportSize({ width: 1420, height: 920 });
   await bob.waitForFunction(() => document.querySelector('.comments-dialog[open]:not(:modal)'));
   assert.ok(await panel(bob).getByRole('button', { name: 'Close comments', exact: true })
@@ -557,15 +920,15 @@ try {
   const codePosted = alice.waitForResponse(r => new URL(r.url()).pathname === comments && r.request().method() === 'POST');
   await panel(alice).getByRole('button', { name: 'Post comment' }).click();
   const { id: codeThread } = await responseJson(await codePosted, 201);
-  const jump = panel(alice).getByRole('button', { name: 'View in document' });
-  await jump.waitFor();
+  const jump = cardHeading(alice, codeThread);
   await expectCodeQuoteVisible(alice, codeQuote);
+  await jump.and(alice.locator('[aria-expanded="true"]')).click();
   await code.evaluate(element => {
     const port = element.closest('[data-code-scroll="true"]') ?? element;
     port.scrollLeft = 0;
   });
   assert.deepEqual(await underlineRows(alice, code), [], 'The code scrollport clips offscreen comment decoration');
-  await jump.click();
+  await jump.and(alice.locator('[aria-expanded="false"]')).locator('.comment-list-quote').click();
   await expectCodeQuoteVisible(alice, codeQuote);
   assert.ok((await underlineRows(alice, code)).length > 0, 'The code underline paints after scrolling to the quote');
 
@@ -577,8 +940,9 @@ try {
   }, { times: 1 });
   const sending = alice.waitForRequest(r => new URL(r.url()).pathname === codeReplyPath);
   try {
+    await card(alice, codeThread).getByRole('textbox', { name: 'Reply' }).waitFor();
     await aliceReply.fill('This is the identifier from the specification.');
-    await panel(alice).getByRole('button', { name: 'Reply', exact: true }).click();
+    await cardAction(alice, codeThread, 'Send').click();
     await sending;
     await alice.locator('#notification-bell').click();
     await alice.locator('#notification-inbox').locator('a[href$="#comment-' + thread + '"]').click();
@@ -587,9 +951,10 @@ try {
     heldReply.resolve();
   }
   await panel(alice).getByText('Reviewed. Looks good to me.').waitFor();
+  await card(alice, thread).getByRole('textbox', { name: 'Reply' }).waitFor();
   assert.equal(await aliceReply.inputValue(), unsentReply, 'publishing the new comment leaves a reply draft in another thread');
   const sentReply = alice.waitForResponse(r => new URL(r.url()).pathname === comments + '/' + thread + '/replies');
-  await panel(alice).getByRole('button', { name: 'Reply', exact: true }).click();
+  await cardAction(alice, thread, 'Send').click();
   await responseJson(await sentReply, 201);
   await panel(alice).getByText(unsentReply, { exact: true }).waitFor();
   assert.equal(await aliceReply.inputValue(), '');
@@ -609,26 +974,26 @@ try {
       headers, data: { resolved: true },
     })).status(), 204);
   }
-  await panel(alice).getByRole('button', { name: 'All comments' }).click();
-  await panel(alice).getByRole('button', { name: 'Older', exact: true }).click();
-  await openRows(alice).filter({ hasText: 'Can we review this together?' }).waitFor();
-  assert.equal(await openRows(alice).count(), 1);
+  await panel(alice).locator('.comments-body > .comment-pages').getByRole('button', { name: 'Older', exact: true }).click();
+  await panel(alice).locator('.comments-body > .comment-pages').getByRole('button', { name: 'Back to newest', exact: true }).waitFor();
+  assert.ok(await openRows(alice).count() < 20, 'Older comments have their own page');
   assert.equal((await charlie.request.put(comments + '/' + thread, {
     headers, data: { resolved: true },
   })).status(), 204);
-  await panel(alice).getByText('No comments on this page.', { exact: true }).waitFor();
-  await panel(alice).getByRole('button', { name: 'Back to newest' }).click();
-  await panel(alice).locator('.comments-body > .comment-list [data-comment-thread="' + codeThread + '"]').waitFor();
-  assert.equal(await openRows(alice).count(), 20);
-  assert.deepEqual(await openRows(alice).evaluateAll(rows => [
-    getComputedStyle(rows[0].closest('li')).borderBlockEndWidth,
-    getComputedStyle(rows.at(-1).closest('li')).borderBlockEndWidth,
-    getComputedStyle(document.querySelector('.comment-resolved')).borderBlockStartWidth,
-  ]), ['1px', '0px', '1px'], 'Only the disclosure separator follows the last open comment');
+  await expectUnresolvedCount(alice, 20);
+  await panel(alice).locator('.comments-body > .comment-pages').getByRole('button', { name: 'Back to newest', exact: true }).click();
+  await alice.waitForFunction(() => document.querySelectorAll('.comments-body > .comment-list > [data-comment-on-page="true"]').length === 20);
+  await openRows(alice).and(card(alice, codeThread)).waitFor();
+  await resolvedSummary.locator('.document-panel-count').getByText('5', { exact: true }).waitFor();
+  assert.equal(await resolvedSummary.getAttribute('aria-description'), '5 resolved discussions');
+  await resolvedSummary.click();
   const resolvedThreadRow = resolvedList(alice).locator('[data-comment-thread="' + thread + '"]');
   await resolvedThreadRow.waitFor();
   assert.equal(await openRows(alice).count(), 20, 'Resolved threads appear below the open list without replacing it');
   await expectUnresolvedCount(alice, 20);
+  if (await panel(charlie).isVisible()) {
+    await panel(charlie).getByRole('button', { name: 'Close comments', exact: true }).click();
+  }
   await charlie.goto(url);
   await saved(charlie);
   await open(charlie);
@@ -640,11 +1005,19 @@ try {
     await resolvedSummary.scrollIntoViewIfNeeded();
     await alice.screenshot({ path: join(directory, 'comments-resolved.png') });
   }
+  await newComment.getByRole('button', { name: 'New comment' }).click();
+  await draft.waitFor();
+  assert.ok(await draft.evaluate(input => {
+    const box = input.getBoundingClientRect();
+    const body = input.closest('.comments-body').getBoundingClientRect();
+    return document.activeElement === input && box.top >= body.top && box.bottom <= body.bottom;
+  }), 'The focused composer stays in view above expanded resolved history');
+  await newComment.getByRole('button', { name: 'Cancel', exact: true }).click();
 
   await stopChildServer(server);
   await start();
   await alice.goto(url + '#comment-' + anchored);
-  await panel(alice).getByText(anchorText, { exact: true }).waitFor();
+  await card(alice, anchored).locator('.comment-list-quote').getByText(anchorText, { exact: true }).waitFor();
   await panel(alice).getByText('The original text can no longer be located.').waitFor();
   assert.equal((await alice.request.delete(api + '/shares/people/bob', { headers })).status(), 204);
   assert.equal((await bob.request.get(comments)).status(), 404);
@@ -714,9 +1087,15 @@ try {
   }
   assert.ok((await underlineRows(alice, tablePort, tableClip)).length > 0,
     'Comment underlines are painted inside the table scrollport');
-  await tablePort.evaluate(port => { port.scrollLeft = 0; });
+  await tablePort.evaluate(async port => {
+    port.scrollLeft = 0;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
   assert.deepEqual(await underlineRows(alice, tablePort, tableClip), [], 'Horizontal table scrolling clips the underline');
-  await tablePort.evaluate((port, left) => { port.scrollLeft = left; }, tableScroll);
+  await tablePort.evaluate(async (port, left) => {
+    port.scrollLeft = left;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  }, tableScroll);
   assert.ok((await underlineRows(alice, tablePort, tableClip)).length > 0,
     'The comment underline reappears when its table cell scrolls back into view');
 
