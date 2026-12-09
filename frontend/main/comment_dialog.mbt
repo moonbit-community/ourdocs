@@ -80,9 +80,18 @@ extern "js" fn focus_comments_slot(id : String, slot : String) -> Unit =
   #|  if (!target) return;
   #|  if (slot === 'input' || slot === 'new') {
   #|    const body = dialog.querySelector('.comments-body');
-  #|    const frame = body.getBoundingClientRect(), box = target.getBoundingClientRect();
-  #|    if (box.top < frame.top) body.scrollTop += box.top - frame.top - 8;
-  #|    else if (box.bottom > frame.bottom) body.scrollTop += box.bottom - frame.bottom + 8;
+  #|    const card = target.closest('.comment-new-card');
+  #|    const composer = target.closest('.comment-composer');
+  #|    let reveal = slot === 'input' ? card : target;
+  #|    if (reveal && reveal.getBoundingClientRect().height > body.clientHeight) reveal = composer ?? target;
+  #|    if (reveal && reveal.getBoundingClientRect().height > body.clientHeight) {
+  #|      reveal = composer?.querySelector('.comment-compose-actions') ?? reveal;
+  #|    }
+  #|    const frame = body.getBoundingClientRect();
+  #|    const top = frame.top + body.clientTop, bottom = top + body.clientHeight;
+  #|    const box = (reveal ?? target).getBoundingClientRect();
+  #|    if (box.top < top) body.scrollTop += box.top - top - 8;
+  #|    else if (box.bottom > bottom) body.scrollTop += box.bottom - bottom + 8;
   #|  }
   #|  target.focus({ preventScroll: true });
   #|}
@@ -99,6 +108,29 @@ extern "js" fn click_selects_comment_text(event : @dom.MouseEvent) -> Bool =
 ///|
 extern "js" fn comment_heading_key_target(event : @dom.KeyboardEvent) -> Bool =
   #|event => event.target === event.currentTarget
+
+///|
+extern "js" fn comment_text_pointer_in_card(event : @dom.FocusEvent) -> Bool =
+  #|event => {
+  #|  const card = event.target.closest('.comment-card[data-comment-thread]');
+  #|  return card?.dataset.commentTextPointer === 'true';
+  #|}
+
+///|
+extern "js" fn after_comment_pointer_end(callback : () -> Unit) -> Unit =
+  #|callback => {
+  #|  const controller = new AbortController();
+  #|  const finish = () => {
+  #|    controller.abort();
+  #|    requestAnimationFrame(callback);
+  #|  };
+  #|  document.addEventListener('pointerup', finish, {
+  #|    capture: true, once: true, signal: controller.signal,
+  #|  });
+  #|  document.addEventListener('pointercancel', finish, {
+  #|    capture: true, once: true, signal: controller.signal,
+  #|  });
+  #|}
 
 ///|
 fn reveal_comment_card(
@@ -141,13 +173,72 @@ fn follow_visible_comments(dialog : String) -> @rabbita.Cmd {
 extern "js" fn reset_comments_position(dialog : String) -> Unit =
   #|dialog => {
   #|  const body = document.getElementById(dialog)?.querySelector('.comments-body');
-  #|  if (!body || body.contains(document.activeElement)) return;
-  #|  const card = body.querySelector('[data-comment-in-view="true"]');
-  #|  if (!card) return;
-  #|  const frame = body.getBoundingClientRect(), box = card.getBoundingClientRect();
-  #|  if (box.top < frame.top || box.bottom > frame.bottom) {
-  #|    body.scrollTop += box.top - frame.top - 8;
-  #|  }
+  #|  if (!body) return;
+  #|  requestAnimationFrame(() => {
+  #|    const expanded = [...body.querySelectorAll('.comment-card[data-comment-in-view="true"]')]
+  #|      .filter(card => card.querySelector('.comment-row[aria-expanded="true"]'));
+  #|    if (!expanded.length) return;
+  #|    const pending = expanded
+  #|      .flatMap(card => [...card.querySelectorAll('.comment-card-expansion')])
+  #|      .flatMap(element => element.getAnimations())
+  #|      .filter(animation => animation.playState === 'running');
+  #|    const align = () => {
+  #|      if (!body.isConnected) return;
+  #|      const cards = [...body.querySelectorAll('.comment-card[data-comment-in-view="true"]')]
+  #|        .filter(card => card.querySelector('.comment-row[aria-expanded="true"]'));
+  #|      if (!cards.length) return;
+  #|      const frame = body.getBoundingClientRect();
+  #|      const top = frame.top + body.clientTop, bottom = top + body.clientHeight;
+  #|      const boxes = cards.map(card => card.getBoundingClientRect());
+  #|      const frameHeight = bottom - top, viewCenter = (top + bottom) / 2;
+  #|      const activeIndex = cards.findIndex(card => card.dataset.commentActive === 'true');
+  #|      let first = 0, last = boxes.length - 1;
+  #|      let groupTop = boxes[first].top, groupBottom = boxes[last].bottom;
+  #|      if (groupBottom - groupTop > frameHeight - 16) {
+  #|        let bestCount = 0, bestDistance = Infinity, bestFirst = -1, bestLast = -1;
+  #|        for (let start = 0; start < boxes.length; start++) {
+  #|          for (let end = start; end < boxes.length; end++) {
+  #|            if (boxes[end].bottom - boxes[start].top > frameHeight - 16) break;
+  #|            if (activeIndex >= 0 && (activeIndex < start || activeIndex > end)) continue;
+  #|            const count = end - start + 1;
+  #|            const center = (boxes[start].top + boxes[end].bottom) / 2;
+  #|            const distance = Math.abs(center - viewCenter);
+  #|            if (count > bestCount || (count === bestCount && distance < bestDistance)) {
+  #|              bestCount = count;
+  #|              bestDistance = distance;
+  #|              bestFirst = start;
+  #|              bestLast = end;
+  #|            }
+  #|          }
+  #|        }
+  #|        if (bestFirst >= 0) {
+  #|          first = bestFirst;
+  #|          last = bestLast;
+  #|        } else if (activeIndex >= 0) {
+  #|          first = activeIndex;
+  #|          last = activeIndex;
+  #|        } else {
+  #|          const nearest = boxes.reduce((best, box, index) => {
+  #|            const distance = Math.abs((box.top + box.bottom) / 2 - viewCenter);
+  #|            return distance < best.distance ? { index, distance } : best;
+  #|          }, { index: 0, distance: Infinity }).index;
+  #|          first = nearest;
+  #|          last = nearest;
+  #|        }
+  #|        groupTop = boxes[first].top;
+  #|        groupBottom = boxes[last].bottom;
+  #|      }
+  #|      const groupHeight = groupBottom - groupTop;
+  #|      let delta = 0;
+  #|      if (groupHeight > frameHeight) delta = (groupTop + groupBottom - top - bottom) / 2;
+  #|      else if (groupTop < top + 8) delta = groupTop - top - 8;
+  #|      else if (groupBottom > bottom - 8) delta = groupBottom - bottom + 8;
+  #|      if (delta) body.scrollTop += delta;
+  #|    };
+  #|    if (pending.length) Promise.allSettled(pending.map(animation => animation.finished))
+  #|      .then(() => requestAnimationFrame(align));
+  #|    else align();
+  #|  });
   #|}
 
 ///|
@@ -243,6 +334,17 @@ extern "js" fn watch_comments(
   #|  document.addEventListener('ourdocs-annotation-open', event => {
   #|    if (event.target.id === editor) openMarker(event.detail);
   #|  }, options);
+  #|  document.addEventListener('pointerdown', event => {
+  #|    if (!(event.target instanceof Element) || !event.target.closest('.comment-message-text')) return;
+  #|    const card = event.target.closest('.comment-card[data-comment-thread]');
+  #|    if (card) card.dataset.commentTextPointer = 'true';
+  #|  }, { ...options, capture: true });
+  #|  const clearCommentTextPointer = () => {
+  #|    document.querySelectorAll('.comment-card[data-comment-text-pointer]')
+  #|      .forEach(card => delete card.dataset.commentTextPointer);
+  #|  };
+  #|  document.addEventListener('pointerup', clearCommentTextPointer, options);
+  #|  document.addEventListener('pointercancel', clearCommentTextPointer, options);
   #|  window.addEventListener('online', refresh, options);
   #|  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); }, options);
   #|  return () => {

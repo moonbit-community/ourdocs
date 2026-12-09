@@ -391,9 +391,10 @@ try {
   await commentHeading.and(charlie.locator('[aria-current="true"]')).waitFor();
   assert.equal(await commentText.evaluate(text => getComputedStyle(text).cursor), 'text');
   assert.match(await dragCommentText(commentText, 13), /Can we review/);
-  assert.equal(await commentHeading.getAttribute('aria-expanded'), 'true', 'Selecting text does not collapse the active card');
-  await commentHeading.press('Enter');
+  await card(charlie, thread).and(charlie.locator('[data-comment-active="false"]')).waitFor();
   await commentHeading.and(charlie.locator('[aria-expanded="false"]')).waitFor();
+  await commentHeading.press('Enter');
+  await commentHeading.and(charlie.locator('[aria-expanded="true"]')).waitFor();
   const commentDate = commentRow.locator('time');
   assert.equal(await commentDate.textContent(), 'Just now');
   const timestamp = await commentDate.getAttribute('datetime');
@@ -438,6 +439,12 @@ try {
   }));
   assert.ok(Math.max(...actionCenters) - Math.min(...actionCenters) < 1, 'Reply actions share a row');
   assert.equal(await panel(charlie).getByText('Use @username to notify someone.').count(), 0);
+  await surface(charlie).focus();
+  await card(charlie, thread).and(charlie.locator('[data-comment-active="false"]')).waitFor();
+  await reply.waitFor({ state: 'hidden' });
+  await cardHeading(charlie, thread).click();
+  await reply.waitFor();
+  assert.equal(await reply.inputValue(), 'Reviewed. Looks good to me.', 'Blur closes the active composer and preserves its draft');
   await cardAction(charlie, thread, 'Cancel').click();
   await replyTrigger(charlie, thread).click();
   assert.equal(await reply.inputValue(), 'Reviewed. Looks good to me.');
@@ -565,6 +572,20 @@ try {
   await alice.getByRole('button', { name: 'Comment on selection' }).waitFor();
   await alice.keyboard.press('ControlOrMeta+Alt+m');
   await panel(alice).getByText(anchorText, { exact: true }).waitFor();
+  const selectedCommentBounds = await panel(alice).locator('.comments-body').evaluate(body => {
+    const frame = body.getBoundingClientRect();
+    const top = frame.top + body.clientTop;
+    const bottom = top + body.clientHeight;
+    const card = body.querySelector('.comment-new-card').getBoundingClientRect();
+    const actions = [...body.querySelectorAll('.comment-new-card .comment-compose-actions > button')]
+      .map(button => button.getBoundingClientRect());
+    return {
+      cardVisible: card.top >= top - 1 && card.bottom <= bottom + 1,
+      actionsVisible: actions.every(button => button.top >= top - 1 && button.bottom <= bottom + 1),
+    };
+  });
+  assert.equal(selectedCommentBounds.cardVisible, true, 'The selected-text comment card stays in view');
+  assert.equal(selectedCommentBounds.actionsVisible, true, 'Cancel and post actions stay in view');
   await saved(alice);
   await expectHighlight(alice, true);
   const annotationCalls = await draft.evaluate(async (input, text) => {
@@ -631,6 +652,31 @@ try {
   const visibleOrder = await panel(alice).locator('[data-comment-in-view="true"]')
     .evaluateAll(cards => cards.map(card => card.dataset.commentThread));
   assert.deepEqual(visibleOrder, [second, anchored], 'Cards follow quote position within a paragraph');
+  await alice.waitForFunction(() => {
+    const body = document.querySelector('.comments-body');
+    const cards = [...body.querySelectorAll('.comment-card[data-comment-in-view="true"]')]
+      .filter(card => card.querySelector('.comment-row[aria-expanded="true"]'));
+    return cards.length === 2 && cards.every(card =>
+      [...card.querySelectorAll('.comment-card-expansion')]
+        .flatMap(element => element.getAnimations())
+        .every(animation => animation.playState !== 'running'));
+  });
+  const visibleCardGroup = await panel(alice).locator('.comments-body').evaluate(body => {
+    const frame = body.getBoundingClientRect();
+    const top = frame.top + body.clientTop;
+    const bottom = top + body.clientHeight;
+    const cards = [...body.querySelectorAll('.comment-card[data-comment-in-view="true"]')]
+      .filter(card => card.querySelector('.comment-row[aria-expanded="true"]'))
+      .map(card => card.getBoundingClientRect());
+    const groupTop = Math.min(...cards.map(card => card.top));
+    const groupBottom = Math.max(...cards.map(card => card.bottom));
+    return {
+      fits: groupBottom - groupTop <= bottom - top,
+      visible: cards.every(card => card.top >= top - 1 && card.bottom <= bottom + 1),
+    };
+  });
+  assert.equal(visibleCardGroup.fits, true, 'The expanded discussion group fits in the panel');
+  assert.equal(visibleCardGroup.visible, true, 'Every visible expanded card stays in the panel viewport');
   for (const [index, text] of ['Check the meeting date.', 'Send the calendar invite.'].entries()) {
     await responseJson(await alice.request.post(comments + '/' + second + '/replies', {
       headers, data: { text, request_id: (index + 128).toString(16).padStart(32, '0') },
@@ -679,6 +725,61 @@ try {
     block.scrollIntoView({ block: 'center' });
   });
   await card(alice, second).locator('.comment-card-detail').waitFor();
+  await alice.setViewportSize({ width: 1420, height: 470 });
+  await nearComments.evaluate(block => {
+    block.style.marginBlockStart = '120vh';
+    block.closest('[data-editor-scrollport]').scrollTop = 0;
+  });
+  await alice.waitForFunction(id => document.querySelector('[data-comment-thread="' + id + '"]')
+    ?.dataset.commentInView === 'false', anchored);
+  await nearComments.evaluate(block => {
+    block.style.removeProperty('margin-block-start');
+    block.scrollIntoView({ block: 'center' });
+  });
+  await card(alice, second).and(alice.locator('[data-comment-in-view="true"]')).waitFor();
+  await alice.waitForFunction(() => {
+    const body = document.querySelector('.comments-body');
+    return [...body.querySelectorAll('.comment-card[data-comment-in-view="true"]')]
+      .filter(card => card.querySelector('.comment-row[aria-expanded="true"]'))
+      .every(card => [...card.querySelectorAll('.comment-card-expansion')]
+        .flatMap(element => element.getAnimations())
+        .every(animation => animation.playState !== 'running'));
+  });
+  await alice.waitForFunction(() => {
+    const body = document.querySelector('.comments-body');
+    const frame = body.getBoundingClientRect();
+    const top = frame.top + body.clientTop;
+    const bottom = top + body.clientHeight;
+    const active = body.querySelector('.comment-card[data-comment-in-view="true"][data-comment-active="true"]');
+    if (!active) return true;
+    const box = active.getBoundingClientRect();
+    return box.top >= top - 1 && box.bottom <= bottom + 1;
+  });
+  const overflowGroup = await panel(alice).locator('.comments-body').evaluate(body => {
+    const frame = body.getBoundingClientRect();
+    const top = frame.top + body.clientTop;
+    const bottom = top + body.clientHeight;
+    const cards = [...body.querySelectorAll('.comment-card[data-comment-in-view="true"]')]
+      .filter(card => card.querySelector('.comment-row[aria-expanded="true"]'))
+      .map(card => ({
+        active: card.dataset.commentActive === 'true',
+        box: card.getBoundingClientRect(),
+      }));
+    return {
+      groupTooTall: Math.max(...cards.map(({ box }) => box.bottom)) -
+        Math.min(...cards.map(({ box }) => box.top)) > bottom - top,
+      activeVisible: cards.filter(card => card.active).every(({ box }) => box.top >= top - 1 && box.bottom <= bottom + 1),
+      actionsVisible: [...body.querySelectorAll('.comment-card[data-comment-active="true"] .comment-compose-actions > button')]
+        .every(button => {
+          const box = button.getBoundingClientRect();
+          return box.top >= top - 1 && box.bottom <= bottom + 1;
+        }),
+    };
+  });
+  assert.equal(overflowGroup.groupTooTall, true, 'The test constrains the expanded group beyond the panel viewport');
+  assert.equal(overflowGroup.activeVisible, true, 'The active card remains fully visible when the whole group cannot fit');
+  assert.equal(overflowGroup.actionsVisible, true, 'Active reply actions stay visible when the expanded group overflows');
+  await alice.setViewportSize({ width: 1420, height: 920 });
   assert.equal(await aliceReply.count(), 1);
   await cardAction(alice, anchored, 'Cancel').click();
   await cardHeading(alice, anchored).click();
@@ -893,6 +994,7 @@ try {
   await alice.keyboard.press('Backspace');
   await expectBodyRevision(alice, detail.thread.document_revision);
   await saved(alice);
+  await cardHeading(alice, anchored).click();
   await panel(alice).getByText('The original text can no longer be located.').waitFor();
   await expectHighlight(alice, false);
   await expectMarkers(alice, [secondQuote]);

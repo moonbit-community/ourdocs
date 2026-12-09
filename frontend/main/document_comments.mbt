@@ -273,6 +273,7 @@ priv enum CommentMsg {
   CommentCardLoaded(String, Int32, Response)
   VisibleCommentsChanged(Array[String], Bool)
   ReplyToComment(String)
+  ReplyComposerBlurred(String)
   CloseCommentReply
   CloseCommentCard(String)
   CloseNewComment
@@ -808,9 +809,7 @@ fn update_comments(
         owner,
         emit,
       )
-      let follow = if entered &&
-        !state.replying &&
-        !(state.mode is WriteComment) {
+      let follow = if entered && !(state.mode is WriteComment) {
         follow_visible_comments(dialog)
       } else {
         @rabbita.none
@@ -826,6 +825,9 @@ fn update_comments(
         reveal_comment_card(dialog, id, focus=true, slot="input"),
       )
     }
+    ReplyComposerBlurred(id) if state.replying &&
+      state.selected() == Some(id) &&
+      !state.posting => ({ ..state.switch_to(BrowseComments), }, @rabbita.none)
     CloseCommentReply if !state.posting && state.selected() is Some(id) =>
       (
         { ..state, replying: false, post_error: "", },

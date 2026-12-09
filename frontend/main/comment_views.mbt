@@ -323,6 +323,7 @@ fn comment_composer(
   status : String,
   emit : @rabbita.Emit[CommentMsg],
   resolve_action~ : @html.Html = nothing,
+  reply_thread~ : String = "",
 ) -> @html.Html {
   let draft = state.active_draft()
   @html.form(class="comment-composer", on_submit=emit(SubmitComment), [
@@ -352,7 +353,29 @@ fn comment_composer(
       ),
       maxlength=4000,
       read_only=state.posting,
-      attrs=Attrs::build().data_set("comment-focus", "input"),
+      attrs=Attrs::build()
+        .data_set("comment-focus", "input")
+        .on_blur(event => {
+          if compose ||
+            event
+            .related_target()
+            .bind(target => target.to_element())
+            .bind(element => element.closest(".comment-composer"))
+            is Some(_) {
+            @rabbita.none
+          } else if comment_text_pointer_in_card(event) {
+            @cmd.custom_cmd(
+              scheduler => {
+                after_comment_pointer_end(() => {
+                  scheduler.add(emit(ReplyComposerBlurred(reply_thread)))
+                })
+              },
+              kind=@cmd.after_render,
+            )
+          } else {
+            emit(ReplyComposerBlurred(reply_thread))
+          }
+        }),
       on_input=emit.map(value => CommentInput(value)),
       nothing,
     ),
@@ -671,6 +694,7 @@ fn comment_card_view(
                     "",
                     emit,
                     resolve_action=resolve,
+                    reply_thread=id,
                   ),
                 ])
               } else {
