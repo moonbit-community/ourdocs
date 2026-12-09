@@ -49,6 +49,7 @@ fn Store::initialize_notifications(self : Store) -> Unit raise {
     )
   }
   self.db.exec_script(mention_email_schema)
+  self.initialize_comment_notifications()
   self.db.commit()
   committed = true
 }

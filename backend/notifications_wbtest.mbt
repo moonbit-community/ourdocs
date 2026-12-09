@@ -20,6 +20,164 @@ fn elapse_mention_cooldowns(store : Store) -> Unit raise {
 }
 
 ///|
+test "new comments notify document credits and replies notify the thread starter" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed_for_test()
+  let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
+  let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
+  let (bob, _) = store.login("bob", "Ourdocs123!").unwrap()
+  let document = "welcome"
+  fn inbox(user : User) -> Array[(String?, String?)] raise {
+    store.notifications(user, 0L, false, include_comments=true).items.map(item => {
+      (item.thread_id, item.comment_kind)
+    })
+  }
+  guard store.create_document_share(alice, document, "editor")
+    is { "token": String(token), .. } else {
+    fail("Expected an editable share token")
+  }
+  assert_eq(store.claim_document_share(bob, token), document)
+  let first = store.post_document_comment(
+    bob,
+    document,
+    "1".repeat(32),
+    "A new comment",
+  )
+  assert_eq(inbox(alice), [(Some(first), Some("comment"))])
+  assert_eq(inbox(charlie), [])
+  assert_eq(inbox(bob), [])
+
+  assert_true(
+    store.rename_document(charlie, document, "Charlie's edit", 1) is Renamed(_),
+  )
+  let request = "2".repeat(32)
+  let thread = store.post_document_comment(
+    bob, document, request, "Review this",
+  )
+  assert_eq(
+    store.post_document_comment(bob, document, request, "Review this"),
+    thread,
+  )
+  assert_eq(inbox(alice), [
+    (Some(thread), Some("comment")),
+    (Some(first), Some("comment")),
+  ])
+  assert_eq(inbox(charlie), [(Some(thread), Some("comment"))])
+  assert_eq(inbox(bob), [])
+
+  ignore(
+    store.post_document_comment(
+      alice,
+      document,
+      "3".repeat(32),
+      "A reply",
+      thread=Some(thread),
+    ),
+  )
+  assert_eq(inbox(charlie), [(Some(thread), Some("comment"))])
+  assert_eq(inbox(bob), [(Some(thread), Some("reply"))])
+
+  let mentioned = store.post_document_comment(
+    alice,
+    document,
+    "4".repeat(32),
+    "@charlie @alice",
+  )
+  assert_eq(inbox(charlie), [
+    (Some(mentioned), Some("mention")),
+    (Some(thread), Some("comment")),
+  ])
+  assert_eq(inbox(alice).length(), 2)
+
+  assert_true(
+    store.rename_document(bob, document, "Bob's edit", 2) is Renamed(_),
+  )
+  store.remove_document_share(alice, document, bob.id)
+  ignore(store.post_document_comment(charlie, document, "5".repeat(32), "@bob"))
+  ignore(
+    store.post_document_comment(
+      charlie,
+      document,
+      "6".repeat(32),
+      "Follow-up",
+      thread=Some(thread),
+    ),
+  )
+  assert_eq(store.claim_document_share(bob, token), document)
+  assert_eq(inbox(bob), [(Some(thread), Some("reply"))])
+}
+
+///|
+test "upgrading comment notifications preserves read state and allocated IDs" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed_for_test()
+  let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
+  let (charlie, _) = store.login("charlie", "Ourdocs123!").unwrap()
+  store.db.exec_script(
+    (
+      #|DROP TABLE document_comment_notifications;
+      #|CREATE TABLE document_comment_notifications (
+      #|  id INTEGER PRIMARY KEY AUTOINCREMENT,
+      #|  message_id TEXT NOT NULL REFERENCES document_comment_messages(id) ON DELETE CASCADE,
+      #|  recipient_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      #|  kind TEXT NOT NULL CHECK(kind IN ('reply', 'mention')),
+      #|  created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+      #|  read_at TEXT,
+      #|  UNIQUE(message_id, recipient_id)
+      #|);
+      #|CREATE INDEX comment_notifications_by_recipient ON document_comment_notifications(recipient_id, id DESC);
+    ),
+  )
+  let thread = store.post_document_comment(
+    alice,
+    "welcome",
+    "1".repeat(32),
+    "Original",
+  )
+  ignore(
+    store.post_document_comment(
+      charlie,
+      "welcome",
+      "2".repeat(32),
+      "Reply",
+      thread=Some(thread),
+    ),
+  )
+  store.read_notifications(alice, Some(-1L), include_comments=true)
+  ignore(
+    store.post_document_comment(
+      charlie,
+      "welcome",
+      "3".repeat(32),
+      "Another reply",
+      thread=Some(thread),
+    ),
+  )
+  store.db.exec_script(
+    "DELETE FROM document_comment_notifications WHERE id = 2;",
+  )
+  let before = store.notifications(alice, 0L, false, include_comments=true).items[0]
+  store.initialize_notifications()
+  store.initialize_notifications()
+  let comment = store.post_document_comment(
+    charlie,
+    "welcome",
+    "4".repeat(32),
+    "New comment",
+  )
+  let items = store.notifications(alice, 0L, false, include_comments=true).items
+  assert_eq(items.map(item => item.id), ["-3", "-1"])
+  assert_eq(items[0].thread_id, Some(comment))
+  assert_eq(items[0].comment_kind, Some("comment"))
+  assert_eq(items[1].thread_id, before.thread_id)
+  assert_eq(items[1].created_at, before.created_at)
+  assert_eq(items[1].comment_kind, Some("reply"))
+  assert_false(items[1].unread)
+}
+
+///|
 test "the opt-in inbox pages and marks both notification sources" {
   let store = Store::open(":memory:")
   defer store.close()

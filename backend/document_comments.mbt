@@ -22,11 +22,14 @@ let document_comments_schema : String =
   #|);
   #|CREATE INDEX IF NOT EXISTS comment_messages_by_thread
   #|  ON document_comment_messages(thread_id);
+
+///|
+let comment_notifications_schema : String =
   #|CREATE TABLE IF NOT EXISTS document_comment_notifications (
   #|  id INTEGER PRIMARY KEY AUTOINCREMENT,
   #|  message_id TEXT NOT NULL REFERENCES document_comment_messages(id) ON DELETE CASCADE,
   #|  recipient_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  #|  kind TEXT NOT NULL CHECK(kind IN ('reply', 'mention')),
+  #|  kind TEXT NOT NULL CHECK(kind IN ('comment', 'reply', 'mention')),
   #|  created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
   #|  read_at TEXT,
   #|  UNIQUE(message_id, recipient_id)

@@ -111,6 +111,7 @@ let zh_messages : Map[String, String] = {
   "inbox.formerMember": "一位已离开的成员",
   "inbox.mentioned": "{name} 提及了你",
   "inbox.commentMention": "{name} 在评论中提及了你",
+  "inbox.commentPosted": "{name} 发表了评论",
   "inbox.commentReply": "{name} 回复了你的评论",
   "comments.title": "评论",
   "comments.unresolvedCount.other": "{count} 条待解决的讨论",

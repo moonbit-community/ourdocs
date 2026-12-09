@@ -188,10 +188,30 @@ try {
   });
   assert.deepEqual((await search('shared workspace')).body.results, sorted);
 
+  const current = (await request(next, path, { cookie: alice })).body.document;
+  const renamed = await request(next, path + '/title', {
+    cookie: charlie, method: 'PUT', body: { title: 'Contributor edit', title_revision: current.title_revision },
+  });
+  const authorComment = await request(next, path + '/comments', {
+    cookie: charlie, method: 'POST', status: 201, body: { text: 'A comment for the author', request_id: key() },
+  });
+  const contributorComment = await request(next, path + '/comments', {
+    cookie: alice, method: 'POST', status: 201, body: { text: 'A comment for the contributor', request_id: key() },
+  });
+  const inbox = async (cookie, thread) => (await request(next, '/api/notifications?comments=1', { cookie })).body.items
+    .filter(item => item.thread_id === thread.body.id).map(item => item.comment_kind);
+  assert.deepEqual(await inbox(alice, authorComment), ['comment']);
+  assert.deepEqual(await inbox(charlie, authorComment), []);
+  assert.deepEqual(await inbox(charlie, contributorComment), ['comment']);
+  await request(next, path + '/comments/' + authorComment.body.id + '/replies', {
+    cookie: alice, method: 'POST', status: 201, body: { text: 'A reply for the commenter', request_id: key() },
+  });
+  assert.deepEqual(await inbox(charlie, authorComment), ['reply']);
+
   const replay = await request(next, '/api/spaces/product/documents', { cookie: alice, method: 'POST', body: creation });
   assert.equal(replay.body.id, created.body.id);
   await request(next, path + '/title', {
-    cookie: alice, method: 'PUT', body: { title: '已更新', title_revision: created.body.title_revision },
+    cookie: alice, method: 'PUT', body: { title: '已更新', title_revision: renamed.body.title_revision },
   });
   await request(next, path + '/title', {
     cookie: alice, method: 'PUT', status: 409, body: { title: '旧版本', title_revision: created.body.title_revision },

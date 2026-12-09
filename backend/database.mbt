@@ -113,6 +113,7 @@ pub fn Store::open_postgres(dsn : String) -> Store raise {
   }
   db.exec_script(mcp_token_schema)
   let store = { db, }
+  store.upgrade_postgres_comment_notifications()
   store.refresh_document_search()
   db.commit()
   committed = true

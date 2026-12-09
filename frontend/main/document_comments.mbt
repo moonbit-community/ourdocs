@@ -810,7 +810,7 @@ fn update_comments(
         emit,
       )
       let follow = if entered && !(state.mode is WriteComment) {
-        follow_visible_comments(dialog)
+        follow_visible_comments(dialog, animate)
       } else {
         @rabbita.none
       }
