@@ -196,6 +196,11 @@ fn Store::mcp_write_was_committed(
 }
 
 ///|
+pub(all) suberror McpWriteError {
+  McpRequestConflict
+}
+
+///|
 pub fn Store::mcp_identity(self : Store, token : String) -> McpIdentity? raise {
   guard token.has_prefix("odmcp_") && token.length() == 70 else { return None }
   let rows = self.db.query(

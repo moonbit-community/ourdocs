@@ -54,6 +54,10 @@ pub(all) suberror FolderError {
   Cycle
 }
 
+pub(all) suberror McpWriteError {
+  McpRequestConflict
+}
+
 // Types and methods
 #derive(@json.ToJson)
 pub(all) struct AccountEmail {

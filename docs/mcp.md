@@ -18,7 +18,7 @@ curl -X POST 'https://ourdocs.example/api/account/mcp-tokens' \
 
 List active tokens with `GET /api/account/mcp-tokens`. The response includes each token's selected space IDs. Revoke one with `DELETE /api/account/mcp-tokens/:id`, using the returned token ID. These management routes require the signed-in browser session and the same request-source protection as other account mutations.
 
-The token grants the selected MCP scope and continues to obey the user's current space membership, document grants, and trash visibility. Revoking a token takes effect on the next MCP request.
+The token grants the selected scope and continues to obey the user's current space membership, document grants, and trash visibility. It also works with the [REST API and CLI](api.md). Revocation applies to new requests across these interfaces.
 
 ## Connect over Streamable HTTP
 

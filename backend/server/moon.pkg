@@ -22,10 +22,12 @@ import {
   "moonbitstack/moonmcp/types" @mcp_types,
   "moonbitstack/moonmcp/resources" @mcp_resources,
   "moonbitstack/moonmcp/exceptions" @mcp_exceptions,
+  "moonbit-community/tyroute",
   "moonbitlang/async",
   "moonbitlang/moonback/middlewares/unstable_static" @static,
   "moonbitlang/core/env",
   "moonbitlang/core/string",
+  "moonbitlang/x/encoding/percent",
 }
 
 pkgtype(kind: "executable")

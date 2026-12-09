@@ -164,7 +164,7 @@ fn Store::commit_document_update(
         committed = true
         return Saved(current)
       }
-      Some(false) => return Invalid
+      Some(false) => raise McpRequestConflict
       None => ()
     }
   }

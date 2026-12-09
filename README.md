@@ -75,6 +75,10 @@ Replay a failure with the seed, rounds, scale, and input mode in its `.preview/e
 
 Enter probes also record Chromium Event Timing when available, including input delay, event processing, and time to the next paint. The report separately records when the second line appears in the DOM and receives a rendering opportunity. Use `--enter-budget-ms 50` to require both the new line and its paint within 50 ms. For short or unsupported Event Timing samples, the following animation frame serves as a conservative estimate for paint.
 
+## Agent interfaces
+
+Use the [REST API and remote CLI](docs/api.md) or connect an [MCP client](docs/mcp.md). All three use the same space-scoped access tokens.
+
 ## Development checks
 
 The root `moon.work` includes `backend`, `frontend`, and `editor`. Root commands select each module’s preferred target (native for the backend and JavaScript for the frontend/editor), share dependency resolution, and place outputs under the root `_build/` directory.

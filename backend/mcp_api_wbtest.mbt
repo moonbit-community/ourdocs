@@ -92,16 +92,21 @@ test "MCP documents search canonical text and append with revision and retry che
     "b".repeat(32),
   )
   assert_true(retried_write is Saved({ revision: 2, .. }))
-  let reused = store.append_document_for_mcp(
-    alice,
-    document.id,
-    "Different input with the same key.",
-    1,
-    "b".repeat(32),
-  ) catch {
-    _ => (Invalid, [])
+  let reused = try {
+    store.append_document_for_mcp(
+      alice,
+      document.id,
+      "Different input with the same key.",
+      1,
+      "b".repeat(32),
+    )
+    |> ignore
+    false
+  } catch {
+    McpRequestConflict => true
+    error => raise error
   }
-  assert_true(reused.0 is Invalid)
+  assert_true(reused)
   let (stale, _) = store.append_document_for_mcp(
     alice,
     document.id,

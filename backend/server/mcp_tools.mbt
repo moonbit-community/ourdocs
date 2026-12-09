@@ -320,6 +320,11 @@ fn mcp_server(
         revision,
         request_id,
       ) catch {
+        @store.McpRequestConflict =>
+          return mcp_json_error({
+            "error": "idempotency_conflict",
+            "message": "This request ID was already used with different input.",
+          })
         _ =>
           return mcp_error(
             "Document append failed. For an uncertain outcome, retry with the same request_id and arguments.",
@@ -426,7 +431,7 @@ async fn serve_mcp_stdio(db : @store.Store) -> Unit {
 }
 
 ///|
-fn parse_mcp_bearer(value : String) -> String? {
+fn parse_bearer(value : String) -> String? {
   match value.find(" ") {
     Some(index) if value[:index].to_lower() == "bearer" =>
       Some(value[index + 1:].trim().to_owned())
@@ -568,7 +573,7 @@ fn register_mcp_route(
     }
     let authorization = req.headers
       .get("authorization")
-      .bind(value => parse_mcp_bearer(value.to_owned()))
+      .bind(value => parse_bearer(value.to_owned()))
     let identity = match authorization {
       Some(token) => db.mcp_identity(token)
       None => None

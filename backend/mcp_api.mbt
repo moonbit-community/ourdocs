@@ -262,7 +262,7 @@ pub fn Store::append_document_for_mcp(
   }
   match self.mcp_write_was_committed(user, id, request_id, fingerprint) {
     Some(true) => return (Saved(current), [])
-    Some(false) => return (Invalid, [])
+    Some(false) => raise McpRequestConflict
     None => ()
   }
   if current.revision != expected_revision {

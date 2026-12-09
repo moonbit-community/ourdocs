@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -11,6 +11,7 @@ import test from 'node:test';
 const root = resolve(import.meta.dirname, '..');
 const serverExecutable = join(root, '_build/native/release/build/ourdocs/backend/server/server.exe');
 const seedExecutable = join(root, '_build/native/release/build/ourdocs/backend/seed/seed.exe');
+const cliExecutable = join(root, '_build/native/release/build/ourdocs/backend/cli/cli.exe');
 
 async function freePort() {
   const server = createServer();
@@ -44,6 +45,142 @@ function payload(response) {
 }
 
 const postgresDsn = process.env.OURDOCS_TEST_PG_DSN;
+
+async function verifyRestAndCli({ origin, cookie, token, readToken, documentId, createArgs, appendArgs, directory }) {
+  const api = origin + '/api/v1';
+  const noAuth = await fetch(api + '/spaces', { headers: { Cookie: cookie } });
+  assert.equal(noAuth.status, 401, 'web sessions do not authenticate the public API');
+  assert.match(noAuth.headers.get('www-authenticate'), /^Bearer\b/);
+  assert.equal(noAuth.headers.get('cache-control'), 'no-store');
+
+  const openapi = await (await fetch(api + '/openapi.json')).json();
+  assert.equal(openapi.info.version, '1.0.0');
+  assert.equal(openapi.components.securitySchemes.OurdocsBearer.scheme, 'bearer');
+  const operations = Object.values(openapi.paths).flatMap(path => Object.values(path));
+  assert.deepEqual(operations.map(operation => operation.operationId).sort(), [
+    'appendDocument', 'createDocument', 'listSpaces', 'readDocument', 'searchDocuments',
+  ]);
+  assert.ok(operations.every(operation => JSON.stringify(operation.security) === '[{"OurdocsBearer":[]}]'));
+  const append = openapi.paths['/api/v1/documents/{document_id}/append'].post;
+  assert.ok(append.requestBody.content['application/json'].schema.required.includes('expected_revision'));
+  assert.ok(append.responses['409']);
+  const docs = await fetch(api + '/docs');
+  assert.equal(docs.status, 200);
+  assert.match(docs.headers.get('content-type'), /text\/html/);
+  const html = await docs.text();
+  assert.match(html, /Ourdocs REST API v1/);
+  assert.match(html, /POST \/api\/v1\/documents\/\{document_id\}\/append/);
+
+  const request = async (path, status, { body, bearer = token } = {}) => {
+    const headers = { Authorization: 'Bearer ' + bearer };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const res = await fetch(api + path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await res.text();
+    assert.equal(res.status, status, path + ': ' + text);
+    return JSON.parse(text);
+  };
+  const spaces = await request('/spaces', 200, { bearer: readToken });
+  assert.deepEqual(spaces.spaces.map(choice => choice.space.id), ['product']);
+  const outside = await fetch(origin + '/api/spaces', {
+    method: 'POST',
+    headers: { Cookie: cookie, 'X-Ourdocs-Request': '1', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      request_id: '2'.repeat(32), name: 'Other token scope', description: 'Scope fixture',
+    }),
+  });
+  assert.equal(outside.status, 201);
+  const outsideSpace = (await outside.json()).id;
+  assert.ok(outsideSpace);
+  assert.equal(
+    (await request('/spaces/' + outsideSpace + '/documents?query=scope', 403)).error.code,
+    'space_scope',
+  );
+
+  const { space_id, ...createInput } = createArgs;
+  const searchPath = '/spaces/' + space_id + '/documents';
+  const docPath = '/documents/' + documentId;
+  const crossTransport = await request(searchPath, 200, { body: createInput });
+  assert.equal(crossTransport.document.id, documentId);
+  assert.equal(crossTransport.created, false);
+  assert.equal((await request(searchPath, 409, {
+    body: { ...createInput, title: 'Different input' },
+  })).error.code, 'idempotency_conflict');
+  assert.equal((await request(searchPath, 403, { body: createInput, bearer: readToken })).error.code, 'read_only');
+  assert.equal((await request(searchPath + '?query=violet&limit=0', 400)).error.code, 'invalid_request');
+  const results = await request(searchPath + '?query=violet%20marker', 200);
+  assert.ok(results.results.some(hit => hit.document_id === documentId));
+
+  const { document_id, ...appendInput } = appendArgs;
+  const applied = await request(docPath + '/append', 200, { body: appendInput });
+  assert.equal(applied.body_revision, 2, 'REST retries the existing MCP write');
+  const differentInput = await request(docPath + '/append', 409, {
+    body: { ...appendInput, markdown: 'A different append.' },
+  });
+  assert.equal(differentInput.error.code, 'idempotency_conflict');
+  const conflict = await request(docPath + '/append', 409, {
+    body: { ...appendInput, request_id: '3'.repeat(32) },
+  });
+  assert.equal(conflict.error.code, 'revision_conflict');
+  assert.equal(conflict.error.body_revision, 2);
+  assert.equal((await request('/documents/nonexistent', 404)).error.code, 'not_found');
+
+  const mediaError = await fetch(api + searchPath, {
+    method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: '{}',
+  });
+  assert.equal(mediaError.status, 415);
+
+  const oversized = await fetch(api + searchPath, {
+    method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...createInput, markdown: 'x'.repeat(4 * 1024 * 1024) }),
+  });
+  assert.equal(oversized.status, 413);
+
+  async function cli(args, { input = '', bearer = token, status = 0 } = {}) {
+    const child = spawn(cliExecutable, args, {
+      cwd: directory,
+      env: { ...process.env, OURDOCS_URL: origin, OURDOCS_TOKEN: bearer },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8').on('data', data => { stdout += data; });
+    child.stderr.setEncoding('utf8').on('data', data => { stderr += data; });
+    child.stdin.end(input);
+    const [code] = await once(child, 'close');
+    assert.equal(code, status, stderr);
+    return { stdout, stderr };
+  }
+
+  const sample = 'A REST CLI fixture with 中文 + # &.';
+  const cliArgs = ['create', 'product', '--title', 'CLI fixture', '--request-id', '4'.repeat(32)];
+  const cliCreated = JSON.parse((await cli(cliArgs, { input: sample })).stdout);
+  assert.equal(cliCreated.created, true);
+  const cliID = cliCreated.document.id;
+  assert.equal(JSON.parse((await cli(cliArgs, { input: sample })).stdout).document.id, cliID);
+  const cliSearch = JSON.parse((await cli(['search', 'product', '中文 + # &'])).stdout);
+  assert.ok(cliSearch.results.some(hit => hit.document_id === cliID));
+  const cliRead = await cli(['read', cliID, '--markdown'], { bearer: readToken });
+  assert.match(cliRead.stdout, /中文/);
+  const file = join(directory, 'append.md');
+  await writeFile(file, 'Added by the CLI.');
+  const cliAppend = ['append', cliID, '--revision', '1', '--request-id', '5'.repeat(32), '--file', file];
+  const cliDenied = await cli(cliAppend, { bearer: readToken, status: 1 });
+  assert.equal(cliDenied.stdout, '');
+  assert.equal(JSON.parse(cliDenied.stderr).error.code, 'read_only');
+  assert.equal(JSON.parse((await cli(cliAppend)).stdout).body_revision, 2);
+  const readBack = await request('/documents/' + cliID, 200);
+  assert.match(readBack.markdown, /Added by the CLI/);
+  assert.deepEqual(
+    JSON.parse((await cli(['spaces', '--url', origin + '/'], { bearer: readToken })).stdout).spaces
+      .map(choice => choice.space.id),
+    ['product'],
+  );
+}
+
 
 test(`Ourdocs MCP enforces transport and token scopes with ${postgresDsn ? 'PostgreSQL' : 'SQLite'}`, async t => {
   await mkdir(join(root, '.preview'), { recursive: true });
@@ -278,6 +415,10 @@ test(`Ourdocs MCP enforces transport and token scopes with ${postgresDsn ? 'Post
   assert.equal(deniedWriteResponse.status, 200);
   assert.equal((await deniedWriteResponse.json()).result.isError, true);
 
+  await t.test('REST, OpenAPI and native CLI share the MCP permission and write model', async () => {
+    await verifyRestAndCli({ origin, cookie, token, readToken, documentId, createArgs, appendArgs, directory });
+  });
+
   const stdio = spawn(serverExecutable, ['mcp-stdio'], {
     cwd: root,
     env: { ...env, OURDOCS_MCP_TOKEN: readToken },
@@ -325,6 +466,8 @@ test(`Ourdocs MCP enforces transport and token scopes with ${postgresDsn ? 'Post
   assert.equal(revoke.status, 200);
   const revoked = await post(rpcRequest('tools/list', {}));
   assert.equal(revoked.status, 401);
+  const revokedRest = await fetch(origin + '/api/v1/spaces', { headers: { Authorization: auth } });
+  assert.equal(revokedRest.status, 401);
   const revokeReadToken = await fetch(origin + `/api/account/mcp-tokens/${readTokenRecord.info.id}`, {
     method: 'DELETE',
     headers: { Cookie: cookie, 'X-Ourdocs-Request': '1' },

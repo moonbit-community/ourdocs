@@ -579,6 +579,7 @@ async fn main {
     document_comment_routes(ctx, db)
     notification_routes(ctx, db)
     register_mcp_route(ctx, db, origins, rooms)
+    register_rest_api(ctx, db, rooms)
     // Never serve the SPA as a successful response to a missing API endpoint.
     ctx.get("/api/*path", (_req, res) => {
       res.send_json(
