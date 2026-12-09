@@ -110,26 +110,32 @@ extern "js" fn comment_heading_key_target(event : @dom.KeyboardEvent) -> Bool =
   #|event => event.target === event.currentTarget
 
 ///|
-extern "js" fn comment_text_pointer_in_card(event : @dom.FocusEvent) -> Bool =
+extern "js" fn comment_pointer_in_card(event : @dom.FocusEvent) -> Bool =
   #|event => {
-  #|  const card = event.target.closest('.comment-card[data-comment-thread]');
-  #|  return card?.dataset.commentTextPointer === 'true';
+  #|  return event.target.closest('.comments-dialog')?.hasAttribute('data-comment-pointer') ?? false;
   #|}
 
 ///|
-extern "js" fn after_comment_pointer_end(callback : () -> Unit) -> Unit =
-  #|callback => {
+extern "js" fn after_comment_pointer_end(
+  event : @dom.FocusEvent,
+  callback : () -> Unit,
+) -> Unit =
+  #|(event, callback) => {
+  #|  const input = event.target;
+  #|  const pointer = input.closest('.comments-dialog')?.dataset.commentPointer;
   #|  const controller = new AbortController();
-  #|  const finish = () => {
+  #|  const finish = event => {
+  #|    if (event && String(event.pointerId) !== pointer) return;
   #|    controller.abort();
-  #|    requestAnimationFrame(callback);
+  #|    // Let the click activate its card before closing the old composer.
+  #|    requestAnimationFrame(() => {
+  #|      if (document.activeElement !== input) callback();
+  #|    });
   #|  };
-  #|  document.addEventListener('pointerup', finish, {
-  #|    capture: true, once: true, signal: controller.signal,
-  #|  });
-  #|  document.addEventListener('pointercancel', finish, {
-  #|    capture: true, once: true, signal: controller.signal,
-  #|  });
+  #|  if (pointer === undefined) return finish();
+  #|  const options = { capture: true, signal: controller.signal };
+  #|  document.addEventListener('pointerup', finish, options);
+  #|  document.addEventListener('pointercancel', finish, options);
   #|}
 
 ///|
@@ -335,16 +341,17 @@ extern "js" fn watch_comments(
   #|    if (event.target.id === editor) openMarker(event.detail);
   #|  }, options);
   #|  document.addEventListener('pointerdown', event => {
-  #|    if (!(event.target instanceof Element) || !event.target.closest('.comment-message-text')) return;
+  #|    if (!event.isPrimary || !(event.target instanceof Element)) return;
   #|    const card = event.target.closest('.comment-card[data-comment-thread]');
-  #|    if (card) card.dataset.commentTextPointer = 'true';
+  #|    const panel = card?.closest('.comments-dialog');
+  #|    if (panel?.id === id) panel.dataset.commentPointer = String(event.pointerId);
   #|  }, { ...options, capture: true });
-  #|  const clearCommentTextPointer = () => {
-  #|    document.querySelectorAll('.comment-card[data-comment-text-pointer]')
-  #|      .forEach(card => delete card.dataset.commentTextPointer);
+  #|  const clearCommentPointer = event => {
+  #|    const panel = document.getElementById(id);
+  #|    if (panel?.dataset.commentPointer === String(event.pointerId)) delete panel.dataset.commentPointer;
   #|  };
-  #|  document.addEventListener('pointerup', clearCommentTextPointer, options);
-  #|  document.addEventListener('pointercancel', clearCommentTextPointer, options);
+  #|  document.addEventListener('pointerup', clearCommentPointer, options);
+  #|  document.addEventListener('pointercancel', clearCommentPointer, options);
   #|  window.addEventListener('online', refresh, options);
   #|  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); }, options);
   #|  return () => {

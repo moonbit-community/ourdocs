@@ -363,15 +363,12 @@ fn comment_composer(
             .bind(element => element.closest(".comment-composer"))
             is Some(_) {
             @rabbita.none
-          } else if comment_text_pointer_in_card(event) {
-            @cmd.custom_cmd(
-              scheduler => {
-                after_comment_pointer_end(() => {
-                  scheduler.add(emit(ReplyComposerBlurred(reply_thread)))
-                })
-              },
-              kind=@cmd.after_render,
-            )
+          } else if comment_pointer_in_card(event) {
+            @cmd.custom_cmd(scheduler => {
+              after_comment_pointer_end(event, () => {
+                scheduler.add(emit(ReplyComposerBlurred(reply_thread)))
+              })
+            })
           } else {
             emit(ReplyComposerBlurred(reply_thread))
           }

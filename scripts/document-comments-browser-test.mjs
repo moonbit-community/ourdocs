@@ -864,6 +864,15 @@ try {
   assert.equal(await card(alice, anchored).getAttribute('data-comment-active'), 'true');
   assert.equal(await card(alice, second).getAttribute('data-comment-active'), 'false');
   assert.equal(await aliceReply.count(), 1);
+  await cardHeading(alice, second).click({ delay: 100 });
+  await card(alice, second).and(alice.locator('[data-comment-active="true"]')).waitFor();
+  assert.equal(await card(alice, anchored).getAttribute('data-comment-active'), 'false');
+  await expectHighlightedQuote(alice, secondQuote);
+  await cardHeading(alice, anchored).locator('.comment-message-text').click({ delay: 100 });
+  await card(alice, anchored).and(alice.locator('[data-comment-active="true"]')).waitFor();
+  await activeReply.waitFor();
+  assert.equal(await activeReply.inputValue(), 'Keep this draft with the retention discussion.');
+  assert.ok(await activeReply.evaluate(element => element === document.activeElement));
   const readingPosition = () => surface(alice).evaluate(editor => editor.closest('[data-editor-scrollport]').scrollTop);
   const positionBeforePreview = await readingPosition();
   await secondQuotePreview.hover();
