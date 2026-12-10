@@ -84,6 +84,14 @@ if [ "$(source_git rev-parse "refs/heads/$branch")" != "$revision" ]; then
   printf 'OURDOCS_DEPLOY_SUPERSEDED:%s\n' "$revision"
   exit 0
 fi
+release="$OURDOCS_ROOT/releases/$revision"
+# Do not overwrite a previous immutable release when retrying a failed switch.
+if [ -d "$release" ]; then
+  [ "$(cat "$release/REVISION")" = "$revision" ]
+else
+  mv "$work/release" "$release"
+  chmod -R a+rX,go-w "$release"
+fi
 runtime_config=${OURDOCS_RUNTIME_CONFIG:-/etc/ourdocs/runtime.env}
 backup_service=${OURDOCS_PG_BACKUP_SERVICE:-}
 if [ ! -r "$runtime_config" ]; then
@@ -100,7 +108,7 @@ elif [ -n "$backup_service" ]; then
   printf 'Set OURDOCS_PG_DSN before configuring PostgreSQL backups.\n' >&2
   exit 1
 fi
-if [ -n "$current" ]; then
+if [ -n "$current" ] && [ -f "$release/DB_MIGRATIONS" ]; then
   service_stopped=1
   systemctl stop ourdocs.service
 fi
@@ -206,27 +214,19 @@ if metadata is not None:
 PYTHON
   chmod 600 "$backup"
 fi
-release="$OURDOCS_ROOT/releases/$revision"
-# Do not overwrite a previous immutable release when retrying a failed switch.
-if [ -d "$release" ]; then
-  [ "$(cat "$release/REVISION")" = "$revision" ]
-else
-  mv "$work/release" "$release"
-  chmod -R a+rX,go-w "$release"
-fi
-printf 'OURDOCS_MIGRATE_DATABASE:%s\n' "$revision"
-if ! systemd-run --quiet --wait --pipe --collect \
-  --uid=ourdocs \
-  --gid=ourdocs \
-  --unit="ourdocs-migrate-$revision" \
-  --property="EnvironmentFile=$runtime_config" \
-  --setenv="OURDOCS_EXPECT_DB=$OURDOCS_DATABASE" \
-  "$release/server.exe" migrate-database; then
-  exit 1
+if [ -f "$release/DB_MIGRATIONS" ]; then
+  printf 'OURDOCS_MIGRATE_DATABASE:%s\n' "$revision"
+  systemd-run --quiet --wait --pipe --collect \
+    --uid=ourdocs \
+    --gid=ourdocs \
+    --unit="ourdocs-migrate-$revision" \
+    --property="EnvironmentFile=$runtime_config" \
+    --setenv="OURDOCS_EXPECT_DB=$OURDOCS_DATABASE" \
+    "$release/server.exe" migrate-database
 fi
 switch_to() {
-  ln -sfn "$1" "$OURDOCS_ROOT/current.next"
-  mv -Tf "$OURDOCS_ROOT/current.next" "$OURDOCS_ROOT/current"
+  ln -sfn "$1" "$OURDOCS_ROOT/current.next" \
+    && mv -Tf "$OURDOCS_ROOT/current.next" "$OURDOCS_ROOT/current"
 }
 healthy() {
   curl --fail --silent --show-error --max-time 5 "$health_url/api/health" >/dev/null \

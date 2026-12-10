@@ -42,6 +42,7 @@ case " $* " in
     printf 'binary' > "$output/server.exe"; chmod +x "$output/server.exe"
     cp "$output/server.exe" "$output/seed.exe"
     printf 'app' > "$output/public/app.js"
+    ${options.legacyRelease ? ':' : 'touch "$output/DB_MIGRATIONS"'}
     touch "$TEST_BUILT" ;;
   *) exit 2 ;;
 esac
@@ -123,6 +124,18 @@ test('database migration failure restores the previous service without switching
   assert.ok(f.events().indexOf('migration:') < f.events().indexOf('service:start'));
   assert.match(f.events(), /service:start ourdocs.service/);
   assert.doesNotMatch(f.events(), /service:restart/);
+});
+
+test('updated controller can still deploy releases without a database migration command', t => {
+  const f = fixture(t, { legacyRelease: true });
+  const database = join(f.dir, 'live.sqlite');
+  createSqliteDatabase(database, 'CREATE TABLE edits(value TEXT);');
+  configureDatabase(f, database);
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(f.current(), join(f.root, 'releases', nextSha));
+  assert.match(f.events(), /backup\nservice:restart ourdocs.service/);
+  assert.doesNotMatch(f.events(), /migration:|service:stop/);
 });
 
 test('failed release activation restarts the previous service after migration', t => {

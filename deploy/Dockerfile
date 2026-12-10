@@ -39,6 +39,7 @@ RUN test -n "$OURDOCS_REVISION" \
     && cp _build/js/release/build/ourdocs/frontend/main/main.js /out/public/app.js \
     && node scripts/syntax-assets.mjs /out/public \
     && node scripts/shell-assets.mjs /out/public \
+    && touch /out/DB_MIGRATIONS \
     && printf '%s\n' "$OURDOCS_REVISION" > /out/REVISION \
     && printf '{"revision":"%s"}\n' "$OURDOCS_REVISION" > /out/public/version.json
 FROM scratch AS release
