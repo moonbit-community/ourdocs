@@ -1324,11 +1324,13 @@ extern "js" fn attach_tables(
   #|       bottom: Math.max(...rects.map(box => box.bottom)),
   #|     };
   #|     const gap = 8;
-  #|     const columns = columnsFor(grid.closest('[data-table-id]'))?.getBoundingClientRect();
-  #|     // Clear the column controls when the preferred position would cover them.
-  #|     const toolbarBottom = rect.top - gap;
-  #|     if (columns?.height && toolbarBottom > columns.top &&
-  #|         toolbarBottom - toolbar.offsetHeight < columns.bottom) rect.top = columns.top;
+  #|     if (root.dataset.gridAxis === 'cells') {
+  #|       const columns = columnsFor(grid.closest('[data-table-id]'))?.getBoundingClientRect();
+  #|       // Keep column selectors clickable when extending a cell selection.
+  #|       const toolbarBottom = rect.top - gap;
+  #|       if (columns?.height && toolbarBottom > columns.top &&
+  #|           toolbarBottom - toolbar.offsetHeight < columns.bottom) rect.top = columns.top;
+  #|     }
   #|     const parent = root.closest('[data-editor-ui]'), base = parent.getBoundingClientRect();
   #|     const name = `--${id}-grid-selection`;
   #|     if (!anchor?.isConnected) {
