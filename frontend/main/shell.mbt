@@ -7,6 +7,9 @@ fn authenticated_component(
   language : @rabbita.Val[String],
   locale : @rabbita.Val[@html.Html],
   visit_notification : @rabbita.Emit[(String, String, @rabbita.Cmd)],
+  visit_search_result : @rabbita.Emit[
+    (String, String, Array[SearchFragment], @rabbita.Cmd),
+  ],
   open_ids : Ref[OpenDocumentState],
   document_visited : Ref[@rabbita.Emit[OpenDocumentMsg]?],
 ) -> @rabbita.Val[@html.Html] {
@@ -97,9 +100,9 @@ fn authenticated_component(
       (id, _) => {
         let fragment = route.map(route => {
           if document_id(route.path) == Some(id) {
-            (route.fragment, route.activation)
+            (route.fragment, route.activation, route.matches)
           } else {
-            ("", 0)
+            ("", 0, [])
           }
         })
         reader_component(
@@ -128,7 +131,7 @@ fn authenticated_component(
         layout, layout_emit, notifications, join_invitation, panel_memory, shared,
         refresh_shared, open_documents, open_pages, document_metadata, metadata_changed,
         close_document, newly_created, export_state, export_emit, reveal_request,
-        set_reveal_request, visit_notification,
+        set_reveal_request, visit_search_result,
       )
     },
     by=id => id,
@@ -163,7 +166,9 @@ fn workspace_component(
   export_emit : @rabbita.Emit[ExportMsg],
   reveal_request : @rabbita.Val[Document?],
   set_reveal_request : @rabbita.Emit[(Document?) -> Document?],
-  visit_fragment : @rabbita.Emit[(String, String, @rabbita.Cmd)],
+  visit_fragment : @rabbita.Emit[
+    (String, String, Array[SearchFragment], @rabbita.Cmd),
+  ],
 ) -> @rabbita.Val[@html.Html] {
   let (search, search_emit) = search_component(user.id, emit(Expired))
   let search_view = search.view2(language, (state, language) => {

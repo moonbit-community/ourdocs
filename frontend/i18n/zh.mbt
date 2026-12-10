@@ -7,6 +7,8 @@ let zh_messages : Map[String, String] = {
   "search.loading": "正在搜索…",
   "search.empty": "此空间没有匹配的文档。",
   "search.failed": "搜索失败，请修改关键词后重试。",
+  "search.blockCount.other": "共 {count} 个匹配块",
+  "search.comment": "评论",
   "transfer.import": "导入 Markdown",
   "transfer.export": "导出 Markdown",
   "transfer.file": "Markdown 文件或含图 ZIP",

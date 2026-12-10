@@ -131,7 +131,6 @@ fn Store::seed_with_password_hasher(
   )
   self.ensure_demo_space_owners()
   self.initialize_document_order()
-  self.refresh_document_search()
   self.db.commit()
 }
 
@@ -199,4 +198,13 @@ fn Store::seed_document(
       self.publish_import_image(id, author, image, now)
     }
   }
+  self.index_document_blocks(
+    id,
+    leaves.map(leaf => (leaf.id, leaf.text)),
+    if rich_documents {
+      1
+    } else {
+      0
+    },
+  )
 }

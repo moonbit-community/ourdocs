@@ -44,7 +44,7 @@ async fn main {
     }
     let file = @fs.open(source, mode=ReadOnly)
     file.close()
-    let db = @store.Store::open_postgres(dsn)
+    let db = @store.Store::open_postgres_for_migration(dsn)
     defer db.close()
     let apply = args.last() == Some("--apply")
     let copied = db.import_sqlite_snapshot(source, apply~)
@@ -55,9 +55,26 @@ async fn main {
     println(result.stringify())
     return
   }
-  let db = @store.Store::open_configured(db_path)
+  if args is [_, "migrate-database"] {
+    if @env.get_env_var("OURDOCS_EXPECT_DB") is Some(expected) {
+      guard db_path == expected else {
+        fail("OURDOCS_DB does not match the deployment database path.")
+      }
+    }
+  }
+  let db = if args is [_, "migrate-database"] &&
+    @env.get_env_var("OURDOCS_PG_DSN") is Some(dsn) {
+    @store.Store::open_postgres_for_migration(dsn)
+  } else {
+    @store.Store::open_configured(db_path)
+  }
   defer db.close()
   match args {
+    [_, "migrate-database"] => {
+      let indexed = db.migrate_database()
+      println("Database migration complete. Indexed \{indexed} documents.")
+      return
+    }
     [_, "import-archive", directory] => {
       import_archive(db, db_path, directory, apply=false)
       return
@@ -72,7 +89,7 @@ async fn main {
     }
     [_, ..] if args.length() > 1 =>
       fail(
-        "Usage: server.exe [import-archive DIRECTORY [--apply] | migrate-sqlite BACKUP [--apply] | mcp-stdio]",
+        "Usage: server.exe [migrate-database | import-archive DIRECTORY [--apply] | migrate-sqlite BACKUP [--apply] | mcp-stdio]",
       )
     _ => ()
   }

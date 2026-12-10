@@ -21,11 +21,7 @@ let notification_schema : String =
 let mention_cooldown_seconds = 300
 
 ///|
-fn Store::initialize_notifications(self : Store) -> Unit raise {
-  self.db.begin_write()
-  let mut committed = false
-  defer (if !committed { self.db.rollback() catch { _ => () } })
-  self.db.exec_script(notification_schema)
+fn Store::upgrade_sqlite_notifications(self : Store) -> Unit raise {
   // Existing inbox entries are already delivered. A zero deadline preserves
   // their visibility and prevents a later edit from canceling them.
   if self.db
@@ -48,10 +44,7 @@ fn Store::initialize_notifications(self : Store) -> Unit raise {
       "ALTER TABLE document_mentions ADD COLUMN todo_preview TEXT NOT NULL DEFAULT '';",
     )
   }
-  self.db.exec_script(mention_email_schema)
-  self.initialize_comment_notifications()
-  self.db.commit()
-  committed = true
+  self.upgrade_sqlite_comment_notifications()
 }
 
 ///|

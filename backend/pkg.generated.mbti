@@ -327,6 +327,8 @@ pub(all) struct DocumentSearchResult {
   title_match : Array[SearchFragment]
   snippet : Array[SearchFragment]
   comment_thread : String?
+  blocks : Array[SearchBlockMatch]
+  comment : SearchCommentMatch?
 }
 
 #derive(@json.ToJson)
@@ -487,6 +489,18 @@ pub(all) enum SaveResult {
 }
 
 #derive(@json.ToJson)
+pub(all) struct SearchBlockMatch {
+  block_id : String
+  snippet : Array[SearchFragment]
+}
+
+#derive(@json.ToJson)
+pub(all) struct SearchCommentMatch {
+  thread : String
+  snippet : Array[SearchFragment]
+}
+
+#derive(@json.ToJson)
 pub(all) struct SearchFragment {
   text : String
   matched : Bool
@@ -616,6 +630,7 @@ pub fn Store::mcp_tokens(Self, User) -> Array[McpTokenInfo] raise
 pub fn Store::mention_avatar(Self, User, String, String) -> Bytes? raise
 pub fn Store::mention_candidates(Self, User, String, String) -> Array[MentionCandidate] raise
 pub fn Store::mention_profile(Self, User, String, String) -> MentionProfile? raise
+pub fn Store::migrate_database(Self) -> Int32 raise
 pub fn Store::migration_space_owner(Self, String, String) -> User raise
 pub fn Store::move_document_to_folder(Self, User, String, String?, before? : String?) -> Unit raise
 pub fn Store::needs_seed(Self) -> Bool raise
@@ -624,6 +639,7 @@ pub fn Store::notifications(Self, User, Int64, Bool, summary? : Bool, include_co
 pub fn Store::open(String) -> Self raise
 pub fn Store::open_configured(String) -> Self raise
 pub fn Store::open_postgres(String) -> Self raise
+pub fn Store::open_postgres_for_migration(String) -> Self raise
 pub fn Store::owns_space(Self, User, String) -> Bool raise
 pub fn Store::patch_preference(Self, User, String, String) -> AccountSettings raise
 pub fn Store::pinned_documents(Self, User) -> Array[Document] raise

@@ -39,6 +39,7 @@ if [ "$action" = check ] && [ -f "$OURDOCS_STATE/failed" ]; then
     exit 0
   fi
 fi
+service_stopped=0
 if [ -n "$current" ] && [ -f "$current/REVISION" ]; then
   source_git merge-base --is-ancestor "$(cat "$current/REVISION")" "$revision" || {
     printf 'Refusing a rewritten deployment branch. Pause CD and inspect the requested rollback.\n' >&2
@@ -50,6 +51,9 @@ cleanup() {
   result=$?
   trap - EXIT
   if [ "$result" -ne 0 ]; then
+    if [ "$service_stopped" = 1 ] && [ -n "$current" ]; then
+      systemctl start ourdocs.service || true
+    fi
     printf '%s %s\n' "$revision" "$(date +%s)" > "$OURDOCS_STATE/failed"
     printf 'OURDOCS_DEPLOY_FAILED:%s\n' "$revision" >&2
   fi
@@ -80,8 +84,20 @@ if [ "$(source_git rev-parse "refs/heads/$branch")" != "$revision" ]; then
   printf 'OURDOCS_DEPLOY_SUPERSEDED:%s\n' "$revision"
   exit 0
 fi
+release="$OURDOCS_ROOT/releases/$revision"
+# Do not overwrite a previous immutable release when retrying a failed switch.
+if [ -d "$release" ]; then
+  [ "$(cat "$release/REVISION")" = "$revision" ]
+else
+  mv "$work/release" "$release"
+  chmod -R a+rX,go-w "$release"
+fi
 runtime_config=${OURDOCS_RUNTIME_CONFIG:-/etc/ourdocs/runtime.env}
 backup_service=${OURDOCS_PG_BACKUP_SERVICE:-}
+if [ ! -r "$runtime_config" ]; then
+  printf 'Missing runtime configuration: %s\n' "$runtime_config" >&2
+  exit 1
+fi
 if [ -f "$runtime_config" ] &&
   grep -Eq '^[[:space:]]*OURDOCS_PG_DSN[[:space:]]*=' "$runtime_config"; then
   if [ -z "$backup_service" ]; then
@@ -91,6 +107,10 @@ if [ -f "$runtime_config" ] &&
 elif [ -n "$backup_service" ]; then
   printf 'Set OURDOCS_PG_DSN before configuring PostgreSQL backups.\n' >&2
   exit 1
+fi
+if [ -n "$current" ] && [ -f "$release/DB_MIGRATIONS" ]; then
+  service_stopped=1
+  systemctl stop ourdocs.service
 fi
 if [ -n "$backup_service" ] || [ -f "$OURDOCS_DATABASE" ]; then
   suffix=sqlite
@@ -194,17 +214,19 @@ if metadata is not None:
 PYTHON
   chmod 600 "$backup"
 fi
-release="$OURDOCS_ROOT/releases/$revision"
-# Do not overwrite a previous immutable release when retrying a failed switch.
-if [ -d "$release" ]; then
-  [ "$(cat "$release/REVISION")" = "$revision" ]
-else
-  mv "$work/release" "$release"
-  chmod -R a+rX,go-w "$release"
+if [ -f "$release/DB_MIGRATIONS" ]; then
+  printf 'OURDOCS_MIGRATE_DATABASE:%s\n' "$revision"
+  systemd-run --quiet --wait --pipe --collect \
+    --uid=ourdocs \
+    --gid=ourdocs \
+    --unit="ourdocs-migrate-$revision" \
+    --property="EnvironmentFile=$runtime_config" \
+    --setenv="OURDOCS_EXPECT_DB=$OURDOCS_DATABASE" \
+    "$release/server.exe" migrate-database
 fi
 switch_to() {
-  ln -sfn "$1" "$OURDOCS_ROOT/current.next"
-  mv -Tf "$OURDOCS_ROOT/current.next" "$OURDOCS_ROOT/current"
+  ln -sfn "$1" "$OURDOCS_ROOT/current.next" \
+    && mv -Tf "$OURDOCS_ROOT/current.next" "$OURDOCS_ROOT/current"
 }
 healthy() {
   curl --fail --silent --show-error --max-time 5 "$health_url/api/health" >/dev/null \
@@ -221,7 +243,10 @@ rollback() {
     rm -f "$OURDOCS_ROOT/current"
   fi
 }
-switch_to "$release"
+if ! switch_to "$release"; then
+  exit 1
+fi
+service_stopped=0
 if ! systemctl restart ourdocs.service; then
   rollback
   exit 1

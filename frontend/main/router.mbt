@@ -2,7 +2,7 @@
 enum RouteMsg {
   Navigate(@url.UrlRequest)
   Changed(@url.Url)
-  VisitNotification(String, String, @rabbita.Cmd)
+  VisitFragment(String, String, Array[SearchFragment], @rabbita.Cmd)
 }
 
 ///|
@@ -11,6 +11,7 @@ priv struct RouteLocation {
   path : String
   fragment : String
   activation : Int32
+  matches : Array[SearchFragment]
 }
 
 ///|
@@ -18,9 +19,17 @@ fn route_location(
   path : String,
   fragment : String,
   activation : Int32,
+  matches~ : Array[SearchFragment] = [],
 ) -> RouteLocation {
-  let fragment = if path.has_prefix("/documents/") &&
-    (fragment.has_prefix("mention-") || fragment.has_prefix("comment-")) {
+  let fragment = if document_id(path) is None {
+    ""
+  } else if fragment.has_prefix("block-") {
+    if decode_block_fragment(fragment[6:].to_owned()).is_empty() {
+      ""
+    } else {
+      fragment
+    }
+  } else if fragment.has_prefix("mention-") || fragment.has_prefix("comment-") {
     let id = fragment[8:].to_owned()
     if id.length() == 32 &&
       id.iter().all(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
@@ -31,7 +40,7 @@ fn route_location(
   } else {
     ""
   }
-  { path, fragment, activation, }
+  { path, fragment, activation, matches, }
 }
 
 ///|
@@ -41,6 +50,7 @@ fn router_component(
 ) -> (
   @rabbita.Val[RouteLocation],
   @rabbita.Emit[(String, String, @rabbita.Cmd)],
+  @rabbita.Emit[(String, String, Array[SearchFragment], @rabbita.Cmd)],
 ) {
   fn visit(path : String) -> @rabbita.Cmd {
     match (document_id(path), document_visited.val) {
@@ -52,7 +62,7 @@ fn router_component(
     init=_ => (route_location(pathname(), location_hash(), 0), @rabbita.none),
     update=(route, msg, _) => {
       match msg {
-        VisitNotification(path, fragment, mark_read) => {
+        VisitFragment(path, fragment, matches, on_visit) => {
           if path != route.path &&
             !document_navigation_allowed(open_ids.val, path) {
             return (route, @rabbita.none)
@@ -63,10 +73,10 @@ fn router_component(
             @nav.push_url(path + "#" + fragment)
           }
           (
-            route_location(path, fragment, route.activation + 1),
+            route_location(path, fragment, route.activation + 1, matches~),
             @rabbita.batch([
               navigate,
-              mark_read,
+              on_visit,
               if path != route.path {
                 visit(path)
               } else {
@@ -120,7 +130,7 @@ fn router_component(
             url.fragment.unwrap_or(""),
             route.activation,
           )
-          if next == route {
+          if next.path == route.path && next.fragment == route.fragment {
             (route, @rabbita.none)
           } else if next.path == route.path {
             (next, @rabbita.none)
@@ -159,7 +169,11 @@ fn router_component(
       ])
     },
   )
-  (route, emit.map(event => VisitNotification(event.0, event.1, event.2)))
+  (
+    route,
+    emit.map(event => VisitFragment(event.0, event.1, [], event.2)),
+    emit.map(event => VisitFragment(event.0, event.1, event.2, event.3)),
+  )
 }
 
 ///|
@@ -182,7 +196,7 @@ fn document_id(path : String) -> String? {
 
 ///|
 fn document_fragment(
-  target : (String, Int32),
+  target : (String, Int32, Array[SearchFragment]),
   prefix : String,
 ) -> (String, Int32) {
   if target.0.has_prefix(prefix) {

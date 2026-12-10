@@ -91,30 +91,41 @@ fn Database::close(self : Database) -> Unit {
 }
 
 ///|
-/// Use a dedicated PostgreSQL database. Schema setup is transactional and
-/// protected by the same lock as Store maintenance commands.
+/// Open the configured PostgreSQL database without schema checks.
 pub fn Store::open_postgres(dsn : String) -> Store raise {
   let db = PostgreSQL(@postgres.Connection::open(dsn))
-  errdefer db.close()
+  { db, }
+}
+
+///|
+/// Initialize a new PostgreSQL database and verify its schema before applying
+/// explicit database migrations.
+pub fn Store::open_postgres_for_migration(dsn : String) -> Store raise {
+  let store = Store::open_postgres(dsn)
+  let db = store.db
   db.begin()
   let mut committed = false
   defer (if !committed { db.rollback() catch { _ => () } })
-  db.exec_script(
-    "CREATE TABLE IF NOT EXISTS ourdocs_schema (id integer PRIMARY KEY CHECK(id=1), version integer NOT NULL);",
-  )
-  match db.query("SELECT version FROM ourdocs_schema WHERE id=1", []) {
-    [] => {
-      db.exec_script(postgres_schema)
-      db.execute("INSERT INTO ourdocs_schema(id,version) VALUES(1,1)", [])
-      |> ignore
+  if db.query(
+      "SELECT CASE WHEN to_regclass('ourdocs_schema') IS NULL THEN 1 ELSE 0 END",
+      [],
+    )[0].int(0) ==
+    1 {
+    db.exec_script(
+      "CREATE TABLE ourdocs_schema (id integer PRIMARY KEY CHECK(id=1), version integer NOT NULL);",
+    )
+    db.exec_script(postgres_schema)
+    db.exec_script(mcp_token_schema)
+    store.install_document_search()
+    store.record_database_migration()
+    db.execute("INSERT INTO ourdocs_schema(id,version) VALUES(1,1)", [])
+    |> ignore
+  } else {
+    guard db.query("SELECT version FROM ourdocs_schema WHERE id=1", []) is [row] &&
+      row.int(0) == 1 else {
+      fail("Unsupported OurDocs PostgreSQL schema version.")
     }
-    [row] if row.int(0) == 1 => ()
-    _ => fail("Unsupported OurDocs PostgreSQL schema version.")
   }
-  db.exec_script(mcp_token_schema)
-  let store = { db, }
-  store.upgrade_postgres_comment_notifications()
-  store.refresh_document_search()
   db.commit()
   committed = true
   store

@@ -82,6 +82,7 @@
     "test:documents:mentions": "moon build --release && node scripts/document-mentions-browser-test.mjs",
     "test:documents:comments": "moon build --release && node scripts/document-comments-browser-test.mjs",
     "test:documents:outline": "node scripts/document-outline-browser-test.mjs",
+    "test:documents:search": "node scripts/document-search-browser-test.mjs",
     "test:folders:browser": "moon build --release && node scripts/folders-browser-test.mjs",
     "test:mcp": "moon build backend/server backend/seed backend/cli --release && node --test scripts/mcp-api-test.mjs",
     "test:documents:sharing": "moon build --release && node scripts/document-sharing-browser-test.mjs",

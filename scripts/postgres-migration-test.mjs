@@ -80,6 +80,7 @@ async function login(instance, username) {
 
 let old, next;
 try {
+  command(server, ['migrate-database'], postgres);
   command(seed, ['--preview-image', join(root, 'backend/seed/review-flow.png')], env);
   old = await start(env);
   const alice = await login(old, 'alice');
@@ -151,7 +152,8 @@ try {
   assert.equal(titleHits[0].id, created.body.id);
   assert.equal(titleHits[0].title_match.filter(part => part.matched).map(part => part.text).join(''), '迁移文档');
   const bodyHits = (await search('shared workspace')).body.results;
-  assert.ok(bodyHits.find(hit => hit.id === 'welcome')?.snippet.some(part => part.matched));
+  assert.ok(bodyHits.find(hit => hit.id === 'welcome')?.blocks
+    .some(block => block.block_id && block.snippet.some(part => part.matched)));
   await request(next, '/api/spaces/product/search?q=迁移文档', { cookie: bob, status: 404 });
   await request(next, '/api/spaces/engineering/search?q=迁移文档', { cookie: alice, status: 404 });
   for (let attempt = 0; attempt < 30; attempt++) {

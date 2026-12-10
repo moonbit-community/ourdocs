@@ -61,7 +61,7 @@ fn mounted_document_editor(
   owner : String,
   records : DraftBundle,
   access_lost : @rabbita.Cmd,
-  fragment : @rabbita.Val[(String, Int32)],
+  fragment : @rabbita.Val[(String, Int32, Array[SearchFragment])],
   expired : @rabbita.Cmd,
   export_emit : @rabbita.Emit[ExportMsg],
   panel_memory : DocumentPanelMemory,
@@ -380,7 +380,9 @@ fn mounted_document_editor(
         language,
         saved,
       )
-      let body = component.view5(initial_focus, image_notice, picker, jump, (
+      let block_jump = search_block_jump(editor, fragment)
+      let setup = initial_focus.map2(block_jump, (_, _) => ())
+      let body = component.view5(setup, image_notice, picker, jump, (
         view,
         _,
         notice,

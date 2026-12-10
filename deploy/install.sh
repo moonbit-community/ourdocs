@@ -6,7 +6,7 @@ repository=${1:?Usage: install.sh /absolute/path/to/compiler/ourdocs.git}
 [[ "$repository" = /* && "$repository" != *[[:space:]]* ]] || exit 2
 git -c safe.directory="$repository" --git-dir="$repository" rev-parse --verify refs/heads/main >/dev/null
 root=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-for tool in docker git curl python3 flock ffmpeg ffprobe; do command -v "$tool" >/dev/null; done
+for tool in docker git curl python3 flock systemd-run ffmpeg ffprobe; do command -v "$tool" >/dev/null; done
 getent group ourdocs >/dev/null || groupadd --system ourdocs
 id ourdocs >/dev/null 2>&1 || useradd --system --gid ourdocs --home-dir /var/lib/ourdocs --shell /usr/sbin/nologin ourdocs
 install -d -m 755 /srv/ourdocs /srv/ourdocs/releases /srv/ourdocs/acme

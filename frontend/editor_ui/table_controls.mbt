@@ -1323,6 +1323,14 @@ extern "js" fn attach_tables(
   #|       top: Math.min(...rects.map(box => box.top)),
   #|       bottom: Math.max(...rects.map(box => box.bottom)),
   #|     };
+  #|     const gap = 8;
+  #|     if (root.dataset.gridAxis === 'cells') {
+  #|       const columns = columnsFor(grid.closest('[data-table-id]'))?.getBoundingClientRect();
+  #|       // Keep column selectors clickable when extending a cell selection.
+  #|       const toolbarBottom = rect.top - gap;
+  #|       if (columns?.height && toolbarBottom > columns.top &&
+  #|           toolbarBottom - toolbar.offsetHeight < columns.bottom) rect.top = columns.top;
+  #|     }
   #|     const parent = root.closest('[data-editor-ui]'), base = parent.getBoundingClientRect();
   #|     const name = `--${id}-grid-selection`;
   #|     if (!anchor?.isConnected) {
@@ -1336,7 +1344,6 @@ extern "js" fn attach_tables(
   #|     set(anchor, 'top', px(rect.top - base.top + parent.scrollTop));
   #|     set(anchor, 'width', px(rect.right - rect.left));
   #|     set(anchor, 'height', px(rect.bottom - rect.top));
-  #|     const gap = 8;
   #|     toolbar.dataset.positioning = anchored ? 'anchor' : 'fallback';
   #|     set(toolbar, '--grid-anchor', name);
   #|     if (anchored) {

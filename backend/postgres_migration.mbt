@@ -124,13 +124,15 @@ pub fn Store::import_sqlite_snapshot(
   defer (if !committed { self.db.rollback() catch { _ => () } })
   let tables = self.db
     .query(
-      "SELECT tablename FROM pg_tables WHERE schemaname=current_schema() AND tablename NOT IN ('ourdocs_schema','document_search') ORDER BY tablename",
+      "SELECT tablename FROM pg_tables WHERE schemaname=current_schema() AND tablename NOT IN ('ourdocs_schema','database_migrations','document_search','document_search_blocks') ORDER BY tablename",
       [],
     )
     .map(row => row.text(0))
   for table in source_tables {
     guard table.has_prefix("sqlite_") ||
       table == "document_search" ||
+      table == "document_search_blocks" ||
+      table == "database_migrations" ||
       tables.contains(table) else {
       fail("Unexpected SQLite table: \{table}.")
     }
@@ -186,7 +188,7 @@ pub fn Store::import_sqlite_snapshot(
   |> ignore
   self.initialize_document_order()
   self.ensure_demo_space_owners()
-  self.refresh_document_search()
+  self.backfill_document_search() |> ignore
   let has_sqlite_sequences = source_tables.contains("sqlite_sequence")
   for table in migration_rowids {
     restart_migrated_identity(
