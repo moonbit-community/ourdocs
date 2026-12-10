@@ -159,8 +159,9 @@ test "upgrading comment notifications preserves read state and allocated IDs" {
     "DELETE FROM document_comment_notifications WHERE id = 2;",
   )
   let before = store.notifications(alice, 0L, false, include_comments=true).items[0]
-  store.initialize_notifications()
-  store.initialize_notifications()
+  store.db.execute("DELETE FROM database_migrations", []) |> ignore
+  store.migrate_database() |> ignore
+  store.migrate_database() |> ignore
   let comment = store.post_document_comment(
     charlie,
     "welcome",
@@ -479,7 +480,8 @@ test "upgrading a legacy inbox keeps existing reminders visible" {
     [Text(charlie.id)],
   )
   |> ignore
-  store.initialize_notifications()
+  store.db.execute("DELETE FROM database_migrations", []) |> ignore
+  store.migrate_database() |> ignore
   let inbox = store.notifications(charlie, 0L, false)
   assert_eq(inbox.unread, 1)
   assert_eq(inbox.items.map(item => item.mention_id), ["legacy"])

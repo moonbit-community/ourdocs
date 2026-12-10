@@ -38,7 +38,7 @@ fn comment_mentions(text : String) -> Set[String] {
 }
 
 ///|
-fn Store::initialize_comment_notifications(self : Store) -> Unit raise {
+fn Store::upgrade_sqlite_comment_notifications(self : Store) -> Unit raise {
   let legacy = self.db.query(
       "SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'document_comment_notifications'",
       [],

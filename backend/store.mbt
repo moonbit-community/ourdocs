@@ -64,6 +64,29 @@ pub fn Store::open(path : String) -> Store raise {
     fail("Database schema is newer than this server supports.")
   }
   db.exec_script("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;")
+  let store = { db, }
+  if version < 2 {
+    db.begin_write()
+    errdefer (db.rollback() catch { _ => () })
+    if db
+      .query(
+        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='documents'",
+        [],
+      )
+      .is_empty() {
+      store.install_sqlite_schema()
+      store.install_document_search()
+      store.record_database_migration()
+      db.exec_script("PRAGMA user_version = 2;")
+    }
+    db.commit()
+  }
+  store
+}
+
+///|
+fn Store::install_sqlite_schema(self : Store) -> Unit raise {
+  let db = self.db
   db.exec_script(schema)
   db.exec_script(attachment_schema)
   db.exec_script(accounts_schema)
@@ -79,20 +102,9 @@ pub fn Store::open(path : String) -> Store raise {
   db.exec_script(document_comments_schema)
   db.exec_script(comment_import_schema)
   db.exec_script(document_import_schema)
-  let store = { db, }
-  store.initialize_notifications()
-  store.initialize_document_order()
-  store.ensure_demo_space_owners()
-  // Opening a release must not migrate an existing database irreversibly.
-  // Order support is activated transactionally by the first sorted save.
-  if version < 2 {
-    db.exec_script("PRAGMA user_version = 2;")
-  }
-  db.begin_write()
-  errdefer (db.rollback() catch { _ => () })
-  store.refresh_document_search()
-  db.commit()
-  store
+  db.exec_script(notification_schema)
+  db.exec_script(mention_email_schema)
+  db.exec_script(comment_notifications_schema)
 }
 
 ///|

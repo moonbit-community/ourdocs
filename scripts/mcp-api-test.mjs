@@ -199,6 +199,8 @@ test(`Ourdocs MCP enforces transport and token scopes with ${postgresDsn ? 'Post
   delete env.OURDOCS_ATTACHMENTS_CONFIG;
   delete env.OURDOCS_PG_DSN;
   if (postgresDsn) env.OURDOCS_PG_DSN = postgresDsn;
+  const migrated = spawnSync(serverExecutable, ['migrate-database'], { cwd: root, env, encoding: 'utf8' });
+  assert.equal(migrated.status, 0, migrated.stderr);
   const seeded = spawnSync(seedExecutable, [], { cwd: root, env, encoding: 'utf8' });
   assert.equal(seeded.status, 0, seeded.stderr);
   const child = spawn(serverExecutable, [], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });

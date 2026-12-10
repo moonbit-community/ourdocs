@@ -76,7 +76,10 @@ pub fn Store::create_document(
     [Text(user.id), Text(request_id), Text(id)],
   )
   |> ignore
-  guard self.document_state(user, id) is Some(_) else { return Missing }
+  guard self.read_or_initialize_document_state(user, id, in_transaction=true)
+    is Some(_) else {
+    return Missing
+  }
   let document = self.document_metadata(user, id).unwrap()
   self.db.commit()
   committed = true

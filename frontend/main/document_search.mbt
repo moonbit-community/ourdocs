@@ -17,8 +17,22 @@ struct SearchHit {
   id : String
   title : String
   title_match : Array[SearchFragment]
+  blocks : Array[SearchBlockMatch]
+  comment : SearchCommentMatch?
+}
+
+///|
+#derive(Eq, FromJson)
+struct SearchBlockMatch {
+  block_id : String
   snippet : Array[SearchFragment]
-  comment_thread : String?
+}
+
+///|
+#derive(Eq, FromJson)
+struct SearchCommentMatch {
+  thread : String
+  snippet : Array[SearchFragment]
 }
 
 ///|
@@ -70,12 +84,13 @@ extern "js" fn bind_search_keys() -> () -> Unit =
   #|    const dialog = document.getElementById('space-document-search');
   #|    if (!dialog?.open || !dialog.contains(event.target)) return;
   #|    const field = dialog.querySelector('input');
-  #|    const results = Array.from(dialog.querySelectorAll('[data-search-result]'));
+  #|    const results = Array.from(dialog.querySelectorAll('[data-search-result]'))
+  #|      .filter(result => result.getClientRects().length);
   #|    if (!results.length) return;
   #|    const index = results.indexOf(event.target);
   #|    if (event.key === 'Enter' && event.target === field) {
   #|      event.preventDefault();
-  #|      results[0].click();
+  #|      (results.find(result => result.matches('[data-search-primary]')) || results[0]).click();
   #|    } else if (event.key === 'ArrowDown' && (event.target === field || index >= 0)) {
   #|      event.preventDefault();
   #|      results[Math.min(index + 1, results.length - 1)].focus();
@@ -226,6 +241,137 @@ fn search_highlights(fragments : Array[SearchFragment]) -> @html.Html {
 }
 
 ///|
+fn search_result_link(
+  path : String,
+  fragment : String,
+  class_ : String,
+  primary : Bool,
+  visit_fragment : @rabbita.Emit[(String, String, @rabbita.Cmd)],
+  content : Array[@html.Html],
+) -> @html.Html {
+  let attrs = Attrs::build().data_set("search-result", "")
+  let attrs = if primary { attrs.data_set("search-primary", "") } else { attrs }
+  a(
+    class=class_ + " ui-focus-inset",
+    href=if fragment.is_empty() { path } else { path + "#" + fragment },
+    escape=!fragment.is_empty(),
+    attrs=attrs.on_click(event => {
+      if event.get_button() != 0 ||
+        event.get_meta_key() ||
+        event.get_ctrl_key() ||
+        event.get_shift_key() ||
+        event.get_alt_key() {
+        return @rabbita.none
+      }
+      let close = @rabbita.batch([
+        @modal.close(search_dialog_id),
+        @modal.close("workspace-sidebar-navigation"),
+      ])
+      if fragment.is_empty() {
+        close
+      } else {
+        event.prevent_default()
+        visit_fragment((path, fragment, close))
+      }
+    }),
+    content,
+  )
+}
+
+///|
+fn search_result_group(
+  hit : SearchHit,
+  language : String,
+  visit_fragment : @rabbita.Emit[(String, String, @rabbita.Cmd)],
+) -> @html.Html {
+  let path = "/documents/" + encoded(hit.id)
+  let title_matched = !hit.title_match.is_empty()
+  let title = search_result_link(
+    path,
+    "",
+    "space-search-result",
+    title_matched,
+    visit_fragment,
+    [
+      span(class="file-icon", icon("document")),
+      @html.strong(
+        if title_matched {
+          search_highlights(hit.title_match)
+        } else {
+          text(hit.title)
+        },
+      ),
+    ],
+  )
+  let blocks = hit.blocks.mapi((index, block) => {
+    @html.li(
+      search_result_link(
+        path,
+        "block-" + encoded(block.block_id),
+        "space-search-excerpt",
+        index == 0 && !title_matched,
+        visit_fragment,
+        [p(search_highlights(block.snippet))],
+      ),
+    )
+  })
+  let visible = blocks.length().min(3)
+  let comment = if hit.comment is Some(comment) {
+    @html.li(
+      search_result_link(
+        path,
+        "comment-" + encoded(comment.thread),
+        "space-search-excerpt space-search-comment",
+        blocks.is_empty() && !title_matched,
+        visit_fragment,
+        [
+          span(class="space-search-comment-kind", [
+            icon("comment"),
+            span(
+              class="space-search-comment-label",
+              @i18n.text(language, "search.comment"),
+            ),
+          ]),
+          p(search_highlights(comment.snippet)),
+        ],
+      ),
+    )
+  } else {
+    nothing
+  }
+  @html.li(class="space-search-group", [
+    title,
+    if visible > 0 {
+      @html.ul(class="space-search-excerpts", blocks[:visible].to_owned())
+    } else {
+      nothing
+    },
+    if blocks.length() > visible {
+      @html.details(class="space-search-more", [
+        @html.summary(
+          class="ui-focus-inset",
+          attrs=Attrs::build().data_set("search-result", ""),
+          [
+            icon("chevron-down"),
+            span(
+              @i18n.text(language, "search.blockCount", count=blocks.length()),
+            ),
+          ],
+        ),
+        @html.ul(blocks[visible:].to_owned()),
+      ])
+    } else {
+      nothing
+    },
+    if hit.comment is Some(_) {
+      @html.ul(class="space-search-excerpts", [comment])
+    } else {
+      nothing
+    },
+  ])
+}
+
+///|
 fn search_dialog(
   state : SearchState?,
   language : String,
@@ -292,64 +438,7 @@ fn search_dialog(
             ),
             @html.ul(
               state.results.map(hit => {
-                let path = "/documents/" + encoded(hit.id)
-                let fragment = hit.comment_thread.map(thread => {
-                  "comment-" + encoded(thread)
-                })
-                @html.li(
-                  a(
-                    class="space-search-result ui-focus-inset",
-                    href=path + fragment.map(value => "#" + value).unwrap_or(""),
-                    escape=fragment is Some(_),
-                    attrs=Attrs::build()
-                      .data_set("search-result", "")
-                      .on_click(event => {
-                        if event.get_meta_key() ||
-                          event.get_ctrl_key() ||
-                          event.get_shift_key() ||
-                          event.get_alt_key() {
-                          return @rabbita.none
-                        }
-                        let close = @rabbita.batch([
-                          @modal.close(search_dialog_id),
-                          @modal.close("workspace-sidebar-navigation"),
-                        ])
-                        match fragment {
-                          Some(fragment) => {
-                            event.prevent_default()
-                            visit_fragment((path, fragment, close))
-                          }
-                          None => close
-                        }
-                      }),
-                    [
-                      span(
-                        class="file-icon",
-                        icon(
-                          if hit.comment_thread is Some(_) {
-                            "comment"
-                          } else {
-                            "document"
-                          },
-                        ),
-                      ),
-                      div([
-                        @html.strong(
-                          if hit.title_match.is_empty() {
-                            text(hit.title)
-                          } else {
-                            search_highlights(hit.title_match)
-                          },
-                        ),
-                        if hit.snippet.is_empty() {
-                          nothing
-                        } else {
-                          p(search_highlights(hit.snippet))
-                        },
-                      ]),
-                    ],
-                  ),
-                )
+                search_result_group(hit, language, visit_fragment)
               }),
             ),
           ],

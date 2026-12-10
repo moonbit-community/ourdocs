@@ -380,7 +380,12 @@ fn mounted_document_editor(
         language,
         saved,
       )
-      let body = component.view5(initial_focus, image_notice, picker, jump, (
+      let block_jump = search_block_jump(
+        editor,
+        fragment.map(target => document_fragment(target, "block-")),
+      )
+      let setup = initial_focus.map2(block_jump, (_, _) => ())
+      let body = component.view5(setup, image_notice, picker, jump, (
         view,
         _,
         notice,

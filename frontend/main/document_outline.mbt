@@ -31,26 +31,35 @@ fn outline_headings(document : @core.Document) -> Array[OutlineHeading] {
 }
 
 ///|
+fn unfold_block_ancestors(
+  editor : @browser.Editor,
+  folded : Set[String],
+  block : String,
+) -> Array[@cmd.Cmd] {
+  let document = (editor.read)().document
+  folded
+  .iter()
+  .filter_map(parent => {
+    let section = document.heading_section(parent)
+    guard section.length() > 1 else { return None }
+    let content : @core.Document = { blocks: section[1:].to_owned(), }
+    if content.block(block) is Some(_) {
+      Some((editor.set_heading_fold)((parent, false)))
+    } else {
+      None
+    }
+  })
+  .to_array()
+}
+
+///|
 fn jump_to_heading(
   editor : @browser.Editor,
   folded : Set[String],
   outline : String,
   heading : String,
 ) -> @cmd.Cmd {
-  let document = (editor.read)().document
-  let commands = folded
-    .iter()
-    .filter_map(parent => {
-      let section = document.heading_section(parent)
-      guard section.length() > 1 else { return None }
-      let content : @core.Document = { blocks: section[1:].to_owned(), }
-      if content.block(heading) is Some(_) {
-        Some((editor.set_heading_fold)((parent, false)))
-      } else {
-        None
-      }
-    })
-    .to_array()
+  let commands = unfold_block_ancestors(editor, folded, heading)
   commands.push(
     @cmd.custom_cmd(
       _ => reveal_outline_heading(editor.id, outline, heading),

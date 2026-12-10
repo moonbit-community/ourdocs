@@ -174,6 +174,12 @@ type SaveStatus
 type SaveUpdateListener
 
 #derive(Eq, @json.FromJson)
+type SearchBlockMatch
+
+#derive(Eq, @json.FromJson)
+type SearchCommentMatch
+
+#derive(Eq, @json.FromJson)
 type SearchFragment
 
 #derive(Eq, @json.FromJson)

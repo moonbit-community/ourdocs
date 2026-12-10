@@ -245,7 +245,11 @@ pub fn Store::publish_import(
     [Text(id), Blob(state), Int(schema)],
   )
   |> ignore
-  self.index_document_text(id, session.view().snapshot.document.plain_text(), 1)
+  self.index_document_blocks(
+    id,
+    document_search_blocks(session.view().snapshot.document),
+    1,
+  )
   for image in images {
     self.publish_import_image(id, user.id, image, now)
   }
@@ -270,7 +274,8 @@ pub fn Store::export_snapshot(
   let mut committed = false
   defer (if !committed { self.db.rollback() catch { _ => () } })
   guard self.document_metadata(user, id) is Some(document) &&
-    self.document_state(user, id) is Some(state) else {
+    self.read_or_initialize_document_state(user, id, in_transaction=true)
+    is Some(state) else {
     raise TransferMissing
   }
   self.db.commit()

@@ -395,13 +395,14 @@ test "search backfill keeps titles available for unreadable document states" {
     .iter()
     .any(hit => hit.id == "welcome"),
   )
+  store.db.execute("DELETE FROM database_migrations", []) |> ignore
   let unreadable = b"\xff"
   store.db.execute(
     "UPDATE document_states SET state=?,revision=revision+1 WHERE document_id='welcome'",
     [Blob(unreadable)],
   )
   |> ignore
-  store.refresh_document_search()
+  assert_eq(store.migrate_database(), 1)
   assert_true(
     store
     .search_documents(alice, "product", "Welcome to our shared space")
@@ -421,6 +422,33 @@ test "search backfill keeps titles available for unreadable document states" {
     )[0].blob(0),
     unreadable,
   )
+  assert_eq(store.migrate_database(), 0)
+}
+
+///|
+test "search snippets clip at word boundaries and mark their omitted prefix" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed(rich_documents=true)
+  let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
+  let result = store
+    .search_documents(alice, "product", "flow")
+    .filter(hit => hit.id == "weekly-notes")[0]
+  let comment = result.comment.unwrap()
+  let excerpt = comment.snippet.map(part => part.text).join("")
+  assert_true(excerpt.has_prefix("… part of the review"))
+  assert_false(excerpt.has_prefix("t part"))
+  store.db.execute(
+    "UPDATE document_comment_messages SET body=? WHERE thread_id=?",
+    [Text("x".repeat(80) + "needle trailing"), Text(comment.thread)],
+  )
+  |> ignore
+  let long_word = store
+    .search_documents(alice, "product", "needle")
+    .filter(hit => hit.id == "weekly-notes")[0].comment.unwrap().snippet
+    .map(part => part.text)
+    .join("")
+  assert_true(long_word.has_prefix("… needle trailing"))
 }
 
 ///|
@@ -474,7 +502,13 @@ test "PostgreSQL preserves CRDT edits, conflicts, and mention occurrences" {
     hits
     .iter()
     .any(hit => {
-      hit.id == document.id && hit.snippet.iter().any(part => part.matched)
+      hit.id == document.id &&
+      hit.blocks
+      .iter()
+      .any(block => {
+        block.block_id == writer.view().snapshot.document.leaves()[0].id &&
+        block.snippet.iter().any(part => part.matched)
+      })
     }),
   )
   assert_true(

@@ -19,8 +19,15 @@ fn route_location(
   fragment : String,
   activation : Int32,
 ) -> RouteLocation {
-  let fragment = if path.has_prefix("/documents/") &&
-    (fragment.has_prefix("mention-") || fragment.has_prefix("comment-")) {
+  let fragment = if document_id(path) is None {
+    ""
+  } else if fragment.has_prefix("block-") {
+    if decode_block_fragment(fragment[6:].to_owned()).is_empty() {
+      ""
+    } else {
+      fragment
+    }
+  } else if fragment.has_prefix("mention-") || fragment.has_prefix("comment-") {
     let id = fragment[8:].to_owned()
     if id.length() == 32 &&
       id.iter().all(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {

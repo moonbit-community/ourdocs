@@ -18,6 +18,7 @@ function fixture(t, options = {}) {
   mkdirSync(join(root, 'releases'), { recursive: true });
   mkdirSync(state); mkdirSync(bin);
   const events = join(dir, 'events');
+  const python = spawnSync('sh', ['-c', 'command -v python3'], { encoding: 'utf8' }).stdout.trim();
   const tool = (name, source) => { const p = join(bin, name); writeFileSync(p, '#!/usr/bin/env bash\nset -eu\n' + source); chmodSync(p, 0o755); };
   tool('flock', 'exit 0\n');
   tool('git', `
@@ -46,11 +47,13 @@ case " $* " in
 esac
 `);
   tool('systemctl', 'echo "service:$*" >> "$TEST_EVENTS"\n');
+  tool('systemd-run', 'echo "migration:$*" >> "$TEST_EVENTS"\n[ "$TEST_MIGRATION_FAIL" != 1 ] || exit 1\n');
+  tool('python3', '[ "$1" != - ] || echo backup >> "$TEST_EVENTS"\nexec "$TEST_PYTHON" "$@"\n');
   tool('sleep', 'exit 0\n');
   // GNU readlink/mv are used by the production controller. Model their two
   // Linux-only flags so the same behavioral tests also run on macOS.
   tool('readlink', 'if [ "$1" = -f ]; then shift; fi\nexec /usr/bin/readlink "$@"\n');
-  tool('mv', 'if [ "$1" = -Tf ]; then python3 -c \'import os,sys; os.replace(sys.argv[1],sys.argv[2])\' "$2" "$3"; else exec /bin/mv "$@"; fi\n');
+  tool('mv', 'if [ "$1" = -Tf ]; then [ "$TEST_SWITCH_FAIL" != 1 ] || exit 1; python3 -c \'import os,sys; os.replace(sys.argv[1],sys.argv[2])\' "$2" "$3"; else exec /bin/mv "$@"; fi\n');
   tool('curl', `
 [ "$TEST_HEALTH_FAIL" != 1 ] || exit 22
 case " $* " in *version.json*) printf '{"revision":"${nextSha}"}' ;; *) printf '{"status":"ok"}' ;; esac
@@ -61,12 +64,35 @@ case " $* " in *version.json*) printf '{"revision":"${nextSha}"}' ;; *) printf '
     symlinkSync(current, join(root, 'current'));
   }
   const config = join(dir, 'config');
+  const runtime = join(dir, 'runtime.env');
+  writeFileSync(runtime, 'OURDOCS_DB=' + join(dir, 'absent.sqlite') + '\n');
   writeFileSync(config, `OURDOCS_SOURCE_REPOSITORY='${dir}/source.git'\nOURDOCS_ROOT='${root}'\nOURDOCS_STATE='${state}'\nOURDOCS_DATABASE='${dir}/absent.sqlite'\n`);
   const env = { ...process.env, PATH: bin + ':' + process.env.PATH, OURDOCS_DEPLOY_CONFIG: config,
+    OURDOCS_RUNTIME_CONFIG: runtime,
     TEST_EVENTS: events, TEST_BUILT: join(dir, 'built'), TEST_SUPERSEDED: options.superseded ? '1' : '0',
-    TEST_BUILD_FAIL: options.buildFail ? '1' : '0', TEST_HEALTH_FAIL: options.healthFail ? '1' : '0' };
+    TEST_PYTHON: python,
+    TEST_BUILD_FAIL: options.buildFail ? '1' : '0', TEST_HEALTH_FAIL: options.healthFail ? '1' : '0',
+    TEST_MIGRATION_FAIL: options.migrationFail ? '1' : '0',
+    TEST_SWITCH_FAIL: options.switchFail ? '1' : '0' };
   return { root, state, dir, config, run: (...args) => spawnSync('bash', [controller, ...(args.length ? args : ['check'])], { env, encoding: 'utf8' }),
     events: () => existsSync(events) ? readFileSync(events, 'utf8') : '', current: () => readlinkSync(join(root, 'current')) };
+}
+
+function configureDatabase(f, database) {
+  writeFileSync(f.config, readFileSync(f.config, 'utf8').replace(
+    /OURDOCS_DATABASE='[^']+'/,
+    `OURDOCS_DATABASE='${database}'`,
+  ));
+  writeFileSync(join(f.dir, 'runtime.env'), `OURDOCS_DB=${database}\n`);
+}
+
+function createSqliteDatabase(database, statements) {
+  const result = spawnSync('python3', ['-c', `
+import sqlite3, sys
+with sqlite3.connect(sys.argv[1]) as db:
+    db.executescript(sys.argv[2])
+`, database, statements], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
 }
 
 test('successful build switches to its exact immutable revision', t => {
@@ -75,6 +101,38 @@ test('successful build switches to its exact immutable revision', t => {
   assert.equal(f.current(), join(f.root, 'releases', nextSha));
   assert.match(result.stdout, new RegExp('OURDOCS_DEPLOY_OK:' + nextSha));
   assert.match(f.events(), /service:restart ourdocs.service/);
+  assert.match(f.events(), /migration:.*migrate-database/);
+  assert.match(f.events(), /--setenv=OURDOCS_EXPECT_DB=/);
+  assert.ok(f.events().indexOf('service:stop') < f.events().indexOf('migration:'));
+  assert.ok(f.events().indexOf('migration:') < f.events().indexOf('service:restart'));
+  assert.doesNotMatch(f.events(), /backup/);
+});
+
+test('database migration failure restores the previous service without switching releases', t => {
+  const f = fixture(t, { migrationFail: true });
+  const database = join(f.dir, 'live.sqlite');
+  createSqliteDatabase(database, 'CREATE TABLE edits(value TEXT);');
+  configureDatabase(f, database);
+  const result = f.run();
+  assert.equal(result.status, 1);
+  assert.equal(f.current(), join(f.root, 'releases', oldSha));
+  assert.match(f.events(), /migration:/);
+  assert.match(f.events(), /service:stop ourdocs.service/);
+  assert.ok(f.events().indexOf('service:stop') < f.events().indexOf('backup'));
+  assert.ok(f.events().indexOf('backup') < f.events().indexOf('migration:'));
+  assert.ok(f.events().indexOf('migration:') < f.events().indexOf('service:start'));
+  assert.match(f.events(), /service:start ourdocs.service/);
+  assert.doesNotMatch(f.events(), /service:restart/);
+});
+
+test('failed release activation restarts the previous service after migration', t => {
+  const f = fixture(t, { switchFail: true });
+  const result = f.run();
+  assert.equal(result.status, 1);
+  assert.equal(f.current(), join(f.root, 'releases', oldSha));
+  assert.ok(f.events().indexOf('migration:') < f.events().indexOf('service:start'));
+  assert.match(f.events(), /service:start ourdocs.service/);
+  assert.doesNotMatch(f.events(), /service:restart/);
 });
 
 test('activation retains immutable assets needed by pages on prior releases', t => {
@@ -207,7 +265,7 @@ c.execute('INSERT INTO attachment_objects VALUES (?, ?, ?, ?, ?)', ('s3-object',
 c.commit()
 `, database, objects, key], { encoding: 'utf8' });
   assert.equal(setup.status, 0, setup.stderr);
-  writeFileSync(f.config, readFileSync(f.config, 'utf8') + `OURDOCS_DATABASE='${database}'\n`);
+  configureDatabase(f, database);
   const result = f.run();
   assert.equal(result.status, 0, result.stderr);
   const backups = spawnSync('python3', ['-c', 'from pathlib import Path; import sys; print(next(Path(sys.argv[1]).glob("*.sqlite.attachments")))', join(f.root, 'backups')], { encoding: 'utf8' });
@@ -238,9 +296,10 @@ c.execute('INSERT INTO attachment_objects VALUES (?, ?, ?, ?, ?)', ('object', 'l
 c.commit()
 `, database, store, key], { encoding: 'utf8' });
     assert.equal(setup.status, 0, setup.stderr);
-    writeFileSync(f.config, readFileSync(f.config, 'utf8') + `OURDOCS_DATABASE='${database}'\n`);
+    configureDatabase(f, database);
     const result = f.run(); assert.equal(result.status, 1);
     assert.equal(f.current(), join(f.root, 'releases', oldSha));
     assert.doesNotMatch(f.events(), /service:restart/);
+    assert.match(f.events(), /service:start ourdocs.service/);
   }
 });

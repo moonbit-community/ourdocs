@@ -47,6 +47,16 @@ pub fn Store::document_state(
   user : User,
   id : String,
 ) -> DocumentState? raise {
+  self.read_or_initialize_document_state(user, id, in_transaction=false)
+}
+
+///|
+fn Store::read_or_initialize_document_state(
+  self : Store,
+  user : User,
+  id : String,
+  in_transaction~ : Bool,
+) -> DocumentState? raise {
   guard self.document_metadata(user, id) is Some(document) else { return None }
   let rows = self.db.query(
     "SELECT * FROM document_states WHERE document_id = ?",
@@ -54,6 +64,17 @@ pub fn Store::document_state(
   )
   if !rows.is_empty() {
     return Some(state_from_row(rows[0]))
+  }
+  if !in_transaction {
+    self.db.begin_write()
+    errdefer (self.db.rollback() catch { _ => () })
+    let state = self.read_or_initialize_document_state(
+      user,
+      id,
+      in_transaction=true,
+    )
+    self.db.commit()
+    return state
   }
   let blocks = self.legacy_blocks(id)
   let initial : @core.Document = if blocks.is_empty() {
@@ -79,7 +100,7 @@ pub fn Store::document_state(
     ],
   )
   if inserted.rows_affected == 1L {
-    self.index_document_text(id, initial.plain_text(), 1)
+    self.index_document_blocks(id, document_search_blocks(initial), 1)
   }
   Some(
     state_from_row(
@@ -252,8 +273,26 @@ fn Store::commit_document_update(
   |> ignore
   if document != previous_document {
     self.record_document_contribution(id, user)
+    self.index_document_blocks(
+      id,
+      document_search_blocks(document),
+      revision + 1,
+    )
+  } else {
+    // A storage-only revision can reuse the same block contents and positions.
+    // If the document has not been backfilled, index it on this save.
+    let indexed = self.db.execute(
+      "UPDATE document_search SET blocks_revision=? WHERE document_id=? AND blocks_revision=?",
+      [Int(revision + 1), Text(id), Int(revision)],
+    )
+    if indexed.rows_affected == 0L {
+      self.index_document_blocks(
+        id,
+        document_search_blocks(document),
+        revision + 1,
+      )
+    }
   }
-  self.index_document_text(id, document.plain_text(), revision + 1)
   if schema_version >= 11 {
     self.reconcile_mentions(
       user,
