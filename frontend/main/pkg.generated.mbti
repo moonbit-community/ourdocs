@@ -179,7 +179,7 @@ type SearchBlockMatch
 #derive(Eq, @json.FromJson)
 type SearchCommentMatch
 
-#derive(Eq, @json.FromJson)
+#derive(Eq, @json.FromJson, @json.ToJson)
 type SearchFragment
 
 #derive(Eq, @json.FromJson)

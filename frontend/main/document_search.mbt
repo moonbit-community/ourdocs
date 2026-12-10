@@ -5,7 +5,7 @@ let search_dialog_id = "space-document-search"
 let search_trigger_id : String = search_dialog_id + "-trigger"
 
 ///|
-#derive(Eq, FromJson)
+#derive(Eq, FromJson, ToJson)
 struct SearchFragment {
   text : String
   matched : Bool
@@ -246,8 +246,11 @@ fn search_result_link(
   fragment : String,
   class_ : String,
   primary : Bool,
-  visit_fragment : @rabbita.Emit[(String, String, @rabbita.Cmd)],
+  visit_fragment : @rabbita.Emit[
+    (String, String, Array[SearchFragment], @rabbita.Cmd),
+  ],
   content : Array[@html.Html],
+  matches~ : Array[SearchFragment] = [],
 ) -> @html.Html {
   let attrs = Attrs::build().data_set("search-result", "")
   let attrs = if primary { attrs.data_set("search-primary", "") } else { attrs }
@@ -271,7 +274,7 @@ fn search_result_link(
         close
       } else {
         event.prevent_default()
-        visit_fragment((path, fragment, close))
+        visit_fragment((path, fragment, matches, close))
       }
     }),
     content,
@@ -282,7 +285,9 @@ fn search_result_link(
 fn search_result_group(
   hit : SearchHit,
   language : String,
-  visit_fragment : @rabbita.Emit[(String, String, @rabbita.Cmd)],
+  visit_fragment : @rabbita.Emit[
+    (String, String, Array[SearchFragment], @rabbita.Cmd),
+  ],
 ) -> @html.Html {
   let path = "/documents/" + encoded(hit.id)
   let title_matched = !hit.title_match.is_empty()
@@ -312,6 +317,7 @@ fn search_result_group(
         index == 0 && !title_matched,
         visit_fragment,
         [p(search_highlights(block.snippet))],
+        matches=block.snippet,
       ),
     )
   })
@@ -376,7 +382,9 @@ fn search_dialog(
   state : SearchState?,
   language : String,
   emit : @rabbita.Emit[SearchMsg],
-  visit_fragment : @rabbita.Emit[(String, String, @rabbita.Cmd)],
+  visit_fragment : @rabbita.Emit[
+    (String, String, Array[SearchFragment], @rabbita.Cmd),
+  ],
 ) -> @html.Html {
   let title = @i18n.text(language, "search.open")
   @modal.view(

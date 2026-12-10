@@ -36,7 +36,7 @@ fn reader_component(
   focus_new : Ref[String?],
   on_saved : @rabbita.Emit[(String, String)],
   refresh_shared : @rabbita.Cmd,
-  fragment : @rabbita.Val[(String, Int32)],
+  fragment : @rabbita.Val[(String, Int32, Array[SearchFragment])],
   pending_invitation : Ref[SpaceJoinInvitation?],
   select_space : @rabbita.Emit[(String) -> String],
   export_emit : @rabbita.Emit[ExportMsg],

@@ -73,7 +73,7 @@ fn document_editor_component(
   focus_new : Ref[String?],
   owner : String,
   access_lost : @rabbita.Cmd,
-  fragment : @rabbita.Val[(String, Int32)],
+  fragment : @rabbita.Val[(String, Int32, Array[SearchFragment])],
   expired : @rabbita.Cmd,
   export_emit : @rabbita.Emit[ExportMsg],
   panel_memory : DocumentPanelMemory,

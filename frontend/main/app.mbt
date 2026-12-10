@@ -4,7 +4,7 @@ fn main {
   @rabbita.new(() => {
     let open_ids : Ref[OpenDocumentState] = { val: empty_open_documents, }
     let document_visited : Ref[@rabbita.Emit[OpenDocumentMsg]?] = { val: None, }
-    let (route, visit_notification) = router_component(
+    let (route, visit_notification, visit_search_result) = router_component(
       open_ids, document_visited,
     )
     let path = route.map(route => route.path)
@@ -20,8 +20,8 @@ fn main {
           language.view(language => loading_view(language, true))
         } else if state.user is Some(user) {
           authenticated_component(
-            user, session, emit, route, language, locale, visit_notification, open_ids,
-            document_visited,
+            user, session, emit, route, language, locale, visit_notification, visit_search_result,
+            open_ids, document_visited,
           )
         } else if state.error == "network" || state.error == "server" {
           language.view(language => {

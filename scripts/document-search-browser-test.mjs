@@ -21,9 +21,22 @@ async function search(page, keyword = query) {
   return group;
 }
 
-const highlight = (page, duration) => page.waitForFunction(duration =>
-  document.getAnimations().some(animation => animation.id === 'search-block-highlight' &&
-    animation.effect.getTiming().duration === duration), duration);
+const matchHighlight = 'ourdocs-search-match';
+
+async function highlightedText(page) {
+  await page.waitForFunction(name => CSS.highlights.has(name), matchHighlight);
+  return page.evaluate(name => [...CSS.highlights.get(name)].map(match => {
+    const range = document.createRange();
+    range.setStart(match.startContainer, match.startOffset);
+    range.setEnd(match.endContainer, match.endOffset);
+    return range.toString();
+  }), matchHighlight);
+}
+
+function rgbChannels(color) {
+  const channels = color.match(/[-\d.]+/g).slice(0, 3).map(Number);
+  return color.startsWith('color(srgb ') ? channels.map(channel => Math.round(channel * 255)) : channels;
+}
 
 async function capture(page, name) {
   if (!captureDir) return;
@@ -43,8 +56,11 @@ try {
   await page.getByLabel('Password', { exact: true }).fill('Ourdocs123!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.locator('#space-document-search-trigger').waitFor();
-  const data = Buffer.from('# Folded section\n\n' + Array.from({ length: 4 }, (_, index) =>
-    query + ' ' + (index + 1) + '\n\n' + 'A separate filler paragraph for distance.\n\n'.repeat(22)).join(''));
+  const words = ['one', 'two', 'three', 'four'];
+  const data = Buffer.from('# Folded section\n\n' + words.map((word, index) => {
+    const keyword = index === 3 ? `**${query.slice(0, 6)}**${query.slice(6)}` : query;
+    return `Match ${keyword} ${word}.\n\n` + 'A separate filler paragraph for distance.\n\n'.repeat(22);
+  }).join(''));
   const headers = {
     'X-Ourdocs-Request': '1',
     'X-Ourdocs-Filename': 'Block-search.md',
@@ -66,33 +82,60 @@ try {
   const group = await search(page);
   const visibleBlocks = group.locator('a[href*="#block-"]:visible');
   assert.equal(await visibleBlocks.count(), 3);
+  const resultMatch = group.locator('mark').first();
+  const searchMatchColors = await resultMatch.evaluate(mark => ({
+    background: getComputedStyle(mark).backgroundColor,
+    foreground: getComputedStyle(mark).color,
+  }));
+  assert.notEqual(searchMatchColors.background, 'rgba(0, 0, 0, 0)');
   await group.getByText('4 matching blocks').click();
   assert.equal(await visibleBlocks.count(), 4);
   await capture(page, 'search-desktop');
 
-  const fourth = group.getByRole('link', { name: query + ' 4' });
+  const fourth = group.getByRole('link', { name: `Match ${query} four.` });
   const href = await fourth.getAttribute('href');
   await fourth.click();
   await page.waitForURL('**' + href);
-  await highlight(page, 1300);
-  const block = page.locator('.blocks-surface [data-block-id]').filter({ hasText: new RegExp('^' + query + ' 4$') });
+  assert.deepEqual(await highlightedText(page), [query]);
+  const block = page.locator('.blocks-surface [data-block-id][data-search-anchor]');
   assert.equal(await block.evaluate(node => node.dataset.blockId), decodeURIComponent(href.split('#block-')[1]));
-  await page.waitForFunction(() => !document.getAnimations().some(animation => animation.id === 'search-block-highlight'));
+  assert.equal(await block.evaluate(node => getComputedStyle(node).outlineStyle), 'solid');
+  assert.equal(await block.evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
+  assert.ok(await page.evaluate(name => [...CSS.highlights.get(name)]
+    .some(range => range.startContainer !== range.endContainer), matchHighlight));
+  const jumpedMatchColors = await page.evaluate(name => {
+    const range = [...CSS.highlights.get(name)][0];
+    return {
+      background: getComputedStyle(range.startContainer.parentElement, `::highlight(${name})`).backgroundColor,
+      foreground: getComputedStyle(range.startContainer.parentElement, `::highlight(${name})`).color,
+    };
+  }, matchHighlight);
+  assert.deepEqual(rgbChannels(jumpedMatchColors.background), rgbChannels(searchMatchColors.background));
+  assert.deepEqual(rgbChannels(jumpedMatchColors.foreground), rgbChannels(searchMatchColors.foreground));
+  await capture(page, 'search-match-highlight');
+  await page.waitForFunction(() => document.querySelector('[data-search-anchor]')
+    ?.style.getPropertyValue('--search-match-strength'));
+  await page.waitForFunction(name => !CSS.highlights.has(name), matchHighlight);
+  assert.equal(await block.evaluate(node => getComputedStyle(node).outlineStyle), 'solid');
 
   await page.locator('[data-heading-toggle]').press('Enter');
   await block.waitFor({ state: 'hidden' });
   await search(page);
   await group.getByText('4 matching blocks').click();
   await fourth.press('Enter');
-  await highlight(page, 1300);
+  assert.deepEqual(await highlightedText(page), [query]);
   assert.ok(await block.evaluate(element => {
     const box = element.getBoundingClientRect();
     const viewport = element.closest('[data-editor-scrollport]').getBoundingClientRect();
     return box.top >= viewport.top && box.bottom <= viewport.bottom;
   }));
 
-  await page.goto(href);
-  await highlight(page, 1300);
+  const direct = await context.newPage();
+  direct.on('pageerror', error => errors.push(error.message));
+  await direct.goto(href);
+  await direct.locator('[data-search-anchor]').waitFor();
+  assert.equal(await direct.evaluate(name => CSS.highlights.has(name), matchHighlight), false);
+  await direct.close();
   await search(page, title);
   await group.getByRole('link', { name: title }).click();
   await page.waitForURL('**' + path);
@@ -100,8 +143,8 @@ try {
   missing.on('pageerror', error => errors.push(error.message));
   await missing.goto(path + '#block-deleted');
   await missing.locator('.blocks-surface').waitFor();
-  assert.equal(await missing.evaluate(() => document.getAnimations().filter(animation =>
-    animation.id === 'search-block-highlight').length), 0);
+  assert.equal(await missing.locator('[data-search-anchor]').count(), 0);
+  assert.equal(await missing.evaluate(name => CSS.highlights.has(name), matchHighlight), false);
 
   const mobile = await browser.newContext({
     baseURL, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
@@ -114,9 +157,12 @@ try {
   await touch.locator('#workspace-sidebar-navigation-trigger:visible').click();
   const mobileGroup = await search(touch);
   await capture(touch, 'search-mobile');
-  await mobileGroup.getByRole('link', { name: query + ' 1' }).tap();
+  await mobileGroup.getByRole('link', { name: `Match ${query} one.` }).tap();
   await touch.waitForURL('**/documents/*#block-*');
-  await highlight(touch, 1000);
+  assert.deepEqual(await highlightedText(touch), [query]);
+  await touch.waitForFunction(name => !CSS.highlights.has(name), matchHighlight);
+  assert.equal(await touch.locator('[data-search-anchor]').evaluate(node =>
+    node.style.getPropertyValue('--search-match-strength')), '');
   assert.deepEqual(errors, []);
   console.log('Document search passed on desktop and mobile.');
 } finally {
