@@ -4,6 +4,7 @@ priv enum InlineForm {
   Link
   Code
   Math
+  InsertMath
   Emoji
   Date
   Time
@@ -81,6 +82,9 @@ fn inline_choices(
     ("inline-link", "editor.insertLink", "link", "link url hyperlink 链接"),
     (
       "inline-code", "editor.code", "code-block", "inline code snippet 行内代码 代码",
+    ),
+    (
+      "inline-math", "editor.insertMath", "math", "math formula equation latex tex 公式 行内公式",
     ),
     (
       "inline-mention", "editor.insertMention", "mention", "mention person people @ 提及 人员",

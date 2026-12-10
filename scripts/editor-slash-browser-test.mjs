@@ -55,7 +55,7 @@ try{
  await page.keyboard.type('//example.com/path');await quiet();
  await reset('参考😀 ');
  await page.keyboard.type('/');await menu.waitFor();
- check((await menu.getByRole('option').allTextContents()).join(',')==='Insert link,Inline code,Insert emoji,Insert date,Insert time','a mid-paragraph slash shows only available inline commands');
+ check((await menu.getByRole('option').allTextContents()).join(',')==='Insert link,Inline code,Formula,Insert emoji,Insert date,Insert time','a mid-paragraph slash shows only available inline commands');
  await page.keyboard.type('link');await page.keyboard.press('Enter');
  await form.getByLabel('Link address',{exact:true}).waitFor();
  await page.keyboard.press('Escape');await form.waitFor({state:'hidden'});
@@ -94,6 +94,22 @@ try{
  await page.keyboard.press('ControlOrMeta+z');await frames();
  await page.keyboard.press('ControlOrMeta+z');await surface.locator('code').waitFor({state:'detached'});
  check((await state()).text==='Code /inline','inline code and its trigger replacement share one undo action');
+
+ await reset('Formula ');
+ await page.keyboard.type('/math');
+ await menu.getByRole('option',{name:'Formula',exact:true}).click();
+ const mathForm=panel.getByRole('dialog',{name:'Insert formula',exact:true});
+ const mathSource=mathForm.getByRole('textbox',{name:'Formula source',exact:true});
+ await mathSource.fill('x^2');
+ await mathForm.getByRole('button',{name:'Apply formula',exact:true}).click();
+ await surface.locator('.blocks-inline-math .katex').waitFor();
+ const mathState=await state();
+ check(mathState.text==='Formula x^2'&&mathState.leaves[0].math_spans.length===1,'the slash menu inserts and renders an inline formula');
+ await page.keyboard.press('ControlOrMeta+z');await frames();
+ const undoneMathState=await state();
+ check(undoneMathState.text==='Formula /math'&&undoneMathState.leaves[0].math_spans.length===0,'one undo restores the formula command text');
+ await page.keyboard.press('ControlOrMeta+Shift+z');
+ await surface.locator('.blocks-inline-math .katex').waitFor();
 
  await reset('A ');
  await page.keyboard.press('ControlOrMeta+k');

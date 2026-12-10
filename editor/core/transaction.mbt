@@ -1047,6 +1047,8 @@ fn State::apply_literal(self : State, command : Command) -> State {
     Undo | Redo => self // History belongs to the collaboration adapter.
     Replace(start, end, text) | InputText(start, end, text) =>
       replace_text(self, start, end, text, preserve_empty_code=true)
+    InsertInlineMath(start, end, source) =>
+      insert_inline_math(self, start, end, source)
     ReplaceInlineMath(start, end, source) =>
       replace_inline_math(self, start, end, source)
     MoveText(start, end, target) => move_text(self, start, end, target)

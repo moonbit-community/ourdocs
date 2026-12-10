@@ -569,6 +569,8 @@ let zh_messages : Map[String, String] = {
   "editor.color.pink": "粉色",
   "editor.color.red": "红色",
   "editor.code": "行内代码",
+  "editor.insertMath": "行内公式",
+  "editor.insertFormula": "插入公式",
   "editor.quote": "引用",
   "editor.undo": "撤销",
   "editor.redo": "重做",

@@ -574,6 +574,8 @@ let en_messages : Map[String, String] = {
   "editor.color.pink": "Pink",
   "editor.color.red": "Red",
   "editor.code": "Inline code",
+  "editor.insertMath": "Inline formula",
+  "editor.insertFormula": "Insert formula",
   "editor.quote": "Block quote",
   "editor.undo": "Undo",
   "editor.redo": "Redo",

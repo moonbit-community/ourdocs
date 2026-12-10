@@ -29,6 +29,7 @@ fn execute_action(
     }
     let form : InlineForm = match action {
       "inline-code" => Code
+      "inline-math" => InsertMath
       "inline-emoji" => Emoji
       "inline-date" => Date
       "inline-time" => Time
@@ -352,6 +353,18 @@ fn execute_action(
     return (
       close,
       editor.commands([ReplaceInlineMath(start, end, state.inline_text)]),
+    )
+  }
+  if action == "apply-math" && state.surface is InlineEditor(target, InsertMath) {
+    if state.inline_text.trim().is_empty() {
+      return ({ ..state, invalid: true, }, @rabbita.none)
+    }
+    guard target.resolve(editor) is Some((start, end)) else {
+      return (close, editor.focus)
+    }
+    return (
+      close,
+      editor.commands([InsertInlineMath(start, end, state.inline_text)]),
     )
   }
   if action == "apply-link" || action == "remove-link" {

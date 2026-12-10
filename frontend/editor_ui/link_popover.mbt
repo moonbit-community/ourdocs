@@ -52,12 +52,15 @@ fn link_popover(
   emit : @rabbita.Emit[ChromeMsg],
 ) -> @html.Html {
   let code = state.surface is InlineEditor(_, Code)
-  let math = state.surface is InlineEditor(_, Math)
+  let insert_math = state.surface is InlineEditor(_, InsertMath)
+  let math = state.surface is InlineEditor(_, Math | InsertMath)
   let insertion = state.surface is InlineEditor(_, _)
   let show_text = insertion || state.surface is LinkEditor(_, _, Some(_))
   let title = @i18n.text(
     language,
-    if math {
+    if insert_math {
+      "editor.insertFormula"
+    } else if math {
       "editor.math"
     } else if code {
       "editor.code"

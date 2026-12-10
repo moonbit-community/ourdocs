@@ -251,3 +251,59 @@ fn insert_inline(
   )
   { ..inserted, current: { ..inserted.current, marks, }, }
 }
+
+///|
+fn insert_inline_math(
+  state : State,
+  start : Int32,
+  end : Int32,
+  source : String,
+) -> State {
+  if state.composing ||
+    source.is_empty() ||
+    source.contains_any(chars="\n\r\u2028\u2029") {
+    return state
+  }
+  let doc = state.current.document
+  let left = doc.point_at(start)
+  let right = doc.point_at(end)
+  guard start <= end &&
+    doc.offset_of(left) == start &&
+    doc.offset_of(right) == end &&
+    left.block == right.block &&
+    doc.block(left.block) is Some(Text(_, kind, runs)) &&
+    kind.supports_inline_formatting() &&
+    !mention_spans(runs).any(span => {
+      left.offset < span.1 && span.0 < right.offset
+    }) else {
+    return state
+  }
+  let math_ids : Array[String] = []
+  for leaf in doc.leaves() {
+    for run in leaf.runs {
+      for mark in run.marks {
+        if mark is Math(id) {
+          math_ids.push(id)
+        }
+      }
+    }
+  }
+  let mut next_id = state.next_id
+  let mut math_id = "\{state.prefix}:math:\{next_id}"
+  while math_ids.contains(math_id) {
+    next_id = next_id + 1
+    math_id = "\{state.prefix}:math:\{next_id}"
+  }
+  next_id = next_id + 1
+  let marks = marks_at(doc, left).filter(mark => {
+    !(mark is (Link(_) | Mention(_) | Code | Math(_)))
+  })
+  let inserted = replace_text(
+    state,
+    start,
+    end,
+    source,
+    insert_marks=[..marks, Math(math_id)],
+  )
+  { ..inserted, current: { ..inserted.current, marks, }, next_id, }
+}
