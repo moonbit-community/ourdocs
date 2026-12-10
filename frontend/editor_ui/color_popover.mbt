@@ -122,13 +122,13 @@ fn color_palette(
   attrs~ : @html.Attrs = @html.Attrs::build(),
   class_~ : String = "",
 ) -> @html.Html {
-  @html.div(
-    class="editor-floating editor-color-popover " + class_,
+  @overlay.panel(
+    class_="editor-floating editor-color-popover " + class_,
     attrs=attrs
       .role("dialog")
       .aria_label(@i18n.text(language, "editor.colors"))
       .data_set("color-dialog", ""),
-    [
+    children=[
       ..[false, true].map(background => {
         let current = mark_color(marks, background)
         let mixed = current is None &&

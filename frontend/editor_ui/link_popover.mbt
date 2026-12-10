@@ -8,15 +8,15 @@ fn link_preview(
 ) -> @html.Html {
   let edit = @i18n.text(language, "editor.editLink")
   let remove = @i18n.text(language, "editor.removeLink")
-  @html.div(
-    class="editor-floating editor-link-preview",
+  @overlay.panel(
+    class_="editor-floating editor-link-preview",
     attrs=panel_attrs("link-preview")
       .data_set("link-preview", "")
       .data_set("link-block", block)
       .data_set("link-offset", offset.to_string())
       .role("group")
       .aria_label(@i18n.text(language, "editor.link")),
-    [
+    children=[
       @html.a(
         class="editor-link-destination",
         href=address,
@@ -67,13 +67,13 @@ fn link_popover(
       "editor.link"
     },
   )
-  @html.div(
-    class="editor-floating editor-link-popover",
+  @overlay.panel(
+    class_="editor-floating editor-link-popover",
     attrs=panel_attrs("link")
       .role("dialog")
       .aria_label(title)
       .data_set("link-dialog", ""),
-    [
+    children=[
       @html.div(class="editor-link-heading", [
         @html.span(title),
         @html.button(
@@ -113,11 +113,12 @@ fn link_popover(
                   },
                 ),
               ),
-              @html.input(
-                value=state.inline_text,
-                on_input=emit.map(value => InlineText(value)),
+              @text_field.view(
+                state.inline_text,
+                emit.map(value => InlineText(value)),
+                size=@text_field.Compact,
                 attrs=@html.Attrs::build()
-                  .data_set("inline-focus", "true")
+                  .data_set("inline-focus", (code || math).to_string())
                   .aria_invalid(((code || math) && state.invalid).to_string())
                   .aria_label(
                     @i18n.text(
@@ -145,10 +146,11 @@ fn link_popover(
               } else {
                 @html.nothing
               },
-              @html.input(
-                value=state.address,
+              @text_field.view(
+                state.address,
+                emit.map(value => Address(value)),
+                size=@text_field.Compact,
                 placeholder=@i18n.text(language, "editor.linkPlaceholder"),
-                on_input=emit.map(value => Address(value)),
                 attrs=@html.Attrs::build()
                   .data_set("inline-focus", "true")
                   .aria_label(@i18n.text(language, "editor.link"))

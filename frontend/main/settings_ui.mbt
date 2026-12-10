@@ -75,17 +75,19 @@ fn setting_input(
 ) -> @html.Html {
   div(class="settings-field", [
     label(for_=id, label_text),
-    input(
+    @text_field.view(
+      value,
+      change,
+      size=@text_field.Standard,
+      input_type=if password { Password } else if email { Email } else { Text },
       id~,
       name=id,
-      value~,
       maxlength~,
       read_only~,
       required=required || password,
-      input_type=if password { Password } else if email { Email } else { Text },
       auto_complete=autocomplete,
-      attrs=attrs.disabled(disabled),
-      on_input=change,
+      disabled~,
+      attrs~,
     ),
   ])
 }

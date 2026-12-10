@@ -1,0 +1,23 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ourdocs/frontend/text_field"
+
+import {
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/html",
+}
+
+// Values
+pub fn view(String, @cmd.Emit[String], size? : Size, input_type? : @html.InputType, attrs? : @html.Attrs, class_? : String, id? : String, name? : String, maxlength? : Int32, placeholder? : String, auto_complete? : String, autofocus? : Bool, required? : Bool, read_only? : Bool, disabled? : Bool) -> @html.Html
+
+// Errors
+
+// Types and methods
+#derive(Eq)
+pub(all) enum Size {
+  Compact
+  Standard
+}
+
+// Type aliases
+
+// Traits

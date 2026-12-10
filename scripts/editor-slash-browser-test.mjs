@@ -10,6 +10,8 @@ const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(
 const panel=page.locator('[data-editor-panel="editor.left"]'),surface=panel.locator('.blocks-surface'),menu=panel.locator('[data-command-menu]');
 const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 const state=()=>surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state);
+const overlayStyle=element=>element.evaluate(el=>{const style=getComputedStyle(el);return{background:style.backgroundColor,color:style.color,radius:style.borderRadius,shadow:style.boxShadow,font:style.font};});
+const fieldStyle=element=>element.evaluate(el=>{const style=getComputedStyle(el);return{background:style.backgroundColor,borderStyle:style.borderStyle,borderWidth:style.borderWidth,radius:style.borderRadius,height:style.height,font:style.font};});
 let assertions=0;const check=(value,message)=>{assert.ok(value,message);assertions++;};
 async function quiet(){await page.waitForTimeout(150);check(await menu.count()===0,'existing slash text does not reopen a dismissed input session');}
 async function reset(text=''){
@@ -22,6 +24,8 @@ async function reset(text=''){
 try{
  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');await surface.waitFor();await chooseBlockType(panel,'paragraph');await reset();
  await page.keyboard.type('/');await menu.waitFor();check(await menu.getByRole('option').count()>1,'typing a slash opens a new input session');
+ const menuSurfaceStyle=await overlayStyle(menu);
+ check((await menu.getAttribute('class')).includes('ui-overlay-panel'),'command menus use the shared overlay panel');
  await page.keyboard.type('h2');await page.waitForFunction(()=>document.querySelectorAll('[data-editor-panel="editor.left"] [data-command-menu] [role=option]').length===1);check(await menu.getByRole('option').count()===1,'continued local input filters the active session');
  await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});await quiet();
  await page.keyboard.press('Home');await page.keyboard.press('End');await quiet();
@@ -58,6 +62,12 @@ try{
  check((await state()).text==='参考😀 /link','cancelling preserves the trigger and original text');
  await reset('参考😀 ');
  await page.keyboard.type('/link');await menu.getByRole('option',{name:'Insert link'}).click();
+ const addressField=form.getByLabel('Link address',{exact:true});
+ await addressField.waitFor();
+ const linkSurfaceStyle=await overlayStyle(form);
+ const linkFieldStyle=await fieldStyle(addressField);
+ check((await form.getAttribute('class')).includes('ui-overlay-panel')&&JSON.stringify(linkSurfaceStyle)===JSON.stringify(menuSurfaceStyle),'link forms share the command-menu surface');
+ check((await addressField.getAttribute('class')).includes('ui-text-field'),'link fields use the shared TextField component');
  await editPeer(0,0,'Peer ');
  await surface.getByText('Peer 参考😀 /link',{exact:true}).waitFor();
  await form.getByLabel('Display text').fill('说明');
@@ -158,6 +168,10 @@ try{
  const emoji=panel.getByRole('dialog',{name:'Insert emoji'});
  const emojiSearch=emoji.getByRole('textbox',{name:'Search emoji'});
  await emojiSearch.waitFor();
+ const emojiSurfaceStyle=await overlayStyle(emoji);
+ check(JSON.stringify(emojiSurfaceStyle)===JSON.stringify(menuSurfaceStyle),'emoji pickers share the command-menu surface');
+ check(JSON.stringify(await fieldStyle(emojiSearch))===JSON.stringify(linkFieldStyle),'emoji and link TextFields share the same control styling');
+ check((await emojiSearch.getAttribute('class')).includes('ui-text-field'),'emoji search uses the shared TextField component');
  await emoji.getByText('Smileys',{exact:true}).first().waitFor();
  check(await emojiSearch.evaluate(input=>input===document.activeElement),'the emoji picker focuses its search field');
  await emojiSearch.fill('not-in-the-catalog');

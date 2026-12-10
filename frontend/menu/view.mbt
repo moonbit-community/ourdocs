@@ -74,10 +74,10 @@ pub fn view(
     } else {
       base.aria_activedescendant(active)
     }
-    @html.div(
-      class=if depth == 0 { "ui-menu " + class_ } else { "ui-menu ui-submenu" },
+    @overlay.panel(
+      class_=if depth == 0 { "ui-menu " + class_ } else { "ui-menu ui-submenu" },
       attrs=base,
-      [
+      children=[
         @html.div(
           class=if sheet_labels is Some(_) {
             "ui-menu-heading ui-bottom-sheet-header"

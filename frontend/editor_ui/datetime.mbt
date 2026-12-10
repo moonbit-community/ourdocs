@@ -51,10 +51,10 @@ fn datetime_popover(
   let title_id = id + "-datetime-title"
   let date_id = id + "-inline-date"
   let time_id = id + "-inline-time"
-  @html.div(
-    class="editor-floating editor-link-popover editor-datetime-popover",
+  @overlay.panel(
+    class_="editor-floating editor-link-popover editor-datetime-popover",
     attrs=attrs.aria_labelledby(title_id),
-    [
+    children=[
       @html.div(class="editor-link-heading", [
         @html.span(attrs=@html.Attrs::build().id(title_id), title),
         @html.button(
@@ -79,13 +79,14 @@ fn datetime_popover(
                 for_=date_id,
                 @i18n.text(language, "editor.dateField"),
               ),
-              @html.input(
+              @text_field.view(
+                state.date_value,
+                emit.map(value => DateValue(value)),
+                size=@text_field.Compact,
                 input_type=Date,
                 id=date_id,
                 name="date",
-                value=state.date_value,
                 required=true,
-                on_input=emit.map(value => DateValue(value)),
                 attrs=@html.Attrs::build().data_set("inline-focus", "true"),
               ),
             ])
@@ -104,13 +105,14 @@ fn datetime_popover(
                 },
               ),
             ),
-            @html.input(
+            @text_field.view(
+              state.time_value,
+              emit.map(value => TimeValue(value)),
+              size=@text_field.Compact,
               input_type=Time,
               id=time_id,
               name="time",
-              value=state.time_value,
               required=!include_date,
-              on_input=emit.map(value => TimeValue(value)),
               attrs=@html.Attrs::build().data_set(
                 "inline-focus",
                 (!include_date).to_string(),

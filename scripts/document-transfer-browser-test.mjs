@@ -179,7 +179,7 @@ try {
   const documentApi = '/api/documents/' + imported.id;
   const editor = page.locator('.blocks-editor');
   await editor.getByRole('heading', { name: 'Migration heading' }).waitFor();
-  assert.equal(await editor.locator('.blocks-inline-math-source').textContent(), '\\dfrac{x}{y}');
+  assert.equal(await editor.locator('.blocks-inline-math-fallback').textContent(), '\\dfrac{x}{y}');
   await editor.getByRole('table').getByText('Widget').waitFor();
   await editor.getByRole('link', { name: 'External', exact: true }).waitFor();
   const diagram = editor.getByRole('img', { name: 'Diagram', exact: true });

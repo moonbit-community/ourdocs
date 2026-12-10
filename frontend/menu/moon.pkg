@@ -1,5 +1,6 @@
 import {
   "ourdocs/frontend/modal",
+  "ourdocs/frontend/overlay",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonbit-community/rabbita",
