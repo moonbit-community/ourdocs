@@ -16,6 +16,9 @@ function fixture({ maxUndrained = Infinity } = {}) {
   const syntax = {'/syntax/v1/worker.js':'worker-A','/syntax/v1/runtime.mjs':'runtime-A','/syntax/v1/moonbit.wasm':'grammar-A'};
   server.set('/syntax/v1/manifest.json',JSON.stringify(Object.fromEntries(Object.entries(syntax).map(([path,value]) => [path,build(value)]))));
   for (const [path,value] of Object.entries(syntax)) server.set(path,value);
+  server.set('/katex/katex.min.js', 'katex runtime');
+  server.set('/katex/katex.min.css', 'katex styles');
+  server.set('/katex/fonts/KaTeX_Main-Regular.woff2', 'katex font');
   let offline = false, failure = '';
   let undrained = 0;
   const pending = [];
@@ -239,6 +242,14 @@ test('release shell never handles private API or cross-origin requests', async (
   assert.equal(await active.fetch('/api/documents/one'), undefined);
   assert.equal(await active.fetch('/shell.json?__ourdocs_shell=1'), undefined);
   assert.equal(await active.fetch('/app.js', {request:{url:'https://other.test/app.js',method:'GET'}}), undefined);
+});
+test('versioned KaTeX assets stay available from the verified offline shell', async () => {
+  const app = fixture(), release = app.publish('math'), active = app.worker(release.build, true);
+  await active.install();
+  app.setOffline(true);
+  const base = '/shell/' + release.build;
+  assert.equal(await (await active.fetch(base + '/katex/katex.min.js')).text(), 'katex runtime');
+  assert.equal(await (await active.fetch(base + '/katex/fonts/KaTeX_Main-Regular.woff2')).text(), 'katex font');
 });
 test('a page retains its exact build when deployment changes before its worker is installed', async () => {
   const app = fixture(), a = app.publish('page-A');

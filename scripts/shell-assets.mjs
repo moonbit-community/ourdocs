@@ -4,6 +4,7 @@ import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Script } from 'node:vm';
 import { gzipSync } from 'node:zlib';
+import { katexAssets, writeKatexLicense } from './katex-assets.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const syntaxPath = /^\/syntax\/v1\/[a-z-]+\.(js|mjs|wasm|scm)$/;
@@ -23,9 +24,19 @@ export async function shellAssets(destination) {
   if (optional.length > 64 || optional.some(([path]) => !lazySyntaxPath.test(path))) {
     throw new Error('Invalid optional syntax manifest');
   }
-  const required = ['/index.html', '/app.js', '/styles.css', '/editor.css', '/favicon.svg', '/syntax/v1/manifest.json', ...syntax.map(([path]) => path)];
+  const appFiles = [
+    '/index.html', '/app.js', '/styles.css', '/editor.css', '/favicon.svg',
+    '/syntax/v1/manifest.json', ...syntax.map(([path]) => path),
+  ];
+  const math = await katexAssets();
+  const required = [...appFiles, ...math.map(([path]) => path)];
+  if (required.length > 64) throw new Error('Application shell exceeds the verified asset limit');
   const paths = [...required, ...optional.map(([path]) => path)];
-  const resources = new Map(await Promise.all(paths.map(async path => [path, await readFile(join(destination, path))])));
+  const resources = new Map([
+    ...await Promise.all([...appFiles, ...optional.map(([path]) => path)].map(async path =>
+      [path, await readFile(join(destination, path))])),
+    ...math,
+  ]);
   for (const [path, digest] of [...syntax, ...optional]) {
     if (hash(resources.get(path)) !== digest) throw new Error('Syntax digest mismatch for ' + path);
   }
@@ -38,7 +49,7 @@ export async function shellAssets(destination) {
   const build = hash(JSON.stringify(paths.map(path => [path, hash(resources.get(path))])));
   const prefix = '/shell/' + build;
   const html = template.replace('</head>', '<meta name="ourdocs-build" content="' + build + '" />\n</head>')
-    .replace(/(href|src)="\/(app\.js|styles\.css|editor\.css|favicon\.svg)"/g, (_, attr, file) => attr + '="' + prefix + '/' + file + '"');
+    .replace(/(href|src)="\/(app\.js|styles\.css|editor\.css|favicon\.svg|katex\/katex\.min\.(?:js|css))"/g, (_, attr, file) => attr + '="' + prefix + '/' + file + '"');
   resources.set('/index.html', Buffer.from(html));
   for (const [path, bytes] of resources) {
     const out = join(destination, prefix, path);
@@ -49,6 +60,7 @@ export async function shellAssets(destination) {
     }
   }
   const files = Object.fromEntries(required.map(path => [path, hash(resources.get(path))]));
+  await writeKatexLicense(join(destination, prefix));
   const manifest = { version: 3, build, files };
   if (optional.length) manifest.lazySyntax = Object.fromEntries(optional);
   await writeFile(join(destination, prefix, 'shell.json'), JSON.stringify(manifest));

@@ -51,7 +51,7 @@ let schema : String =
   #|CREATE TABLE IF NOT EXISTS document_states (
   #|  document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
   #|  state BLOB NOT NULL,
-  #|  schema_version INTEGER NOT NULL CHECK (schema_version BETWEEN 1 AND 13),
+  #|  schema_version INTEGER NOT NULL CHECK (schema_version BETWEEN 1 AND 14),
   #|  revision INTEGER NOT NULL CHECK (revision > 0),
   #|  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
   #|);
@@ -284,3 +284,17 @@ let code_languages_migration : String =
   #|INSERT INTO document_states SELECT * FROM document_states_v13;
   #|DROP TABLE document_states_v13;
   #|PRAGMA user_version = 14;
+
+///|
+let math_schema_migration : String =
+  #|ALTER TABLE document_states RENAME TO document_states_v14;
+  #|CREATE TABLE document_states (
+  #|  document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+  #|  state BLOB NOT NULL,
+  #|  schema_version INTEGER NOT NULL CHECK (schema_version BETWEEN 1 AND 14),
+  #|  revision INTEGER NOT NULL CHECK (revision > 0),
+  #|  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+  #|);
+  #|INSERT INTO document_states SELECT * FROM document_states_v14;
+  #|DROP TABLE document_states_v14;
+  #|PRAGMA user_version = 15;

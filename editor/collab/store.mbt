@@ -177,6 +177,10 @@ fn image_marker_attributes(kind : @core.TextKind) -> Array[(String, @yrs.Any)] {
 pub fn Session::required_schema(self : Session) -> Int32 {
   let items = entries(self.store)
   if items.any(item => {
+      item.runs.any(run => run.marks.any(mark => mark is Math(_)))
+    }) {
+    14
+  } else if items.any(item => {
       item.kind.code_language() is Some(language) &&
       !@core.is_legacy_code_language(language)
     }) {
@@ -250,6 +254,7 @@ fn marker_attributes(
     ("foreground", Null),
     ("background", Null),
     ("code", Null),
+    ("math", Null),
     ("link", Null),
     ("mention", Null),
   ]
@@ -273,6 +278,7 @@ fn inline_attributes(marks : Array[@core.Mark]) -> Array[(String, @yrs.Any)] {
     ("foreground", Null),
     ("background", Null),
     ("code", Null),
+    ("math", Null),
     ("link", Null),
     ("mention", Null),
     ("block-kind", Null),
@@ -301,6 +307,7 @@ fn inline_attributes(marks : Array[@core.Mark]) -> Array[(String, @yrs.Any)] {
         Foreground(color) => ("foreground", String(color.key()))
         Background(color) => ("background", String(color.key()))
         Code => ("code", Bool(true))
+        Math(id) => ("math", String(id))
         Link(url) => ("link", String(url))
         Mention(mention) =>
           ("mention", String(@json.to_json(mention).stringify()))
@@ -324,6 +331,8 @@ fn marks_of(attrs : ReadOnlyArray[(String, @yrs.Any)]) -> Array[@core.Mark] {
       ("background", String(value)) if @core.BackgroundColor::from_key(value)
         is Some(color) => marks.push(Background(color))
       ("code", Bool(true)) => marks.push(Code)
+      ("math", String(id)) if !id.is_empty() && id.length() <= 128 =>
+        marks.push(Math(id))
       ("link", String(url)) if @core.safe_link(url) => marks.push(Link(url))
       ("mention", String(raw)) if raw.length() <= 1600 => {
         let mention : @core.Mention = @json.from_json(@json.parse(raw)) catch {
@@ -1142,6 +1151,7 @@ fn apply_operation(
         Foreground(color) => ("foreground", String(color.key()))
         Background(color) => ("background", String(color.key()))
         Code => ("code", Bool(true))
+        Math(id) => ("math", String(id))
         Link(url) => ("link", String(url))
         Mention(mention) if mention.valid() =>
           ("mention", String(@json.to_json(mention).stringify()))

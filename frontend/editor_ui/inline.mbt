@@ -3,6 +3,7 @@
 priv enum InlineForm {
   Link
   Code
+  Math
   Emoji
   Date
   Time

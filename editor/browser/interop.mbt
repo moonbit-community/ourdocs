@@ -20,10 +20,35 @@ extern "js" fn register(
   #|    const imeName = 'ourdocs-blocks-ime';
   #|    const dragSourceName = 'ourdocs-blocks-drag-source';
   #|    const macOS = /Mac/i.test(navigator.userAgentData?.platform || navigator.platform || '');
-  #|    const manager = { entries: new Map(), active: null, attached: null, context: null, composing: false, owner: null };
+  #|    const manager = { entries: new Map(), active: null, attached: null, context: null, composing: false, owner: null, mathSources: new WeakMap() };
   #|    const available = () => typeof Highlight === 'function' && !!globalThis.CSS?.highlights;
   #|    const send = (entry, kind, values = {}) => {
   #|      if (entry && !entry.disposed && (!entry.inputLocks.size || kind === 'blur')) entry.callback(JSON.stringify({ kind, start: 0, end: 0, text: '', anchor: 0, focus: 0, ...values }));
+  #|    };
+  #|    const renderInlineMath = root => {
+  #|      const renderer = globalThis.katex;
+  #|      if (!renderer) return;
+  #|      for (const formula of root.querySelectorAll('[data-inline-math]')) {
+  #|        const target = formula.lastElementChild;
+  #|        const source = formula.firstElementChild.textContent;
+  #|        if (manager.mathSources.get(target) === source) continue;
+  #|        manager.mathSources.set(target, source);
+  #|        formula.removeAttribute('data-math-rendered');
+  #|        if (source.length > 4096) { target.replaceChildren(); continue; }
+  #|        try {
+  #|          renderer.render(source, target, {
+  #|            displayMode: false,
+  #|            output: 'htmlAndMathml',
+  #|            throwOnError: true,
+  #|            trust: false,
+  #|            maxExpand: 1000,
+  #|            maxSize: 20,
+  #|          });
+  #|          formula.setAttribute('data-math-rendered', '');
+  #|        } catch {
+  #|          target.replaceChildren();
+  #|        }
+  #|      }
   #|    };
   #|    const leaves = entry => [...entry.element.querySelectorAll('[data-block-id]')];
   #|    const scrollAtEdge = (entry, y, inset, step, viewport = null) => {
@@ -76,16 +101,40 @@ extern "js" fn register(
   #|      const span = leaf?.inline_code_spans.find(([start, end]) => start === local || end === local);
   #|      return span ? { leaf, atStart: span[0] === local } : null;
   #|    };
+  #|    const inlineMathBoundary = (entry, offset) => {
+  #|      for (const leaf of entry.state.leaves) {
+  #|        const span = leaf.math_spans.find(([start, end]) => start <= offset && offset <= end);
+  #|        if (!span) continue;
+  #|        const start = span[0] - leaf.start, end = span[1] - leaf.start;
+  #|        const formula = leafElement(entry, leaf.id)?.querySelector(`[data-inline-math][data-math-start="${start}"][data-math-end="${end}"]`);
+  #|        if (formula) return { formula, atStart: offset - span[0] < (span[1] - span[0]) / 2 };
+  #|      }
+  #|      return null;
+  #|    };
   #|    const textLocation = (element, remaining, after) => {
-  #|      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  #|      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+  #|        acceptNode: node => node.matches?.('[data-inline-math]') ? NodeFilter.FILTER_ACCEPT :
+  #|          node.parentElement?.closest('[data-inline-math]') ? NodeFilter.FILTER_REJECT :
+  #|          node.nodeType === Node.TEXT_NODE ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+  #|      });
   #|      let node;
   #|      let last;
   #|      while ((node = walker.nextNode())) {
-  #|        last = node;
-  #|        if (remaining < node.length || (remaining === node.length && !after)) return { node, offset: remaining };
-  #|        remaining -= node.length;
+  #|        if (node.nodeType === Node.ELEMENT_NODE) {
+  #|          const length = Number(node.dataset.mathEnd) - Number(node.dataset.mathStart);
+  #|          const parent = node.parentNode, index = [...parent.childNodes].indexOf(node);
+  #|          last = { node: parent, offset: index + 1 };
+  #|          if (remaining <= length) {
+  #|            return remaining > 0 && remaining * 2 >= length ? last : { node: parent, offset: index };
+  #|          }
+  #|          remaining -= length;
+  #|        } else {
+  #|          last = { node, offset: node.length };
+  #|          if (remaining < node.length || (remaining === node.length && !after)) return { node, offset: remaining };
+  #|          remaining -= node.length;
+  #|        }
   #|      }
-  #|      return last ? { node: last, offset: last.length } : { node: element, offset: 0 };
+  #|      return last || { node: element, offset: 0 };
   #|    };
   #|    const location = (entry, offset, after = false) => {
   #|      offset = Math.max(0, Math.min(offset, entry.state.text.length));
@@ -212,6 +261,12 @@ extern "js" fn register(
   #|      return new DOMRect(x, rect.y + 1, 1, rect.height - 2);
   #|    };
   #|    const caretRect = (entry, offset, affinity = entry.caretAffinity, insideCode = localInlineCodeSide(entry, offset)) => {
+  #|      const math = inlineMathBoundary(entry, offset);
+  #|      if (math) {
+  #|        const rect = math.formula.getBoundingClientRect();
+  #|        const rtl = getComputedStyle(math.formula).direction === 'rtl';
+  #|        if (rect.height) return new DOMRect(math.atStart === rtl ? rect.right : rect.left, rect.top, 1, rect.height);
+  #|      }
   #|      const side = insideCode === null ? '' : entry.state.emptyInlineCodeSide;
   #|      const empty = side && emptyInlineCodeElement(entry, offset);
   #|      if (empty) return emptyInlineCodeCaretRect(empty, side);
@@ -255,9 +310,13 @@ extern "js" fn register(
   #|      if (rect?.height) return new DOMRect(next?.[0] ? rect.left : rect.right, rect.top, 1, rect.height);
   #|      return blockCaret();
   #|    };
-  #|    const matchesLeaf = (element, leaf) => element.dataset.blockId === leaf.id &&
-  #|      (leaf.is_atom ? element.hasAttribute('data-block-atomic') :
-  #|        element.textContent === (leaf.language ? leaf.text : leaf.text.replace(/\u2028/g, '\n')));
+  #|    const matchesLeaf = (element, leaf) => {
+  #|      if (element.dataset.blockId !== leaf.id) return false;
+  #|      if (leaf.is_atom) return element.hasAttribute('data-block-atomic');
+  #|      const rendered = leaf.math_spans.length && element.querySelector('[data-math-render]') ? element.cloneNode(true) : element;
+  #|      if (rendered !== element) rendered.querySelectorAll('[data-math-render]').forEach(target => target.remove());
+  #|      return rendered.textContent === (leaf.language ? leaf.text : leaf.text.replace(/\u2028/g, '\n'));
+  #|    };
   #|    const matchesRender = entry => {
   #|      const rendered = leaves(entry);
   #|      const empty = [...entry.element.querySelectorAll('[data-empty-inline-code]')];
@@ -876,6 +935,17 @@ extern "js" fn register(
   #|        const offset = emptyInlineCodeOffset(entry, empty);
   #|        if (entry.state.emptyInlineCodes.includes(offset)) return offset;
   #|      }
+  #|      const formula = elementHit?.closest('[data-inline-math]');
+  #|      if (formula && entry.element.contains(formula)) {
+  #|        const block = formula.closest('[data-block-id]');
+  #|        const leaf = entry.state.leaves.find(leaf => leaf.id === block?.dataset.blockId);
+  #|        if (targetBlock && block !== targetBlock) return null;
+  #|        if (leaf) {
+  #|          const rect = formula.getBoundingClientRect();
+  #|          const edge = x < rect.left + rect.width / 2 ? Number(formula.dataset.mathStart) : Number(formula.dataset.mathEnd);
+  #|          return leaf.start + edge;
+  #|        }
+  #|      }
   #|      const hit=elementHit?.closest('[data-block-atomic]');
   #|      if(hit&&entry.element.contains(hit))return entry.state.leaves.find(leaf=>leaf.id===hit.dataset.blockId).start;
   #|      let position;
@@ -889,7 +959,10 @@ extern "js" fn register(
   #|        const prefix = document.createRange();
   #|        prefix.setStart(block, 0);
   #|        prefix.setEnd(position.node, position.offset);
-  #|        return Math.min(leaf.start + prefix.toString().length, leaf.start + leaf.text.length);
+  #|        if (!leaf.math_spans.length) return Math.min(leaf.start + prefix.toString().length, leaf.start + leaf.text.length);
+  #|        const content = prefix.cloneContents();
+  #|        content.querySelectorAll('[data-math-render]').forEach(target => target.remove());
+  #|        return Math.min(leaf.start + content.textContent.length, leaf.start + leaf.text.length);
   #|      }
   #|      if (targetBlock) return null;
   #|      const blocks = leaves(entry).filter(element => !foldedContent(element));
@@ -1116,6 +1189,12 @@ extern "js" fn register(
   #|      const leaf = entry.state.leaves.find(leaf => offset <= leaf.start + leaf.text.length) || entry.state.leaves.at(-1);
   #|      const start = leaf.start, end = start + leaf.text.length;
   #|      if (granularity === 'paragraph' || start === end) return {start, end};
+  #|      if (leaf.math_spans.length) {
+  #|        const formula = document.elementFromPoint(x, y)?.closest('[data-inline-math]');
+  #|        if (formula?.closest('[data-block-id]') === leafElement(entry, leaf.id)) {
+  #|          return {start: start + Number(formula.dataset.mathStart), end: start + Number(formula.dataset.mathEnd)};
+  #|        }
+  #|      }
   #|      // Hit testing returns a caret boundary. The right half of a glyph
   #|      // belongs to that glyph's word, not the segment after the caret.
   #|      const previous = offset > start && [...(range(entry, offset - 1, offset)?.getClientRects() || [])].some(rect => x >= rect.left && x < rect.right && y >= rect.top && y <= rect.bottom);
@@ -1135,6 +1214,11 @@ extern "js" fn register(
   #|      const edge = before ? next : next ? next.index + next.segment.length : text.length;
   #|      for (const leaf of entry.state.leaves) {
   #|        for (const [start,end] of leaf.mention_spans) {
+  #|          if ((start < edge && edge < end) || (before ? offset === end : offset === start)) {
+  #|            return before ? start : end;
+  #|          }
+  #|        }
+  #|        for (const [start,end] of leaf.math_spans) {
   #|          if ((start < edge && edge < end) || (before ? offset === end : offset === start)) {
   #|            return before ? start : end;
   #|          }
@@ -1436,6 +1520,7 @@ extern "js" fn register(
   #|        const element = document.getElementById(id);
   #|        if (!element) { entry.attach = requestAnimationFrame(attach); return; }
   #|        entry.element = element;
+  #|        renderInlineMath(element);
   #|        entry.peerLayer = document.createElement('div');
   #|        entry.peerLayer.className = 'blocks-peer-layer';
   #|        entry.peerLayer.setAttribute('aria-hidden', 'true');
@@ -1814,6 +1899,7 @@ extern "js" fn register(
   #|        const resize = new ResizeObserver(() => schedule(entry));
   #|        resize.observe(element);
   #|        const mutation = new MutationObserver(records => {
+  #|          renderInlineMath(element);
   #|          if(records.every(record=>{
   #|            if(record.target.parentElement?.closest('.blocks-code-gutter')||record.target.closest?.('.blocks-code-gutter'))return true;
   #|            // The selector is transient chrome outside the keyed cell content.

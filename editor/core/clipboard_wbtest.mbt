@@ -238,6 +238,22 @@ test "clipboard HTML retains strikethrough marks" {
 }
 
 ///|
+test "clipboard plain text exports TeX source between math delimiters" {
+  let fragment = clip(
+    [
+      Text("source", Paragraph, [
+        { text: "before ", marks: [], },
+        { text: "x", marks: [Math("alice:math:1")], },
+        { text: "^2 after", marks: [], },
+      ]),
+    ],
+    open_start=true,
+    open_end=true,
+  )
+  assert_eq(fragment.plain_text(), "before \\(x\\)^2 after")
+}
+
+///|
 test "partial quote selections open their container instead of inventing a nested quote" {
   let initial : Document = {
     blocks: [

@@ -15,7 +15,7 @@ pub fn State::input_steps(self : State, command : Command) -> Array[State] {
     !self.composing &&
     !(self.empty_inline_code_side is Some(Inside | Selected)) &&
     start == end &&
-    [" ", "\n", "*", "_", "~", "`", ")"].contains(text) else {
+    [" ", "\n", "*", "_", "~", "`", ")", "$"].contains(text) else {
     return [self.apply_literal(command)]
   }
   let doc = self.current.document
@@ -35,7 +35,7 @@ pub fn State::input_steps(self : State, command : Command) -> Array[State] {
   if rule is None &&
     (
       text.length() != 1 ||
-      ![42, 95, 96, 126, 41].contains(text.unsafe_get(0).to_int())
+      ![42, 95, 96, 126, 41, 36].contains(text.unsafe_get(0).to_int())
     ) {
     return [self.apply_literal(command)]
   }
@@ -241,8 +241,27 @@ fn markdown_boundary(text : String, at : Int32) -> Bool {
 ///|
 fn markdown_marked(leaf : Leaf, from : Int32, to : Int32) -> Bool {
   slice_runs(leaf.runs, from, to).any(run => {
-    run.marks.any(mark => mark == Code || mark is Link(_))
+    run.marks.any(mark => mark is (Code | Link(_) | Math(_) | Mention(_)))
   })
+}
+
+///|
+fn markdown_math_opener(leaf : Leaf, line : Int32, end : Int32) -> Int32? {
+  let text = leaf.text
+  for start = end - 1; start >= line; start = start - 1 {
+    if text.unsafe_get(start) != 36 || markdown_escaped(text, start) {
+      continue
+    }
+    if start + 1 < end &&
+      text.unsafe_get(start + 1) != 36 &&
+      (start == 0 || text.unsafe_get(start - 1) != 36) &&
+      !markdown_space(text.unsafe_get(start + 1)) &&
+      !markdown_marked(leaf, start, end) {
+      return Some(start)
+    }
+    return None
+  }
+  None
 }
 
 ///|
@@ -254,7 +273,8 @@ fn markdown_inline_rule(
   let text = leaf.text
   guard end > 0 && end <= text.length() else { return None }
   let last = text.unsafe_get(end - 1)
-  guard [42, 95, 96, 126, 41].contains(last.to_int()) && inserted.length() == 1 else {
+  guard [42, 95, 96, 126, 41, 36].contains(last.to_int()) &&
+    inserted.length() == 1 else {
     return None
   }
   if markdown_escaped(text, end - 1) {
@@ -266,6 +286,29 @@ fn markdown_inline_rule(
       start -= 1
     }
     start.max(end - 4096)
+  }
+  if last == 36 {
+    let close = end - 1
+    if (close > line && text.unsafe_get(close - 1) == 36) ||
+      (end < text.length() && text.unsafe_get(end) == 36) {
+      return None
+    }
+    if close > line &&
+      !markdown_space(text.unsafe_get(close - 1)) &&
+      markdown_math_opener(leaf, line, close) is Some(start) &&
+      !markdown_marked(leaf, close, end) {
+      return Some({
+        start,
+        content_start: start + 1,
+        content_end: close,
+        end,
+        mark: Math(""),
+      })
+    }
+    return None
+  }
+  if markdown_math_opener(leaf, line, end) is Some(_) {
+    return None
   }
   if last == 41 {
     let mut middle = end - 2
@@ -403,6 +446,11 @@ fn markdown_inline(state : State, inserted : String) -> State {
     return { ..state, operations: [], }
   }
   let original_marks = state.current.marks
+  let (mark, next_id) = if rule.mark is Math(_) {
+    (Math("\{state.prefix}:math:\{state.next_id}"), state.next_id + 1)
+  } else {
+    (rule.mark, state.next_id)
+  }
   if rule.content_start == rule.content_end {
     let emptied = replace_text(
       state,
@@ -430,14 +478,15 @@ fn markdown_inline(state : State, inserted : String) -> State {
   let start = leaf.start + rule.start
   let end = start + rule.content_end - rule.content_start
   let selected = { ..prefix, current: select(prefix.current, start, end), }
-  let formatted = format(selected, rule.mark, false, enable=true)
+  let formatted = format(selected, mark, false, enable=true)
   let point = formatted.current.document.point_at(end)
   {
     ..formatted,
+    next_id,
     current: {
       ..formatted.current,
       selection: { anchor: point, focus: point, },
-      marks: original_marks.filter(mark => !same_mark(mark, rule.mark)),
+      marks: original_marks.filter(original => !same_mark(original, mark)),
     },
     operations: [
       ..suffix.operations,

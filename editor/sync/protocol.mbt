@@ -16,8 +16,13 @@ let todo_due_capabilities : String = mention_capabilities + ";todo-due-v1"
 pub let capabilities : String = todo_due_capabilities + ";code-lang-v1"
 
 ///|
+pub let math_capabilities : String = capabilities + ";inline-math-v1"
+
+///|
 pub fn schema_capability(value : String) -> Int32 {
-  if value == capabilities {
+  if value == math_capabilities {
+    14
+  } else if value == capabilities {
     13
   } else if value == todo_due_capabilities {
     12
@@ -159,7 +164,7 @@ pub fn decode(bytes : Bytes) -> Result[Packet, String] {
     vector_length < 0 ||
     vector_length > 65536 ||
     time_length < 0 ||
-    time_length > 128 ||
+    time_length > 256 ||
     vector_length + time_length > bytes.length() - 20 {
     return Err("Invalid collaboration lengths")
   }

@@ -1452,6 +1452,8 @@ html.editor-resizing-table [data-hover-affordance]:not([data-hover-pinned=true])
 .editor-selection-toolbar .editor-tool[data-selection-action="delete"] { color:var(--blocks-error); }
 
 .blocks-mention { color: var(--blocks-accent); border-radius: 3px; }
+.blocks-inline-math { display: inline-block; vertical-align: baseline; }
+.blocks-inline-math[data-math-rendered] > .blocks-inline-math-fallback { display: none; }
 .blocks-mention[tabindex]:hover { background: var(--blocks-grid-selection-tint); }
 .blocks-mention[data-mention-highlight] { background: var(--blocks-grid-selection-tint); outline: 1px solid var(--blocks-accent); outline-offset: 2px; }
 .blocks-mention:focus-visible { outline: 2px solid var(--blocks-accent); outline-offset: 2px; }

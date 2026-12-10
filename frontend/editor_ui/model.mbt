@@ -196,7 +196,7 @@ fn slash_state(snapshot : @core.Snapshot, marker~ : String = "/") -> Surface {
   for run in leaf.runs {
     at += run.text.length()
     if offset < at {
-      if run.marks.any(mark => mark is Code || mark is Mention(_)) {
+      if run.marks.any(mark => mark is (Code | Mention(_) | Math(_))) {
         return Closed
       }
       break

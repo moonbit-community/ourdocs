@@ -34,6 +34,7 @@ pub(all) enum Mark {
   Foreground(TextColor)
   Background(BackgroundColor)
   Code
+  Math(String)
   Link(String)
   Mention(Mention)
 }
@@ -184,6 +185,7 @@ pub(all) enum Command {
   SelectEmptyInlineCode(Int32, EmptyInlineCodeSide)
   SelectEmptyCode
   Replace(Int32, Int32, String)
+  ReplaceInlineMath(Int32, Int32, String)
   MoveText(Int32, Int32, Int32)
   InputText(Int32, Int32, String)
   InsertMention(Int32, Int32, Mention)

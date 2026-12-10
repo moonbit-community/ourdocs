@@ -24,6 +24,7 @@ async function reset(text=''){
 async function typed(text){for(const ch of text){if(ch==='\n')await page.keyboard.press('Enter');else await page.keyboard.type(ch);}await converge();}
 async function undoSource(source){await page.keyboard.press('ControlOrMeta+z');await converge();check((await state()).text===source,'one Undo restores complete source '+JSON.stringify(source));await page.keyboard.press('ControlOrMeta+Shift+z');await converge();}
 async function paste(text){await surface.evaluate((el,text)=>{const clipboardData=new DataTransfer();clipboardData.setData('text/plain',text);el.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));},text);await converge();}
+async function pasteRich(html,text){await surface.evaluate((el,{html,text})=>{const clipboardData=new DataTransfer();clipboardData.setData('text/html',html);clipboardData.setData('text/plain',text);el.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));},{html,text});await converge();}
 const tick=String.fromCharCode(96),fence=tick.repeat(3);
 try{
  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');await surface.waitFor();
@@ -53,6 +54,50 @@ try{
  for(const [source,selector,plain]of [['**bold**','strong','bold'],['__bold__','strong','bold'],['*italic*','em','italic'],['_italic_','em','italic'],[tick+'code'+tick,'code','code'],['[link](https://example.com)','a','link']]){
   await reset();await typed(source);check(await surface.locator(selector).textContent()===plain,'inline completion creates '+selector);check((await state()).focus===plain.length,'inline completion places caret after content');await undoSource(source);await page.keyboard.type('x');await converge();check((await state()).text===plain+'x'&&(await surface.locator(selector).textContent())===plain,'following input does not inherit shortcut format');
  }
+ await reset('Before ');await typed('$x^2$');await converge();
+ check((await state()).text==='Before x^2'&&(await state()).leaves[0].math_spans.length===1,'inline math keeps TeX in one collaborative math range');
+ const editableFormula=surface.locator('.blocks-inline-math');
+ await editableFormula.locator('.katex').waitFor();
+ check(await editableFormula.getAttribute('data-math-rendered')!==null,'editable surface renders inline math with KaTeX');
+ const editableCaret=await surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].geometry(el.id,document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.focus));
+ const editableFormulaBox=await editableFormula.boundingBox();
+ check(Math.abs(editableCaret.left-(editableFormulaBox.x+editableFormulaBox.width))<3,'caret at a trailing formula edge follows its rendered right edge');
+ await select(0);
+ await page.mouse.click(editableFormulaBox.x+editableFormulaBox.width+3,editableFormulaBox.y+editableFormulaBox.height/2);
+ await converge();
+ const clickCaret=await surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].geometry(el.id,document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state.focus));
+ check((await state()).focus===10&&Math.abs(clickCaret.left-(editableFormulaBox.x+editableFormulaBox.width))<3,'clicking just after a trailing formula places the caret at its rendered right edge');
+ await undoSource('Before $x^2$');
+ await reset('Before ');await pasteRich('<p>Before <span data-ourdocs-math="source-math-id">x^2</span> after</p>','Before x^2 after');
+ const pastedFormula=surface.locator('.blocks-inline-math');
+ await pastedFormula.locator('.katex').waitFor();
+ check((await state()).text.endsWith('Before x^2 after')&&(await state()).leaves.at(-1).math_spans.length===1,'rich clipboard paste restores a rendered math range');
+ await pastedFormula.click();
+ const formulaDialog=panel.locator('[data-link-dialog]');
+ const formulaSource=formulaDialog.locator('input');
+ await formulaSource.waitFor();
+ check(await formulaSource.inputValue()==='x^2','clicking a formula opens its source editor');
+ await formulaSource.fill('x^3');
+ await formulaDialog.getByRole('button',{name:'Apply formula'}).click();
+ await converge();
+ check((await state()).text.endsWith('Before x^3 after')&&(await state()).leaves.at(-1).math_spans.length===1,'applying the formula source preserves its inline math mark');
+ await surface.locator('.blocks-inline-math .katex').waitFor();
+ await page.keyboard.insertText(' after');await converge();
+ await panel.getByRole('button',{name:'Make read-only',exact:true}).click();
+ const formula=surface.locator('.blocks-inline-math');
+ await formula.locator('.katex').waitFor();
+ check(await surface.locator('.blocks-inline-math math').count()===1,'read-only view renders KaTeX with MathML');
+ await formula.dblclick();await frames();
+ check((await state()).anchor===15&&(await state()).focus===18,'double click selects the formula source range');
+ const [afterX,afterY]=await formula.evaluate(element => {
+  const text = element.nextSibling, start = text.textContent.indexOf('after'), range = document.createRange();
+  range.setStart(text, start);range.setEnd(text, start + 1);
+  const box = range.getBoundingClientRect();
+  return [box.x + box.width / 2, box.y + box.height / 2];
+ });
+ await page.mouse.dblclick(afterX,afterY);await frames();
+ check((await state()).anchor===19&&(await state()).focus===24,'selection after rendered math keeps source offsets');
+ await panel.getByRole('button',{name:'Enable editing',exact:true}).click();await frames();
  await reset('before 中文😀 ');await typed('**word**');check((await state()).text==='before 中文😀 word'&&await surface.locator('strong').textContent()==='word','Unicode prefix preserves UTF-16 caret and marks');await undoSource('before 中文😀 **word**');
  await reset('##suffix');await select(2);await typed(' ');check(await surface.locator('h2').textContent()==='suffix'&&(await state()).focus===0,'heading conversion preserves suffix when typing at its prefix');
  await reset();

@@ -52,11 +52,14 @@ fn link_popover(
   emit : @rabbita.Emit[ChromeMsg],
 ) -> @html.Html {
   let code = state.surface is InlineEditor(_, Code)
+  let math = state.surface is InlineEditor(_, Math)
   let insertion = state.surface is InlineEditor(_, _)
   let show_text = insertion || state.surface is LinkEditor(_, _, Some(_))
   let title = @i18n.text(
     language,
-    if code {
+    if math {
+      "editor.math"
+    } else if code {
       "editor.code"
     } else if insertion {
       "editor.insertLink"
@@ -84,7 +87,17 @@ fn link_popover(
         ),
       ]),
       @html.form(
-        on_submit=emit(Action(if code { "apply-code" } else { "apply-link" })),
+        on_submit=emit(
+          Action(
+            if math {
+              "apply-math"
+            } else if code {
+              "apply-code"
+            } else {
+              "apply-link"
+            },
+          ),
+        ),
         [
           if show_text {
             @html.label(class="editor-inline-field", [
@@ -93,6 +106,8 @@ fn link_popover(
                   language,
                   if code {
                     "editor.codeText"
+                  } else if math {
+                    "editor.mathSource"
                   } else {
                     "editor.linkText"
                   },
@@ -102,14 +117,26 @@ fn link_popover(
                 value=state.inline_text,
                 on_input=emit.map(value => InlineText(value)),
                 attrs=@html.Attrs::build()
-                  .data_set("inline-focus", if code { "true" } else { "false" })
-                  .aria_invalid((code && state.invalid).to_string()),
+                  .data_set("inline-focus", "true")
+                  .aria_invalid(((code || math) && state.invalid).to_string())
+                  .aria_label(
+                    @i18n.text(
+                      language,
+                      if math {
+                        "editor.mathSource"
+                      } else if code {
+                        "editor.codeText"
+                      } else {
+                        "editor.linkText"
+                      },
+                    ),
+                  ),
               ),
             ])
           } else {
             @html.nothing
           },
-          if code {
+          if code || math {
             @html.nothing
           } else {
             @html.label(class="editor-inline-field", [
@@ -135,7 +162,9 @@ fn link_popover(
               attrs=@html.Attrs::build().role("alert"),
               @i18n.text(
                 language,
-                if code {
+                if math {
+                  "editor.emptyMath"
+                } else if code {
                   "editor.emptyCode"
                 } else {
                   "editor.invalidLink"
@@ -161,7 +190,9 @@ fn link_popover(
               type_="submit",
               @i18n.text(
                 language,
-                if code {
+                if math {
+                  "editor.applyMath"
+                } else if code {
                   "editor.insertCode"
                 } else {
                   "editor.applyLink"

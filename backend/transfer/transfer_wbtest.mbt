@@ -3,7 +3,7 @@ test "document Markdown round trip retains native block structure" {
   let source =
     #|# Release notes
     #|
-    #|A **bold and *italic*** paragraph with ~~obsolete~~, [a reference][ref] and 喵 🚀.
+    #|A **bold and *italic*** paragraph with ~~obsolete~~, $x^2$, [a reference][ref] and 喵 🚀.
     #|
     #|- Parent
     #|  1. Child
@@ -34,6 +34,11 @@ test "document Markdown round trip retains native block structure" {
       run.text == "obsolete" && run.marks.contains(@core.Strikethrough)
     }),
   )
+  assert_true(
+    leaves[1].runs.any(run => {
+      run.text == "x^2" && run.marks.any(mark => mark is Math(_))
+    }),
+  )
   assert_eq(leaves[2].kind, @core.BulletedList)
   assert_eq(leaves[3].kind, @core.NestedList(true, 1))
   assert_eq(leaves[5].kind, @core.Todo(true, 0))
@@ -42,6 +47,7 @@ test "document Markdown round trip retains native block structure" {
   assert_eq(leaves[8].text, "  const value = 1;\n")
   let exported = export_markdown(first.document, _ => (None, ""))
   assert_true(exported.markdown.contains("~~obsolete~~"))
+  assert_true(exported.markdown.contains("$x^2$"))
   let second = import_markdown(@utf8.encode(exported.markdown), _ => None)
   assert_eq(
     second.document.leaves().map(leaf => (leaf.kind, leaf.text)),
@@ -56,6 +62,24 @@ test "document Markdown round trip retains native block structure" {
     exported.markdown,
   )
   assert_true(exported.warnings.is_empty())
+}
+
+///|
+test "Adjacent formulas round trip and display math keeps its fallback" {
+  let source =
+    #|Before \(x\)\(y\) after.
+    #|
+    #|$$
+    #|y^2
+    #|$$
+  let imported = import_markdown(@utf8.encode(source), _ => None)
+  let leaves = imported.document.leaves()
+  assert_eq(@core.inline_math_spans(leaves[0].runs), [(7, 8), (8, 9)])
+  assert_true(@core.inline_math_spans(leaves[1].runs).is_empty())
+  assert_eq(imported.warnings.map(warning => warning.code), ["formatting"])
+  let exported = export_markdown(imported.document, _ => (None, ""))
+  let restored = import_markdown(@utf8.encode(exported.markdown), _ => None)
+  assert_eq(restored.document.leaves()[0].runs, leaves[0].runs)
 }
 
 ///|

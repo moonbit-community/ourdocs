@@ -517,6 +517,36 @@ fn update_chrome(
         _ => return (state, @rabbita.none)
       }
       match event.kind {
+        "edit-inline-math" => {
+          guard !is_composing(editor.id) &&
+            event.offset is Some(local_start) &&
+            event.end is Some(local_end) &&
+            snapshot.document
+            .leaves()
+            .iter()
+            .find_first(leaf => {
+              leaf.id == event.block && leaf.kind.supports_inline_formatting()
+            })
+            is Some(leaf) else {
+            return (state, @rabbita.none)
+          }
+          let start = leaf.start + local_start
+          let end = leaf.start + local_end
+          guard capture_inline_target(editor, snapshot, start, end)
+            is Some(target) else {
+            return (state, @rabbita.none)
+          }
+          (
+            {
+              ..state,
+              surface: InlineEditor(target, Math),
+              inline_text: target.text,
+              invalid: false,
+              dismissed: "",
+            },
+            focus_inline_form(editor.id),
+          )
+        }
         "dragstart" =>
           (
             { ..state, surface: Closed, dismissed: selection_key(snapshot), },

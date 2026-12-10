@@ -21,6 +21,8 @@ pub let default_table_column_width : Int32
 
 pub fn inline_code_spans(Array[Run]) -> Array[(Int32, Int32)]
 
+pub fn inline_math_spans(Array[Run]) -> Array[(Int32, Int32)]
+
 pub fn is_clipboard_attachment_id(String, String) -> Bool
 
 pub fn is_code_language(String) -> Bool
@@ -177,6 +179,7 @@ pub(all) enum Command {
   SelectEmptyInlineCode(Int32, EmptyInlineCodeSide)
   SelectEmptyCode
   Replace(Int32, Int32, String)
+  ReplaceInlineMath(Int32, Int32, String)
   MoveText(Int32, Int32, Int32)
   InputText(Int32, Int32, String)
   InsertMention(Int32, Int32, Mention)
@@ -388,6 +391,7 @@ pub(all) enum Mark {
   Foreground(TextColor)
   Background(BackgroundColor)
   Code
+  Math(String)
   Link(String)
   Mention(Mention)
 }

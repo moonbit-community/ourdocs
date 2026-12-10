@@ -48,6 +48,7 @@ const requestHeaders = { 'X-Ourdocs-Request': '1' };
 const importer = '/api/spaces/product/import';
 const source = [
   '# Migration heading', '', '**Bold** and *italic*. 喵 🚀', '',
+  'Inline $\\dfrac{x}{y}$ formula.', '',
   '- Parent', '  - [x] Child', '',
   '| Name | Value |', '| --- | ---: |', '| Widget | 42 |', '',
   '![Diagram](assets/sketch%20one.png)', '',
@@ -178,6 +179,7 @@ try {
   const documentApi = '/api/documents/' + imported.id;
   const editor = page.locator('.blocks-editor');
   await editor.getByRole('heading', { name: 'Migration heading' }).waitFor();
+  assert.equal(await editor.locator('.blocks-inline-math-source').textContent(), '\\dfrac{x}{y}');
   await editor.getByRole('table').getByText('Widget').waitFor();
   await editor.getByRole('link', { name: 'External', exact: true }).waitFor();
   const diagram = editor.getByRole('img', { name: 'Diagram', exact: true });
@@ -193,6 +195,7 @@ try {
   assert.deepEqual(extractZip(zipPath, 'assets/1/sketch one.png'), image);
   const markdown = extractZip(zipPath, 'Migration.md').toString();
   assert.match(markdown, /!\[Diagram\]\(assets\/1\/sketch%20one\.png\)/);
+  assert.match(markdown, /Inline \$\\dfrac\{x\}\{y\}\$(?:&#32;| )formula\./);
   assert.doesNotMatch(markdown, /att-[a-f0-9]{32}|\/api\/documents/);
 
   const folder = await json(await page.request.post('/api/spaces/product/folders', {
@@ -260,6 +263,7 @@ try {
   } finally {
     releaseTitle();
   }
+  await attemptedTitle;
   await page.locator('.document-save-status[data-save-status="saved"]').waitFor({ state: 'attached' });
 
   const badImage = makeZip([
@@ -291,6 +295,14 @@ try {
     headers: requestHeaders, data: { token: share.token },
   }));
   await viewer.goto('/documents/' + imported.id);
+  const formula = viewer.locator('.blocks-inline-math');
+  await formula.locator('math').waitFor({ state: 'attached' });
+  assert.ok(await formula.evaluate(async element => {
+    await document.fonts.ready;
+    const prose = element.closest('p').previousElementSibling;
+    return element.closest('p').getBoundingClientRect().height > prose.getBoundingClientRect().height &&
+      [...document.fonts].some(font => font.family.startsWith('KaTeX_') && font.status === 'loaded');
+  }));
   const viewerDialog = await openExport(viewer);
   assert.ok(await viewerDialog.evaluate(element => {
     const box = element.getBoundingClientRect();

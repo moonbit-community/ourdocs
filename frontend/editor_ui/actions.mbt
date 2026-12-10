@@ -342,6 +342,18 @@ fn execute_action(
     let mark : @core.Mark = if form is Link { Link(address) } else { Code }
     return (close, editor.commands([InsertInline(start, end, text, mark)]))
   }
+  if action == "apply-math" && state.surface is InlineEditor(target, Math) {
+    if state.inline_text.trim().is_empty() {
+      return ({ ..state, invalid: true, }, @rabbita.none)
+    }
+    guard target.resolve(editor) is Some((start, end)) else {
+      return (close, editor.focus)
+    }
+    return (
+      close,
+      editor.commands([ReplaceInlineMath(start, end, state.inline_text)]),
+    )
+  }
   if action == "apply-link" || action == "remove-link" {
     guard state.surface is LinkEditor(anchor, focus, target) else {
       return (state, @rabbita.none)

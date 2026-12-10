@@ -61,6 +61,7 @@ pub fn import_markdown(
   let parsed = @cmark.Doc::from_string(
     text,
     strict=false,
+    math_delimiters=Both,
     layout=false,
     locs=false,
   )
@@ -434,10 +435,13 @@ fn MarkdownImport::inline(
       let @cmark.InlineStrikethrough(child) = node.v
       self.inline(child, with_mark(marks, Strikethrough), parts, depth + 1)
     }
-    ExtMathSpan(node) => {
-      warn(self.warnings, "formatting")
-      push_run(parts, node.v.tex(), marks)
-    }
+    ExtMathSpan(node) =>
+      if node.v.display {
+        warn(self.warnings, "formatting")
+        push_run(parts, node.v.tex(), marks)
+      } else {
+        push_run(parts, node.v.tex(), with_mark(marks, @core.Math(self.id())))
+      }
   }
 }
 

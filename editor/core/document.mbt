@@ -165,6 +165,9 @@ pub fn Document::validate(self : Document) -> String? {
               if mark is Link(url) && !safe_link(url) {
                 return Some("Links require an HTTP, HTTPS, or mailto URL.")
               }
+              if mark is Math(id) && (id.is_empty() || id.length() > 128) {
+                return Some("Invalid inline math identity.")
+              }
             }
           }
         }
@@ -184,6 +187,7 @@ fn normalize_marks(marks : Array[Mark]) -> Array[Mark] {
     }
   }
   let mut mention : Mention? = None
+  let mut math : String? = None
   let mut link : String? = None
   let mut foreground : TextColor? = None
   let mut background : BackgroundColor? = None
@@ -193,6 +197,9 @@ fn normalize_marks(marks : Array[Mark]) -> Array[Mark] {
     }
     if mark is Mention(value) && value.valid() {
       mention = Some(value)
+    }
+    if mark is Math(id) && !id.is_empty() && id.length() <= 128 {
+      math = Some(id)
     }
     if mark is Foreground(color) {
       foreground = Some(color)
@@ -209,8 +216,13 @@ fn normalize_marks(marks : Array[Mark]) -> Array[Mark] {
   }
   if mention is Some(value) {
     result.push(Mention(value))
-  } else if link is Some(url) {
-    result.push(Link(url))
+  } else {
+    if !result.contains(Code) && math is Some(id) {
+      result.push(Math(id))
+    }
+    if link is Some(url) {
+      result.push(Link(url))
+    }
   }
   result
 }
@@ -353,10 +365,20 @@ fn marks_at(doc : Document, point : Point, after? : Bool) -> Array[Mark] {
     return []
   }
   let mut end = 0
-  for run in runs {
+  for index, run in runs {
     end += run.text.length()
     if point.offset < end || (point.offset == end && after != Some(true)) {
-      return run.without_mention().marks
+      let marks = run.without_mention().marks
+      if point.offset == end {
+        return marks.filter(mark => {
+          !(mark is Math(_)) ||
+          runs
+          .get(index + 1)
+          .map(next => next.marks.contains(mark))
+          .unwrap_or(false)
+        })
+      }
+      return marks
     }
   }
   []
@@ -376,6 +398,28 @@ pub fn inline_code_spans(runs : Array[Run]) -> Array[(Int32, Int32)] {
         _ => spans.push((offset, end))
       }
     }
+    offset = end
+  }
+  spans
+}
+
+///|
+/// Adjacent math runs remain one formula when their other formatting differs.
+pub fn inline_math_spans(runs : Array[Run]) -> Array[(Int32, Int32)] {
+  let spans = []
+  let mut offset = 0
+  let mut previous_math = None
+  for run in runs {
+    let end = offset + run.text.length()
+    let math = run.marks.iter().find_first(mark => mark is Math(_))
+    if end > offset && math is Some(_) {
+      match spans.last() {
+        Some((start, previous_end)) if previous_end == offset &&
+          previous_math == math => spans[spans.length() - 1] = (start, end)
+        _ => spans.push((offset, end))
+      }
+    }
+    previous_math = math
     offset = end
   }
   spans

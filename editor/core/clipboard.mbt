@@ -363,6 +363,7 @@ fn paste_fragment(
   // incoming markers and their runs together in the original replacement.
   let rich : Array[RichPart] = []
   let mut counter = next.next_id
+  let math_ids : Map[String, String] = Map([])
   let mut reserved = next.current.document
   let quotes : Map[String, String] = Map([])
   let targets = Map::from_array(
@@ -439,8 +440,23 @@ fn paste_fragment(
       item.runs.map(run => { text: run.text, marks: [], })
     } else {
       item.runs.map(run => {
-        ..run,
         text: run.text.replace_all(old="\n", new="\u2028"),
+        marks: run.marks.map(mark => {
+          if mark is Math(id) {
+            let replacement = match math_ids.get(id) {
+              Some(value) => value
+              None => {
+                let value = "\{state.prefix}:math:\{counter}"
+                counter += 1
+                math_ids[id] = value
+                value
+              }
+            }
+            Math(replacement)
+          } else {
+            mark
+          }
+        }),
       })
     }
     let runs = slice_runs(target.runs, 0, run_start)
@@ -545,6 +561,34 @@ fn clipboard_escape(value : String) -> String {
 }
 
 ///|
+fn clipboard_plain_inline(runs : Array[Run]) -> String {
+  let output = StringBuilder()
+  let mut index = 0
+  while index < runs.length() {
+    let run = runs[index]
+    match run.marks.iter().find_first(mark => mark is Math(_)) {
+      Some(Math(id)) => {
+        output.write_string("\\(")
+        while index < runs.length() &&
+              runs[index].marks.iter().find_first(mark => mark is Math(_)) ==
+              Some(Math(id)) {
+          output.write_string(
+            runs[index].text.replace_all(old="\u2028", new=" "),
+          )
+          index += 1
+        }
+        output.write_string("\\)")
+      }
+      _ => {
+        output.write_string(run.text)
+        index += 1
+      }
+    }
+  }
+  output.to_string()
+}
+
+///|
 fn clipboard_inline(runs : Array[Run]) -> String {
   runs
   .map(run => {
@@ -560,6 +604,8 @@ fn clipboard_inline(runs : Array[Run]) -> String {
         Background(color) =>
           "<span data-ourdocs-background-color=\"\{color.key()}\" style=\"background-color:\{color.clipboard_css()}\">\{html}</span>"
         Code => "<code>\{html}</code>"
+        Math(id) =>
+          "<span data-ourdocs-math=\"\{clipboard_escape(id)}\">\{html}</span>"
         Link(url) => "<a href=\"\{clipboard_escape(url)}\">\{html}</a>"
         Mention(_) => html
       }
@@ -892,10 +938,7 @@ pub fn Fragment::plain_text(self : Fragment) -> String {
             quote +
             indent +
             prefix +
-            runs
-            .map(run => run.text)
-            .join("")
-            .replace(old="\u2028", new=continuation) +
+            clipboard_plain_inline(runs).replace(old="\u2028", new=continuation) +
             (if inline {
               ""
             } else {

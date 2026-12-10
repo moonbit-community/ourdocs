@@ -14,12 +14,15 @@ test('shell publishing binds immutable HTML/assets and is deterministic', async 
   await mkdir(join(dir, 'syntax/v1'), { recursive: true });
   const grammar = Buffer.from('grammar'), sha = createHash('sha256').update(grammar).digest('hex');
   for (const [path, value] of [
-    ['index.html', '<html><head><link href="/styles.css"><script src="/app.js"></script></head><body></body></html>'],
+    ['index.html', '<html><head><link href="/styles.css"><link href="/katex/katex.min.css"><script src="/katex/katex.min.js"></script><script src="/app.js"></script></head><body></body></html>'],
     ['app.js', 'app'], ['styles.css', 'style'], ['editor.css', 'editor'], ['favicon.svg', 'icon'],
     ['syntax/v1/manifest.json', JSON.stringify({'/syntax/v1/moonbit.wasm':sha})], ['syntax/v1/moonbit.wasm', grammar],
   ]) await writeFile(join(dir, path), value);
   const manifest = await shellAssets(dir), html = await readFile(join(dir, 'index.html'), 'utf8');
   assert.match(html, new RegExp('/shell/' + manifest.build + '/app.js'));
+  assert.match(html, new RegExp('/shell/' + manifest.build + '/katex/katex.min.css'));
+  assert.ok(manifest.files['/katex/katex.min.js']);
+  assert.ok(Object.keys(manifest.files).some(path => path.startsWith('/katex/fonts/')));
   assert.match(html, new RegExp('ourdocs-build" content="' + manifest.build));
   for (const [path, digest] of Object.entries(manifest.files)) {
     const bytes = await readFile(join(dir, 'shell', manifest.build, path));
@@ -51,7 +54,7 @@ test('shell publishing binds immutable HTML/assets and is deterministic', async 
   assert.deepEqual(withOptional.lazySyntax, optional);
   const requiredSyntaxFiles = Object.keys(withOptional.files).filter(path => path.startsWith('/syntax/v1/') && !path.endsWith('/manifest.json'));
   assert.ok(requiredSyntaxFiles.length <= 32, 'the required syntax cohort fits previous service-worker limits');
-  assert.ok(Object.keys(withOptional.files).length <= 40, 'the complete required cohort fits previous service-worker limits');
+  assert.ok(Object.keys(withOptional.files).length <= 64, 'the complete required cohort fits the service-worker manifest limit');
   assert.ok(Object.keys(withOptional.lazySyntax).every(path => !Object.hasOwn(withOptional.files, path)));
   const path = '/syntax/languages/ocaml.wasm';
   assert.deepEqual(await readFile(join(dir, 'shell', withOptional.build, path)), grammar);
