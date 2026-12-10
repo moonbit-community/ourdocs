@@ -65,21 +65,29 @@ test "document Markdown round trip retains native block structure" {
 }
 
 ///|
-test "Adjacent formulas round trip and display math keeps its fallback" {
+test "Adjacent formulas and display math round trip" {
   let source =
     #|Before \(x\)\(y\) after.
     #|
     #|$$
     #|y^2
+    #|+ z
     #|$$
+    #|
+    #|```math
+    #|\frac{a}{b}
+    #|```
   let imported = import_markdown(@utf8.encode(source), _ => None)
   let leaves = imported.document.leaves()
   assert_eq(@core.inline_math_spans(leaves[0].runs), [(7, 8), (8, 9)])
-  assert_true(@core.inline_math_spans(leaves[1].runs).is_empty())
-  assert_eq(imported.warnings.map(warning => warning.code), ["formatting"])
+  assert_eq(leaves[1].kind, @core.MathBlock("y^2\n+ z"))
+  assert_eq(leaves[2].kind, @core.MathBlock("\\frac{a}{b}"))
+  assert_true(imported.warnings.is_empty())
   let exported = export_markdown(imported.document, _ => (None, ""))
   let restored = import_markdown(@utf8.encode(exported.markdown), _ => None)
   assert_eq(restored.document.leaves()[0].runs, leaves[0].runs)
+  assert_eq(restored.document.leaves()[1].kind, leaves[1].kind)
+  assert_eq(restored.document.leaves()[2].kind, leaves[2].kind)
 }
 
 ///|

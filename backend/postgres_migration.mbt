@@ -106,7 +106,7 @@ pub fn Store::import_sqlite_snapshot(
   source.begin()
   defer (source.rollback() catch { _ => () })
   let version = source.query("PRAGMA user_version", [])[0].int(0)
-  guard version <= 14 else { fail("The SQLite backup uses a newer schema.") }
+  guard version <= 16 else { fail("The SQLite backup uses a newer schema.") }
   let source_tables = source
     .query("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name", [])
     .map(row => row.text(0))

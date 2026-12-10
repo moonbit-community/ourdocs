@@ -19,8 +19,13 @@ pub let capabilities : String = todo_due_capabilities + ";code-lang-v1"
 pub let math_capabilities : String = capabilities + ";inline-math-v1"
 
 ///|
+pub let block_math_capabilities : String = math_capabilities + ";math-block-v1"
+
+///|
 pub fn schema_capability(value : String) -> Int32 {
-  if value == math_capabilities {
+  if value == block_math_capabilities {
+    15
+  } else if value == math_capabilities {
     14
   } else if value == capabilities {
     13

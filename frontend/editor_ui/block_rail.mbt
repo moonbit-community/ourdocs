@@ -7,6 +7,7 @@ fn Surface::hides_block_handle(self : Surface) -> Bool {
   self is LinkPreview(_, _, _) ||
   self is LinkEditor(_, _, _) ||
   self is InlineEditor(_, _) ||
+  self is MathBlockEditor(_) ||
   self is TodoDueEditor(_, _) ||
   self is EmojiInput(_, _, _, _)
 }

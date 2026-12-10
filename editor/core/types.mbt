@@ -14,6 +14,7 @@ pub(all) enum TextKind {
   CodeBlockWithDisplay(String, String, CodeHeight, CodeDisplay)
   Divider
   Image(ImageAttributes)
+  MathBlock(String)
 }
 
 ///|
@@ -206,6 +207,8 @@ pub(all) enum Command {
   SetTodoChecked(String, Bool)
   SetTodoDue(String, TodoDue?)
   InsertDivider
+  InsertMathBlock(String)
+  SetMathBlock(String, String)
   InsertBlock(BlockInsertion)
   InsertImage(ImageAttributes)
   SetImageAlignment(String, ImageAlignment)
@@ -544,7 +547,7 @@ pub fn ImageDimensions::valid(self : ImageDimensions) -> Bool {
 
 ///|
 pub fn TextKind::is_atomic(self : TextKind) -> Bool {
-  self is Divider || self is Image(_)
+  self is Divider || self is Image(_) || self is MathBlock(_)
 }
 
 ///|

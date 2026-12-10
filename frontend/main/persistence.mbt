@@ -69,7 +69,7 @@ fn mounted_document_editor(
   let initial = try {
     if data.content.schema_version < 1 ||
       data.content.schema_version >
-      @sync.schema_capability(@sync.math_capabilities) {
+      @sync.schema_capability(@sync.block_math_capabilities) {
       fail("Incompatible document schema")
     }
     @base64.decode(data.content.state)

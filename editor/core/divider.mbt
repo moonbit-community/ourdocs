@@ -116,3 +116,29 @@ fn insert_image(state : State, attrs : ImageAttributes) -> State {
   }
   insert_atomic(state, Image(attrs))
 }
+
+///|
+fn insert_math_block(state : State, source : String) -> State {
+  if source.length() > 4096 || source.contains("\u0000") {
+    return state
+  }
+  insert_atomic(state, MathBlock(source))
+}
+
+///|
+fn update_math_block(state : State, id : String, source : String) -> State {
+  if state.composing || source.length() > 4096 || source.contains("\u0000") {
+    return state
+  }
+  let document = state.current.document
+  guard document.block(id) is Some(Text(_, MathBlock(previous), _)) &&
+    previous != source else {
+    return state
+  }
+  let updated : Document = {
+    blocks: set_kind(document.blocks, Set([id]), MathBlock(source)),
+  }
+  record(state, { ..state.current, document: updated, }, state.next_id, [
+    SetBlockKind(id, MathBlock(source)),
+  ])
+}

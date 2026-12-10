@@ -55,7 +55,7 @@ try{
  await page.keyboard.type('//example.com/path');await quiet();
  await reset('参考😀 ');
  await page.keyboard.type('/');await menu.waitFor();
- check((await menu.getByRole('option').allTextContents()).join(',')==='Insert link,Inline code,Formula,Insert emoji,Insert date,Insert time','a mid-paragraph slash shows only available inline commands');
+ check((await menu.getByRole('option').allTextContents()).join(',')==='Insert link,Inline code,Inline formula,Insert emoji,Insert date,Insert time','a mid-paragraph slash shows only available inline commands');
  await page.keyboard.type('link');await page.keyboard.press('Enter');
  await form.getByLabel('Link address',{exact:true}).waitFor();
  await page.keyboard.press('Escape');await form.waitFor({state:'hidden'});
@@ -97,7 +97,7 @@ try{
 
  await reset('Formula ');
  await page.keyboard.type('/math');
- await menu.getByRole('option',{name:'Formula',exact:true}).click();
+ await menu.getByRole('option',{name:'Inline formula',exact:true}).click();
  const mathForm=panel.getByRole('dialog',{name:'Insert formula',exact:true});
  const mathSource=mathForm.getByRole('textbox',{name:'Formula source',exact:true});
  await mathSource.fill('x^2');
@@ -110,6 +110,30 @@ try{
  check(undoneMathState.text==='Formula /math'&&undoneMathState.leaves[0].math_spans.length===0,'one undo restores the formula command text');
  await page.keyboard.press('ControlOrMeta+Shift+z');
  await surface.locator('.blocks-inline-math .katex').waitFor();
+
+ await reset();
+ await page.keyboard.type('/math');
+ await menu.getByRole('option',{name:'Formula block',exact:true}).click();
+ const mathBlockForm=panel.getByRole('dialog',{name:'Insert formula block',exact:true});
+ const mathBlockSource=mathBlockForm.getByRole('textbox',{name:'Formula source',exact:true});
+ await mathBlockSource.fill('x^2');
+ await page.keyboard.press('Escape');
+ await mathBlockForm.waitFor({state:'hidden'});
+ check((await state()).text==='/math'&&await surface.locator('.blocks-math-block').count()===0,'cancelling formula block insertion preserves its slash source');
+ await reset();
+ await page.keyboard.type('/math');
+ await menu.getByRole('option',{name:'Formula block',exact:true}).click();
+ const confirmedMathBlockForm=panel.getByRole('dialog',{name:'Insert formula block',exact:true});
+ await confirmedMathBlockForm.getByRole('textbox',{name:'Formula source',exact:true}).fill('x^2');
+ await confirmedMathBlockForm.getByRole('button',{name:'Insert formula',exact:true}).click();
+ const mathBlock=surface.locator('.blocks-math-block');
+ await mathBlock.locator('.katex').waitFor();
+ const insertedMathState=await state();
+ check(await mathBlock.locator('annotation[encoding="application/x-tex"]').textContent()==='x^2'&&insertedMathState.leaves[0].is_atom&&insertedMathState.leaves[1].text===''&&insertedMathState.leaves.length===2,'slash insertion replaces the trigger with the entered display formula and leaves an editable paragraph');
+ await page.keyboard.press('ControlOrMeta+z');await frames();
+ check((await state()).text==='/math'&&await surface.locator('.blocks-math-block').count()===0,'one undo restores the formula block slash trigger');
+ await page.keyboard.press('ControlOrMeta+Shift+z');
+ await surface.locator('.blocks-math-block .katex').waitFor();
 
  await reset('A ');
  await page.keyboard.press('ControlOrMeta+k');

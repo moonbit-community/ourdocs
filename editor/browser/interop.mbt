@@ -28,8 +28,8 @@ extern "js" fn register(
   #|    const renderInlineMath = root => {
   #|      const renderer = globalThis.katex;
   #|      if (!renderer) return;
-  #|      for (const formula of root.querySelectorAll('[data-inline-math]')) {
-  #|        const target = formula.lastElementChild;
+  #|      for (const formula of root.querySelectorAll('[data-inline-math], [data-display-math]')) {
+  #|        const target = formula.querySelector('[data-math-render]') || formula.lastElementChild;
   #|        const source = formula.firstElementChild.textContent;
   #|        if (manager.mathSources.get(target) === source) continue;
   #|        manager.mathSources.set(target, source);
@@ -37,7 +37,7 @@ extern "js" fn register(
   #|        if (source.length > 4096) { target.replaceChildren(); continue; }
   #|        try {
   #|          renderer.render(source, target, {
-  #|            displayMode: false,
+  #|            displayMode: formula.hasAttribute('data-display-math'),
   #|            output: 'htmlAndMathml',
   #|            throwOnError: true,
   #|            trust: false,

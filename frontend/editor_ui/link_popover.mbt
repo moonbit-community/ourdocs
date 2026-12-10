@@ -53,12 +53,26 @@ fn link_popover(
 ) -> @html.Html {
   let code = state.surface is InlineEditor(_, Code)
   let insert_math = state.surface is InlineEditor(_, InsertMath)
-  let math = state.surface is InlineEditor(_, Math | InsertMath)
+  let math_block = state.surface is MathBlockEditor(_)
+  let inserting_math_block = match state.surface {
+    MathBlockEditor(Existing(_)) => false
+    MathBlockEditor(_) => true
+    _ => false
+  }
+  let math = state.surface is InlineEditor(_, Math | InsertMath) || math_block
   let insertion = state.surface is InlineEditor(_, _)
-  let show_text = insertion || state.surface is LinkEditor(_, _, Some(_))
+  let show_text = insertion ||
+    math_block ||
+    state.surface is LinkEditor(_, _, Some(_))
   let title = @i18n.text(
     language,
-    if insert_math {
+    if math_block {
+      if inserting_math_block {
+        "editor.insertMathBlock"
+      } else {
+        "editor.editMathBlock"
+      }
+    } else if insert_math {
       "editor.insertFormula"
     } else if math {
       "editor.math"
@@ -92,7 +106,9 @@ fn link_popover(
       @html.form(
         on_submit=emit(
           Action(
-            if math {
+            if math_block {
+              "apply-math-block"
+            } else if math {
               "apply-math"
             } else if code {
               "apply-code"
@@ -116,26 +132,41 @@ fn link_popover(
                   },
                 ),
               ),
-              @text_field.view(
-                state.inline_text,
-                emit.map(value => InlineText(value)),
-                size=@text_field.Compact,
-                attrs=@html.Attrs::build()
-                  .data_set("inline-focus", (code || math).to_string())
-                  .aria_invalid(((code || math) && state.invalid).to_string())
-                  .aria_label(
-                    @i18n.text(
-                      language,
-                      if math {
-                        "editor.mathSource"
-                      } else if code {
-                        "editor.codeText"
-                      } else {
-                        "editor.linkText"
-                      },
+              if math_block {
+                @html.textarea(
+                  class="ui-text-field ui-text-field-compact editor-math-source",
+                  value=state.inline_text,
+                  maxlength=4096,
+                  rows=4,
+                  on_input=emit.map(value => InlineText(value)),
+                  attrs=@html.Attrs::build()
+                    .data_set("inline-focus", "true")
+                    .aria_invalid(state.invalid.to_string())
+                    .aria_label(@i18n.text(language, "editor.mathSource")),
+                  @html.nothing,
+                )
+              } else {
+                @text_field.view(
+                  state.inline_text,
+                  emit.map(value => InlineText(value)),
+                  size=@text_field.Compact,
+                  attrs=@html.Attrs::build()
+                    .data_set("inline-focus", (code || math).to_string())
+                    .aria_invalid(((code || math) && state.invalid).to_string())
+                    .aria_label(
+                      @i18n.text(
+                        language,
+                        if math {
+                          "editor.mathSource"
+                        } else if code {
+                          "editor.codeText"
+                        } else {
+                          "editor.linkText"
+                        },
+                      ),
                     ),
-                  ),
-              ),
+                )
+              },
             ])
           } else {
             @html.nothing
@@ -180,7 +211,7 @@ fn link_popover(
             @html.nothing
           },
           @html.div(class="editor-link-actions", [
-            if insertion {
+            if insertion || math_block {
               @html.nothing
             } else {
               @html.button(
@@ -195,7 +226,13 @@ fn link_popover(
               type_="submit",
               @i18n.text(
                 language,
-                if math {
+                if math_block {
+                  if inserting_math_block {
+                    "editor.insertMathBlockAction"
+                  } else {
+                    "editor.applyMathBlock"
+                  }
+                } else if math {
                   "editor.applyMath"
                 } else if code {
                   "editor.insertCode"

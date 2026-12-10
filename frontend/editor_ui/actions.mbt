@@ -130,6 +130,67 @@ fn execute_action(
     }
     return (close, editor.commands([Replace(start, end, value)]))
   }
+  if action == "math-block" && state.surface is Slash(id, query, start, end) {
+    guard snapshot.selection.focus.block == id &&
+      slash_state(snapshot) == Slash(id, query, start, end) &&
+      capture_inline_target(editor, snapshot, start, end) is Some(target) else {
+      return (close, editor.focus)
+    }
+    return (
+      {
+        ..state,
+        surface: MathBlockEditor(AtSlash(target)),
+        inline_text: "",
+        invalid: false,
+      },
+      focus_inline_form(editor.id),
+    )
+  }
+  let structural_menu = match state.surface {
+    BlockMenu(_) | SelectionMenu(_) => true
+    _ => false
+  }
+  if action == "math-block" && structural_menu {
+    let block = match state.surface {
+      BlockMenu(block) | SelectionMenu(block) => block
+      _ => ""
+    }
+    guard snapshot.document.block(block) is Some(_) else {
+      return (close, editor.focus)
+    }
+    return (
+      {
+        ..state,
+        surface: MathBlockEditor(After(block)),
+        inline_text: "",
+        invalid: false,
+      },
+      focus_inline_form(editor.id),
+    )
+  }
+  if action == "insert:math-block" || action == "insert-before:math-block" {
+    let block = match state.surface {
+      BlockMenu(block) | SelectionMenu(block) => block
+      _ => return (close, @rabbita.none)
+    }
+    guard snapshot.document.block(block) is Some(_) else {
+      return (close, editor.focus)
+    }
+    let target = if action == "insert-before:math-block" {
+      Before(block)
+    } else {
+      After(block)
+    }
+    return (
+      {
+        ..state,
+        surface: MathBlockEditor(target),
+        inline_text: "",
+        invalid: false,
+      },
+      focus_inline_form(editor.id),
+    )
+  }
   if action.has_prefix("choose-emoji:") {
     let glyph = action[13:].to_owned()
     let range = match state.surface {
@@ -146,6 +207,21 @@ fn execute_action(
   }
   if action.has_prefix("selection:") {
     let choice = action[10:].to_owned()
+    if choice == "edit-math" {
+      guard selected_object_block(snapshot) is Some(block) &&
+        snapshot.document.block(block) is Some(Text(_, MathBlock(source), _)) else {
+        return (close, editor.focus)
+      }
+      return (
+        {
+          ..state,
+          surface: MathBlockEditor(Existing(block)),
+          inline_text: source,
+          invalid: false,
+        },
+        focus_inline_form(editor.id),
+      )
+    }
     if choice == "more" {
       guard selected_object_block(snapshot) is Some(block) else {
         return (close, editor.focus)
@@ -342,6 +418,58 @@ fn execute_action(
     }
     let mark : @core.Mark = if form is Link { Link(address) } else { Code }
     return (close, editor.commands([InsertInline(start, end, text, mark)]))
+  }
+  if action == "apply-math-block" && state.surface is MathBlockEditor(block) {
+    if state.inline_text.trim().is_empty() ||
+      state.inline_text.length() > 4096 ||
+      state.inline_text.contains("\u0000") {
+      return ({ ..state, invalid: true, }, @rabbita.none)
+    }
+    let commands : Array[@core.Command] = match block {
+      Existing(id) if snapshot.document.block(id)
+        is Some(Text(_, MathBlock(_), _)) =>
+        [SetMathBlock(id, state.inline_text)]
+      AtSlash(target) => {
+        guard target.resolve(editor) is Some((start, end)) else {
+          return (close, editor.focus)
+        }
+        [Replace(start, end, ""), InsertMathBlock(state.inline_text)]
+      }
+      Before(id) | After(id) as target => {
+        guard snapshot.document.block(id) is Some(_) else {
+          return (close, editor.focus)
+        }
+        [
+          InsertBlock({
+            reference: id,
+            kind: MathBlock(state.inline_text),
+            after: target is After(_),
+            quoted: false,
+          }),
+          ModifiedEnter,
+        ]
+      }
+      _ => return (close, editor.focus)
+    }
+    return (close, editor.commands(commands))
+  }
+  if action == "edit-math-block" {
+    let block = match state.surface {
+      BlockMenu(block) | SelectionMenu(block) => block
+      _ => snapshot.selection.focus.block
+    }
+    guard snapshot.document.block(block) is Some(Text(_, MathBlock(source), _)) else {
+      return (close, editor.focus)
+    }
+    return (
+      {
+        ..state,
+        surface: MathBlockEditor(Existing(block)),
+        inline_text: source,
+        invalid: false,
+      },
+      focus_inline_form(editor.id),
+    )
   }
   if action == "apply-math" && state.surface is InlineEditor(target, Math) {
     if state.inline_text.trim().is_empty() {

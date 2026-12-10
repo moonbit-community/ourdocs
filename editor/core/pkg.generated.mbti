@@ -200,6 +200,8 @@ pub(all) enum Command {
   SetTodoChecked(String, Bool)
   SetTodoDue(String, TodoDue?)
   InsertDivider
+  InsertMathBlock(String)
+  SetMathBlock(String, String)
   InsertBlock(BlockInsertion)
   InsertImage(ImageAttributes)
   SetImageAlignment(String, ImageAlignment)
@@ -676,6 +678,7 @@ pub(all) enum TextKind {
   CodeBlockWithDisplay(String, String, CodeHeight, CodeDisplay)
   Divider
   Image(ImageAttributes)
+  MathBlock(String)
 }
 pub fn TextKind::code_display(Self) -> CodeDisplay
 pub fn TextKind::code_filename(Self) -> String

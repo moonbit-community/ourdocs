@@ -81,6 +81,7 @@ fn MarkdownExport::blocks(
       Table(id, data) => self.table(id, data)
       Text(_, Divider, _) => "---"
       Text(_, Image(image), _) => self.image_markdown(image, in_table=false)
+      Text(_, MathBlock(source), _) => "$$\n" + source + "\n$$"
       Text(_, kind, runs) if kind.is_code() => {
         if !kind.code_filename().is_empty() ||
           kind.code_height().limited ||
@@ -202,6 +203,9 @@ fn MarkdownExport::cell(
       Text(_, Image(image), _) => self.image_markdown(image, in_table=true)
       Text(_, kind, runs) => {
         if kind != Paragraph {
+          warn(self.warnings, "table_structure")
+        }
+        if kind is MathBlock(_) {
           warn(self.warnings, "table_structure")
         }
         if kind.is_todo() {

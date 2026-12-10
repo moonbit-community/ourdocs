@@ -44,6 +44,17 @@ pub fn Store::migrate_database(self : Store) -> Int32 raise {
     self.db.execute("INSERT INTO database_migrations(version) VALUES(2)", [])
     |> ignore
   }
+  if self.db.is_postgres() &&
+    self.db
+    .query("SELECT 1 FROM database_migrations WHERE version=3", [])
+    .is_empty() {
+    self.db.exec_script(
+      "ALTER TABLE document_states DROP CONSTRAINT IF EXISTS document_states_schema_version_check; " +
+      "ALTER TABLE document_states ADD CONSTRAINT document_states_schema_version_check CHECK (schema_version BETWEEN 1 AND 15);",
+    )
+    self.db.execute("INSERT INTO database_migrations(version) VALUES(3)", [])
+    |> ignore
+  }
   self.install_document_search_bm25()
   // An older binary can run after a health rollback and rewrite the flattened
   // index. Rebuild only when that compatibility path has run.

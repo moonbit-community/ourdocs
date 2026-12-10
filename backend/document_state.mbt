@@ -126,7 +126,7 @@ pub fn Store::save_document_state(
     return TooLarge
   }
   let bytes = @base64.decode(state) catch { _ => return Invalid }
-  if (schema_version < 1 || schema_version > 14) || revision < 1 {
+  if (schema_version < 1 || schema_version > 15) || revision < 1 {
     return Invalid
   }
   self.commit_document_update(user, id, bytes, Some(revision), schema_version)
@@ -139,7 +139,7 @@ pub fn Store::apply_document_update(
   user : User,
   id : String,
   update : Bytes,
-  supported_schema~ : Int32 = 14,
+  supported_schema~ : Int32 = 15,
 ) -> SaveResult raise {
   self.commit_document_update(user, id, update, None, supported_schema)
 }
@@ -330,6 +330,10 @@ fn Store::activate_document_schema(
   if schema_version >= 14 &&
     self.db.query("PRAGMA user_version", [])[0].int(0) < 15 {
     self.db.exec_script(math_schema_migration)
+  }
+  if schema_version >= 15 &&
+    self.db.query("PRAGMA user_version", [])[0].int(0) < 16 {
+    self.db.exec_script(math_block_schema_migration)
   } else if schema_version == 12 &&
     self.db.query("PRAGMA user_version", [])[0].int(0) < 13 {
     self.db.exec_script(todo_due_migration)

@@ -205,7 +205,7 @@ pub fn chrome(
               emit,
               snapshot=view.snapshot,
             )
-          LinkEditor(_, _, _) | InlineEditor(_, _) =>
+          LinkEditor(_, _, _) | InlineEditor(_, _) | MathBlockEditor(_) =>
             link_popover(state, language, emit)
           LinkPreview(block, offset, address) =>
             link_preview(block, offset, address, language, emit)
@@ -250,8 +250,10 @@ fn update_chrome(
           } else {
             Closed
           }
-        LinkEditor(_, _, _) | InlineEditor(_, _) | ColorEditor(_, _) =>
-          state.surface
+        LinkEditor(_, _, _)
+        | InlineEditor(_, _)
+        | MathBlockEditor(_)
+        | ColorEditor(_, _) => state.surface
         LinkPreview(block, offset, address) =>
           if hovered_link_range(snapshot, block, offset, address) is Some(_) {
             state.surface
@@ -322,6 +324,7 @@ fn update_chrome(
       }
       if state.surface is LinkEditor(_, _, _) ||
         state.surface is InlineEditor(_, _) ||
+        state.surface is MathBlockEditor(_) ||
         state.surface is TodoDueEditor(_, _) ||
         state.surface is ColorEditor(_, _) ||
         state.surface is BlockMenu(_) ||
@@ -604,6 +607,7 @@ fn update_chrome(
           guard !is_composing(editor.id) &&
             !(state.surface is LinkEditor(_, _, _) ||
             state.surface is InlineEditor(_, _) ||
+            state.surface is MathBlockEditor(_) ||
             state.surface is TodoDueEditor(_, _) ||
             state.surface is ColorEditor(_, _) ||
             state.surface is BlockMenu(_) ||

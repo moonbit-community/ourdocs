@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub let block_math_capabilities : String
+
 pub let capabilities : String
 
 pub fn decode(Bytes) -> Result[Packet, String]

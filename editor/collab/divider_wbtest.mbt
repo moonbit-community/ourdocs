@@ -74,6 +74,35 @@ test "deleting the sole quoted divider retains one empty quoted paragraph" {
 }
 
 ///|
+test "display math source converges across replicas and keeps undo history" {
+  let alice = Session::new(client_id=987UL, initial={
+    blocks: [@core.Block::paragraph("p", "Before")],
+  }).unwrap()
+  defer alice.destroy()
+  let bob = Session::join(client_id=988UL, alice.export_update()).unwrap()
+  defer bob.destroy()
+  alice.dispatch_group([Select(6, 6), InsertMathBlock("\\frac{a}{b}")])
+  bob.receive(alice.export_update()).unwrap()
+  assert_eq(alice.required_schema(), 15)
+  assert_eq(alice.view().snapshot.document, bob.view().snapshot.document)
+  let formula = alice.view().snapshot.document.leaves()[1]
+  alice.dispatch_group([
+    Select(formula.start, formula.start + 1),
+    SetMathBlock(formula.id, "x^2 + y^2"),
+  ])
+  bob.receive(alice.export_update()).unwrap()
+  assert_eq(alice.view().snapshot.document, bob.view().snapshot.document)
+  assert_eq(formula.kind, @core.MathBlock("\\frac{a}{b}"))
+  alice.dispatch(Undo)
+  bob.receive(alice.export_update()).unwrap()
+  assert_eq(alice.view().snapshot.document, bob.view().snapshot.document)
+  assert_eq(
+    alice.view().snapshot.document.block(formula.id),
+    Some(Text(formula.id, @core.MathBlock("\\frac{a}{b}"), [])),
+  )
+}
+
+///|
 test "rich clipboard endpoints around multiple dividers match shared projections" {
   let initial : @core.Document = {
     blocks: [

@@ -83,6 +83,7 @@ test "schema capabilities keep list and order readers distinct" {
   assert_eq(schema_capability("awareness-v1;block-order-v1"), 2)
   assert_eq(schema_capability(capabilities), 13)
   assert_eq(schema_capability(math_capabilities), 14)
+  assert_eq(schema_capability(block_math_capabilities), 15)
   assert_eq(schema_capability(todo_due_capabilities), 12)
   let hello = packet(Hello, updated_at=capabilities)
   assert_true(decode(encode(hello)).unwrap() == hello)

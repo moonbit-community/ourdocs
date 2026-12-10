@@ -2,6 +2,7 @@
 #derive(Eq)
 priv enum Surface {
   Closed
+  MathBlockEditor(MathBlockTarget)
   Selection
   Slash(String, String, Int32, Int32)
   EmojiInput(String, String, Int32, Int32)
@@ -12,6 +13,15 @@ priv enum Surface {
   InlineEditor(InlineTarget, InlineForm)
   TodoDueEditor(String, InlineTarget?)
   ColorEditor(Bytes, Bytes)
+}
+
+///|
+#derive(Eq)
+priv enum MathBlockTarget {
+  Existing(String)
+  AtSlash(InlineTarget)
+  Before(String)
+  After(String)
 }
 
 ///|
@@ -143,6 +153,9 @@ fn block_choices(
     (
       "divider", "editor.divider", "editor.dividerHint", "divider", "divider separator horizontal rule 分割线 分隔线",
     ),
+    (
+      "math-block", "editor.mathBlock", "editor.mathBlockHint", "math", "math formula equation latex tex display block 公式 公式块",
+    ),
   ]
   let query = query.to_lower()
   items
@@ -222,6 +235,9 @@ fn type_commands(
   block : String,
   choice : String,
 ) -> Array[@core.Command] {
+  if choice == "math-block" {
+    return []
+  }
   guard snapshot.document.leaves().iter().find_first(leaf => leaf.id == block)
     is Some(leaf) else {
     return []
@@ -279,6 +295,7 @@ fn node_choices(
 ) -> Array[Choice] {
   node_action_ids(snapshot, block, folded~).map(id => {
     let (label, detail, icon) = match id {
+      "edit-math-block" => ("editor.editMathBlock", "", "math")
       "table-header-row" => ("editor.tableHeaderRow", "", "table-header-row")
       "table-header-column" =>
         ("editor.tableHeaderColumn", "", "table-header-column")

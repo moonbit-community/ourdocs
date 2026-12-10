@@ -854,6 +854,15 @@ pub fn Fragment::html(
             cursor += 1
             continue
           }
+          if kind is MathBlock(source) {
+            out.push(
+              "<pre><code class=\"language-math\">" +
+              clipboard_escape(source) +
+              "</code></pre>",
+            )
+            cursor += 1
+            continue
+          }
           let tag = match kind {
             Heading(level) => "h\{level}"
             _ => "p"
@@ -909,6 +918,11 @@ pub fn Fragment::plain_text(self : Fragment) -> String {
           }
           if kind == Divider {
             lines.push(indent + (if quoted { "> ---" } else { "---" }))
+            counts.clear()
+            continue
+          }
+          if kind is MathBlock(source) {
+            lines.push(indent + "$$\n" + source + "\n$$")
             counts.clear()
             continue
           }

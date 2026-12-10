@@ -1,6 +1,13 @@
 ///|
 test "typed sibling insertion preserves reference identity and content on both sides" {
-  for source in [Paragraph, Heading(2), CodeBlock("moonbit"), Divider] {
+  for
+    source in [
+      Paragraph,
+      Heading(2),
+      CodeBlock("moonbit"),
+      Divider,
+      MathBlock("x^2"),
+    ] {
     for
       kind in [
         Paragraph,
@@ -8,6 +15,7 @@ test "typed sibling insertion preserves reference identity and content on both s
         BulletedList,
         CodeBlock("moonbit"),
         Divider,
+        MathBlock("x^2"),
       ] {
       for after in [false, true] {
         let state = State::new({

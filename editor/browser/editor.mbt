@@ -1105,6 +1105,23 @@ fn render_blocks(
     if kind is Image(image) {
       return render_image(id, image, images, image_labels, image_action, attrs)
     }
+    if kind is MathBlock(source) {
+      return @html.div(
+        attrs=attrs
+          .class("blocks-math-block")
+          .data_set("block-id", id)
+          .data_set("block-atomic", "math")
+          .data_set("display-math", "")
+          .contenteditable("false"),
+        [
+          @html.span(class="blocks-math-fallback", source),
+          @html.span(
+            attrs=@html.Attrs::build().data_set("math-render", ""),
+            @html.nothing,
+          ),
+        ],
+      )
+    }
     if kind == Divider {
       return @html.div(
         attrs=attrs

@@ -1180,6 +1180,9 @@ fn State::apply_literal(self : State, command : Command) -> State {
       if kind is Image(attrs) {
         return insert_image(self, attrs)
       }
+      if kind is MathBlock(source) {
+        return insert_math_block(self, source)
+      }
       if (kind.code_language() is Some(language) && !is_code_language(language)) ||
         !valid_code_filename(kind.code_filename()) ||
         !kind.code_height().valid() {
@@ -1288,6 +1291,8 @@ fn State::apply_literal(self : State, command : Command) -> State {
       )
     InsertBlock(insertion) => insert_block(self, insertion)
     InsertDivider => insert_divider(self)
+    InsertMathBlock(source) => insert_math_block(self, source)
+    SetMathBlock(id, source) => update_math_block(self, id, source)
     InsertImage(attrs) => insert_image(self, attrs)
     SetImageAlignment(id, _) | ToggleImageHiDpi(id) =>
       update_image_settings(self, id, command)
