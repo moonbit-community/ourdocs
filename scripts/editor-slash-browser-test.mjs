@@ -306,8 +306,12 @@ try{
  await reset();
  await page.keyboard.type('/bullet');await menu.locator('[data-command-id=bulleted-list]').click({timeout:5000});
  await menu.waitFor({state:'hidden'});
- await page.keyboard.type('Item /inline');await menu.locator('[data-command-id=inline-code]').click();
- await codeField.fill('value');await codeField.press('Enter');
+ await page.keyboard.type('Item /inline');
+ const listCodeOption=menu.getByRole('option',{name:'Inline code',exact:true});
+ await listCodeOption.waitFor();await listCodeOption.click();
+ const listCodeForm=panel.getByRole('dialog',{name:'Inline code',exact:true});
+ const listCodeField=listCodeForm.getByRole('textbox',{name:'Code',exact:true});
+ await listCodeField.waitFor();await listCodeField.fill('value');await listCodeField.press('Enter');
  check(await surface.locator('li code').textContent()==='value','inline code preserves the enclosing list item');
  await chooseBlockType(panel,'paragraph');
 
