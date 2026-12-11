@@ -81,6 +81,7 @@ fn MarkdownExport::blocks(
       Table(id, data) => self.table(id, data)
       Text(_, Divider, _) => "---"
       Text(_, Image(image), _) => self.image_markdown(image, in_table=false)
+      Text(_, MathBlock(source), _) => "$$\n" + source + "\n$$"
       Text(_, kind, runs) if kind.is_code() => {
         if !kind.code_filename().is_empty() ||
           kind.code_height().limited ||
@@ -204,6 +205,9 @@ fn MarkdownExport::cell(
         if kind != Paragraph {
           warn(self.warnings, "table_structure")
         }
+        if kind is MathBlock(_) {
+          warn(self.warnings, "table_structure")
+        }
         if kind.is_todo() {
           (if kind.todo_checked() { "☑ " } else { "☐ " }) +
           self.runs(runs, in_table=true)
@@ -272,6 +276,10 @@ fn MarkdownExport::runs(
         marks.push(mark)
       }
     }
+    if !run.marks.contains(@core.Code) &&
+      run.marks.iter().find_first(mark => mark is Math(_)) is Some(math) {
+      marks.push(math)
+    }
     if in_table && (text.contains("\n") || text.contains("\u2028")) {
       warn(self.warnings, "table_structure")
     }
@@ -305,7 +313,7 @@ fn write_runs(
       next += 1
     }
     let inner = StringBuilder()
-    if mark == Code {
+    if mark is (Code | Math(_)) {
       for part in parts[index:next] {
         inner.write_string(part.text)
       }
@@ -369,6 +377,28 @@ fn write_runs(
         if !text.is_empty() {
           out.write_string(fence + gap + text + gap + fence)
         }
+      }
+      Math(_) => {
+        let tex = text.replace_all(old="\u2028", new=" ")
+        let tex = if in_table {
+          tex.replace_all(old="|", new="\\|")
+        } else {
+          tex
+        }
+        let adjacent = (
+            index > start && parts[index - 1].marks.get(depth) is Some(Math(_))
+          ) ||
+          (next < end && parts[next].marks.get(depth) is Some(Math(_)))
+        let latex = adjacent ||
+          tex.contains("$") ||
+          tex.trim().length() != tex.length()
+        out.write_string(
+          if latex {
+            "\\(" + tex + "\\)"
+          } else {
+            "$" + tex + "$"
+          },
+        )
       }
       _ => out.write_string(text)
     }

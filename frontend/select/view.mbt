@@ -79,13 +79,13 @@ pub fn view(
         ),
       ],
     ),
-    @html.div(
-      id=panel,
-      class="ui-select-options",
+    @overlay.panel(
+      class_="ui-select-options",
       attrs=@html.Attrs::build()
+        .id(panel)
         .data_set("ui-select-options", "")
         .popover("manual"),
-      [
+      children=[
         if search is Some(field) {
           let attrs = @html.Attrs::build()
             .data_set("ui-select-search", "")
@@ -99,11 +99,12 @@ pub fn view(
           } else {
             attrs
           }
-          @html.input(
-            class="ui-select-search ui-compact-field",
-            value=field.value,
+          @text_field.view(
+            field.value,
+            field.change,
+            size=@text_field.Compact,
             placeholder=field.label,
-            on_input=field.change,
+            class_="ui-select-search",
             attrs~,
           )
         } else {

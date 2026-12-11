@@ -514,14 +514,15 @@ fn create_space_component(
       p(class="panel-description", @i18n.text(language, "spaces.createHint")),
       form(class="space-form", on_submit=emit(SubmitSpace), [
         label(for_="space-name", @i18n.text(language, "spaces.name")),
-        input(
+        @text_field.view(
+          state.name,
+          emit.map(value => InputSpace("name", value)),
+          size=@text_field.Standard,
           id="space-name",
           name="name",
-          value=state.name,
           required=true,
           maxlength=80,
           auto_complete="organization",
-          on_input=emit.map(value => InputSpace("name", value)),
         ),
         label(
           for_="space-description",
@@ -764,15 +765,16 @@ fn space_members_component(
                         for_="invite-email",
                         @i18n.text(language, "account.email"),
                       ),
-                      input(
+                      @text_field.view(
+                        state.email,
+                        emit.map(value => InputSpace("email", value)),
+                        size=@text_field.Standard,
                         id="invite-email",
                         name="email",
                         input_type=Email,
                         auto_complete="email",
-                        value=state.email,
                         required=true,
                         maxlength=254,
-                        on_input=emit.map(value => InputSpace("email", value)),
                       ),
                     ]),
                     div(

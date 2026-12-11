@@ -81,6 +81,7 @@ extern "js" fn attach_chrome(
   #|  const emit = (kind, extra={}) => callback(JSON.stringify({kind, block:'', target:'',after:false,...extra}));
   #|  let hovered = null,hoverTimer=0,pendingHover='';
   #|  let linkTimer=0;
+  #|  let pendingMath=null;
   #|  const cancelLink=()=>clearTimeout(linkTimer);
   #|  const findLink=target=>{const link=target?.closest?.('a[data-block-link]');return link&&surface()?.contains(link)&&surface().getAttribute('aria-readonly')!=='true'?link:null;};
   #|  const linkData=link=>({block:link.closest('[data-block-id]')?.dataset.blockId||'',offset:Number(link.dataset.blockLink),target:link.getAttribute('href')});
@@ -177,6 +178,13 @@ extern "js" fn attach_chrome(
   #|  };
   #|  document.addEventListener('keydown',keys,{...options,capture:true});
   #|  document.addEventListener('click',event=>{
+  #|    const formula=event.target.closest?.('[data-inline-math]')||pendingMath;
+  #|    pendingMath=null;
+  #|    if(formula&&surface()?.contains(formula)&&surface().getAttribute('aria-readonly')!=='true'){
+  #|      const block=formula.closest('[data-block-id]');
+  #|      emit('edit-inline-math',{block:block?.dataset.blockId||'',offset:Number(formula.dataset.mathStart),end:Number(formula.dataset.mathEnd)});
+  #|      return;
+  #|    }
   #|    const tableHandle=event.target.closest?.('[data-table-block-handle]');
   #|    if(tableHandle?.dataset.editorOwner===id){emit('table-block-actions',{block:tableHandle.dataset.blockDrag});return;}
   #|    const badge=event.target.closest?.('button[data-todo-due]');
@@ -198,6 +206,8 @@ extern "js" fn attach_chrome(
   #|    if(preview&&!preview.contains(event.target)&&!preview.contains(document.activeElement))linkTimer=setTimeout(()=>emit('link-leave'),180);
   #|  },options);
   #|  document.addEventListener('pointerdown',event=>{
+  #|    const formula=event.target.closest?.('[data-inline-math]');
+  #|    pendingMath=formula&&surface()?.contains(formula)&&surface().getAttribute('aria-readonly')!=='true'?formula:null;
   #|    if (isSelectionHandle(event.target) || event.pointerType === 'touch' && surface()?.contains(event.target)) return;
   #|    cancelLink();
   #|    const chrome = root();
@@ -301,6 +311,7 @@ priv struct ChromeEvent {
   after : Bool
   block : String
   offset : Int32?
+  end : Int32?
   placement : String?
   section : Bool?
 }

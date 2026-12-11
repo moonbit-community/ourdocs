@@ -105,6 +105,7 @@ extern "js" fn clipboard_nodes(html : String, media : Bool) -> String =
   #|        'data-lark-html-role', 'data-lark-language', 'data-list', 'data-ace-table-col-widths',
   #|        'data-ourdocs-todo', 'data-checked', 'data-ourdocs-fragment', 'data-open-start', 'data-open-end',
   #|        'data-ourdocs-text-color', 'data-ourdocs-background-color', 'data-ourdocs-column-width',
+  #|        'data-ourdocs-math',
   #|        'data-ourdocs-fill-column', 'data-ourdocs-list-paragraph', 'data-ourdocs-list-content',
   #|        'data-ourdocs-todo-due', 'data-ourdocs-nested-part',
   #|      ]) {
@@ -318,6 +319,10 @@ fn html_fragment(
     if node.tag == "code" {
       result.push(Code)
     }
+    let math = attr(node, "data-ourdocs-math")
+    if node.tag == "span" && !math.is_empty() && math.length() <= 128 {
+      result.push(Math(math))
+    }
     if node.tag == "u" ||
       attr(node, "text-decoration").contains("underline") ||
       attr(node, "text-decoration-line").contains("underline") {
@@ -382,6 +387,7 @@ fn html_fragment(
   }
   fn preserve(node : ClipboardNode, previous : Bool) -> Bool {
     previous ||
+    !attr(node, "data-ourdocs-math").is_empty() ||
     ["pre", "code"].contains(node.tag) ||
     ["pre", "pre-wrap", "break-spaces"].contains(attr(node, "white-space"))
   }

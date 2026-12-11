@@ -421,10 +421,12 @@ fn share_panel_view(
       nothing
     } else {
       div(class="document-share-output", [
-        @html.input(
+        @text_field.view(
+          state.url,
+          _ => @rabbita.none,
+          size=@text_field.Standard,
           id="document-share-url",
           read_only=true,
-          value=state.url,
           attrs=Attrs::build().aria_label(@i18n.text(language, "share.url")),
         ),
         @copy.view(

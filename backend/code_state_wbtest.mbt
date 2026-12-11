@@ -101,3 +101,78 @@ test "expanded code languages require the new reader capability once saved" {
   assert_eq(undone.schema_version, 13)
   assert_true(store.db.query("PRAGMA foreign_key_check", []).is_empty())
 }
+
+///|
+test "inline math requires the new reader capability and migrates document state storage" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed_for_test()
+  let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
+  let initial = store.document_state(alice, "welcome").unwrap()
+  let session = test_state_session(initial, 971UL)
+  defer session.destroy()
+  let source = session.view().snapshot.document.plain_text()
+  let mut at = source.length()
+  for ch in " $x^2$" {
+    session.dispatch(InputText(at, at, ch.to_string()))
+    at += ch.to_string().length()
+  }
+  assert_eq(session.required_schema(), 14)
+  assert_true(
+    store.apply_document_update(
+      alice,
+      "welcome",
+      session.export_update(),
+      supported_schema=13,
+    )
+    is Invalid,
+  )
+  let saved = match
+    store.apply_document_update(alice, "welcome", session.export_update()) {
+    Saved(content) => content
+    _ => fail("inline math must save")
+  }
+  assert_eq(saved.schema_version, 14)
+  assert_eq(store.db.query("PRAGMA user_version", [])[0].int(0), 15)
+  let restored = test_state_session(saved, 972UL)
+  defer restored.destroy()
+  assert_true(
+    restored.view().snapshot.document.leaves().last().unwrap().runs.any(run => {
+      run.text == "x^2" && run.marks.any(mark => mark is Math(_))
+    }),
+  )
+}
+
+///|
+test "display math requires its reader capability and migrates SQLite state storage" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed_for_test()
+  let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
+  let initial = store.document_state(alice, "welcome").unwrap()
+  let session = test_state_session(initial, 981UL)
+  defer session.destroy()
+  let end = session.view().snapshot.document.plain_text().length()
+  session.dispatch_group([Select(end, end), InsertMathBlock("\\frac{a}{b}")])
+  assert_eq(session.required_schema(), 15)
+  assert_true(
+    store.apply_document_update(
+      alice,
+      "welcome",
+      session.export_update(),
+      supported_schema=14,
+    )
+    is Invalid,
+  )
+  let saved = match
+    store.apply_document_update(alice, "welcome", session.export_update()) {
+    Saved(content) => content
+    _ => fail("display math must save")
+  }
+  assert_eq(saved.schema_version, 15)
+  assert_eq(store.db.query("PRAGMA user_version", [])[0].int(0), 16)
+  let restored = test_state_session(saved, 982UL)
+  defer restored.destroy()
+  assert_eq(restored.view().snapshot.document, session.view().snapshot.document)
+  assert_eq(restored.required_schema(), 15)
+}

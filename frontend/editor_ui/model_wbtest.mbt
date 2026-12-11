@@ -74,6 +74,8 @@ test "slash commands activate only in a collapsed block prefix" {
   assert_eq(block_choices("zh", query="有序")[0].id, "numbered-list")
   assert_eq(block_choices("en", query="divider")[0].id, "divider")
   assert_eq(block_choices("zh", query="分割")[0].id, "divider")
+  assert_eq(block_choices("en", query="math")[0].id, "math-block")
+  assert_eq(block_choices("zh", query="公式块")[0].id, "math-block")
   assert_true(block_choices("en", query="missing command").is_empty())
 }
 
@@ -88,6 +90,12 @@ test "list type commands reuse the existing block identity" {
     @core.Select(0, 0),
     @core.SetKind(NumberedList),
   ])
+}
+
+///|
+test "formula block actions open a source editor instead of inserting a default" {
+  let snapshot = menu_snapshot("/math", 5)
+  assert_eq(type_commands(snapshot, "one", "math-block"), [])
 }
 
 ///|

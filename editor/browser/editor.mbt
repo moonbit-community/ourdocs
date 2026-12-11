@@ -34,6 +34,7 @@ priv struct WireLeaf {
   is_atom : Bool
   mention_spans : Array[(Int32, Int32)]
   inline_code_spans : Array[(Int32, Int32)]
+  math_spans : Array[(Int32, Int32)]
 }
 
 ///|
@@ -116,6 +117,13 @@ fn wire(state : @collab.View) -> String {
         })
       },
       inline_code_spans: @core.inline_code_spans(leaf.runs),
+      math_spans: if leaf.kind.is_code() {
+        []
+      } else {
+        @core.inline_math_spans(leaf.runs).map(span => {
+          (leaf.start + span.0, leaf.start + span.1)
+        })
+      },
       language: leaf.kind.code_language().unwrap_or(""),
       bracket_matching: leaf.kind.is_code() &&
       leaf.kind.code_display().bracket_matching,
@@ -905,6 +913,7 @@ fn render_run(
         }
         @html.code(attrs~, result)
       }
+      Math(_) => result
       Link(url) =>
         @html.a(
           href=url,
@@ -934,12 +943,35 @@ fn render_empty_inline_code(offset : Int32, selected : Bool) -> @html.Html {
 }
 
 ///|
+fn render_inline_math(
+  start : Int32,
+  end : Int32,
+  content : Array[@html.Html],
+) -> @html.Html {
+  @html.span(
+    attrs=@html.Attrs::build()
+      .class("blocks-inline-math")
+      .data_set("inline-math", "")
+      .data_set("math-start", start.to_string())
+      .data_set("math-end", end.to_string()),
+    [
+      @html.span(class="blocks-inline-math-fallback", content),
+      @html.span(
+        attrs=@html.Attrs::build().data_set("math-render", ""),
+        @html.nothing,
+      ),
+    ],
+  )
+}
+
+///|
 fn render_runs(
   runs : Array[@core.Run],
   empty_inline_codes : Array[(Int32, Bool)],
 ) -> Array[@html.Html] {
   let spans = @core.mention_spans(runs)
   let code_spans = @core.inline_code_spans(runs)
+  let math_spans = @core.inline_math_spans(runs)
   let code_starts = Set::from_array(code_spans.map(span => span.0))
   let code_ends = Set::from_array(code_spans.map(span => span.1))
   fn render_at(run : @core.Run, offset : Int32) -> @html.Html {
@@ -954,6 +986,7 @@ fn render_runs(
   let mut offset = 0
   let mut run_index = 0
   let mut span_index = 0
+  let mut math_index = 0
   let mut empty_index = 0
   fn render_empty_at(offset : Int32) {
     if empty_inline_codes.get(empty_index) is Some((at, selected)) &&
@@ -982,6 +1015,17 @@ fn render_runs(
         ),
       )
       span_index += 1
+    } else if math_spans.get(math_index) is Some((left, right)) &&
+      offset == left {
+      let source = []
+      while run_index < runs.length() && offset < right {
+        let run = runs[run_index]
+        source.push(render_at(run, offset))
+        offset += run.text.length()
+        run_index += 1
+      }
+      output.push(render_inline_math(left, right, source))
+      math_index += 1
     } else {
       let run = runs[run_index]
       let mut start = offset
@@ -1060,6 +1104,23 @@ fn render_blocks(
   ) -> @html.Html {
     if kind is Image(image) {
       return render_image(id, image, images, image_labels, image_action, attrs)
+    }
+    if kind is MathBlock(source) {
+      return @html.div(
+        attrs=attrs
+          .class("blocks-math-block")
+          .data_set("block-id", id)
+          .data_set("block-atomic", "math")
+          .data_set("display-math", "")
+          .contenteditable("false"),
+        [
+          @html.span(class="blocks-math-fallback", source),
+          @html.span(
+            attrs=@html.Attrs::build().data_set("math-render", ""),
+            @html.nothing,
+          ),
+        ],
+      )
     }
     if kind == Divider {
       return @html.div(

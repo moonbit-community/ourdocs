@@ -62,7 +62,7 @@ test "Markdown conversions have source-preserving one-step undo and stable redo"
   for
     source in [
       "# ", "## ", "> ", "- ", "--- ", "```js\n", "**bold**", "_emphasis_", "`中文😀`",
-      "[link](https://example.com)",
+      "[link](https://example.com)", "$x^2$",
     ] {
     for moved in [false, true] {
       let a = Session::new(client_id=991UL, initial={
@@ -80,6 +80,15 @@ test "Markdown conversions have source-preserving one-step undo and stable redo"
       markdown_type(a, source)
       let converted = a.view().snapshot.document
       assert_eq(converted.validate(), None)
+      if source == "$x^2$" {
+        let formula = converted
+          .leaves()
+          .iter()
+          .find_first(leaf => leaf.id == "a")
+          .unwrap()
+        assert_true(formula.runs is [{ text: "x^2", marks: [Math(_)], }])
+        assert_eq(a.required_schema(), 14)
+      }
       let b = Session::join(client_id=992UL, a.export_update()).unwrap()
       defer b.destroy()
       a.dispatch(Undo)

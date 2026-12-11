@@ -261,12 +261,32 @@ test "Markdown input stages separate the complete source from conversion" {
   let heading = type_markdown("##").input_steps(Insert(" "))
   assert_eq(heading[0].snapshot().document.plain_text(), "## ")
   assert_eq(heading[1].snapshot().document.leaves()[0].kind, Heading(2))
+  let formula = type_markdown("$x^2").input_steps(Insert("$"))
+  assert_eq(formula.length(), 2)
+  assert_eq(formula[0].snapshot().document.plain_text(), "$x^2$")
+  assert_true(
+    formula[1].snapshot().document.leaves()[0].runs
+    is [{ text: "x^2", marks: [Math(_)], }],
+  )
+}
+
+///|
+test "Inline math keeps TeX syntax and separate neighboring occurrences" {
+  let state = type_markdown("公式$\\text{*x*}_i$$y$")
+  let leaf = state.snapshot().document.leaves()[0]
+  assert_eq(leaf.text, "公式\\text{*x*}_iy")
+  assert_eq(inline_math_spans(leaf.runs), [(2, 14), (14, 15)])
+  let after = state.apply(Select(15, 15)).apply(Insert("!")).snapshot()
+  assert_eq(after.document.leaves()[0].runs.last().unwrap().marks, [])
+  for source in ["$$x$$", "$ x$", "$x $", "\\$x$"] {
+    assert_eq(type_markdown(source).snapshot().document.plain_text(), source)
+  }
 }
 
 ///|
 test "Markdown rules exclude paste replacement code composition escapes and malformed syntax" {
   let initial = State::new(Document::empty()).unwrap()
-  for source in ["**bold**", "# ", "> ", "```js\n", "--- "] {
+  for source in ["**bold**", "$x^2$", "$$x^2$$", "# ", "> ", "```js\n", "--- "] {
     let pasted = initial.apply(PasteText(source)).snapshot().document
     assert_eq(pasted.leaves()[0].kind, Paragraph)
     assert_eq(pasted.plain_text(), source)

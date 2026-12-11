@@ -45,6 +45,7 @@ fn block_type(_snapshot : @core.Snapshot, leaf : @core.Leaf) -> String {
   match leaf.kind.list_base() {
     Image(_) => "image"
     Divider => "divider"
+    MathBlock(_) => "math-block"
     kind if kind.is_code() => "code-block"
     Heading(1) => "heading1"
     Heading(2) => "heading2"
@@ -70,6 +71,7 @@ fn block_type_label(type_ : String) -> String {
     "code-block" => "editor.codeBlock"
     "image" => "editor.image"
     "divider" => "editor.divider"
+    "math-block" => "editor.mathBlock"
     "quote" => "editor.quote"
     "table" => "editor.table"
     _ => "editor.paragraph"
@@ -119,7 +121,9 @@ fn node_action_ids(
         ids.push(if folded { "expand-section" } else { "collapse-section" })
       }
       let leaf = snapshot.document.block_leaves(block)[0]
-      if !conversion_ids(snapshot, leaf).is_empty() {
+      if kind is MathBlock(_) {
+        ids.push("edit-math-block")
+      } else if !conversion_ids(snapshot, leaf).is_empty() {
         ids.push("turn")
       }
       if kind.is_list() {

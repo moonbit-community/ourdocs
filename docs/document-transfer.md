@@ -8,7 +8,7 @@ Choose **Export Markdown** from the actions menu beside a document in the sideba
 
 ## Format and limits
 
-The Markdown conversion supports headings, paragraphs, inline emphasis and code, links, nested lists, task checkboxes, quotes, fences, dividers, and ordinary GFM tables. Conversion notices cover features such as merged cells, colors, due dates, and mentions. Remote images become links. Missing local images leave their label and filename in the text. Archive images are resolved relative to the Markdown file.
+The Markdown conversion supports headings, paragraphs, inline emphasis, code and formulas, links, nested lists, task checkboxes, quotes, fences, dividers, and ordinary GFM tables. Inline formulas retain their TeX source and render in read-only views. Conversion notices cover features such as merged cells, colors, due dates, and mentions. Remote images become links. Missing local images leave their label and filename in the text. Archive images are resolved relative to the Markdown file.
 
 The Markdown limit is 512 KiB. A ZIP has a 32 MiB limit on both the file and its expanded entries, with up to 64 entries. Image files also follow the configured attachment size and space quota. Use ordinary unencrypted ZIPs with regular files and optional directories. The provided Nginx configuration allows the same upload size on the transfer routes.
 

@@ -69,7 +69,7 @@ let postgres_schema : String =
   #|CREATE TABLE document_states (
   #|  document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE DEFERRABLE,
   #|  state BYTEA NOT NULL,
-  #|  schema_version BIGINT NOT NULL CHECK (schema_version BETWEEN 1 AND 13),
+  #|  schema_version BIGINT NOT NULL CHECK (schema_version BETWEEN 1 AND 15),
   #|  revision BIGINT NOT NULL CHECK (revision > 0),
   #|  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
   #|);

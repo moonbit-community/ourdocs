@@ -27,6 +27,69 @@ test "divider insertion is atomic preserves content and focuses following prose"
 }
 
 ///|
+test "display math insertion and editing preserve an atomic source block" {
+  let initial = State::new({ blocks: [Block::paragraph("p", "Before")], }).unwrap()
+  let inserted_state = initial
+    .apply(Select(6, 6))
+    .apply(InsertMathBlock("\\frac{a}{b}"))
+  let inserted = inserted_state.snapshot()
+  let leaves = inserted.document.leaves()
+  assert_eq(leaves.map(leaf => leaf.kind), [
+    Paragraph,
+    MathBlock("\\frac{a}{b}"),
+    Paragraph,
+  ])
+  assert_eq(leaves[1].runs, [])
+  assert_eq(leaves[1].text, "\uFFFC")
+  assert_eq(inserted.selection.focus.block, leaves[2].id)
+  assert_eq(inserted.document.validate(), None)
+
+  let edited = inserted_state
+    .apply(Select(7, 8))
+    .apply(SetMathBlock(leaves[1].id, "x^2 + y^2"))
+  assert_eq(
+    edited.snapshot().document.block(leaves[1].id),
+    Some(Text(leaves[1].id, MathBlock("x^2 + y^2"), [])),
+  )
+  assert_eq(edited.operations(), [
+    SetBlockKind(leaves[1].id, MathBlock("x^2 + y^2")),
+  ])
+  assert_eq(
+    initial.apply(InsertMathBlock("x".repeat(4097))).snapshot(),
+    initial.snapshot(),
+  )
+  assert_eq(
+    initial.apply(InsertMathBlock("bad\u0000source")).snapshot(),
+    initial.snapshot(),
+  )
+  assert_eq(
+    initial
+    .apply(
+      InsertBlock({
+        reference: "p",
+        kind: MathBlock("x".repeat(4097)),
+        after: true,
+        quoted: false,
+      }),
+    )
+    .snapshot(),
+    initial.snapshot(),
+  )
+  assert_eq(
+    initial.apply(SetKind(MathBlock("bad\u0000source"))).snapshot(),
+    initial.snapshot(),
+  )
+  let oversized : Document = {
+    blocks: [Text("bad", MathBlock("x".repeat(4097)), [])],
+  }
+  assert_true(oversized.validate() is Some(_))
+  let nul_source : Document = {
+    blocks: [Text("bad", MathBlock("bad\u0000source"), [])],
+  }
+  assert_true(nul_source.validate() is Some(_))
+}
+
+///|
 test "divider shortcuts exclude paste composition and code" {
   for trigger in ["---", "***", "___"] {
     for finish in [" ", "\n"] {

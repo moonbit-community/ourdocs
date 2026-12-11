@@ -106,6 +106,16 @@ fn selection_toolbar(
     )
   }
   if selected_object_block(view.snapshot) is Some(block) {
+    if view.snapshot.document.block(block) is Some(Text(_, MathBlock(_), _)) {
+      controls["edit-math"] = object_selection_tool(
+        language,
+        "edit-math",
+        "editor.editMathBlock",
+        "math",
+        blocked,
+        emit.map(action => Action(action)),
+      )
+    }
     controls["more"] = object_selection_tool(
       language,
       "more",

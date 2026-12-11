@@ -408,17 +408,18 @@ fn search_dialog(
       [
         div(class="space-search-bar", [
           icon("search"),
-          input(
-            class="ui-compact-field",
+          @text_field.view(
+            state.query,
+            emit.map(query => SearchInput(query)),
+            size=@text_field.Compact,
             input_type=Search,
-            value=state.query,
             placeholder=@i18n.text(language, "search.placeholder"),
-            on_input=emit.map(query => SearchInput(query)),
+            class_="space-search-input",
+            autofocus=true,
             attrs=Attrs::build()
               .aria_label(title)
-              .autofocus(true)
-              .attribute("maxlength", "160")
               .attribute("autocomplete", "off"),
+            maxlength=160,
           ),
           button(
             class="icon-button",

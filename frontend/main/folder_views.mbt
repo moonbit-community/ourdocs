@@ -117,16 +117,17 @@ fn folder_dialog_view(
       AddFolder(_, ..) | RenameFolderItem(_) =>
         div(class="folder-field", [
           label(for_="folder-name", @i18n.text(language, "folders.name")),
-          input(
+          @text_field.view(
+            state.name,
+            emit.map(name => FolderName(name)),
+            size=@text_field.Standard,
             id="folder-name",
             input_type=Text,
             name="name",
-            value=state.name,
             maxlength=200,
             required=true,
             autofocus=true,
             read_only=state.busy,
-            on_input=emit.map(name => FolderName(name)),
           ),
         ])
       RelocateFolder(_) | FileDocument(_) =>

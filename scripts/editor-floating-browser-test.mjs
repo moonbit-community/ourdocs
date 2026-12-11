@@ -126,6 +126,8 @@ try {
 
   await selectBlock(left,12);await page.keyboard.press('ControlOrMeta+k');
   await left.getByRole('dialog').waitFor(); await frames();
+  const linkAddressField=left.getByRole('textbox',{name:'Link address',exact:true});
+  check(await linkAddressField.evaluate(input=>input===document.activeElement),'link dialogs focus the address field instead of display text');
   const linkScroll = await measure(left, 12);
   check(linkScroll.error <= 1, `link form follows its selection while the input owns focus: ${JSON.stringify(linkScroll)}`);
   // Force the state-before-render interval that remote delivery can expose.
@@ -182,6 +184,46 @@ try {
     element.style.height = '620px';
     element.style.overflow = 'auto';
   });
+  await surface(left).locator('[data-block-id]').nth(6).scrollIntoViewIfNeeded();
+  await surface(left).evaluate(element => {
+    element.focus({ preventScroll: true });
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
+    const block = element.querySelectorAll('[data-block-id]')[6];
+    const leaf = entry.state.leaves.find(item => item.id === block.dataset.blockId);
+    entry.callback(JSON.stringify({ kind: 'select', start: 0, end: 0, text: '', anchor: leaf.start, focus: leaf.start }));
+  });
+  await page.keyboard.type('/');
+  await menu.waitFor();
+  await menu.getByRole('option', { name: 'Insert link', exact: true }).click();
+  const insertionDialog = left.locator('[data-link-dialog]');
+  await insertionDialog.waitFor();
+  await frames();
+  const insertionPlacement = await insertionDialog.evaluate(panel => {
+    const owner = document.getElementById(panel.closest('[data-editor-chrome]').dataset.editorChrome);
+    const pane = owner.closest('[data-editor-scrollport]');
+    const anchor = owner.parentElement.querySelector('[data-editor-anchor]').getBoundingClientRect();
+    const bounds = pane.getBoundingClientRect();
+    const style = getComputedStyle(panel);
+    const box = panel.getBoundingClientRect();
+    const leftEdge = bounds.left + pane.clientLeft;
+    const rightEdge = leftEdge + pane.clientWidth;
+    return {
+      positioning: panel.dataset.positioning,
+      position: style.position,
+      popover: panel.hasAttribute('popover') || panel.matches(':popover-open'),
+      hasOffsetParent: panel.offsetParent !== null,
+      left: box.left,
+      expectedLeft: Math.max(leftEdge + 8, Math.min(anchor.left, rightEdge - box.width - 8)),
+    };
+  });
+  check(insertionPlacement.positioning === 'fallback' && insertionPlacement.position === 'absolute',
+    'link dialogs inside an editor scrollport use absolute positioning');
+  check(!insertionPlacement.popover && insertionPlacement.hasOffsetParent,
+    'link dialogs leave the top layer before switching to absolute positioning');
+  check(Math.abs(insertionPlacement.left - insertionPlacement.expectedLeft) <= 1,
+    `slash-to-link transitions keep the dialog aligned to the insertion point: ${JSON.stringify(insertionPlacement)}`);
+  await page.keyboard.press('Escape');
+  await insertionDialog.waitFor({ state: 'hidden' });
   await selectBlock(left, 6); await toolbar.waitFor(); await frames();
   await surface(left).evaluate(element=>{const rect=document[Symbol.for('ourdocs.blocks.input.v1')].geometry(element.id);scrollBy(0,rect.top-innerHeight*.4);});await frames();
   const layerDelta = await toolbar.evaluate(el => {

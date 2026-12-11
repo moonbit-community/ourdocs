@@ -465,15 +465,16 @@ fn mention_picker(
     }
     let id = editor.id + "-mention-picker"
     let label = @i18n.text(language, "mention.people")
-    div(id~, class="mention-picker", [
+    @overlay.panel(class_="mention-picker", attrs=Attrs::build().id(id), children=[
       div(class="mention-picker-label", label),
       if state.target is Some(_) {
-        input(
-          class="mention-picker-search ui-compact-field",
-          value=state.search,
+        @text_field.view(
+          state.search,
+          emit.map(search => UpdateMentionSearch(search)),
+          size=@text_field.Compact,
           maxlength=80,
           placeholder=@i18n.text(language, "mention.searchPeople"),
-          on_input=emit.map(search => UpdateMentionSearch(search)),
+          class_="mention-picker-search",
           attrs=Attrs::build()
             .data_set("mention-search", "")
             .aria_label(@i18n.text(language, "mention.searchPeople"))

@@ -135,5 +135,45 @@ try{
  check(afterDelete.blockCount===1&&afterDelete.text===''&&afterDelete.leaves[0].language==='','Delete removes the code block and leaves an editable empty paragraph');
  await page.keyboard.press('ControlOrMeta+z');await code.waitFor();
  check(await code.getAttribute('data-block-id')===codeId&&(await state()).text==='let answer = 42','one undo restores the exact code block and its source');
+
+ await surface.focus();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText('BeforeAfter');await frames();
+ const formulaReference=(await state()).leaves[0].id;
+ await menu(formulaReference);
+ await panel.locator('[data-command-id=insert-before]').click();
+ await panel.locator('[data-menu-depth="1"] [data-command-id="insert-before:math-block"]').click();
+ const cancelledFormula=panel.getByRole('dialog',{name:'Insert formula block',exact:true});
+ await cancelledFormula.getByRole('textbox',{name:'Formula source',exact:true}).fill('a+b');
+ await page.keyboard.press('Escape');await cancelledFormula.waitFor({state:'hidden'});await frames();
+ check((await state()).leaves.filter(leaf=>leaf.is_atom).length===0&&(await state()).text==='BeforeAfter','cancelling a structural formula insertion leaves blocks unchanged');
+
+ await menu(formulaReference);
+ await panel.locator('[data-command-id=insert-before]').click();
+ await panel.locator('[data-menu-depth="1"] [data-command-id="insert-before:math-block"]').click();
+ const insertFormula=panel.getByRole('dialog',{name:'Insert formula block',exact:true});
+ await insertFormula.getByRole('textbox',{name:'Formula source',exact:true}).fill('x^2');
+ await insertFormula.getByRole('button',{name:'Insert formula',exact:true}).click();
+ const formulaBlock=surface.locator('.blocks-math-block');
+ await formulaBlock.locator('.katex').waitFor();
+ check(await formulaBlock.locator('annotation[encoding="application/x-tex"]').textContent()==='x^2','the structural block menu inserts the entered formula source');
+ await page.keyboard.insertText('Between');await frames();
+ check(await formulaBlock.evaluate(el=>el.nextElementSibling?.textContent)==='Between','typing after a formula block continues in the following paragraph');
+ await formulaBlock.click();await frames();
+ const formulaTools=panel.getByRole('toolbar',{name:'Selection actions',exact:true});
+ const editFormula=formulaTools.getByRole('button',{name:'Edit formula source',exact:true});
+ await editFormula.waitFor();
+ await editFormula.click();
+ const editFormulaForm=panel.getByRole('dialog',{name:'Edit formula source',exact:true});
+ const editFormulaSource=editFormulaForm.getByRole('textbox',{name:'Formula source',exact:true});
+ await editFormulaSource.waitFor();
+ check(await editFormulaSource.inputValue()==='x^2','the formula toolbar opens the existing source');
+ await editFormulaSource.fill('x^3');
+ await frames();
+ await editFormulaForm.getByRole('button',{name:'Apply formula',exact:true}).click();
+ await editFormulaForm.waitFor({state:'hidden'});
+ await page.waitForFunction(block=>block.querySelector('annotation[encoding="application/x-tex"]')?.textContent==='x^3',await formulaBlock.elementHandle());
+ check(await formulaBlock.locator('annotation[encoding="application/x-tex"]').textContent()==='x^3','the toolbar applies edited formula source');
+ await surface.focus();await page.keyboard.press('ControlOrMeta+z');await frames();
+ await page.waitForFunction(block=>block.querySelector('annotation[encoding="application/x-tex"]')?.textContent==='x^2',await formulaBlock.elementHandle());
+ check(await formulaBlock.locator('annotation[encoding="application/x-tex"]').textContent()==='x^2','one undo restores the previous formula source');
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log(`Contextual editor controls passed (${assertions} assertions; ${engine}${fallback?'; compatibility':''}). Evidence: ${output}`);
 }finally{await context.close();await browser.close();}

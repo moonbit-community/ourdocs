@@ -295,18 +295,19 @@ fn import_dialog(
                     for_="document-import-title",
                     @i18n.text(language, "transfer.title"),
                   ),
-                  input(
+                  @text_field.view(
+                    draft.title,
+                    emit.map(title => EditImportTitle(title)),
+                    size=@text_field.Standard,
                     id="document-import-title",
                     name="title",
                     input_type=Text,
-                    value=draft.title,
                     required=true,
                     maxlength=200,
                     read_only=draft.busy,
                     attrs=Attrs::build().aria_invalid(
                       (draft.error == "invalid_title").to_string(),
                     ),
-                    on_input=emit.map(title => EditImportTitle(title)),
                   ),
                 ]),
                 import_body_preview(preview, language),

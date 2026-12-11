@@ -55,11 +55,10 @@ fn auth_form_field(
   }
   div(class="account-field", [
     label(for_=id, @i18n.text(language, key)),
-    input(
-      id~,
-      name=id,
-      value~,
-      required=true,
+    @text_field.view(
+      value,
+      emit.map(value => Field(id, value)),
+      size=@text_field.Standard,
       auto_complete=autocomplete,
       input_type=if password && !show {
         Password
@@ -68,9 +67,11 @@ fn auth_form_field(
       } else {
         Text
       },
+      id~,
+      name=id,
       maxlength=if password { 100 } else if email { 254 } else { 80 },
+      required=true,
       attrs~,
-      on_input=emit.map(value => Field(id, value)),
     ),
     if hint is Some(key) {
       p(id=hint_id, class="field-hint", @i18n.text(language, key))

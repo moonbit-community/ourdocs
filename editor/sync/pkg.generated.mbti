@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub let block_math_capabilities : String
+
 pub let capabilities : String
 
 pub fn decode(Bytes) -> Result[Packet, String]
@@ -19,6 +21,8 @@ pub fn encode(Packet) -> Bytes
 pub fn encode_cursor(Cursor) -> Bytes
 
 pub fn encode_roster(Roster) -> Bytes
+
+pub let math_capabilities : String
 
 pub let max_document_bytes : Int32
 

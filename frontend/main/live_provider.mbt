@@ -242,7 +242,7 @@ fn LiveProvider::connect(self : LiveProvider) -> Unit {
             self.send(
               @sync.packet(
                 Hello,
-                updated_at=@sync.capabilities,
+                updated_at=@sync.block_math_capabilities,
                 vector=self.session.state_vector(),
               ),
             )
@@ -300,7 +300,7 @@ fn LiveProvider::drain(self : LiveProvider) -> Unit {
     match packet.kind {
       Hello => {
         if self.schema_confirmed ||
-          packet.updated_at != @sync.capabilities ||
+          packet.updated_at != @sync.block_math_capabilities ||
           packet.sequence != 0 ||
           packet.revision != 0 ||
           !packet.vector.is_empty() ||

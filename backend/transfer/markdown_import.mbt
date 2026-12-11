@@ -61,6 +61,7 @@ pub fn import_markdown(
   let parsed = @cmark.Doc::from_string(
     text,
     strict=false,
+    math_delimiters=Both,
     layout=false,
     locs=false,
   )
@@ -126,7 +127,21 @@ fn MarkdownImport::blocks(
       }
       blocks
     }
-    Paragraph(node) => self.text_blocks(node.v.inline, Paragraph)
+    Paragraph(node) =>
+      match node.v.inline {
+        ExtMathSpan(math) if math.v.display => {
+          let lines = math.v.tex_layout.iter().map(line => line.node.v)
+          let mut source = lines.join("\n")
+          if source.has_prefix("\n") {
+            source = source[1:].to_owned()
+          }
+          if source.has_suffix("\n") {
+            source = source[:source.length() - 1].to_owned()
+          }
+          [Text(self.id(), @core.MathBlock(source), [])]
+        }
+        inline => self.text_blocks(inline, Paragraph)
+      }
     Heading(node) => {
       if node.v.level > 4 {
         warn(self.warnings, "heading_level")
@@ -141,25 +156,27 @@ fn MarkdownImport::blocks(
       [Quote(self.id(), children)]
     }
     List(node) => self.list(node.v, 0, depth)
-    CodeBlock(node) | ExtMathBlock(node) => {
+    CodeBlock(node) => {
       let (language, _) = node.v.info_string
         .bind(info => @cmark.CodeBlock::language_of_info_string(info.v))
         .unwrap_or(("text", ""))
-      let language = match @core.normalize_code_language(language) {
-        Some(language) => language
-        None => {
-          warn(self.warnings, "code_language")
-          "text"
-        }
-      }
       let code = node.v.code.iter().map(line => line.v).collect().join("\n")
-      let kind : @core.TextKind = if block is ExtMathBlock(_) {
-        warn(self.warnings, "formatting")
-        CodeBlock("text")
+      if language.to_lower() == "math" || language.to_lower() == "latex" {
+        [Text(self.id(), @core.MathBlock(code), [])]
       } else {
-        CodeBlock(language)
+        let language = match @core.normalize_code_language(language) {
+          Some(language) => language
+          None => {
+            warn(self.warnings, "code_language")
+            "text"
+          }
+        }
+        [Text(self.id(), CodeBlock(language), [{ text: code, marks: [], }])]
       }
-      [Text(self.id(), kind, [{ text: code, marks: [], }])]
+    }
+    ExtMathBlock(node) => {
+      let source = node.v.code.iter().map(line => line.v).collect().join("\n")
+      [Text(self.id(), @core.MathBlock(source), [])]
     }
     ThematicBreak(_) => [Text(self.id(), Divider, [])]
     ExtTable(node) => [self.table(node.v)]
@@ -434,10 +451,13 @@ fn MarkdownImport::inline(
       let @cmark.InlineStrikethrough(child) = node.v
       self.inline(child, with_mark(marks, Strikethrough), parts, depth + 1)
     }
-    ExtMathSpan(node) => {
-      warn(self.warnings, "formatting")
-      push_run(parts, node.v.tex(), marks)
-    }
+    ExtMathSpan(node) =>
+      if node.v.display {
+        warn(self.warnings, "formatting")
+        push_run(parts, node.v.tex(), marks)
+      } else {
+        push_run(parts, node.v.tex(), with_mark(marks, @core.Math(self.id())))
+      }
   }
 }
 

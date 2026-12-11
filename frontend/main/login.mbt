@@ -116,30 +116,32 @@ fn login_view(
           ),
           [
             label(for_="username", @i18n.text(language, "auth.identifier")),
-            input(
+            @text_field.view(
+              model.identifier,
+              emit.map(value => Identifier(value)),
+              size=@text_field.Standard,
               id="username",
               name="username",
               auto_complete="username",
               required=true,
               maxlength=254,
-              value=model.identifier,
-              on_input=emit.map(value => Identifier(value)),
               attrs=Attrs::build()
                 .spellcheck(false)
                 .autocapitalize("none")
                 .attribute("autocorrect", "off"),
             ),
             label(for_="password", @i18n.text(language, "auth.password")),
-            input(
+            @text_field.view(
+              model.password,
+              emit.map(value => Password(value)),
+              size=@text_field.Standard,
               id="password",
               name="password",
               input_type=Password,
               auto_complete="current-password",
               required=true,
               maxlength=72,
-              value=model.password,
               placeholder=@i18n.text(language, "auth.passwordPlaceholder"),
-              on_input=emit.map(value => Password(value)),
             ),
             error_banner(
               language,

@@ -10,6 +10,8 @@ const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(
 const panel=page.locator('[data-editor-panel="editor.left"]'),surface=panel.locator('.blocks-surface'),menu=panel.locator('[data-command-menu]');
 const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 const state=()=>surface.evaluate(el=>document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(el.id).state);
+const overlayStyle=element=>element.evaluate(el=>{const style=getComputedStyle(el);return{background:style.backgroundColor,color:style.color,radius:style.borderRadius,shadow:style.boxShadow,font:style.font};});
+const fieldStyle=element=>element.evaluate(el=>{const style=getComputedStyle(el);return{background:style.backgroundColor,borderStyle:style.borderStyle,borderWidth:style.borderWidth,radius:style.borderRadius,height:style.height,font:style.font};});
 let assertions=0;const check=(value,message)=>{assert.ok(value,message);assertions++;};
 async function quiet(){await page.waitForTimeout(150);check(await menu.count()===0,'existing slash text does not reopen a dismissed input session');}
 async function reset(text=''){
@@ -22,6 +24,8 @@ async function reset(text=''){
 try{
  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');await surface.waitFor();await chooseBlockType(panel,'paragraph');await reset();
  await page.keyboard.type('/');await menu.waitFor();check(await menu.getByRole('option').count()>1,'typing a slash opens a new input session');
+ const menuSurfaceStyle=await overlayStyle(menu);
+ check((await menu.getAttribute('class')).includes('ui-overlay-panel'),'command menus use the shared overlay panel');
  await page.keyboard.type('h2');await page.waitForFunction(()=>document.querySelectorAll('[data-editor-panel="editor.left"] [data-command-menu] [role=option]').length===1);check(await menu.getByRole('option').count()===1,'continued local input filters the active session');
  await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});await quiet();
  await page.keyboard.press('Home');await page.keyboard.press('End');await quiet();
@@ -51,13 +55,19 @@ try{
  await page.keyboard.type('//example.com/path');await quiet();
  await reset('参考😀 ');
  await page.keyboard.type('/');await menu.waitFor();
- check((await menu.getByRole('option').allTextContents()).join(',')==='Insert link,Inline code,Insert emoji,Insert date,Insert time','a mid-paragraph slash shows only available inline commands');
+ check((await menu.getByRole('option').allTextContents()).join(',')==='Insert link,Inline code,Inline formula,Insert emoji,Insert date,Insert time','a mid-paragraph slash shows only available inline commands');
  await page.keyboard.type('link');await page.keyboard.press('Enter');
  await form.getByLabel('Link address',{exact:true}).waitFor();
  await page.keyboard.press('Escape');await form.waitFor({state:'hidden'});
  check((await state()).text==='参考😀 /link','cancelling preserves the trigger and original text');
  await reset('参考😀 ');
  await page.keyboard.type('/link');await menu.getByRole('option',{name:'Insert link'}).click();
+ const addressField=form.getByLabel('Link address',{exact:true});
+ await addressField.waitFor();
+ const linkSurfaceStyle=await overlayStyle(form);
+ const linkFieldStyle=await fieldStyle(addressField);
+ check((await form.getAttribute('class')).includes('ui-overlay-panel')&&JSON.stringify(linkSurfaceStyle)===JSON.stringify(menuSurfaceStyle),'link forms share the command-menu surface');
+ check((await addressField.getAttribute('class')).includes('ui-text-field'),'link fields use the shared TextField component');
  await editPeer(0,0,'Peer ');
  await surface.getByText('Peer 参考😀 /link',{exact:true}).waitFor();
  await form.getByLabel('Display text').fill('说明');
@@ -84,6 +94,46 @@ try{
  await page.keyboard.press('ControlOrMeta+z');await frames();
  await page.keyboard.press('ControlOrMeta+z');await surface.locator('code').waitFor({state:'detached'});
  check((await state()).text==='Code /inline','inline code and its trigger replacement share one undo action');
+
+ await reset('Formula ');
+ await page.keyboard.type('/math');
+ await menu.getByRole('option',{name:'Inline formula',exact:true}).click();
+ const mathForm=panel.getByRole('dialog',{name:'Insert formula',exact:true});
+ const mathSource=mathForm.getByRole('textbox',{name:'Formula source',exact:true});
+ await mathSource.fill('x^2');
+ await mathForm.getByRole('button',{name:'Apply formula',exact:true}).click();
+ await surface.locator('.blocks-inline-math .katex').waitFor();
+ const mathState=await state();
+ check(mathState.text==='Formula x^2'&&mathState.leaves[0].math_spans.length===1,'the slash menu inserts and renders an inline formula');
+ await page.keyboard.press('ControlOrMeta+z');await frames();
+ const undoneMathState=await state();
+ check(undoneMathState.text==='Formula /math'&&undoneMathState.leaves[0].math_spans.length===0,'one undo restores the formula command text');
+ await page.keyboard.press('ControlOrMeta+Shift+z');
+ await surface.locator('.blocks-inline-math .katex').waitFor();
+
+ await reset();
+ await page.keyboard.type('/math');
+ await menu.getByRole('option',{name:'Formula block',exact:true}).click();
+ const mathBlockForm=panel.getByRole('dialog',{name:'Insert formula block',exact:true});
+ const mathBlockSource=mathBlockForm.getByRole('textbox',{name:'Formula source',exact:true});
+ await mathBlockSource.fill('x^2');
+ await page.keyboard.press('Escape');
+ await mathBlockForm.waitFor({state:'hidden'});
+ check((await state()).text==='/math'&&await surface.locator('.blocks-math-block').count()===0,'cancelling formula block insertion preserves its slash source');
+ await reset();
+ await page.keyboard.type('/math');
+ await menu.getByRole('option',{name:'Formula block',exact:true}).click();
+ const confirmedMathBlockForm=panel.getByRole('dialog',{name:'Insert formula block',exact:true});
+ await confirmedMathBlockForm.getByRole('textbox',{name:'Formula source',exact:true}).fill('x^2');
+ await confirmedMathBlockForm.getByRole('button',{name:'Insert formula',exact:true}).click();
+ const mathBlock=surface.locator('.blocks-math-block');
+ await mathBlock.locator('.katex').waitFor();
+ const insertedMathState=await state();
+ check(await mathBlock.locator('annotation[encoding="application/x-tex"]').textContent()==='x^2'&&insertedMathState.leaves[0].is_atom&&insertedMathState.leaves[1].text===''&&insertedMathState.leaves.length===2,'slash insertion replaces the trigger with the entered display formula and leaves an editable paragraph');
+ await page.keyboard.press('ControlOrMeta+z');await frames();
+ check((await state()).text==='/math'&&await surface.locator('.blocks-math-block').count()===0,'one undo restores the formula block slash trigger');
+ await page.keyboard.press('ControlOrMeta+Shift+z');
+ await surface.locator('.blocks-math-block .katex').waitFor();
 
  await reset('A ');
  await page.keyboard.press('ControlOrMeta+k');
@@ -158,6 +208,10 @@ try{
  const emoji=panel.getByRole('dialog',{name:'Insert emoji'});
  const emojiSearch=emoji.getByRole('textbox',{name:'Search emoji'});
  await emojiSearch.waitFor();
+ const emojiSurfaceStyle=await overlayStyle(emoji);
+ check(JSON.stringify(emojiSurfaceStyle)===JSON.stringify(menuSurfaceStyle),'emoji pickers share the command-menu surface');
+ check(JSON.stringify(await fieldStyle(emojiSearch))===JSON.stringify(linkFieldStyle),'emoji and link TextFields share the same control styling');
+ check((await emojiSearch.getAttribute('class')).includes('ui-text-field'),'emoji search uses the shared TextField component');
  await emoji.getByText('Smileys',{exact:true}).first().waitFor();
  check(await emojiSearch.evaluate(input=>input===document.activeElement),'the emoji picker focuses its search field');
  await emojiSearch.fill('not-in-the-catalog');
@@ -252,8 +306,12 @@ try{
  await reset();
  await page.keyboard.type('/bullet');await menu.locator('[data-command-id=bulleted-list]').click({timeout:5000});
  await menu.waitFor({state:'hidden'});
- await page.keyboard.type('Item /inline');await menu.locator('[data-command-id=inline-code]').click();
- await codeField.fill('value');await codeField.press('Enter');
+ await page.keyboard.type('Item /inline');
+ const listCodeOption=menu.getByRole('option',{name:'Inline code',exact:true});
+ await listCodeOption.waitFor();await listCodeOption.click();
+ const listCodeForm=panel.getByRole('dialog',{name:'Inline code',exact:true});
+ const listCodeField=listCodeForm.getByRole('textbox',{name:'Code',exact:true});
+ await listCodeField.waitFor();await listCodeField.fill('value');await listCodeField.press('Enter');
  check(await surface.locator('li code').textContent()==='value','inline code preserves the enclosing list item');
  await chooseBlockType(panel,'paragraph');
 

@@ -85,6 +85,7 @@ fn kind_value(kind : @core.TextKind) -> @yrs.Any {
       Divider => 7L
       Image(_) => 8L
       Todo(_, _) | ScheduledTodo(_, _, _) => 9L
+      MathBlock(_) => 11L
     },
   )
 }
@@ -158,6 +159,14 @@ fn image_hi_dpi_attribute(enabled : Bool) -> @yrs.Any {
 }
 
 ///|
+fn math_block_attribute(kind : @core.TextKind) -> @yrs.Any {
+  match kind {
+    @core.MathBlock(source) => String(source)
+    _ => Null
+  }
+}
+
+///|
 fn image_marker_attributes(kind : @core.TextKind) -> Array[(String, @yrs.Any)] {
   if kind is Image(attrs) {
     // Each display option has its own CRDT attribute so concurrent edits merge.
@@ -176,7 +185,13 @@ fn image_marker_attributes(kind : @core.TextKind) -> Array[(String, @yrs.Any)] {
 /// Minimum reader capability for the shared state, including ordered fragments.
 pub fn Session::required_schema(self : Session) -> Int32 {
   let items = entries(self.store)
-  if items.any(item => {
+  if items.any(item => item.kind is @core.MathBlock(_)) {
+    15
+  } else if items.any(item => {
+      item.runs.any(run => run.marks.any(mark => mark is Math(_)))
+    }) {
+    14
+  } else if items.any(item => {
       item.kind.code_language() is Some(language) &&
       !@core.is_legacy_code_language(language)
     }) {
@@ -217,6 +232,7 @@ fn marker_attributes(
 ) -> Array[(String, @yrs.Any)] {
   [
     ("block-kind", kind_value(kind)),
+    ("math-block-source", math_block_attribute(kind)),
     ..image_marker_attributes(kind),
     (
       "code-language",
@@ -250,6 +266,7 @@ fn marker_attributes(
     ("foreground", Null),
     ("background", Null),
     ("code", Null),
+    ("math", Null),
     ("link", Null),
     ("mention", Null),
   ]
@@ -273,10 +290,12 @@ fn inline_attributes(marks : Array[@core.Mark]) -> Array[(String, @yrs.Any)] {
     ("foreground", Null),
     ("background", Null),
     ("code", Null),
+    ("math", Null),
     ("link", Null),
     ("mention", Null),
     ("block-kind", Null),
     ("image", Null),
+    ("math-block-source", Null),
     ("image-align-left", Null),
     ("image-hi-dpi", Null),
     ("code-language", Null),
@@ -301,6 +320,7 @@ fn inline_attributes(marks : Array[@core.Mark]) -> Array[(String, @yrs.Any)] {
         Foreground(color) => ("foreground", String(color.key()))
         Background(color) => ("background", String(color.key()))
         Code => ("code", Bool(true))
+        Math(id) => ("math", String(id))
         Link(url) => ("link", String(url))
         Mention(mention) =>
           ("mention", String(@json.to_json(mention).stringify()))
@@ -324,6 +344,8 @@ fn marks_of(attrs : ReadOnlyArray[(String, @yrs.Any)]) -> Array[@core.Mark] {
       ("background", String(value)) if @core.BackgroundColor::from_key(value)
         is Some(color) => marks.push(Background(color))
       ("code", Bool(true)) => marks.push(Code)
+      ("math", String(id)) if !id.is_empty() && id.length() <= 128 =>
+        marks.push(Math(id))
       ("link", String(url)) if @core.safe_link(url) => marks.push(Link(url))
       ("mention", String(raw)) if raw.length() <= 1600 => {
         let mention : @core.Mention = @json.from_json(@json.parse(raw)) catch {
@@ -372,6 +394,7 @@ fn entries(store : Store) -> Array[Entry] {
           let mut image_align_left = false
           let mut image_hi_dpi = false
           let mut is_image = false
+          let mut math_block_source = ""
           let mut checked = false
           let mut due : @core.TodoDue? = None
           let mut parent : String? = None
@@ -390,6 +413,8 @@ fn entries(store : Store) -> Array[Entry] {
               ("block-kind", Integer(8L)) => is_image = true
               ("block-kind", Integer(9L)) => kind = Todo(false, 0)
               ("block-kind", Integer(10L)) => kind = Heading(4)
+              ("block-kind", Integer(11L)) => kind = @core.MathBlock("")
+              ("math-block-source", String(value)) => math_block_source = value
               ("todo-checked", Bool(value)) => checked = value
               ("todo-due", String(value)) if value.length() <= 256 =>
                 due = Some(@json.from_json(@json.parse(value))) catch {
@@ -450,6 +475,8 @@ fn entries(store : Store) -> Array[Entry] {
               @core.code_kind(language, filename, height~, display~)
             } else if kind.is_todo() {
               @core.todo_kind(checked, depth, due)
+            } else if kind is @core.MathBlock(_) {
+              @core.MathBlock(math_block_source)
             } else {
               kind.with_list_depth(depth)
             },
@@ -1034,6 +1061,7 @@ fn apply_operation(
         // order so each retained prefix is visited only once.
         let attributes = [
           ("block-kind", kind_value(kind)),
+          ("math-block-source", math_block_attribute(kind)),
           (
             "todo-checked",
             if kind.is_todo() {
@@ -1142,6 +1170,7 @@ fn apply_operation(
         Foreground(color) => ("foreground", String(color.key()))
         Background(color) => ("background", String(color.key()))
         Code => ("code", Bool(true))
+        Math(id) => ("math", String(id))
         Link(url) => ("link", String(url))
         Mention(mention) if mention.valid() =>
           ("mention", String(@json.to_json(mention).stringify()))

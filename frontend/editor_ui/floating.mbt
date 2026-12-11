@@ -168,6 +168,10 @@ extern "js" fn attach_floating(
   #|     set(panel, 'visibility', 'visible');
   #|     return;
   #|   }
+  #|   if (panel.hasAttribute('popover')) {
+  #|     if (panel.hidePopover && panel.matches(':popover-open')) panel.hidePopover();
+  #|     panel.removeAttribute('popover');
+  #|   }
   #|   const selection = panel.dataset.floatingPanel === 'selection';
   #|   const colors = root.querySelector('[data-color-dialog]');
   #|   // Absolute positioning keeps the pane's compositor-driven bounce.
@@ -202,10 +206,10 @@ extern "js" fn attach_floating(
   #|   const above = selection && !backward;
   #|   set(panel,'--editor-panel-width',`${box.width}px`);
   #|   if(!anchored){
-  #|     const host=panel.offsetParent,hostBox=host.getBoundingClientRect();
+  #|     const host=panel.offsetParent,hostBox=host?.getBoundingClientRect()??{left:0,top:0};
   #|     const top = vertical(rect.top - box.height - gap, rect.bottom + gap, box.height, above);
-  #|     set(panel,'left',`${Math.max(leftEdge+gap,Math.min(backward?rect.right-box.width:rect.left,rightEdge-box.width-gap))-hostBox.left+host.scrollLeft}px`);
-  #|     set(panel, 'top', `${top - hostBox.top + host.scrollTop}px`);
+  #|     set(panel,'left',`${Math.max(leftEdge+gap,Math.min(backward?rect.right-box.width:rect.left,rightEdge-box.width-gap))-hostBox.left+(host?.scrollLeft||0)}px`);
+  #|     set(panel, 'top', `${top - hostBox.top + (host?.scrollTop||0)}px`);
   #|   }
   #|   set(panel,'visibility','visible');
   #|   // Native color panels use their toolbar's scoped CSS anchor. Only the

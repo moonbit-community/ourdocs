@@ -631,6 +631,7 @@ fn set_kind(
 fn same_mark(a : Mark, b : Mark) -> Bool {
   match (a, b) {
     (Link(_), Link(_))
+    | (Math(_), Math(_))
     | (Foreground(_), Foreground(_))
     | (Background(_), Background(_)) => true
     _ => a == b
@@ -820,6 +821,63 @@ fn toggle_quote(state : State) -> State {
 }
 
 ///|
+fn replace_inline_math(
+  state : State,
+  start : Int32,
+  end : Int32,
+  source : String,
+) -> State {
+  if source.is_empty() || source.contains_any(chars="\n\r\u2028\u2029") {
+    return state
+  }
+  let selection_start = start.min(end)
+  let selection_end = start.max(end)
+  let document = state.current.document
+  let left = document.point_at(selection_start)
+  let right = document.point_at(selection_end)
+  guard left.block == right.block &&
+    document.leaves().iter().find_first(leaf => leaf.id == left.block)
+    is Some(leaf) &&
+    inline_math_spans(leaf.runs).contains((left.offset, right.offset)) else {
+    return state
+  }
+  let mut offset = 0
+  let mut common_marks : Array[Mark]? = None
+  for run in leaf.runs {
+    let run_end = offset + run.text.length()
+    if left.offset < run_end && offset < right.offset {
+      let marks = run.marks.filter(mark => !(mark is Mention(_)))
+      common_marks = match common_marks {
+        Some(previous) => Some(previous.filter(mark => marks.contains(mark)))
+        None => Some(marks)
+      }
+    }
+    offset = run_end
+  }
+  guard common_marks is Some(marks) && marks.any(mark => mark is Math(_)) else {
+    return state
+  }
+  let next = replace_text(
+    state,
+    selection_start,
+    selection_end,
+    source,
+    insert_marks=marks,
+  )
+  {
+    ..next,
+    current: {
+      ..next.current,
+      marks: marks_at(
+        next.current.document,
+        next.current.selection.focus,
+        after=true,
+      ),
+    },
+  }
+}
+
+///|
 fn exit_empty_quote(state : State) -> State? {
   let point = state.current.selection.focus
   let leaf = state.current.document
@@ -989,6 +1047,10 @@ fn State::apply_literal(self : State, command : Command) -> State {
     Undo | Redo => self // History belongs to the collaboration adapter.
     Replace(start, end, text) | InputText(start, end, text) =>
       replace_text(self, start, end, text, preserve_empty_code=true)
+    InsertInlineMath(start, end, source) =>
+      insert_inline_math(self, start, end, source)
+    ReplaceInlineMath(start, end, source) =>
+      replace_inline_math(self, start, end, source)
     MoveText(start, end, target) => move_text(self, start, end, target)
     InsertMention(start, end, mention) =>
       insert_mention(self, start, end, mention)
@@ -1118,6 +1180,9 @@ fn State::apply_literal(self : State, command : Command) -> State {
       if kind is Image(attrs) {
         return insert_image(self, attrs)
       }
+      if kind is MathBlock(source) {
+        return insert_math_block(self, source)
+      }
       if (kind.code_language() is Some(language) && !is_code_language(language)) ||
         !valid_code_filename(kind.code_filename()) ||
         !kind.code_height().valid() {
@@ -1226,6 +1291,8 @@ fn State::apply_literal(self : State, command : Command) -> State {
       )
     InsertBlock(insertion) => insert_block(self, insertion)
     InsertDivider => insert_divider(self)
+    InsertMathBlock(source) => insert_math_block(self, source)
+    SetMathBlock(id, source) => update_math_block(self, id, source)
     InsertImage(attrs) => insert_image(self, attrs)
     SetImageAlignment(id, _) | ToggleImageHiDpi(id) =>
       update_image_settings(self, id, command)

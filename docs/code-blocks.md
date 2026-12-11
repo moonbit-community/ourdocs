@@ -52,7 +52,7 @@ Code requires document schema 5 and Hello capability `awareness-v1;block-order-v
 
 The first accepted code save activates database version 6 and the schema-5 constraint in the same transaction as the canonical CRDT save. Startup leaves an older database's version unchanged. Failed saves roll back activation. Stored schemas never decrease after undo or conversion, protecting readers from retained CRDT feature history. Recovery after activation requires a database-version-6-capable binary and schema-5-capable clients.
 
-Saving a code block using a language outside the original catalog requires document schema 13 and adds `code-lang-v1` to the previous Hello capability string. The first accepted save or import of such a block activates database version 14 in the same transaction. Existing documents keep their schema until a change uses an expanded language.
+Saving a code block using a language outside the original catalog requires document schema 13 and adds `code-lang-v1` to the previous Hello capability string. The first accepted save or import of such a block activates database version 14 in the same transaction. Existing documents keep their schema until a change uses an expanded language. Inline formulas require reader schema 14 and activate database version 15.
 
 ## Verification
 

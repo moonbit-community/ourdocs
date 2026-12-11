@@ -14,6 +14,7 @@ pub(all) enum TextKind {
   CodeBlockWithDisplay(String, String, CodeHeight, CodeDisplay)
   Divider
   Image(ImageAttributes)
+  MathBlock(String)
 }
 
 ///|
@@ -34,6 +35,7 @@ pub(all) enum Mark {
   Foreground(TextColor)
   Background(BackgroundColor)
   Code
+  Math(String)
   Link(String)
   Mention(Mention)
 }
@@ -184,6 +186,8 @@ pub(all) enum Command {
   SelectEmptyInlineCode(Int32, EmptyInlineCodeSide)
   SelectEmptyCode
   Replace(Int32, Int32, String)
+  InsertInlineMath(Int32, Int32, String)
+  ReplaceInlineMath(Int32, Int32, String)
   MoveText(Int32, Int32, Int32)
   InputText(Int32, Int32, String)
   InsertMention(Int32, Int32, Mention)
@@ -203,6 +207,8 @@ pub(all) enum Command {
   SetTodoChecked(String, Bool)
   SetTodoDue(String, TodoDue?)
   InsertDivider
+  InsertMathBlock(String)
+  SetMathBlock(String, String)
   InsertBlock(BlockInsertion)
   InsertImage(ImageAttributes)
   SetImageAlignment(String, ImageAlignment)
@@ -541,7 +547,7 @@ pub fn ImageDimensions::valid(self : ImageDimensions) -> Bool {
 
 ///|
 pub fn TextKind::is_atomic(self : TextKind) -> Bool {
-  self is Divider || self is Image(_)
+  self is Divider || self is Image(_) || self is MathBlock(_)
 }
 
 ///|
