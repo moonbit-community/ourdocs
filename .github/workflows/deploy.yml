@@ -17,6 +17,8 @@ jobs:
           version: 1.0.0-rc1+3c0520448
       - name: Resolve MoonBit dependencies
         run: moon update
+      - name: Resolve JavaScript dependencies
+        run: npm ci --include=dev --ignore-scripts --no-audit --no-fund
       - name: Check MoonBit and formatting
         run: |
           moon check
