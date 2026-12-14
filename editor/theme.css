@@ -623,6 +623,7 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 .ui-menu-footer { border-block-start: 1px solid var(--editor-chrome-border); margin-block-start: var(--ui-menu-group-space); padding: var(--ui-menu-group-space) var(--ui-menu-row-inset) 2px; }
 .ui-menu-empty { padding: 12px var(--ui-menu-row-inset); }
 .editor-block-rail { --editor-rail-hover-gap: 6px; position: fixed; z-index: 90; display: flex; gap: 1px; visibility: hidden; }
+.editor-block-rail:popover-open { inset: auto; margin: 0; padding: 0; border: 0; background: transparent; overflow: visible; }
 .editor-block-rail[data-motion="move"] { transition: top 200ms cubic-bezier(.34,.69,.1,1), left 40ms cubic-bezier(.34,.69,.1,1); }
 .editor-block-rail[data-positioning="anchor"] { position-anchor: var(--editor-anchor); inset: auto; left: max(0px, calc(anchor(left) - var(--editor-rail-offset))); top: calc(anchor(top) + var(--editor-rail-y, 0px)); position-visibility: anchors-visible; }
 .editor-block-rail[data-positioning="fallback"] { position: absolute; }

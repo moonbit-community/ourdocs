@@ -19,11 +19,11 @@ extern "js" fn attach_floating(
   #| const set=(element,key,value)=>{if(element.style.getPropertyValue(key)!==value)element.style.setProperty(key,value);};
   #| const followsScrollport = owner => !!owner?.closest('[data-editor-scrollport]');
   #| const clearRail=()=>{for(const [block,value] of rails)block.style.anchorName=value.original;rails.clear();};
-  #| const placeRail=(owner,root,state)=>{
+  #| const placeRail=(owner,root,state,scrolling)=>{
   #|   const controls=[...(root?.querySelectorAll('[data-block-rail]')||[])],visible=new Set();
   #|   if(!owner||!state||state.readOnly||state.composing){clearRail();const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}return;}
   #|   if(!controls.length){const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}}
-  #|   const anchored = native && !followsScrollport(owner);
+  #|   const pane = owner.closest('[data-editor-scrollport]');
   #|   for(const rail of controls){
   #|     const block=[...owner.querySelectorAll('[data-block-id],[data-quote-id],[data-table-id]')].find(element=>(element.dataset.blockId||element.dataset.quoteId||element.dataset.tableId)===rail.dataset.blockRail);
   #|     if(!block||block.closest('[data-folded-content]')){rail.style.visibility='hidden';continue;}
@@ -32,6 +32,13 @@ extern "js" fn attach_floating(
   #|     visible.add(target);
   #|     const shared=document[Symbol.for('ourdocs.rail-owner.v1')];
   #|     if(shared?.id!==id){rail.style.visibility='hidden';continue;}
+  #|     // Keep editor ownership in the DOM and paint the handle above scrollport clipping.
+  #|     const topLayer = typeof rail.showPopover === 'function';
+  #|     const anchored = native && (topLayer || !pane);
+  #|     if (topLayer && !rail.matches(':popover-open')) {
+  #|       rail.setAttribute('popover', 'manual');
+  #|       rail.showPopover();
+  #|     }
   #|     const blockId=block.dataset.blockId||block.dataset.quoteId||block.dataset.tableId;
   #|     const initialized=!!rail.dataset.motionTarget,changed=rail.dataset.motionTarget!==blockId;
   #|     const previous=!initialized&&shared.visible?shared.rect:null;
@@ -57,8 +64,19 @@ extern "js" fn attach_floating(
   #|     const left=trailing?rect.right+Math.min(gap,Math.max(0,trailingRoom-width)):edge-width-leadingGap;
   #|     const offset=rect.left-left;
   #|     const y=fold?(fold.height-rail.offsetHeight)/2:target===block?0:(rect.height-rail.offsetHeight)/2;
+  #|     if (pane) {
+  #|       const bounds = overlayViewport(pane);
+  #|       const top = rect.top + y;
+  #|       if (top < bounds.top || top + rail.offsetHeight > bounds.bottom ||
+  #|           rect.right <= bounds.left || rect.left >= bounds.right) {
+  #|         rail.style.visibility = 'hidden';
+  #|         shared.visible = false;
+  #|         shared.rect = null;
+  #|         continue;
+  #|       }
+  #|     }
   #|     rail.toggleAttribute('data-trailing-rail',!!trailing);
-  #|     rail.dataset.positioning=anchored?'anchor':'fallback';
+  #|     rail.dataset.positioning = anchored ? 'anchor' : topLayer ? 'viewport' : 'fallback';
   #|     // Only a new editor owner needs an explicit starting position. Repeated
   #|     // target changes keep one CSS transition and the browser's current value.
   #|     if(previous){
@@ -69,13 +87,15 @@ extern "js" fn attach_floating(
   #|       rail.getBoundingClientRect();
   #|     }
   #|     if(changed){rail.dataset.motionTarget=blockId;rail.dataset.motion=initialized||previous?'move':'enter';}
+  #|     else if (scrolling && !anchored && topLayer) rail.removeAttribute('data-motion');
   #|     if(anchored){
   #|       if(!rails.has(target)){const anchor=`${name}-block-${++railCounter}`;rails.set(target,{original:target.style.anchorName,anchor});target.style.anchorName=anchor;}
   #|       set(rail,'--editor-anchor',rails.get(target).anchor);set(rail,'--editor-rail-offset',`${offset}px`);set(rail,'--editor-rail-y',`${y}px`);
   #|       rail.style.removeProperty('left');rail.style.removeProperty('top');
   #|     }else{
-  #|       const host=rail.offsetParent,base=host.getBoundingClientRect();
-  #|       set(rail,'left',`${Math.max(0,rect.left-offset)-base.left+host.scrollLeft}px`);set(rail,'top',`${rect.top+y-base.top+host.scrollTop}px`);
+  #|       const host = rail.offsetParent, base = host?.getBoundingClientRect();
+  #|       set(rail, 'left', `${Math.max(0,left) - (base?.left ?? 0) + (host?.scrollLeft ?? 0)}px`);
+  #|       set(rail, 'top', `${rect.top + y - (base?.top ?? 0) + (host?.scrollTop ?? 0)}px`);
   #|     }
   #|     rail.style.visibility='visible';
   #|     const current=rail.getBoundingClientRect();
@@ -83,11 +103,11 @@ extern "js" fn attach_floating(
   #|   }
   #|   for(const [block,value] of rails){if(!visible.has(block)){block.style.anchorName=value.original;rails.delete(block);}}
   #| };
-  #| const place=()=>{
+  #| const place=(scrolling=false)=>{
   #|   if(disposed)return;
   #|   const owner=document.getElementById(id),root=document.querySelector(`[data-editor-chrome="${id}"]`);
   #|   const state=document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id)?.state;
-  #|   placeRail(owner,root,state);
+  #|   placeRail(owner,root,state,scrolling);
   #|   refreshDragSourcePreview();
   #|   const panel=root?.querySelector('[data-floating-panel]');
   #|   if (root && compact.matches) {
@@ -240,7 +260,17 @@ extern "js" fn attach_floating(
   #|     observedPanel.hasAttribute('data-link-preview'));
   #|   const contentScroll = contentPopup &&
   #|     (target === document || target instanceof Element && (target.contains(owner) || owner?.contains(target)));
-  #|   if (!native || (pane && (target === pane || pane.contains(target))) || contentScroll) schedule();
+  #|   const rail = document[Symbol.for('ourdocs.rail-owner.v1')];
+  #|   const railScroll = rail?.id === id && rail.element?.isConnected &&
+  #|     (target === document || target instanceof Element && (target.contains(owner) || owner?.contains(target)));
+  #|   // Scroll events run before paint. Update the JS-positioned handle there
+  #|   // so it stays attached even when a frame callback was already queued.
+  #|   if (railScroll && rail.element.dataset.positioning === 'viewport') {
+  #|     const root = rail.element.closest('[data-editor-chrome]');
+  #|     const state = document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id)?.state;
+  #|     placeRail(owner, root, state, true);
+  #|   }
+  #|   if (!native || (pane && (target === pane || pane.contains(target))) || contentScroll || railScroll) schedule();
   #| }, {...options,capture:true,passive:true});
   #| window.addEventListener('resize',schedule,options);
   #| compact.addEventListener('change', schedule, options);

@@ -264,6 +264,42 @@ try {
   const nestedRail = await measure(left, 6, true, '[data-block-rail]');
   check(nestedRail.error <= 1, `nested scrolling preserves block control alignment: ${JSON.stringify(nestedRail)}`);
 
+  // Reproduce the narrow gutter next to the app's sidebar.
+  const previousPadding = await surface(left).evaluate(element => {
+    const previous = element.style.paddingInlineStart;
+    element.style.paddingInlineStart = '16px';
+    return previous;
+  });
+  try {
+    await surface(left).locator('[data-block-id]').nth(6).hover();
+    await waitForRail(left, 6);
+    const handle = left.locator('[data-block-rail] .editor-rail-button');
+    const hit = await handle.evaluate(button => {
+      const pane = button.closest('[data-editor-scrollport]');
+      const box = button.getBoundingClientRect();
+      const x = box.left + 4;
+      const y = box.top + box.height / 2;
+      return { x, y, outside: x < pane.getBoundingClientRect().left, hit: button.contains(document.elementFromPoint(x, y)) };
+    });
+    check(hit.outside && hit.hit, 'the part of the block handle outside the scrollport is visible and clickable');
+    await page.mouse.click(hit.x, hit.y);
+    await menu.waitFor();
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
+
+    await surface(left).locator('[data-block-id]').nth(6).hover();
+    await waitForRail(left, 6);
+    const beforeScroll = await left.evaluate(pane => {
+      const before = pane.scrollTop;
+      pane.scrollTop += pane.clientHeight;
+      return before;
+    });
+    await handle.waitFor({ state: 'hidden' });
+    await left.evaluate((pane, position) => { pane.scrollTop = position; }, beforeScroll);
+  } finally {
+    await surface(left).evaluate((element, padding) => { element.style.paddingInlineStart = padding; }, previousPadding);
+  }
+
   await selectBlock(left, 12);
   const selectionScroll = await surface(left).evaluate(element => {
     const pane = element.closest('[data-editor-scrollport]');
