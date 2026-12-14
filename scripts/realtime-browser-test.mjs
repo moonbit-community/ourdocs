@@ -24,12 +24,15 @@ const env = { ...process.env, OURDOCS_DB: join(directory, 'data.sqlite'), OURDOC
 const seed = spawnSync(join(root, '_build/native/release/build/ourdocs/backend/seed/seed.exe'), [], { env, encoding: 'utf8' });
 assert.equal(seed.status, 0, seed.stderr);
 // Reproduce a version-1 database without losing the preexisting users/paragraphs.
-const legacy = spawnSync('sqlite3', [env.OURDOCS_DB, 'DROP TABLE document_states; PRAGMA user_version = 1;'], { encoding: 'utf8' });
+const legacy = spawnSync('sqlite3', [env.OURDOCS_DB, 'DROP TABLE document_states; DELETE FROM database_migrations; PRAGMA user_version = 1;'], { encoding: 'utf8' });
 assert.equal(legacy.status, 0, legacy.stderr);
+const serverExecutable = join(root, '_build/native/release/build/ourdocs/backend/server/server.exe');
+const migration = spawnSync(serverExecutable, ['migrate-database'], { env, encoding: 'utf8' });
+assert.equal(migration.status, 0, migration.stderr);
 let server;
 let serverLog = '';
 const start = async () => {
-  server = spawn(join(root, '_build/native/release/build/ourdocs/backend/server/server.exe'), [], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  server = spawn(serverExecutable, [], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   server.stdout.on('data', value => { serverLog += value; });
   server.stderr.on('data', value => { serverLog += value; });
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -156,19 +159,33 @@ async function rawSocket(page, path, bytes, text = false) {
 
 try {
   await start();
+  const roster = page => page.locator('[data-presence-count]');
+  const presencePanel = page => page.locator('.presence-panel');
+  const openInfo = async page => {
+    await page.locator('#reader-actions-trigger').click();
+    await page.getByRole('button', { name: 'Document information', exact: true }).click();
+    const info = page.getByRole('dialog', { name: 'Document information' });
+    await info.waitFor();
+    return info;
+  };
   const a = await open();
+  check(await roster(a).count() === 0, 'the avatar stack is hidden when only the current account is present');
+  const initialInfo = await openInfo(a);
+  check(await initialInfo.getByText('Alice Lin (you)', { exact: true }).isVisible(), 'the author is available from document actions');
+  await initialInfo.getByRole('button', { name: 'Close', exact: true }).click();
+  await a.waitForFunction(() => document.activeElement?.id === 'reader-actions-trigger');
   const b = await open('charlie');
   check(true, 'two authenticated users join the same durable document');
-  const roster = page => page.locator('[data-presence-count]');
-  const presencePanel = page => page.locator('#document-presence-panel');
   await a.locator('[data-presence-count="2"]').waitFor();
   await b.locator('[data-presence-count="2"]').waitFor();
-  check(await roster(a).locator('.presence-avatar').count() === 1, 'a viewer does not take a slot in the author stack');
-  await roster(a).hover();await presencePanel(a).waitFor();
-  await presencePanel(a).hover();
-  check(await presencePanel(a).locator('[data-presence-user="charlie"]').isVisible(), 'hover reveals authenticated viewers');
-  check(await presencePanel(a).locator('[data-presence-user="alice"]').count() === 1, 'an online author does not appear twice');
-  await a.mouse.move(2, 2);await presencePanel(a).waitFor({state:'hidden'});
+  check(await roster(a).locator('.presence-avatar').allTextContents().then(names => names.join('') === 'C'),
+    'the stack shows the other viewer before they contribute');
+  await roster(a).locator('.presence-avatar').hover();
+  await a.getByRole('tooltip', { name: 'Charlie Zhou', exact: true }).waitFor();
+  await roster(a).click(); await presencePanel(a).waitFor();
+  check(await presencePanel(a).locator('[data-presence-user="charlie"]').isVisible(), 'activating the stack reveals authenticated viewers');
+  check(await presencePanel(a).getByText('Alice Lin (you)', { exact: true }).isVisible(), 'the full roster identifies the current account');
+  await a.keyboard.press('Escape'); await presencePanel(a).waitFor({ state: 'hidden' });
   await roster(a).focus();await a.keyboard.press('Space');await presencePanel(a).waitFor();
   await a.keyboard.press('Escape');await presencePanel(a).waitFor({state:'hidden'});
   check(await roster(a).evaluate(el=>el===document.activeElement),'keyboard opens and dismisses the people panel without losing focus');
@@ -180,17 +197,24 @@ try {
   });
   try {
     const crowded = await crowdedContext.newPage();
-    const names = ['Blake', 'Casey', 'Devon', 'Emery', 'Frankie', 'Gray', 'Harper', 'Indigo', 'Jules', 'Kai', 'Lane'];
-    await crowded.route(baseURL + '/api/documents/design-principles', async route => {
-      const response = await route.fetch();
-      const json = await response.json();
-      json.contributors = { version: names.length, people: names.map(name => ({ id: name.toLowerCase(), name })) };
-      await route.fulfill({ response, json });
+    const names = ['Blake', 'Casey', 'Devon', 'Emery', 'Frankie'];
+    await crowded.routeWebSocket(url => url.pathname === '/api/documents/design-principles/sync', socket => {
+      const server = socket.connectToServer();
+      server.onMessage(message => {
+        const bytes = Buffer.from(message);
+        if (bytes[3] !== 8) { socket.send(message); return; }
+        const roster = JSON.parse(bytes.subarray(20).toString());
+        roster.members.push(...names.map((name, index) => ({
+          peer_id: 1000 + index, user_id: name.toLowerCase(), name,
+          color: index, cursor: { anchor: '', focus: '' },
+        })));
+        socket.send(Buffer.from(packet(8, { update: Buffer.from(JSON.stringify(roster)) })));
+      });
     });
     await crowded.goto(baseURL + '/documents/design-principles');
     const stack = roster(crowded).locator('.presence-stack');
-    await stack.getByText('+9', { exact: true }).waitFor();
-    check((await stack.locator('.presence-avatar').allTextContents()).join('') === 'ABC', 'the stack shows the author and first two contributors, followed by a +9 badge');
+    await stack.getByText('+2', { exact: true }).waitFor();
+    check((await stack.locator('.presence-avatar').allTextContents()).join('') === 'BCD', 'the stack shows three online peers followed by a +2 badge');
     check(await stack.evaluate(element => {
       const badges = [...element.children];
       return badges.slice(0, -1).every((front, index) => {
@@ -200,14 +224,16 @@ try {
           document.elementFromPoint((a.right + b.left) / 2, a.top + a.height / 2) === front;
       });
     }), 'each earlier avatar paints on top of its neighbor and the badge');
-    await roster(crowded).hover();
-    await presencePanel(crowded).getByText('Lane', { exact: true }).waitFor({ state: 'attached' });
-    check(await presencePanel(crowded).locator('[data-presence-user]').count() === 12, 'the panel lists all contributors, including those represented by +9');
-    await crowded.screenshot({ path: join(directory, 'contributors-desktop.png'), animations: 'disabled' });
+    await roster(crowded).click();
+    await presencePanel(crowded).getByText('Frankie', { exact: true }).waitFor();
+    check(await presencePanel(crowded).locator('[data-presence-user]').count() === 6, 'the panel lists everyone including overflow peers and the current account');
+    await crowded.screenshot({ path: join(directory, 'presence-desktop.png'), animations: 'disabled' });
+    await crowded.keyboard.press('Escape');
     await crowded.setViewportSize({ width: 390, height: 844 });
-    await roster(crowded).hover();
+    await crowded.locator('.topbar-document-tools [data-presence-count]').click();
+    await presencePanel(crowded).waitFor();
     check(await crowded.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the capped stack fits a narrow document header');
-    await crowded.screenshot({ path: join(directory, 'contributors-mobile.png'), animations: 'disabled' });
+    await crowded.screenshot({ path: join(directory, 'presence-mobile.png'), animations: 'disabled' });
   } finally {
     await crowdedContext.close();
   }
@@ -334,8 +360,8 @@ try {
   await insert(a, 'Peer ');
   await b.waitForFunction(() => window.__heldFrames.some(([, data]) => new Uint8Array(data)[3] === 4));
   await b.evaluate(async () => {
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const requestFrame = window.requestAnimationFrame, cancelFrame = window.cancelAnimationFrame;
+    const requestFrame = window.requestAnimationFrame.bind(window);
+    const cancelFrame = window.cancelAnimationFrame.bind(window);
     const pending = new Map();
     let token = 0;
     window.requestAnimationFrame = callback => { pending.set(--token, callback); return token; };
@@ -346,6 +372,8 @@ try {
       window.cancelAnimationFrame = cancelFrame;
       pending.forEach(callback => requestFrame(callback));
     };
+    // Let already queued renders finish while keeping subsequent renders held.
+    await new Promise(resolve => requestFrame(() => requestFrame(resolve)));
     window.__holdFrames = false;
     for (const [socket, data] of window.__heldFrames.splice(0)) socket.dispatchEvent(new MessageEvent('message', { data }));
   });
@@ -400,10 +428,14 @@ try {
   await insert(b, 'Remote online ');
   await saved(b);
   check(!(await surface(b).textContent()).includes('Offline local '), 'disconnected local edits are not spuriously broadcast');
-  a.once('dialog', dialog => dialog.dismiss());
-  await a.getByRole('link', { name: 'Design principles: let the content lead', exact: true }).click();
-  check(new URL(a.url()).pathname === '/documents/welcome', 'offline dirty work remains protected from navigation');
-  await b.locator('[data-presence-count="1"]').waitFor();
+  const dismissed = a.waitForEvent('dialog').then(dialog => dialog.dismiss());
+  await Promise.all([
+    dismissed,
+    a.locator('.breadcrumbs .breadcrumb-root a').click(),
+  ]);
+  check(new URL(a.url()).pathname === '/documents/welcome', 'leaving the editor with offline edits requires confirmation');
+  await roster(b).waitFor({ state: 'detached' });
+  await roster(a).waitFor({ state: 'detached' });
   check(true, 'disconnect removes stale online members');
   await a.context().setOffline(false);
   await a.locator('[data-connection-status="connected"]').waitFor({ state: 'attached' });
@@ -471,15 +503,13 @@ try {
   await hasText(a, 'During IME '); await hasText(b, '协同中文'); await converged(a, b);
   check(!(await surface(a).textContent()).includes('zhongwen'), 'only committed Chinese and queued remote changes survive composition');
   await roster(a).getByText('C', { exact: true }).waitFor();
-  check(await roster(a).locator('.presence-avatar').allTextContents().then(names => names.join('') === 'AC'), 'the contributor appears after the author without a reload');
-  await roster(a).hover();
-  const contributors = presencePanel(a).getByText('Contributors', { exact: true });
-  await contributors.waitFor();
-  check(await contributors.evaluate(el => !!el.nextElementSibling?.querySelector('[data-presence-user="charlie"]')) &&
-    await presencePanel(a).locator('[data-presence-user="charlie"]').count() === 1, 'the contributor is credited once, even while viewing');
+  check(await roster(a).locator('.presence-avatar').allTextContents().then(names => names.join('') === 'C'), 'editing does not change the online stack');
+  const info = await openInfo(a);
+  await info.locator('[data-document-credit-user="charlie"]').waitFor();
+  check(await info.getByRole('heading', { name: 'Contributors', exact: true }).isVisible(), 'document information updates contributor credits without a reload');
   const contributionData = await (await a.request.get(`${baseURL}/api/documents/welcome`)).json();
   check(contributionData.contributors.people.map(person => person.id).join() === 'charlie', 'document reads return durable contributor attribution in order');
-  await a.mouse.move(2, 2);await presencePanel(a).waitFor({state:'hidden'});
+  await a.keyboard.press('Escape'); await info.waitFor({ state: 'hidden' });
 
   // Old HTTP clients share durable authority and notify active live clients.
   const prior = (await (await a.request.get(`${baseURL}/api/documents/welcome`)).json()).content;
@@ -495,6 +525,7 @@ try {
   await a.waitForFunction(() => [...CSS.highlights.keys()].some(name => name.startsWith('ourdocs-peer-') && CSS.highlights.get(name).size > 0));
   await a.screenshot({ path: join(directory, 'awareness-desktop.png'), fullPage: true, animations: 'disabled' });
   await a.setViewportSize({ width: 390, height: 844 });
+  await a.locator('.topbar-document-tools [data-presence-count="2"]').waitFor();
   check(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'online members and remote cursors fit the narrow layout');
   await a.screenshot({ path: join(directory, 'awareness-mobile.png'), fullPage: false, animations: 'disabled' });
   await a.setViewportSize({ width: 1440, height: 1000 });
@@ -691,7 +722,7 @@ try {
   await b.request.post(`${baseURL}/api/logout`, { headers });
   await insert(a, 'After revoke '); await saved(a);
   await b.locator('[data-save-status="error"]').waitFor({ state: 'attached' });
-  await a.locator('[data-presence-count="1"]').waitFor();
+  await roster(a).waitFor({ state: 'detached' });
   check(await b.locator('[data-presence-user]').count() === 0, 'revocation clears the roster and removes the unauthorized peer');
   check(!(await surface(b).textContent()).includes('After revoke '), 'session revocation stops broadcasts before disclosing new content');
   await insert(b, 'Revoked local ');

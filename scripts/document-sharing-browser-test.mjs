@@ -248,6 +248,13 @@ try {
   for (const caption of captions) assert.deepEqual(caption, captions[0]);
   const body = bob.locator('.blocks-surface');
   await bob.locator('.blocks-surface[aria-readonly=true]').waitFor();
+  const onlinePeople = alice.locator('.presence-trigger');
+  await onlinePeople.locator('[data-tooltip="Bob Chen"]').waitFor();
+  await onlinePeople.click();
+  const onlinePanel = alice.locator('.presence-panel');
+  await onlinePanel.getByText('Bob Chen', { exact: true }).waitFor();
+  await onlinePeople.press('Escape');
+  await onlinePanel.waitFor({ state: 'hidden' });
   assert.equal(await bob.locator('.document-title-button').count(), 0);
   assert.equal(await bob.getByRole('button', { name: 'Share', exact: true }).count(), 0);
   assert.equal((await bob.request.get('/api/spaces/product/documents')).status(), 404);

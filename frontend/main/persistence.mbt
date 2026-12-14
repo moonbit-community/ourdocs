@@ -407,31 +407,35 @@ fn mounted_document_editor(
           title.composing
         )
       })
-      let panel_triggers = panel_triggers.view3(compact_actions, language, (
-        triggers,
-        compact,
+      let people = saved.map(saved => online_people(saved, owner))
+      let panel_triggers = panel_triggers.view4(
+        compact_actions,
         language,
-      ) => {
-        let label = @i18n.text(language, "documents.actions")
-        @html.fragment([
-          triggers,
-          workspace_actions_menu(
-            "reader-actions",
-            label,
-            label,
-            [
-              ..compact,
-              export_menu_action(
-                data.document.id,
-                "reader-actions-trigger",
-                language,
-                export_emit,
-              ),
-            ],
-            trigger_class="icon-button reader-actions-trigger",
-          ),
-        ])
-      })
+        people,
+        (triggers, compact, language, people) => {
+          let label = @i18n.text(language, "documents.actions")
+          @html.fragment([
+            triggers,
+            presence_view(data.document.id, people, language, owner),
+            workspace_actions_menu(
+              "reader-actions",
+              label,
+              label,
+              [
+                ..compact,
+                document_info_action(data.document.id, language),
+                export_menu_action(
+                  data.document.id,
+                  "reader-actions-trigger",
+                  language,
+                  export_emit,
+                ),
+              ],
+              trigger_class="icon-button reader-actions-trigger",
+            ),
+          ])
+        },
+      )
       let tools_id = editor.id + "-paper-tools"
       let heading_visibility = document_heading_visibility(tools_id)
       let docked = heading_visibility.map(value => value.0)
@@ -440,13 +444,27 @@ fn mounted_document_editor(
       } else {
         3
       }
-      let paper_tools = panel_triggers.view2(docked, (tools, docked) => {
+      let paper_tools = panel_triggers.view3(docked, people, (
+        tools,
+        docked,
+        people,
+      ) => {
+        let peers = people.filter(person => person.id != owner).length()
         div(
           id=tools_id,
           class="document-paper-tools",
           attrs=Attrs::build()
             .data_set("document-toolbar", tools_id)
-            .style("--document-tool-count", tool_count.to_string()),
+            .style("--document-tool-count", tool_count.to_string())
+            .style("--document-presence-slots", peers.min(4).to_string())
+            .style(
+              "--document-presence-gap",
+              if peers > 0 {
+                "18px"
+              } else {
+                "0px"
+              },
+            ),
           if docked {
             nothing
           } else {
@@ -560,7 +578,6 @@ fn mounted_document_editor(
                   ),
                   div(class="document-heading-details", [
                     div(class="document-meta", [
-                      presence_view(doc, saved, language, owner),
                       div(class="document-meta-text", [
                         span(
                           class="document-byline",
@@ -592,6 +609,13 @@ fn mounted_document_editor(
               body,
             ]),
             panel,
+            document_info_view(
+              data.document.id,
+              doc,
+              saved.contributors,
+              language,
+              owner,
+            ),
           ])
         },
       )

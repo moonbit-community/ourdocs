@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv struct PresencePerson {
   id : String
   name : String
@@ -13,7 +14,7 @@ fn presence_avatar(person : PresencePerson, layer? : Int32) -> @html.Html {
   span(
     class="presence-avatar" + color.unwrap_or(""),
     attrs=if layer is Some(layer) {
-      attrs.style("z-index", layer.to_string())
+      attrs.style("z-index", layer.to_string()).data_set("tooltip", person.name)
     } else {
       attrs
     },
@@ -50,6 +51,7 @@ fn presence_person(
   person : PresencePerson,
   language : String,
   self_user : String,
+  live~ : Bool = true,
 ) -> @html.Html {
   let name = if person.id != "" && person.id == self_user {
     @i18n.text(language, "presence.you", params={ "name": person.name })
@@ -58,9 +60,13 @@ fn presence_person(
   }
   @html.li(
     class="presence-person",
-    attrs=Attrs::build()
+    attrs=if live {
+      Attrs::build()
       .data_set("presence-user", person.id)
-      .data_set("presence-windows", person.windows.to_string()),
+      .data_set("presence-windows", person.windows.to_string())
+    } else {
+      Attrs::build().data_set("document-credit-user", person.id)
+    },
     [
       presence_avatar(person),
       span(class="presence-name", name),
@@ -77,86 +83,68 @@ fn presence_person(
 }
 
 ///|
+fn online_people(saved : LiveView, self_user : String) -> Array[PresencePerson] {
+  guard saved.connection != "offline" else { return [] }
+  let members : Map[String, PresencePerson] = Map([])
+  for entry in saved.members {
+    match members.get(entry.user_id) {
+      Some(person) =>
+        members[entry.user_id] = { ..person, windows: person.windows + 1, }
+      None =>
+        members[entry.user_id] = {
+          id: entry.user_id,
+          name: entry.name,
+          color: Some(entry.color),
+          windows: 1,
+        }
+    }
+  }
+  let others = members
+    .values()
+    .filter(person => person.id != self_user)
+    .to_array()
+  others.sort_by((a, b) => a.id.compare(b.id))
+  guard !others.is_empty() else { return [] }
+  if members.get(self_user) is Some(person) {
+    others.push(person)
+  }
+  others
+}
+
+///|
 fn presence_view(
-  doc : Document,
-  saved : LiveView,
+  document_id : String,
+  people : Array[PresencePerson],
   language : String,
   self_user : String,
 ) -> @html.Html {
-  let order = []
-  let members : Map[String, PresencePerson] = Map([])
-  if saved.connection != "offline" {
-    for entry in saved.members {
-      match members.get(entry.user_id) {
-        Some(person) =>
-          members[entry.user_id] = { ..person, windows: person.windows + 1, }
-        None => {
-          order.push(entry.user_id)
-          members[entry.user_id] = {
-            id: entry.user_id,
-            name: entry.name,
-            color: Some(entry.color),
-            windows: 1,
-          }
-        }
-      }
-    }
-  }
-  let author_id = doc.author_id.unwrap_or("")
-  let author : PresencePerson = members
-    .get(author_id)
-    .unwrap_or({
-      id: author_id,
-      name: doc.author,
-      color: doc.author_id.map(@sync.member_color),
-      windows: 0,
-    })
-  let contributors = saved.contributors.people.map(person => {
-    members
-    .get(person.id)
-    .unwrap_or({
-      id: person.id,
-      name: person.name,
-      color: Some(@sync.member_color(person.id)),
-      windows: 0,
-    })
-  })
-  let credits = [author, ..contributors]
-  let credited = Set::from_array(credits.map(person => person.id))
-  let viewers = order.filter_map(id => {
-    if credited.contains(id) {
-      None
-    } else {
-      members.get(id)
-    }
-  })
+  guard !people.is_empty() else { return nothing }
+  let viewers = people.filter(person => person.id != self_user)
   let label = @i18n.text(language, "presence.label")
-  let summary = if saved.connection == "offline" {
-    @i18n.text(language, "presence.offline")
-  } else if members.is_empty() {
-    @i18n.text(language, "presence.connecting")
-  } else {
-    @i18n.text(language, "presence.count", count=members.length())
-  }
-  let panel = "document-presence-panel"
+  let summary = @i18n.text(language, "presence.count", count=people.length())
+  let trigger = "document-presence-trigger-" + document_id
+  let panel = trigger + "-panel"
   div(
     class="document-presence",
     attrs=Attrs::build().data_set("document-presence", ""),
     [
       button(
+        id=trigger,
         class="presence-trigger",
         type_="button",
         attrs=Attrs::build()
           .aria_label(label)
+          .attribute("aria-description", summary)
           .attribute("popovertarget", panel)
           .aria_controls(panel)
           .aria_expanded("false")
-          .data_set("presence-count", members.length().to_string()),
-        presence_stack(credits),
+          .data_set("presence-panel", panel)
+          .data_set("presence-count", people.length().to_string()),
+        presence_stack(viewers),
       ),
       div(
         id=panel,
-        class="presence-panel",
+        class="ui-overlay-panel presence-panel",
         attrs=Attrs::build()
           .popover("auto")
           .aria_label(label + " · " + summary)
@@ -165,44 +153,85 @@ fn presence_view(
         [
           p(
             class="presence-panel-heading",
-            @i18n.text(language, "presence.author"),
-          ),
-          @html.ul([presence_person(author, language, self_user)]),
-          ..if contributors.is_empty() {
-            []
-          } else {
-            [
-              p(
-                class="presence-panel-heading",
-                @i18n.text(language, "presence.contributors"),
-              ),
-              @html.ul(
-                contributors.map(person => {
-                  presence_person(person, language, self_user)
-                }),
-              ),
-            ]
-          },
-          p(
-            class="presence-panel-heading",
             @i18n.text(language, "presence.viewers"),
           ),
-          if viewers.is_empty() {
-            p(
-              class="presence-empty",
-              if members.is_empty() {
-                summary
-              } else {
-                @i18n.text(language, "presence.noOtherViewers")
-              },
-            )
-          } else {
-            @html.ul(
-              viewers.map(person => presence_person(person, language, self_user)),
-            )
-          },
+          @html.ul(
+            people.map(person => presence_person(person, language, self_user)),
+          ),
         ],
       ),
+    ],
+  )
+}
+
+///|
+let document_info_id = "document-info-dialog"
+
+///|
+fn document_info_action(id : String, language : String) -> @html.Html {
+  let dialog = document_info_id + "-" + id
+  button(
+    type_="button",
+    class="document-action-item",
+    attrs=Attrs::build().aria_haspopup("dialog").aria_controls(dialog),
+    on_click=@modal.show(dialog, opener="reader-actions-trigger"),
+    [icon("document"), span(@i18n.text(language, "documents.info"))],
+  )
+}
+
+///|
+fn document_info_view(
+  id : String,
+  doc : Document,
+  contributors : DocumentContributors,
+  language : String,
+  self_user : String,
+) -> @html.Html {
+  let dialog = document_info_id + "-" + id
+  let heading = dialog + "-heading"
+  let author : PresencePerson = {
+    id: doc.author_id.unwrap_or(""),
+    name: doc.author,
+    color: doc.author_id.map(@sync.member_color),
+    windows: 0,
+  }
+  @modal.view(
+    dialog,
+    class="ui-modal-confirm document-info",
+    attrs=Attrs::build().aria_labelledby(heading),
+    fallback_focus="document-heading",
+    [
+      h2(id=heading, @i18n.text(language, "documents.info")),
+      @html.h3(@i18n.text(language, "documents.infoAuthor")),
+      @html.ul([presence_person(author, language, self_user, live=false)]),
+      @html.h3(@i18n.text(language, "documents.infoContributors")),
+      if contributors.people.is_empty() {
+        p(@i18n.text(language, "documents.infoNoContributors"))
+      } else {
+        @html.ul(
+          contributors.people.map(person => {
+            presence_person(
+              {
+                id: person.id,
+                name: person.name,
+                color: Some(@sync.member_color(person.id)),
+                windows: 0,
+              },
+              language,
+              self_user,
+              live=false,
+            )
+          }),
+        )
+      },
+      form(method_="dialog", class="ui-modal-actions", [
+        button(
+          type_="submit",
+          class="secondary-button",
+          autofocus=true,
+          @i18n.text(language, "action.close"),
+        ),
+      ]),
     ],
   )
 }
@@ -224,10 +253,7 @@ extern "js" fn attach_presence() -> () -> Unit =
   #| const abort=new AbortController(),options={signal:abort.signal};
   #| const native=typeof HTMLElement.prototype.showPopover==='function';
   #| const anchor=CSS.supports('top','anchor(bottom)')&&CSS.supports('position-try-fallbacks','flip-block');
-  #| const group=()=>document.querySelector('[data-document-presence]');
   #| const opened=panel=>native?panel.matches(':popover-open'):panel.hasAttribute('data-open');
-  #| let hover=null,timer=0;
-  #| const cancel=()=>clearTimeout(timer);
   #| const position=(trigger,panel)=>{
   #|   if(anchor)return;
   #|   const rect=trigger.getBoundingClientRect(),box=panel.getBoundingClientRect(),gap=6;
@@ -239,41 +265,32 @@ extern "js" fn attach_presence() -> () -> Unit =
   #|   else{panel.toggleAttribute('data-open',open);trigger.setAttribute('aria-expanded',String(open));}
   #|   if(open)position(trigger,panel);
   #| };
-  #| document.addEventListener('pointerover',event=>{
-  #|   const owner=group();if(event.pointerType==='touch'||!owner?.contains(event.target))return;
-  #|   cancel();
-  #|   const trigger=event.target.closest('.presence-trigger'),panel=owner.querySelector('.presence-panel');
-  #|   if(trigger&&!opened(panel))timer=setTimeout(()=>{if(trigger.isConnected&&!opened(panel)){hover=panel;display(trigger,panel,true);}},120);
-  #| },options);
-  #| document.addEventListener('pointerout',event=>{
-  #|   const owner=group();if(!owner?.contains(event.target)||owner.contains(event.relatedTarget))return;
-  #|   cancel();
-  #|   const trigger=owner.querySelector('.presence-trigger'),panel=owner.querySelector('.presence-panel');
-  #|   if(hover===panel&&!panel.contains(document.activeElement))timer=setTimeout(()=>{if(panel.isConnected&&hover===panel&&opened(panel)){hover=null;display(trigger,panel,false);}},180);
-  #| },options);
-  #| document.addEventListener('click',event=>{
-  #|   const owner=group();if(!owner)return;
-  #|   const trigger=owner.querySelector('.presence-trigger'),panel=owner.querySelector('.presence-panel');
-  #|   if(trigger.contains(event.target)){
-  #|     cancel();
-  #|     if(hover===panel&&opened(panel)){event.preventDefault();hover=null;return;}
-  #|     if(!native){event.preventDefault();display(trigger,panel,!opened(panel));}
-  #|   }else if(!native&&!owner.contains(event.target)&&opened(panel)){hover=null;display(trigger,panel,false);}
-  #| },options);
+  #| if (!native) document.addEventListener('click', event => {
+  #|   const trigger = event.target.closest?.('.presence-trigger');
+  #|   const target = trigger && document.getElementById(trigger.dataset.presencePanel);
+  #|   for (const panel of document.querySelectorAll('.presence-panel[data-open]')) {
+  #|     if (panel !== target && !panel.contains(event.target)) {
+  #|       display(panel.parentElement.querySelector('.presence-trigger'), panel, false);
+  #|     }
+  #|   }
+  #|   if (target) display(trigger, target, !opened(target));
+  #| }, options);
   #| document.addEventListener('toggle',event=>{
   #|   const panel=event.target;if(!panel.matches?.('.presence-panel'))return;
-  #|   const trigger=panel.parentElement.querySelector('.presence-trigger'),open=opened(panel);
+  #|   const trigger=panel.parentElement?.querySelector('.presence-trigger'),open=opened(panel);
+  #|   if (!trigger) return;
   #|   trigger.setAttribute('aria-expanded',String(open));
-  #|   if(open)position(trigger,panel);else if(hover===panel)hover=null;
+  #|   if(open)position(trigger,panel);
   #| },{...options,capture:true});
   #| document.addEventListener('keydown',event=>{
-  #|   const owner=group(),panel=owner?.querySelector('.presence-panel');
-  #|   if(event.key!=='Escape'||!panel||!opened(panel)||(!hover&&!owner.contains(event.target)))return;
+  #|   const owner=event.target.closest?.('[data-document-presence]');
+  #|   const panel=owner?.querySelector('.presence-panel');
+  #|   if(event.key!=='Escape'||!panel||!opened(panel)||!owner.contains(event.target))return;
   #|   const trigger=owner.querySelector('.presence-trigger'),inside=panel.contains(document.activeElement);
-  #|   event.preventDefault();event.stopPropagation();cancel();hover=null;display(trigger,panel,false);
+  #|   event.preventDefault();event.stopPropagation();display(trigger,panel,false);
   #|   if(inside)trigger.focus({preventScroll:true});
   #| },{...options,capture:true});
-  #| const refresh=()=>{const owner=group(),panel=owner?.querySelector('.presence-panel');if(panel&&opened(panel))position(owner.querySelector('.presence-trigger'),panel);};
+  #| const refresh=()=>{for(const panel of document.querySelectorAll('.presence-panel')){if(opened(panel))position(panel.parentElement.querySelector('.presence-trigger'),panel);}};
   #| if(!anchor){window.addEventListener('resize',refresh,options);window.addEventListener('scroll',refresh,{...options,capture:true,passive:true});}
-  #| return()=>{cancel();abort.abort();};
+  #| return()=>abort.abort();
   #| }
