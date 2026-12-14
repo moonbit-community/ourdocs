@@ -308,7 +308,7 @@ try{
  await menu.waitFor({state:'hidden'});
  await page.keyboard.type('Item /inline');
  const listCodeOption=menu.getByRole('option',{name:'Inline code',exact:true});
- await listCodeOption.waitFor();await listCodeOption.click();
+ await listCodeOption.waitFor();await page.keyboard.press('Enter');
  const listCodeForm=panel.getByRole('dialog',{name:'Inline code',exact:true});
  const listCodeField=listCodeForm.getByRole('textbox',{name:'Code',exact:true});
  await listCodeField.waitFor();await listCodeField.fill('value');await listCodeField.press('Enter');
