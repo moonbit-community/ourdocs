@@ -1011,6 +1011,7 @@ dialog:not(:modal) > .ui-toast-region { display: none; }
 .editor-block-rail[data-motion="move"][data-presence="shown"] .editor-rail-button { animation: none; opacity: 1; translate: 0; transition: background-color var(--editor-feedback-duration) ease-out, border-color var(--editor-feedback-duration) ease-out; }
 .editor-block-rail[data-presence="retiring"] { pointer-events: none; }
 .editor-block-rail[data-presence="retiring"] .editor-rail-button { opacity: 0; translate: -3px 0; transition-delay: 100ms, 100ms, 0ms, 0ms; }
+.editor-block-rail[data-presence="retiring"][data-scroll-retiring] .editor-rail-button { animation: none; transition-delay: 0ms; }
 /* Menus contain fixed anchored submenus: keep their roots free of transforms. */
 .ui-menu[data-positioning]:not([data-menu-sheet]),
 .editor-color-popover[data-positioning],
