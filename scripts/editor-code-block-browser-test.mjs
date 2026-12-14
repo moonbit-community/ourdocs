@@ -279,6 +279,10 @@ try {
     'reduced motion reveals code actions immediately');
   await language.click();
   await languages.waitFor();
+  check(await languages.evaluate(list => {
+    const overlay = list.closest('.ui-overlay-panel');
+    return overlay?.matches(':popover-open') && getComputedStyle(overlay).borderTopWidth === '0px';
+  }), 'the language menu uses the shared overlay edge in the top layer');
   await languages.getByRole('option', { name: 'Zig', exact: true }).waitFor();
   await page.mouse.move(2, 2);
   check(await visible(), 'the language menu keeps its trigger and neighboring actions visible');
