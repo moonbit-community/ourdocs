@@ -232,6 +232,17 @@ fn update_chrome(
     kind=@cmd.after_render,
   )
   match msg {
+    MouseSelectionStarted =>
+      (
+        {
+          ..state,
+          surface: match state.surface {
+            Selection | SelectionMenu(_) | ColorEditor(_, _) => Closed
+            _ => state.surface
+          },
+        },
+        position,
+      )
     Tick | MouseSelectionFinished => {
       let disabled = !@browser.supported() || is_composing(editor.id)
       if disabled {

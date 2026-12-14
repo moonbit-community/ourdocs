@@ -1716,6 +1716,7 @@ extern "js" fn register(
   #|          }
   #|          drag = { anchor, end:focus, granularity, id:pointerId, mouse:event.type==='mousedown', atom:atom&&!event.shiftKey?atom:null, origin:{x:event.clientX,y:event.clientY}, moved:false, marker, trailing: trailing ? {x:event.clientX,y:event.clientY} : null,
   #|            link:link&&clicks===1&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!manager.composing&&!entry.state.composing?{href:link.getAttribute('href'),block:link.closest('[data-block-id]'),offset:link.dataset.blockLink}:null };
+  #|          if (drag.mouse) element.dispatchEvent(new Event('ourdocs-mouse-selection-start', { bubbles: true }));
   #|          if (capture) element.setPointerCapture(pointerId);
   #|          if (!trailing) {
   #|            const insideCode = anchor === focus ? inlineCodeSideAt(entry, focus, event.clientX, event.clientY) : null;

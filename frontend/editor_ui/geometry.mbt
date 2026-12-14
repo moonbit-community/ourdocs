@@ -34,6 +34,7 @@ fn load_chrome(
       }
       true
     },
+    () => scheduler.add(tagger(MouseSelectionStarted)),
     () => scheduler.add(tagger(MouseSelectionFinished)),
     raw => scheduler.add(tagger(Event(raw))),
   )
@@ -73,10 +74,11 @@ extern "js" fn attach_chrome(
   id : String,
   hover_allowed : () -> Bool,
   comment_selection : (Bool) -> Bool,
+  mouse_selection_started : () -> Unit,
   mouse_selection_finished : () -> Unit,
   callback : (String) -> Unit,
 ) -> ChromeBridge =
-  #|(id, hoverAllowed, commentSelection, mouseSelectionFinished, callback) => {
+  #|(id, hoverAllowed, commentSelection, mouseSelectionStarted, mouseSelectionFinished, callback) => {
   #|  const abort = new AbortController(), options = {signal:abort.signal};
   #|  const surface = () => document.getElementById(id);
   #|  const root = () => document.querySelector(`[data-editor-chrome="${id}"]`);
@@ -193,6 +195,9 @@ extern "js" fn attach_chrome(
   #|    if(badge&&surface()?.contains(badge))emit('todo-due',{block:badge.dataset.todoDue});
   #|  },options);
   #|  document.addEventListener('ourdocs-link-reveal',event=>{const link=findLink(event.target);if(link)emit('link-preview',linkData(link));},options);
+  #|  document.addEventListener('ourdocs-mouse-selection-start', event => {
+  #|    if (event.target === surface()) mouseSelectionStarted();
+  #|  }, options);
   #|  document.addEventListener('ourdocs-mouse-selection-end', event => {
   #|    if (event.target === surface()) mouseSelectionFinished();
   #|  }, options);
