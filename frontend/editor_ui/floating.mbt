@@ -202,13 +202,11 @@ extern "js" fn attach_floating(
   #|     panel.style.removeProperty('top');
   #|   }
   #|   const box = panel.getBoundingClientRect();
-  #|   const backward = selection && panel.dataset.selectionDirection === 'backward';
-  #|   const above = selection && !backward;
   #|   set(panel,'--editor-panel-width',`${box.width}px`);
   #|   if(!anchored){
   #|     const host=panel.offsetParent,hostBox=host?.getBoundingClientRect()??{left:0,top:0};
-  #|     const top = vertical(rect.top - box.height - gap, rect.bottom + gap, box.height, above);
-  #|     set(panel,'left',`${Math.max(leftEdge+gap,Math.min(backward?rect.right-box.width:rect.left,rightEdge-box.width-gap))-hostBox.left+(host?.scrollLeft||0)}px`);
+  #|     const top = vertical(rect.top - box.height - gap, rect.bottom + gap, box.height, selection);
+  #|     set(panel,'left',`${Math.max(leftEdge+gap,Math.min(rect.left,rightEdge-box.width-gap))-hostBox.left+(host?.scrollLeft||0)}px`);
   #|     set(panel, 'top', `${top - hostBox.top + (host?.scrollTop||0)}px`);
   #|   }
   #|   set(panel,'visibility','visible');

@@ -232,7 +232,7 @@ fn update_chrome(
     kind=@cmd.after_render,
   )
   match msg {
-    Tick => {
+    Tick | MouseSelectionFinished => {
       let disabled = !@browser.supported() || is_composing(editor.id)
       if disabled {
         return ({ ..state, surface: Closed, hovered: "", }, position)
@@ -283,6 +283,7 @@ fn update_chrome(
           }
         _ =>
           if (!editor_focused(editor.id) && !chrome_owns_focus(editor.id)) ||
+            is_selecting_with_mouse(editor.id) ||
             state.dismissed == selection_key(snapshot) {
             Closed
           } else if snapshot.selection.anchor != snapshot.selection.focus {

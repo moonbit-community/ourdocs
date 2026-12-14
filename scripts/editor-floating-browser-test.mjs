@@ -81,7 +81,7 @@ try {
     entry.callback(JSON.stringify({ kind: 'text', start: 0, end: entry.state.text.length, text, anchor: 0, focus: 0 }));
   });
   await selectBlock(left, 12);
-  // Direction assertions require room on both sides of the selected line.
+  // Leave room above and below to verify the preferred placement.
   await surface(left).evaluate(element=>{const rect=document[Symbol.for('ourdocs.blocks.input.v1')].geometry(element.id);scrollBy(0,rect.top-innerHeight*.45);});
   const toolbar = left.locator('[data-floating-panel="selection"]'); await toolbar.waitFor(); await frames();
   check(await toolbar.getAttribute('data-positioning') === (fallback ? 'fallback' : 'anchor'), 'the expected CSS-anchor or compatibility path is active');
@@ -89,15 +89,14 @@ try {
     const owner = document.getElementById(panel.closest('[data-editor-chrome]').dataset.editorChrome);
     const selection = document[Symbol.for('ourdocs.blocks.input.v1')].geometry(owner.id);
     const box = panel.getBoundingClientRect();
-    return { selectionTop: selection.top, panelBottom: box.bottom, panelHeight: box.height };
+    return { selectionTop: selection.top, x: box.left, y: box.top, panelBottom: box.bottom, panelHeight: box.height };
   });
   check(initialPlacement.selectionTop > initialPlacement.panelHeight + 16 && initialPlacement.panelBottom <= initialPlacement.selectionTop - 7, 'selection toolbar prefers above the selection when space permits');
   await surface(left).evaluate(element=>{const entry=document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id),{anchor,focus}=entry.state;entry.callback(JSON.stringify({kind:'select',anchor:focus,focus:anchor,start:0,end:0,text:''}));});
   await frames();
-  await left.locator('[data-floating-panel=selection][data-selection-direction=backward]').waitFor();await frames();
-  const reversePlacement=await toolbar.evaluate(panel=>{const owner=document.getElementById(panel.closest('[data-editor-chrome]').dataset.editorChrome),rect=document[Symbol.for('ourdocs.blocks.input.v1')].geometry(owner.id);const box=panel.getBoundingClientRect();return {bottom:rect.bottom,top:box.top,right:box.right,expectedRight:Math.max(box.width+8,Math.min(rect.right,innerWidth-8))};});
-  check(reversePlacement.top>=reversePlacement.bottom+7,'backward selection prefers the toolbar below the selection');
-  check(Math.abs(reversePlacement.right-reversePlacement.expectedRight)<=1,'backward selection aligns the toolbar to the selection right edge with viewport clamping: '+JSON.stringify(reversePlacement));
+  const reversePlacement = await toolbar.boundingBox();
+  check(Math.abs(reversePlacement.x - initialPlacement.x) <= 1 && Math.abs(reversePlacement.y - initialPlacement.y) <= 1,
+    'reversing the same text selection keeps the toolbar at the same position');
   await selectBlock(left,12);await frames();
   const pageScroll = await measure(left, 12);
   check(pageScroll.error <= 1, `selection toolbar follows every scroll frame: ${JSON.stringify(pageScroll)}`);

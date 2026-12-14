@@ -135,15 +135,6 @@ fn selection_toolbar(
       .data_set(
         "retain-table-axes",
         @json.to_json(axis_tables.to_array()).stringify(),
-      )
-      .data_set(
-        "selection-direction",
-        if view.snapshot.document.offset_of(view.snapshot.selection.anchor) <=
-          view.snapshot.document.offset_of(view.snapshot.selection.focus) {
-          "forward"
-        } else {
-          "backward"
-        },
       ),
     [
       @html.div(

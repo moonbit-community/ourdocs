@@ -522,7 +522,6 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 .editor-floating { position: fixed; z-index: 100; visibility: hidden; max-width: calc(100vw - 16px); }
 .editor-floating[data-positioning="anchor"] { position-anchor: var(--editor-anchor); inset: auto; left: clamp(8px, anchor(left), calc(100vw - var(--editor-panel-width) - 8px)); top: calc(anchor(bottom) + 8px); position-try-fallbacks: flip-block; position-visibility: anchors-visible; }
 .editor-formatting-stack[data-positioning="anchor"] { max-width: calc(100% - 16px); left: clamp(8px, anchor(left), calc(100% - var(--editor-panel-width) - 8px)); top: auto; bottom: calc(anchor(top) + 8px); }
-.editor-formatting-stack[data-positioning="anchor"][data-selection-direction="backward"] { left: clamp(8px, calc(anchor(right) - var(--editor-panel-width)), calc(100% - var(--editor-panel-width) - 8px)); bottom: auto; top: calc(anchor(bottom) + 8px); }
 .editor-floating[data-selection-offscreen],
 [data-table-selection][data-selection-offscreen] > :is(.editor-floating, .editor-grid-fill, .editor-grid-clipboard-error) { display: none; }
 .editor-floating[data-positioning="fallback"] { position: absolute; max-width: var(--editor-overlay-max-width, calc(100vw - 16px)); }
