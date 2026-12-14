@@ -587,11 +587,23 @@ try {
     };
     socket.onclose = () => { window.__legacyListPeer.closed = true; };
   }), packet(0, { vector: [0], updatedAt: 'awareness-v1;block-order-v1' }));
-  await surface(a).focus(); await a.keyboard.press('ControlOrMeta+Home');
+  // The first leaf is inside a quote by this point. Use two sibling paragraphs
+  // in the document body so the second list item can indent under the first.
+  const [parentItem, childItem] = expectedOrder.slice(1, 3);
+  const selectListItem = id => surface(a).evaluate((element, id) => {
+    element.focus({ preventScroll: true });
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
+    const at = entry.state.leaves.find(leaf => leaf.id === id).start + 1;
+    entry.callback(JSON.stringify({ kind: 'select', start: 0, end: 0, text: '', anchor: at, focus: at }));
+  }, id);
+  const listItem = (page, id, depth) => surface(page).locator(
+    `[data-block-id=${JSON.stringify(id)}][data-list-depth="${depth}"]`,
+  );
+  await selectListItem(parentItem);
   await chooseBlockType(a, 'bulleted-list');
-  await surface(a).locator('ul > li').waitFor();
+  await listItem(a, parentItem, 0).waitFor();
   await saved(a); await converged(a, b);
-  await surface(b).locator('ul > li').waitFor();
+  await listItem(b, parentItem, 0).waitFor();
   await a.waitForFunction(() => window.__legacyListPeer.closed);
   check(await a.evaluate(() => window.__legacyListPeer.broadcasts) === 0, 'order-only peers close before receiving list content');
   const listed = (await (await a.request.get(`${baseURL}/api/documents/welcome`)).json()).content;
@@ -601,8 +613,8 @@ try {
   const listVersion = spawnSync('sqlite3', [env.OURDOCS_DB, 'PRAGMA user_version;'], { encoding: 'utf8' });
   check(listVersion.status === 0 && listVersion.stdout.trim() === '4', 'the first list save atomically activates database version four');
   await stop(); await start();
-  await a.reload(); await saved(a); await surface(a).locator('ul > li').waitFor();
-  check(await surface(a).locator('li > [data-block-id]').first().getAttribute('data-block-id') === expectedOrder[0], 'list kind and original block identity survive a server restart and fresh page');
+  await a.reload(); await saved(a); await listItem(a, parentItem, 0).waitFor();
+  check(await listItem(a, parentItem, 0).evaluate(element => element.parentElement.matches('ul > li')), 'list kind and original block identity survive a server restart and fresh page');
 
   // Flat-list readers must leave before a nested document is broadcast.
   await a.evaluate(hello => new Promise(resolve => {
@@ -617,18 +629,15 @@ try {
     };
     socket.onclose = () => { window.__flatListPeer.closed = true; };
   }), packet(0, { vector: [0], updatedAt: 'awareness-v1;block-order-v1;list-v1' }));
-  await surface(a).evaluate(element => {
-    element.focus();
-    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
-    const at = entry.state.leaves[1].start;
-    entry.callback(JSON.stringify({ kind: 'select', start: 0, end: 0, text: '', anchor: at, focus: at }));
-  });
+  await selectListItem(childItem);
   await chooseBlockType(a, 'bulleted-list'); await saved(a);
+  await listItem(a, childItem, 0).waitFor();
   await a.waitForFunction(() => window.__flatListPeer.broadcasts > 0);
   await a.evaluate(() => { window.__flatListPeer.broadcasts = 0; });
-  await surface(a).focus(); await a.keyboard.press('Tab');
-  await surface(a).locator('[data-list-depth="1"]').waitFor(); await saved(a); await converged(a, b);
-  await surface(b).locator('[data-list-depth="1"]').waitFor();
+  await selectListItem(childItem);
+  await a.keyboard.press('Tab');
+  await listItem(a, childItem, 1).waitFor(); await saved(a); await converged(a, b);
+  await listItem(b, childItem, 1).waitFor();
   await a.waitForFunction(() => window.__flatListPeer.closed);
   check(await a.evaluate(() => window.__flatListPeer.broadcasts) === 0, 'flat-list peers close before receiving nested content');
   const nested = (await (await a.request.get(`${baseURL}/api/documents/welcome`)).json()).content;
@@ -638,8 +647,8 @@ try {
   const nestedVersion = spawnSync('sqlite3', [env.OURDOCS_DB, 'PRAGMA user_version;'], { encoding: 'utf8' });
   check(nestedVersion.status === 0 && nestedVersion.stdout.trim() === '5', 'nesting atomically activates database version five');
   await stop(); await start(); await a.reload(); await saved(a);
-  await surface(a).locator('ul > li > ul > li > [data-list-depth="1"]').waitFor();
-  check(await surface(a).locator('[data-list-depth="1"]').getAttribute('data-block-id') === expectedOrder[1], 'nested depth and original identity survive restart and reload');
+  await listItem(a, childItem, 1).waitFor();
+  check(await listItem(a, childItem, 1).evaluate(element => element.parentElement.matches('ul > li > ul > li')), 'nested depth and original identity survive restart and reload');
 
   // Rich clipboard import uses the same transaction and durable schema as
   // ordinary commands, including when existing blocks have been reordered.
@@ -719,22 +728,27 @@ try {
   check((await (await a.request.get(`${baseURL}/api/documents/welcome`)).json()).content.revision === unchanged, 'rejected protocol traffic cannot mutate durable state');
 
   // A revoked session cannot keep reading room broadcasts.
-  await b.request.post(`${baseURL}/api/logout`, { headers });
+  const broadcastsBeforeLogout = await b.evaluate(() => window.__wire.filter(event => event.direction === 'in' && event.kind === 4).length);
+  assert.ok((await b.request.post(`${baseURL}/api/logout`, { headers })).ok());
   await insert(a, 'After revoke '); await saved(a);
-  await b.locator('[data-save-status="error"]').waitFor({ state: 'attached' });
+  await b.waitForFunction(() => window.__wire.some(event => event.close === 1008 && event.reason === 'access'));
+  await surface(b).waitFor({ state: 'detached' });
   await roster(a).waitFor({ state: 'detached' });
   check(await b.locator('[data-presence-user]').count() === 0, 'revocation clears the roster and removes the unauthorized peer');
-  check(!(await surface(b).textContent()).includes('After revoke '), 'session revocation stops broadcasts before disclosing new content');
-  await insert(b, 'Revoked local ');
-  await new Promise(resolve => setTimeout(resolve, 200));
-  check(!(await surface(a).textContent()).includes('Revoked local '), 'revoked client cannot write');
+  check(await b.evaluate(() => window.__wire.filter(event => event.direction === 'in' && event.kind === 4).length) === broadcastsBeforeLogout,
+    'session revocation stops broadcasts before disclosing new content');
+  check(!await b.evaluate(() => window.__sockets.some(socket => socket.readyState === WebSocket.OPEN)),
+    'the revoked session no longer has a live document connection');
+  check((await b.request.put(`${baseURL}/api/documents/welcome/state`, { headers, data: nested })).status() === 401,
+    'the revoked session cannot write a document snapshot');
 
   await a.locator('#chrome-language-trigger').click(); await a.getByRole('option', {name:'中文',exact:true}).click();
-  await a.getByText('实时同步', { exact: true }).waitFor();
+  await a.getByRole('textbox', { name: '文档正文', exact: true }).waitFor();
   await a.goto(`${baseURL}/documents/design-principles`);
   await surface(a).waitFor(); await saved(a);
   await a.screenshot({ path: join(directory, 'desktop.png'), fullPage: true, animations: 'disabled' });
   await a.setViewportSize({ width: 390, height: 844 });
+  await a.locator('.topbar-document-tools').waitFor();
   check(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'narrow live editor has no horizontal overflow');
   await a.screenshot({ path: join(directory, 'mobile.png'), fullPage: true, animations: 'disabled' });
   check(await a.evaluate(() => window.__sockets.filter(s => s.readyState === WebSocket.OPEN).length) === 1, 'route disposal closes the previous document socket');
@@ -749,6 +763,7 @@ try {
   unsupportedPage.on('pageerror', error => unsupportedErrors.push(error.message));
   await unsupportedPage.goto(`${baseURL}/documents/welcome`);
   await unsupportedPage.locator('.blocks-unsupported').waitFor();
+  await unsupportedPage.locator('.breadcrumbs .breadcrumb-root a').click();
   await unsupportedPage.getByRole('link', { name: 'Design principles: let the content lead', exact: true }).click();
   await unsupportedPage.getByRole('heading', { name: 'Design principles: let the content lead', exact: true }).waitFor();
   await unsupportedPage.locator('.blocks-unsupported').waitFor();
