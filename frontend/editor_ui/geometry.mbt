@@ -34,6 +34,8 @@ fn load_chrome(
       }
       true
     },
+    () => scheduler.add(tagger(MouseSelectionStarted)),
+    () => scheduler.add(tagger(MouseSelectionFinished)),
     raw => scheduler.add(tagger(Event(raw))),
   )
   let drag = attach_drag(
@@ -72,9 +74,11 @@ extern "js" fn attach_chrome(
   id : String,
   hover_allowed : () -> Bool,
   comment_selection : (Bool) -> Bool,
+  mouse_selection_started : () -> Unit,
+  mouse_selection_finished : () -> Unit,
   callback : (String) -> Unit,
 ) -> ChromeBridge =
-  #|(id, hoverAllowed, commentSelection, callback) => {
+  #|(id, hoverAllowed, commentSelection, mouseSelectionStarted, mouseSelectionFinished, callback) => {
   #|  const abort = new AbortController(), options = {signal:abort.signal};
   #|  const surface = () => document.getElementById(id);
   #|  const root = () => document.querySelector(`[data-editor-chrome="${id}"]`);
@@ -191,6 +195,12 @@ extern "js" fn attach_chrome(
   #|    if(badge&&surface()?.contains(badge))emit('todo-due',{block:badge.dataset.todoDue});
   #|  },options);
   #|  document.addEventListener('ourdocs-link-reveal',event=>{const link=findLink(event.target);if(link)emit('link-preview',linkData(link));},options);
+  #|  document.addEventListener('ourdocs-mouse-selection-start', event => {
+  #|    if (event.target === surface()) mouseSelectionStarted();
+  #|  }, options);
+  #|  document.addEventListener('ourdocs-mouse-selection-end', event => {
+  #|    if (event.target === surface()) mouseSelectionFinished();
+  #|  }, options);
   #|  document.addEventListener('ourdocs-touch-tap', event => {
   #|    if (event.target !== surface()) return;
   #|    cancelLink();
@@ -319,6 +329,10 @@ priv struct ChromeEvent {
 ///|
 extern "js" fn editor_focused(id : String) -> Bool =
   #|(id) => {const element=document.getElementById(id);return document.activeElement===element;}
+
+///|
+extern "js" fn is_selecting_with_mouse(id : String) -> Bool =
+  #|id => !!document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id)?.isSelectingWithMouse?.()
 
 ///|
 extern "js" fn is_composing(id : String) -> Bool =

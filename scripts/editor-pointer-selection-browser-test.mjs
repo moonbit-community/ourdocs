@@ -18,6 +18,7 @@ page.on('pageerror', error => errors.push(error.message));
 const left = page.locator('[data-editor-panel="editor.left"]');
 const right = page.locator('[data-editor-panel="editor.right"]');
 const surface = panel => panel.locator('.blocks-surface');
+const toolbar = left.locator('[data-floating-panel="selection"]');
 const output = resolve(`.preview/editor-pointer-selection-${engine}${compatibility ? '-fallback' : ''}`);
 await mkdir(output, { recursive: true });
 let assertions = 0;
@@ -100,6 +101,7 @@ try {
   await select(0); await chooseBlockType(left, 'paragraph'); await frames();
   await click(7, 2);
   await selected('beta', 'double-click selects the word under the mouse');
+  await toolbar.waitFor();
   await page.screenshot({ path: resolve(output, 'double-click.png'), fullPage: true });
   await click(7, 3);
   await selected('Alpha beta, gamma delta.', 'triple-click selects the entire paragraph');
@@ -116,11 +118,13 @@ try {
   await selected(',', 'double-click can select punctuation');
   await click(11, 2);
   await selected(' ', 'double-click can select whitespace');
+  await toolbar.waitFor();
 
   const origin = await point(7), forward = await point(14), backward = await point(2);
   await page.mouse.move(origin.x, origin.y); await page.mouse.down({ clickCount: 2 });
   await page.mouse.move(origin.x + 1, origin.y);
   await selected('beta', 'small pointer movement preserves the initially selected word');
+  check(!(await toolbar.isVisible()), 'starting a word selection hides the existing toolbar');
   await page.mouse.move(forward.x, forward.y, { steps: 5 });
   await selected('beta, gamma', 'double-click drag extends by whole words');
   await page.mouse.move(backward.x, backward.y, { steps: 5 });
@@ -129,9 +133,23 @@ try {
   await page.mouse.up({ clickCount: 2 });
   await page.mouse.move(forward.x, forward.y);
   await selected('Alpha beta', 'pointer release ends word dragging');
+  await toolbar.waitFor();
   await page.mouse.move(backward.x, backward.y); await page.mouse.down({ clickCount: 1 });
-  await page.mouse.move(origin.x, origin.y, { steps: 5 }); await page.mouse.up();
+  await page.mouse.move(origin.x, origin.y, { steps: 5 });
+  // Keep the selection held across two toolbar refresh intervals.
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 140)));
   await selected('pha b', 'ordinary dragging keeps character-level selection');
+  check(!(await toolbar.isVisible()), 'a held text selection stays highlighted with the toolbar hidden');
+  await page.mouse.up();
+  await toolbar.waitFor();
+
+  await page.mouse.move(backward.x, backward.y); await page.mouse.down();
+  await page.mouse.move(origin.x, origin.y, { steps: 5 });
+  await page.mouse.move(backward.x, backward.y, { steps: 5 }); await page.mouse.up();
+  await selected('', 'dragging back to the starting point collapses the selection');
+  check(!(await toolbar.isVisible()), 'releasing a collapsed selection keeps the toolbar hidden');
+  await page.keyboard.press('Shift+ArrowRight');
+  await toolbar.waitFor();
 
   for (const kind of ['blur', 'pointercancel', 'lostpointercapture', 'released-buttons', 'focus-loss', 'hidden']) {
     await surface(left).focus(); await frames();
@@ -162,6 +180,9 @@ try {
     check(await surface(left).evaluate(element => !element.hasPointerCapture(window.__selectionPointerId)), kind + ' releases pointer capture');
     await page.mouse.up({ clickCount: 2 });
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await select(0, 5);
+    await surface(left).focus();
+    await toolbar.waitFor();
   }
 
   await replace('First paragraph\nSecond paragraph\nThird paragraph');

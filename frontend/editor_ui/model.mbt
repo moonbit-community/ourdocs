@@ -86,6 +86,8 @@ fn ColorChoice::command(
 ///|
 priv enum ChromeMsg {
   Tick
+  MouseSelectionStarted
+  MouseSelectionFinished
   Input(@browser.InputEvent)
   Menu(@menu.Event)
   Clipboard(String)
