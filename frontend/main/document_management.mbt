@@ -26,6 +26,7 @@ enum DocumentManagementMsg {
   LoadTrash
   LoadedTrash(Response)
   MoveDocument(String, String)
+  SortFolderDocuments(String)
   SavedDocumentOrder(Response)
   UpdateSpaceStructure((SpaceData) -> SpaceData)
   RefreshDocuments
@@ -136,6 +137,29 @@ fn document_management_component(
       )
     },
     update=(state, language, msg, emit) => {
+      fn save_order(
+        folder : String?,
+        siblings : Array[String],
+        order : Array[String],
+        settle : @rabbita.Cmd,
+      ) -> (DocumentManagement, @rabbita.Cmd) {
+        generation.val += 1
+        previous.val = (folder, siblings)
+        (
+          { ..state, busy: true, error: "", unavailable: false, },
+          @rabbita.batch([
+            refresh(Modify(data => data.reorder_in(folder, order))),
+            request(
+              "/api/spaces/" + space + "/documents/order",
+              "PUT",
+              { "documents": Json(order), "folder_id": folder_id_json(folder) },
+              emit.map(response => SavedDocumentOrder(response)),
+              owner~,
+            ),
+            settle,
+          ]),
+        )
+      }
       match msg {
         AskTrash(document, opener) if !state.busy && state.confirm is None =>
           (
@@ -324,28 +348,41 @@ fn document_management_component(
           if order.length() != siblings.length() || order == siblings {
             return (state, @rabbita.none)
           }
-          generation.val += 1
-          previous.val = (folder, siblings)
-          (
-            { ..state, busy: true, error: "", unavailable: false, },
-            @rabbita.batch([
-              refresh(Modify(data => data.reorder_in(folder, order))),
-              request(
-                "/api/spaces/" + space + "/documents/order",
-                "PUT",
-                {
-                  "documents": Json(order),
-                  "folder_id": folder_id_json(folder),
-                },
-                emit.map(response => SavedDocumentOrder(response)),
-                owner~,
-              ),
-              @cmd.custom_cmd(
-                _ => settle_sortable("documents", id),
-                kind=@cmd.after_render,
-              ),
-            ]),
+          save_order(
+            folder,
+            siblings,
+            order,
+            @cmd.custom_cmd(
+              _ => settle_sortable("documents", id),
+              kind=@cmd.after_render,
+            ),
           )
+        }
+        SortFolderDocuments(id) if !state.busy => {
+          guard current.val is Some(data) &&
+            data.folder_index().find(id) is Some(_) else {
+            return (state, @rabbita.none)
+          }
+          let folder = Some(id)
+          let documents = data.documents_in(folder)
+          guard documents.length() > 1 else { return (state, @rabbita.none) }
+          let siblings = documents.map(doc => doc.id)
+          let compare = document_title_collator(@i18n.locale(language).tag)
+          documents
+          .mut_view()
+          .stable_sort_by((a, b) => compare(a.title, b.title))
+          let order = documents.map(doc => doc.id)
+          if order == siblings {
+            return (
+              { ..state, error: "", },
+              @toast.show(
+                "documents:order:" + space,
+                @i18n.text(language, "folders.alreadySorted"),
+                tone=Info,
+              ),
+            )
+          }
+          save_order(folder, siblings, order, @rabbita.none)
         }
         SavedDocumentOrder(response) => {
           if response.status == 401 {

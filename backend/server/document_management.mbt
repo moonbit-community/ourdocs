@@ -78,7 +78,8 @@ fn document_management_routes(
       )
       return
     }
-    let body = metadata_body(req, max_size=32768)
+    // Ordering can submit every document ID in a directory at once.
+    let body = metadata_body(req, max_size=3 * 1024 * 1024)
     guard body is Some({ "documents": Array(values), .. }) else {
       account_error(res, @store.AccountError::Invalid("documentOrder"))
       return

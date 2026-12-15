@@ -136,14 +136,38 @@ extern "js" fn apply_account_preferences(
 
 ///|
 extern "js" fn listen_preferences(
-  language : (String, String) -> Unit,
+  changed : (String, String) -> Unit,
 ) -> () -> Unit =
-  #|language=>{
-  #| const onLanguage=e=>language(e.detail.language,e.detail.appearance),media=matchMedia('(prefers-color-scheme:dark)');
-  #| const apply=()=>{const appearance=document.documentElement.dataset.appearance||'system';document.documentElement.dataset.theme=appearance==='dark'||(appearance==='system'&&media.matches)?'dark':'light';};
-  #| const storage=e=>{let owner;try{owner=localStorage.getItem('ourdocs.active-preferences');if(e.key!=='ourdocs.preferences:'+owner)return;const value=JSON.parse(e.newValue);document.documentElement.dataset.appearance=value.appearance;window[Symbol.for('ourdocs.timezone')]=value.timezone;document.querySelector('meta[name="color-scheme"]')?.setAttribute('content',value.appearance==='system'?'light dark':value.appearance);apply();language(value.language,value.appearance);}catch{}};
-  #| const onPreference=e=>{const p=e.detail;window[Symbol.for('ourdocs.timezone')]=p.timezone;document.dispatchEvent(new CustomEvent('ourdocs:language',{detail:p}));};document.addEventListener('ourdocs:preferences-updated',onPreference);document.addEventListener('ourdocs:language',onLanguage);media.addEventListener('change',apply);window.addEventListener('storage',storage);apply();
-  #| return()=>{document.removeEventListener('ourdocs:preferences-updated',onPreference);document.removeEventListener('ourdocs:language',onLanguage);media.removeEventListener('change',apply);window.removeEventListener('storage',storage);};
+  #|changed => {
+  #|  const root = document.documentElement;
+  #|  const media = matchMedia('(prefers-color-scheme: dark)');
+  #|  const onLanguage = event => changed(event.detail.language, event.detail.appearance);
+  #|  const apply = () => {
+  #|    const appearance = root.dataset.appearance || 'system';
+  #|    const dark = appearance === 'dark' || (appearance === 'system' && media.matches);
+  #|    root.dataset.theme = dark ? 'dark' : 'light';
+  #|  };
+  #|  const onStorage = event => {
+  #|    try {
+  #|      const owner = localStorage.getItem('ourdocs.active-preferences');
+  #|      if (!owner || event.key !== 'ourdocs.preferences:' + owner || !event.newValue) return;
+  #|      const { appearance, timezone, language } = JSON.parse(event.newValue);
+  #|      root.dataset.appearance = appearance;
+  #|      window[Symbol.for('ourdocs.timezone')] = timezone;
+  #|      document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', appearance === 'system' ? 'light dark' : appearance);
+  #|      apply();
+  #|      changed(language, appearance);
+  #|    } catch {}
+  #|  };
+  #|  document.addEventListener('ourdocs:language', onLanguage);
+  #|  media.addEventListener('change', apply);
+  #|  window.addEventListener('storage', onStorage);
+  #|  apply();
+  #|  return () => {
+  #|    document.removeEventListener('ourdocs:language', onLanguage);
+  #|    media.removeEventListener('change', apply);
+  #|    window.removeEventListener('storage', onStorage);
+  #|  };
   #| }
 
 ///|

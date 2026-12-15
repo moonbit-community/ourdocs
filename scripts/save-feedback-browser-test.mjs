@@ -1,3 +1,4 @@
+import { changeAccountLanguage } from './browser-account-preferences.mjs';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {mkdir,mkdtemp,copyFile} from 'node:fs/promises';
@@ -138,7 +139,7 @@ try{
     check(await recovered.isVisible()===(width>520),'inline save status visibility matches the viewport at '+width+'px');
   }
   await page.setViewportSize({width:1440,height:1000});
-  await page.locator('#chrome-language-trigger').click();await page.getByRole('option',{name:'中文',exact:true}).click();await page.waitForFunction(()=>document.documentElement.lang.startsWith('zh'));
+  await changeAccountLanguage(page, 'zh');await page.waitForFunction(()=>document.documentElement.lang.startsWith('zh'));
   await surface.focus();await key('Meta');await toasts.waitFor();check(await toasts.locator('.ui-toast-message').innerText()==='所有修改已保存。','shortcut feedback is localized');
   check(await status.innerText()==='所有修改已保存','the combined status is localized');
   await page.evaluate(()=>document.documentElement.dataset.theme='dark');await frames();check(await toasts.evaluate(el=>getComputedStyle(el).backgroundColor)==='rgb(41, 41, 41)','toasts use the shared dark overlay surface');

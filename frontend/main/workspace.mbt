@@ -18,6 +18,10 @@ fn workspace_view(
   let documents = data.documents_in(parent)
   let has_folders = !index.folders.is_empty()
   let can_drop_here = parent is Some(_) || !folders.is_empty()
+  let document_counts : Map[String, Int32] = Map([])
+  for _, folder_id in index.locations {
+    document_counts[folder_id] = document_counts.get(folder_id).unwrap_or(0) + 1
+  }
   let rows : Map[String, @html.Html] = Map([])
   for doc in documents {
     rows[doc.id] = tr(
@@ -110,6 +114,12 @@ fn workspace_view(
             folder_emit,
             up=position > 0 && !management.busy,
             down=position + 1 < folders.length() && !management.busy,
+            sort_documents=if !management.busy &&
+              document_counts.get(folder.id).unwrap_or(0) > 1 {
+              Some(emit(SortFolderDocuments(folder.id)))
+            } else {
+              None
+            },
             creation=[
               import_menu_action(
                 Some(folder.id),

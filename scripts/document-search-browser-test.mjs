@@ -1,17 +1,45 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
+import { closeBrowser, stopChildServer } from './browser-test-cleanup.mjs';
 
-const baseURL = process.env.OURDOCS_URL || 'http://127.0.0.1:4500';
+const externalURL = process.env.OURDOCS_URL;
+const port = process.env.OURDOCS_SEARCH_PORT || '4599';
+const baseURL = externalURL || 'http://127.0.0.1:' + port;
 const channel = process.env.PLAYWRIGHT_CHANNEL;
 const captureDir = process.env.OURDOCS_SEARCH_SCREENSHOTS;
-const browser = await chromium.launch({ ...(channel ? { channel } : {}) });
 const title = 'Block search fixture ' + randomBytes(4).toString('hex');
 const query = 'blockseeker' + randomBytes(4).toString('hex');
 const importer = '/api/spaces/product/import';
 const errors = [];
+let browser, preview, directory;
+let log = '';
+
+async function startPreview() {
+  await mkdir('.preview', { recursive: true });
+  directory = await mkdtemp('.preview/document-search-');
+  const env = {
+    ...process.env,
+    OURDOCS_PREVIEW_DIR: directory,
+    OURDOCS_DB: join(directory, 'search.sqlite'),
+    OURDOCS_PORT: port,
+    OURDOCS_ORIGIN: baseURL,
+  };
+  delete env.OURDOCS_PG_DSN;
+  preview = spawn(process.execPath, ['scripts/preview.mjs'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  for (const stream of [preview.stdout, preview.stderr]) stream.on('data', bytes => { log += bytes; });
+  for (let attempt = 0; attempt < 600; attempt++) {
+    if (preview.exitCode !== null || preview.signalCode !== null) break;
+    if (await fetch(baseURL + '/api/health', { signal: AbortSignal.timeout(200) })
+      .then(response => response.ok, () => false)) return;
+    await delay(100);
+  }
+  assert.fail('Search preview failed to start:\n' + log);
+}
 
 async function search(page, keyword = query) {
   await page.locator('#space-document-search-trigger').click();
@@ -45,6 +73,8 @@ async function capture(page, name) {
 }
 
 try {
+  if (!externalURL) await startPreview();
+  browser = await chromium.launch({ ...(channel ? { channel } : {}) });
   const context = await browser.newContext({
     baseURL, viewport: { width: 1360, height: 900 }, serviceWorkers: 'block',
   });
@@ -77,9 +107,21 @@ try {
     data,
   });
   assert.equal(created.status(), 201, await created.text());
-  const path = '/documents/' + (await created.json()).id;
+  const { id, updated_at: updatedAt } = await created.json();
+  const path = '/documents/' + id;
 
   const group = await search(page);
+  const updated = group.locator('time');
+  await updated.waitFor();
+  assert.equal(await updated.getAttribute('datetime'), updatedAt);
+  assert.equal(await updated.textContent(), await updated.evaluate(time => {
+    const zone = window[Symbol.for('ourdocs.timezone')];
+    const date = new Intl.DateTimeFormat('en', {
+      dateStyle: 'medium', timeStyle: 'short', timeZone: zone && zone !== 'system' ? zone : undefined,
+    }).format(new Date(time.dateTime));
+    return 'Updated ' + date;
+  }));
+  assert.ok(await group.getByRole('link', { name: title, exact: true }).isVisible());
   const visibleBlocks = group.locator('a[href*="#block-"]:visible');
   assert.equal(await visibleBlocks.count(), 3);
   const resultMatch = group.locator('mark').first();
@@ -156,6 +198,7 @@ try {
   await touch.goto('/spaces/product');
   await touch.locator('#workspace-sidebar-navigation-trigger:visible').click();
   const mobileGroup = await search(touch);
+  assert.ok(await mobileGroup.locator('time').isVisible());
   await capture(touch, 'search-mobile');
   await mobileGroup.getByRole('link', { name: `Match ${query} one.` }).tap();
   await touch.waitForURL('**/documents/*#block-*');
@@ -166,5 +209,12 @@ try {
   assert.deepEqual(errors, []);
   console.log('Document search passed on desktop and mobile.');
 } finally {
-  await browser.close();
+  try {
+    if (browser) await closeBrowser(browser);
+  } finally {
+    if (preview) {
+      await stopChildServer(preview);
+      await writeFile(join(directory, 'server.log'), log);
+    }
+  }
 }

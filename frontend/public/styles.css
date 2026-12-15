@@ -395,13 +395,31 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .account-menu-trigger { display: flex; align-items: center; gap: 9px; padding: 4px 6px; border: 0; border-radius: 7px; background: transparent; color: var(--text); text-align: left; font: inherit; }
 .account-menu-trigger:hover, .account-menu-trigger[aria-expanded="true"] { background: var(--hover-surface); }
 .account-menu-trigger > .icon, .account-menu-trigger > .icon svg,
-.chrome-preferences .ui-select-chevron > .icon, .chrome-preferences .ui-select-chevron svg {
+.login-language .ui-select-chevron > .icon, .login-language .ui-select-chevron svg {
   inline-size: 14px; block-size: 14px; color: var(--muted);
 }
 .account-menu-panel { width: min(240px, calc(100vw - 16px)); }
 .account-menu-heading { display: flex; flex-direction: column; gap: 3px; }
 .account-menu-heading strong { color: var(--text); font-size: 13px; font-weight: 550; }
 .account-menu-panel [data-command-id="sign-out"] { color: var(--error); }
+.account-menu-panel .ui-menu-radio-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--border);
+  border-radius: var(--ui-menu-row-radius);
+}
+.account-menu-panel .ui-menu-radio-group .ui-menu-item { justify-content: center; text-align: center; padding-inline: 3px; }
+.account-menu-panel .ui-menu-radio-group .ui-menu-item + .ui-menu-item { border-inline-start: 1px solid var(--border); }
+.account-menu-panel .ui-menu-radio-group .ui-menu-check { display: none; }
+.account-menu-panel .ui-menu-radio-group [aria-checked="true"] { background: var(--selected); color: var(--accent); }
+.account-menu-panel .ui-menu-radio-group [aria-checked="true"] .ui-menu-label { font-weight: 650; }
+.account-menu-panel .ui-menu-radio-group .active { outline: 1px solid currentColor; }
+@media (pointer: coarse) {
+  .account-menu-panel .ui-menu-radio-group .ui-menu-item { min-block-size: var(--ui-touch-target); }
+}
+@media (forced-colors: active) {
+  .account-menu-panel .ui-menu-radio-group [aria-checked="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+}
 .icon-button { border: 0; background: transparent; width: 30px; height: 34px; display: grid; place-items: center; border-radius: 5px; color: var(--muted); }
 .icon-button:hover { background: var(--hover-surface); color: var(--text); }
 .main-panel {
@@ -982,12 +1000,10 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
   .workspace-index { padding-block-start:18px; }
 }
 @media (max-width: 420px) {
-  .workspace-topbar .chrome-preferences { display:none; }
   .breadcrumbs .breadcrumb-overflow-trigger { inline-size: 32px; }
   .breadcrumbs .breadcrumb-overflow > .icon { display: none; }
 }
 @media (max-width: 520px) {
-  .workspace-topbar:has(.topbar-document-tools) .chrome-preferences { display: none; }
   :is(.document-paper-tools, .topbar-document-tools) { --document-tool-size:var(--ui-touch-target); }
   .document-paper-tools, .document-meta-text > .document-savebar { display:none; }
   :is(.document-paper-tools, .topbar-document-tools) .document-panel-triggers { display:none; }
@@ -1221,24 +1237,12 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 :root[data-theme=dark] .intro-preview {background:var(--sidebar);}
 :root[data-theme=dark] .space-options[data-drop]::after {background:var(--accent);}
 
-/* Quick preferences use the same picker contract as the settings forms. */
-.chrome-preferences { display:flex; align-items:center; gap:var(--topbar-action-gap, 6px); position:relative; }
-.chrome-preferences > .ui-select { flex: none; }
-.chrome-preferences .ui-select-trigger { min-block-size: 34px; gap: 7px; padding: 6px 8px; font-size: 12px; }
-.chrome-preferences .ui-select-trigger > .icon, .chrome-preferences .ui-select-trigger > .icon svg {
-  inline-size: var(--topbar-icon-size, 17px);
-  block-size: var(--topbar-icon-size, 17px);
-}
-.workspace-topbar .chrome-preferences .ui-select-trigger {
-  min-block-size: 36px;
-  font-size: var(--topbar-label-size);
-}
-.chrome-preferences .ui-select-options { min-inline-size: 170px; }
-.chrome-preference-error { position:absolute; top:calc(100% + 8px); right:0; min-width:220px; padding:8px 10px; font-size:12px; border:1px solid transparent; border-radius:6px; z-index:20; }
-@media(max-width:600px) { .chrome-preferences {gap:2px;}.chrome-preferences .ui-select-trigger {min-height:36px;padding:7px 5px;gap:4px;}.chrome-preferences .ui-select-chevron, .login-header .ui-select-value {display:none;} }
+.login-language .ui-select-trigger { min-block-size: 34px; gap: 7px; padding: 6px 8px; font-size: 12px; }
+.login-language .ui-select-trigger > .icon, .login-language .ui-select-trigger > .icon svg { inline-size: 17px; block-size: 17px; }
+.login-language .ui-select-options { min-inline-size: 170px; }
 @media (max-width: 600px) {
-  .workspace-topbar .chrome-preferences .ui-select-trigger { position: relative; width: var(--ui-touch-target); min-height: var(--ui-touch-target); padding: 0; justify-content: center; }
-  .workspace-topbar .chrome-preferences .ui-select-value { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .login-language .ui-select-trigger { min-block-size: var(--ui-touch-target); }
+  .login-language .ui-select-chevron { display: none; }
 }
 /* Reserve vertical scrollbar space where changing content would shift layout.
    Horizontal-only document scrollers and hidden input/overlay layers stay auto. */
@@ -1403,9 +1407,9 @@ html[data-list-dragging="documents"] [data-sort-scope="documents"] > [data-dragg
 }
 
 /* A shared elevated surface keeps every transient panel distinct from content. */
-.space-switcher-panel, .document-actions-panel, .chrome-preference-error, .shell-update { --hover-surface:var(--ui-overlay-hover); background:var(--ui-overlay-background); box-shadow:var(--ui-overlay-shadow); }
+.space-switcher-panel, .document-actions-panel, .shell-update { --hover-surface:var(--ui-overlay-hover); background:var(--ui-overlay-background); box-shadow:var(--ui-overlay-shadow); }
 @media (forced-colors:active) {
-  .space-switcher-panel, .document-actions-panel, .chrome-preference-error, .shell-update { outline:1px solid CanvasText; }
+  .space-switcher-panel, .document-actions-panel, .shell-update { outline:1px solid CanvasText; }
 }
 
 /* Mention suggestions follow the editor caret without changing line geometry. */
@@ -1671,7 +1675,9 @@ html[data-list-dragging="documents"] [data-sort-scope="documents"] > [data-dragg
 }
 
 .space-search-results :is(a, summary):is(:hover, :focus-visible) { background: var(--selected); }
+.space-search-result-heading { display: grid; gap: 2px; }
 .space-search-result strong { font-weight: 650; }
+.space-search-updated { color: var(--muted); font-size: 12px; }
 .space-search-results mark {
   background: var(--search-match-background);
   color: var(--search-match-foreground);

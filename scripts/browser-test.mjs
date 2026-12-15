@@ -1,3 +1,4 @@
+import { changeAccountLanguage } from './browser-account-preferences.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -153,10 +154,10 @@ try {
   await page.reload();
   await page.getByRole('heading', { name: 'Welcome to our shared space', exact: true }).waitFor();
   await capture(page, 'document-en');
-  await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'中文',exact:true}).click();
+  await changeAccountLanguage(page, 'zh');
   await page.waitForFunction(() => document.querySelector('[data-save-status]')?.dataset.tooltip === '修改会自动保存，并实时同步到此文档的其他已打开副本。');
   await capture(page, 'document-zh');
-  await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'English',exact:true}).click();
+  await changeAccountLanguage(page, 'en');
   await page.setViewportSize({ width: 390, height: 844 });
   await capture(page, 'document-mobile');
   await page.getByRole('link', { name: 'Product & Design', exact: true }).click();

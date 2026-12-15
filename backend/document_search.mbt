@@ -24,6 +24,7 @@ pub(all) struct SearchCommentMatch {
 pub(all) struct DocumentSearchResult {
   id : String
   title : String
+  updated_at : String
   title_match : Array[SearchFragment]
   snippet : Array[SearchFragment]
   comment_thread : String?
@@ -438,19 +439,19 @@ pub fn Store::search_documents(
   let sql = "WITH hits AS (" +
     hits.join(" UNION ALL ") +
     (
+      #|), top_documents AS (
+      #| SELECT id,updated_at,MIN(priority) AS priority FROM hits
+      #| GROUP BY id,updated_at
+      #| ORDER BY priority,updated_at DESC,id LIMIT 20
       #|), ranked AS (
       #| SELECT hits.*,
-      #|   ROW_NUMBER() OVER(PARTITION BY id ORDER BY priority,score DESC,hit_order,hit_id) AS document_rank,
       #|   ROW_NUMBER() OVER(PARTITION BY id,priority ORDER BY score DESC,hit_order,hit_id) AS source_rank
-      #| FROM hits
-      #|), top_documents AS (
-      #| SELECT id,priority,score,updated_at FROM ranked WHERE document_rank=1
-      #| ORDER BY priority,score DESC,updated_at DESC,id LIMIT 20
+      #| FROM hits WHERE id IN (SELECT id FROM top_documents)
       #|)
-      #|SELECT r.id,r.title,r.title_match,r.snippet,r.block_id,r.thread,r.priority
+      #|SELECT r.id,r.title,d.updated_at,r.title_match,r.snippet,r.block_id,r.thread,r.priority
       #|FROM top_documents d JOIN ranked r ON r.id=d.id
       #|WHERE r.priority=1 OR r.source_rank=1
-      #|ORDER BY d.priority,d.score DESC,d.updated_at DESC,d.id,r.priority,r.source_rank
+      #|ORDER BY d.priority,d.updated_at DESC,d.id,r.priority,r.source_rank
     )
   let results : Array[DocumentSearchResult] = []
   for row in self.db.query(sql, [Text(user.id), Text(space), Text(query)]) {
@@ -462,6 +463,7 @@ pub fn Store::search_documents(
       let result = {
         id,
         title: row.text_by("title"),
+        updated_at: row.text_by("updated_at"),
         title_match: [],
         snippet: [],
         comment_thread: None,

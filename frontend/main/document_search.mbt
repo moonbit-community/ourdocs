@@ -16,6 +16,7 @@ struct SearchFragment {
 struct SearchHit {
   id : String
   title : String
+  updated_at : String?
   title_match : Array[SearchFragment]
   blocks : Array[SearchBlockMatch]
   comment : SearchCommentMatch?
@@ -250,9 +251,10 @@ fn search_result_link(
     (String, String, Array[SearchFragment], @rabbita.Cmd),
   ],
   content : Array[@html.Html],
+  attrs~ : Attrs = Attrs::build(),
   matches~ : Array[SearchFragment] = [],
 ) -> @html.Html {
-  let attrs = Attrs::build().data_set("search-result", "")
+  let attrs = attrs.data_set("search-result", "")
   let attrs = if primary { attrs.data_set("search-primary", "") } else { attrs }
   a(
     class=class_ + " ui-focus-inset",
@@ -291,6 +293,12 @@ fn search_result_group(
 ) -> @html.Html {
   let path = "/documents/" + encoded(hit.id)
   let title_matched = !hit.title_match.is_empty()
+  let updated_id = "space-search-updated-" + encoded(hit.id)
+  let title_attrs = if hit.updated_at is Some(_) {
+    Attrs::build().aria_label(hit.title).aria_describedby(updated_id)
+  } else {
+    Attrs::build()
+  }
   let title = search_result_link(
     path,
     "",
@@ -299,14 +307,33 @@ fn search_result_group(
     visit_fragment,
     [
       span(class="file-icon", icon("document")),
-      @html.strong(
-        if title_matched {
-          search_highlights(hit.title_match)
+      span(class="space-search-result-heading", [
+        @html.strong(
+          if title_matched {
+            search_highlights(hit.title_match)
+          } else {
+            text(hit.title)
+          },
+        ),
+        if hit.updated_at is Some(updated_at) {
+          @html.time(
+            id=updated_id,
+            class="space-search-updated",
+            attrs=Attrs::build().attribute("datetime", updated_at),
+            @i18n.text(language, "search.updated", params={
+              "date": local_datetime(
+                updated_at,
+                @i18n.locale(language).tag,
+                "short",
+              ),
+            }),
+          )
         } else {
-          text(hit.title)
+          nothing
         },
-      ),
+      ]),
     ],
+    attrs=title_attrs,
   )
   let blocks = hit.blocks.mapi((index, block) => {
     @html.li(

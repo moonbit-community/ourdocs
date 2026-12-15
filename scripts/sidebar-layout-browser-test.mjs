@@ -306,7 +306,7 @@ try{
  await page.keyboard.press('Escape');
  await inbox.waitFor({state:'hidden'});
  await page.setViewportSize({width:320,height:844});await frames();
- check(await page.locator('#chrome-language-trigger').isHidden(),'the smallest header leaves room for the workspace name');
+ check(await page.locator('.workspace-topbar .ui-select').count()===0,'the smallest header leaves room for the workspace name');
  await page.locator('#account-menu-trigger').click();await page.getByRole('menuitem',{name:'Preferences',exact:true}).click();
  await page.getByRole('heading',{name:'Preferences',exact:true}).waitFor();
  check(await page.locator('#settings-language-trigger').isVisible(),'account Preferences keeps the language control available');

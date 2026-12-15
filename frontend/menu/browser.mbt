@@ -127,7 +127,12 @@ extern "js" fn attach(
   #|       ?? panel?.querySelector(':scope > .ui-menu-items > [data-menu-item]:not([aria-disabled="true"])');
   #|     if(item instanceof HTMLAnchorElement&&menu.contains(item)){item.click();return;}
   #|   }
-  #|   emit('key',{key:event.key});
+  #|   let key=event.key;
+  #|   if(!suggestion&&['ArrowLeft','ArrowRight'].includes(key)){
+  #|     const group=menu.querySelector(':scope > .ui-menu-items > .ui-menu-radio-group');
+  #|     if(group&&getComputedStyle(group).direction==='rtl')key=key==='ArrowLeft'?'ArrowRight':'ArrowLeft';
+  #|   }
+  #|   emit('key',{key});
   #| },{...options,capture:true});
   #| document.addEventListener('click',event=>{
   #|   if(event.button!==0||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
@@ -234,7 +239,7 @@ extern "js" fn attach(
   #|   for(const panel of panels){
   #|     if (sheet && panel.dataset.menuCurrent !== 'true') continue;
   #|     const active=document.getElementById(panel.getAttribute('aria-activedescendant'));
-  #|     if(active&&panel.dataset.lastActive!==active.id){panel.dataset.lastActive=active.id;const list=active.parentElement,a=active.getBoundingClientRect(),b=list.getBoundingClientRect();if(a.top<b.top)list.scrollTop+=a.top-b.top;else if(a.bottom>b.bottom)list.scrollTop+=a.bottom-b.bottom;}
+  #|     if(active&&panel.dataset.lastActive!==active.id){panel.dataset.lastActive=active.id;const list=active.closest('.ui-menu-items'),a=active.getBoundingClientRect(),b=list.getBoundingClientRect();if(a.top<b.top)list.scrollTop+=a.top-b.top;else if(a.bottom>b.bottom)list.scrollTop+=a.bottom-b.bottom;}
   #|     if(panel===menu)continue;
   #|     if (sheet) {
   #|       panel.style.visibility = 'visible';

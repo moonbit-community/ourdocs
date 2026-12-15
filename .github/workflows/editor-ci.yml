@@ -113,7 +113,7 @@ jobs:
           OURDOCS_FORCE_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/document-sharing-browser-test.mjs
           sh scripts/run-browser-ci.sh node scripts/document-mentions-browser-test.mjs
           OURDOCS_FORCE_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/document-mentions-browser-test.mjs
-      - name: Test document comments and outline
+      - name: Test document comments, outline, and search
         timeout-minutes: 5
         run: |
           browser_arch="$(uname -m)-linux-gnu"
@@ -122,6 +122,7 @@ jobs:
           sh scripts/run-browser-ci.sh node scripts/document-comments-browser-test.mjs
           OURDOCS_FORCE_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/document-comments-browser-test.mjs
           sh scripts/run-browser-ci.sh node scripts/document-outline-browser-test.mjs
+          sh scripts/run-browser-ci.sh node scripts/document-search-browser-test.mjs
       - name: Test table and todo persistence
         timeout-minutes: 3
         run: |
@@ -166,7 +167,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: local-draft-evidence
+          name: local-draft-evidence-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           path: |
@@ -181,7 +182,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shell-update-native-trace-000
+          name: shell-update-native-trace-000-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore
@@ -190,7 +191,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shell-update-native-trace-001
+          name: shell-update-native-trace-001-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore
@@ -199,7 +200,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shell-update-native-trace-002
+          name: shell-update-native-trace-002-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore
@@ -208,7 +209,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shell-update-native-trace-003
+          name: shell-update-native-trace-003-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore
@@ -217,7 +218,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shell-update-native-trace-004
+          name: shell-update-native-trace-004-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore
@@ -226,7 +227,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shell-update-native-trace-005
+          name: shell-update-native-trace-005-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore
@@ -235,7 +236,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shell-update-native-trace-006
+          name: shell-update-native-trace-006-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore
@@ -244,7 +245,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shell-update-native-trace-007
+          name: shell-update-native-trace-007-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore
@@ -253,7 +254,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shell-update-compatibility-trace-000
+          name: shell-update-compatibility-trace-000-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore
@@ -262,7 +263,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shell-update-compatibility-trace-001
+          name: shell-update-compatibility-trace-001-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore
@@ -271,7 +272,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shell-update-compatibility-trace-002
+          name: shell-update-compatibility-trace-002-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore
@@ -280,7 +281,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shell-update-compatibility-trace-003
+          name: shell-update-compatibility-trace-003-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore
@@ -289,7 +290,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shell-update-compatibility-trace-004
+          name: shell-update-compatibility-trace-004-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore
@@ -298,7 +299,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shell-update-compatibility-trace-005
+          name: shell-update-compatibility-trace-005-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore
@@ -307,7 +308,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shell-update-compatibility-trace-006
+          name: shell-update-compatibility-trace-006-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore
@@ -316,7 +317,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shell-update-compatibility-trace-007
+          name: shell-update-compatibility-trace-007-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore
@@ -326,7 +327,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: editor-input-evidence
+          name: editor-input-evidence-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           path: |
@@ -339,7 +340,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: editor-geometry-evidence
+          name: editor-geometry-evidence-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           path: |
@@ -349,7 +350,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: editor-formatting-evidence
+          name: editor-formatting-evidence-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           path: .preview/editor-formatting-*/
@@ -357,7 +358,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: editor-drop-native-evidence
+          name: editor-drop-native-evidence-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           path: .preview/editor-drop-indicators-chromium/
@@ -365,7 +366,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: editor-list-evidence
+          name: editor-list-evidence-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           path: .preview/editor-lists-*/
@@ -373,7 +374,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: editor-nested-list-evidence
+          name: editor-nested-list-evidence-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           path: .preview/editor-nested-lists-*/
@@ -381,7 +382,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: editor-code-clipboard-evidence
+          name: editor-code-clipboard-evidence-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           path: |
@@ -394,7 +395,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: document-lifecycle-evidence
+          name: document-lifecycle-evidence-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           path: |
@@ -405,11 +406,12 @@ jobs:
             .preview/document-lifecycle-*/*.png
             .preview/document-lifecycle-*/server.log
             .preview/folders-*/server.log
+            .preview/document-search-*/server.log
       - name: Upload pointer selection evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pointer-selection-evidence
+          name: pointer-selection-evidence-${{ github.run_attempt }}
           include-hidden-files: true
           retention-days: 7
           path: .preview/editor-pointer-selection-*/*.png

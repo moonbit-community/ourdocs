@@ -6,6 +6,8 @@ Drag a document onto a folder in the sidebar or contents list and release when t
 
 Drag a folder by its name or by its grip in the contents list. Drop when a line appears to place it among the folders at that level. In the sidebar, dropping over a document row places the folder after the folders at that level. The insertion line appears above the documents. Drop in the middle of a highlighted folder to move inside it, or in the whitespace below the sidebar list to place it at the end of the root folder list. A folder moves with its contents and collapses in the sidebar after a successful drop. To reorder from the keyboard, use the arrow keys on the grip or the **Move up** and **Move down** actions. The **Move folder** action can also change the parent.
 
+Choose **Sort documents by name** from a folder's actions menu in the sidebar or contents list to save its direct documents in ascending title order. You can drag documents into a different order after sorting.
+
 Space members manage folders. Someone with access through a document share can use the shared document without seeing the space's folder structure. Only empty folders may be deleted. Documents in Trash usually return to their folder when restored. If that folder has been deleted, they return to the space root.
 
 The existing space-documents endpoint still returns the flat list of documents and includes a separate `structure` field for folders and document locations. Existing documents begin at the root. Folder storage is installed additively when the SQLite database is opened.

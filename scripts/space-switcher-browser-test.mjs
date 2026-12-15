@@ -1,3 +1,4 @@
+import { changeAccountLanguage } from './browser-account-preferences.mjs';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {mkdir,mkdtemp,copyFile,writeFile} from 'node:fs/promises';
@@ -150,6 +151,6 @@ try{
  check(true,'the root falls back when the remembered space is unavailable');
  await page.unroute('**/api'+researchPath+'/documents');
 
- await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'中文',exact:true}).click();await page.getByRole('button',{name:'切换空间',exact:true}).click();await page.getByRole('link',{name:'创建空间',exact:true}).waitFor();check(await page.getByRole('link',{name:'协作者',exact:true}).isVisible()&&await panel().getByRole('link',{name:'回收站',exact:true}).isVisible(),'switcher actions follow the selected locale');await panel().screenshot({path:join(directory,'space-switcher-chinese.png'),animations:'disabled'});
+ await changeAccountLanguage(page, 'zh');await page.getByRole('button',{name:'切换空间',exact:true}).click();await page.getByRole('link',{name:'创建空间',exact:true}).waitFor();check(await page.getByRole('link',{name:'协作者',exact:true}).isVisible()&&await panel().getByRole('link',{name:'回收站',exact:true}).isVisible(),'switcher actions follow the selected locale');await panel().screenshot({path:join(directory,'space-switcher-chinese.png'),animations:'disabled'});
  check(errors.length===0,'no browser errors: '+errors.join('; '));console.log('Space switcher passed ('+checks+' assertions). Evidence: '+directory);
 }catch(error){console.error(log);console.error(errors);for(const [index,context]of contexts.entries())for(const page of context.pages()){console.error(await page.locator('body').innerText());await page.screenshot({path:join(directory,'failure-'+index+'.png'),fullPage:true,animations:'disabled'});}throw error;}finally{await writeFile(join(directory,'server.log'),log);for(const context of contexts)await context.close();await closeBrowser(browser);if(server)await stopChildServer(server);}

@@ -118,7 +118,7 @@ fn choice_picker(
 
 ///|
 suberror SettingsBinding {
-  SettingsBinding(@rabbita.Emit[String], @rabbita.Emit[(String, String)])
+  SettingsBinding(@rabbita.Emit[String], @rabbita.Emit[String])
 }
 
 ///|
@@ -129,10 +129,9 @@ fn load_settings_ui(
   guard payload is SettingsBinding(emit, preference) else { return None }
   let mut tagger = emit
   let mut preference_tagger = preference
-  let stop = listen_settings_ui(data => scheduler.add(tagger(data)), (
-    language,
-    appearance,
-  ) => scheduler.add(preference_tagger((language, appearance))))
+  let stop = listen_settings_ui(data => scheduler.add(tagger(data)), appearance => {
+    scheduler.add(preference_tagger(appearance))
+  })
   Some({
     unload: _ => stop(),
     update_tagger: payload => {
@@ -147,11 +146,11 @@ fn load_settings_ui(
 ///|
 extern "js" fn listen_settings_ui(
   picked : (String) -> Unit,
-  preference : (String, String) -> Unit,
+  preference : (String) -> Unit,
 ) -> () -> Unit =
   #|(picked,preference)=>{
   #| const controller=new AbortController(),signal=controller.signal,on=(type,fn,opts={})=>document.addEventListener(type,fn,{...opts,signal});
-  #| on('ourdocs:preferences-updated',event=>preference(event.detail.language,event.detail.appearance));
+  #| on('ourdocs:theme-saved',event=>preference(event.detail));
   #| on('change',async event=>{if(event.target?.id!=='avatar-file')return;const file=event.target.files?.[0];event.target.value='';if(!file)return;if(file.size>5*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type)){picked('');return;}try{const bitmap=await createImageBitmap(file);try{const canvas=document.createElement('canvas');canvas.width=canvas.height=256;const side=Math.min(bitmap.width,bitmap.height);canvas.getContext('2d').drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,256,256);if(!signal.aborted)picked(canvas.toDataURL('image/png'));}finally{bitmap.close();}}catch{if(!signal.aborted)picked('');}},{capture:true});
   #| return()=>controller.abort();
   #| }
