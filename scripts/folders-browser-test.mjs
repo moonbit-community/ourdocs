@@ -1029,6 +1029,9 @@ try {
     .map(doc => doc.id);
   const beforeSort = await json(await alice.request.get(api + '/documents'));
   const sidebarSort = await openSort(sidebarFolder(sortFolder.id));
+  if (process.env.OURDOCS_FOLDERS_CAPTURE === '1') {
+    await alice.screenshot({ path: join(directory, 'folder-sort-menu.png') });
+  }
   await alice.route('**' + orderPath, route => route.fulfill({ json: { error: 'server' }, status: 500 }));
   const failedSort = orderSaved();
   await sidebarSort.click();

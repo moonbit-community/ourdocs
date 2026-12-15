@@ -113,7 +113,7 @@ jobs:
           OURDOCS_FORCE_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/document-sharing-browser-test.mjs
           sh scripts/run-browser-ci.sh node scripts/document-mentions-browser-test.mjs
           OURDOCS_FORCE_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/document-mentions-browser-test.mjs
-      - name: Test document comments and outline
+      - name: Test document comments, outline, and search
         timeout-minutes: 5
         run: |
           browser_arch="$(uname -m)-linux-gnu"
@@ -122,6 +122,7 @@ jobs:
           sh scripts/run-browser-ci.sh node scripts/document-comments-browser-test.mjs
           OURDOCS_FORCE_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/document-comments-browser-test.mjs
           sh scripts/run-browser-ci.sh node scripts/document-outline-browser-test.mjs
+          sh scripts/run-browser-ci.sh node scripts/document-search-browser-test.mjs
       - name: Test table and todo persistence
         timeout-minutes: 3
         run: |
@@ -405,6 +406,7 @@ jobs:
             .preview/document-lifecycle-*/*.png
             .preview/document-lifecycle-*/server.log
             .preview/folders-*/server.log
+            .preview/document-search-*/server.log
       - name: Upload pointer selection evidence
         if: always()
         uses: actions/upload-artifact@v4
