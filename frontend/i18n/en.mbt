@@ -191,6 +191,8 @@ let en_messages : Map[String, String] = {
   "documents.orderSaved": "Document order saved for this space.",
   "folders.contents": "Contents",
   "folders.open": "Open folder",
+  "folders.sortDocumentsByName": "Sort documents by name",
+  "folders.alreadySorted": "Documents are already sorted by name.",
   "folders.orderSaved": "Document order saved for this folder.",
   "folders.new": "New folder",
   "folders.create": "Create folder",

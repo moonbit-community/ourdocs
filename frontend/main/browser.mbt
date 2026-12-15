@@ -19,6 +19,12 @@ extern "js" fn short_date(value : String, language : String) -> String =
   #|(value, language) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric', year: 'numeric',...(window[Symbol.for('ourdocs.timezone')]&&window[Symbol.for('ourdocs.timezone')]!=='system'?{timeZone:window[Symbol.for('ourdocs.timezone')]}:{}) }).format(date); }
 
 ///|
+extern "js" fn document_title_collator(
+  tag : String,
+) -> (String, String) -> Int32 =
+  #|(tag) => new Intl.Collator(tag, { numeric: true, sensitivity: 'accent' }).compare
+
+///|
 // Keep browser interop small: transport, URL, locale storage, and date formatting.
 extern "js" fn fetch_response(
   path : String,

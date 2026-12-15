@@ -100,7 +100,7 @@ pub fn Store::reorder_documents(
   order : Array[String],
   scope~ : DocumentOrderScope = SpaceOrder,
 ) -> Unit raise {
-  if order.is_empty() || order.length() > 512 {
+  if order.is_empty() {
     raise AccountError::Invalid("documentOrder")
   }
   self.db.begin()

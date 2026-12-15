@@ -187,6 +187,8 @@ let zh_messages : Map[String, String] = {
   "documents.orderSaved": "此空间的文档顺序已保存。",
   "folders.contents": "内容",
   "folders.open": "打开文件夹",
+  "folders.sortDocumentsByName": "按名称排序",
+  "folders.alreadySorted": "文档已按名称排序。",
   "folders.orderSaved": "此文件夹的文档顺序已保存。",
   "folders.new": "新建文件夹",
   "folders.create": "创建文件夹",

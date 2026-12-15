@@ -59,6 +59,7 @@ fn folder_actions(
   emit : @rabbita.Emit[FolderMsg],
   up~ : Bool,
   down~ : Bool,
+  sort_documents~ : @rabbita.Cmd?,
   creation~ : Array[@html.Html] = [],
 ) -> @html.Html {
   let id = "folder-actions-" + location + "-" + folder.id
@@ -76,6 +77,16 @@ fn folder_actions(
       ),
       workspace_order_action("up", up, language),
       workspace_order_action("down", down, language),
+      button(
+        type_="button",
+        class="document-action-item",
+        disabled=sort_documents is None,
+        on_click=sort_documents.unwrap_or(@rabbita.none),
+        [
+          icon("sort-ascending"),
+          span(@i18n.text(language, "folders.sortDocumentsByName")),
+        ],
+      ),
       button(
         type_="button",
         class="document-action-item",

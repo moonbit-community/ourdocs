@@ -999,6 +999,77 @@ try {
   assert.equal(sidebarCreated.documents.filter(doc => doc.id === rootDocument.id).length, 1);
   assert.equal(sidebarCreated.structure.locations[childDocument.id], sidebarParent.id);
 
+  const sortFolder = await addFolder('Document sorting', null);
+  const sortChild = await addFolder('Nested documents', sortFolder.id);
+  // Creating documents adds each one to the front of its folder.
+  const two = await addDocument(sortFolder.id, 'plan 2');
+  const sameTitle = await addDocument(sortFolder.id, 'Plan 2');
+  const ten = await addDocument(sortFolder.id, 'Plan 10');
+  await addDocument(sortChild.id, 'A nested document');
+  await addDocument(sortChild.id, 'Z nested document');
+  const sortPath = space + '/folders/' + sortFolder.id;
+  const sortListInSidebar = sidebar.locator(`[data-document-folder="${sortFolder.id}"]`);
+  const sortListInWorkspace = main(alice).locator(`[data-document-folder="${sortFolder.id}"]`);
+  const orderPath = api + '/documents/order';
+  const isOrder = req => req.url().endsWith(orderPath) && req.method() === 'PUT';
+  const orderSaved = () => alice.waitForResponse(res => isOrder(res.request()));
+  async function openSort(row, name = sortFolder.name) {
+    await row.hover();
+    await row.getByRole('button', { name: 'Actions for ' + name, exact: true }).click();
+    return row.getByRole('button', { name: 'Sort documents by name', exact: true });
+  }
+  const originalOrder = [ten.id, sameTitle.id, two.id];
+  const alphabetical = [sameTitle.id, two.id, ten.id];
+  await alice.goto(sortPath);
+  await sortListInWorkspace.waitFor();
+  assert.deepEqual(await renderedIds(sortListInWorkspace), originalOrder);
+
+  const otherFolderOrder = list => list.documents
+    .filter(doc => list.structure.locations[doc.id] !== sortFolder.id)
+    .map(doc => doc.id);
+  const beforeSort = await json(await alice.request.get(api + '/documents'));
+  const sidebarSort = await openSort(sidebarFolder(sortFolder.id));
+  await alice.route('**' + orderPath, route => route.fulfill({ json: { error: 'server' }, status: 500 }));
+  const failedSort = orderSaved();
+  await sidebarSort.click();
+  assert.equal((await failedSort).status(), 500);
+  await alice.getByRole('alert').getByText('Could not save the document order. The previous order has been restored.').waitFor();
+  assert.deepEqual(await renderedIds(sortListInWorkspace), originalOrder);
+  assert.deepEqual(await renderedIds(sortListInSidebar), originalOrder);
+  await alice.unroute('**' + orderPath);
+
+  const sidebarSortAgain = await openSort(sidebarFolder(sortFolder.id));
+  const savedSort = orderSaved();
+  await sidebarSortAgain.click();
+  const sortedFolder = await savedSort;
+  assert.equal(sortedFolder.status(), 200);
+  assert.deepEqual(sortedFolder.request().postDataJSON(), { documents: alphabetical, folder_id: sortFolder.id });
+  assert.deepEqual(await renderedIds(sortListInWorkspace), alphabetical);
+  assert.deepEqual(await renderedIds(sortListInSidebar), alphabetical);
+  const afterSort = await json(await charlie.request.get(api + '/documents'));
+  assert.deepEqual(afterSort.structure, beforeSort.structure);
+  assert.deepEqual(otherFolderOrder(afterSort), otherFolderOrder(beforeSort));
+  await alice.reload();
+  await sortListInWorkspace.waitFor();
+  assert.deepEqual(await renderedIds(sortListInWorkspace), alphabetical);
+
+  const manualOrder = orderSaved();
+  await sortListInWorkspace.locator(`[data-sort-id="${ten.id}"] .document-grip`).press('ArrowUp');
+  assert.equal((await manualOrder).status(), 200);
+  await sortListInWorkspace.locator(`:scope > [data-sort-id="${two.id}"]:last-child`).waitFor();
+
+  await crumbs(alice).getByRole('link', { name: 'Product & Design', exact: true }).click();
+  const workspaceSort = await openSort(folderRow(sortFolder.id));
+  const savedWorkspaceSort = orderSaved();
+  await workspaceSort.press('Enter');
+  const workspaceResponse = await savedWorkspaceSort;
+  assert.equal(workspaceResponse.status(), 200);
+  assert.deepEqual(workspaceResponse.request().postDataJSON(), { documents: alphabetical, folder_id: sortFolder.id });
+  await alice.waitForFunction(id => document.activeElement?.id === id, `folder-actions-workspace-${sortFolder.id}-trigger`);
+  const oneDocumentSort = await openSort(folderRow(sidebarParent.id), sidebarParent.name);
+  assert.equal(await oneDocumentSort.isDisabled(), true);
+  await alice.keyboard.press('Escape');
+
   assert.deepEqual(errors, []);
   console.log('Folder acceptance passed. Evidence: ' + directory);
 } finally {

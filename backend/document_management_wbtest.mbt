@@ -179,6 +179,41 @@ test "document ordering is shared atomic and unaffected by a title edit" {
 }
 
 ///|
+test "folder order can save more than 512 documents in one operation" {
+  let store = Store::open(":memory:")
+  defer store.close()
+  store.seed_for_test()
+  let (alice, _) = store.login("alice", "Ourdocs123!").unwrap()
+  let folder = store.create_folder(
+      alice,
+      "product",
+      None,
+      "Project plans",
+      "a".repeat(32),
+    ).id
+  let root = store.documents(alice, "product").map(doc => doc.id)
+  let order = Array::makei(513, index => "document-\{index}")
+  for id in order {
+    store.db.execute(
+      "INSERT INTO documents(id,space_id,title,summary,author_id) VALUES (?,'product',?,'',?)",
+      [Text(id), Text(id), Text(alice.id)],
+    )
+    |> ignore
+    store.set_document_folder(id, Some(folder))
+  }
+  store.reorder_documents(
+    alice,
+    "product",
+    order,
+    scope=FolderOrder(Some(folder)),
+  )
+  assert_eq(
+    store.documents(alice, "product").map(doc => doc.id),
+    [..root, ..order],
+  )
+}
+
+///|
 test "trashed document attachments and CDN origin objects stay inaccessible until restoration" {
   let (store, alice, _, _) = attachment_test_setup()
   defer store.close()

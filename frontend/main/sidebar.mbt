@@ -174,6 +174,12 @@ fn sidebar(
                 folder_emit,
                 up=position > 0 && !management.busy,
                 down=position + 1 < siblings.length() && !management.busy,
+                sort_documents=if !management.busy &&
+                  document_groups.get(folder.id).unwrap_or([]).length() > 1 {
+                  Some(document_actions_emit(SortFolderDocuments(folder.id)))
+                } else {
+                  None
+                },
                 creation=sidebar_create_actions(
                   Some(folder.id),
                   folder.name,

@@ -187,10 +187,11 @@ fn workspace_component(
       select_space(_ => encoded(space))
     },
   )
+  let presentation = data.map2(document_metadata, merge_workspace_metadata)
   let (document_management, document_emit) = document_management_component(
     id,
     user.id,
-    data,
+    presentation,
     refresh,
     language,
     emit(Expired),
@@ -221,7 +222,6 @@ fn workspace_component(
     management,
     busy,
   ) => { ..management, busy: management.busy || busy, })
-  let presentation = data.map2(document_metadata, merge_workspace_metadata)
   let reveal_ready = reveal_request.map3(presentation, shared, (
     target,
     data,

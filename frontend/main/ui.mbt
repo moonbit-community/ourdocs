@@ -49,6 +49,7 @@ fn icon(name : String) -> @html.Html {
     "previous" => "m15 5-7 7 7 7"
     "arrow-up" => "M12 19V5 M5 12l7-7 7 7"
     "arrow-down" => "M12 5v14 M5 12l7 7 7-7"
+    "sort-ascending" => "M4 6h9 M4 11h7 M4 16h5 M17 6v13m-4-4 4 4 4-4"
     "upload" => "M12 16V3m-5 5 5-5 5 5M4 16v4h16v-4"
     "download" => "M12 3v13m-5-5 5 5 5-5M4 16v4h16v-4"
     "chevron-down" => "m6 9 6 6 6-6"
