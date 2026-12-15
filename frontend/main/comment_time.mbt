@@ -15,16 +15,3 @@ extern "js" fn comment_relative_time(
   #|  const [unit, minutes] = units.find(([, minutes]) => elapsed >= minutes);
   #|  return new Intl.RelativeTimeFormat(locale).format(-Math.floor(elapsed / minutes), unit);
   #|}
-
-///|
-extern "js" fn comment_absolute_time(value : String, locale : String) -> String =
-  #|(value, locale) => {
-  #|  const date = new Date(value);
-  #|  if (!Number.isFinite(date.getTime())) return value;
-  #|  const zone = window[Symbol.for('ourdocs.timezone')];
-  #|  return new Intl.DateTimeFormat(locale, {
-  #|    dateStyle: 'medium',
-  #|    timeStyle: 'long',
-  #|    timeZone: zone && zone !== 'system' ? zone : undefined,
-  #|  }).format(date);
-  #|}

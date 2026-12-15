@@ -324,6 +324,7 @@ pub(all) enum DocumentOrderScope {
 pub(all) struct DocumentSearchResult {
   id : String
   title : String
+  updated_at : String
   title_match : Array[SearchFragment]
   snippet : Array[SearchFragment]
   comment_thread : String?

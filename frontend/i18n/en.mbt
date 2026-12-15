@@ -10,6 +10,7 @@ let en_messages : Map[String, String] = {
   "search.blockCount.one": "{count} matching block",
   "search.blockCount.other": "{count} matching blocks",
   "search.comment": "Comment",
+  "search.updated": "Updated {date}",
   "transfer.import": "Import Markdown",
   "transfer.export": "Export Markdown",
   "transfer.file": "Markdown file or ZIP with images",

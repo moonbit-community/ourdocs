@@ -77,9 +77,21 @@ try {
     data,
   });
   assert.equal(created.status(), 201, await created.text());
-  const path = '/documents/' + (await created.json()).id;
+  const { id, updated_at: updatedAt } = await created.json();
+  const path = '/documents/' + id;
 
   const group = await search(page);
+  const updated = group.locator('time');
+  await updated.waitFor();
+  assert.equal(await updated.getAttribute('datetime'), updatedAt);
+  assert.equal(await updated.textContent(), await updated.evaluate(time => {
+    const zone = window[Symbol.for('ourdocs.timezone')];
+    const date = new Intl.DateTimeFormat('en', {
+      dateStyle: 'medium', timeStyle: 'short', timeZone: zone && zone !== 'system' ? zone : undefined,
+    }).format(new Date(time.dateTime));
+    return 'Updated ' + date;
+  }));
+  assert.ok(await group.getByRole('link', { name: title, exact: true }).isVisible());
   const visibleBlocks = group.locator('a[href*="#block-"]:visible');
   assert.equal(await visibleBlocks.count(), 3);
   const resultMatch = group.locator('mark').first();
@@ -156,6 +168,7 @@ try {
   await touch.goto('/spaces/product');
   await touch.locator('#workspace-sidebar-navigation-trigger:visible').click();
   const mobileGroup = await search(touch);
+  assert.ok(await mobileGroup.locator('time').isVisible());
   await capture(touch, 'search-mobile');
   await mobileGroup.getByRole('link', { name: `Match ${query} one.` }).tap();
   await touch.waitForURL('**/documents/*#block-*');

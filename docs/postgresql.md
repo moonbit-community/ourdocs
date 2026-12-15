@@ -26,7 +26,7 @@ The deployment controller uses `pg_dump` and reads attachment metadata from the 
 
 Install `pg_search` 0.27 or later in the application database to enable BM25 search with Jieba tokenization. If the database already exists, run the migration command below after installing the extension. SQLite preview and PostgreSQL without the BM25 indexes use literal matching.
 
-`GET /api/spaces/:id/search?q=keyword` uses the signed-in session and returns up to 20 documents to members of that space. The best matching source ranks each document, with titles first, body blocks next, and comments and replies last. Each result includes the title match, matching blocks with their IDs, and the best matching comment with its thread ID. Snippets contain plain-text fragments with a match flag. Deleted documents are excluded and saved body edits update the block index in the same transaction.
+`GET /api/spaces/:id/search?q=keyword` uses the signed-in session and returns up to 20 documents to members of that space. The best matching source ranks each document, with titles first, body blocks next, and comments and replies last. Within each priority, results are ordered by the document's last modification time, newest first, with document ID as a tiebreaker. Each result includes `updated_at`, the title match, matching blocks with their IDs, and the best matching comment with its thread ID. Snippets contain plain-text fragments with a match flag. Deleted documents are excluded and saved body edits update the block index in the same transaction.
 
 ## Upgrading an existing database
 

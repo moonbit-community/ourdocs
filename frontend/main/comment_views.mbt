@@ -13,7 +13,7 @@ fn comment_message_view(
   let time_attrs = Attrs::build()
     .tabindex(0)
     .attribute("datetime", message.created_at)
-    .data_set("tooltip", comment_absolute_time(message.created_at, locale))
+    .data_set("tooltip", local_datetime(message.created_at, locale, "long"))
   let author_attrs = match message.author_id {
     Some(id) => {
       let attrs = Attrs::build().data_set("comment-author", id)

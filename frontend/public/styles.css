@@ -1671,7 +1671,9 @@ html[data-list-dragging="documents"] [data-sort-scope="documents"] > [data-dragg
 }
 
 .space-search-results :is(a, summary):is(:hover, :focus-visible) { background: var(--selected); }
+.space-search-result-heading { display: grid; gap: 2px; }
 .space-search-result strong { font-weight: 650; }
+.space-search-updated { color: var(--muted); font-size: 12px; }
 .space-search-results mark {
   background: var(--search-match-background);
   color: var(--search-match-foreground);

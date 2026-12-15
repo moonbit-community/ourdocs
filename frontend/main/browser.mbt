@@ -19,6 +19,23 @@ extern "js" fn short_date(value : String, language : String) -> String =
   #|(value, language) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric', year: 'numeric',...(window[Symbol.for('ourdocs.timezone')]&&window[Symbol.for('ourdocs.timezone')]!=='system'?{timeZone:window[Symbol.for('ourdocs.timezone')]}:{}) }).format(date); }
 
 ///|
+extern "js" fn local_datetime(
+  value : String,
+  locale : String,
+  time_style : String,
+) -> String =
+  #|(value, locale, timeStyle) => {
+  #|  const date = new Date(value);
+  #|  if (!Number.isFinite(date.getTime())) return value;
+  #|  const zone = window[Symbol.for('ourdocs.timezone')];
+  #|  return new Intl.DateTimeFormat(locale, {
+  #|    dateStyle: 'medium',
+  #|    timeStyle,
+  #|    timeZone: zone && zone !== 'system' ? zone : undefined,
+  #|  }).format(date);
+  #|}
+
+///|
 extern "js" fn document_title_collator(
   tag : String,
 ) -> (String, String) -> Int32 =
