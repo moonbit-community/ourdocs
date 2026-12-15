@@ -891,8 +891,14 @@ try {
   await documentCrumb.waitFor({ state: 'attached' });
   assert.equal(await documentCrumb.getAttribute('aria-current'), 'page');
   assert.equal(await documentCrumb.isVisible(), false, 'A visible document title keeps its final breadcrumb hidden');
-  await more.tap();
-  await menu.getByRole('menuitem', { name: 'Release checklist', exact: true }).tap();
+  // The parent can fit in the visible trail when there is more room in the header.
+  const releaseFolder = trail.getByRole('link', { name: 'Release checklist', exact: true });
+  if (await releaseFolder.isVisible()) {
+    await releaseFolder.tap();
+  } else {
+    await more.tap();
+    await menu.getByRole('menuitem', { name: 'Release checklist', exact: true }).tap();
+  }
   await charlie.waitForURL('**' + deep);
 
   await alice.goto(welcome);
