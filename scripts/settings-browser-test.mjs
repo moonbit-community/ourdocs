@@ -100,7 +100,8 @@ try{
  const lightResponse=await lightSaved;
  assert.deepEqual(lightResponse.request().postDataJSON(),{field:'appearance',value:'light'});
  assert.equal(lightResponse.status(),200);await themeState('light','light');
- check(await accountTrigger.evaluate(el=>el===document.activeElement),'keyboard selection restores focus');
+ await accountTrigger.and(page.locator(':focus')).waitFor();
+ check(!await themeGroup.isVisible(),'keyboard selection closes the menu and restores focus');
  await accountTrigger.click();await themeChoice('Light').waitFor();
  check(await themeChoice('Light').getAttribute('aria-checked')==='true','the new selection is reflected in the menu');
  await page.route('**/api/account/preferences',route=>route.fulfill({status:500,json:{error:'server'}}));
