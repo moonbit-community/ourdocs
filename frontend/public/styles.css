@@ -588,7 +588,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 }
 .document-paper-tools {
   /* Reserve the action group's exact footprint while it is in the navigation. */
-  inline-size: calc(var(--document-tool-count) * (var(--document-tool-size) + 2px) + 2px);
+  min-inline-size: calc(var(--document-tool-count) * (var(--document-tool-size) + 2px) + 2px + var(--document-presence-slots, 0) * 24px + var(--document-presence-gap, 0px));
   min-block-size: var(--document-tool-size);
 }
 .topbar-document-tools {
@@ -1039,7 +1039,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
   .document-editing .blocks-surface { min-height: 320px; padding-top: 8px; }
 }
 
-.document-presence { flex: none; }
+.document-presence { flex: none; anchor-scope: --document-presence; }
 .presence-trigger { display: flex; align-items: center; justify-content: center; min-inline-size: 36px; min-block-size: 34px; padding: 2px 3px; border: 0; border-radius: 6px; background: transparent; }
 .presence-trigger:is(:hover,[aria-expanded="true"]) { background: var(--hover-surface); }
 .presence-stack { display: inline-flex; align-items: center; isolation: isolate; }
@@ -1052,12 +1052,13 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .presence-panel { --presence-width: min(272px, calc(100vw - 16px)); display: none; position: fixed; z-index: 90; inset: auto; inline-size: var(--presence-width); max-block-size: min(360px, calc(100dvh - 16px)); overflow: auto; overscroll-behavior: contain; scrollbar-gutter: auto; margin: 0; padding: var(--ui-menu-inset); border: 0; border-radius: var(--ui-menu-panel-radius); color: var(--text); background: var(--ui-overlay-background); box-shadow: var(--ui-overlay-shadow); }
 .presence-panel:is(:popover-open,[data-open]) { display: block; }
 .presence-panel-heading { padding: 6px var(--ui-menu-row-inset) 2px; color: var(--muted); font-size: 12px; font-weight: 600; }
-.presence-panel-heading:not(:first-child) { margin-block-start: var(--ui-menu-group-space); border-block-start: 1px solid var(--border); }
 .presence-panel ul { list-style: none; padding: 0; margin: 0; }
 .presence-person { display: flex; align-items: center; gap: var(--ui-menu-column-gap); padding: 4px var(--ui-menu-row-inset); font-size: 13px; }
 .presence-name { min-inline-size: 0; overflow-wrap: anywhere; }
 .presence-windows { flex: none; margin-inline-start: auto; color: var(--muted); font-size: 11px; }
-.presence-empty { padding: 2px var(--ui-menu-row-inset) 6px; color: var(--muted); font-size: 12px; }
+.document-info h3 { margin: 16px 0 4px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.document-info ul { margin: 0; padding: 0; list-style: none; }
+.document-info .presence-person { padding-inline: 0; }
 @supports (top: anchor(bottom)) and (position-try-fallbacks: flip-block) {
   .presence-trigger { anchor-name: --document-presence; }
   .presence-panel { position-anchor: --document-presence; left: clamp(8px, anchor(left), calc(100vw - var(--presence-width) - 8px)); top: calc(anchor(bottom) + 6px); position-try-fallbacks: flip-block; position-visibility: anchors-visible; }

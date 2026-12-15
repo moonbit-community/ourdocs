@@ -24,7 +24,7 @@ The UI finish review was performed in-thread after delegated review attempts ret
 
 ## Online members and remote selections
 
-The document byline shows the author followed by contributors in order of their first saved change. Up to three avatars appear in the stack, followed by a +N count for the remaining contributors. Hover or activate the stack to see the complete list and the current viewers. The panel groups multiple windows by account. Offline status clears the live viewers while the saved credits remain visible. English/Chinese copy comes from the locale catalogs.
+The document toolbar shows up to three other people currently viewing the document, including read-only viewers. A `+N` badge counts additional viewers. Hover an avatar to see the person's name, or activate the stack to open the full online list. The list groups multiple windows by account and labels the current account. The stack disappears when the current account is alone or disconnected. Open **Document information** from the document actions menu to see the author and contributors in the order of their first saved change.
 
 Six muted identity colors pair an avatar with that person's remote caret and selection; color supplements the visible name. Peer selections use CSS Custom Highlights with lower priority than the local selection. Caret lines and short name tags use a pointer-transparent layer outside the text surface. Rendering waits for the matching document projection, clips to the editor boundary and clears during local composition; it never moves local focus or selection. Each mounted editor owns and disposes its peer highlight names and style registration.
 

@@ -32,7 +32,7 @@ Remote selections use **CSS Custom Highlights**, scoped by editor ID and color, 
 
 A pointer-transparent, aria-hidden layer carries only caret lines and name tags; it does not draw selection rectangles or wrap document text. Names are inserted with textContent. The editor clips these tags to its own boundary and never changes local focus/selection to paint remote state. During composition or a model/DOM mismatch it removes peer highlights until safe to repaint. Unmount clears registered Highlight ranges, unregisters their names, removes its style/layer and cancels observers/frames. Cleanup also works when the browser lacks CSS.highlights and the editor displays its unsupported-browser message.
 
-The author and contributors keep their places in the byline as viewers come and go. The people panel lists current viewers separately and shows window counts in each person's row. The roster can include a contributor-list version so an open document can refresh its saved credits when someone contributes for the first time. Awareness does not implement typing indicators, pointer trails, follow mode or an activity-history log.
+The avatar stack shows other people currently viewing the document. Its panel lists everyone online and shows window counts for accounts with multiple connections. The roster can include a contributor-list version so an open document can refresh the saved credits in **Document information** when someone contributes for the first time. Awareness does not implement typing indicators, pointer trails, follow mode or an activity-history log.
 
 ## Verification
 

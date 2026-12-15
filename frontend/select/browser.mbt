@@ -65,7 +65,6 @@ extern "js" fn bind_select_events(
   #|      panel.style.setProperty('position-anchor', anchor);
   #|      panel.setAttribute('data-select-anchor', '');
   #|    }
-  #|    if (nativePopover && !surface && !panel.matches(':popover-open')) panel.showPopover({ source: trigger });
   #|    const target = trigger.getBoundingClientRect();
   #|    const pane = surface?.closest('[data-editor-scrollport]').getBoundingClientRect();
   #|    const viewport = window.visualViewport;
@@ -73,6 +72,8 @@ extern "js" fn bind_select_events(
   #|    const top = Math.max(pane?.top ?? 0, viewport?.offsetTop ?? 0);
   #|    const right = Math.min(pane?.right ?? innerWidth, (viewport?.offsetLeft ?? 0) + (viewport?.width ?? innerWidth));
   #|    const bottom = Math.min(pane?.bottom ?? innerHeight, (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight));
+  #|    if (pane && (target.bottom <= top || target.top >= bottom || target.right <= left || target.left >= right)) return close();
+  #|    if (nativePopover && !panel.matches(':popover-open')) panel.showPopover({ source: trigger });
   #|    panel.style.setProperty('--ui-select-trigger-width', `${Math.min(target.width, right - left - 16)}px`);
   #|    if (nativeAnchor && !surface) return;
   #|    const below = bottom - target.bottom - 12;
@@ -82,7 +83,7 @@ extern "js" fn bind_select_events(
   #|    panel.style.maxHeight = `${Math.max(0, Math.min(240, flip ? above : below))}px`;
   #|    const box = panel.getBoundingClientRect();
   #|    const start = getComputedStyle(trigger).direction === 'rtl' ? target.right - box.width : target.left;
-  #|    const origin = surface?.getBoundingClientRect();
+  #|    const origin = nativePopover ? null : surface?.getBoundingClientRect();
   #|    panel.style.left = `${Math.max(left + 8, Math.min(start, right - box.width - 8)) - (origin?.left ?? 0)}px`;
   #|    panel.style.top = `${(flip ? target.top - box.height - 4 : target.bottom + 4) - (origin?.top ?? 0)}px`;
   #|  }
@@ -101,7 +102,7 @@ extern "js" fn bind_select_events(
   #|    const list = document.getElementById(trigger.getAttribute('aria-controls'));
   #|    if (!panel || !list || trigger.disabled) return;
   #|    const search = panel.querySelector('[data-ui-select-search]');
-  #|    // Editor language menus belong to the document layer, including in table cells.
+  #|    // Keep editor dropdowns within their scrollport even when they open in the top layer.
   #|    const surface = trigger.closest('[data-code-language-select]') &&
   #|      trigger.closest('[data-editor-scrollport]') ? trigger.closest('.blocks-surface') : null;
   #|    panel.setAttribute('data-select-open', '');
@@ -109,6 +110,7 @@ extern "js" fn bind_select_events(
   #|    search?.setAttribute('aria-expanded', 'true');
   #|    open = { trigger, panel, list, search, surface, active: null };
   #|    position();
+  #|    if (!open) return;
   #|    const items = options();
   #|    highlight(items.find(option => option.getAttribute('aria-selected') === 'true')
   #|      || (fromEnd ? items.at(-1) : items[0]));

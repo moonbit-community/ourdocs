@@ -45,6 +45,26 @@ async function waitForRail(panel, index) {
       Math.abs(handle.getBoundingClientRect().top - block.getBoundingClientRect().top) < 1;
   }, { id: await surface(panel).getAttribute('id'), index });
 }
+async function checkRailScroll(panel, index, scrollContainer = false) {
+  const block = surface(panel).locator('[data-block-id]').nth(index);
+  const rail = panel.locator('[data-block-rail]');
+  await block.hover();
+  await waitForRail(panel, index);
+  const scrolled = await panel.evaluate((pane, scrollContainer) => {
+    const scroller = scrollContainer ? pane : document.scrollingElement;
+    const before = scroller.scrollTop;
+    scroller.scrollTop += 3;
+    return scroller.scrollTop - before;
+  }, scrollContainer);
+  check(scrolled === 3, 'a small scroll keeps the hovered block visible');
+  await panel.locator('[data-block-rail][data-presence="retiring"][data-scroll-retiring]').waitFor({ state: 'attached' });
+  check(await rail.locator('button').isDisabled(), 'the block handle starts fading and stops accepting clicks on scroll');
+  await rail.waitFor({ state: 'detached' });
+  await frames();
+  check(await rail.count() === 0, 'the handle stays hidden under a stationary pointer');
+  await block.hover();
+  await waitForRail(panel, index);
+}
 async function measure(panel, index, scrollContainer = false, selector = '[data-floating-panel]') {
   return surface(panel).evaluate((element, { index, scrollContainer, selector }) => new Promise(resolve => {
     const chrome = document.querySelector(`[data-editor-chrome="${element.id}"]`);
@@ -118,10 +138,7 @@ try {
   await page.screenshot({path:resolve(output,'colors-scroll.png')});
   await page.keyboard.press('Escape');await colors.waitFor({state:'hidden'});
   await selectBlock(left,12,false);
-  await surface(left).locator('[data-block-id]').nth(12).hover();
-  await waitForRail(left, 12);
-  const railScroll = await measure(left, 12, false, '[data-block-rail]');
-  check(railScroll.error <= 1, `block controls follow every scroll frame: ${JSON.stringify(railScroll)}`);
+  await checkRailScroll(left, 12);
 
   await selectBlock(left,12);await page.keyboard.press('ControlOrMeta+k');
   await left.getByRole('dialog').waitFor(); await frames();
@@ -259,10 +276,43 @@ try {
   check(nestedColors.error<=1,'color panels follow a nested editor scroller: '+JSON.stringify(nestedColors));
   await page.keyboard.press('Escape');await colors.waitFor({state:'hidden'});
   await selectBlock(left,6,false);
-  await surface(left).locator('[data-block-id]').nth(6).hover();
-  await waitForRail(left, 6);
-  const nestedRail = await measure(left, 6, true, '[data-block-rail]');
-  check(nestedRail.error <= 1, `nested scrolling preserves block control alignment: ${JSON.stringify(nestedRail)}`);
+  await checkRailScroll(left, 6, true);
+
+  // Reproduce the narrow gutter next to the app's sidebar.
+  const previousPadding = await surface(left).evaluate(element => {
+    const previous = element.style.paddingInlineStart;
+    element.style.paddingInlineStart = '16px';
+    return previous;
+  });
+  try {
+    await surface(left).locator('[data-block-id]').nth(6).hover();
+    await waitForRail(left, 6);
+    const handle = left.locator('[data-block-rail] .editor-rail-button');
+    const hit = await handle.evaluate(button => {
+      const pane = button.closest('[data-editor-scrollport]');
+      const box = button.getBoundingClientRect();
+      const x = box.left + 4;
+      const y = box.top + box.height / 2;
+      return { x, y, outside: x < pane.getBoundingClientRect().left, hit: button.contains(document.elementFromPoint(x, y)) };
+    });
+    check(hit.outside && hit.hit, 'the part of the block handle outside the scrollport is visible and clickable');
+    await page.mouse.click(hit.x, hit.y);
+    await menu.waitFor();
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
+
+    await surface(left).locator('[data-block-id]').nth(6).hover();
+    await waitForRail(left, 6);
+    const beforeScroll = await left.evaluate(pane => {
+      const before = pane.scrollTop;
+      pane.scrollTop += pane.clientHeight;
+      return before;
+    });
+    await handle.waitFor({ state: 'hidden' });
+    await left.evaluate((pane, position) => { pane.scrollTop = position; }, beforeScroll);
+  } finally {
+    await surface(left).evaluate((element, padding) => { element.style.paddingInlineStart = padding; }, previousPadding);
+  }
 
   await selectBlock(left, 12);
   const selectionScroll = await surface(left).evaluate(element => {
@@ -417,6 +467,6 @@ try {
   await page.waitForFunction(() => !document.querySelector('[data-editor-anchor]'));
   check(await page.locator('[data-editor-anchor]').count() === 0, 'unmount disposes selection anchors and positioning subscriptions');
   check(errors.length === 0, `no browser exceptions: ${errors.join(', ')}`);
-  await writeFile(resolve(output, 'scroll-metrics.json'), JSON.stringify({ pageScroll, colorScroll, railScroll, linkScroll, nested, nestedColors, nestedRail }, null, 2));
+  await writeFile(resolve(output, 'scroll-metrics.json'), JSON.stringify({ pageScroll, colorScroll, linkScroll, nested, nestedColors }, null, 2));
   console.log(`Floating editor positioning passed (${assertions} assertions; ${engine}${fallback ? ', fallback' : ', CSS anchor'}). Evidence: ${output}`);
 } finally { await context.close(); await browser.close(); }
