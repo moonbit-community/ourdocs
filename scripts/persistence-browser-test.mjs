@@ -1,3 +1,4 @@
+import { changeAccountLanguage } from './browser-account-preferences.mjs';
 import { syntaxAssets } from './syntax-assets.mjs';
 import { shellAssets } from './shell-assets.mjs';
 import { chooseBlockType } from './editor-test-actions.mjs';
@@ -284,14 +285,14 @@ try {
   await a.getByRole('link', { name: 'Design principles: let the content lead', exact: true }).click();
   check(new URL(a.url()).pathname === '/documents/welcome', 'failed sign-out still warns before discarding edits');
   await a.unroute('**/api/logout');
-  await a.locator('#chrome-language-trigger').click(); await a.getByRole('option', {name:'中文',exact:true}).click();
+  await changeAccountLanguage(a, 'zh');
   await a.waitForFunction(() => document.querySelector('[data-save-status=error]')?.dataset.tooltip === '文档已不存在或你已失去访问权限。修改尚未保存。');
   check(true, 'localized save failure remains available in the status tooltip');
   check((await surface(a).textContent()).includes('Retry content '), 'locale switch retains unsaved content');
   await a.evaluate(() => { window.__failSync = false; });
   await a.getByRole('button', { name: '重试保存', exact: true }).click();
   await saved(a);
-  await a.locator('#chrome-language-trigger').click(); await a.getByRole('option', {name:'English',exact:true}).click();
+  await changeAccountLanguage(a, 'en');
   await a.reload();
   await hasText(a, 'Retry content ');
   await saved(a);
@@ -523,7 +524,7 @@ try {
   await a.goto(`${baseURL}/documents/design-principles`);
   await surface(a).waitFor();
   await saved(a);
-  await a.locator('#chrome-language-trigger').click(); await a.getByRole('option', {name:'中文',exact:true}).click();
+  await changeAccountLanguage(a, 'zh');
   await saved(a);
   await a.screenshot({ path: join(directory, 'desktop.png'), fullPage: true, animations: 'disabled' });
   await a.setViewportSize({ width: 390, height: 844 });

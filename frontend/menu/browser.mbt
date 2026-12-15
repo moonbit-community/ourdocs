@@ -115,6 +115,21 @@ extern "js" fn attach(
   #|   const suggestion=menu.dataset.menuMode==='suggestions';
   #|   if(!suggestion&&menu.dataset.menuFocus==='pointer'&&host()?.contains(event.target)&&!menu.contains(event.target)&&(event.key.length===1||['Backspace','Delete'].includes(event.key)||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey&&event.key.startsWith('Arrow'))){emit('outside');return;}
   #|   if(event.ctrlKey||event.metaKey||event.altKey)return;
+  #|   if(!suggestion&&['ArrowLeft','ArrowRight'].includes(event.key)){
+  #|     const panel=event.target.closest?.('[data-menu-depth]');
+  #|     const active=document.getElementById(panel?.getAttribute('aria-activedescendant')||'');
+  #|     const group=active?.closest('.ui-menu-radio-group');
+  #|     if(group){
+  #|       event.preventDefault();event.stopImmediatePropagation();
+  #|       const items=[...group.querySelectorAll('[data-menu-item]:not(:disabled)')];
+  #|       if(items.length){
+  #|         const forward=(event.key==='ArrowRight')===(getComputedStyle(group).direction!=='rtl');
+  #|         const next=items[(items.indexOf(active)+(forward?1:items.length-1))%items.length];
+  #|         emit('hover',{item:next.dataset.menuItem,depth:Number(panel.dataset.menuDepth)});
+  #|       }
+  #|       return;
+  #|     }
+  #|   }
   #|   const navigation=['ArrowDown','ArrowUp','Home','End','Enter','Escape','Tab'];
   #|   const handled=navigation.includes(event.key)||!suggestion&&(['ArrowLeft','ArrowRight',' '].includes(event.key)||event.key.length===1);
   #|   if(!handled)return;
@@ -234,7 +249,7 @@ extern "js" fn attach(
   #|   for(const panel of panels){
   #|     if (sheet && panel.dataset.menuCurrent !== 'true') continue;
   #|     const active=document.getElementById(panel.getAttribute('aria-activedescendant'));
-  #|     if(active&&panel.dataset.lastActive!==active.id){panel.dataset.lastActive=active.id;const list=active.parentElement,a=active.getBoundingClientRect(),b=list.getBoundingClientRect();if(a.top<b.top)list.scrollTop+=a.top-b.top;else if(a.bottom>b.bottom)list.scrollTop+=a.bottom-b.bottom;}
+  #|     if(active&&panel.dataset.lastActive!==active.id){panel.dataset.lastActive=active.id;const list=active.closest('.ui-menu-items'),a=active.getBoundingClientRect(),b=list.getBoundingClientRect();if(a.top<b.top)list.scrollTop+=a.top-b.top;else if(a.bottom>b.bottom)list.scrollTop+=a.bottom-b.bottom;}
   #|     if(panel===menu)continue;
   #|     if (sheet) {
   #|       panel.style.visibility = 'visible';

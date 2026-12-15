@@ -1,3 +1,4 @@
+import { changeAccountLanguage } from './browser-account-preferences.mjs';
 import { syntaxAssets } from './syntax-assets.mjs';
 import { shellAssets } from './shell-assets.mjs';
 import { chooseBlockType } from './editor-test-actions.mjs';
@@ -742,7 +743,7 @@ try {
   check((await b.request.put(`${baseURL}/api/documents/welcome/state`, { headers, data: nested })).status() === 401,
     'the revoked session cannot write a document snapshot');
 
-  await a.locator('#chrome-language-trigger').click(); await a.getByRole('option', {name:'中文',exact:true}).click();
+  await changeAccountLanguage(a, 'zh');
   await a.getByRole('textbox', { name: '文档正文', exact: true }).waitFor();
   await a.goto(`${baseURL}/documents/design-principles`);
   await surface(a).waitFor(); await saved(a);

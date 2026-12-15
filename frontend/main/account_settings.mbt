@@ -29,7 +29,7 @@ enum PersonalSettingsMsg {
   UploadAvatar
   AvatarResponse(Response)
   RemoveAvatar
-  SyncQuickPreferences(String, String)
+  SyncQuickTheme(String)
 }
 
 ///|
@@ -130,9 +130,9 @@ fn personal_settings_component(
             @rabbita.none,
           )
         }
-        SyncQuickPreferences(language, appearance) =>
+        SyncQuickTheme(appearance) =>
           (
-            { ..state, profile: { ..state.profile, language, appearance, }, },
+            { ..state, profile: { ..state.profile, appearance, }, },
             @rabbita.none,
           )
         PersonalField(field, value) => {
@@ -311,7 +311,7 @@ fn personal_settings_component(
         Local,
         SettingsBinding(
           emit.map(value => PickedAvatar(value)),
-          emit.map(value => SyncQuickPreferences(value.0, value.1)),
+          emit.map(value => SyncQuickTheme(value)),
         ),
         @sub.SubLoader(load_settings_ui),
       )

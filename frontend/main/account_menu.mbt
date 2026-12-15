@@ -17,11 +17,16 @@ fn account_menu_component(
   session : @rabbita.Val[SessionState],
   language : @rabbita.Val[String],
   path : @rabbita.Val[String],
+  theme : @rabbita.Val[ThemeShortcut],
+  change_theme : @rabbita.Emit[(String, String)],
   logout : @rabbita.Cmd,
 ) -> @rabbita.Val[@html.Html] {
-  let input = session.map3(language, path, (session, language, path) => {
-    (session, language, path)
-  })
+  let input = session.map4(language, path, theme, (
+    session,
+    language,
+    path,
+    theme,
+  ) => (session, language, path, theme))
   let (state, emit) = @rabbita.create_state_with_input(
     input~,
     init=(_, input) => {
@@ -31,8 +36,8 @@ fn account_menu_component(
       )
     },
     update=(state : AccountMenu, input, msg, _) => {
-      let (session, language, path) = input
-      let items = account_menu_items(language, session.busy)
+      let (session, language, path, theme) = input
+      let items = account_menu_items(language, session.busy, theme)
       let close = { ..state, opened: false, path, }
       let position = @cmd.custom_cmd(
         _ => @menu.sync("account-menu"),
@@ -62,6 +67,16 @@ fn account_menu_component(
           let result = @menu.update(items, state.menu, event)
           match result.effect {
             Run("sign-out") => (close, logout)
+            Run("light" | "dark" | "system" as appearance) =>
+              (
+                close,
+                @rabbita.batch([
+                  session.user
+                  .map(user => change_theme((user.id, appearance)))
+                  .unwrap_or(@rabbita.none),
+                  focus_account_menu(),
+                ]),
+              )
             Run(action) =>
               (
                 close,
@@ -101,7 +116,7 @@ fn account_menu_component(
     },
   )
   state.view2(input, (state, input) => {
-    let (session, language, path) = input
+    let (session, language, path, theme) = input
     guard session.user is Some(user) else { return nothing }
     let opened = state.opened && state.path == path
     div(class="user-row", [
@@ -130,7 +145,7 @@ fn account_menu_component(
       if opened {
         @menu.view(
           "account-menu",
-          account_menu_items(language, session.busy),
+          account_menu_items(language, session.busy, theme),
           state.menu,
           emit.map(event => AccountEvent(event)),
           class_="editor-floating account-menu-panel",
@@ -145,6 +160,9 @@ fn account_menu_component(
           ]),
           footer=nothing,
           icon~,
+          radio_group=Some(
+            (@i18n.text(language, "settings.appearance"), theme_modes),
+          ),
         )
       } else {
         nothing
@@ -154,7 +172,14 @@ fn account_menu_component(
 }
 
 ///|
-fn account_menu_items(language : String, busy : Bool) -> Array[@menu.Item] {
+let theme_modes : Array[String] = ["light", "dark", "system"]
+
+///|
+fn account_menu_items(
+  language : String,
+  busy : Bool,
+  theme : ThemeShortcut,
+) -> Array[@menu.Item] {
   [
     @menu.Item::new(
       "profile",
@@ -172,6 +197,16 @@ fn account_menu_items(language : String, busy : Bool) -> Array[@menu.Item] {
       icon="lock",
     ),
     @menu.Item::separator(),
+    ..theme_modes.map(appearance => {
+      @menu.Item::new(
+        appearance,
+        @i18n.text(language, "settings.theme." + appearance),
+        checked=Some(appearance == theme.appearance),
+        radio=true,
+        disabled=busy || theme.busy,
+      )
+    }),
+    @menu.Item::separator(),
     @menu.Item::new(
       "sign-out",
       @i18n.text(language, "auth.signOut"),
@@ -179,6 +214,17 @@ fn account_menu_items(language : String, busy : Bool) -> Array[@menu.Item] {
       disabled=busy,
     ),
   ]
+}
+
+///|
+fn focus_account_menu() -> @rabbita.Cmd {
+  @cmd.custom_cmd(
+    _ => {
+      @menu.sync("account-menu")
+      focus_account_trigger()
+    },
+    kind=@cmd.after_render,
+  )
 }
 
 ///|

@@ -1,3 +1,4 @@
+import { changeAccountLanguage } from './browser-account-preferences.mjs';
 import { syntaxAssets } from './syntax-assets.mjs';
 import { shellAssets } from './shell-assets.mjs';
 import assert from 'node:assert/strict';
@@ -275,13 +276,13 @@ try {
   page.once('dialog', dialog => dialog.dismiss()); await workspaceLink.click();
   check(new URL(page.url()).pathname === '/documents/' + docId, 'navigation protects unsaved title');
   await retryTitle().waitFor();
-  await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'中文',exact:true}).click();
+  await changeAccountLanguage(page, 'zh');
   await page.locator('.document-title-button').click();
   check(await page.getByRole('textbox', { name: '文档标题', exact: true }).inputValue() === 'Unsaved draft', 'locale change retains title draft');
   await page.unroute('**/api/documents/' + docId + '/title');
   await page.getByRole('textbox', { name: '文档标题', exact: true }).press('Escape'); await page.locator('.document-title-button').waitFor();
   check(await page.locator('.document-title-button').evaluate(element => document.activeElement === element), 'canceling restores keyboard focus');
-  await page.locator('#chrome-language-trigger').click(); await page.getByRole('option', {name:'English',exact:true}).click();
+  await changeAccountLanguage(page, 'en');
   await titleButton('Planning 中文 🚀').click(); await titleInput().fill('Retry title');
   await page.route('**/api/documents/' + docId + '/title', route => route.abort());
   await titleInput().blur();

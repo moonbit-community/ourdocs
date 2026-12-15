@@ -231,7 +231,7 @@ let en_messages : Map[String, String] = {
   "error.documentOrderSave": "Could not save the document order. The previous order has been restored.",
   "error.account.invalid.documentOrder": "Choose documents from this space without duplicates.",
   "error.account.invalid.folderOrder": "Choose a position among folders in the destination.",
-  "error.preferenceSave": "Saved on this device. Could not sync your preference.",
+  "error.themeSave": "Could not change the theme. Try again.",
   "action.cancel": "Cancel",
   "action.close": "Close",
   "settings.personal": "Personal settings",

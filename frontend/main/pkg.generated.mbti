@@ -58,9 +58,6 @@ type BodyDraft
 type ChromePreferenceMsg
 
 #derive(Eq)
-type ChromePreferences
-
-#derive(Eq)
 type CreateAttempt
 
 #derive(Eq)
@@ -269,6 +266,9 @@ type SpaceSettingsState
 
 #derive(Eq, @json.FromJson, @json.ToJson)
 type StoredState
+
+#derive(Eq)
+type ThemeShortcut
 
 #derive(Eq, @json.FromJson, @json.ToJson)
 type TitleDraft

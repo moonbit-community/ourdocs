@@ -1,3 +1,4 @@
+import { changeAccountLanguage } from './browser-account-preferences.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, copyFile, readFile, writeFile, readdir, rename, unlink } from 'node:fs/promises';
@@ -223,8 +224,7 @@ try {
   check(await page.locator('.document-title-button').textContent() === 'Peer title retained', 'resolving the title conflict permits the pending update');
   phase('checking localized refresh');
   const e = await publish('E'); await update(page);
-  await page.locator('#chrome-language-trigger').click();
-  await page.getByRole('option', { name: '中文', exact: true }).click();
+  await changeAccountLanguage(page, 'zh');
   await page.getByRole('button', { name: '保存并刷新', exact: true }).waitFor();
   check(await page.getByRole('button', { name: '保存并刷新', exact: true }).isVisible(), 'update controls use locale catalogs');
   await page.setViewportSize({ width: 390, height: 844 });

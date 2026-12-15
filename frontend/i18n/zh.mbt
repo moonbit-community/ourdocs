@@ -227,7 +227,7 @@ let zh_messages : Map[String, String] = {
   "error.documentOrderSave": "文档顺序保存失败，已恢复原来的顺序。",
   "error.account.invalid.documentOrder": "请选择此空间的文档，且不要重复。",
   "error.account.invalid.folderOrder": "请在目标目录的文件夹之间选择位置。",
-  "error.preferenceSave": "已在此设备生效，暂时无法同步偏好。",
+  "error.themeSave": "无法更改主题，请重试。",
   "action.cancel": "取消",
   "action.close": "关闭",
   "settings.personal": "个人设置",

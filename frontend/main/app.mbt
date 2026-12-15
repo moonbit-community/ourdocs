@@ -9,7 +9,10 @@ fn main {
     )
     let path = route.map(route => route.path)
     let (session, emit) = session_component()
-    let (language, locale) = locale_component(session)
+    let (language, locale, theme, change_theme) = locale_component(
+      session,
+      emit(Expired),
+    )
     let page = session.switch_by(
       state => {
         if state.checking || state.user is None {
@@ -20,8 +23,8 @@ fn main {
           language.view(language => loading_view(language, true))
         } else if state.user is Some(user) {
           authenticated_component(
-            user, session, emit, route, language, locale, visit_notification, visit_search_result,
-            open_ids, document_visited,
+            user, session, emit, route, language, theme, change_theme, visit_notification,
+            visit_search_result, open_ids, document_visited,
           )
         } else if state.error == "network" || state.error == "server" {
           language.view(language => {

@@ -5,7 +5,8 @@ fn authenticated_component(
   emit : @rabbita.Emit[SessionMsg],
   route : @rabbita.Val[RouteLocation],
   language : @rabbita.Val[String],
-  locale : @rabbita.Val[@html.Html],
+  theme : @rabbita.Val[ThemeShortcut],
+  change_theme : @rabbita.Emit[(String, String)],
   visit_notification : @rabbita.Emit[(String, String, @rabbita.Cmd)],
   visit_search_result : @rabbita.Emit[
     (String, String, Array[SearchFragment], @rabbita.Cmd),
@@ -14,6 +15,14 @@ fn authenticated_component(
   document_visited : Ref[@rabbita.Emit[OpenDocumentMsg]?],
 ) -> @rabbita.Val[@html.Html] {
   let path = route.map(route => route.path)
+  let account = account_menu_component(
+    session,
+    language,
+    path,
+    theme,
+    change_theme,
+    emit(Logout),
+  )
   let (_, apply_preferences) = account_preferences(user, emit)
   let (layout, layout_emit) = sidebar_layout_component(user.id)
   let notifications = notifications_component(
@@ -127,7 +136,7 @@ fn authenticated_component(
   space_key.switch_by(
     id => {
       workspace_component(
-        id, user, session, emit, path, language, locale, set_space, apply_preferences,
+        id, user, session, emit, path, language, account, set_space, apply_preferences,
         layout, layout_emit, notifications, join_invitation, panel_memory, shared,
         refresh_shared, open_documents, open_pages, document_metadata, metadata_changed,
         close_document, newly_created, export_state, export_emit, reveal_request,
@@ -146,7 +155,7 @@ fn workspace_component(
   emit : @rabbita.Emit[SessionMsg],
   path : @rabbita.Val[String],
   language : @rabbita.Val[String],
-  locale : @rabbita.Val[@html.Html],
+  account : @rabbita.Val[@html.Html],
   select_space : @rabbita.Emit[(String) -> String],
   apply_preferences : @rabbita.Emit[AccountSettings],
   layout : @rabbita.Val[SidebarLayout],
@@ -504,7 +513,6 @@ fn workspace_component(
       (data, controls, management, layout, shared, expanded, create)
     },
   )
-  let account = account_menu_component(session, language, path, emit(Logout))
   let page_layout = page.map2(panel_memory.current, (page, current_panel) => {
     (page, current_panel is Some(_))
   })
@@ -524,10 +532,9 @@ fn workspace_component(
     },
   )
   let sidebar_initialized : Ref[Bool] = { val: false, }
-  sidebar_data.view9(
+  sidebar_data.view8(
     path,
     language,
-    locale,
     session,
     chrome,
     open_documents,
@@ -537,7 +544,6 @@ fn workspace_component(
       data,
       path,
       language,
-      locale,
       session,
       chrome,
       open_documents,
@@ -660,7 +666,6 @@ fn workspace_component(
             breadcrumbs,
             language,
             at_workspace,
-            locale,
             layout,
             layout_emit,
             account,
@@ -716,7 +721,6 @@ fn workspace_header(
   breadcrumbs : @html.Html,
   language : String,
   at_workspace : Bool,
-  locale : @html.Html,
   layout : SidebarLayout,
   layout_emit : @rabbita.Emit[SidebarMsg],
   account : @html.Html,
@@ -750,7 +754,7 @@ fn workspace_header(
         nothing
       },
       breadcrumbs,
-      div(class="topbar-actions", [document_tools, locale, inbox, account]),
+      div(class="topbar-actions", [document_tools, inbox, account]),
     ],
   )
 }
