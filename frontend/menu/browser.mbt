@@ -115,21 +115,6 @@ extern "js" fn attach(
   #|   const suggestion=menu.dataset.menuMode==='suggestions';
   #|   if(!suggestion&&menu.dataset.menuFocus==='pointer'&&host()?.contains(event.target)&&!menu.contains(event.target)&&(event.key.length===1||['Backspace','Delete'].includes(event.key)||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey&&event.key.startsWith('Arrow'))){emit('outside');return;}
   #|   if(event.ctrlKey||event.metaKey||event.altKey)return;
-  #|   if(!suggestion&&['ArrowLeft','ArrowRight'].includes(event.key)){
-  #|     const panel=event.target.closest?.('[data-menu-depth]');
-  #|     const active=document.getElementById(panel?.getAttribute('aria-activedescendant')||'');
-  #|     const group=active?.closest('.ui-menu-radio-group');
-  #|     if(group){
-  #|       event.preventDefault();event.stopImmediatePropagation();
-  #|       const items=[...group.querySelectorAll('[data-menu-item]:not(:disabled)')];
-  #|       if(items.length){
-  #|         const forward=(event.key==='ArrowRight')===(getComputedStyle(group).direction!=='rtl');
-  #|         const next=items[(items.indexOf(active)+(forward?1:items.length-1))%items.length];
-  #|         emit('hover',{item:next.dataset.menuItem,depth:Number(panel.dataset.menuDepth)});
-  #|       }
-  #|       return;
-  #|     }
-  #|   }
   #|   const navigation=['ArrowDown','ArrowUp','Home','End','Enter','Escape','Tab'];
   #|   const handled=navigation.includes(event.key)||!suggestion&&(['ArrowLeft','ArrowRight',' '].includes(event.key)||event.key.length===1);
   #|   if(!handled)return;
@@ -142,7 +127,12 @@ extern "js" fn attach(
   #|       ?? panel?.querySelector(':scope > .ui-menu-items > [data-menu-item]:not([aria-disabled="true"])');
   #|     if(item instanceof HTMLAnchorElement&&menu.contains(item)){item.click();return;}
   #|   }
-  #|   emit('key',{key:event.key});
+  #|   let key=event.key;
+  #|   if(!suggestion&&['ArrowLeft','ArrowRight'].includes(key)){
+  #|     const group=menu.querySelector(':scope > .ui-menu-items > .ui-menu-radio-group');
+  #|     if(group&&getComputedStyle(group).direction==='rtl')key=key==='ArrowLeft'?'ArrowRight':'ArrowLeft';
+  #|   }
+  #|   emit('key',{key});
   #| },{...options,capture:true});
   #| document.addEventListener('click',event=>{
   #|   if(event.button!==0||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;

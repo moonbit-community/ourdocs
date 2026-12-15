@@ -88,9 +88,18 @@ try{
  check(await themeChoice('Dark').getAttribute('aria-checked')==='true','the menu marks the saved theme');
  await page.screenshot({path:join(directory,'account-menu-dark.png'),animations:'disabled'});
  for(let i=0;i<3;i++)await page.keyboard.press('ArrowDown');
- await page.keyboard.press('ArrowRight');await page.keyboard.press('ArrowLeft');
- const lightSaved=quickSaved();await page.keyboard.press('Enter');
- assert.equal((await lightSaved).status(),200);await themeState('light','light');
+ await themeChoice('Light').and(page.locator('[data-active="true"]')).waitFor();
+ const lightSaved=quickSaved();
+ await themeGroup.evaluate(group=>{
+  const menu=group.closest('[role="menu"]');
+  // Dispatch all keys before a render to cover rapid keyboard navigation.
+  for(const key of ['ArrowRight','ArrowLeft','Enter']){
+   menu.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+  }
+ });
+ const lightResponse=await lightSaved;
+ assert.deepEqual(lightResponse.request().postDataJSON(),{field:'appearance',value:'light'});
+ assert.equal(lightResponse.status(),200);await themeState('light','light');
  check(await accountTrigger.evaluate(el=>el===document.activeElement),'keyboard selection restores focus');
  await accountTrigger.click();await themeChoice('Light').waitFor();
  check(await themeChoice('Light').getAttribute('aria-checked')==='true','the new selection is reflected in the menu');

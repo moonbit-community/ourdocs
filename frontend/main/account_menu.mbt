@@ -64,7 +64,12 @@ fn account_menu_component(
             position,
           )
         AccountEvent(event) if state.opened && state.path == path => {
-          let result = @menu.update(items, state.menu, event)
+          let result = @menu.update(
+            items,
+            state.menu,
+            event,
+            radio_group=theme_modes,
+          )
           match result.effect {
             Run("sign-out") => (close, logout)
             Run("light" | "dark" | "system" as appearance) =>

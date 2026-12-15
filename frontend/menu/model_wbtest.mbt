@@ -34,6 +34,35 @@ test "navigation skips disabled entries and separators, wraps, and supports boun
 }
 
 ///|
+test "consecutive horizontal moves use the active radio item before rendering" {
+  let items = [
+    Item::new("settings", "Settings"),
+    Item::new("light", "Light", radio=true, checked=Some(false)),
+    Item::new("dark", "Dark", radio=true, checked=Some(true)),
+    Item::new(
+      "system",
+      "System",
+      radio=true,
+      checked=Some(false),
+      disabled=true,
+    ),
+    Item::new("logout", "Sign out"),
+  ]
+  let radio_group = ["light", "dark", "system"]
+  let first = update(items, State::new(), First).state
+  let light = update(items, first, Next).state
+  let dark = update(items, light, OpenChild, radio_group~).state
+  assert_eq(dark.active_id(0), "dark")
+  assert_eq(
+    update(items, dark, OpenChild, radio_group~).state.active_id(0),
+    "light",
+  )
+  let back = update(items, dark, Parent, radio_group~).state
+  assert_eq(update(items, back, Activate).effect, Run("light"))
+  assert_eq(update(items, first, Parent, radio_group~).state, first)
+}
+
+///|
 test "hover previews without stealing parent navigation; keyboard enters and exits nested menus" {
   let items = fixture()
   let hovered = update(items, State::new(), Hover(0, "turn")).state

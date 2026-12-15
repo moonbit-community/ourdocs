@@ -211,7 +211,12 @@ fn State::enter(self : State, root : Array[Item]) -> State {
 }
 
 ///|
-pub fn update(items : Array[Item], state : State, event : Event) -> Transition {
+pub fn update(
+  items : Array[Item],
+  state : State,
+  event : Event,
+  radio_group~ : Array[String] = [],
+) -> Transition {
   let state = state.reconcile(items)
   let none = fn(next) { Transition::{ state: next, effect: None, } }
   match event {
@@ -219,6 +224,20 @@ pub fn update(items : Array[Item], state : State, event : Event) -> Transition {
     Open(_, last) =>
       update(items, State::new(), if last { Last } else { First })
     Dismiss(restore) => { state: State::new(), effect: Close(restore), }
+    OpenChild | Parent if state.depth == 0 &&
+      radio_group.contains(state.active_id(0)) => {
+      // Resolve rapid key presses against menu state before the DOM is rendered.
+      let choices = items.filter(item => {
+        !item.disabled && radio_group.contains(item.id)
+      })
+      guard choices.search_by(item => item.id == state.active_id(0))
+        is Some(index) else {
+        return none(state)
+      }
+      let step = if event is OpenChild { 1 } else { choices.length() - 1 }
+      let id = choices[(index + step) % choices.length()].id
+      none({ ..state.choose(items, 0, id), search: "", })
+    }
     Parent if state.depth == 0 && state.expanded.is_empty() => none(state)
     Back | Parent =>
       if state.depth > 0 || !state.expanded.is_empty() {
