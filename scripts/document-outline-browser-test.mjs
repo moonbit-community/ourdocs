@@ -225,11 +225,12 @@ try {
   await heading(alice, 'Milestones').waitFor();
   assert.ok(await scrollRange(scrollport) > 0, 'A long document can still scroll with the sidebar closed');
   await saved(alice);
+  await scrollport.evaluate(main => { main.scrollTop = 0; });
   const inlineTools = alice.locator('.document-paper-tools');
   const dockedTools = alice.locator('.workspace-topbar .topbar-document-tools');
   const breadcrumb = alice.locator('.workspace-topbar .breadcrumbs');
   const documentBreadcrumb = breadcrumb.locator('[data-breadcrumb-title]');
-  assert.equal(await documentBreadcrumb.isVisible(), false, 'The visible page title takes the place of the final breadcrumb');
+  await documentBreadcrumb.waitFor({ state: 'hidden' });
   const inlineBounds = await inlineTools.boundingBox();
   const breadcrumbWidth = (await breadcrumb.boundingBox()).width;
   await trigger(alice).focus();
