@@ -309,23 +309,24 @@ pub fn Session::receive(self : Session, update : Bytes) -> Result[Unit, String] 
     self.pending.push(update)
     return Ok(())
   }
-  let previous = if self.paste_choice is Some(_) {
-    Some(self.state.snapshot())
-  } else {
-    None
-  }
   let anchors = self.store.anchors(self.state.snapshot().selection)
   let empty_codes = self.empty_inline_code_anchors()
   match self.store.receive(update) {
     Err(error) => Err(error)
-    Ok(_) => {
+    Ok(transaction) => {
+      // The visible document can stay identical while a peer replaces the
+      // pasted characters. The original paste's undo item may then be empty.
+      if self.paste_choice is Some(_) &&
+        (
+          !transaction.insertions().is_empty() ||
+          !transaction.deletions().is_empty()
+        ) {
+        self.paste_choice = None
+      }
       self.state = self.refresh_at_anchors(
         self.store.resolve(anchors),
         empty_codes,
       )
-      if previous is Some(snapshot) && self.state.snapshot() != snapshot {
-        self.paste_choice = None
-      }
       self.publish()
       Ok(())
     }

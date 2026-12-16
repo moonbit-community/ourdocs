@@ -113,6 +113,29 @@ test "Markdown paste choice replaces a plain-text default paste" {
 }
 
 ///|
+test "a peer replacing the pasted characters with identical text invalidates paste choices" {
+  let a = Session::new(client_id=7893UL, initial={
+    blocks: [@core.Block::paragraph("p", "base")],
+  }).unwrap()
+  let b = Session::join(client_id=7894UL, a.export_update()).unwrap()
+  a.dispatch(Select(4, 4))
+  a.dispatch(Insert(" prior"))
+  a.dispatch(PasteText("**bold**"))
+  let token = a.prepare_paste_choice((10, 10), plain="bold")
+  exchange(a, b)
+  assert_true(a.paste_choice_valid(token))
+  let original = a.view().snapshot
+  b.dispatch(Select(10, 10))
+  b.dispatch(Insert("**bold**"))
+  b.dispatch(Replace(18, 26, ""))
+  exchange(a, b)
+  assert_eq(a.view().snapshot, original)
+  assert_false(a.paste_choice_valid(token))
+  assert_false(a.choose_paste(token, "plain"))
+  assert_eq(a.view().snapshot.document.plain_text(), "base prior**bold**")
+}
+
+///|
 test "rich paste preserves concurrent suffix input across undo and redo" {
   let a = Session::new(client_id=711UL, initial={
     blocks: [@core.Block::paragraph("a", "ABCD")],
