@@ -520,6 +520,7 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 .ui-overlay-panel { box-sizing: border-box; color: var(--blocks-ink, #1f2329); background: var(--ui-overlay-background); border-radius: var(--ui-menu-panel-radius); box-shadow: var(--ui-overlay-shadow); font: var(--ui-menu-font); white-space: normal; }
 .editor-floating { position: fixed; z-index: 100; visibility: hidden; max-width: calc(100vw - 16px); }
 .editor-floating[data-positioning="anchor"] { position-anchor: var(--editor-anchor); inset: auto; left: clamp(8px, anchor(left), calc(100vw - var(--editor-panel-width) - 8px)); top: calc(anchor(bottom) + 8px); position-try-fallbacks: flip-block; position-visibility: anchors-visible; }
+.editor-paste-options[data-positioning="anchor"] { top: auto; bottom: calc(anchor(top) + 8px); }
 .editor-formatting-stack[data-positioning="anchor"] { max-width: calc(100% - 16px); left: clamp(8px, anchor(left), calc(100% - var(--editor-panel-width) - 8px)); top: auto; bottom: calc(anchor(top) + 8px); }
 .editor-floating[data-selection-offscreen],
 [data-table-selection][data-selection-offscreen] > :is(.editor-floating, .editor-grid-fill, .editor-grid-clipboard-error) { display: none; }

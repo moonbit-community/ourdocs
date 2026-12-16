@@ -226,7 +226,8 @@ extern "js" fn attach_floating(
   #|   set(panel,'--editor-panel-width',`${box.width}px`);
   #|   if(!anchored){
   #|     const host=panel.offsetParent,hostBox=host?.getBoundingClientRect()??{left:0,top:0};
-  #|     const top = vertical(rect.top - box.height - gap, rect.bottom + gap, box.height, selection);
+  #|     const top = vertical(rect.top - box.height - gap, rect.bottom + gap, box.height,
+  #|       selection || panel.hasAttribute('data-paste-options'));
   #|     set(panel,'left',`${Math.max(leftEdge+gap,Math.min(rect.left,rightEdge-box.width-gap))-hostBox.left+(host?.scrollLeft||0)}px`);
   #|     set(panel, 'top', `${top - hostBox.top + (host?.scrollTop||0)}px`);
   #|   }
