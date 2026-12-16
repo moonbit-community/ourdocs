@@ -194,10 +194,11 @@ extern "js" fn attach_floating(
   #|     panel.removeAttribute('popover');
   #|   }
   #|   const selection = panel.dataset.floatingPanel === 'selection';
+  #|   const pasteOptions = panel.hasAttribute('data-paste-options');
   #|   const colors = root.querySelector('[data-color-dialog]');
   #|   // Absolute positioning keeps the pane's compositor-driven bounce.
   #|   const pane = owner.closest('[data-editor-scrollport]');
-  #|   const anchored = native && !pane;
+  #|   const anchored = native && !pane && !pasteOptions;
   #|   const { top: topEdge, bottom: bottomEdge, left: leftEdge, right: rightEdge, vertical } = overlayViewport(pane);
   #|   const parent = owner.parentElement;
   #|   if(!anchor?.isConnected){anchor=document.createElement('span');anchor.className='editor-position-anchor';anchor.dataset.editorAnchor=id;anchor.setAttribute('aria-hidden','true');anchor.style.anchorName=name;parent.prepend(anchor);}
@@ -227,8 +228,9 @@ extern "js" fn attach_floating(
   #|   if(!anchored){
   #|     const host=panel.offsetParent,hostBox=host?.getBoundingClientRect()??{left:0,top:0};
   #|     const top = vertical(rect.top - box.height - gap, rect.bottom + gap, box.height,
-  #|       selection || panel.hasAttribute('data-paste-options'));
-  #|     set(panel,'left',`${Math.max(leftEdge+gap,Math.min(rect.left,rightEdge-box.width-gap))-hostBox.left+(host?.scrollLeft||0)}px`);
+  #|       selection || pasteOptions);
+  #|     const right = pasteOptions ? Math.min(rightEdge, owner.getBoundingClientRect().right) : rect.left;
+  #|     set(panel,'left',`${Math.max(leftEdge+gap,Math.min(right-box.width-gap,rightEdge-box.width-gap))-hostBox.left+(host?.scrollLeft||0)}px`);
   #|     set(panel, 'top', `${top - hostBox.top + (host?.scrollTop||0)}px`);
   #|   }
   #|   set(panel,'visibility','visible');
