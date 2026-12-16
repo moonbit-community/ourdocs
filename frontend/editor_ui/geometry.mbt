@@ -163,9 +163,10 @@ extern "js" fn attach_chrome(
   #|      const focusedLeaf = entry?.state.leaves.find(leaf => focus >= leaf.start && focus <= leaf.start + leaf.text.length);
   #|      const editable = !entry?.state.readOnly;
   #|      const listCommand = editable && selected.length && selected.every(leaf => leaf.list);
+  #|      const selectionInList = selected.some(leaf => leaf.list);
   #|      const codeCommand = editable && focusedLeaf?.code && !focusedLeaf.table_cell;
   #|      const tableCommand = editable && focusedLeaf?.table_cell;
-  #|      if (!listCommand && !codeCommand && !tableCommand && choice?.getClientRects().length && getComputedStyle(choice).visibility === 'visible') {
+  #|      if (!listCommand && !selectionInList && !codeCommand && !tableCommand && choice?.getClientRects().length && getComputedStyle(choice).visibility === 'visible') {
   #|        event.preventDefault();
   #|        event.stopImmediatePropagation();
   #|        choice.focus({ preventScroll: true });
