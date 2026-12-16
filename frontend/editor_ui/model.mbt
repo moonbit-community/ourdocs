@@ -13,6 +13,7 @@ priv enum Surface {
   InlineEditor(InlineTarget, InlineForm)
   TodoDueEditor(String, InlineTarget?)
   ColorEditor(Bytes, Bytes)
+  PasteOptions(@browser.PasteOptions)
 }
 
 ///|
@@ -92,6 +93,7 @@ priv enum ChromeMsg {
   Menu(@menu.Event)
   Clipboard(String)
   ClipboardDone(String, Bool)
+  PasteChoice(String)
   Event(String)
   Action(String)
   Address(String)

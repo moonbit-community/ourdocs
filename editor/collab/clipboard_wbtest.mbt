@@ -60,6 +60,82 @@ test "rich paste matches pure projection and is one undo unit on both peers" {
 }
 
 ///|
+test "paste choice replaces the latest paste with one undo action" {
+  let initial : @core.Document = {
+    blocks: [@core.Block::paragraph("target", "")],
+  }
+  let session = Session::new(client_id=7891UL, initial~).unwrap()
+  session.dispatch(
+    PasteFragment({
+      version: 1,
+      open_start: true,
+      open_end: true,
+      blocks: [
+        Text("source", Paragraph, [{ text: "formatted", marks: [Bold], }]),
+      ],
+    }),
+  )
+  let token = session.prepare_paste_choice((0, 0), plain="formatted")
+  assert_true(session.choose_paste(token, "plain"))
+  let leaf = session.view().snapshot.document.leaves()[0]
+  assert_eq(leaf.text, "formatted")
+  assert_eq(leaf.runs.map(run => run.marks), [[]])
+  assert_true(session.view().can_undo)
+  session.dispatch(Undo)
+  assert_eq(session.view().snapshot.document.plain_text(), "")
+}
+
+///|
+test "Markdown paste choice replaces a plain-text default paste" {
+  let initial : @core.Document = {
+    blocks: [@core.Block::paragraph("target", "")],
+  }
+  let session = Session::new(client_id=7892UL, initial~).unwrap()
+  let markdown = @core.Fragment::{
+    version: 1,
+    open_start: false,
+    open_end: false,
+    blocks: [
+      Text("heading", Heading(1), [{ text: "A title", marks: [], }]),
+      Text("item", BulletedList, [{ text: "one", marks: [], }]),
+    ],
+  }
+  session.dispatch(PasteText("# A title\n- one"))
+  let token = session.prepare_paste_choice((0, 0), markdown~)
+  assert_true(session.paste_choice_valid(token))
+  assert_true(session.choose_paste(token, "markdown"))
+  assert_eq(session.view().snapshot.document.leaves().map(leaf => leaf.kind), [
+    Heading(1),
+    BulletedList,
+  ])
+  session.dispatch(Undo)
+  assert_eq(session.view().snapshot.document.plain_text(), "")
+}
+
+///|
+test "a peer replacing the pasted characters with identical text invalidates paste choices" {
+  let a = Session::new(client_id=7893UL, initial={
+    blocks: [@core.Block::paragraph("p", "base")],
+  }).unwrap()
+  let b = Session::join(client_id=7894UL, a.export_update()).unwrap()
+  a.dispatch(Select(4, 4))
+  a.dispatch(Insert(" prior"))
+  a.dispatch(PasteText("**bold**"))
+  let token = a.prepare_paste_choice((10, 10), plain="bold")
+  exchange(a, b)
+  assert_true(a.paste_choice_valid(token))
+  let original = a.view().snapshot
+  b.dispatch(Select(10, 10))
+  b.dispatch(Insert("**bold**"))
+  b.dispatch(Replace(18, 26, ""))
+  exchange(a, b)
+  assert_eq(a.view().snapshot, original)
+  assert_false(a.paste_choice_valid(token))
+  assert_false(a.choose_paste(token, "plain"))
+  assert_eq(a.view().snapshot.document.plain_text(), "base prior**bold**")
+}
+
+///|
 test "rich paste preserves concurrent suffix input across undo and redo" {
   let a = Session::new(client_id=711UL, initial={
     blocks: [@core.Block::paragraph("a", "ABCD")],

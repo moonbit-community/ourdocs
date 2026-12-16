@@ -15,6 +15,7 @@ fn slash_event(
     focus,
     inside_code: None,
     empty_code_side: None,
+    paste_options: None,
   }
 }
 

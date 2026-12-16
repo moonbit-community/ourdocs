@@ -160,8 +160,9 @@ extern "js" fn attach_floating(
   #|   const due = panel.dataset.todoDueAnchor;
   #|   const dueAnchor = due && (owner.querySelector(`[data-todo-due="${CSS.escape(due)}"]`) ||
   #|     owner.querySelector(`[data-block-id="${CSS.escape(due)}"]`));
+  #|   const offset = Number(panel.dataset.caretOffset ?? panel.dataset.emojiAnchor);
   #|   const rect=panel.hasAttribute('data-link-preview')?[...link?.getClientRects()||[]].at(-1):
-  #|     dueAnchor?dueAnchor.getBoundingClientRect():block?target?.getBoundingClientRect():document[Symbol.for('ourdocs.blocks.input.v1')].geometry(id, Number(panel.dataset.emojiAnchor));
+  #|     dueAnchor?dueAnchor.getBoundingClientRect():block?target?.getBoundingClientRect():document[Symbol.for('ourdocs.blocks.input.v1')].geometry(id, offset);
   #|   // Logical state can lead rendering by one frame. Keep a positioned form
   #|   // visible until geometry catches up; hiding its input drops native focus.
   #|   // New panels already start hidden in CSS until their first placement.
@@ -193,10 +194,11 @@ extern "js" fn attach_floating(
   #|     panel.removeAttribute('popover');
   #|   }
   #|   const selection = panel.dataset.floatingPanel === 'selection';
+  #|   const pasteOptions = panel.hasAttribute('data-paste-options');
   #|   const colors = root.querySelector('[data-color-dialog]');
   #|   // Absolute positioning keeps the pane's compositor-driven bounce.
   #|   const pane = owner.closest('[data-editor-scrollport]');
-  #|   const anchored = native && !pane;
+  #|   const anchored = native && !pane && !pasteOptions;
   #|   const { top: topEdge, bottom: bottomEdge, left: leftEdge, right: rightEdge, vertical } = overlayViewport(pane);
   #|   const parent = owner.parentElement;
   #|   if(!anchor?.isConnected){anchor=document.createElement('span');anchor.className='editor-position-anchor';anchor.dataset.editorAnchor=id;anchor.setAttribute('aria-hidden','true');anchor.style.anchorName=name;parent.prepend(anchor);}
@@ -209,7 +211,7 @@ extern "js" fn attach_floating(
   #|   for(const [property,value] of Object.entries({left:anchorLeft-base.left+parent.scrollLeft,top:rect.top-base.top+parent.scrollTop,width:anchorRight-anchorLeft,height:rect.bottom-rect.top}))set(anchor,property,`${Math.round(value*64)/64}px`);
   #|   const gap = 8;
   #|   panel.dataset.positioning = anchored ? 'anchor' : 'fallback';
-  #|   const followsVisibility = selection || panel.hasAttribute('data-link-preview');
+  #|   const followsVisibility = selection || panel.matches('[data-link-preview], [data-paste-options]');
   #|   const offscreen = followsVisibility && (rect.bottom <= topEdge || rect.top >= bottomEdge ||
   #|     rect.right < leftEdge || rect.left >= rightEdge);
   #|   panel.toggleAttribute('data-selection-offscreen', offscreen);
@@ -225,8 +227,12 @@ extern "js" fn attach_floating(
   #|   set(panel,'--editor-panel-width',`${box.width}px`);
   #|   if(!anchored){
   #|     const host=panel.offsetParent,hostBox=host?.getBoundingClientRect()??{left:0,top:0};
-  #|     const top = vertical(rect.top - box.height - gap, rect.bottom + gap, box.height, selection);
-  #|     set(panel,'left',`${Math.max(leftEdge+gap,Math.min(rect.left,rightEdge-box.width-gap))-hostBox.left+(host?.scrollLeft||0)}px`);
+  #|     const top = vertical(rect.top - box.height - gap, rect.bottom + gap, box.height,
+  #|       selection || pasteOptions);
+  #|     const left = pasteOptions
+  #|       ? Math.max(leftEdge + gap, Math.min(Math.min(rightEdge, owner.getBoundingClientRect().right) - box.width - gap, rightEdge - box.width - gap))
+  #|       : Math.max(leftEdge + gap, Math.min(rect.left, rightEdge - box.width - gap));
+  #|     set(panel,'left',`${left-hostBox.left+(host?.scrollLeft||0)}px`);
   #|     set(panel, 'top', `${top - hostBox.top + (host?.scrollTop||0)}px`);
   #|   }
   #|   set(panel,'visibility','visible');

@@ -9,7 +9,9 @@ async function fixture(innerWidths){
  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4504');await surface.click();await page.keyboard.press('ControlOrMeta+a');
  await surface.evaluate((el,widths)=>{const data=new DataTransfer();data.setData('text/html','<table><colgroup><col data-ourdocs-column-width="160"><col data-ourdocs-column-width="520"><col data-ourdocs-column-width="400"></colgroup><tr><td>Outer left</td><td><table><colgroup>'+widths.map(width=>'<col data-ourdocs-column-width="'+width+'">').join('')+'</colgroup><tr><td>Inner left</td><td>Inner right</td></tr></table></td><td>Outer right</td></tr></table>');el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));},innerWidths);
  await surface.locator('[data-table-id]').nth(1).waitFor();
+ if(await page.locator('[data-paste-options]').count()){await page.keyboard.press('Escape');await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));}
  const outer=surface.locator(':scope > [data-table-id] > .blocks-table-scroller'),inner=surface.locator('[data-table-id] [data-table-id] > .blocks-table-scroller');
+ await outer.evaluate(el=>el.scrollLeft=0);await inner.evaluate(el=>el.scrollLeft=0);
  return{outer,inner};
 }
 async function wheel(inner,delta){const rect=await inner.boundingBox();await page.mouse.move(rect.x+Math.min(100,rect.width/2),rect.y+rect.height/2);await page.mouse.wheel(delta,0);await page.waitForTimeout(160);}

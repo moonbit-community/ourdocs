@@ -343,6 +343,41 @@ extern "js" fn register(
   #|      if (rect.left < viewport.left) body.scrollLeft += rect.left - viewport.left - 4;
   #|      else if (rect.right > viewport.right) body.scrollLeft += rect.right - viewport.right + 4;
   #|    };
+  #|    const revealPastedCaret = entry => {
+  #|      const { focus } = entry.state;
+  #|      const leaf = entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length);
+  #|      const block = leafElement(entry, leaf?.id);
+  #|      if (!block || foldedContent(block)) return;
+  #|      const inset = 8;
+  #|      const nearest = (start, end, min, max) => {
+  #|        if (start < min) return start - min - inset;
+  #|        if (end > max) return Math.min(start - min, end - max + inset);
+  #|        return 0;
+  #|      };
+  #|      const scrollable = /^(auto|scroll)$/;
+  #|      const root = document.scrollingElement;
+  #|      // Inner scrollports move the caret before the outer ones measure it.
+  #|      for (let port = block.parentElement; port && port !== root; port = port.parentElement) {
+  #|        const style = getComputedStyle(port);
+  #|        const x = port.scrollWidth > port.clientWidth && scrollable.test(style.overflowX);
+  #|        const y = port.scrollHeight > port.clientHeight && scrollable.test(style.overflowY);
+  #|        if (!x && !y) continue;
+  #|        const caret = caretRect(entry, focus);
+  #|        const frame = port.getBoundingClientRect();
+  #|        const left = frame.left + port.clientLeft, top = frame.top + port.clientTop;
+  #|        const bounds = port === codeScroll(block) ? codeViewport(port) :
+  #|          { left, top, right: left + port.clientWidth, bottom: top + port.clientHeight };
+  #|        const dx = x ? nearest(caret.left, caret.right, bounds.left, bounds.right) : 0;
+  #|        const dy = y ? nearest(caret.top, caret.bottom, bounds.top, bounds.bottom) : 0;
+  #|        if (dx || dy) port.scrollBy({ left: dx, top: dy, behavior: 'instant' });
+  #|      }
+  #|      const caret = caretRect(entry, focus);
+  #|      const viewport = window.visualViewport;
+  #|      const left = viewport?.offsetLeft ?? 0, top = viewport?.offsetTop ?? 0;
+  #|      const dx = nearest(caret.left, caret.right, left, left + (viewport?.width ?? document.documentElement.clientWidth));
+  #|      const dy = nearest(caret.top, caret.bottom, top, top + (viewport?.height ?? document.documentElement.clientHeight));
+  #|      if (dx || dy) window.scrollBy({ left: dx, top: dy, behavior: 'instant' });
+  #|    };
   #|    const fitCodeChrome = source => {
   #|      const body = codeScroll(source);
   #|      if (!body?.offsetHeight) return;
@@ -763,6 +798,16 @@ extern "js" fn register(
   #|    };
   #|    const paint = entry => {
   #|      if (!entry.element || entry.disposed) return;
+  #|      const pendingPaste = entry.pendingPasteReveal;
+  #|      if (pendingPaste && matchesRender(entry)) {
+  #|        entry.pendingPasteReveal = null;
+  #|        const { anchor, focus, text } = entry.state;
+  #|        if (manager.active === entry && (document.activeElement === entry.element || chromeOwnsFocus(entry)) &&
+  #|            anchor === focus && anchor === pendingPaste.anchor && text === pendingPaste.text && !manager.composing) {
+  #|          revealPastedCaret(entry);
+  #|          entry.revealCodeFocus = false;
+  #|        }
+  #|      }
   #|      if (entry.revealCodeFocus && matchesRender(entry)) {
   #|        entry.revealCodeFocus = false;
   #|        if (document.activeElement === entry.element) revealCodeCaret(entry);
@@ -2024,6 +2069,12 @@ extern "js" fn register(
   #|    manager.finish = id => { const entry = manager.entries.get(id); if (entry) finishComposition(entry); };
   #|    manager.scrollAtEdge = (id, y, inset, step) => scrollAtEdge(manager.entries.get(id), y, inset, step);
   #|    manager.focus = id => { const entry = manager.entries.get(id); if (!entry?.element || entry.inputLocks.size) return; entry.element.focus({ preventScroll: true }); activate(entry); };
+  #|    manager.revealPaste = id => {
+  #|      const entry = manager.entries.get(id);
+  #|      if (!entry?.element || entry.disposed || entry.inputLocks.size) return;
+  #|      entry.pendingPasteReveal = entry.state;
+  #|      schedule(entry);
+  #|    };
   #|    manager.selectCodeContents = id => {
   #|      const entry = manager.entries.get(id);
   #|      return !!entry && selectCodeContents(entry);
@@ -2107,6 +2158,11 @@ extern "js" fn finish_bridge(id : String) -> Unit =
 ///|
 extern "js" fn focus_bridge(id : String) -> Unit =
   #|(id) => document[Symbol.for('ourdocs.blocks.input.v1')]?.focus(id)
+
+///|
+/// Reveal the active text caret after the committed paste has rendered.
+pub extern "js" fn reveal_paste_caret(id : String) -> Unit =
+  #|(id) => document[Symbol.for('ourdocs.blocks.input.v1')]?.revealPaste(id)
 
 ///|
 extern "js" fn dispose(bridge : Bridge) -> Unit =

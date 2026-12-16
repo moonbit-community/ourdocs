@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium, webkit } from 'playwright';
-import { chooseBlockType } from './editor-test-actions.mjs';
+import { chooseBlockType, openBlockActions } from './editor-test-actions.mjs';
 
 const engine = process.env.OURDOCS_EDITOR_BROWSER || 'chromium';
 const compatibility = process.env.OURDOCS_EDITOR_POLYFILL === '1';
@@ -70,6 +70,16 @@ async function copy(cut = false) {
 }
 async function text(panel = left) {
   return surface(panel).locator('[data-block-id]').evaluateAll(nodes => nodes.map(node => node.textContent.replace(/\n/g, '\u2028')).join('\n'));
+}
+const pasteOptions = () => left.locator('[data-paste-options]');
+async function caretInView(panel = left) {
+  return surface(panel).evaluate(element => {
+    const caret = element.parentElement.querySelector('[data-blocks-caret]');
+    const rect = caret.getBoundingClientRect();
+    const pane = element.closest('[data-editor-scrollport]')?.getBoundingClientRect();
+    return !caret.hidden && rect.height > 0 && rect.top >= Math.max(0, pane?.top ?? 0) &&
+      rect.bottom <= Math.min(innerHeight, pane?.bottom ?? innerHeight) + 1;
+  });
 }
 async function converged() {
   await page.waitForFunction(() => {
@@ -393,6 +403,118 @@ try {
   check(await text() === '\none\u2028two\n\n  code\u2028line\n\ncell', 'empty headings paragraphs preformatted whitespace and empty table cells retain their boundaries');
   await reset(); await paste({ 'text/html': fixture, 'text/plain': 'plain only' }, left, true);
   check(await text() === 'plain only' && await surface(left).locator('ol,strong').count() === 0, 'paste as plain text bypasses both rich formats');
+  await reset();
+  const ordinaryText = 'Use snake_case_name, issue #42, and x * y.';
+  await paste({ 'text/plain': ordinaryText });
+  check(await pasteOptions().count() === 0 && await text() === ordinaryText,
+    'ordinary punctuation and identifiers do not offer Markdown interpretation');
+  await reset();
+  await paste({ 'text/plain': 'A long wrapped paragraph with no Markdown syntax '.repeat(180).trimEnd() });
+  check(await caretInView(), 'pasting a tall paragraph scrolls its last visual line into view');
+  await reset();
+  const longMarkdown = '# A heading\n' + '\n'.repeat(65) + '**The end**';
+  await paste({ 'text/plain': longMarkdown });
+  check(await caretInView() && await pasteOptions().isVisible(),
+    'a long default paste reveals the caret and its paste options');
+  await pasteOptions().getByRole('button', { name: 'Paste as Markdown' }).click();
+  await frames(page);
+  check(await surface(left).locator('strong').textContent() === 'The end' && await caretInView(),
+    'the caret stays visible when choosing Markdown moves it back up the document');
+  await reset();
+  await paste({ 'text/plain': '# A title\n- one\n- **two**' });
+  await pasteOptions().waitFor();
+  check(await surface(left).locator('h1').count() === 0 && await text() === '# A title\n- one\n- **two**',
+    'Markdown candidates appear after the default literal paste');
+  await pasteOptions().getByRole('button', { name: 'Paste as Markdown' }).click();
+  await frames(page);
+  check(await text() === 'A title\none\ntwo' && await surface(left).locator('h1').count() === 1 &&
+    await surface(left).locator('ul > li').count() === 2 && await surface(left).locator('strong').textContent() === 'two',
+    'Markdown choice replaces the default paste with parsed structure and marks');
+  await page.keyboard.press('ControlOrMeta+z'); await frames(page);
+  check(await text() === '', 'one undo restores the content from before choosing Markdown');
+  await reset();
+  await paste({ 'text/html': '<p><strong>formatted</strong></p>', 'text/plain': 'formatted' });
+  await pasteOptions().waitFor();
+  await pasteOptions().getByRole('button', { name: 'Paste as plain text' }).click();
+  await frames(page);
+  check(await text() === 'formatted' && await surface(left).locator('strong').count() === 0,
+    'plain-text choice replaces rich pasted content and strips formatting');
+  await page.keyboard.press('ControlOrMeta+z'); await frames(page);
+  check(await text() === '', 'one undo restores content from before choosing plain text');
+  await reset('left replace right'); await select(0, 5, 0, 12);
+  await paste({ 'text/plain': '**bold**' });
+  await pasteOptions().waitFor();
+  await pasteOptions().getByRole('button', { name: 'Paste as Markdown' }).click();
+  await frames(page);
+  check(await text() === 'left bold right' && await surface(left).locator('strong').textContent() === 'bold',
+    'inline Markdown replaces the original selection without changing surrounding text');
+  check(await surface(left).evaluate(element => document.activeElement === element),
+    'choosing a paste format returns focus to the editor');
+  await page.keyboard.press('ControlOrMeta+z'); await frames(page);
+  check(await text() === 'left replace right', 'undo restores the original selected text');
+  await reset();
+  const rawHtmlMarkdown = '**bold**\n\n<div>keep this text</div>\n\nDone';
+  await paste({ 'text/plain': rawHtmlMarkdown });
+  check(await pasteOptions().count() === 0 && await text() === rawHtmlMarkdown,
+    'Markdown choice is suppressed when conversion would drop raw HTML blocks');
+  await reset();
+  await paste({ 'text/plain': '- parent\n- child' });
+  await pasteOptions().waitFor();
+  await pasteOptions().getByRole('button', { name: 'Paste as Markdown' }).click();
+  await frames(page);
+  await select(1, (await text()).split('\n')[1].length);
+  await paste({ 'text/plain': '**nested**' });
+  await pasteOptions().waitFor();
+  await page.keyboard.press('Tab');
+  await frames(page);
+  check(await surface(left).locator('ul > li > ul > li').count() === 1 &&
+    (await text()).includes('child**nested**') && await pasteOptions().count() === 0,
+    'Tab indents the current list item while its paste options are open');
+  await reset();
+  await paste({ 'text/html': '<table><tr><td>Cell</td><td>Next</td></tr></table>' });
+  await select(0, 4);
+  await paste({ 'text/plain': '**cell**' });
+  await pasteOptions().waitFor();
+  await page.keyboard.press('Tab');
+  await frames(page);
+  check(await pasteOptions().count() === 0 && await surface(left).evaluate(element => {
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
+    const leaf = entry.state.leaves.find(leaf => leaf.start === entry.state.focus);
+    return leaf?.text === 'Next';
+  }), 'Tab keeps its table-cell navigation command while paste options are open');
+  await reset();
+  await paste({ 'text/plain': '# A title\n- one' });
+  await pasteOptions().waitFor();
+  await page.keyboard.press('Tab');
+  const invalidatedMenu = pasteOptions();
+  await surface(page.locator('[data-editor-panel="editor.right"]')).evaluate(element => {
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
+    const leaf = entry.state.leaves.at(-1);
+    const offset = leaf.start + leaf.text.length;
+    const text = ' remote';
+    entry.callback(JSON.stringify({ kind: 'text', start: offset, end: offset, text, anchor: offset + text.length, focus: offset + text.length }));
+  });
+  await converged();
+  await invalidatedMenu.waitFor({ state: 'hidden' });
+  await frames(page);
+  check(await surface(left).evaluate(element => document.activeElement === element),
+    'closing invalid paste options returns keyboard focus to the editor');
+  await reset('left replace right'); await select(0, 18);
+  await paste({ 'text/plain': ' **literal**' });
+  await pasteOptions().waitFor();
+  await page.keyboard.press('Escape'); await frames(page);
+  check(await pasteOptions().count() === 0 && await text() === 'left replace right **literal**',
+    'Escape dismisses paste options and preserves the literal paste');
+  await reset();
+  await paste({ 'text/plain': '1. first\n2. second' });
+  await pasteOptions().waitFor();
+  await page.keyboard.press('Tab');
+  check(await pasteOptions().getByRole('button', { name: 'Paste as Markdown' }).evaluate(button => document.activeElement === button),
+    'Tab moves focus from the editor into the paste options');
+  await page.keyboard.press('Enter');
+  await frames(page);
+  check(await surface(left).locator('ol > li').count() === 2 && await text() === 'first\nsecond',
+    'ordered-list prefixes trigger a Markdown paste option');
   await reset('-'); await select(0, 1); await paste({ 'text/plain': ' ' });
   check(await text() === '- ' && await surface(left).locator('ul').count() === 0, 'plain paste does not trigger a typed Markdown shortcut');
   await reset('Alpha\nBeta\nGamma'); await select(2, 2, 0, 2);
@@ -469,7 +591,7 @@ try {
   await writeFile(resolve(output, 'result.json'), JSON.stringify({ engine, compatibility, assertions, systemClipboard: engine === 'chromium' }, null, 2));
   console.log('Clipboard acceptance: ' + assertions + ' assertions passed (' + engine + (compatibility ? ', fallback' : '') + ')');
 } catch (error) {
-  await writeFile(resolve(output, 'failure.html'), await page.content()).catch(() => {});
+  await writeFile(resolve(output, 'failure.html'), await page.content().catch(() => '')).catch(() => {});
   await page.screenshot({ path: resolve(output, 'failure.png'), fullPage: true }).catch(() => {});
   throw error;
 } finally { await browser.close(); }

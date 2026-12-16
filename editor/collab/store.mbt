@@ -1677,7 +1677,10 @@ fn Store::diff(self : Store, remote : Bytes) -> Result[Bytes, String] {
 }
 
 ///|
-fn Store::receive(self : Store, update : Bytes) -> Result[Unit, String] {
+fn Store::receive(
+  self : Store,
+  update : Bytes,
+) -> Result[@yrs.Transaction, String] {
   self.order_replay = None
   if self.indexes_text {
     self.prior_entries = self.entry_cache
@@ -1686,10 +1689,15 @@ fn Store::receive(self : Store, update : Bytes) -> Result[Unit, String] {
   defer {
     self.prior_entries = None
   }
-  try {
-    self.doc.transact(_ => self.doc.apply_update_v1(update), origin=b"remote")
-    Ok(())
-  } catch {
+  Ok(
+    self.doc.transact(
+      transaction => {
+        self.doc.apply_update_v1(update)
+        transaction
+      },
+      origin=b"remote",
+    ),
+  ) catch {
     _ => Err("Invalid collaborative update.")
   }
 }

@@ -43,6 +43,8 @@ pub fn remember_clipboard(String) -> Unit
 
 pub fn resolve_clipboard_images(@core.Fragment, Map[String, @core.ImageAttributes]) -> @core.Fragment
 
+pub fn reveal_paste_caret(String) -> Unit
+
 pub fn safe_clipboard_fragment(@core.Fragment, @core.Document) -> @core.Fragment
 
 pub fn selection_bounds(String) -> String
@@ -164,6 +166,9 @@ pub(all) struct Editor {
   grid_clipboard : (String, FixedArray[ImageFile], (@cmd.Cmd) -> Unit) -> String
   copy_grid_fragment : (@core.Fragment, @cmd.Emit[Bool]) -> @cmd.Cmd
   paste_grid_content : (String, Array[String], Array[String], ClipboardContent) -> @cmd.Cmd
+  paste_choice : (String, Int32) -> @cmd.Cmd
+  paste_choice_valid : (Int32) -> Bool
+  paste_choice_cancel : (Int32) -> @cmd.Cmd
 }
 pub fn Editor::command(Self, @core.Command) -> @cmd.Cmd
 pub fn Editor::commands(Self, Array[@core.Command]) -> @cmd.Cmd
@@ -216,7 +221,7 @@ pub fn ImagePlacement::equal(Self, Self) -> Bool
 pub fn ImagePlacement::not_equal(Self, Self) -> Bool
 pub fn ImagePlacement::reference(Self) -> String
 
-#derive(@json.FromJson)
+#derive(@json.FromJson, @json.ToJson)
 pub(all) struct InputEvent {
   kind : String
   start : Int32
@@ -226,8 +231,17 @@ pub(all) struct InputEvent {
   focus : Int32
   inside_code : Bool?
   empty_code_side : String?
+  paste_options : PasteOptions?
 }
 pub fn InputEvent::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(Eq, @json.FromJson, @json.ToJson)
+pub(all) struct PasteOptions {
+  token : Int32
+  offset : Int32
+  plain : Bool
+  markdown : Bool
+}
 
 #derive(Eq)
 pub(all) struct TableLabels {

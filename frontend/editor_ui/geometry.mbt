@@ -150,6 +150,29 @@ extern "js" fn attach_chrome(
   #|    const colorDialog=document.querySelector('[data-editor-ui="'+id+'"] [data-color-dialog]');
   #|    const owner = inside(event.target)||colorDialog?.contains(event.target);
   #|    if (!owner) return;
+  #|    if (event.key === 'Tab' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && event.target === surface()) {
+  #|      const choice = root()?.querySelector('[data-paste-choice]');
+  #|      const entry = input?.entries.get(id);
+  #|      const { anchor, focus } = entry?.state || {};
+  #|      const start = Math.min(anchor, focus), end = Math.max(anchor, focus);
+  #|      const selected = Number.isInteger(anchor) && Number.isInteger(focus)
+  #|        ? entry.state.leaves.filter(leaf => start === end
+  #|            ? focus >= leaf.start && focus <= leaf.start + leaf.text.length
+  #|            : leaf.start < end && leaf.start + leaf.text.length >= start)
+  #|        : [];
+  #|      const focusedLeaf = entry?.state.leaves.find(leaf => focus >= leaf.start && focus <= leaf.start + leaf.text.length);
+  #|      const editable = !entry?.state.readOnly;
+  #|      const listCommand = editable && selected.length && selected.every(leaf => leaf.list);
+  #|      const selectionInList = selected.some(leaf => leaf.list);
+  #|      const codeCommand = editable && focusedLeaf?.code && !focusedLeaf.table_cell;
+  #|      const tableCommand = editable && focusedLeaf?.table_cell;
+  #|      if (!listCommand && !selectionInList && !codeCommand && !tableCommand && choice?.getClientRects().length && getComputedStyle(choice).visibility === 'visible') {
+  #|        event.preventDefault();
+  #|        event.stopImmediatePropagation();
+  #|        choice.focus({ preventScroll: true });
+  #|        return;
+  #|      }
+  #|    }
   #|    const picker = root()?.querySelector('[data-emoji-picker]');
   #|    if (picker && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
   #|      const button = event.target.closest?.('[data-emoji-value]');

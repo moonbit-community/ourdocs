@@ -36,6 +36,8 @@ try{
  await select(6,10);await page.evaluate(()=>window.__toolbarClipboard.read=[{'text/html':'<strong>Rich</strong>','text/plain':'Rich'}]);await action('Paste');
  check((await state()).text==='Alpha Rich','paste replaces the captured selection through the rich fragment importer');
  check(await surface.locator('strong').last().innerText()==='Rich','paste preserves applicable rich marks');
+ await panel.getByRole('group',{name:'Paste options'}).getByRole('button',{name:'Paste as plain text'}).click();await frames();
+ check((await state()).text==='Alpha Rich'&&await surface.locator('strong').last().innerText()==='Alpha','toolbar paste offers the same plain-text alternative as native paste');
  await page.keyboard.press('ControlOrMeta+z');await frames();check((await state()).text==='Alpha beta','one undo restores the replaced text');
  await select(0,5);await page.evaluate(()=>{window.__toolbarClipboard.pending=true;window.__toolbarClipboard.release=null;});
  await toolbar.getByRole('button',{name:'Cut',exact:true}).click();await page.waitForFunction(()=>window.__toolbarClipboard.release!==null&&document.querySelector('[data-editor-panel="editor.left"] [data-clipboard-action=cut]')?.disabled);

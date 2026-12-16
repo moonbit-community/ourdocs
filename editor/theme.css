@@ -534,6 +534,8 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 }
 .ui-menu[data-positioning="viewport"] { overflow: visible; }
 .editor-link-popover[data-positioning="viewport"] { overflow: auto; overscroll-behavior: contain; }
+.editor-paste-options { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; }
+.editor-paste-options .editor-tool { white-space: nowrap; }
 .editor-selection-toolbar { display: flex; align-items: center; gap: 2px; padding: 5px; background: var(--ui-overlay-background); border-radius: 6px; box-shadow: var(--ui-overlay-shadow); }
 [data-editor-ui] { anchor-scope: --editor-color-toolbar, --editor-color-trigger; }
 .editor-formatting-stack { width: max-content; background: transparent; box-shadow: none; border-radius: 0; pointer-events: none; anchor-name: --editor-color-toolbar; }

@@ -1063,6 +1063,11 @@ fn State::apply_literal(self : State, command : Command) -> State {
       let (start, end) = selected_bounds(self.current)
       replace_text(self, start, end, text)
     }
+    PastePlainText(_) if self.composing => self
+    PastePlainText(text) => {
+      let (start, end) = selected_bounds(self.current)
+      replace_text(self, start, end, text, insert_marks=[])
+    }
     Insert(text) => {
       let (start, end) = selected_bounds(self.current)
       let active = self.current.document
