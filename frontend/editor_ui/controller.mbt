@@ -457,7 +457,14 @@ fn update_chrome(
       if state.surface is PasteOptions(options) {
         (
           { ..state, surface: Closed, },
-          (editor.paste_choice)(kind, options.token),
+          @rabbita.batch([
+            (editor.paste_choice)(kind, options.token),
+            if chrome_owns_focus(editor.id) {
+              editor.focus
+            } else {
+              @rabbita.none
+            },
+          ]),
         )
       } else {
         (state, @rabbita.none)
