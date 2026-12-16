@@ -152,7 +152,10 @@ extern "js" fn attach_chrome(
   #|    if (!owner) return;
   #|    if (event.key === 'Tab' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && event.target === surface()) {
   #|      const choice = root()?.querySelector('[data-paste-choice]');
-  #|      if (choice?.getClientRects().length && getComputedStyle(choice).visibility === 'visible') {
+  #|      const entry = input?.entries.get(id);
+  #|      const focus = entry?.state.focus;
+  #|      const leaf = Number.isInteger(focus) && entry.state.leaves.find(leaf => focus >= leaf.start && focus <= leaf.start + leaf.text.length);
+  #|      if (!leaf?.tab_command && choice?.getClientRects().length && getComputedStyle(choice).visibility === 'visible') {
   #|        event.preventDefault();
   #|        event.stopImmediatePropagation();
   #|        choice.focus({ preventScroll: true });

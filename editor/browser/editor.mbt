@@ -31,7 +31,9 @@ priv struct WireLeaf {
   id : String
   start : Int32
   text : String
+  kind : @core.TextKind
   list : Bool
+  tab_command : Bool
   language : String
   bracket_matching : Bool
   is_atom : Bool
@@ -111,7 +113,11 @@ fn wire(state : @collab.View) -> String {
       id: leaf.id,
       start: leaf.start,
       text: leaf.text,
+      kind: leaf.kind,
       list: leaf.kind.is_list(),
+      tab_command: leaf.kind.is_list() ||
+      leaf.kind.is_code() ||
+      snapshot.document.table_location(leaf.id) is Some(_),
       is_atom: leaf.kind.is_atomic(),
       mention_spans: if leaf.kind.is_code() {
         []

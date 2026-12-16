@@ -335,7 +335,13 @@ fn update_chrome(
             }
           },
         },
-        position,
+        if state.surface is PasteOptions(_) &&
+          next == Closed &&
+          chrome_owns_focus(editor.id) {
+          editor.focus
+        } else {
+          position
+        },
       )
     }
     Input(event) => {
@@ -348,7 +354,14 @@ fn update_chrome(
           return ({ ..state, surface: PasteOptions(options), }, position)
         }
         if state.surface is PasteOptions(_) {
-          return ({ ..state, surface: Closed, }, position)
+          return (
+            { ..state, surface: Closed, },
+            if chrome_owns_focus(editor.id) {
+              editor.focus
+            } else {
+              position
+            },
+          )
         }
       }
       if state.surface is PasteOptions(options) &&
@@ -358,7 +371,14 @@ fn update_chrome(
         ) {
         return (
           { ..state, surface: Closed, },
-          (editor.paste_choice_cancel)(options.token),
+          @rabbita.batch([
+            (editor.paste_choice_cancel)(options.token),
+            if chrome_owns_focus(editor.id) {
+              editor.focus
+            } else {
+              position
+            },
+          ]),
         )
       }
       if state.surface is LinkEditor(_, _, _) ||

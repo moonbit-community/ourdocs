@@ -36,6 +36,18 @@ fn markdown_clipboard_fragment(text : String) -> @core.Fragment? {
     }
   }
   guard block_signal(doc.block) else { return None }
+  fn has_raw_html(block : @cmark.Block) -> Bool {
+    match block {
+      HtmlBlock(_) => true
+      Blocks(items) => items.v.iter().any(has_raw_html)
+      BlockQuote(item) => has_raw_html(item.v.block)
+      List(item) =>
+        item.v.items.iter().any(list_item => has_raw_html(list_item.v.block))
+      ExtFootnoteDefinition(item) => has_raw_html(item.v.block)
+      _ => false
+    }
+  }
+  guard !has_raw_html(doc.block) else { return None }
   let html = @cmark_html.from_doc(doc, safe=true) catch { _ => return None }
   // Keep inline-only Markdown inline when pasting in the middle of prose.
   html_fragment(html).bind(fragment => {

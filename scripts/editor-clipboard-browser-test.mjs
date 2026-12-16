@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium, webkit } from 'playwright';
-import { chooseBlockType } from './editor-test-actions.mjs';
+import { chooseBlockType, openBlockActions } from './editor-test-actions.mjs';
 
 const engine = process.env.OURDOCS_EDITOR_BROWSER || 'chromium';
 const compatibility = process.env.OURDOCS_EDITOR_POLYFILL === '1';
@@ -452,7 +452,54 @@ try {
     'choosing a paste format returns focus to the editor');
   await page.keyboard.press('ControlOrMeta+z'); await frames(page);
   check(await text() === 'left replace right', 'undo restores the original selected text');
-  await select(0, 18);
+  await reset();
+  const rawHtmlMarkdown = '**bold**\n\n<div>keep this text</div>\n\nDone';
+  await paste({ 'text/plain': rawHtmlMarkdown });
+  check(await pasteOptions().count() === 0 && await text() === rawHtmlMarkdown,
+    'Markdown choice is suppressed when conversion would drop raw HTML blocks');
+  await reset();
+  await paste({ 'text/plain': '- parent\n- child' });
+  await pasteOptions().waitFor();
+  await pasteOptions().getByRole('button', { name: 'Paste as Markdown' }).click();
+  await frames(page);
+  await select(1, (await text()).split('\n')[1].length);
+  await paste({ 'text/plain': '**nested**' });
+  await pasteOptions().waitFor();
+  await page.keyboard.press('Tab');
+  await frames(page);
+  check(await surface(left).locator('ul > li > ul > li').count() === 1 &&
+    (await text()).includes('child**nested**') && await pasteOptions().count() === 0,
+    'Tab indents the current list item while its paste options are open');
+  await reset();
+  await paste({ 'text/html': '<table><tr><td>Cell</td><td>Next</td></tr></table>' });
+  await select(0, 4);
+  await paste({ 'text/plain': '**cell**' });
+  await pasteOptions().waitFor();
+  await page.keyboard.press('Tab');
+  await frames(page);
+  check(await pasteOptions().count() === 0 && await surface(left).evaluate(element => {
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
+    const leaf = entry.state.leaves.find(leaf => leaf.start === entry.state.focus);
+    return leaf?.text === 'Next';
+  }), 'Tab keeps its table-cell navigation command while paste options are open');
+  await reset();
+  await paste({ 'text/plain': '# A title\n- one' });
+  await pasteOptions().waitFor();
+  await page.keyboard.press('Tab');
+  const invalidatedMenu = pasteOptions();
+  await surface(page.locator('[data-editor-panel="editor.right"]')).evaluate(element => {
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
+    const leaf = entry.state.leaves.at(-1);
+    const offset = leaf.start + leaf.text.length;
+    const text = ' remote';
+    entry.callback(JSON.stringify({ kind: 'text', start: offset, end: offset, text, anchor: offset + text.length, focus: offset + text.length }));
+  });
+  await converged();
+  await invalidatedMenu.waitFor({ state: 'hidden' });
+  await frames(page);
+  check(await surface(left).evaluate(element => document.activeElement === element),
+    'closing invalid paste options returns keyboard focus to the editor');
+  await reset('left replace right'); await select(0, 18);
   await paste({ 'text/plain': ' **literal**' });
   await pasteOptions().waitFor();
   await page.keyboard.press('Escape'); await frames(page);
