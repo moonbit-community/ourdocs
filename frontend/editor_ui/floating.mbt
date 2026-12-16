@@ -229,8 +229,10 @@ extern "js" fn attach_floating(
   #|     const host=panel.offsetParent,hostBox=host?.getBoundingClientRect()??{left:0,top:0};
   #|     const top = vertical(rect.top - box.height - gap, rect.bottom + gap, box.height,
   #|       selection || pasteOptions);
-  #|     const right = pasteOptions ? Math.min(rightEdge, owner.getBoundingClientRect().right) : rect.left;
-  #|     set(panel,'left',`${Math.max(leftEdge+gap,Math.min(right-box.width-gap,rightEdge-box.width-gap))-hostBox.left+(host?.scrollLeft||0)}px`);
+  #|     const left = pasteOptions
+  #|       ? Math.max(leftEdge + gap, Math.min(Math.min(rightEdge, owner.getBoundingClientRect().right) - box.width - gap, rightEdge - box.width - gap))
+  #|       : Math.max(leftEdge + gap, Math.min(rect.left, rightEdge - box.width - gap));
+  #|     set(panel,'left',`${left-hostBox.left+(host?.scrollLeft||0)}px`);
   #|     set(panel, 'top', `${top - hostBox.top + (host?.scrollTop||0)}px`);
   #|   }
   #|   set(panel,'visibility','visible');
