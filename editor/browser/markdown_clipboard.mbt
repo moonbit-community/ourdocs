@@ -43,8 +43,8 @@ fn markdown_clipboard_fragment(text : String) -> @core.Fragment? {
       Emphasis(item) | StrongEmphasis(item) =>
         has_raw_html_inline(item.v.inline)
       Link(item) | Image(item) => has_raw_html_inline(item.v.text)
+      Autolink(_) | CodeSpan(_) | ExtMathSpan(_) | Text(_) | Break(_) => false
       ExtStrikethrough(item) => has_raw_html_inline(item.v.0)
-      _ => false
     }
   }
   fn has_raw_html(block : @cmark.Block) -> Bool {
