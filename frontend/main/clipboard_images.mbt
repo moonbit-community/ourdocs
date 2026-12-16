@@ -46,7 +46,8 @@ fn Images::paste_clipboard_images(
       self.session.dispatch(PasteTableCells(table, rows, columns, content))
   }
   let inserted = Set([])
-  for leaf in self.session.view().snapshot.document.leaves() {
+  let document = self.session.view().snapshot.document
+  for leaf in document.leaves() {
     if leaf.kind is Image(attrs) {
       inserted.insert(attrs.attachment_id)
     }
@@ -58,7 +59,19 @@ fn Images::paste_clipboard_images(
     }
   }
   self.notice = ""
-  self.start_clipboard_image(emit)
+  let upload = self.start_clipboard_image(emit)
+  if placement is TextSelection(_, _) && document != view.snapshot.document {
+    let editor_id = self.editor_id
+    @rabbita.batch([
+      upload,
+      @cmd.custom_cmd(
+        _ => @browser.reveal_paste_caret(editor_id),
+        kind=@cmd.after_render,
+      ),
+    ])
+  } else {
+    upload
+  }
 }
 
 ///|

@@ -7,6 +7,8 @@ import {
   "moonbit-community/rabbita/cmd",
   "moonbit-community/rabbita/sub",
   "moonbitlang/core/json",
+  "moonbit-community/cmark/cmark",
+  "moonbit-community/cmark/cmark_html",
 }
 
 supported_targets = "js"

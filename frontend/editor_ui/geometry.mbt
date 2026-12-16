@@ -150,6 +150,15 @@ extern "js" fn attach_chrome(
   #|    const colorDialog=document.querySelector('[data-editor-ui="'+id+'"] [data-color-dialog]');
   #|    const owner = inside(event.target)||colorDialog?.contains(event.target);
   #|    if (!owner) return;
+  #|    if (event.key === 'Tab' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && event.target === surface()) {
+  #|      const choice = root()?.querySelector('[data-paste-choice]');
+  #|      if (choice?.getClientRects().length && getComputedStyle(choice).visibility === 'visible') {
+  #|        event.preventDefault();
+  #|        event.stopImmediatePropagation();
+  #|        choice.focus({ preventScroll: true });
+  #|        return;
+  #|      }
+  #|    }
   #|    const picker = root()?.querySelector('[data-emoji-picker]');
   #|    if (picker && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
   #|      const button = event.target.closest?.('[data-emoji-value]');

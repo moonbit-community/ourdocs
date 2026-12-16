@@ -209,6 +209,12 @@ pub fn chrome(
             link_popover(state, language, emit)
           LinkPreview(block, offset, address) =>
             link_preview(block, offset, address, language, emit)
+          PasteOptions(options) =>
+            paste_options(
+              options,
+              language,
+              emit.map(kind => PasteChoice(kind)),
+            )
           _ => @html.nothing
         }
       },
@@ -254,6 +260,8 @@ fn update_chrome(
         ""
       }
       let next = match state.surface {
+        PasteOptions(options) if (editor.paste_choice_valid)(options.token) =>
+          state.surface
         TodoDueEditor(block, _) =>
           if snapshot.document.block(block) is Some(Text(_, kind, _)) &&
             kind.is_todo() {
@@ -334,6 +342,25 @@ fn update_chrome(
       if is_composing(editor.id) {
         return ({ ..state, surface: Closed, }, position)
       }
+      if event.kind == "paste-options" {
+        if event.paste_options is Some(options) &&
+          (editor.paste_choice_valid)(options.token) {
+          return ({ ..state, surface: PasteOptions(options), }, position)
+        }
+        if state.surface is PasteOptions(_) {
+          return ({ ..state, surface: Closed, }, position)
+        }
+      }
+      if state.surface is PasteOptions(options) &&
+        (
+          !(editor.paste_choice_valid)(options.token) ||
+          (event.kind == "blur" && !chrome_owns_focus(editor.id))
+        ) {
+        return (
+          { ..state, surface: Closed, },
+          (editor.paste_choice_cancel)(options.token),
+        )
+      }
       if state.surface is LinkEditor(_, _, _) ||
         state.surface is InlineEditor(_, _) ||
         state.surface is MathBlockEditor(_) ||
@@ -406,6 +433,15 @@ fn update_chrome(
           },
         ]),
       )
+    PasteChoice(kind) =>
+      if state.surface is PasteOptions(options) {
+        (
+          { ..state, surface: Closed, },
+          (editor.paste_choice)(kind, options.token),
+        )
+      } else {
+        (state, @rabbita.none)
+      }
     Menu(event) => {
       if event is Preview(block) {
         if is_composing(editor.id) {
@@ -626,7 +662,8 @@ fn update_chrome(
             state.surface is SelectionMenu(_) ||
             state.surface is Selection ||
             state.surface is EmojiInput(_, _, _, _) ||
-            state.surface is Slash(_, _, _, _)) &&
+            state.surface is Slash(_, _, _, _) ||
+            state.surface is PasteOptions(_)) &&
             event.offset is Some(offset) &&
             hovered_link_range(snapshot, event.block, offset, event.target)
             is Some(_) else {
@@ -661,17 +698,27 @@ fn update_chrome(
           }
         "unhover" => ({ ..state, hovered: "", }, @rabbita.none)
         "outside" | "escape" =>
-          (
-            { ..state, surface: Closed, dismissed: selection_key(snapshot), },
-            if event.kind == "escape" && is_empty_code_selected(editor.id) {
-              let at = snapshot.document.offset_of(snapshot.selection.focus)
-              editor.command(Select(at, at))
-            } else if event.kind == "escape" {
-              editor.focus
+          if state.surface is PasteOptions(options) {
+            let cancel = (editor.paste_choice_cancel)(options.token)
+            let command = if event.kind == "escape" {
+              @rabbita.batch([cancel, editor.focus])
             } else {
-              @rabbita.none
-            },
-          )
+              cancel
+            }
+            ({ ..state, surface: Closed, }, command)
+          } else {
+            (
+              { ..state, surface: Closed, dismissed: selection_key(snapshot), },
+              if event.kind == "escape" && is_empty_code_selected(editor.id) {
+                let at = snapshot.document.offset_of(snapshot.selection.focus)
+                editor.command(Select(at, at))
+              } else if event.kind == "escape" {
+                editor.focus
+              } else {
+                @rabbita.none
+              },
+            )
+          }
         "link" => execute_action(editor, state, "link")
         "todo-due" => execute_action(editor, state, "todo-due:" + event.block)
         "choose-emoji" =>

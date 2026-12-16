@@ -1,0 +1,49 @@
+///|
+/// Only explicit Markdown structure is evidence of intent. Paragraph wrapping,
+/// entities, raw HTML, and indentation alone are common in ordinary text.
+fn markdown_clipboard_fragment(text : String) -> @core.Fragment? {
+  guard !text.is_empty() &&
+    text.length() <= @core.clipboard_limit &&
+    text.contains_any(chars="#<>*_+-.~`[]|=)") else {
+    return None
+  }
+  let doc = @cmark.Doc::from_string(
+    text,
+    strict=false,
+    layout=false,
+    locs=false,
+  )
+  fn inline_signal(inline : @cmark.Inline) -> Bool {
+    match inline {
+      Inlines(items) => items.v.iter().any(inline_signal)
+      Emphasis(_)
+      | StrongEmphasis(_)
+      | CodeSpan(_)
+      | Link(_)
+      | Autolink(_)
+      | ExtStrikethrough(_) => true
+      _ => false
+    }
+  }
+  fn block_signal(block : @cmark.Block) -> Bool {
+    match block {
+      Blocks(items) => items.v.iter().any(block_signal)
+      Paragraph(item) => inline_signal(item.v.inline)
+      CodeBlock(item) => item.v.layout is Fenced(_)
+      Heading(_) | List(_) | BlockQuote(_) | ThematicBreak(_) | ExtTable(_) =>
+        true
+      _ => false
+    }
+  }
+  guard block_signal(doc.block) else { return None }
+  let html = @cmark_html.from_doc(doc, safe=true) catch { _ => return None }
+  // Keep inline-only Markdown inline when pasting in the middle of prose.
+  html_fragment(html).bind(fragment => {
+    guard clipboard_has_rich_interpretation(fragment) else { return None }
+    match fragment.blocks {
+      [Text(_, Paragraph, _)] =>
+        Some({ ..fragment, open_start: true, open_end: true, })
+      _ => Some(fragment)
+    }
+  })
+}

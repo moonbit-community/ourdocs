@@ -16,6 +16,32 @@ priv struct ClipboardReply {
   html : String
   text : String
   images : Array[ClipboardImageRequest]
+  options : PasteOptions?
+}
+
+///|
+#derive(Eq, FromJson, ToJson)
+pub(all) struct PasteOptions {
+  token : Int32
+  offset : Int32
+  plain : Bool
+  markdown : Bool
+}
+
+///|
+fn notify_paste_options(id : String, options : PasteOptions?) -> Unit {
+  let event : InputEvent = {
+    kind: "paste-options",
+    start: 0,
+    end: 0,
+    text: "",
+    anchor: 0,
+    focus: 0,
+    inside_code: None,
+    empty_code_side: None,
+    paste_options: options,
+  }
+  notify_input_event(id, @json.ToJson::to_json(event).stringify())
 }
 
 ///|
@@ -32,6 +58,7 @@ let empty_clipboard_reply : ClipboardReply = {
   html: "",
   text: "",
   images: [],
+  options: None,
 }
 
 ///|
@@ -1347,6 +1374,7 @@ pub fn encode_clipboard_fragment(
     } else {
       []
     },
+    options: None,
   }
   .to_json()
   .stringify()
@@ -1382,22 +1410,78 @@ fn clipboard_request(
   if request.kind != "paste" || view.read_only || view.composing {
     return empty.to_json().stringify()
   }
+  let before = view.snapshot
   let fragment = decode_clipboard_fragment(
     request.internal,
     request.html,
     plain=request.plain,
-  )
+  ).map(fragment => safe_clipboard_fragment(fragment, before.document))
+  let text = if request.text.length() <= @core.clipboard_limit {
+    request.text
+  } else {
+    ""
+  }
+  // Commit the default interpretation before looking for alternate formats.
   if fragment is Some(fragment) {
-    session.dispatch(
-      PasteFragment(safe_clipboard_fragment(fragment, view.snapshot.document)),
-    )
-  } else if !request.text.is_empty() &&
-    request.text.length() <= @core.clipboard_limit {
-    session.dispatch(PasteText(request.text))
+    session.dispatch(PasteFragment(fragment))
+  } else if !text.is_empty() {
+    session.dispatch(PasteText(text))
   } else {
     return empty.to_json().stringify()
   }
-  { ..empty, accepted: true, }.to_json().stringify()
+  let accepted = { ..empty, accepted: true, }
+  let after = session.view().snapshot
+  guard !request.plain &&
+    before.document != after.document &&
+    before.supports_inline_formatting() else {
+    return accepted.to_json().stringify()
+  }
+  let rich = fragment.map(clipboard_has_rich_interpretation).unwrap_or(false)
+  let plain_text = if text.is_empty() && rich {
+    fragment.unwrap().plain_text()
+  } else {
+    text
+  }
+  let plain = rich &&
+    !plain_text.is_empty() &&
+    plain_text.length() <= @core.clipboard_limit
+  let markdown = markdown_clipboard_fragment(text).filter(candidate => {
+    fragment.map(default => default.html() != candidate.html()).unwrap_or(true)
+  })
+  guard plain || markdown is Some(_) else {
+    return accepted.to_json().stringify()
+  }
+  let bounds = (
+    before.document.offset_of(before.selection.anchor),
+    before.document.offset_of(before.selection.focus),
+  )
+  let token = session.prepare_paste_choice(
+    bounds,
+    plain?=if plain { Some(plain_text) } else { None },
+    markdown?,
+  )
+  {
+    ..accepted,
+    options: Some({
+      token,
+      offset: after.document.offset_of(after.selection.focus),
+      plain,
+      markdown: markdown is Some(_),
+    }),
+  }
+  .to_json()
+  .stringify()
+}
+
+///|
+fn clipboard_has_rich_interpretation(fragment : @core.Fragment) -> Bool {
+  fragment.blocks.any(block => {
+    match block {
+      Text(_, kind, runs) =>
+        kind != Paragraph || runs.any(run => !run.marks.is_empty())
+      Quote(_, _) | Table(_, _) => true
+    }
+  })
 }
 
 ///|

@@ -64,7 +64,10 @@ pub struct Session {
   mut grouping : Bool
   mut typing : (Double, @core.Point)?
   mut disposed : Bool
+  // private fields
 }
+pub fn Session::cancel_paste_choice(Self, Int32) -> Unit
+pub fn Session::choose_paste(Self, Int32, String) -> Bool
 pub fn Session::clear_history(Self) -> Result[Unit, String]
 pub fn Session::compact_diff(Self, Bytes) -> Result[Bytes, String]
 pub fn Session::destroy(Self) -> Unit
@@ -80,6 +83,8 @@ pub fn Session::join(client_id~ : UInt64, Bytes, read_only? : Bool) -> Result[Se
 pub fn Session::new(client_id~ : UInt64, initial~ : @core.Document, read_only? : Bool) -> Result[Self, String]
 pub fn Session::observe(Self, String, () -> Unit) -> Unit
 pub fn Session::observe_updates(Self, String, (Bytes) -> Unit) -> Unit
+pub fn Session::paste_choice_valid(Self, Int32) -> Bool
+pub fn Session::prepare_paste_choice(Self, (Int32, Int32), plain? : String, markdown? : @core.Fragment) -> Int32
 pub fn Session::receive(Self, Bytes) -> Result[Unit, String]
 pub fn Session::required_schema(Self) -> Int32
 pub fn Session::resolve_selection(Self, Bytes, Bytes) -> @core.Selection?

@@ -23,7 +23,18 @@ pub struct Session {
   mut focused : Bool
   mut grouping : Bool
   mut typing : (Double, @core.Point)?
+  priv mut paste_choice : PasteChoice?
+  priv mut next_paste_choice : Int32
   mut disposed : Bool
+}
+
+///|
+priv struct PasteChoice {
+  token : Int32
+  plain : String?
+  markdown : @core.Fragment?
+  selection : @core.Selection
+  original_bounds : (Int32, Int32)
 }
 
 ///|
@@ -84,6 +95,8 @@ fn make_session(store : Store, client_id : UInt64, read_only : Bool) -> Session 
     focused: false,
     grouping: false,
     typing: None,
+    paste_choice: None,
+    next_paste_choice: 0,
     disposed: false,
   }
 }
@@ -265,6 +278,11 @@ pub fn Session::dispatch(
     }
   }
   self.state = next
+  // The browser may reassert the existing selection after input.
+  if self.paste_choice is Some(_) &&
+    !(command is Select(_, _) && next.snapshot().selection == previous.selection) {
+    self.paste_choice = None
+  }
   // The browser reasserts its selection after each committed text update.
   if !(command is Select(_, _) && selection == previous.selection) {
     self.typing = typing
@@ -291,6 +309,11 @@ pub fn Session::receive(self : Session, update : Bytes) -> Result[Unit, String] 
     self.pending.push(update)
     return Ok(())
   }
+  let previous = if self.paste_choice is Some(_) {
+    Some(self.state.snapshot())
+  } else {
+    None
+  }
   let anchors = self.store.anchors(self.state.snapshot().selection)
   let empty_codes = self.empty_inline_code_anchors()
   match self.store.receive(update) {
@@ -300,6 +323,9 @@ pub fn Session::receive(self : Session, update : Bytes) -> Result[Unit, String] 
         self.store.resolve(anchors),
         empty_codes,
       )
+      if previous is Some(snapshot) && self.state.snapshot() != snapshot {
+        self.paste_choice = None
+      }
       self.publish()
       Ok(())
     }
@@ -361,6 +387,72 @@ pub fn Session::state_vector(self : Session) -> Bytes {
 }
 
 ///|
+/// Offer alternate commands for the immediately preceding clipboard edit.
+pub fn Session::prepare_paste_choice(
+  self : Session,
+  original_bounds : (Int32, Int32),
+  plain? : String,
+  markdown? : @core.Fragment,
+) -> Int32 {
+  self.next_paste_choice += 1
+  let token = self.next_paste_choice
+  self.paste_choice = Some({
+    token,
+    plain,
+    markdown,
+    selection: self.state.snapshot().selection,
+    original_bounds,
+  })
+  token
+}
+
+///|
+/// Undo the default interpretation and replace the original selection. The
+/// new paste becomes the only undo item for this clipboard edit.
+pub fn Session::choose_paste(
+  self : Session,
+  token : Int32,
+  kind : String,
+) -> Bool {
+  guard self.paste_choice_valid(token) && self.paste_choice is Some(choice) else {
+    return false
+  }
+  let command : @core.Command = match kind {
+    "plain" if choice.plain is Some(text) => PastePlainText(text)
+    "markdown" if choice.markdown is Some(fragment) => PasteFragment(fragment)
+    _ => return false
+  }
+  self.paste_choice = None
+  self.dispatch(Undo)
+  let (start, end) = choice.original_bounds
+  self.dispatch(Select(start, end))
+  if self.state.apply(command).operations().is_empty() {
+    self.dispatch(Redo)
+    return false
+  }
+  self.dispatch(command)
+  true
+}
+
+///|
+pub fn Session::paste_choice_valid(self : Session, token : Int32) -> Bool {
+  self.paste_choice is Some(choice) &&
+  choice.token == token &&
+  !self.disposed &&
+  !self.state.is_read_only() &&
+  !self.state.is_composing() &&
+  self.store.can_undo() &&
+  self.state.snapshot().selection == choice.selection
+}
+
+///|
+pub fn Session::cancel_paste_choice(self : Session, token : Int32) -> Unit {
+  if self.paste_choice is Some(choice) && choice.token == token {
+    self.paste_choice = None
+  }
+}
+
+///|
 pub fn Session::diff(self : Session, vector : Bytes) -> Result[Bytes, String] {
   self.store.diff(vector)
 }
@@ -393,6 +485,7 @@ pub fn Session::clear_history(self : Session) -> Result[Unit, String] {
   if self.state.is_composing() {
     return Err("Finish composition before clearing history.")
   }
+  self.paste_choice = None
   self.store.clear_history()
   self.typing = None
   self.publish()
@@ -405,6 +498,7 @@ pub fn Session::destroy(self : Session) -> Unit {
     return
   }
   self.disposed = true
+  self.paste_choice = None
   self.peers.clear()
   self.listeners.clear()
   self.pending.clear()

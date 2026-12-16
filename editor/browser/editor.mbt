@@ -20,6 +20,9 @@ pub(all) struct Editor {
   grid_clipboard : (String, FixedArray[ImageFile], (@rabbita.Cmd) -> Unit) -> String
   copy_grid_fragment : (@core.Fragment, @rabbita.Emit[Bool]) -> @rabbita.Cmd
   paste_grid_content : (String, Array[String], Array[String], ClipboardContent) -> @rabbita.Cmd
+  paste_choice : (String, Int32) -> @rabbita.Cmd
+  paste_choice_valid : (Int32) -> Bool
+  paste_choice_cancel : (Int32) -> @rabbita.Cmd
 }
 
 ///|
@@ -55,7 +58,7 @@ priv struct Wire {
 }
 
 ///|
-#derive(FromJson)
+#derive(FromJson, ToJson)
 pub(all) struct InputEvent {
   kind : String
   start : Int32
@@ -65,6 +68,7 @@ pub(all) struct InputEvent {
   focus : Int32
   inside_code : Bool?
   empty_code_side : String?
+  paste_options : PasteOptions?
 }
 
 ///|
@@ -218,8 +222,19 @@ fn load_binding(
       }
     },
     raw => {
+      let before = session.view().snapshot.document
       let result = clipboard_request(session, raw, clipboard_image~)
-      sync_bridge(id, wire(session.view()))
+      let updated = session.view()
+      sync_bridge(id, wire(updated))
+      let reply : ClipboardReply = @json.from_json(@json.parse(result)) catch {
+        _ => empty_clipboard_reply
+      }
+      if reply.accepted {
+        if updated.snapshot.document != before {
+          reveal_paste_caret(id)
+        }
+        notify_paste_options(id, reply.options)
+      }
       result
     },
     copy_clipboard_event,
@@ -839,6 +854,27 @@ pub fn create(
         )
         emit(Dispatch(PasteTableCells(table, rows, columns, fragment)))
       }
+    },
+    paste_choice: (kind, token) => {
+      @cmd.custom_cmd(scheduler => {
+        if session.choose_paste(token, kind) {
+          sync_bridge(id, wire(session.view()))
+          scheduler.add(
+            @cmd.custom_cmd(
+              _ => {
+                notify_view_update(id)
+                focus_bridge(id)
+                reveal_paste_caret(id)
+              },
+              kind=@cmd.after_render,
+            ),
+          )
+        }
+      })
+    },
+    paste_choice_valid: token => session.paste_choice_valid(token),
+    paste_choice_cancel: token => {
+      @cmd.custom_cmd(_ => session.cancel_paste_choice(token))
     },
     choose_image,
     images_enabled,

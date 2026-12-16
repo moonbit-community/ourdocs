@@ -195,6 +195,7 @@ pub(all) enum Command {
   Insert(String)
   PasteFragment(Fragment)
   PasteText(String)
+  PastePlainText(String)
   Backspace
   DeleteForward
   SetKind(TextKind)

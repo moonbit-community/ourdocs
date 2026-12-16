@@ -160,8 +160,9 @@ extern "js" fn attach_floating(
   #|   const due = panel.dataset.todoDueAnchor;
   #|   const dueAnchor = due && (owner.querySelector(`[data-todo-due="${CSS.escape(due)}"]`) ||
   #|     owner.querySelector(`[data-block-id="${CSS.escape(due)}"]`));
+  #|   const offset = Number(panel.dataset.caretOffset ?? panel.dataset.emojiAnchor);
   #|   const rect=panel.hasAttribute('data-link-preview')?[...link?.getClientRects()||[]].at(-1):
-  #|     dueAnchor?dueAnchor.getBoundingClientRect():block?target?.getBoundingClientRect():document[Symbol.for('ourdocs.blocks.input.v1')].geometry(id, Number(panel.dataset.emojiAnchor));
+  #|     dueAnchor?dueAnchor.getBoundingClientRect():block?target?.getBoundingClientRect():document[Symbol.for('ourdocs.blocks.input.v1')].geometry(id, offset);
   #|   // Logical state can lead rendering by one frame. Keep a positioned form
   #|   // visible until geometry catches up; hiding its input drops native focus.
   #|   // New panels already start hidden in CSS until their first placement.
@@ -209,7 +210,7 @@ extern "js" fn attach_floating(
   #|   for(const [property,value] of Object.entries({left:anchorLeft-base.left+parent.scrollLeft,top:rect.top-base.top+parent.scrollTop,width:anchorRight-anchorLeft,height:rect.bottom-rect.top}))set(anchor,property,`${Math.round(value*64)/64}px`);
   #|   const gap = 8;
   #|   panel.dataset.positioning = anchored ? 'anchor' : 'fallback';
-  #|   const followsVisibility = selection || panel.hasAttribute('data-link-preview');
+  #|   const followsVisibility = selection || panel.matches('[data-link-preview], [data-paste-options]');
   #|   const offscreen = followsVisibility && (rect.bottom <= topEdge || rect.top >= bottomEdge ||
   #|     rect.right < leftEdge || rect.left >= rightEdge);
   #|   panel.toggleAttribute('data-selection-offscreen', offscreen);

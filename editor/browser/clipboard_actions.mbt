@@ -109,7 +109,14 @@ fn clipboard_command(
             ),
           )
         }
-        sync_bridge(id, wire(session.view()))
+        let updated = session.view()
+        sync_bridge(id, wire(updated))
+        if reply.accepted {
+          if updated.snapshot.document != doc {
+            reveal_paste_caret(id)
+          }
+          notify_paste_options(id, reply.options)
+        }
         scheduler.add(done(reply.accepted))
       } else {
         scheduler.add(done(false))
