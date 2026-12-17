@@ -505,7 +505,7 @@ fn table_controls(
             },
             @rabbita.batch([
               refresh,
-              @copy.feedback(ok, @i18n.text(language, "clipboard.copied")),
+              @copy.feedback(ok, @i18n.text(language, "editor.copied")),
             ]),
           )
         ClipboardRead(action, table_id, selection, content) => {
@@ -997,7 +997,7 @@ fn table_controls(
             state.menu,
             emit.map(event => Menu(event)),
             sheet_labels=(
-              @i18n.text(language, "navigation.back"),
+              @i18n.text(language, "editor.back"),
               @i18n.text(language, "editor.close"),
             ),
             class_="editor-floating editor-command-menu",

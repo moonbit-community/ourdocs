@@ -34,7 +34,7 @@ fn command_menu(
     state.menu,
     emit.map(event => Menu(event)),
     sheet_labels=(
-      @i18n.text(language, "navigation.back"),
+      @i18n.text(language, "editor.back"),
       @i18n.text(language, "editor.close"),
     ),
     class_="editor-floating editor-command-menu",

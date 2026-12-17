@@ -20,7 +20,7 @@ fn AccountSettings::initial(user : User) -> AccountSettings {
     username: Some(user.username),
     can_change_username: None,
     email: "",
-    language: saved_language(),
+    language: @i18n.stored_language(),
     timezone: "system",
     appearance: "system",
     bio: "",

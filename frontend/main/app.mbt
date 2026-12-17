@@ -2,6 +2,7 @@
 fn main {
   prepare_offline_shell()
   @rabbita.new(() => {
+    let _ = setup_product_i18n()
     let open_ids : Ref[OpenDocumentState] = { val: empty_open_documents, }
     let document_visited : Ref[@rabbita.Emit[OpenDocumentMsg]?] = { val: None, }
     let (route, visit_notification, visit_search_result) = router_component(

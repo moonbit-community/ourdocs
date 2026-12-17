@@ -447,7 +447,7 @@ fn update_chrome(
             @rabbita.none
           },
           if action == "copy" {
-            @copy.feedback(ok, @i18n.text(language, "clipboard.copied"))
+            @copy.feedback(ok, @i18n.text(language, "editor.copied"))
           } else {
             @rabbita.none
           },

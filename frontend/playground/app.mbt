@@ -23,14 +23,14 @@ priv struct Packet {
 ///|
 fn main {
   @rabbita.new(() => {
+    let _ = setup_playground_i18n()
     let (language, set_language) = @rabbita.create_state_with_init(
       init=_ => {
-        let language = @i18n.locale(saved_language()).id
-        apply_language(language, @i18n.locale(language).tag)
+        let language = @i18n.set_language(@i18n.stored_language())
         (language, @rabbita.none)
       },
       update=(_, language, _) => {
-        apply_language(language, @i18n.locale(language).tag)
+        let language = @i18n.set_language(language)
         (language, @rabbita.none)
       },
     )
@@ -78,16 +78,16 @@ fn main {
       },
       subscriptions=(_, emit) => @sub.every(40, emit(Tick)),
     )
-    let left = editor_panel(alice, "editor.left", language)
+    let left = editor_panel(alice, "playground.left", "editor.left", language)
     let right = transport.switch_by(
       state => {
         if state.mounted {
-          editor_panel(bob, "editor.right", language)
+          editor_panel(bob, "playground.right", "editor.right", language)
         } else {
           language.view(language => {
             @html.div(
               class="unmounted-panel",
-              @i18n.text(language, "editor.unmounted"),
+              @i18n.text(language, "playground.unmounted"),
             )
           })
         }
@@ -100,8 +100,8 @@ fn main {
     let toasts = @toast.view(
       language.map(language => {
         (
-          @i18n.text(language, "toast.notifications"),
-          @i18n.text(language, "toast.dismiss"),
+          @i18n.text(language, "playground.toast.notifications"),
+          @i18n.text(language, "playground.toast.dismiss"),
         )
       }),
     )
@@ -112,7 +112,7 @@ fn main {
       tooltip,
       toasts,
     ) => {
-      let choices = @i18n.locales.map(locale => {
+      let choices = @i18n.locales().map(locale => {
         @html.button(
           class=if language == locale.id { "locale active" } else { "locale" },
           on_click=set_language(locale.id),
@@ -128,11 +128,11 @@ fn main {
         @html.header(class="playground-header", [
           @html.a(href="/", class="wordmark", "ourdocs"),
           @html.span(class="header-divider", "/"),
-          @html.span(@i18n.text(language, "editor.title")),
+          @html.span(@i18n.text(language, "playground.title")),
           @html.nav(
             class="locale-switch",
             attrs=@html.Attrs::build().aria_label(
-              @i18n.text(language, "editor.language"),
+              @i18n.text(language, "playground.language"),
             ),
             choices,
           ),
@@ -140,8 +140,8 @@ fn main {
         @html.main_(class="playground", [
           @html.div(class="playground-title", [
             @html.div([
-              @html.h1(@i18n.text(language, "editor.title")),
-              @html.p(@i18n.text(language, "editor.description")),
+              @html.h1(@i18n.text(language, "playground.title")),
+              @html.p(@i18n.text(language, "playground.description")),
             ]),
             @html.span(
               class=if transport.paused {
@@ -153,9 +153,9 @@ fn main {
               @i18n.text(
                 language,
                 if transport.paused {
-                  "editor.paused"
+                  "playground.paused"
                 } else {
-                  "editor.connected"
+                  "playground.connected"
                 },
               ),
             ),
@@ -167,9 +167,9 @@ fn main {
               @i18n.text(
                 language,
                 if transport.paused {
-                  "editor.resume"
+                  "playground.resume"
                 } else {
-                  "editor.pause"
+                  "playground.pause"
                 },
               ),
             ),
@@ -177,11 +177,11 @@ fn main {
               class="button secondary",
               disabled=transport.pending == 0,
               on_click=emit(Deliver),
-              @i18n.text(language, "editor.deliver"),
+              @i18n.text(language, "playground.deliver"),
             ),
             @html.span(
               class="pending-count",
-              @i18n.text(language, "editor.pending", params={
+              @i18n.text(language, "playground.pending", params={
                 "count": transport.pending.to_string(),
               }),
             ),
@@ -191,21 +191,21 @@ fn main {
               @i18n.text(
                 language,
                 if transport.mounted {
-                  "editor.remove"
+                  "playground.remove"
                 } else {
-                  "editor.restore"
+                  "playground.restore"
                 },
               ),
             ),
           ]),
           panels,
           @html.section(class="playground-help", [
-            @html.p(@i18n.text(language, "editor.instructions")),
-            @html.p(@i18n.text(language, "editor.concurrent")),
+            @html.p(@i18n.text(language, "playground.instructions")),
+            @html.p(@i18n.text(language, "playground.concurrent")),
           ]),
           @html.footer(
             class="preview-note",
-            @i18n.text(language, "editor.previewNote"),
+            @i18n.text(language, "playground.previewNote"),
           ),
         ]),
       ])
@@ -218,23 +218,23 @@ fn sample_document(language : String) -> @core.Document {
   {
     blocks: [
       Text("title", Heading(1), [
-        { text: @i18n.text(language, "editor.sample.title"), marks: [], },
+        { text: @i18n.text(language, "playground.sample.title"), marks: [], },
       ]),
       @core.Block::paragraph(
         "intro",
-        @i18n.text(language, "editor.sample.intro"),
+        @i18n.text(language, "playground.sample.intro"),
       ),
       Quote("together", [
         Text("quote", Paragraph, [
           {
-            text: @i18n.text(language, "editor.sample.quote"),
+            text: @i18n.text(language, "playground.sample.quote"),
             marks: [Italic],
           },
         ]),
       ]),
       @core.Block::paragraph(
         "ending",
-        @i18n.text(language, "editor.sample.end"),
+        @i18n.text(language, "playground.sample.end"),
       ),
     ],
   }
@@ -243,11 +243,3 @@ fn sample_document(language : String) -> @core.Document {
 ///|
 extern "js" fn client_id() -> UInt64 =
   #|() => { const values = crypto.getRandomValues(new Uint32Array(2)); return BigInt(values[0] & 0x1fffff) * 4294967296n + BigInt(values[1]); }
-
-///|
-extern "js" fn saved_language() -> String =
-  #|() => { try { return localStorage.getItem('ourdocs.language') || 'en'; } catch { return 'en'; } }
-
-///|
-extern "js" fn apply_language(language : String, tag : String) -> Unit =
-  #|(language, tag) => { document.documentElement.lang = tag; try { localStorage.setItem('ourdocs.language', language); } catch {} }
