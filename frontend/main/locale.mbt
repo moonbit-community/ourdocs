@@ -26,15 +26,14 @@ fn locale_component(
   let (state, emit) = @rabbita.create_state_with_input(
     input=session.map(state => state.user.map(user => user.id)),
     init=(_, _) => {
-      let language = @i18n.locale(saved_language()).id
-      apply_language(language, @i18n.locale(language).tag)
+      let language = @i18n.set_language(@i18n.stored_language())
       ((language, saved_appearance(), None), @rabbita.none)
     },
     update=(state, owner, msg, emit) => {
       let (language, appearance, pending) = state
       match msg {
         SelectGuestLanguage(language) if owner is None => {
-          apply_language(language, @i18n.locale(language).tag)
+          let language = @i18n.set_language(language)
           ((language, appearance, pending), @rabbita.none)
         }
         SelectTheme(id, selected) if owner == Some(id) &&
@@ -51,7 +50,7 @@ fn locale_component(
             ),
           )
         AppliedPreferences(language, appearance) => {
-          apply_language(language, @i18n.locale(language).tag)
+          let language = @i18n.set_language(language)
           ((language, appearance, pending), @rabbita.none)
         }
         SavedTheme(id, response) if pending == Some(id) => {
@@ -113,7 +112,7 @@ fn locale_component(
           "chrome-language-trigger",
           @i18n.text(language, "settings.language"),
           language,
-          @i18n.locales.map(locale => (locale.id, locale.label)),
+          @i18n.locales().map(locale => (locale.id, locale.label)),
           emit.map(value => SelectGuestLanguage(value)),
           compact=true,
           prefix=icon("globe"),

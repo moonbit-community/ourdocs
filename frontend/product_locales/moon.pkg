@@ -1,0 +1,5 @@
+import {
+  "ourdocs/ui_base/i18n",
+}
+
+supported_targets = "js"

@@ -1,12 +1,4 @@
 ///|
-extern "js" fn saved_language() -> String =
-  #|() => { try { return localStorage.getItem('ourdocs.language') || 'en'; } catch { return 'en'; } }
-
-///|
-extern "js" fn apply_language(language : String, tag : String) -> Unit =
-  #|(language, tag) => { document.documentElement.lang = tag; try { localStorage.setItem('ourdocs.language', language); } catch {} }
-
-///|
 extern "js" fn pathname() -> String =
   #|() => window.location.pathname
 

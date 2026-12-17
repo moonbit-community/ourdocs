@@ -82,7 +82,7 @@ fn selection_toolbar(
   }
   let blocked = view.read_only || view.composing || clipboard_busy
   if comment is Some(add) && commentable_selection(view.snapshot) {
-    let label = @i18n.text(language, "comments.addSelection")
+    let label = @i18n.text(language, "editor.commentSelection")
     controls["comment"] = @html.button(
       type_="button",
       class="editor-tool",

@@ -154,7 +154,7 @@ pub fn code_display_options(
             state.menu,
             emit.map(event => CodeMenuEvent(event)),
             sheet_labels=(
-              @i18n.text(language, "navigation.back"),
+              @i18n.text(language, "editor.back"),
               @i18n.text(language, "editor.close"),
             ),
             class_="editor-floating blocks-code-settings-menu",

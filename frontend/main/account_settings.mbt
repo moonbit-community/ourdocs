@@ -522,7 +522,7 @@ fn personal_settings_component(
                     "settings-language",
                     @i18n.text(language, "settings.language"),
                     profile.language,
-                    @i18n.locales.map(locale => (locale.id, locale.label)),
+                    @i18n.locales().map(locale => (locale.id, locale.label)),
                     emit.map(value => PersonalField("language", value)),
                   ),
                   choice_picker(

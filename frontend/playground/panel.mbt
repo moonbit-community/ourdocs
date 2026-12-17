@@ -2,6 +2,7 @@
 fn editor_panel(
   session : @collab.Session,
   title : String,
+  panel_id : String,
   language : @rabbita.Val[String],
 ) -> @rabbita.Val[@html.Html] {
   let editor = @browser.create(
@@ -75,12 +76,12 @@ fn editor_panel(
   editor.state.view3(language, body, (state, language, body) => {
     @html.section(
       class="editor-panel",
-      attrs=@html.Attrs::build().data_set("editor-panel", title),
+      attrs=@html.Attrs::build().data_set("editor-panel", panel_id),
       [
         @html.header(class="panel-header", [
           @html.div([
             @html.h2(@i18n.text(language, title)),
-            @html.p(@i18n.text(language, "editor.local")),
+            @html.p(@i18n.text(language, "playground.local")),
           ]),
           @html.button(
             class="text-button",
@@ -95,9 +96,9 @@ fn editor_panel(
             @i18n.text(
               language,
               if state.read_only {
-                "editor.makeEditable"
+                "playground.makeEditable"
               } else {
-                "editor.makeReadOnly"
+                "playground.makeReadOnly"
               },
             ),
           ),
@@ -108,14 +109,14 @@ fn editor_panel(
             @i18n.text(
               language,
               if state.read_only {
-                "editor.readOnly"
+                "playground.readOnly"
               } else {
-                "editor.writing"
+                "playground.writing"
               },
             ),
           ),
           @html.details([
-            @html.summary(@i18n.text(language, "editor.model")),
+            @html.summary(@i18n.text(language, "playground.model")),
             @html.pre(
               @html.code(state.snapshot.document.to_json().stringify(indent=2)),
             ),

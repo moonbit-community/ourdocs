@@ -112,7 +112,10 @@ The browser script exercises real HTTP and UI flows, language switching and pers
 ## Layout
 
 - `backend/`: typed repository, initial schema, test fixture import, native server, and tests
-- `frontend/i18n/`: keyed language catalogs, locale registry, interpolation, and plural rules
+- `ui_base/i18n/`: shared catalog lookup, locale normalization, interpolation, plural rules, and browser language preference
+- `frontend/product_locales/`: product-owned English and Chinese message catalogs
+- `frontend/editor_ui/locales/{en,zh}.mbt`: editor-owned English and Chinese messages
+- `frontend/playground/locales/`: playground-owned messages
 - `frontend/main/`: scoped Rabbita session, router, login, locale, workspace, and reader components, plus browser bindings
 - `frontend/public/`: static entry points, style tokens, and favicon
 - `editor/`: independent tree model, yrs adapter, Rabbita browser component, theme, and tests

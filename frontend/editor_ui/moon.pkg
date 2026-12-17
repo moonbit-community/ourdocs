@@ -8,15 +8,16 @@ import {
   "ourdocs/frontend/text_field",
   "ourdocs/frontend/kbd",
   "ourdocs/blocks/collab",
-  "moonbit-community/rabbita/svg",
-  "moonbit-community/rabbita/sub",
-  "moonbitlang/core/json",
   "ourdocs/blocks/core",
   "ourdocs/blocks/browser",
-  "ourdocs/frontend/i18n",
+  "ourdocs/ui_base/i18n",
+  "ourdocs/frontend/editor_ui/locales",
   "moonbit-community/rabbita",
+  "moonbit-community/rabbita/svg",
   "moonbit-community/rabbita/html",
   "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/sub",
+  "moonbitlang/core/json",
 }
 
 supported_targets = "js"
