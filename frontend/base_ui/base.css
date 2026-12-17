@@ -1,0 +1,40 @@
+/* Components read semantic colors from the host and share a small geometry scale. */
+:root {
+  --ui-touch-target: 44px;
+  --ui-bottom-sheet-height: min(75dvh, 660px);
+  --ui-menu-row-min: 40px;
+  --ui-menu-inset: 6px;
+  --ui-menu-panel-radius: 8px;
+  --ui-menu-row-inset: 10px;
+  --ui-menu-row-radius: 5px;
+  --ui-menu-highlight-inset: 1px;
+  --ui-menu-icon-slot: 20px;
+  --ui-menu-column-gap: 8px;
+  --ui-menu-group-space: 6px;
+  --ui-menu-font: 13px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif;
+
+  --ui-ink: var(--text, var(--ink, #1f2329));
+  --ui-muted: var(--muted, #646a73);
+  --ui-accent: var(--accent, #245bdb);
+  --ui-error: var(--error, #a9262c);
+  --ui-border: var(--border, var(--line, #e4e7ed));
+  --ui-hover: var(--hover-surface, #f0f2f5);
+  --ui-paper: var(--paper, var(--surface, #fff));
+  --ui-sidebar: var(--sidebar, var(--ui-paper));
+  --ui-field-border: var(--field-border, #858e9c);
+  --ui-overlay-background: var(--overlay-background, var(--paper, var(--surface, #fff)));
+  --ui-overlay-border: var(--overlay-border, color-mix(in srgb, var(--ui-ink) 35%, var(--ui-paper)));
+  --ui-overlay-hover: var(--overlay-hover, var(--ui-hover));
+  --ui-overlay-shadow: var(--overlay-shadow, 0 8px 28px color-mix(in srgb, var(--ui-ink) 13%, transparent)), 0 0 0 1px var(--ui-overlay-border);
+  --ui-field-focus-edge: var(--field-focus-edge, var(--field-border, #858e9c));
+  --ui-tooltip-background: var(--tooltip-background, var(--ui-ink));
+  --ui-tooltip-foreground: var(--tooltip-foreground, var(--ui-paper));
+  --ui-tooltip-shadow: var(--tooltip-shadow, 0 4px 12px color-mix(in srgb, var(--ui-ink) 15%, transparent));
+  --ui-feedback-duration: 110ms;
+  --ui-reveal-duration: 160ms;
+  --ui-motion-easing: cubic-bezier(.16, 1, .3, 1);
+}
+
+@media (pointer: coarse) {
+  :root { --ui-menu-row-min: var(--ui-touch-target); }
+}

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { writeEditorCss } from './editor-css.mjs';
 import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, writeFile, rm, copyFile } from 'node:fs/promises';
 import { dirname, resolve, join } from 'node:path';
@@ -60,7 +61,7 @@ try {
   console.log('Building MoonBit frontend and native backend…');
   await processes.run('moon', ['build', '--release']);
   await mkdir(assets, { recursive: true });
-  await copyFile(join(root, 'editor/theme.css'), join(assets, 'editor.css'));
+  await writeEditorCss(root, assets);
   await syntaxAssets(assets);
   for (const file of ['index.html', 'styles.css', 'favicon.svg', 'offline-worker.js']) await copyFile(join(root, 'frontend/public', file), join(assets, file));
   await copyFile(join(root, '_build/js/release/build/ourdocs/frontend/main/main.js'), join(assets, 'app.js'));

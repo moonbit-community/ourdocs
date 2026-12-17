@@ -1,0 +1,14 @@
+.ui-tips { position: relative; min-height: 52px; margin: 0 0 6px; padding: 6px 10px; color: var(--ui-muted); font-size: 11px; line-height: 1.5; user-select: text; cursor: text; }
+.ui-tip-symbol { display: inline-block; width: 24px; text-align: center; line-height: 1.5; }
+.ui-tip-messages { min-width: 0; display: grid; }
+.ui-tip-text { grid-area: 1 / 1; visibility: hidden; }
+.ui-tip-text[data-tip-active="true"] { visibility: visible; }
+.ui-tip-previous, .ui-tip-copy { position: absolute; z-index: 1; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 24px; height: 28px; padding: 0; border: 1px solid var(--ui-border); border-radius: 4px; color: var(--ui-ink); background: var(--ui-paper); opacity: 0; pointer-events: none; transition: opacity 140ms ease-out; }
+.ui-tip-previous { left: -2px; }
+.ui-tip-copy { right: -2px; }
+.ui-tips:hover :is(.ui-tip-previous, .ui-tip-copy), .ui-tips:focus-within :is(.ui-tip-previous, .ui-tip-copy) { opacity: .78; pointer-events: auto; }
+.ui-tips :is(.ui-tip-previous, .ui-tip-copy):hover, .ui-tips :is(.ui-tip-previous, .ui-tip-copy):focus-visible { opacity: 1; background: var(--ui-hover); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-tip-previous, .ui-tip-copy { transition: none; }
+}

@@ -1,3 +1,4 @@
+import { writeEditorCss } from './editor-css.mjs';
 import { changeAccountLanguage } from './browser-account-preferences.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -14,7 +15,7 @@ phase('preparing fixture assets');
 const output = await mkdtemp(join(root, '.preview/shell-update-')), assets = join(output, 'public');
 await mkdir(assets); await syntaxAssets(assets);
 for (const file of ['index.html', 'styles.css', 'favicon.svg', 'offline-worker.js']) await copyFile(join(root, 'frontend/public', file), join(assets, file));
-await copyFile(join(root, 'editor/theme.css'), join(assets, 'editor.css'));
+await writeEditorCss(root, assets);
 const app = await readFile(join(root, '_build/js/release/build/ourdocs/frontend/main/main.js'), 'utf8');
 async function publish(name) {
   await writeFile(join(assets, 'app.js'), app + '\n/* test release ' + name + ' */');

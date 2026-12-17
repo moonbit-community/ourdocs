@@ -41,7 +41,7 @@ Collapsed mark commands change local typing marks. Noncollapsed commands format 
 
 ## Create and mount a component
 
-Add `ourdocs/blocks/core`, `ourdocs/blocks/collab`, and `ourdocs/blocks/browser` to the consuming package's imports. This repository resolves the local module through `moon.work`. Load `editor/theme.css` alongside the host application's styles.
+Add `ourdocs/blocks/core`, `ourdocs/blocks/collab`, and `ourdocs/blocks/browser` to the consuming package's imports. This repository resolves the local module through `moon.work`. Load the generated `editor.css` alongside the host application's styles. It combines the shared base UI components, their host token fallbacks, and `editor/theme.css`.
 
 Create one session per replica with a fresh, unique 53-bit client ID. Bootstrap the document once, then join other replicas from its full update. Independently constructing identical initial trees creates separate CRDT content and must not be used to join an existing document. Reopening a session should use a fresh client ID and an imported update; do not reuse an old ID with a reset local block counter.
 

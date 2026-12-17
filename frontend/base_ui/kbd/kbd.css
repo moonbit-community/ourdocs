@@ -1,0 +1,6 @@
+
+.ui-shortcut { display: inline-flex; align-items: baseline; gap: 2px; white-space: nowrap; font: inherit; }
+
+.ui-shortcut kbd { display: inline-block; padding: 0 3px; min-width: .8em; color: var(--ui-ink); background: var(--ui-hover); border: 1px solid var(--ui-border); border-radius: 3px; text-align: center; font: inherit; line-height: 1.25; }
+
+.ui-shortcut-plus { padding-inline: 1px; }

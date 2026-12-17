@@ -195,7 +195,7 @@ Application structure is flat: content paper, contrasting navigation, subtle hov
 
 **The Quiet Surface Rule.** Use tonal separation and thin borders for application structure. Reserve elevation for transient panels, drag previews and the sign-in illustration; positioning wrappers stay transparent.
 
-Menus, toolbars and action panels share `--ui-overlay-background`, `--ui-overlay-border`, `--ui-overlay-hover` and `--ui-overlay-shadow` from `editor/theme.css`. Their light and dark surface, edge and hover colors are recorded in the frontmatter; shadow values live in the sidecar. Space switching, preference pickers, document actions, editor menus, selection toolbars, color/link panels, transient feedback and drag previews use this contract. Forced colors substitute a system-color outline because shadows disappear. The image viewer retains its dedicated near-black viewing stage and modal backdrop.
+Menus, toolbars and action panels share `--ui-overlay-background`, `--ui-overlay-border`, `--ui-overlay-hover` and `--ui-overlay-shadow` from `frontend/base_ui/base.css` through host theme tokens. Their light and dark surface, edge and hover colors are recorded in the frontmatter; shadow values live in the sidecar. Space switching, preference pickers, document actions, editor menus, selection toolbars, color/link panels, transient feedback and drag previews use this contract. Forced colors substitute a system-color outline because shadows disappear. The image viewer retains its dedicated near-black viewing stage and modal backdrop.
 
 ## Shapes
 

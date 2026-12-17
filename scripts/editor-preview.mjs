@@ -1,3 +1,4 @@
+import { writeEditorCss } from './editor-css.mjs';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdir, readFile, copyFile, writeFile } from 'node:fs/promises';
@@ -20,7 +21,7 @@ await mkdir(assets, { recursive: true });
 new Script(await readFile(join(root, '_build/js/release/build/ourdocs/frontend/playground/playground.js'), 'utf8'), { filename: 'playground.js' });
 await syntaxAssets(assets);
 for (const file of ['playground.html', 'playground.css', 'favicon.svg']) await copyFile(join(root, 'frontend/public', file), join(assets, file));
-await copyFile(join(root, 'editor/theme.css'), join(assets, 'editor.css'));
+await writeEditorCss(root, assets);
 await mkdir(join(assets, 'katex/fonts'), { recursive: true });
 await Promise.all((await katexAssets()).map(([path, bytes]) => writeFile(join(assets, path), bytes)));
 await writeKatexLicense(assets);

@@ -1,3 +1,4 @@
+import { writeEditorCss } from './editor-css.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFile, mkdir, mkdtemp } from 'node:fs/promises';
@@ -16,7 +17,7 @@ await syntaxAssets(assets);
 for (const file of ['index.html', 'styles.css', 'favicon.svg', 'offline-worker.js']) {
   await copyFile(join(root, 'frontend/public', file), join(assets, file));
 }
-await copyFile(join(root, 'editor/theme.css'), join(assets, 'editor.css'));
+await writeEditorCss(root, assets);
 await copyFile(join(root, '_build/js/release/build/ourdocs/frontend/main/main.js'), join(assets, 'app.js'));
 await shellAssets(assets);
 

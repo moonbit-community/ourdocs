@@ -1,3 +1,4 @@
+import { writeEditorCss } from './editor-css.mjs';
 import { changeAccountLanguage } from './browser-account-preferences.mjs';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
@@ -13,7 +14,7 @@ await mkdir(join(root,'.preview'),{recursive:true});
 const directory=await mkdtemp(join(root,'.preview/save-feedback-')),assets=join(directory,'public');
 await mkdir(assets);await syntaxAssets(assets);
 for(const file of ['index.html','styles.css','favicon.svg','offline-worker.js'])await copyFile(join(root,'frontend/public',file),join(assets,file));
-await copyFile(join(root,'editor/theme.css'),join(assets,'editor.css'));
+await writeEditorCss(root, assets);
 await copyFile(join(root,'_build/js/release/build/ourdocs/frontend/main/main.js'),join(assets,'app.js'));
 await shellAssets(assets);
 const port=process.env.OURDOCS_SAVE_FEEDBACK_PORT||'4547',base='http://127.0.0.1:'+port;

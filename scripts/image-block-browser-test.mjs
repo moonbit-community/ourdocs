@@ -1,3 +1,4 @@
+import { writeEditorCss } from './editor-css.mjs';
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
 import {once} from 'node:events';
@@ -16,7 +17,7 @@ const directory=await mkdtemp(join(root,'.preview/image-blocks-'));
 const assets=join(directory,'public');await mkdir(assets);
 await syntaxAssets(assets);
 for(const file of ['index.html','styles.css','favicon.svg','offline-worker.js'])await copyFile(join(root,'frontend/public',file),join(assets,file));
-await copyFile(join(root,'editor/theme.css'),join(assets,'editor.css'));
+await writeEditorCss(root, assets);
 await copyFile(join(root,'_build/js/release/build/ourdocs/frontend/main/main.js'),join(assets,'app.js'));
 await shellAssets(assets);
 const port=process.env.OURDOCS_IMAGE_PORT||'4523',baseURL='http://127.0.0.1:'+port;
