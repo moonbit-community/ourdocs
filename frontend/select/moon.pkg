@@ -1,9 +1,0 @@
-import {
-  "ourdocs/frontend/modal",
-  "ourdocs/frontend/overlay",
-  "ourdocs/frontend/text_field",
-  "moonbit-community/rabbita",
-  "moonbit-community/rabbita/html",
-}
-
-supported_targets = "js"

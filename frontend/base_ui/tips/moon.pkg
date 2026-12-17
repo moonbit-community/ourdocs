@@ -1,5 +1,5 @@
 import {
-  "ourdocs/frontend/copy",
+  "ourdocs/frontend/base_ui/copy",
   "moonbit-community/rabbita",
   "moonbit-community/rabbita/html",
   "moonbit-community/rabbita/sub",

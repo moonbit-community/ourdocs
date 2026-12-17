@@ -1,6 +1,6 @@
 import {
   "ourdocs/blocks/browser",
-  "ourdocs/frontend/toast",
+  "ourdocs/frontend/base_ui/toast",
   "moonbit-community/rabbita/cmd",
   "moonbit-community/rabbita/html",
   "moonbit-community/rabbita/svg",

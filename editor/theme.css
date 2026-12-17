@@ -794,7 +794,7 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
   .blocks-image-error { position:relative; inset:auto; flex-direction:column; align-items:stretch; gap:6px; padding:8px; }
 }
 
-/* Shared menus: state and structure are owned by frontend/menu. */
+/* Shared menus: state and structure are owned by frontend/base_ui/menu. */
 .ui-menu { display: flex; flex-direction: column; max-height: calc(100dvh - 16px); padding: var(--ui-menu-inset); }
 .ui-select { min-inline-size: 0; }
 .ui-select-trigger {

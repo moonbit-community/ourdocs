@@ -1,0 +1,9 @@
+import {
+  "ourdocs/frontend/base_ui/modal",
+  "ourdocs/frontend/base_ui/overlay",
+  "ourdocs/frontend/base_ui/text_field",
+  "moonbit-community/rabbita",
+  "moonbit-community/rabbita/html",
+}
+
+supported_targets = "js"

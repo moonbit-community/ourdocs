@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "ourdocs/frontend/text_field"
+package "ourdocs/frontend/base_ui/text_field"
 
 import {
   "moonbit-community/rabbita/cmd",

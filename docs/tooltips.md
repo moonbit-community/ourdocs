@@ -1,6 +1,6 @@
 # Global tooltips
 
-The frontend/tooltip package provides one application-wide tooltip lifecycle.
+The `frontend/base_ui/tooltip` package provides one application-wide tooltip lifecycle.
 Mount its view once with the persistent application shell. The editor
 playground mounts the same component. Feature views declare translated plain
 text with the tooltip data attribute; the component observes dynamic elements
@@ -49,7 +49,7 @@ also removes observers, listeners and pending browser frames.
 
 Validation:
 
-- MoonBit: moon test --target js frontend/tooltip
+- MoonBit: moon test --target js frontend/base_ui/tooltip
 - Chromium: npm run test:tooltips:browser against the editor playground
 - WebKit: OURDOCS_EDITOR_BROWSER=webkit npm run test:tooltips:browser
 - Anchor fallback: OURDOCS_ANCHOR_FALLBACK=1 npm run test:tooltips:browser

@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "ourdocs/frontend/copy"
+package "ourdocs/frontend/base_ui/copy"
 
 import {
   "moonbit-community/rabbita/cmd",

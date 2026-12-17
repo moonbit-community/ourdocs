@@ -1,6 +1,6 @@
 # Toasts and document save feedback
 
-The shared MoonBit package frontend/toast owns notification state and renders
+The shared MoonBit package `frontend/base_ui/toast` owns notification state and renders
 one named notification region at the application root. On desktop it is centered
 24px below the viewport top. On narrow screens it sits 12px above the bottom
 safe area, leaving the top navigation clear. Message text, leading icon and

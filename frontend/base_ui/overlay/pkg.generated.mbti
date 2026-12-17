@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "ourdocs/frontend/overlay"
+package "ourdocs/frontend/base_ui/overlay"
 
 import {
   "moonbit-community/rabbita/html",

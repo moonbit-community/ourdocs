@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "ourdocs/frontend/tips"
+package "ourdocs/frontend/base_ui/tips"
 
 import {
   "moonbit-community/rabbita",
