@@ -38,7 +38,7 @@
   --tooltip-foreground: #ffffff;
   --tooltip-shadow: 0 4px 12px #1f232926;
   --overlay-border: #8a929e;
-  --overlay-shadow: 0 8px 28px #1f232922, 0 0 0 1px var(--overlay-border);
+  --overlay-shadow: 0 8px 28px #1f232922;
   --blocks-table-axis-background: rgba(204, 212, 224, .75);
   --blocks-table-axis-active-background: rgba(211, 225, 255, .75);
   --blocks-table-axis-foreground: #545d6b;
@@ -91,7 +91,7 @@
   --tooltip-foreground: var(--dark-paper, #1a1a1a);
   --tooltip-shadow: 0 4px 12px #00000040;
   --overlay-border: #737373;
-  --overlay-shadow: 0 8px 28px #00000052, 0 0 0 1px var(--overlay-border);
+  --overlay-shadow: 0 8px 28px #00000052;
   --blocks-table-axis-background: rgb(103 103 103 / 75%);
   --blocks-table-axis-active-background: rgb(43 78 149 / 75%);
   --blocks-table-axis-foreground: #e0e0e0;

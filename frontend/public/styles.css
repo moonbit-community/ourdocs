@@ -37,7 +37,7 @@
   --overlay-border: #8a929e;
   --overlay-background: #fff;
   --overlay-hover: #f0f2f5;
-  --overlay-shadow: 0 8px 28px #1f232922, 0 0 0 1px var(--overlay-border);
+  --overlay-shadow: 0 8px 28px #1f232922;
   --tooltip-background: var(--text);
   --tooltip-foreground: var(--paper);
   --tooltip-shadow: 0 4px 12px #1f232926;
@@ -85,7 +85,7 @@
   --overlay-border: #737373;
   --overlay-background: #292929;
   --overlay-hover: #373737;
-  --overlay-shadow: 0 8px 28px #00000052, 0 0 0 1px var(--overlay-border);
+  --overlay-shadow: 0 8px 28px #00000052;
   --tooltip-background: var(--dark-text);
   --tooltip-foreground: var(--dark-paper);
   --tooltip-shadow: 0 4px 12px #00000040;
