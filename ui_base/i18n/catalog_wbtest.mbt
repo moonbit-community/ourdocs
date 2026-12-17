@@ -54,3 +54,27 @@ test "registered catalogs preserve inserted text without rescanning it" {
     "Hello {key} 世界 🚀",
   )
 }
+
+///|
+test "catalog supports locale-specific plural categories and fallback" {
+  let english : Locale = { id: "en", tag: "en", label: "English", }
+  let russian : Locale = { id: "ru", tag: "ru", label: "Русский", }
+  let catalog = Catalog::new(english, supported=[russian])
+  catalog.register("en", {
+    "documents.count.one": "{count} document",
+    "documents.count.other": "{count} documents",
+    "auth.submit": "Sign in",
+  })
+  catalog.register("ru", {
+    "documents.count.one": "one:{count}",
+    "documents.count.few": "few:{count}",
+    "documents.count.many": "many:{count}",
+    "documents.count.other": "other:{count}",
+  })
+
+  assert_eq(catalog.text("ru", "documents.count", count=1), "one:1")
+  assert_eq(catalog.text("ru", "documents.count", count=2), "few:2")
+  assert_eq(catalog.text("ru", "documents.count", count=5), "many:5")
+  assert_eq(catalog.text("ru", "auth.submit"), "Sign in")
+  assert_eq(catalog.text("en", "documents.count", count=1), "1 document")
+}

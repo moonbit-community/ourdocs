@@ -53,12 +53,12 @@ let alice = @collab.Session::new(client_id=101UL, initial~).unwrap()
 let bob = @collab.Session::join(client_id=202UL, alice.export_update()).unwrap()
 ```
 
-Inside a Rabbita component scope, pass reactive accessible labels from the caller's locale catalogs:
+Inside a Rabbita component scope, pass reactive accessible labels from the host application's locale catalog. Replace `app.editor.left` with a key registered by that application:
 
 ```moonbit
 let editor = @browser.create(
   alice,
-  label=language.view(locale => @i18n.text(locale, "editor.left")),
+  label=language.view(locale => @i18n.text(locale, "app.editor.left")),
   unsupported=language.view(locale => @i18n.text(locale, "editor.unsupported")),
 )
 ```
