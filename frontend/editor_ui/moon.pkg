@@ -10,7 +10,7 @@ import {
   "ourdocs/blocks/collab",
   "ourdocs/blocks/core",
   "ourdocs/blocks/browser",
-  "ourdocs/ui_base/i18n",
+  "ourdocs/frontend/i18n",
   "ourdocs/frontend/editor_ui/locales",
   "moonbit-community/rabbita",
   "moonbit-community/rabbita/svg",

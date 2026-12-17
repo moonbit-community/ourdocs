@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "ourdocs/ui_base/i18n"
+package "ourdocs/frontend/i18n"
 
 // Values
 pub fn locale(String) -> Locale

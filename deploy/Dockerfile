@@ -17,7 +17,6 @@ COPY package.json package-lock.json ./
 COPY backend/moon.mod backend/moon.mod
 COPY frontend/moon.mod frontend/moon.mod
 COPY editor/moon.mod editor/moon.mod
-COPY ui_base/moon.mod ui_base/moon.mod
 RUN moon update
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY . .

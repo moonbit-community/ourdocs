@@ -16,7 +16,7 @@ import {
   "ourdocs/blocks/browser",
   "ourdocs/blocks/collab",
   "ourdocs/frontend/product_locales",
-  "ourdocs/ui_base/i18n",
+  "ourdocs/frontend/i18n",
   "ourdocs/frontend/editor_ui",
   "ourdocs/frontend/editor_ui/locales" @editor_locales,
   "moonbit-community/rabbita",

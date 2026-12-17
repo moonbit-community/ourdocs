@@ -5,7 +5,7 @@ import {
   "ourdocs/blocks/collab",
   "ourdocs/blocks/browser",
   "ourdocs/frontend/playground/locales" @playground_locales,
-  "ourdocs/ui_base/i18n",
+  "ourdocs/frontend/i18n",
   "ourdocs/frontend/editor_ui",
   "ourdocs/frontend/editor_ui/locales" @editor_locales,
   "moonbit-community/rabbita",
