@@ -41,7 +41,7 @@
     max-block-size: min(var(--ui-sheet-max-height, 100dvh), calc(100dvh - 16px));
     margin: 0 auto;
     padding: 0 env(safe-area-inset-right) var(--ui-sheet-safe-bottom, env(safe-area-inset-bottom)) env(safe-area-inset-left);
-    border: 1px solid var(--ui-field-border);
+    border: 1px solid var(--ui-border);
     border-radius: 12px 12px 0 0;
     background: var(--ui-paper);
     box-shadow: none;
@@ -78,7 +78,7 @@
 }
 
 @media (max-width: 600px) {
-  .ui-bottom-sheet:is(.ui-modal, [data-menu-sheet], [data-select-sheet], [data-editor-sheet]) {
+  .ui-bottom-sheet:is([data-menu-sheet], [data-select-sheet], [data-editor-sheet]) {
     --ui-sheet-height: auto;
     visibility: visible;
     max-inline-size: none;
