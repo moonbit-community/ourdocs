@@ -543,6 +543,7 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 .editor-formatting-stack { width: max-content; background: transparent; box-shadow: none; border-radius: 0; pointer-events: none; anchor-name: --editor-color-toolbar; }
 .editor-formatting-stack > .editor-selection-toolbar, .editor-color-popover { pointer-events: auto; }
 .editor-formatting-stack .editor-selection-toolbar { flex-wrap: wrap; }
+.editor-clipboard-error { margin: 4px 0 0; padding: 8px; max-width: 300px; border-radius: 4px; color: var(--blocks-error, #a9262c); background: var(--ui-overlay-background); box-shadow: var(--ui-overlay-shadow); font-size: 12px; pointer-events: auto; }
 .editor-tool-group { display: contents; }
 .editor-color-split { anchor-name: --editor-color-trigger; }
 .editor-split-button { display: inline-flex; align-items: stretch; border-radius: 4px; }
