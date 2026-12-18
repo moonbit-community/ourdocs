@@ -12,6 +12,7 @@
   --sidebar: #f7f8fa;
   --border: #e4e7ed;
   --field-border: #858e9c;
+  --field-focus-edge: #646a73;
   --paper: #fff;
   --error: #a9262c;
   --dark-text: #ebebeb;
@@ -33,7 +34,13 @@
   --dark-search-match-foreground: #fff5d6;
   --document-paper-max: 760px;
   --reading-gutter: max(56px, 5vw);
-  --ui-bottom-sheet-height: min(75dvh, 660px);
+  --overlay-border: #8a929e;
+  --overlay-background: #fff;
+  --overlay-hover: #f0f2f5;
+  --overlay-shadow: 0 8px 28px #1f232922;
+  --tooltip-background: var(--text);
+  --tooltip-foreground: var(--paper);
+  --tooltip-shadow: 0 4px 12px #1f232926;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   color: var(--text);
   background: var(--paper);
@@ -48,6 +55,12 @@
     --border:light-dark(#e4e7ed,var(--dark-border)); --paper:light-dark(#fff,var(--dark-paper));
     --hover-surface:light-dark(#f0f2f5,var(--dark-hover-surface)); --error:light-dark(#a9262c,#ff9ca2);
     --field-border:light-dark(#858e9c,var(--dark-field-border)); --subtle:light-dark(#f9faff,var(--dark-subtle));
+    --field-focus-edge:light-dark(#646a73,#c0c0c0);
+    --overlay-border:light-dark(#8a929e,#737373);
+    --overlay-background:light-dark(#fff,#292929);
+    --overlay-hover:light-dark(#f0f2f5,#373737);
+    --tooltip-background:light-dark(#1f2329,var(--dark-text)); --tooltip-foreground:light-dark(#fff,var(--dark-paper));
+    --tooltip-shadow:0 4px 12px light-dark(#1f232926,#00000040);
     --scrollbar:light-dark(#9ca5b3,var(--dark-scrollbar));
     --search-match-background:light-dark(#fff0b5,var(--dark-search-match-background));
     --search-match-foreground:light-dark(#342a0b,var(--dark-search-match-foreground));
@@ -68,6 +81,14 @@
   --hover-surface: var(--dark-hover-surface);
   --error: #ff9ca2;
   --field-border: var(--dark-field-border);
+  --field-focus-edge: #c0c0c0;
+  --overlay-border: #737373;
+  --overlay-background: #292929;
+  --overlay-hover: #373737;
+  --overlay-shadow: 0 8px 28px #00000052;
+  --tooltip-background: var(--dark-text);
+  --tooltip-foreground: var(--dark-paper);
+  --tooltip-shadow: 0 4px 12px #00000040;
   --subtle: var(--dark-subtle);
   --scrollbar: var(--dark-scrollbar);
   --search-match-background: var(--dark-search-match-background);
@@ -106,30 +127,6 @@ h1, h2, p { margin: 0; }
 h1, h2 { text-wrap: balance; }
 .icon { width: 20px; height: 20px; display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; }
 .icon svg { display: block; }
-.ui-modal {
-  box-sizing: border-box;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--paper);
-  color: var(--text);
-  overscroll-behavior: contain;
-}
-.ui-modal::backdrop {
-  background: rgb(0 0 0 / 32%);
-  overflow: hidden;
-  overscroll-behavior: contain;
-}
-.ui-modal-confirm {
-  inline-size: min(440px, calc(100% - 32px));
-  max-block-size: calc(100dvh - 32px);
-  padding: 20px;
-  overflow-wrap: anywhere;
-}
-.ui-modal-confirm h2 { font-size: 18px; font-weight: 650; }
-.ui-modal-confirm > p { margin-block-start: 8px; color: var(--muted); }
-.ui-modal-confirm > .ui-modal-actions { margin-block-start: 20px; }
-.ui-modal-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
-.ui-modal-actions button { min-block-size: 40px; padding-inline: 12px; }
 /* Image inspection inherits the document's restrained controls in a native modal. */
 .image-viewer { --viewer-paper:#171a20; --viewer-ink:#f4f5f7; --viewer-muted:#b8bec9; width:calc(100vw - 32px); height:calc(100dvh - 32px); max-width:none; max-height:none; margin:auto; padding:0; border:0; border-radius:12px; color:var(--viewer-ink); background:var(--viewer-paper); overflow:hidden; font:14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; }
 .image-viewer[open] { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto; }
@@ -1403,7 +1400,7 @@ html[data-list-dragging="documents"] [data-sort-scope="documents"] > [data-dragg
     --sidebar-title-clearance:var(--sidebar-action-width);
   }
   .folder-field input[type="file"] { font-size: 16px; }
-  .ui-modal-actions button, .document-list-actions .new-folder-button { min-block-size: var(--ui-touch-target); }
+  .document-list-actions .new-folder-button { min-block-size: var(--ui-touch-target); }
 }
 
 /* A shared elevated surface keeps every transient panel distinct from content. */

@@ -1,3 +1,4 @@
+import { writeEditorCss } from './editor-css.mjs';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {existsSync} from 'node:fs';
@@ -12,7 +13,7 @@ import {closeBrowser,stopChildServer} from './browser-test-cleanup.mjs';
 const root=resolve(import.meta.dirname,'..'),directory=await mkdtemp(join(root,'.preview/image-viewer-')),assets=join(directory,'public');
 await mkdir(assets);await syntaxAssets(assets);
 for(const name of ['index.html','styles.css','favicon.svg','offline-worker.js'])await copyFile(join(root,'frontend/public',name),join(assets,name));
-await copyFile(join(root,'editor/theme.css'),join(assets,'editor.css'));await copyFile(join(root,'_build/js/release/build/ourdocs/frontend/main/main.js'),join(assets,'app.js'));await shellAssets(assets);
+await writeEditorCss(root, assets);await copyFile(join(root,'_build/js/release/build/ourdocs/frontend/main/main.js'),join(assets,'app.js'));await shellAssets(assets);
 const port=Number(process.env.OURDOCS_VIEWER_PORT||4532),baseURL='http://127.0.0.1:'+port;
 const env={...process.env,OURDOCS_DB:join(directory,'data.sqlite'),OURDOCS_ASSETS:assets,OURDOCS_PORT:String(port),OURDOCS_ORIGIN:baseURL};
 for(const [key,tool]of [['OURDOCS_FFMPEG','ffmpeg'],['OURDOCS_FFPROBE','ffprobe']])if(!env[key])env[key]=spawnSync('which',[tool],{encoding:'utf8'}).stdout.trim();

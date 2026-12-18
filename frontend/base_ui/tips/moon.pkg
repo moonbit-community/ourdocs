@@ -1,0 +1,10 @@
+import {
+  "ourdocs/frontend/base_ui/copy",
+  "moonbit-community/rabbita",
+  "moonbit-community/rabbita/html",
+  "moonbit-community/rabbita/sub",
+  "moonbit-community/rabbita/svg",
+  "moonbitlang/core/random",
+}
+
+supported_targets = "js"

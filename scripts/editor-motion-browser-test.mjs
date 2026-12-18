@@ -53,9 +53,35 @@ try{
    const motion=await handle.evaluate(el=>({animation:getComputedStyle(el).animationName,duration:getComputedStyle(el).animationDuration,parentTransform:getComputedStyle(el.parentElement).transform}));
    check(motion.animation==='none','the moved handle stays out of the entrance animation');
    check(motion.parentTransform==='none','handle geometry anchor remains untransformed');
-   await handle.click();const menu=panel.locator('[data-command-menu]');await menu.waitFor();await page.waitForTimeout(280);
-   const result=await menu.evaluate(el=>({animation:getComputedStyle(el).animationName,transform:getComputedStyle(el).transform,opacity:Number(getComputedStyle(el).opacity)}));
-   check(result.animation==='editor-surface-reveal'&&result.opacity===1&&result.transform==='none','menu reveal completes without transforming its submenu containing block');
+   if (reducedMotion === 'no-preference') {
+    await panel.evaluate(el => {
+     el.addEventListener('animationstart', function recordMenuReveal(event) {
+      if (!event.target.matches('[data-command-menu]')) return;
+      el.removeEventListener('animationstart', recordMenuReveal);
+      const animation = event.target.getAnimations().find(animation => animation.animationName === event.animationName);
+      window.__menuRevealFrames = animation?.effect.getKeyframes() ?? [];
+     });
+    });
+   }
+   await handle.click();const menu=panel.locator('[data-command-menu][data-positioning]');await menu.waitFor();
+   if (reducedMotion === 'no-preference') {
+    await page.waitForFunction(() => window.__menuRevealFrames !== undefined);
+    const frames = await page.evaluate(() => window.__menuRevealFrames);
+    check(frames.length >= 2 && Number(frames[0].opacity) < 1 && Number(frames.at(-1).opacity) === 1,
+     'opening a menu fades it in with a CSS animation');
+    check(frames.every(frame => ['transform', 'translate', 'rotate', 'scale'].every(property =>
+     frame[property] === undefined || frame[property] === 'none')), 'menu reveal keyframes preserve submenu positioning');
+   }
+   const result = await menu.evaluate(async el => {
+    await Promise.allSettled(el.getAnimations().map(animation => animation.finished));
+    const style = getComputedStyle(el);
+    return { animation: style.animationName, opacity: Number(style.opacity), transform: style.transform, translate: style.translate };
+   });
+   if (reducedMotion === 'reduce') {
+    check(result.animation === 'none', 'reduced motion opens the menu without animation');
+   }
+   check(result.opacity === 1 && result.transform === 'none' && result.translate === 'none',
+    'the revealed menu is fully opaque and preserves its submenu containing block');
    const before=await menu.boundingBox();await menu.locator('[data-command-id=turn]').hover();const submenu=menu.locator('[data-menu-depth="1"]');await submenu.waitFor();await page.waitForTimeout(280);
    const after=await menu.boundingBox(),sub=await submenu.boundingBox();check(Math.abs(before.x-after.x)<1&&Math.abs(before.y-after.y)<1&&sub.x>=before.x,'submenu motion preserves the parent placement');
    await page.keyboard.press('Escape');await page.keyboard.press('Escape');

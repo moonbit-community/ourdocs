@@ -1,3 +1,4 @@
+import { writeEditorCss } from './editor-css.mjs';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {mkdir,mkdtemp,copyFile,readFile,readdir,writeFile} from 'node:fs/promises';
@@ -9,7 +10,7 @@ import {shellAssets} from './shell-assets.mjs';
 import {closeBrowser,stopChildServer} from './browser-test-cleanup.mjs';
 const root=resolve(import.meta.dirname,'..'),directory=await mkdtemp(join(root,'.preview/accounts-')),assets=join(directory,'public'),mail=join(directory,'mail');await mkdir(assets);await syntaxAssets(assets);
 for(const file of ['index.html','styles.css','favicon.svg','offline-worker.js'])await copyFile(join(root,'frontend/public',file),join(assets,file));
-await copyFile(join(root,'editor/theme.css'),join(assets,'editor.css'));await copyFile(join(root,'_build/js/release/build/ourdocs/frontend/main/main.js'),join(assets,'app.js'));await shellAssets(assets);
+await writeEditorCss(root, assets);await copyFile(join(root,'_build/js/release/build/ourdocs/frontend/main/main.js'),join(assets,'app.js'));await shellAssets(assets);
 const port=Number(process.env.OURDOCS_ACCOUNT_PORT||4546),baseURL='http://127.0.0.1:'+port,env={...process.env,OURDOCS_DB:join(directory,'data.sqlite'),OURDOCS_ASSETS:assets,OURDOCS_PORT:String(port),OURDOCS_MAIL_TRANSPORT:'file',OURDOCS_MAIL_DIR:mail,OURDOCS_ORIGIN:baseURL};
 const dependencies=join(root,'.preview/editor-ci-deps');if(process.platform==='linux'&&existsSync(join(dependencies,'root'))){const arch=process.arch==='arm64'?'aarch64-linux-gnu':'x86_64-linux-gnu';env.LD_LIBRARY_PATH=[join(dependencies,'root/usr/lib',arch),join(dependencies,'root/lib',arch),env.LD_LIBRARY_PATH].filter(Boolean).join(':');env.FONTCONFIG_FILE=join(dependencies,'fonts.conf');}
 assert.equal(spawnSync(join(root,'_build/native/release/build/ourdocs/backend/seed/seed.exe'),[],{env,encoding:'utf8'}).status,0);

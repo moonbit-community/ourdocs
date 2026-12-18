@@ -112,7 +112,8 @@ The browser script exercises real HTTP and UI flows, language switching and pers
 ## Layout
 
 - `backend/`: typed repository, initial schema, test fixture import, native server, and tests
-- `ui_base/i18n/`: shared catalog lookup, locale normalization, interpolation, plural rules, and browser language preference
+- `frontend/base_ui/`: reusable app components for menus, dialogs, fields, selection, tooltips, toasts, and related controls
+- `frontend/i18n/`: shared catalog lookup, locale normalization, interpolation, plural rules, and browser language preference
 - `frontend/product_locales/`: product-owned English and Chinese message catalogs
 - `frontend/editor_ui/locales/{en,zh}.mbt`: editor-owned English and Chinese messages
 - `frontend/playground/locales/`: playground-owned messages

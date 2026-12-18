@@ -2,7 +2,7 @@
 package "ourdocs/frontend/playground/locales"
 
 import {
-  "ourdocs/ui_base/i18n",
+  "ourdocs/frontend/i18n",
 }
 
 // Values

@@ -1,0 +1,43 @@
+.ui-compact-field { caret-color: currentColor; }
+.ui-compact-field::placeholder { color: var(--ui-muted); opacity: 1; }
+
+input.ui-compact-field:focus {
+  background-color: var(--ui-compact-field-surface, var(--ui-overlay-background));
+  background-color: color-mix(in srgb, var(--ui-compact-field-surface, var(--ui-overlay-background)), currentColor 3%);
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+}
+
+input.ui-compact-field:focus-visible { border-block-end-color: var(--ui-field-focus-edge); }
+
+.ui-text-field {
+  display: block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: 9px 12px;
+  border: 1px solid var(--ui-field-border);
+  border-radius: 6px;
+  color: var(--ui-ink);
+  background: color-mix(in srgb, var(--ui-overlay-background), currentColor 3%);
+  font: inherit;
+  transition: border-color 120ms ease-out;
+}
+
+.ui-text-field-compact { min-block-size: 36px; padding: 6px 10px; }
+.ui-text-field::placeholder { color: var(--ui-muted); opacity: 1; }
+.ui-text-field:hover:not(:disabled, :focus) { border-color: var(--ui-muted); }
+.ui-text-field:focus-visible { border-color: var(--ui-field-focus-edge); outline: 1px solid transparent; outline-offset: -1px; }
+.ui-text-field[readonly] { color: var(--ui-muted); background: var(--ui-sidebar); }
+.ui-text-field:disabled { cursor: not-allowed; opacity: .65; }
+
+@media (pointer: coarse) {
+  .ui-text-field { min-block-size: 48px; font-size: 16px; }
+  .ui-text-field-compact { min-block-size: 44px; }
+}
+
+@media (forced-colors: active) {
+  input.ui-compact-field:focus-visible { outline-color: Highlight; }
+  .ui-text-field:focus-visible { outline-color: Highlight; }
+}

@@ -1,0 +1,32 @@
+
+.ui-tooltip {
+  position: fixed; z-index: 1000; display: none; inset: auto; margin: 0;
+  box-sizing: border-box; width: max-content; max-width: min(280px, calc(100vw - 16px));
+  padding: 6px 9px; border: 0; border-radius: 5px;
+  color: var(--ui-tooltip-foreground); background: var(--ui-tooltip-background);
+  box-shadow: var(--ui-tooltip-shadow);
+  font: 12px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  white-space: pre-line; overflow-wrap: anywhere; user-select: text; cursor: default;
+}
+
+.ui-tooltip:is(:popover-open, [data-fallback-open]) { display: block; }
+
+.ui-tooltip[data-positioning="anchor"] {
+  position-anchor: var(--tooltip-anchor);
+  left: clamp(8px, calc(anchor(center) - var(--tooltip-width) / 2), calc(100vw - var(--tooltip-width) - 8px));
+  bottom: calc(anchor(top) + 6px); top: auto;
+  position-try-fallbacks: --ui-tooltip-below; position-visibility: anchors-visible;
+}
+
+@position-try --ui-tooltip-below { bottom: auto; top: calc(anchor(bottom) + 6px); }
+@media (prefers-reduced-motion: no-preference) {
+
+  .ui-tooltip:is(:popover-open, [data-fallback-open]) { animation: ui-tooltip-reveal 110ms ease-out; }
+}
+@media (forced-colors: active) {
+
+  .ui-tooltip { outline: 1px solid CanvasText; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes ui-tooltip-reveal { from { opacity: .3; } to { opacity: 1; } }
+}

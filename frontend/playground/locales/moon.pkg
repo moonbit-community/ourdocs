@@ -1,5 +1,5 @@
 import {
-  "ourdocs/ui_base/i18n",
+  "ourdocs/frontend/i18n",
 }
 
 supported_targets = "js"

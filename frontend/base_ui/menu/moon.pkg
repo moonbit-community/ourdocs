@@ -1,0 +1,12 @@
+import {
+  "ourdocs/frontend/base_ui/modal",
+  "ourdocs/frontend/base_ui/overlay",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonbit-community/rabbita",
+  "moonbit-community/rabbita/html",
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/sub",
+}
+
+supported_targets = "js"

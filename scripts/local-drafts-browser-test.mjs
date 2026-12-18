@@ -1,3 +1,4 @@
+import { writeEditorCss } from './editor-css.mjs';
 import { syntaxAssets } from './syntax-assets.mjs';
 import { shellAssets } from './shell-assets.mjs';
 import assert from 'node:assert/strict';
@@ -14,7 +15,7 @@ const assets = join(directory, 'public');
 await mkdir(assets);
 await syntaxAssets(assets);
 for (const file of ['index.html', 'styles.css', 'favicon.svg', 'offline-worker.js']) await copyFile(join(root, 'frontend/public', file), join(assets, file));
-await copyFile(join(root, 'editor/theme.css'), join(assets, 'editor.css'));
+await writeEditorCss(root, assets);
 await copyFile(join(root, '_build/js/release/build/ourdocs/frontend/main/main.js'), join(assets, 'app.js'));
 await shellAssets(assets);
 const port = Number(process.env.OURDOCS_DRAFT_PORT || 4514);

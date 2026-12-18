@@ -1,0 +1,41 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ourdocs/frontend/i18n"
+
+// Values
+pub fn locale(String) -> Locale
+
+pub fn locales() -> Array[Locale]
+
+pub fn set_catalog(Catalog) -> Unit
+
+pub fn set_language(String) -> String
+
+pub fn stored_language() -> String
+
+pub fn text(String, String, params? : Map[String, String], count? : Int32) -> String
+
+// Errors
+
+// Types and methods
+type Catalog
+pub fn Catalog::apply_language(Self, storage_key~ : String, String) -> String
+pub fn Catalog::available_locales(Self) -> Array[Locale]
+pub fn Catalog::locale(Self, String) -> Locale
+pub fn Catalog::merge(Array[Self]) -> Self
+pub fn Catalog::new(Locale, supported? : Array[Locale]) -> Self
+pub fn Catalog::register(Self, String, Map[String, String]) -> Unit
+pub fn Catalog::register_locale(Self, Locale) -> Unit
+pub fn Catalog::saved_language(Self, storage_key~ : String) -> String
+pub fn Catalog::set_language(Self, String) -> String
+pub fn Catalog::stored_language(Self) -> String
+pub fn Catalog::text(Self, String, String, params? : Map[String, String], count? : Int32) -> String
+
+pub(all) struct Locale {
+  id : String
+  tag : String
+  label : String
+}
+
+// Type aliases
+
+// Traits

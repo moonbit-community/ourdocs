@@ -1,0 +1,32 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ourdocs/frontend/base_ui/modal"
+
+import {
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/html",
+}
+
+// Values
+pub fn bottom_sheet(String, Array[@html.Html], class~ : String, attrs~ : @html.Attrs, on_close? : @cmd.Cmd, on_cancel? : @cmd.Cmd, light_dismiss? : Bool, fallback_focus? : String) -> @html.Html
+
+pub fn close(String) -> @cmd.Cmd
+
+pub fn confirm(String, String, String, String, String, @cmd.Cmd, @cmd.Cmd, busy? : Bool, error? : @html.Html, fallback_focus? : String) -> @html.Html
+
+pub fn set_open(String, Bool, modal? : Bool, opener? : String, preserve_focus? : Bool, before_open? : () -> Unit) -> Unit
+
+pub fn show(String, opener? : String) -> @cmd.Cmd
+
+pub fn sync_popup_sheet(PopupSheetElement, String, Bool) -> Unit
+
+pub fn view(String, Array[@html.Html], class? : String, attrs? : @html.Attrs, on_close? : @cmd.Cmd, on_cancel? : @cmd.Cmd, dismissible? : Bool, light_dismiss? : Bool, fallback_focus? : String) -> @html.Html
+
+// Errors
+
+// Types and methods
+#external
+pub type PopupSheetElement
+
+// Type aliases
+
+// Traits

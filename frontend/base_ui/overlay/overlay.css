@@ -1,0 +1,2 @@
+
+.ui-overlay-panel { box-sizing: border-box; color: var(--ui-ink); background: var(--ui-overlay-background); border-radius: var(--ui-menu-panel-radius); box-shadow: var(--ui-overlay-shadow); font: var(--ui-menu-font); white-space: normal; }
