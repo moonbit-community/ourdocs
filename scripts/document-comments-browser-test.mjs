@@ -1153,6 +1153,10 @@ try {
       '<tr><td>First column</td><td>' + quote + '</td></tr></table><p>After table</p>');
     editor.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
   }, tableQuote);
+  const pasteOptions = alice.locator('[data-paste-options]');
+  await pasteOptions.waitFor({ state: 'attached' });
+  await alice.keyboard.press('Escape');
+  await pasteOptions.waitFor({ state: 'detached' });
   const tableText = surface(alice).getByText(tableQuote, { exact: true });
   const tablePort = surface(alice).locator('.blocks-table-scroller').filter({ hasText: tableQuote });
   await tableText.scrollIntoViewIfNeeded();
