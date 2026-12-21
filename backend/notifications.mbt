@@ -101,7 +101,7 @@ pub fn Store::mention_candidates(
     } else {
       ""
     }) +
-    ") SELECT u.id, u.display_name, u.username FROM audience a JOIN users u ON u.id = a.id WHERE (instr(lower(u.display_name), lower(?)) > 0 OR instr(lower(u.username), lower(?)) > 0) ORDER BY (instr(lower(u.display_name), lower(?)) = 1) DESC, u.display_name COLLATE NOCASE, u.id LIMIT 8",
+    ") SELECT u.id, u.display_name, u.username FROM audience a JOIN users u ON u.id = a.id WHERE (instr(lower(u.display_name), lower(?)) > 0 OR instr(lower(u.username), lower(?)) > 0) ORDER BY (instr(lower(u.display_name), lower(?)) = 1) DESC, u.display_name COLLATE NOCASE, u.id",
     [Text(id), Text(query), Text(query), Text(query)],
   )
   .map(row => { id: row.text(0), name: row.text(1), handle: row.text(2), })

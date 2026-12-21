@@ -18,7 +18,7 @@ Recipients must already have document access when the occurrence is recorded and
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /api/documents/:id/mention-candidates?q=` | Up to eight matching accounts with document access or a pending space invitation; requires document edit permission. |
+| `GET /api/documents/:id/mention-candidates?q=` | Matching accounts with document access or a pending space invitation. Requires document edit permission. |
 | `GET /api/documents/:id/mention-people/:person` | Public profile fields and access status for a mentionable account; requires document read permission. Its `/avatar` suffix returns the image if present. |
 | `GET /api/notifications` | Page of items and unread count. Accepts `unread=1`, `before=<cursor>`, and `summary=1` for the count alone. Set `comments=1` to include comment events. |
 | `POST /api/notifications/read` | Mark a visible `id` or `all: true` as read. Set `comments=1` to include comment events when marking all items or to accept a comment event ID. |

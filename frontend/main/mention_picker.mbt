@@ -80,6 +80,7 @@ priv struct MentionPicker {
   dismissed : (String, Int32)?
   people : Array[MentionPerson]
   active : Int32
+  keyboard_navigation : Int32
   pending : Bool
   failed : Bool
 }
@@ -114,56 +115,73 @@ extern "js" fn mount_mention_picker(
   #| const compact = matchMedia('(max-width: 600px)');
   #| const search = () => panel()?.querySelector('[data-mention-search]');
   #| const focused = () => (owner()===document.activeElement || panel()?.contains(document.activeElement)) && document.hasFocus();
-  #| let frame=0, enabled=false;
+  #| let frame=0, enabled=false, revealedNavigation='0';
+  #| let observedPanel;
+  #| const schedule=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(place);};
+  #| const navigationChanges=new MutationObserver(schedule);
   #| const clear = () => {
   #|   const editor=owner(); if (!editor?.hasAttribute('data-mention-suggestions')) return;
   #|   for (const name of ['aria-controls','aria-activedescendant','aria-haspopup','data-mention-suggestions']) editor.removeAttribute(name);
   #| };
   #| const place = () => {
   #|   const popup=panel();
+  #|   if(popup!==observedPanel){
+  #|     navigationChanges.disconnect();
+  #|     if(popup)navigationChanges.observe(popup,{attributeFilter:['data-keyboard-navigation']});
+  #|     observedPanel=popup;
+  #|   }
   #|   if (!popup || !focused()) {
   #|     if (popup) { syncPopupSheet(popup, 'editor', false); popup.removeAttribute('popover'); popup.removeAttribute('data-positioned'); }
+  #|     revealedNavigation='0';
   #|     clear();
   #|     return;
   #|   }
+  #|   const list=popup.querySelector('[role=listbox]');
   #|   const sheet = compact.matches && !owner()?.closest('.comment-composer');
   #|   syncPopupSheet(popup, 'editor', sheet);
   #|   if (sheet) {
-  #|     for (const property of ['left', 'top', 'max-height']) popup.style.removeProperty(property);
+  #|     for (const property of ['left', 'top', '--mention-picker-space']) popup.style.removeProperty(property);
   #|   } else {
-  #|   const modal = owner()?.closest('dialog:modal');
-  #|   if (modal && typeof popup.showPopover === 'function' && !popup.matches(':popover-open')) {
-  #|     popup.setAttribute('popover', 'manual');
-  #|     popup.showPopover();
-  #|   } else if (!modal) popup.removeAttribute('popover');
-  #|   const bounds=document[Symbol.for('ourdocs.blocks.input.v1')]?.geometry(id);
-  #|   const viewport=window.visualViewport;
-  #|   const left=viewport?.offsetLeft||0, top=viewport?.offsetTop||0;
-  #|   const right=left+(viewport?.width||window.innerWidth), bottom=top+(viewport?.height||window.innerHeight);
-  #|   if(!bounds||bounds.bottom<top||bounds.top>bottom){popup.removeAttribute('data-positioned');clear();return;}
-  #|   const below=Math.max(0,bottom-bounds.bottom-14), above=Math.max(0,bounds.top-top-14);
-  #|   const flip=below<Math.min(220,popup.scrollHeight)&&above>below;
-  #|   popup.style.maxHeight=`${Math.max(48,flip?above:below)}px`;
-  #|   popup.style.left=`${Math.max(left+8,Math.min(bounds.left,right-popup.offsetWidth-8))}px`;
-  #|   popup.style.top=`${flip?Math.max(top+8,bounds.top-popup.offsetHeight-6):bounds.bottom+6}px`;
+  #|     const modal = owner()?.closest('dialog:modal');
+  #|     if (modal && typeof popup.showPopover === 'function' && !popup.matches(':popover-open')) {
+  #|       popup.setAttribute('popover', 'manual');
+  #|       popup.showPopover();
+  #|     } else if (!modal) popup.removeAttribute('popover');
+  #|     const bounds=document[Symbol.for('ourdocs.blocks.input.v1')]?.geometry(id);
+  #|     const viewport=window.visualViewport;
+  #|     const left=viewport?.offsetLeft||0, top=viewport?.offsetTop||0;
+  #|     const right=left+(viewport?.width||window.innerWidth), bottom=top+(viewport?.height||window.innerHeight);
+  #|     if(!bounds||bounds.bottom<top||bounds.top>bottom){popup.removeAttribute('data-positioned');clear();return;}
+  #|     const below=Math.max(0,bottom-bounds.bottom-14), above=Math.max(0,bounds.top-top-14);
+  #|     const maxHeight=parseFloat(getComputedStyle(popup).getPropertyValue('--mention-picker-max-height'));
+  #|     const contentHeight=popup.offsetHeight+popup.scrollHeight-popup.clientHeight;
+  #|     const hiddenOptions=list ? list.scrollHeight-list.clientHeight : 0;
+  #|     const flip=below<Math.min(maxHeight,contentHeight+hiddenOptions)&&above>below;
+  #|     popup.style.setProperty('--mention-picker-space',`${flip?above:below}px`);
+  #|     popup.style.left=`${Math.max(left+8,Math.min(bounds.left,right-popup.offsetWidth-8))}px`;
+  #|     popup.style.top=`${flip?Math.max(top+8,bounds.top-popup.offsetHeight-6):bounds.bottom+6}px`;
   #|   }
   #|   popup.dataset.positioned='true';
   #|   const field=search();
   #|   if(field&&!field.dataset.initialFocus){field.dataset.initialFocus='';field.focus({preventScroll:true});}
   #|   const editor=field||owner();
-  #|   const list=popup.querySelector('[role=listbox]'), active=list?.querySelector('[aria-selected=true]');
+  #|   const active=list?.querySelector('[aria-selected=true]');
+  #|   const navigation=popup.dataset.keyboardNavigation;
+  #|   const reveal=navigation!=='0'&&navigation!==revealedNavigation;
+  #|   revealedNavigation=navigation;
   #|   if(!list){if(field){field.removeAttribute('aria-controls');field.removeAttribute('aria-activedescendant');}clear();return;}
   #|   if(!field)editor.dataset.mentionSuggestions='';
   #|   editor.setAttribute('aria-controls',list.id);
   #|   editor.setAttribute('aria-haspopup','listbox');
   #|   if(active){
   #|     editor.setAttribute('aria-activedescendant',active.id);
-  #|     const row=active.getBoundingClientRect(), box=popup.getBoundingClientRect();
-  #|     if(row.top<box.top)popup.scrollTop-=box.top-row.top;
-  #|     if(row.bottom>box.bottom)popup.scrollTop+=row.bottom-box.bottom;
+  #|     if(reveal){
+  #|       const row=active.getBoundingClientRect(), box=list.getBoundingClientRect();
+  #|       if(row.top<box.top)list.scrollTop-=box.top-row.top;
+  #|       else if(row.bottom>box.bottom)list.scrollTop+=row.bottom-box.bottom;
+  #|     }
   #|   }else editor.removeAttribute('aria-activedescendant');
   #| };
-  #| const schedule=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(place);};
   #| window.addEventListener('keydown',event=>{
   #|   const popup=panel();
   #|   if(!popup?.hasAttribute('data-positioned')||!focused()||document[Symbol.for('ourdocs.blocks.input.v1')]?.composing||event.isComposing||event.keyCode===229||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
@@ -192,7 +210,7 @@ extern "js" fn mount_mention_picker(
   #| window.visualViewport?.addEventListener('resize',schedule,options);
   #| window.visualViewport?.addEventListener('scroll',schedule,options);
   #| window.addEventListener('blur',event=>{if(event.target===window&&panel())handle('outside');},options);
-  #| return live=>{enabled=live;if(live)schedule();else{clear();abort.abort();cancelAnimationFrame(frame);}};
+  #| return live=>{enabled=live;if(live)schedule();else{clear();abort.abort();navigationChanges.disconnect();cancelAnimationFrame(frame);}};
   #| }
 
 ///|
@@ -253,6 +271,7 @@ fn mention_picker(
           dismissed: None,
           people: [],
           active: 0,
+          keyboard_navigation: 0,
           pending: false,
           failed: false,
         },
@@ -344,6 +363,7 @@ fn mention_picker(
               dismissed,
               people: [],
               active: 0,
+              keyboard_navigation: state.keyboard_navigation,
               pending: query is Some(_),
               failed: false,
             },
@@ -399,20 +419,18 @@ fn mention_picker(
               @rabbita.none
             },
           )
-        MentionKey("ArrowDown") if !state.people.is_empty() =>
-          (
-            { ..state, active: (state.active + 1) % state.people.length(), },
-            @rabbita.none,
-          )
-        MentionKey("ArrowUp") if !state.people.is_empty() =>
+        MentionKey("ArrowDown" | "ArrowUp") if !state.people.is_empty() => {
+          let count = state.people.length()
+          let step = if msg is MentionKey("ArrowDown") { 1 } else { count - 1 }
           (
             {
               ..state,
-              active: (state.active + state.people.length() - 1) %
-              state.people.length(),
+              active: (state.active + step) % count,
+              keyboard_navigation: state.keyboard_navigation + 1,
             },
             @rabbita.none,
           )
+        }
         HoverMention(active) if state.people.get(active) is Some(_) =>
           ({ ..state, active, }, @rabbita.none)
         MentionKey("Enter") => (state, emit(ChooseMention(state.active)))
@@ -485,84 +503,93 @@ fn mention_picker(
     }
     let id = editor_id + "-mention-picker"
     let label = @i18n.text(language, "mention.people")
-    @overlay.panel(class_="mention-picker", attrs=Attrs::build().id(id), children=[
-      div(class="mention-picker-label", label),
-      if state.target is Some(_) {
-        @text_field.view(
-          state.search,
-          emit.map(search => UpdateMentionSearch(search)),
-          size=@text_field.Compact,
-          maxlength=80,
-          placeholder=@i18n.text(language, "mention.searchPeople"),
-          class_="mention-picker-search",
-          attrs=Attrs::build()
-            .data_set("mention-search", "")
-            .aria_label(@i18n.text(language, "mention.searchPeople"))
-            .role("combobox")
-            .aria_autocomplete("list")
-            .aria_expanded((!state.people.is_empty()).to_string()),
-        )
-      } else {
-        nothing
-      },
-      if state.people.is_empty() {
-        p(
-          class="mention-picker-feedback",
-          attrs=Attrs::build().role("status"),
-          @i18n.text(
-            language,
-            if state.pending {
-              "mention.searching"
-            } else if state.failed {
-              "mention.failed"
-            } else {
-              "mention.empty"
-            },
-          ),
-        )
-      } else {
-        div(
-          id=id + "-list",
-          class="mention-options",
-          attrs=Attrs::build().role("listbox").aria_label(label),
-          state.people.mapi((index, person) => {
-            div(
-              id=id + "-option-" + index.to_string(),
-              class="mention-option",
-              attrs=Attrs::build()
-                .role("option")
-                .aria_selected((state.active == index).to_string())
-                .on_mouseenter(_ => emit(HoverMention(index)))
-                .on_mousedown(event => {
-                  event.prevent_default()
-                  @rabbita.none
-                }),
-              on_click=emit(ChooseMention(index)),
-              [
-                presence_avatar({
-                  id: person.id,
-                  name: person.name,
-                  color: None,
-                  windows: 1,
-                }),
-                div(class="mention-person", [
-                  span(class="mention-person-name", person.name),
-                  span(class="mention-person-handle", "@" + person.handle),
-                ]),
-                if person.id == owner {
-                  span(
-                    class="mention-self",
-                    @i18n.text(language, "mention.you"),
-                  )
-                } else {
-                  nothing
-                },
-              ],
-            )
-          }),
-        )
-      },
-    ])
+    @overlay.panel(
+      class_="mention-picker",
+      attrs=Attrs::build()
+        .id(id)
+        .data_set("keyboard-navigation", state.keyboard_navigation.to_string()),
+      children=[
+        div(class="mention-picker-label", label),
+        if state.target is Some(_) {
+          @text_field.view(
+            state.search,
+            emit.map(search => UpdateMentionSearch(search)),
+            size=@text_field.Compact,
+            maxlength=80,
+            placeholder=@i18n.text(language, "mention.searchPeople"),
+            class_="mention-picker-search",
+            attrs=Attrs::build()
+              .data_set("mention-search", "")
+              .aria_label(@i18n.text(language, "mention.searchPeople"))
+              .role("combobox")
+              .aria_autocomplete("list")
+              .aria_expanded((!state.people.is_empty()).to_string()),
+          )
+        } else {
+          nothing
+        },
+        if state.people.is_empty() {
+          p(
+            class="mention-picker-feedback",
+            attrs=Attrs::build().role("status"),
+            @i18n.text(
+              language,
+              if state.pending {
+                "mention.searching"
+              } else if state.failed {
+                "mention.failed"
+              } else {
+                "mention.empty"
+              },
+            ),
+          )
+        } else {
+          div(
+            id=id + "-list",
+            class="mention-options",
+            attrs=Attrs::build()
+              .role("listbox")
+              .aria_label(label)
+              .tabindex(-1)
+              .on_mousedown(event => {
+                event.prevent_default()
+                @rabbita.none
+              }),
+            state.people.mapi((index, person) => {
+              div(
+                id=id + "-option-" + index.to_string(),
+                class="mention-option",
+                attrs=Attrs::build()
+                  .role("option")
+                  .aria_selected((state.active == index).to_string())
+                  .on_mouseenter(_ => emit(HoverMention(index))),
+                on_click=emit(ChooseMention(index)),
+                [
+                  presence_avatar({
+                    id: person.id,
+                    name: person.name,
+                    color: None,
+                    windows: 1,
+                  }),
+                  div(class="mention-person", [
+                    span(class="mention-person-name", person.name),
+                    span(class="mention-person-handle", "@" + person.handle),
+                  ]),
+                  if person.id == owner {
+                    span(
+                      class="mention-self",
+                      @i18n.text(language, "mention.you"),
+                    )
+                  } else {
+                    nothing
+                  },
+                ],
+              )
+            }),
+          )
+        },
+      ],
+    )
   })
   (view, emit.map(target => OpenMention(target)))
 }

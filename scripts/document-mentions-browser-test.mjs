@@ -401,6 +401,69 @@ try {
   const taskRow = inbox(charlie).locator(`a[href$="#mention-${taskNotification.mention_id}"]`);
   await taskRow.getByText(/To-do: .*Review the release notes/).waitFor();
   if (capture) await charlie.screenshot({ path: join(directory, 'notification-todo.png') });
+
+  const members = new DatabaseSync(env.OURDOCS_DB);
+  const extraPeople = Array.from({ length: 12 }, (_, index) => `scrollmember${String(index + 1).padStart(2, '0')}`);
+  try {
+    members.exec('PRAGMA busy_timeout = 5000; BEGIN;');
+    const user = members.prepare("INSERT INTO users VALUES (?, ?, ?, 'fixture', 'product')");
+    const membership = members.prepare("INSERT INTO space_members VALUES ('product', ?)");
+    for (const handle of extraPeople) {
+      user.run(handle, handle, `Scroll Member ${handle.slice(-2)}`);
+      membership.run(handle);
+    }
+    members.exec('COMMIT;');
+  } finally {
+    members.close();
+  }
+  const matches = await alice.request.get(api + '/mention-candidates?q=scrollmember');
+  assert.equal(matches.status(), 200);
+  assert.deepEqual((await matches.json()).map(person => person.handle), extraPeople);
+
+  const list = picker(alice).getByRole('listbox');
+  const options = list.getByRole('option');
+  const last = options.last();
+  const waitForActiveOptionInView = handle => alice.waitForFunction(handle => {
+    const list = document.querySelector('.mention-picker [role="listbox"]');
+    const active = list?.querySelector('[aria-selected="true"]');
+    if (!active?.textContent.includes(`@${handle}`)) return false;
+    const row = active.getBoundingClientRect();
+    const bounds = list.getBoundingClientRect();
+    return row.top >= bounds.top - 1 && row.bottom <= bounds.bottom + 1;
+  }, handle);
+  const checkList = () => list.evaluate(list => {
+    const popup = list.closest('.mention-picker').getBoundingClientRect();
+    return list.clientHeight > 0 && list.scrollHeight > list.clientHeight && popup.height <= 281 &&
+      popup.top >= 0 && popup.bottom <= innerHeight;
+  });
+  await typeAtEnd(alice, ' @scrollmember');
+  await last.getByText('@scrollmember12', { exact: true }).waitFor();
+  assert.equal(await options.count(), extraPeople.length);
+  assert.ok(await checkList(), 'a long desktop list scrolls within a bounded picker');
+  const documentScroll = alice.locator('[data-editor-scrollport]');
+  const beforeScroll = await documentScroll.evaluate(pane => pane.scrollTop);
+  await list.hover();
+  await alice.mouse.wheel(0, 1600);
+  await alice.waitForFunction(() => {
+    const list = document.querySelector('.mention-picker [role="listbox"]');
+    return list && list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
+  });
+  assert.equal(await documentScroll.evaluate(pane => pane.scrollTop), beforeScroll, 'scrolling candidates leaves the document stationary');
+  await last.click();
+  await surface(alice).locator('[data-mention-user="scrollmember12"]').waitFor();
+
+  await alice.setViewportSize({ width: 390, height: 844 });
+  await typeAtEnd(alice, ' @scrollmember');
+  await mentionSheet.waitFor();
+  await last.getByText('@scrollmember12', { exact: true }).waitFor();
+  await mentionSheet.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+  assert.ok(await checkList(), 'a long list scrolls inside the mobile sheet');
+  await alice.keyboard.press('ArrowUp');
+  await waitForActiveOptionInView('scrollmember12');
+  await alice.keyboard.press('ArrowDown');
+  await waitForActiveOptionInView('scrollmember01');
+  await alice.keyboard.press('Enter');
+  await surface(alice).locator('[data-mention-user="scrollmember01"]').waitFor();
   assert.deepEqual(errors, []);
   console.log(`Mention and notification acceptance passed (${fallback ? 'fallback input' : 'native input'}); ${directory}`);
 } finally {
