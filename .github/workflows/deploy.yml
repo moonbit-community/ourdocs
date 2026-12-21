@@ -8,7 +8,7 @@ on:
 jobs:
   deploy:
     name: Check and deploy moonhub-web
-    runs-on: [self-hosted, linux, moonhub-build]
+    runs-on: [self-hosted, linux, ubuntu-latest]
     timeout-minutes: 70
     steps:
       - uses: moonhub/checkout@v1

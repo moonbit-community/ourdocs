@@ -68,7 +68,7 @@ A collaborative placeholder can refer to an existing attachment in the document 
 
 Install FFmpeg/FFprobe on the runtime host before enabling image preparation. Defaults are `/usr/bin/ffmpeg` and `/usr/bin/ffprobe`; `OURDOCS_FFMPEG` and `OURDOCS_FFPROBE` can select other absolute paths. The local preview runner discovers installed tools. `OURDOCS_IMAGE_LIBRARY_PATH` is reserved for an isolated decoder library tree in unprivileged CI. The subprocess does not inherit unrelated runtime secrets. Missing decoder tools leave ordinary attachments/documents operational and return a retryable preparation failure.
 
-The deployment builder installs FFmpeg for acceptance tests; exported releases still require the host runtime dependency. `deploy/install.sh` checks both tools. The Debian 12 CI helper downloads verified distribution packages into the job workspace, records every extracted shared-library directory (including private PulseAudio/BLAS paths), and checks that both decoder tools start with this isolated library path before image acceptance. The production host controller/nginx installation remains an operator step.
+The deployment builder installs FFmpeg for acceptance tests; exported releases still require the host runtime dependency. `deploy/install.sh` checks both tools. The Ubuntu CI helper downloads verified distribution packages into the job workspace, records every extracted shared-library directory (including private PulseAudio/BLAS paths), and checks that both decoder tools start with this isolated library path before image acceptance. The production host controller/nginx installation remains an operator step.
 
 ```sh
 moon check
