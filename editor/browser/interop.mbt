@@ -20,6 +20,7 @@ extern "js" fn register(
   #|    const imeName = 'ourdocs-blocks-ime';
   #|    const dragSourceName = 'ourdocs-blocks-drag-source';
   #|    const macOS = /Mac/i.test(navigator.userAgentData?.platform || navigator.platform || '');
+  #|    const isWebKit = navigator.vendor === 'Apple Computer, Inc.' && navigator.userAgent.includes('AppleWebKit/');
   #|    const manager = { entries: new Map(), active: null, attached: null, context: null, composing: false, owner: null, mathSources: new WeakMap() };
   #|    const available = () => typeof Highlight === 'function' && !!globalThis.CSS?.highlights;
   #|    const send = (entry, kind, values = {}) => {
@@ -599,11 +600,8 @@ extern "js" fn register(
   #|        behavior,
   #|      });
   #|    };
-  #|    // WebKit skips custom highlight paint on user-select:none (webkit.org/b/278455).
-  #|    const webkitAnnotationFallback = navigator.vendor === 'Apple Computer, Inc.' &&
-  #|      navigator.userAgent.includes('AppleWebKit/');
   #|    // Chromium can suppress the comment decoration over an existing underline.
-  #|    const needsAnnotationFallback = (block, range) => webkitAnnotationFallback ||
+  #|    const needsAnnotationFallback = (block, range) => isWebKit ||
   #|      [...block.querySelectorAll('a, .blocks-underline')].some(element => range.intersectsNode(element));
   #|    const annotationStyle = entry => {
   #|      if (entry.annotationStyle) return;
@@ -612,7 +610,7 @@ extern "js" fn register(
   #|      const activeLine = '::highlight(ourdocs-annotation-active-line-' + entry.id + ')';
   #|      const markers = '::highlight(ourdocs-annotation-markers-' + entry.id + ')';
   #|      const background = `${active} { background-color: var(--blocks-annotation-fill); }`;
-  #|      entry.annotationStyle.textContent = webkitAnnotationFallback ? background :
+  #|      entry.annotationStyle.textContent = isWebKit ? background :
   #|        `${background}
   #|         ${activeLine}, ${markers} {
   #|           text-decoration: underline 2px var(--blocks-annotation-underline, #fad355);
@@ -1575,6 +1573,14 @@ extern "js" fn register(
   #|        document.head.append(entry.peerStyle);
   #|        const abort = new AbortController();
   #|        const options = { signal: abort.signal };
+  #|        if (isWebKit) {
+  #|          // WebKit skips custom highlights on user-select:none (webkit.org/b/278455).
+  #|          // Allow paint on text blocks and cancel native selection at its source.
+  #|          element.setAttribute('data-webkit-highlights', '');
+  #|          element.addEventListener('selectstart', event => {
+  #|            if (event.composedPath().some(node => node.hasAttribute?.('data-block-id'))) event.preventDefault();
+  #|          }, options);
+  #|        }
   #|        const handles = [...element.parentElement.querySelectorAll(':scope > [data-selection-handle]')];
   #|        let touchSelection = false, touchTap = null, lastTap = null, handleDrag = null;
   #|        const host = element.parentElement;

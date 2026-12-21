@@ -166,6 +166,7 @@
 .blocks-editor { position: relative; color: var(--blocks-ink, #1f2329); background: var(--blocks-paper, #fff); }
 /* EditContext can retain a native DOM caret; the positioned caret owns painting. */
 .blocks-surface { min-height: 420px; padding: 36px; outline: none; cursor: text; caret-color: transparent; touch-action: manipulation; -webkit-user-select: none; user-select: none; white-space: break-spaces; overflow-wrap: anywhere; font: var(--blocks-font-size)/var(--blocks-line-height, 1.6) -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+.blocks-surface[data-webkit-highlights] [data-block-id]:not([data-block-atomic]) { -webkit-user-select: text; user-select: text; }
 /* The trailing affordance reserves writing space independently of line height. */
 .blocks-trailing-area { position: relative; min-height: 72px; margin-bottom: 0; }
 .blocks-trailing-area { white-space: normal; }

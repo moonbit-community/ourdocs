@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright';
 import { chooseBlockType } from './editor-test-actions.mjs';
+import { pngPixelSamples } from './image-test-fixtures.mjs';
 
 const engine = process.env.OURDOCS_EDITOR_BROWSER || 'chromium';
 const compatibility = process.env.OURDOCS_EDITOR_POLYFILL === '1';
@@ -84,6 +85,14 @@ async function selected(expected, message) {
   check(JSON.stringify(actual.input) === JSON.stringify([Math.min(actual.anchor, actual.focus), Math.max(actual.anchor, actual.focus)]), message + ': native input selection stays synchronized');
   return actual;
 }
+async function checkSpaceHighlight(offset, expected) {
+  // A registered Highlight can be invisible in WebKit. Sample a space to avoid glyph ink.
+  const { x, y } = await point(offset, 0.5);
+  const clip = { x: Math.floor(x), y: Math.floor(y), width: 1, height: 1 };
+  const [pixel] = pngPixelSamples(await page.screenshot({ clip, scale: 'css' }));
+  const [red, , blue] = pixel;
+  check((blue - red > 20) === expected, `space at ${offset} should be ${expected ? 'highlighted' : 'clear'}, got rgb(${pixel})`);
+}
 async function click(offset, clickCount, edge) {
   const hit = await point(offset, edge);
   const target = await page.evaluate(hit => document.elementFromPoint(hit.x, hit.y)?.closest('[data-block-id]')?.textContent, hit);
@@ -119,6 +128,7 @@ try {
   await click(11, 2);
   await selected(' ', 'double-click can select whitespace');
   await toolbar.waitFor();
+  await checkSpaceHighlight(11, true);
 
   const origin = await point(7), forward = await point(14), backward = await point(2);
   await page.mouse.move(origin.x, origin.y); await page.mouse.down({ clickCount: 2 });
@@ -140,6 +150,7 @@ try {
   await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 140)));
   await selected('pha b', 'ordinary dragging keeps character-level selection');
   check(!(await toolbar.isVisible()), 'a held text selection stays highlighted with the toolbar hidden');
+  await checkSpaceHighlight(5, true);
   await page.mouse.up();
   await toolbar.waitFor();
 
@@ -148,8 +159,12 @@ try {
   await page.mouse.move(backward.x, backward.y, { steps: 5 }); await page.mouse.up();
   await selected('', 'dragging back to the starting point collapses the selection');
   check(!(await toolbar.isVisible()), 'releasing a collapsed selection keeps the toolbar hidden');
+  await checkSpaceHighlight(5, false);
+  await click(5, 1, 0.15);
   await page.keyboard.press('Shift+ArrowRight');
+  await selected(' ', 'keyboard extension selects the next space');
   await toolbar.waitFor();
+  await checkSpaceHighlight(5, true);
 
   for (const kind of ['blur', 'pointercancel', 'lostpointercapture', 'released-buttons', 'focus-loss', 'hidden']) {
     await surface(left).focus(); await frames();
