@@ -127,6 +127,7 @@ let en_messages : Map[String, String] = {
   "comments.resolvedCount.other": "{count} resolved discussions",
   "comments.justNow": "Just now",
   "comments.resolve": "Resolve",
+  "comments.replyAndResolve": "Reply and resolve",
   "comments.reopen": "Reopen",
   "comments.emptyOpen": "No open comments.",
   "comments.emptyResolved": "No resolved comments.",

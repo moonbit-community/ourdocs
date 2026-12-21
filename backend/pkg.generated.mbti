@@ -629,7 +629,7 @@ pub fn Store::mcp_identity(Self, String) -> McpIdentity? raise
 pub fn Store::mcp_identity_by_user(Self, String) -> User? raise
 pub fn Store::mcp_tokens(Self, User) -> Array[McpTokenInfo] raise
 pub fn Store::mention_avatar(Self, User, String, String) -> Bytes? raise
-pub fn Store::mention_candidates(Self, User, String, String) -> Array[MentionCandidate] raise
+pub fn Store::mention_candidates(Self, User, String, String, include_invited? : Bool) -> Array[MentionCandidate] raise
 pub fn Store::mention_profile(Self, User, String, String) -> MentionProfile? raise
 pub fn Store::migrate_database(Self) -> Int32 raise
 pub fn Store::migration_space_owner(Self, String, String) -> User raise
@@ -661,6 +661,7 @@ pub fn Store::remove_space_member(Self, User, String, String) -> Unit raise
 pub fn Store::rename_document(Self, User, String, String, Int32) -> RenameDocumentResult raise
 pub fn Store::reorder_documents(Self, User, String, Array[String], scope? : DocumentOrderScope) -> Unit raise
 pub fn Store::reorder_spaces(Self, User, Array[String]) -> Unit raise
+pub fn Store::reply_and_resolve_document_comment(Self, User, String, String, String, String) -> (String, Bool) raise
 pub fn Store::request_password_reset(Self, String) -> Unit raise
 pub fn Store::reserve_attachment(Self, User, String, String, String, Int32, String, String, AttachmentLimits, Int64, clipboard? : Bool) -> (Attachment, Bool) raise
 pub fn Store::reset_password(Self, String, String, String) -> Bool raise

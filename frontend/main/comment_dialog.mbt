@@ -128,6 +128,9 @@ extern "js" fn after_comment_pointer_end(
   #|  const finish = event => {
   #|    if (event && String(event.pointerId) !== pointer) return;
   #|    controller.abort();
+  #|    // Safari does not focus buttons on click, even inside the composer.
+  #|    if (event?.type === 'pointerup' && event.target instanceof Element &&
+  #|        event.target.closest('.comment-composer')?.contains(input)) return;
   #|    // Let the click activate its card before closing the old composer.
   #|    requestAnimationFrame(() => {
   #|      if (document.activeElement !== input) callback();

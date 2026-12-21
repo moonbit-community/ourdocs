@@ -28,6 +28,17 @@ fn comment_post(
       raise @store.AccountError::Invalid("commentAnchor")
     _ => None
   }
+  match body {
+    Some({ "resolve": True, .. }) if thread is Some(thread) => {
+      let (id, resolved) = db.reply_and_resolve_document_comment(
+        user, document, thread, request_id, text,
+      )
+      return { "id": Json(id), "resolved": Json(resolved) }
+    }
+    Some({ "resolve": False, .. }) => ()
+    Some({ "resolve": _, .. }) => raise @store.AccountError::Invalid("comment")
+    _ => ()
+  }
   {
     "id": Json(
       db.post_document_comment(

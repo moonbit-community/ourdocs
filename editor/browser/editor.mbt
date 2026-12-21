@@ -157,6 +157,7 @@ priv suberror InputBinding {
     (String, Array[ImageFile]) -> @rabbita.Cmd?,
     (String) -> ClipboardImageRequest?,
     (() -> @rabbita.Cmd)?,
+    Int32?,
   )
 }
 
@@ -174,6 +175,7 @@ fn load_binding(
       paste_images,
       clipboard_image,
       backspace_at_start,
+      text_limit,
     ) else {
     return None
   }
@@ -196,7 +198,7 @@ fn load_binding(
         }
         // EditContext and rapid key events need the new logical selection before
         // the next animation frame. Rabbita renders the committed session later.
-        apply_input(session, event)
+        apply_input(session, event, text_limit~)
         if before_backspace is Some(before) &&
           backspace_at_start is Some(move_focus) &&
           !before.read_only &&
@@ -235,7 +237,12 @@ fn load_binding(
     },
     raw => {
       let before = session.view().snapshot.document
-      let result = clipboard_request(session, raw, clipboard_image~)
+      let result = clipboard_request(
+        session,
+        raw,
+        clipboard_image~,
+        text_limit~,
+      )
       let updated = session.view()
       sync_bridge(id, wire(updated))
       let reply : ClipboardReply = @json.from_json(@json.parse(result)) catch {
@@ -261,7 +268,13 @@ fn load_binding(
         None => false
       }
     },
-    (start, end) => begin_text_move(session, id, start, end),
+    (start, end) => {
+      if text_limit is Some(_) {
+        None
+      } else {
+        begin_text_move(session, id, start, end)
+      }
+    },
     input_context(),
     syntax_bridge(id),
   )
@@ -271,9 +284,12 @@ fn load_binding(
     unload: _ => {
       session.unobserve(id)
       dispose(bridge)
+      if text_limit is Some(_) {
+        session.destroy()
+      }
     },
     update_tagger: payload => {
-      if payload is InputBinding(_, _, _, updated, _, _, _) {
+      if payload is InputBinding(_, _, _, updated, _, _, _, _) {
         tagger = updated
       }
     },
@@ -305,7 +321,32 @@ extern "js" fn input_time() -> Double =
   #|() => performance.now()
 
 ///|
-fn apply_input(session : @collab.Session, event : InputEvent) -> Unit {
+fn apply_input(
+  session : @collab.Session,
+  event : InputEvent,
+  text_limit~ : Int32? = None,
+) -> Unit {
+  if text_limit is Some(limit) {
+    match event.kind {
+      "bold"
+      | "italic"
+      | "underline"
+      | "strikethrough"
+      | "code"
+      | "bulleted-list"
+      | "numbered-list" => return
+      "enter" | "soft-enter" => {
+        let snapshot = session.view().snapshot
+        let start = snapshot.document.offset_of(snapshot.selection.anchor)
+        let end = snapshot.document.offset_of(snapshot.selection.focus)
+        if snapshot.document.plain_text().length() - (end - start).abs() < limit {
+          session.dispatch(Insert("\n"), markdown=false)
+        }
+        return
+      }
+      _ => ()
+    }
+  }
   match event.kind {
     "focus" => session.set_focused(true)
     "blur" => session.set_focused(false)
@@ -327,9 +368,14 @@ fn apply_input(session : @collab.Session, event : InputEvent) -> Unit {
     "select-empty-code" => session.dispatch(SelectEmptyCode)
     "text" => {
       let length = session.view().snapshot.document.plain_text().length()
+      if text_limit is Some(limit) &&
+        length - (event.end - event.start) + event.text.length() > limit {
+        return
+      }
       session.dispatch(
         InputText(event.start, event.end, event.text),
         typed_at=input_time(),
+        markdown=text_limit is None,
       )
       let view = session.view()
       let document = view.snapshot.document
@@ -535,6 +581,7 @@ pub fn create(
             receive_images,
             clipboard_image,
             backspace_at_start,
+            None,
           ),
           @sub.SubLoader(load_binding),
         ),

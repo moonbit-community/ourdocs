@@ -148,11 +148,16 @@ priv enum CommentReveal {
 #derive(Eq)
 priv struct CommentDraft {
   text : String
+  document : @core.Document
   request_id : String
 }
 
 ///|
-let empty_comment_draft : CommentDraft = { text: "", request_id: "", }
+let empty_comment_draft : CommentDraft = {
+  text: "",
+  document: @core.Document::empty(),
+  request_id: "",
+}
 
 ///|
 #derive(Eq)
@@ -252,6 +257,7 @@ priv struct Comments {
   post_error : String
   new_draft : NewCommentDraft
   reply_drafts : Map[String, CommentDraft]
+  composer_revision : Int32
   pending_link : String?
   jump : Int32
   reveal : CommentReveal
@@ -281,9 +287,9 @@ priv enum CommentMsg {
   CommentsLoaded(Int32, Response)
   ResolvedCommentsLoaded(Int32, Response)
   CommentSummaryLoaded(Int32, Response)
-  CommentInput(String)
+  CommentInput(String, @core.Document)
   RemoveCommentTarget
-  SubmitComment
+  SubmitComment(Bool)
   SetCommentResolved(String, Bool)
   CommentWritten(Response, Bool?)
   PreviewCommentQuote(CommentAnchor)
@@ -532,6 +538,28 @@ fn Comments::active_draft(self : Comments) -> CommentDraft {
     WriteComment => self.new_draft.message
     ReadThread(id) => self.reply_drafts.get(id).unwrap_or(empty_comment_draft)
     BrowseComments => empty_comment_draft
+  }
+}
+
+///|
+fn Comments::composer(self : Comments) -> String {
+  guard self.comments_open() else { return "" }
+  match self.mode {
+    WriteComment => "new"
+    ReadThread(id) if self.replying &&
+      self.card(id).detail is Some({ thread: { resolved: false, .. }, .. }) =>
+      id
+    _ => ""
+  }
+}
+
+///|
+fn Comments::composer_key(self : Comments) -> String {
+  let slot = self.composer()
+  if slot.is_empty() {
+    ""
+  } else {
+    slot + ":" + self.composer_revision.to_string()
   }
 }
 
@@ -825,8 +853,8 @@ fn update_comments(
         reveal_comment_card(dialog, id, focus=true, slot="input"),
       )
     }
-    ReplyComposerBlurred(id) if state.replying &&
-      state.selected() == Some(id) &&
+    ReplyComposerBlurred(key) if state.replying &&
+      state.composer_key() == key &&
       !state.posting => ({ ..state.switch_to(BrowseComments), }, @rabbita.none)
     CloseCommentReply if !state.posting && state.selected() is Some(id) =>
       (
@@ -1073,13 +1101,18 @@ fn update_comments(
         @rabbita.none,
       )
     }
-    CommentInput(text) if !state.posting => {
+    CommentInput(key, document) if !state.posting && state.composer_key() == key => {
       let draft = state.active_draft()
-      let next = if draft.text == text {
-        state
-      } else {
-        state.with_draft({ text, request_id: "", })
-      }
+      let text = document.plain_text()
+      let next = state.with_draft({
+        document,
+        text,
+        request_id: if draft.text == text {
+          draft.request_id
+        } else {
+          ""
+        },
+      })
       ({ ..next, post_error: "", }, @rabbita.none)
     }
     RemoveCommentTarget if !state.posting && state.mode is WriteComment =>
@@ -1094,7 +1127,7 @@ fn update_comments(
         },
         focus_comment_heading(dialog, "input"),
       )
-    SubmitComment if can_edit && !state.posting => {
+    SubmitComment(resolve) if can_edit && !state.posting => {
       let draft = state.active_draft()
       guard !draft.text.trim().is_empty() else { return (state, @rabbita.none) }
       let request_id = if draft.request_id.is_empty() {
@@ -1107,7 +1140,7 @@ fn update_comments(
         "request_id": Json(request_id),
       }
       let url = match state.mode {
-        WriteComment => {
+        WriteComment if !resolve => {
           let target = state.new_draft.target
           if draft.request_id.is_empty() {
             let status = comment_target_status(
@@ -1129,8 +1162,12 @@ fn update_comments(
           path
         }
         ReadThread(id) if state.replying &&
-          state.card(id).detail is Some({ thread: { resolved: false, .. }, .. }) =>
+          state.card(id).detail is Some({ thread: { resolved: false, .. }, .. }) => {
+          if resolve {
+            payload["resolve"] = Json(true)
+          }
           path + "/" + encoded(id) + "/replies"
+        }
         _ => return (state, @rabbita.none)
       }
       (
@@ -1168,11 +1205,17 @@ fn update_comments(
       )
     }
     CommentWritten(response, resolved) if state.posting => {
+      let resolved = match (response.status, response.data) {
+        (201, { "id": String(_), "resolved": True, .. }) => Some(true)
+        (201, { "id": String(_), "resolved": False, .. }) => Some(false)
+        (204, _) => resolved
+        _ => None
+      }
       let next = { ..state, posting: false, pending_link: None, }
       let (next, summary) = if (
           response.status == 201 && state.mode is WriteComment
         ) ||
-        (response.status == 204 && resolved is Some(_)) {
+        resolved is Some(_) {
         load_comment_summary(next, path, owner, emit)
       } else {
         (next, @rabbita.none)
@@ -1211,8 +1254,12 @@ fn finish_comment_write(
   if response.status == 401 {
     return (state, expired)
   }
-  if response.status == 201 && response.data is { "id": String(id), .. } {
-    let next = state.with_draft(empty_comment_draft)
+  let state = if response.status == 201 &&
+    response.data is { "id": String(id), .. } {
+    let next = {
+      ..state.with_draft(empty_comment_draft),
+      composer_revision: state.composer_revision + 1,
+    }
     if state.mode is WriteComment {
       let next = {
         ..next.switch_to(ReadThread(id)),
@@ -1226,7 +1273,7 @@ fn finish_comment_write(
         @rabbita.batch([load, reveal_comment_card(dialog, id, focus=true)]),
       )
     }
-    if state.selected() is Some(thread) {
+    if resolved is None && state.selected() is Some(thread) {
       return load_comment_card(
         next,
         thread,
@@ -1237,10 +1284,11 @@ fn finish_comment_write(
         refresh=true,
       )
     }
+    next
+  } else {
+    state
   }
-  if response.status == 204 &&
-    resolved is Some(resolved) &&
-    state.selected() is Some(id) {
+  if resolved is Some(resolved) && state.selected() is Some(id) {
     let card = state.card(id)
     let detail = card.detail.map(detail => {
       ..detail,
@@ -1282,10 +1330,16 @@ fn finish_comment_write(
         state.summary
       },
     }
+    let (next, replies) = if response.status == 201 {
+      load_comment_card(next, id, path, owner, emit, cursor="", refresh=true)
+    } else {
+      (next, @rabbita.none)
+    }
     let (next, load) = refresh_comment_panel(next, path, owner, emit)
     return (
       next,
       @rabbita.batch([
+        replies,
         load,
         reveal_comment_card(
           dialog,
@@ -1396,6 +1450,7 @@ fn document_panel_component(
         post_error: "",
         new_draft: { message: empty_comment_draft, target: None, },
         reply_drafts: {},
+        composer_revision: 0,
         pending_link: None,
         jump: 0,
         reveal: FollowDiscussion,
@@ -1565,11 +1620,24 @@ fn document_panel_component(
     language,
     comment_authors=true,
   )
-  let panel_extras = share.map3(modal_toasts, author_profile, (
-    share,
-    toasts,
-    profile,
-  ) => (share, @html.fragment([toasts, profile])))
+  let composer = if can_edit {
+    comment_field_component(
+      state,
+      id,
+      data.document.id,
+      owner,
+      language,
+      expired,
+      emit,
+    )
+  } else {
+    @rabbita.Val::constant(nothing)
+  }
+  let panel_extras = share
+    .map3(modal_toasts, author_profile, (share, toasts, profile) => {
+      (share, @html.fragment([toasts, profile]))
+    })
+    .map2(composer, (extras, composer) => (extras.0, extras.1, composer))
   let revision = live.map(live => live.revision)
   let document_projection = editor.state.map(view => {
     (view.snapshot.document, view.composing)
@@ -1712,7 +1780,7 @@ fn document_panel_component(
     panel_extras,
     (state, language, live, composing, range, _, outline, panel_extras) => {
       let (range, card_ranges, anchor_order) = range
-      let (share, toasts) = panel_extras
+      let (share, toasts, composer) = panel_extras
       document_panel_view(
         state,
         id,
@@ -1720,6 +1788,7 @@ fn document_panel_component(
         outline,
         share,
         toasts,
+        composer,
         can_edit,
         can_share,
         live,

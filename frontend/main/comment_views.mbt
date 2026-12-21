@@ -45,8 +45,21 @@ fn comment_message_view(
         ),
       ),
     ]),
-    span(class="comment-message-text", message.text),
+    span(class="comment-message-text", comment_message_text(message.text)),
   ])
+}
+
+///|
+fn comment_message_text(text : String) -> Array[@html.Html] {
+  let children = []
+  let mut offset = 0
+  for (start, end) in @core.username_mention_spans(text) {
+    children.push(@html.text(text[offset:start].to_owned()))
+    children.push(span(class="comment-mention", text[start:end].to_owned()))
+    offset = end
+  }
+  children.push(@html.text(text[offset:].to_owned()))
+  children
 }
 
 ///|
@@ -96,6 +109,7 @@ fn comment_list_page(
   live : LiveView,
   ranges : Set[String],
   anchor_order : Map[String, Int32],
+  composer : @html.Html,
   emit : @rabbita.Emit[CommentMsg],
 ) -> @html.Html {
   let (page, cursor) = if resolved {
@@ -178,6 +192,7 @@ fn comment_list_page(
         can_edit,
         live,
         ranges.contains(thread) || anchor_order.contains(thread),
+        composer,
         emit,
       ),
     )
@@ -206,6 +221,7 @@ fn comment_list_view(
   ranges : Set[String],
   anchor_order : Map[String, Int32],
   target_status : String,
+  composer : @html.Html,
   emit : @rabbita.Emit[CommentMsg],
 ) -> @html.Html {
   let resolved = state.resolved
@@ -222,7 +238,8 @@ fn comment_list_view(
     (state.selected() is Some(id) && state.thread_resolved(id))
   @html.fragment([
     comment_list_page(
-      state, id, false, language, can_edit, live, ranges, anchor_order, emit,
+      state, id, false, language, can_edit, live, ranges, anchor_order, composer,
+      emit,
     ),
     comment_pagination(
       state.cursor,
@@ -232,7 +249,7 @@ fn comment_list_view(
       emit.map(cursor => CommentCursor(cursor)),
     ),
     if can_edit {
-      comment_new_card(state, id, language, target_status, emit)
+      comment_new_card(state, language, target_status, composer, emit)
     } else {
       nothing
     },
@@ -297,7 +314,8 @@ fn comment_list_view(
             nothing
           },
           comment_list_page(
-            state, id, true, language, can_edit, live, ranges, anchor_order, emit,
+            state, id, true, language, can_edit, live, ranges, anchor_order, composer,
+            emit,
           ),
           comment_pagination(
             resolved.cursor,
@@ -317,65 +335,16 @@ fn comment_list_view(
 ///|
 fn comment_composer(
   state : Comments,
-  id : String,
   language : String,
   compose : Bool,
   status : String,
+  composer : @html.Html,
   emit : @rabbita.Emit[CommentMsg],
   resolve_action~ : @html.Html = nothing,
-  reply_thread~ : String = "",
 ) -> @html.Html {
   let draft = state.active_draft()
-  @html.form(class="comment-composer", on_submit=emit(SubmitComment), [
-    label(
-      for_=id + "-input",
-      class="sr-only",
-      @i18n.text(
-        language,
-        if compose {
-          "comments.write"
-        } else {
-          "comments.reply"
-        },
-      ),
-    ),
-    @html.textarea(
-      id=id + "-input",
-      value=draft.text,
-      rows=2,
-      placeholder=@i18n.text(
-        language,
-        if compose {
-          "comments.writePlaceholder"
-        } else {
-          "comments.replyPlaceholder"
-        },
-      ),
-      maxlength=4000,
-      read_only=state.posting,
-      attrs=Attrs::build()
-        .data_set("comment-focus", "input")
-        .on_blur(event => {
-          if compose ||
-            event
-            .related_target()
-            .bind(target => target.to_element())
-            .bind(element => element.closest(".comment-composer"))
-            is Some(_) {
-            @rabbita.none
-          } else if comment_pointer_in_card(event) {
-            @cmd.custom_cmd(scheduler => {
-              after_comment_pointer_end(event, () => {
-                scheduler.add(emit(ReplyComposerBlurred(reply_thread)))
-              })
-            })
-          } else {
-            emit(ReplyComposerBlurred(reply_thread))
-          }
-        }),
-      on_input=emit.map(value => CommentInput(value)),
-      nothing,
-    ),
+  @html.form(class="comment-composer", on_submit=emit(SubmitComment(false)), [
+    composer,
     div(class="comment-compose-actions", [
       resolve_action,
       button(
@@ -418,9 +387,9 @@ fn comment_composer(
 ///|
 fn comment_new_card(
   state : Comments,
-  id : String,
   language : String,
   target_status : String,
+  composer : @html.Html,
   emit : @rabbita.Emit[CommentMsg],
 ) -> @html.Html {
   let editing = state.mode is WriteComment
@@ -453,7 +422,7 @@ fn comment_new_card(
               @i18n.text(language, state.post_error),
             )
           },
-          comment_composer(state, id, language, true, target_status, emit),
+          comment_composer(state, language, true, target_status, composer, emit),
         ])
       } else {
         button(
@@ -492,6 +461,7 @@ fn comment_card_view(
   can_edit : Bool,
   live : LiveView,
   has_range : Bool,
+  composer : @html.Html,
   emit : @rabbita.Emit[CommentMsg],
 ) -> @html.Html {
   let selected = state.selected() == Some(id)
@@ -658,15 +628,26 @@ fn comment_card_view(
               emit.map(cursor => CommentCardCursor(id, cursor)),
             ),
             if can_edit {
+              let reply_and_resolve = replying &&
+                !thread.resolved &&
+                !state.active_draft().text.trim().is_empty()
               let resolve = button(
                 type_="button",
                 class="text-button comment-resolve",
                 disabled=state.posting || card.loading,
-                on_click=emit(SetCommentResolved(id, !thread.resolved)),
+                on_click=emit(
+                  if reply_and_resolve {
+                    SubmitComment(true)
+                  } else {
+                    SetCommentResolved(id, !thread.resolved)
+                  },
+                ),
                 @i18n.text(
                   language,
                   if thread.resolved {
                     "comments.reopen"
+                  } else if reply_and_resolve {
+                    "comments.replyAndResolve"
                   } else {
                     "comments.resolve"
                   },
@@ -685,13 +666,12 @@ fn comment_card_view(
                   },
                   comment_composer(
                     state,
-                    card_id,
                     language,
                     false,
                     "",
+                    composer,
                     emit,
                     resolve_action=resolve,
-                    reply_thread=id,
                   ),
                 ])
               } else {
@@ -795,6 +775,7 @@ fn document_panel_view(
   outline : @html.Html,
   share : @html.Html,
   toasts : @html.Html,
+  composer : @html.Html,
   can_edit : Bool,
   can_share : Bool,
   live : LiveView,
@@ -964,7 +945,7 @@ fn document_panel_view(
             },
             comment_list_view(
               state, id, language, can_edit, live, card_ranges, anchor_order, target_status,
-              emit,
+              composer, emit,
             ),
           ])
       },

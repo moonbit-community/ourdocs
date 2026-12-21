@@ -793,7 +793,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 .comment-messages:not(:empty) { display: grid; gap: 12px; margin-block-start: 3px; }
 .comment-pages:not(:empty) { margin-block-start: 8px; }
 .comment-composer { display: grid; gap: 6px; margin-block-start: 8px; }
-.comment-composer textarea {
+.comment-composer :is(textarea, .blocks-surface.blocks-mention-field) {
   inline-size: 100%;
   min-block-size: 46px;
   padding: 7px 8px;
@@ -802,11 +802,24 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
   background: var(--paper);
   color: var(--text);
   font: inherit;
-  caret-color: var(--accent);
-  resize: vertical;
 }
-.comment-composer textarea:focus-visible { outline: 1px solid var(--ui-focus-color); outline-offset: -1px; }
+.comment-composer textarea { caret-color: var(--accent); resize: vertical; }
+.comment-composer :is(textarea, .blocks-mention-field):is(:focus-visible, .blocks-mention-field:focus-within) { outline: 1px solid var(--ui-focus-color); outline-offset: -1px; }
 .comment-composer textarea::placeholder { color: var(--muted); }
+.comment-composer .blocks-surface.blocks-mention-field { line-height: 1.45; }
+.comment-composer .blocks-editor { min-inline-size: 0; }
+.comment-composer .blocks-mention-field { max-block-size: 9lh; overflow: auto; }
+.blocks-mention-field[data-empty="true"]::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  color: var(--muted);
+  pointer-events: none;
+}
+.comment-mention, .blocks-mention-field .blocks-mention {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border-radius: 3px;
+}
 .comment-composer .comment-compose-actions { gap: 4px; }
 .comment-reply-cancel { padding: 5px; font-size: 12px; }
 .comment-composer .primary-button { flex: none; min-block-size: 28px; padding: 4px 8px; font-size: 12px; }
@@ -888,7 +901,7 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
   .comment-resolved-trigger { min-block-size: var(--ui-touch-target); }
   .comment-close { min-inline-size: var(--ui-touch-target); }
   .breadcrumb-overflow-menu .ui-menu-item { min-block-size: var(--ui-touch-target); }
-  .comment-composer textarea { font-size: 16px; }
+  .comment-composer :is(textarea, .blocks-surface.blocks-mention-field) { font-size: 16px; }
 }
 @media (forced-colors: active) {
   .document-panel-option[aria-pressed="true"], .document-outline-item[aria-current="location"] { outline: 1px solid Highlight; outline-offset: -1px; }
@@ -1417,6 +1430,7 @@ html[data-list-dragging="documents"] [data-sort-scope="documents"] > [data-dragg
   padding: var(--ui-menu-inset);
 }
 .mention-picker[data-positioned] { visibility: visible; }
+.comment-composer .mention-picker[popover] { inset: auto; margin: 0; }
 .mention-picker[data-editor-sheet] { overflow: auto; }
 .mention-picker-label { padding: 5px var(--ui-menu-row-inset) 7px; font-size: 12px; font-weight: 550; color: var(--muted); }
 .mention-picker-search { margin-block-end: 4px; }

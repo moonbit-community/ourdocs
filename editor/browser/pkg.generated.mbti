@@ -35,6 +35,8 @@ pub fn encode_clipboard_fragment(@core.Fragment, clipboard_image? : (String) -> 
 
 pub fn input_events(String, @cmd.Emit[InputEvent]) -> @sub.Sub
 
+pub fn mention_field(String, @core.Document, Int32, @rabbita.Val[(String, String, Bool)], @rabbita.Val[(String, String)], () -> @html.Attrs, @cmd.Emit[@core.Document]) -> (@rabbita.Val[@html.Html], @rabbita.Val[@collab.View], () -> @core.Snapshot, @cmd.Emit[Array[@core.Command]])
+
 pub fn read_clipboard_content(@cmd.Emit[ClipboardContent?], rich_images~ : Bool) -> @cmd.Cmd
 
 pub fn read_clipboard_fragment(@cmd.Emit[@core.Fragment?]) -> @cmd.Cmd

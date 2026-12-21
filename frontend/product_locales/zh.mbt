@@ -124,6 +124,7 @@ let zh_messages : Map[String, String] = {
   "comments.resolvedCount.other": "{count} 条已解决的讨论",
   "comments.justNow": "刚刚",
   "comments.resolve": "解决",
+  "comments.replyAndResolve": "回复并解决",
   "comments.reopen": "重新打开",
   "comments.emptyOpen": "暂无待解决的评论。",
   "comments.emptyResolved": "暂无已解决的评论。",

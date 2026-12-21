@@ -419,6 +419,42 @@ pub fn Store::post_document_comment(
   thread~ : String? = None,
   target~ : CommentTarget? = None,
 ) -> String raise {
+  self.write_document_comment(
+    user, document, request_id, text, thread, target, false,
+  ).0
+}
+
+///|
+pub fn Store::reply_and_resolve_document_comment(
+  self : Store,
+  user : User,
+  document : String,
+  thread : String,
+  request_id : String,
+  text : String,
+) -> (String, Bool) raise {
+  self.write_document_comment(
+    user,
+    document,
+    request_id,
+    text,
+    Some(thread),
+    None,
+    true,
+  )
+}
+
+///|
+fn Store::write_document_comment(
+  self : Store,
+  user : User,
+  document : String,
+  request_id : String,
+  text : String,
+  thread : String?,
+  target : CommentTarget?,
+  resolve : Bool,
+) -> (String, Bool) raise {
   let text = text.trim().to_owned()
   guard thread is None || target is None else {
     raise AccountError::Invalid("commentAnchor")
@@ -431,13 +467,16 @@ pub fn Store::post_document_comment(
   }
   let anchor = target.map(value => value.anchor).unwrap_or("")
   let focus = target.map(value => value.focus).unwrap_or("")
-  self.db.begin()
+  self.db.begin_write()
   let mut committed = false
   defer (if !committed { self.db.rollback() catch { _ => () } })
   self.require_comment_editor(user, document)
+  // Keep the resolution on the same request key so a retry cannot reapply
+  // it after someone has reopened the thread.
+  let resolve_key = "resolve:" + request_id
   if self.db.query(
-      "SELECT m.id, m.thread_id, m.body, t.document_id, t.anchor, t.focus FROM document_comment_messages m JOIN document_comment_threads t ON t.id = m.thread_id WHERE m.author_id = ? AND m.request_id = ?",
-      [Text(user.id), Text(request_id)],
+      "SELECT m.id, m.thread_id, m.body, t.document_id, t.anchor, t.focus, m.request_id, t.resolved FROM document_comment_messages m JOIN document_comment_threads t ON t.id = m.thread_id WHERE m.author_id = ? AND m.request_id IN (?, ?)",
+      [Text(user.id), Text(request_id), Text(resolve_key)],
     )
     is [existing] {
     let id = existing.text(0)
@@ -453,9 +492,21 @@ pub fn Store::post_document_comment(
       existing.text(3) == document else {
       raise AccountError::Conflict
     }
+    let resolved = if resolve && existing.text(6) == request_id {
+      // The reply may have reached the server before the writer chose to resolve.
+      self.db.execute(
+        "UPDATE document_comment_messages SET request_id = ? WHERE id = ?",
+        [Text(resolve_key), Text(id)],
+      )
+      |> ignore
+      self.set_comment_resolved(document, existing.text(1), true)
+      true
+    } else {
+      existing.int(7) == 1
+    }
     self.db.commit()
     committed = true
-    return id
+    return (id, resolved)
   }
   let id = random_hex(16)
   let thread_id = match thread {
@@ -479,11 +530,15 @@ pub fn Store::post_document_comment(
       id
     }
   }
-  self.insert_comment_message(id, thread_id, user.id, request_id, text)
+  let key = if resolve { resolve_key } else { request_id }
+  self.insert_comment_message(id, thread_id, user.id, key, text)
   self.record_comment_notifications(user, document, thread_id, id, text)
+  if resolve {
+    self.set_comment_resolved(document, thread_id, true)
+  }
   self.db.commit()
   committed = true
-  id
+  (id, resolve)
 }
 
 ///|
@@ -498,11 +553,21 @@ pub fn Store::resolve_document_comment(
   let mut committed = false
   defer (if !committed { self.db.rollback() catch { _ => () } })
   self.require_comment_editor(user, document)
+  self.set_comment_resolved(document, thread, resolved)
+  self.db.commit()
+  committed = true
+}
+
+///|
+fn Store::set_comment_resolved(
+  self : Store,
+  document : String,
+  thread : String,
+  resolved : Bool,
+) -> Unit raise {
   let result = self.db.execute(
     "UPDATE document_comment_threads SET resolved = ? WHERE id = ? AND document_id = ?",
     [Int(if resolved { 1 } else { 0 }), Text(thread), Text(document)],
   )
   guard result.rows_affected == 1L else { raise AccountError::Missing }
-  self.db.commit()
-  committed = true
 }

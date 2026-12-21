@@ -75,6 +75,7 @@ extern "js" fn register(
   #|      return { top, bottom: top + body.clientHeight, left: left + (gutter?.offsetWidth || 0), right: left + body.clientWidth };
   #|    };
   #|    const chromeOwnsFocus = entry => !!document.querySelector(`[data-editor-chrome="${entry.id}"]`)?.contains(document.activeElement);
+  #|    const isReadOnly = entry => entry.state.readOnly || entry.element?.getAttribute('aria-readonly') === 'true';
   #|    const clearBlockSelection = entry => entry.element?.querySelectorAll('[data-block-selected]').forEach(el=>el.removeAttribute('data-block-selected'));
   #|    const leafElement = (entry, id) => id && entry.element.querySelector(`[data-block-id="${CSS.escape(id)}"]`);
   #|    const emptyInlineCodeOffset = (entry, element) => {
@@ -876,7 +877,7 @@ extern "js" fn register(
   #|      }
   #|      if (caret) {
   #|        const atom=entry.state.leaves.some(leaf=>leaf.is_atom&&focus>=leaf.start&&focus<=leaf.start+1);
-  #|        const visible = !atom && !entry.state.selectedCode && entry.state.emptyInlineCodeSide !== 'selected' && anchor === focus && document.activeElement === entry.element && !entry.state.readOnly &&
+  #|        const visible = !atom && !entry.state.selectedCode && entry.state.emptyInlineCodeSide !== 'selected' && anchor === focus && document.activeElement === entry.element && !isReadOnly(entry) &&
   #|          !foldedContent(leafElement(entry, entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length)?.id));
   #|        caret.toggleAttribute('data-inactive', !document.hasFocus() || document.hidden);
   #|        caret.hidden = !visible;
@@ -1339,7 +1340,8 @@ extern "js" fn register(
   #|      // WebKit can deliver an IME-handled keydown after compositionend.
   #|      if (event.isComposing || manager.composing || event.keyCode === 229) return;
   #|      const modifier = event.metaKey || event.ctrlKey;
-  #|      const { anchor, focus, text, readOnly } = entry.state;
+  #|      const { anchor, focus, text } = entry.state;
+  #|      const readOnly = isReadOnly(entry);
   #|      const start = Math.min(anchor, focus), end = Math.max(anchor, focus);
   #|      let command = null;
   #|      if (modifier && !event.altKey) {
@@ -1527,12 +1529,13 @@ extern "js" fn register(
   #|      context.addEventListener('textupdate', event => {
   #|        const entry = manager.composing ? manager.owner : manager.active;
   #|        if (!entry || entry.inputLocks.size || entry.state.readOnly || entry.compositionReplacement !== undefined) return;
+  #|        if (isReadOnly(entry)) { updateContext(entry); return; }
   #|        clearHighlights();
   #|        send(entry, 'text', { start: event.updateRangeStart, end: event.updateRangeEnd, text: event.text, anchor: event.selectionStart, focus: event.selectionEnd });
   #|      });
-  #|      context.addEventListener('command', event => { if (manager.active && !manager.active.inputLocks.size && !manager.active.state.readOnly) send(manager.active, event.command); });
+  #|      context.addEventListener('command', event => { if (manager.active && !manager.active.inputLocks.size && !isReadOnly(manager.active)) send(manager.active, event.command); });
   #|      context.addEventListener('compositionstart', () => {
-  #|        if(!manager.active||manager.active.inputLocks.size)return;
+  #|        if(!manager.active||manager.active.inputLocks.size||isReadOnly(manager.active))return;
   #|        manager.owner = manager.active;
   #|        manager.composing = true;
   #|        manager.owner.syntax.focusBracket('', 0);
@@ -1637,6 +1640,7 @@ extern "js" fn register(
   #|        };
   #|        const cancelTextDrag = bindTextDrag(entry, beginTextMove, options);
   #|        element.addEventListener('focus', () => { activate(entry); send(entry, 'focus'); }, options);
+  #|        if (document.activeElement === element) { activate(entry); send(entry, 'focus'); }
   #|        const updateFocus = () => {
   #|            if(entry.disposed||entry.inputLocks.size)return;
   #|            if (document.activeElement === element || handles.includes(document.activeElement) || manager.context.ownsFocus?.(element)) return;
@@ -1680,7 +1684,7 @@ extern "js" fn register(
   #|        element.addEventListener('beforeinput', event => {
   #|          if(entry.inputLocks.size){event.preventDefault();return;}
   #|          if (event.target === element && event.cancelable && !event.defaultPrevented &&
-  #|              !entry.state.readOnly && !manager.composing && !event.isComposing &&
+  #|              !isReadOnly(entry) && !manager.composing && !event.isComposing &&
   #|              ['deleteContentBackward', 'deleteContentForward'].includes(event.inputType)) {
   #|            const backwards = event.inputType === 'deleteContentBackward';
   #|            if (deleteEmptyInlineCode(entry, backwards) || backwards && crossInlineCodeBoundary(entry, true)) {
@@ -1690,7 +1694,7 @@ extern "js" fn register(
   #|          }
   #|          if (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') {
   #|            event.preventDefault();
-  #|            if (!entry.state.readOnly && !manager.composing && !event.isComposing) send(entry, 'enter');
+  #|            if (!isReadOnly(entry) && !manager.composing && !event.isComposing) send(entry, 'enter');
   #|          }
   #|        }, options);
   #|        // Pointer activation waits until release; keyboard activation does not use drag state.
@@ -1719,7 +1723,7 @@ extern "js" fn register(
   #|          if (!event.clipboardData || manager.composing) return;
   #|          const exported = entry.clipboard(JSON.stringify({ kind: cut ? 'cut' : 'copy', internal: '', html: '', text: '', plain: false }));
   #|          if (!copyClipboard(event, exported)) return;
-  #|          if (cut && !entry.state.readOnly) {
+  #|          if (cut && !isReadOnly(entry)) {
   #|            const { anchor, focus } = entry.state;
   #|            send(entry, 'replace', { start: Math.min(anchor, focus), end: Math.max(anchor, focus) });
   #|          }
@@ -1728,7 +1732,7 @@ extern "js" fn register(
   #|        element.addEventListener('cut', event => copy(event, true), options);
   #|        element.addEventListener('paste', event => {
   #|          event.preventDefault();
-  #|          if (!event.clipboardData || entry.inputLocks.size || entry.state.readOnly || manager.composing) return;
+  #|          if (!event.clipboardData || entry.inputLocks.size || isReadOnly(entry) || manager.composing) return;
   #|          const internal = clipboardFragment(event);
   #|          const files = clipboardFiles(event);
   #|          const read = type => { const value = event.clipboardData.getData(type); return value.length <= 1048576 ? value : ''; };

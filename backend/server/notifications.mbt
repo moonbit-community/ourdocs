@@ -9,7 +9,12 @@ fn notification_routes(
     account_reply(res, () => {
       (
         @json.to_json(
-          db.mention_candidates(user, req.params["id"].to_owned(), query),
+          db.mention_candidates(
+            user,
+            req.params["id"].to_owned(),
+            query,
+            include_invited=req.query().get("scope").unwrap_or("") != "comment",
+          ),
         ),
         200,
         private_headers(),

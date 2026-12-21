@@ -508,6 +508,11 @@ test "a pending space invite can be mentioned without creating any reminder" {
     store.mention_candidates(alice, "welcome", "bob").map(person => person.id),
     [bob.id],
   )
+  assert_true(
+    store
+    .mention_candidates(alice, "welcome", "bob", include_invited=false)
+    .is_empty(),
+  )
   assert_eq(
     store.mention_profile(alice, "welcome", bob.id).unwrap().access,
     "invited",
