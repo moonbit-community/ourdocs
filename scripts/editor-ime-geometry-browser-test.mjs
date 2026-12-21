@@ -25,26 +25,39 @@ try{
  }
  if (compatibility) {
   const line = 'Text on a line in a scrolling editor.';
-  const lines = Array.from({ length: 35 }, () => line);
+  const lines = Array.from({ length: 240 }, () => line);
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.insertText(lines.join('\n'));
-  const offset = 21 * (line.length + 1) - 3;
+  const offset = 190 * (line.length + 1) - 3;
   await panel.evaluate(pane => {
    pane.dataset.editorScrollport = '';
    Object.assign(pane.style, { height: '420px', overflow: 'auto' });
+   pane.scrollIntoView({ block: 'center' });
   });
   await select(offset, offset);
   const caret = await expected(offset);
   await panel.evaluate((pane, top) => { pane.scrollTop += top - pane.getBoundingClientRect().top - 260; }, caret.top);
-  await matches(offset, 'textarea follows the insertion point inside a scrolled, transformed surface');
+  await matches(offset, 'textarea follows the insertion point inside a scrolled editor');
   const before = await actual();
-  await panel.evaluate(pane => { pane.scrollTop += 72; });
+  const atScroll = await panel.evaluate(pane => {
+   const input = pane.querySelector('.blocks-surface').shadowRoot.querySelector('textarea');
+   const before = input.getBoundingClientRect().top;
+   pane.scrollTop += 72;
+   return { before, after: input.getBoundingClientRect().top, viewportPosition: parseFloat(input.style.top), viewportHeight: innerHeight };
+  });
+  check(atScroll.before >= 0 && atScroll.before < atScroll.viewportHeight &&
+    Math.abs(atScroll.before - atScroll.after) < 1.2 && Math.abs(atScroll.after - atScroll.viewportPosition) < 1.2,
+   'the scroller cannot drag the native input out of the viewport before the next frame: ' + JSON.stringify(atScroll));
   await matches(offset, 'textarea stays aligned after scrolling without changing the selection');
   const after = await actual();
   check(Math.abs(before.top - after.top - 72) < 1.2, 'textarea moves by the same distance as the document');
   const scrollTop = await panel.evaluate(pane => pane.scrollTop);
+  check(scrollTop > 5000, 'the insertion is deep in a long document');
+  await page.keyboard.type('x');
+  await matches(offset + 1, 'typing in a long scrolled document keeps the native input at the caret');
+  check(await panel.evaluate(pane => pane.scrollTop) === scrollTop, 'typing at a visible caret preserves scroll position');
   await page.keyboard.press('Enter');
-  await matches(offset + 1, 'textarea follows the insertion point onto the new paragraph');
+  await matches(offset + 2, 'textarea follows the insertion point onto the new paragraph');
   check(await panel.evaluate(pane => pane.scrollTop) === scrollTop, 'inserting a visible paragraph preserves scroll position');
  }
  console.log(`IME geometry passed (${assertions} assertions; ${engine}${compatibility?'; compatibility':''}).`);
