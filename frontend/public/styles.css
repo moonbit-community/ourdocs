@@ -1426,16 +1426,21 @@ html[data-list-dragging="documents"] [data-sort-scope="documents"] > [data-dragg
 .mention-picker {
   position: fixed; z-index: 105; visibility: hidden;
   inline-size: min(292px, calc(100vw - 16px));
-  overflow: auto; overscroll-behavior: contain;
+  --mention-picker-max-height: 280px;
+  max-block-size: min(var(--mention-picker-max-height), var(--mention-picker-space, 100dvh));
+  flex-direction: column;
+  overflow: hidden;
   padding: var(--ui-menu-inset);
 }
+.mention-picker:where(:not([popover]), :popover-open) { display: flex; }
 .mention-picker[data-positioned] { visibility: visible; }
 .comment-composer .mention-picker[popover] { inset: auto; margin: 0; }
-.mention-picker[data-editor-sheet] { overflow: auto; }
+.mention-picker[data-editor-sheet] { max-block-size: min(var(--mention-picker-max-height), var(--ui-sheet-max-height, 100dvh)); }
+.mention-picker > :not(.mention-options) { flex: none; }
 .mention-picker-label { padding: 5px var(--ui-menu-row-inset) 7px; font-size: 12px; font-weight: 550; color: var(--muted); }
 .mention-picker-search { margin-block-end: 4px; }
 .mention-picker-feedback { margin: 0; padding: 8px var(--ui-menu-row-inset) 11px; color: var(--muted); }
-.mention-options { display: grid; gap: 2px; }
+.mention-options { display: grid; gap: 2px; min-block-size: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .mention-option {
   display: flex; align-items: center; gap: var(--ui-menu-column-gap);
   min-block-size: var(--ui-menu-row-min); padding: 4px var(--ui-menu-row-inset);
