@@ -526,17 +526,21 @@ try {
   try {
     await cardAction(charlie, thread, 'Send').click();
     await card(charlie, thread).getByText('Reviewed. Looks good to me.').waitFor();
+    await charlie.waitForFunction(id => {
+      const input = document.querySelector(`[data-comment-thread="${id}"] [data-comment-focus="input"]`);
+      return input && document.activeElement === input && input.dataset.empty === 'true';
+    }, thread);
     const replyMessage = card(charlie, thread).locator('.comment-messages .comment-message').first();
     await charlie.mouse.move(0, 0);
     const idleReply = await replyMessage.evaluate(message => getComputedStyle(message).backgroundColor);
     await replyMessage.locator('.comment-message-text').hover();
     assert.notEqual(await replyMessage.evaluate(message => getComputedStyle(message).backgroundColor), idleReply);
+    await cardAction(charlie, thread, 'Cancel').click();
+    await replyTrigger(charlie, thread).waitFor();
     await replyMessage.locator('[data-comment-author]').focus();
     await profile(charlie).getByText('@charlie', { exact: true }).waitFor();
     await charlie.keyboard.press('Escape');
     await profile(charlie).waitFor({ state: 'hidden' });
-    await cardAction(charlie, thread, 'Cancel').click();
-    await replyTrigger(charlie, thread).waitFor();
     const threadActions = card(charlie, thread).locator('.comment-thread-tools');
     assert.deepEqual(await threadActions.getByRole('button').allTextContents(), ['Resolve', 'Reply']);
     const layout = await card(charlie, thread).evaluate(card => {
@@ -988,10 +992,10 @@ try {
   const combinedText = await commentValue(combinedReply);
   const repliesPath = comments + '/' + anchored + '/replies';
   const replyAndResolve = cardAction(alice, anchored, 'Reply and resolve');
-  let droppedReply, droppedRequest;
+  let droppedReply;
   await alice.route('**' + repliesPath, async route => {
     if (route.request().method() !== 'POST') return route.continue();
-    droppedRequest = route.request().postDataJSON();
+    assert.equal(route.request().postDataJSON().resolve, true);
     droppedReply = await responseJson(await route.fetch(), 201);
     await route.fulfill({ status: 503, json: { error: 'server' } });
   });
@@ -1000,14 +1004,9 @@ try {
   assert.equal(await commentValue(combinedReply), combinedText);
   assert.equal(await combinedReply.locator('.blocks-mention').count(), 1);
   await alice.unroute('**' + repliesPath);
-  const combinedResponse = alice.waitForResponse(r => new URL(r.url()).pathname === repliesPath && r.request().method() === 'POST');
-  await replyAndResolve.click();
-  const combined = await combinedResponse;
-  assert.deepEqual(combined.request().postDataJSON(), droppedRequest);
-  assert.equal(droppedRequest.resolve, true);
-  assert.deepEqual(await responseJson(combined, 201), { id: droppedReply.id, resolved: true });
   await cardAction(alice, anchored, 'Reopen').waitFor();
   await card(alice, anchored).getByText(combinedText.trim(), { exact: true }).waitFor();
+  assert.equal(await panel(alice).getByRole('alert').count(), 0, 'Refresh confirms the saved reply');
   const combinedDetail = await responseJson(await alice.request.get(comments + '/' + anchored));
   assert.equal(combinedDetail.thread.resolved, true);
   assert.deepEqual(combinedDetail.replies.map(({ id, text }) => [id, text]), [[droppedReply.id, combinedText.trim()]]);

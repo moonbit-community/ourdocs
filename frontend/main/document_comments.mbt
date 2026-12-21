@@ -93,6 +93,7 @@ priv struct CommentDetail {
   thread : CommentThread
   replies : Array[CommentMessage]
   next : String?
+  saved_reply_request : String?
 }
 
 ///|
@@ -150,6 +151,7 @@ priv struct CommentDraft {
   text : String
   document : @core.Document
   request_id : String
+  resolve_requested : Bool
 }
 
 ///|
@@ -157,6 +159,7 @@ let empty_comment_draft : CommentDraft = {
   text: "",
   document: @core.Document::empty(),
   request_id: "",
+  resolve_requested: false,
 }
 
 ///|
@@ -418,6 +421,17 @@ fn Comments::set_card(
 }
 
 ///|
+fn Comments::resolve_request(self : Comments, id : String) -> String? {
+  guard !self.posting &&
+    self.reply_drafts.get(id) is Some(draft) &&
+    draft.resolve_requested &&
+    !draft.request_id.is_empty() else {
+    return None
+  }
+  Some(draft.request_id)
+}
+
+///|
 fn load_comment_card(
   state : Comments,
   id : String,
@@ -434,10 +448,14 @@ fn load_comment_card(
   }
   let ticket = card.ticket + 1
   let before = if cursor.is_empty() { "0" } else { encoded(cursor) }
+  let reply_request = state
+    .resolve_request(id)
+    .map(key => "&reply_request=" + encoded(key))
+    .unwrap_or("")
   (
     state.set_card(id, { ..card, cursor, ticket, loading: true, error: "", }),
     request(
-      path + "/" + encoded(id) + "?before=" + before,
+      path + "/" + encoded(id) + "?before=" + before + reply_request,
       "GET",
       Json::null(),
       emit.map(response => CommentCardLoaded(id, ticket, response)),
@@ -468,16 +486,19 @@ fn load_expanded_comments(
   for id in ids {
     let card = next.card(id)
     let refresh = refresh &&
-      (match (state.summary.activity, card.detail) {
-        (Some(activity), Some(detail)) =>
-          match activity.get(id) {
-            Some(activity) =>
-              activity.reply_count != detail.thread.reply_count ||
-              activity.resolved != detail.thread.resolved
-            None => true
-          }
-        _ => true
-      })
+      (
+        state.resolve_request(id) is Some(_) ||
+        (match (state.summary.activity, card.detail) {
+          (Some(activity), Some(detail)) =>
+            match activity.get(id) {
+              Some(activity) =>
+                activity.reply_count != detail.thread.reply_count ||
+                activity.resolved != detail.thread.resolved
+              None => true
+            }
+          _ => true
+        })
+      )
     if !card.loading {
       let (loaded, command) = load_comment_card(
         next,
@@ -568,17 +589,24 @@ fn Comments::with_draft(self : Comments, draft : CommentDraft) -> Comments {
   match self.mode {
     WriteComment =>
       { ..self, new_draft: { ..self.new_draft, message: draft, }, }
-    ReadThread(id) => {
-      let reply_drafts = self.reply_drafts.copy()
-      if draft.text.is_empty() {
-        reply_drafts.remove(id)
-      } else {
-        reply_drafts[id] = draft
-      }
-      { ..self, reply_drafts, }
-    }
+    ReadThread(id) => self.with_reply_draft(id, draft)
     BrowseComments => self
   }
+}
+
+///|
+fn Comments::with_reply_draft(
+  self : Comments,
+  id : String,
+  draft : CommentDraft,
+) -> Comments {
+  let reply_drafts = self.reply_drafts.copy()
+  if draft.text.is_empty() {
+    reply_drafts.remove(id)
+  } else {
+    reply_drafts[id] = draft
+  }
+  { ..self, reply_drafts, }
 }
 
 ///|
@@ -882,6 +910,24 @@ fn update_comments(
         _ => ({ ..card, error: "comments.loadFailed", }, @rabbita.none)
       }
       let next = state.set_card(id, card)
+      let confirmed = state.resolve_request(id) is Some(key) &&
+        response.status == 200 &&
+        card.detail is Some({ saved_reply_request: Some(saved), .. }) &&
+        key == saved
+      let next = if confirmed {
+        let next = next.with_reply_draft(id, empty_comment_draft)
+        if state.selected() == Some(id) {
+          {
+            ..next,
+            composer_revision: next.composer_revision + 1,
+            post_error: "",
+          }
+        } else {
+          next
+        }
+      } else {
+        next
+      }
       let selected = state.selected() == Some(id) && state.comments_open()
       let first_detail = state.card(id).detail is None
       let linked = state.reveal is FollowDiscussion
@@ -915,6 +961,7 @@ fn update_comments(
         (
           moved ||
           reveal_resolved ||
+          (confirmed && next.replying) ||
           (first_detail && (linked || next.replying))
         ) {
         reveal_comment_card(
@@ -1112,6 +1159,7 @@ fn update_comments(
         } else {
           ""
         },
+        resolve_requested: draft.resolve_requested && draft.text == text,
       })
       ({ ..next, post_error: "", }, @rabbita.none)
     }
@@ -1172,7 +1220,11 @@ fn update_comments(
       }
       (
         {
-          ..state.with_draft({ ..draft, request_id, }),
+          ..state.with_draft({
+            ..draft,
+            request_id,
+            resolve_requested: resolve || draft.resolve_requested,
+          }),
           posting: true,
           post_error: "",
         },
@@ -1274,7 +1326,7 @@ fn finish_comment_write(
       )
     }
     if resolved is None && state.selected() is Some(thread) {
-      return load_comment_card(
+      let (next, load) = load_comment_card(
         next,
         thread,
         path,
@@ -1282,6 +1334,13 @@ fn finish_comment_write(
         emit,
         cursor="",
         refresh=true,
+      )
+      return (
+        next,
+        @rabbita.batch([
+          load,
+          reveal_comment_card(dialog, thread, focus=true, slot="input"),
+        ]),
       )
     }
     next

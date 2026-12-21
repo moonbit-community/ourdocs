@@ -154,6 +154,7 @@ pub(all) struct CommentDetail {
   thread : CommentThread
   replies : Array[CommentMessage]
   next : String?
+  saved_reply_request : String?
 }
 
 #derive(@json.FromJson)
@@ -594,7 +595,7 @@ pub fn Store::delete_folder(Self, User, String, String) -> Unit raise
 pub fn Store::disable_document_share(Self, User, String, String) -> Unit raise
 pub fn Store::document(Self, User, String) -> (Document, Array[Block])? raise
 pub fn Store::document_access(Self, User, String) -> DocumentAccess? raise
-pub fn Store::document_comment(Self, User, String, String, Int64) -> CommentDetail raise
+pub fn Store::document_comment(Self, User, String, String, Int64, reply_request? : String?) -> CommentDetail raise
 pub fn Store::document_comment_anchors(Self, User, String) -> Array[CommentAnchor] raise
 pub fn Store::document_comment_summary(Self, User, String) -> DocumentCommentSummary raise
 pub fn Store::document_comments(Self, User, String, Bool, Int64) -> CommentPage raise

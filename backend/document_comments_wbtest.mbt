@@ -22,6 +22,16 @@ test "reply and resolve replays preserve a reopened discussion" {
     thread=Some(thread),
   )
   assert_eq(
+    store.document_comment(
+      charlie,
+      document,
+      thread,
+      0L,
+      reply_request=Some(request_id),
+    ).saved_reply_request,
+    None,
+  )
+  assert_eq(
     store.reply_and_resolve_document_comment(
       charlie, document, thread, request_id, text,
     ),
@@ -50,6 +60,26 @@ test "reply and resolve replays preserve a reopened discussion" {
   let detail = store.document_comment(alice, document, thread, 0L)
   assert_false(detail.thread.resolved)
   assert_eq(detail.replies.map(message => message.id), [reply])
+  assert_eq(
+    store.document_comment(
+      charlie,
+      document,
+      thread,
+      0L,
+      reply_request=Some(request_id),
+    ).saved_reply_request,
+    Some(request_id),
+  )
+  assert_eq(
+    store.document_comment(
+      alice,
+      document,
+      thread,
+      0L,
+      reply_request=Some(request_id),
+    ).saved_reply_request,
+    None,
+  )
   assert_eq(
     store.notifications(alice, 0L, false, include_comments=true).items.map(item => {
       (item.thread_id, item.comment_kind)

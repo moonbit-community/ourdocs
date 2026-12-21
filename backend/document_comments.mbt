@@ -104,6 +104,7 @@ pub(all) struct CommentDetail {
   thread : CommentThread
   replies : Array[CommentMessage]
   next : String?
+  saved_reply_request : String?
 }
 
 ///|
@@ -264,9 +265,23 @@ pub fn Store::document_comment(
   document : String,
   id : String,
   before : Int64,
+  reply_request~ : String? = None,
 ) -> CommentDetail raise {
   guard self.document_access(user, document) is Some(_) else {
     raise AccountError::Missing
+  }
+  let saved_reply_request = match reply_request {
+    Some(key) if attachment_hex(key, 32) =>
+      if self.db.query(
+          "SELECT 1 FROM document_comment_messages m JOIN document_comment_threads t ON t.id = m.thread_id WHERE t.document_id = ? AND t.id = ? AND m.id <> m.thread_id AND m.author_id = ? AND m.request_id = ?",
+          [Text(document), Text(id), Text(user.id), Text("resolve:" + key)],
+        )
+        is [_] {
+        Some(key)
+      } else {
+        None
+      }
+    _ => None
   }
   guard self.db.query(comment_threads_sql + " AND t.id = ?", [
       Text(document),
@@ -288,6 +303,7 @@ pub fn Store::document_comment(
   let count = rows.length().min(50)
   {
     thread: comment_thread(thread),
+    saved_reply_request,
     replies: rows[:count]
     .to_owned()
     .rev()
