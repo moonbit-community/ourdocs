@@ -921,6 +921,7 @@ fn update_comments(
             ..next,
             composer_revision: next.composer_revision + 1,
             post_error: "",
+            reveal: StayAtMarker,
           }
         } else {
           next
