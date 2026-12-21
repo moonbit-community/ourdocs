@@ -219,6 +219,12 @@ fn load_binding(
         // writing the old projection into the browser-owned IME buffer.
         if event.kind != "compositionstart" {
           sync_bridge(id, wire(session.view()))
+          // Pointer selections share the select event with keyboard navigation.
+          // The browser requests scrolling explicitly for keyboard movement.
+          match event.kind {
+            "select" | "focus" | "blur" => ()
+            _ => reveal_caret(id)
+          }
         } else {
           suspend_peer_bridge(id)
         }
@@ -237,7 +243,7 @@ fn load_binding(
       }
       if reply.accepted {
         if updated.snapshot.document != before {
-          reveal_paste_caret(id)
+          reveal_caret(id)
         }
         notify_paste_options(id, reply.options)
       }
@@ -275,12 +281,21 @@ fn load_binding(
 }
 
 ///|
-fn synchronize(id : String, session : @collab.Session) -> @rabbita.Cmd {
+fn synchronize(
+  id : String,
+  session : @collab.Session,
+  reveal~ : Bool,
+) -> @rabbita.Cmd {
   // Peer edits rebase the model selection immediately. Advance the browser
   // input buffer before the next keystroke, even when paint is still pending.
   // Read the live session so a queued command cannot restore an older caret.
   @rabbita.batch([
-    @cmd.custom_cmd(_ => sync_bridge(id, wire(session.view()))),
+    @cmd.custom_cmd(_ => {
+      sync_bridge(id, wire(session.view()))
+      if reveal {
+        reveal_caret(id)
+      }
+    }),
     @cmd.custom_cmd(_ => notify_view_update(id), kind=@cmd.after_render),
   ])
 }
@@ -492,9 +507,18 @@ pub fn create(
       } else {
         @rabbita.none
       }
+      // A refresh can come from a peer. Follow the result of local editing
+      // commands, leaving pointer selections and display changes to their UI.
+      let reveal = match msg {
+        Dispatch(Select(_, _) | SetReadOnly(_)) => false
+        Dispatch(Undo | Redo | DeleteForward | Backspace) => document_changed
+        Dispatch(_) | Group(_) =>
+          previous.snapshot.selection != updated.snapshot.selection
+        _ => false
+      }
       (
         (updated, folded),
-        @rabbita.batch([synchronize(id, session), notification]),
+        @rabbita.batch([synchronize(id, session, reveal~), notification]),
       )
     },
     subscriptions=(model, emit) => {
@@ -870,7 +894,7 @@ pub fn create(
               _ => {
                 notify_view_update(id)
                 focus_bridge(id)
-                reveal_paste_caret(id)
+                reveal_caret(id)
               },
               kind=@cmd.after_render,
             ),

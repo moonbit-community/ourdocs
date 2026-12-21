@@ -1047,6 +1047,7 @@ body:has([data-table-selection]) .editor-block-rail { visibility: hidden !import
 
 /* Editor overlays use the document surface as their containing block. */
 [data-editor-scrollport] .blocks-surface { transform: translateZ(0); }
+[data-editor-scrollport] .blocks-editor:focus-within { padding-block-end: var(--blocks-viewport-inset, 0px); }
 /* WebKit can pick a different scroll anchor when the textarea-backed editor reflows. */
 [data-editor-scrollport] .blocks-surface[aria-readonly="false"][contenteditable="false"]:not([data-input-suspended]) { overflow-anchor: none; }
 .blocks-table-axis-controls, .blocks-table-hover-zones, .blocks-table-guide-layer {

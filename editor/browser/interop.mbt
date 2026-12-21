@@ -318,8 +318,7 @@ extern "js" fn register(
   #|      if (rendered !== element) rendered.querySelectorAll('[data-math-render]').forEach(target => target.remove());
   #|      return rendered.textContent === (leaf.language ? leaf.text : leaf.text.replace(/\u2028/g, '\n'));
   #|    };
-  #|    const matchesRender = entry => {
-  #|      const rendered = leaves(entry);
+  #|    const matchesRender = (entry, rendered = leaves(entry)) => {
   #|      const empty = [...entry.element.querySelectorAll('[data-empty-inline-code]')];
   #|      return empty.length === entry.state.emptyInlineCodes.length &&
   #|        empty.every(element => entry.state.emptyInlineCodes.includes(emptyInlineCodeOffset(entry, element))) &&
@@ -332,21 +331,10 @@ extern "js" fn register(
   #|      return rect.top >= viewport.top && rect.bottom <= viewport.bottom &&
   #|        rect.left >= viewport.left && rect.left < viewport.right;
   #|    };
-  #|    const revealCodeCaret = entry => {
-  #|      const { focus, leaves } = entry.state;
-  #|      const leaf = leaves.find(leaf => focus <= leaf.start + leaf.text.length);
-  #|      const body = codeScroll(leafElement(entry, leaf?.id));
-  #|      if (!body) return;
-  #|      const rect = caretRect(entry, focus);
-  #|      const viewport = codeViewport(body);
-  #|      if (rect.top < viewport.top) body.scrollTop += rect.top - viewport.top - 4;
-  #|      else if (rect.bottom > viewport.bottom) body.scrollTop += rect.bottom - viewport.bottom + 4;
-  #|      if (rect.left < viewport.left) body.scrollLeft += rect.left - viewport.left - 4;
-  #|      else if (rect.right > viewport.right) body.scrollLeft += rect.right - viewport.right + 4;
-  #|    };
-  #|    const revealPastedCaret = entry => {
-  #|      const { focus } = entry.state;
-  #|      const leaf = entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length);
+  #|    const revealCaret = entry => {
+  #|      const { anchor, focus } = entry.state;
+  #|      const offset = manager.composing ? Math.max(anchor, focus) : focus;
+  #|      const leaf = entry.state.leaves.find(leaf => offset <= leaf.start + leaf.text.length);
   #|      const block = leafElement(entry, leaf?.id);
   #|      if (!block || foldedContent(block)) return;
   #|      const inset = 8;
@@ -357,26 +345,37 @@ extern "js" fn register(
   #|      };
   #|      const scrollable = /^(auto|scroll)$/;
   #|      const root = document.scrollingElement;
+  #|      const viewport = window.visualViewport;
+  #|      const viewLeft = viewport?.offsetLeft ?? 0, viewTop = viewport?.offsetTop ?? 0;
+  #|      const viewRight = viewLeft + (viewport?.width ?? document.documentElement.clientWidth);
+  #|      const viewBottom = viewTop + (viewport?.height ?? document.documentElement.clientHeight);
   #|      // Inner scrollports move the caret before the outer ones measure it.
-  #|      for (let port = block.parentElement; port && port !== root; port = port.parentElement) {
+  #|      // Unbounded code blocks scroll horizontally on the source itself.
+  #|      let caret = caretRect(entry, offset);
+  #|      for (let port = block; port && port !== root; port = port.parentElement) {
   #|        const style = getComputedStyle(port);
-  #|        const x = port.scrollWidth > port.clientWidth && scrollable.test(style.overflowX);
-  #|        const y = port.scrollHeight > port.clientHeight && scrollable.test(style.overflowY);
+  #|        const x = scrollable.test(style.overflowX) && port.scrollWidth > port.clientWidth;
+  #|        const y = scrollable.test(style.overflowY) && port.scrollHeight > port.clientHeight;
   #|        if (!x && !y) continue;
-  #|        const caret = caretRect(entry, focus);
   #|        const frame = port.getBoundingClientRect();
   #|        const left = frame.left + port.clientLeft, top = frame.top + port.clientTop;
   #|        const bounds = port === codeScroll(block) ? codeViewport(port) :
   #|          { left, top, right: left + port.clientWidth, bottom: top + port.clientHeight };
+  #|        // The app scrolls its reading pane while the root is fixed. A software
+  #|        // keyboard can cover part of this pane without resizing its layout.
+  #|        if (port.hasAttribute('data-editor-scrollport') && bounds.top < viewBottom && bounds.bottom > viewTop) {
+  #|          bounds.top = Math.max(bounds.top, viewTop);
+  #|          bounds.bottom = Math.min(bounds.bottom, viewBottom);
+  #|        }
   #|        const dx = x ? nearest(caret.left, caret.right, bounds.left, bounds.right) : 0;
   #|        const dy = y ? nearest(caret.top, caret.bottom, bounds.top, bounds.bottom) : 0;
-  #|        if (dx || dy) port.scrollBy({ left: dx, top: dy, behavior: 'instant' });
+  #|        if (dx || dy) {
+  #|          port.scrollBy({ left: dx, top: dy, behavior: 'instant' });
+  #|          caret = caretRect(entry, offset);
+  #|        }
   #|      }
-  #|      const caret = caretRect(entry, focus);
-  #|      const viewport = window.visualViewport;
-  #|      const left = viewport?.offsetLeft ?? 0, top = viewport?.offsetTop ?? 0;
-  #|      const dx = nearest(caret.left, caret.right, left, left + (viewport?.width ?? document.documentElement.clientWidth));
-  #|      const dy = nearest(caret.top, caret.bottom, top, top + (viewport?.height ?? document.documentElement.clientHeight));
+  #|      const dx = nearest(caret.left, caret.right, viewLeft, viewRight);
+  #|      const dy = nearest(caret.top, caret.bottom, viewTop, viewBottom);
   #|      if (dx || dy) window.scrollBy({ left: dx, top: dy, behavior: 'instant' });
   #|    };
   #|    const fitCodeChrome = source => {
@@ -796,20 +795,6 @@ extern "js" fn register(
   #|    };
   #|    const paint = entry => {
   #|      if (!entry.element || entry.disposed) return;
-  #|      const pendingPaste = entry.pendingPasteReveal;
-  #|      if (pendingPaste && matchesRender(entry)) {
-  #|        entry.pendingPasteReveal = null;
-  #|        const { anchor, focus, text } = entry.state;
-  #|        if (manager.active === entry && (document.activeElement === entry.element || chromeOwnsFocus(entry)) &&
-  #|            anchor === focus && anchor === pendingPaste.anchor && text === pendingPaste.text && !manager.composing) {
-  #|          revealPastedCaret(entry);
-  #|          entry.revealCodeFocus = false;
-  #|        }
-  #|      }
-  #|      if (entry.revealCodeFocus && matchesRender(entry)) {
-  #|        entry.revealCodeFocus = false;
-  #|        if (document.activeElement === entry.element) revealCodeCaret(entry);
-  #|      }
   #|      const rendered=leaves(entry);
   #|      if(rendered.length===entry.state.leaves.length)for(const [index,leaf] of entry.state.leaves.entries()){
   #|        const node = rendered[index];
@@ -817,6 +802,12 @@ extern "js" fn register(
   #|          fitCodeChrome(node);
   #|          paintCodeNumbers(leaf, node);
   #|        }
+  #|      }
+  #|      const active = manager.active === entry && !entry.inputLocks.size;
+  #|      const ready = active && matchesRender(entry, rendered);
+  #|      if (entry.pendingCaretReveal && ready) {
+  #|        entry.pendingCaretReveal = false;
+  #|        if (document.activeElement === entry.element || chromeOwnsFocus(entry)) revealCaret(entry);
   #|      }
   #|      paintPeers(entry);
   #|      const markersChanged = entry.annotationMarkersDirty;
@@ -827,9 +818,16 @@ extern "js" fn register(
   #|      const annotation = (entry.annotation || entry.annotationStyle) && paintAnnotation(entry);
   #|      paintAnnotationFallback(entry, annotation);
   #|      const caret = entry.element.parentElement.querySelector('[data-blocks-caret]');
-  #|      if (manager.active !== entry || entry.inputLocks.size) { entry.paintTouchHandles?.(false); entry.syntax.focusBracket('', 0); clearBlockSelection(entry); if (caret) caret.hidden = true; return; }
+  #|      if (!active) {
+  #|        entry.pendingCaretReveal = false;
+  #|        entry.paintTouchHandles?.(false);
+  #|        entry.syntax.focusBracket('', 0);
+  #|        clearBlockSelection(entry);
+  #|        if (caret) caret.hidden = true;
+  #|        return;
+  #|      }
   #|      const { anchor, focus } = entry.state;
-  #|      if (!matchesRender(entry)) {
+  #|      if (!ready) {
   #|        entry.paintTouchHandles?.(false);
   #|        entry.syntax.focusBracket('', 0);
   #|        clearHighlights();
@@ -902,6 +900,13 @@ extern "js" fn register(
   #|    const schedule = entry => {
   #|      if (entry.frame) return;
   #|      entry.frame = requestAnimationFrame(() => { entry.frame = 0; paint(entry); });
+  #|    };
+  #|    // Only local edits and keyboard navigation request a reveal. Plain sync,
+  #|    // pointer selection and scroll events can repaint without moving the page.
+  #|    const requestCaretReveal = entry => {
+  #|      if (!entry?.element || entry.disposed || entry.inputLocks.size) return;
+  #|      entry.pendingCaretReveal = true;
+  #|      schedule(entry);
   #|    };
   #|    const updateContext = entry => {
   #|      if (manager.active !== entry || entry.inputLocks.size || entry.state.readOnly || !manager.context || entry.compositionReplacement !== undefined) return;
@@ -1293,11 +1298,15 @@ extern "js" fn register(
   #|        entry.state.leaves.some(leaf => leaf.language && leaf.start <= anchor &&
   #|          anchor <= leaf.start + leaf.text.length) ? anchor : null;
   #|    };
+  #|    const navigate = (entry, anchor, focus, options) => {
+  #|      select(entry, anchor, focus, options);
+  #|      requestCaretReveal(entry);
+  #|    };
   #|    const crossInlineCodeBoundary = (entry, backwards) => {
   #|      const { anchor, focus, caretInCode } = entry.state;
   #|      const edge = anchor === focus && !entry.state.emptyInlineCodeSide ? inlineCodeBoundary(entry, focus) : null;
   #|      if (!edge || caretInCode !== (edge.atStart === backwards)) return false;
-  #|      select(entry, focus, focus, { insideCode: !caretInCode });
+  #|      navigate(entry, focus, focus, { insideCode: !caretInCode });
   #|      return true;
   #|    };
   #|    const deleteEmptyInlineCode = (entry, backwards, repeat = false) => {
@@ -1416,7 +1425,11 @@ extern "js" fn register(
   #|        const selectedAtom=entry.state.leaves.findIndex(leaf=>leaf.is_atom&&start===leaf.start&&end===leaf.start+1);
   #|        if(selectedAtom>=0&&!event.shiftKey&&event.key.startsWith('Arrow')){
   #|          const direction=['ArrowLeft','ArrowUp'].includes(event.key)?-1:1,next=visibleLeaf(entry,selectedAtom+direction,direction);
-  #|          if(next){if(next.is_atom)select(entry,next.start,next.start+1);else{const at=direction<0?next.start+next.text.length:next.start;select(entry,at,at);}}
+  #|          if (next) {
+  #|            const at = direction < 0 ? next.start + next.text.length : next.start;
+  #|            if (next.is_atom) navigate(entry, next.start, next.start + 1);
+  #|            else navigate(entry, at, at);
+  #|          }
   #|          return;
   #|        }
   #|        let next = focus;
@@ -1440,7 +1453,7 @@ extern "js" fn register(
   #|            const leaving = backwards ? 'before' : 'after';
   #|            if (side !== leaving) {
   #|              const nextSide = side === 'inside' || side === 'selected' ? leaving : 'inside';
-  #|              select(entry, focus, focus, {emptyCodeSide:nextSide});
+  #|              navigate(entry, focus, focus, {emptyCodeSide:nextSide});
   #|              return;
   #|            }
   #|          }
@@ -1503,8 +1516,8 @@ extern "js" fn register(
   #|        }
   #|        const atom=entry.state.leaves.find(leaf=>leaf.is_atom&&(next===leaf.start||next===leaf.start+1));
   #|        if(atom&&!event.shiftKey&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)&&!(start===atom.start&&end===atom.start+1)){
-  #|          select(entry,atom.start,atom.start+1);
-  #|        }else select(entry, event.shiftKey ? entry.codeSelectionAnchor ?? anchor : next, next, {affinity, insideCode, emptyCodeSide});
+  #|          navigate(entry, atom.start, atom.start + 1);
+  #|        } else navigate(entry, event.shiftKey ? entry.codeSelectionAnchor ?? anchor : next, next, {affinity, insideCode, emptyCodeSide});
   #|        entry.preferredX = verticalX;
   #|      }
   #|    };
@@ -1970,7 +1983,20 @@ extern "js" fn register(
   #|        });
   #|        mutation.observe(element, { childList: true, subtree: true, characterData: true, attributeFilter: ['data-folded-content'] });
   #|        window.addEventListener('scroll', () => { if (touchTap) cancelTap(); entry.syntax.schedule(); schedule(entry); }, { ...options, capture: true });
-  #|        window.visualViewport?.addEventListener('resize', () => schedule(entry), options);
+  #|        const resizeViewport = () => {
+  #|          // Let the last line scroll above a software keyboard even when the
+  #|          // document pane still occupies the full layout viewport.
+  #|          const viewport = window.visualViewport;
+  #|          const pane = element.closest('[data-editor-scrollport]');
+  #|          const covered = pane && viewport?.scale === 1
+  #|            ? Math.max(0, Math.min(innerHeight, pane.getBoundingClientRect().bottom) - viewport.offsetTop - viewport.height) : 0;
+  #|          if (covered) {
+  #|            host.style.setProperty('--blocks-viewport-inset', covered + 'px');
+  #|            if (document.activeElement === element) requestCaretReveal(entry);
+  #|          } else host.style.removeProperty('--blocks-viewport-inset');
+  #|          schedule(entry);
+  #|        };
+  #|        window.visualViewport?.addEventListener('resize', resizeViewport, options);
   #|        window.visualViewport?.addEventListener('scroll', () => schedule(entry), options);
   #|        window.addEventListener('resize', () => { entry.syntax.schedule(); schedule(entry); }, options);
   #|        window.addEventListener('blur', () => { cancelTap(); stopHandle(); endSelection(); send(entry, 'blur'); schedule(entry); }, options);
@@ -1983,7 +2009,7 @@ extern "js" fn register(
   #|        const toolbar = element.closest('[data-editor-panel]')?.querySelector('[data-editor-toolbar]');
   #|        toolbar?.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); }, options);
   #|        entry.cleanup = () => { cancelTextDrag(); stopHandle(); endSelection(); abort.abort(); resize.disconnect(); mutation.disconnect(); };
-  #|        schedule(entry);
+  #|        resizeViewport();
   #|      };
   #|      entry.attach = requestAnimationFrame(attach);
   #|      return entry;
@@ -1999,8 +2025,11 @@ extern "js" fn register(
   #|      if (entry.state.text !== next.text) { entry.caretAffinity = null; entry.preferredX = null; }
   #|      const selectionChanged = entry.state.anchor !== next.anchor || entry.state.focus !== next.focus || next.caretInCode !== entry.state.caretInCode ||
   #|        next.emptyInlineCodeSide !== entry.state.emptyInlineCodeSide;
-  #|      if (selectionChanged || entry.state.text !== next.text) entry.codeSelectionAnchor = null;
-  #|      if (manager.active === entry && entry.state.focus !== next.focus) entry.revealCodeFocus = true;
+  #|      if (selectionChanged || entry.state.text !== next.text || entry.state.readOnly !== next.readOnly) {
+  #|        entry.codeSelectionAnchor = null;
+  #|        // A newer selection or peer edit supersedes an unpainted request.
+  #|        entry.pendingCaretReveal = false;
+  #|      }
   #|      if (manager.active === entry && (entry.state.text !== next.text || selectionChanged && (next.anchor === next.focus || manager.composing))) clearHighlights();
   #|      entry.state = next;
   #|      if(entry.inputLocks.size&&entry.element)entry.element.contentEditable='false';
@@ -2075,12 +2104,7 @@ extern "js" fn register(
   #|    manager.finish = id => { const entry = manager.entries.get(id); if (entry) finishComposition(entry); };
   #|    manager.scrollAtEdge = (id, y, inset, step) => scrollAtEdge(manager.entries.get(id), y, inset, step);
   #|    manager.focus = id => { const entry = manager.entries.get(id); if (!entry?.element || entry.inputLocks.size) return; entry.element.focus({ preventScroll: true }); activate(entry); };
-  #|    manager.revealPaste = id => {
-  #|      const entry = manager.entries.get(id);
-  #|      if (!entry?.element || entry.disposed || entry.inputLocks.size) return;
-  #|      entry.pendingPasteReveal = entry.state;
-  #|      schedule(entry);
-  #|    };
+  #|    manager.revealCaret = id => requestCaretReveal(manager.entries.get(id));
   #|    manager.selectCodeContents = id => {
   #|      const entry = manager.entries.get(id);
   #|      return !!entry && selectCodeContents(entry);
@@ -2166,9 +2190,10 @@ extern "js" fn focus_bridge(id : String) -> Unit =
   #|(id) => document[Symbol.for('ourdocs.blocks.input.v1')]?.focus(id)
 
 ///|
-/// Reveal the active text caret after the committed paste has rendered.
-pub extern "js" fn reveal_paste_caret(id : String) -> Unit =
-  #|(id) => document[Symbol.for('ourdocs.blocks.input.v1')]?.revealPaste(id)
+/// Reveal the active endpoint once the editor has rendered the local change.
+#alias(reveal_paste_caret)
+pub extern "js" fn reveal_caret(id : String) -> Unit =
+  #|(id) => document[Symbol.for('ourdocs.blocks.input.v1')]?.revealCaret(id)
 
 ///|
 extern "js" fn dispose(bridge : Bridge) -> Unit =

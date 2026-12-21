@@ -85,6 +85,7 @@ fn clipboard_command(
         }
         session.dispatch_group([Select(left, right), Insert("")])
         sync_bridge(id, wire(session.view()))
+        reveal_caret(id)
         scheduler.add(done(true))
       } else if action == "paste" {
         let previous = current.snapshot.selection
@@ -113,7 +114,7 @@ fn clipboard_command(
         sync_bridge(id, wire(updated))
         if reply.accepted {
           if updated.snapshot.document != doc {
-            reveal_paste_caret(id)
+            reveal_caret(id)
           }
           notify_paste_options(id, reply.options)
         }

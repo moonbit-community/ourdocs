@@ -43,7 +43,8 @@ pub fn remember_clipboard(String) -> Unit
 
 pub fn resolve_clipboard_images(@core.Fragment, Map[String, @core.ImageAttributes]) -> @core.Fragment
 
-pub fn reveal_paste_caret(String) -> Unit
+#alias(reveal_paste_caret)
+pub fn reveal_caret(String) -> Unit
 
 pub fn safe_clipboard_fragment(@core.Fragment, @core.Document) -> @core.Fragment
 

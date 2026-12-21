@@ -90,6 +90,116 @@ async function pasteInline(html, text) {
   await frames();
 }
 
+async function checkCaretScrolling() {
+  await replace('Start');
+  await left.evaluate(panel => {
+    panel.dataset.editorScrollport = '';
+    Object.assign(panel.style, { height: '300px', overflow: 'auto' });
+    panel.scrollIntoView({ block: 'center' });
+  });
+  const scrollTop = () => left.evaluate(panel => panel.scrollTop);
+  async function visible(message) {
+    await frames();
+    const rect = await surface.evaluate(element => {
+      const { anchor, focus, leaves } = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id).state;
+      if (anchor === focus) {
+        return element.parentElement.querySelector('[data-blocks-caret]').getBoundingClientRect().toJSON();
+      }
+      const index = leaves.findIndex(leaf => focus <= leaf.start + leaf.text.length);
+      const block = element.querySelectorAll('[data-block-id]')[index];
+      const range = document.createRange();
+      range.setStart(block.firstChild, focus - leaves[index].start);
+      range.collapse(true);
+      return range.getBoundingClientRect().toJSON();
+    });
+    const pane = await left.boundingBox();
+    check(rect.height > 0 && rect.top >= pane.y && rect.bottom <= pane.y + pane.height,
+      `${message}: ${JSON.stringify({ rect, pane })}`);
+  }
+  await press('End');
+  const initial = await scrollTop();
+  await press('Enter');
+  check(await scrollTop() === initial, 'a visible insertion leaves the pane stationary');
+  for (let step = 1; step <= 20; step++) {
+    await page.keyboard.down('Enter');
+    if (step % 5 === 0) await visible(`held Enter keeps the caret in view after ${step} repeats`);
+  }
+  await page.keyboard.up('Enter');
+  check(await scrollTop() > initial, 'editing scrolls the document pane');
+  await page.keyboard.insertText('Wrapped text '.repeat(150));
+  await visible('typing follows the last visual line of a tall paragraph');
+  await press('Shift+Enter');
+  await visible('soft breaks reveal their empty line');
+  await left.evaluate(panel => { panel.scrollTop = 0; });
+  await frames();
+  check(await scrollTop() === 0, 'manual scrolling can leave the caret offscreen');
+  await press('Backspace');
+  await visible('the next deletion brings the caret back into view');
+  await press('ControlOrMeta+Home');
+  await visible('keyboard navigation reveals the document start');
+  await press('ControlOrMeta+Shift+End');
+  const end = (await state()).focus;
+  await visible('forward extension follows the focus to the end');
+  await press('ArrowRight');
+  await press('ControlOrMeta+Shift+Home');
+  await at(0, 'backward extension keeps its anchor', end);
+  await visible('backward extension follows the focus to the start');
+  await press('ArrowLeft');
+  await press('ControlOrMeta+End');
+  await left.evaluate(panel => { panel.scrollTop = 0; });
+  await press('ControlOrMeta+z');
+  await visible('undo reveals the restored caret');
+  await left.evaluate(panel => { panel.scrollTop = 0; });
+  await press('ControlOrMeta+Shift+z');
+  await visible('redo reveals the restored caret');
+  await press('ArrowLeft');
+  const beforeDelete = await state();
+  await left.evaluate(panel => { panel.scrollTop = 0; });
+  await press('Delete');
+  const afterDelete = await state();
+  check(afterDelete.focus === beforeDelete.focus &&
+    afterDelete.leaves.at(-1).text === beforeDelete.leaves.at(-1).text.slice(0, -1),
+    'forward delete edits the last line without moving the caret');
+  await visible('forward delete reveals a stationary caret');
+
+  const peer = page.locator('[data-editor-panel="editor.right"] .blocks-surface');
+  await page.getByRole('button', { name: 'Pause sync' }).evaluate(button => button.click());
+  await peer.evaluate(element => element.focus({ preventScroll: true }));
+  await press('ControlOrMeta+Home');
+  await page.keyboard.insertText('Remote edit ');
+  await frames();
+  await surface.evaluate(element => element.focus({ preventScroll: true }));
+  await left.evaluate(panel => { panel.scrollTop = 0; });
+  const beforeDelivery = (await state()).focus;
+  await page.getByRole('button', { name: 'Resume sync' }).evaluate(button => button.click());
+  await surface.getByText('Remote edit Start', { exact: true }).waitFor();
+  await frames();
+  check((await state()).focus > beforeDelivery && await scrollTop() === 0,
+    'rebasing the caret after a remote edit preserves the reading position');
+  await press('ArrowLeft');
+  await visible('the next local arrow key reveals the rebased caret');
+
+  await press('ControlOrMeta+End');
+  const original = await left.evaluate(panel => {
+    const height = panel.getBoundingClientRect().top + 96;
+    const scrollHeight = panel.scrollHeight;
+    Object.defineProperty(visualViewport, 'height', { value: height, configurable: true });
+    visualViewport.dispatchEvent(new Event('resize'));
+    return { height, scrollY, scrollHeight };
+  });
+  await frames();
+  const lastLine = await caret();
+  check(lastLine.height > 0 && lastLine.bottom <= original.height && await page.evaluate(() => scrollY) === original.scrollY,
+    'a shrinking visual viewport leaves room to reveal the final line inside the document pane');
+  await page.evaluate(() => {
+    delete visualViewport.height;
+    visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await frames();
+  check(await left.evaluate(panel => panel.scrollHeight) === original.scrollHeight,
+    'hiding the keyboard releases the extra scroll space');
+}
+
 try {
   await page.goto(process.env.OURDOCS_EDITOR_URL || 'http://127.0.0.1:4501');
   await surface.waitFor();
@@ -352,6 +462,7 @@ try {
   check(await code.count() === 0 && (await state()).leaves[0].text === 'LR',
     'Backspace without keydown removes only the selected empty code');
 
+  await checkCaretScrolling();
   check(errors.length === 0, `no browser exceptions: ${errors.join(', ')}`);
   console.log(`Editor navigation passed (${assertions} assertions; ${engine}${process.env.OURDOCS_EDITOR_POLYFILL === '1' ? ', compatibility' : ''}).`);
 } catch (error) {

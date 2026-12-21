@@ -170,6 +170,17 @@ async function checkHeightLimit() {
 try{
  await page.goto(process.env.OURDOCS_EDITOR_URL||'http://127.0.0.1:4501');await surface.waitFor();await surface.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.insertText('/code');await left.locator('[data-command-id=code-block]').click();await code.waitFor();
  const source='let value = "'+('long_中文_😀_'.repeat(35))+'"\n  println(value)';await page.keyboard.insertText(source);await frames();
+ await select(source.indexOf('\n') - 1);
+ await page.keyboard.press('ArrowRight');
+ await frames();
+ const sourceBox = await code.boundingBox();
+ const lineEnd = await left.locator('[data-blocks-caret]').boundingBox();
+ check(await code.evaluate(el => el.scrollLeft > 0) && lineEnd.x >= sourceBox.x && lineEnd.x < sourceBox.x + sourceBox.width,
+   'an unwrapped line scrolls horizontally to reveal the keyboard caret');
+ await page.keyboard.press('ArrowRight');
+ await frames();
+ const lineStart = await left.locator('[data-blocks-caret]').boundingBox();
+ check(lineStart.x >= sourceBox.x && lineStart.x < sourceBox.x + sourceBox.width, 'the next line starts in view');
  await page.waitForFunction(()=>[...document[Symbol.for('ourdocs.blocks.input.v1')].entries.values()].every(entry=>entry.syntax.stats().length&&entry.syntax.stats().every(item=>!item.pending&&!item.error)));
  await settings.press('ArrowDown');await menu.waitFor();
  check(await toggle.getAttribute('aria-checked')==='false'&&await code.getAttribute('data-word-wrap')==='false','code defaults to horizontal scrolling');
