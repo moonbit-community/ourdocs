@@ -25,13 +25,11 @@ fn mention_query(view : @collab.View) -> MentionQuery? {
   let prefix = leaf.text[:point.offset]
   guard prefix.rev_find("@") is Some(offset) else { return None }
   if offset > 0 {
-    guard prefix[offset - 1:offset].iter().next() is Some(before) else {
-      return None
-    }
-    if (before >= 'a' && before <= 'z') ||
-      (before >= 'A' && before <= 'Z') ||
-      (before >= '0' && before <= '9') ||
-      "@_+.-".contains_char(before) {
+    let before = prefix.unsafe_get(offset - 1).to_int()
+    if (before >= 97 && before <= 122) ||
+      (before >= 65 && before <= 90) ||
+      (before >= 48 && before <= 57) ||
+      [64, 95, 43, 46, 45].contains(before) {
       return None
     }
   }
@@ -124,15 +122,20 @@ extern "js" fn mount_mention_picker(
   #| const place = () => {
   #|   const popup=panel();
   #|   if (!popup || !focused()) {
-  #|     if (popup) { syncPopupSheet(popup, 'editor', false); popup.removeAttribute('data-positioned'); }
+  #|     if (popup) { syncPopupSheet(popup, 'editor', false); popup.removeAttribute('popover'); popup.removeAttribute('data-positioned'); }
   #|     clear();
   #|     return;
   #|   }
-  #|   syncPopupSheet(popup, 'editor', compact.matches);
-  #|   if (compact.matches) {
+  #|   const sheet = compact.matches && !owner()?.closest('.comment-composer');
+  #|   syncPopupSheet(popup, 'editor', sheet);
+  #|   if (sheet) {
   #|     for (const property of ['left', 'top', 'max-height']) popup.style.removeProperty(property);
   #|   } else {
-  #|   popup.removeAttribute('popover');
+  #|   const modal = owner()?.closest('dialog:modal');
+  #|   if (modal && typeof popup.showPopover === 'function' && !popup.matches(':popover-open')) {
+  #|     popup.setAttribute('popover', 'manual');
+  #|     popup.showPopover();
+  #|   } else if (!modal) popup.removeAttribute('popover');
   #|   const bounds=document[Symbol.for('ourdocs.blocks.input.v1')]?.geometry(id);
   #|   const viewport=window.visualViewport;
   #|   const left=viewport?.offsetLeft||0, top=viewport?.offsetTop||0;
@@ -226,13 +229,19 @@ fn load_mention_picker(
 
 ///|
 fn mention_picker(
-  editor : @browser.Editor,
+  editor_id : String,
+  editor_state : @rabbita.Val[@collab.View],
+  read : () -> @core.Snapshot,
+  group : @rabbita.Emit[Array[@core.Command]],
+  focus : @rabbita.Cmd,
+  resolve_target : (@editor_ui.InlineTarget) -> (Int32, Int32)?,
   document : String,
   owner : String,
   language : @rabbita.Val[String],
   expired : @rabbita.Cmd,
+  comment_limit? : Int32,
 ) -> (@rabbita.Val[@html.Html], @rabbita.Emit[@editor_ui.InlineTarget]) {
-  let typed = editor.state.map(mention_query)
+  let typed = editor_state.map(mention_query)
   let (state, emit) = @rabbita.create_state_with_input(
     input=typed,
     init=(emit, _) => {
@@ -258,11 +267,9 @@ fn mention_picker(
       let current = match state.target {
         None => typed_query
         Some(target) =>
-          target
-          .resolve(editor)
-          .map(range => {
+          resolve_target(target).map(range => {
             let (start, end) = range
-            let doc = (editor.read)().document
+            let doc = read().document
             let point = doc.point_at(end)
             let leaf = doc
               .leaves()
@@ -303,7 +310,7 @@ fn mention_picker(
           }
           let query = if state.target is Some(_) {
             current
-          } else if dismissed is Some(_) || !mention_editor_focused(editor.id) {
+          } else if dismissed is Some(_) || !mention_editor_focused(editor_id) {
             None
           } else {
             current
@@ -348,7 +355,8 @@ fn mention_picker(
           (
             state,
             request(
-              "/api/documents/\{encoded(document)}/mention-candidates?q=\{encoded(query.text)}",
+              "/api/documents/\{encoded(document)}/mention-candidates?q=\{encoded(query.text)}" +
+              (if comment_limit is Some(_) { "&scope=comment" } else { "" }),
               "GET",
               Json::null(),
               emit.map(response => MentionResults(query, response)),
@@ -386,7 +394,7 @@ fn mention_picker(
               dismissed: current.map(query => (query.block, query.offset)),
             },
             if msg is MentionKey("Escape") && state.target is Some(_) {
-              editor.focus
+              focus
             } else {
               @rabbita.none
             },
@@ -417,9 +425,20 @@ fn mention_picker(
           let mention : @core.Mention = {
             id: document_request_id(),
             user_id: person.id,
-            name: person.name,
+            name: if comment_limit is Some(_) {
+              person.handle
+            } else {
+              person.name
+            },
           }
           if !mention.valid() {
+            return (state, @rabbita.none)
+          }
+          let size = read().document.plain_text().length() -
+            (query.end - query.start) +
+            1 +
+            mention.name.length()
+          if comment_limit is Some(limit) && size > limit {
             return (state, @rabbita.none)
           }
           let commands : Array[@core.Command] = [
@@ -434,7 +453,8 @@ fn mention_picker(
               InsertMention(query.start, query.end, mention)
             },
           ]
-          if query.insert_space {
+          if query.insert_space &&
+            (comment_limit is None || size < comment_limit.unwrap()) {
             commands.push(Insert(" "))
           }
           (
@@ -444,7 +464,7 @@ fn mention_picker(
               target: None,
               dismissed: Some((query.block, query.offset)),
             },
-            @rabbita.batch([(editor.group)(commands), editor.focus]),
+            @rabbita.batch([group(commands), focus]),
           )
         }
         _ => (state, @rabbita.none)
@@ -452,9 +472,9 @@ fn mention_picker(
     },
     subscriptions=(_, _, emit) => {
       @sub.custom_sub(
-        "mention-picker:\{editor.id}",
+        "mention-picker:\{editor_id}",
         Local,
-        MentionPickerBinding(editor.id, emit),
+        MentionPickerBinding(editor_id, emit),
         @sub.SubLoader(load_mention_picker),
       )
     },
@@ -463,7 +483,7 @@ fn mention_picker(
     if state.query is None {
       return nothing
     }
-    let id = editor.id + "-mention-picker"
+    let id = editor_id + "-mention-picker"
     let label = @i18n.text(language, "mention.people")
     @overlay.panel(class_="mention-picker", attrs=Attrs::build().id(id), children=[
       div(class="mention-picker-label", label),

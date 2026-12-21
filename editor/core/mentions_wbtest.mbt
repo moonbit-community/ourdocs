@@ -36,3 +36,12 @@ test "a mention across formatted runs has exactly two caret positions" {
   assert_eq(outside.plain_text(), "before @Charlie Zhou! after")
   assert_eq(outside.mentions(), [mention])
 }
+
+///|
+test "plain-text username mentions keep UTF-16 offsets and skip email addresses" {
+  let text = "📌 (@Alice_2) hi@charlie.com @@bob @-team @xy @abcdefghijklmnopqrstuvwxyz01234567"
+  assert_eq(
+    username_mention_spans(text).map(span => text[span.0:span.1].to_owned()),
+    ["@Alice_2", "@-team"],
+  )
+}

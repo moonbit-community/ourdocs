@@ -65,7 +65,7 @@ fn Images::paste_clipboard_images(
     @rabbita.batch([
       upload,
       @cmd.custom_cmd(
-        _ => @browser.reveal_paste_caret(editor_id),
+        _ => @browser.reveal_caret(editor_id),
         kind=@cmd.after_render,
       ),
     ])

@@ -1,4 +1,44 @@
 ///|
+/// Username mentions in plain text use ASCII handles, with a boundary that
+/// excludes email addresses and other handles.
+pub fn username_mention_spans(text : String) -> Array[(Int32, Int32)] {
+  fn handle_char(unit : UInt16) -> Bool {
+    (unit >= 97 && unit <= 122) ||
+    (unit >= 65 && unit <= 90) ||
+    (unit >= 48 && unit <= 57) ||
+    unit == 95 ||
+    unit == 45
+  }
+  let spans = []
+  let mut i = 0
+  while i < text.length() {
+    if text.unsafe_get(i) == 64 &&
+      (
+        i == 0 ||
+        ({
+          let previous = text.unsafe_get(i - 1)
+          !handle_char(previous) &&
+          previous != 64 &&
+          previous != 43 &&
+          previous != 46
+        })
+      ) {
+      let start = i
+      i += 1
+      while i < text.length() && handle_char(text.unsafe_get(i)) {
+        i += 1
+      }
+      if i - start >= 4 && i - start <= 33 {
+        spans.push((start, i))
+      }
+    } else {
+      i += 1
+    }
+  }
+  spans
+}
+
+///|
 /// Identity belongs to this occurrence, independent of its current location.
 #derive(Eq, Debug, ToJson, FromJson)
 pub(all) struct Mention {

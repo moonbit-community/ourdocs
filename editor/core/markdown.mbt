@@ -1,7 +1,12 @@
 ///|
 /// One input produces literal text first, then an optional reversible rule.
 /// The adapter commits these stages as distinct undo items without snapshots.
-pub fn State::input_steps(self : State, command : Command) -> Array[State] {
+pub fn State::input_steps(
+  self : State,
+  command : Command,
+  markdown~ : Bool = true,
+) -> Array[State] {
+  guard markdown else { return [self.apply_literal(command)] }
   let input : (Int32, Int32, String)? = match command {
     Insert(text) => {
       let (start, end) = selected_bounds(self.current)

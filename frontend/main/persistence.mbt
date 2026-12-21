@@ -361,7 +361,12 @@ fn mounted_document_editor(
         (@rabbita.Val::constant(nothing), None)
       } else {
         let (picker, open) = mention_picker(
-          editor,
+          editor.id,
+          editor.state,
+          editor.read,
+          editor.group,
+          editor.focus,
+          target => target.resolve(editor),
           data.document.id,
           owner,
           language,

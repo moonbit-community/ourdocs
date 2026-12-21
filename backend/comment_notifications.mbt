@@ -1,37 +1,10 @@
 ///|
-fn comment_username_char(char : Char) -> Bool {
-  char.is_ascii_alphabetic() ||
-  char.is_ascii_digit() ||
-  char == '_' ||
-  char == '-'
-}
-
-///|
 fn comment_mentions(text : String) -> Set[String] {
-  let chars = text.iter().to_array()
   let handles : Set[String] = Set([])
-  let mut index = 0
-  while index < chars.length() && handles.length() < 20 {
-    let boundary = index == 0 ||
-      ({
-        let prior = chars[index - 1]
-        !comment_username_char(prior) && !"@+.".contains_char(prior)
-      })
-    if chars[index] == '@' && boundary {
-      index += 1
-      let start = index
-      let name = StringBuilder()
-      while index < chars.length() && comment_username_char(chars[index]) {
-        if index - start < 32 {
-          name.write_char(chars[index])
-        }
-        index += 1
-      }
-      if index - start >= 3 && index - start <= 32 {
-        handles.insert(name.to_string().to_lower())
-      }
-    } else {
-      index += 1
+  for (start, end) in @core.username_mention_spans(text) {
+    handles.insert(text[start + 1:end].to_owned().to_lower())
+    if handles.length() == 20 {
+      break
     }
   }
   handles

@@ -40,8 +40,10 @@ const seed = spawnSync(join(native, 'seed/seed.exe'), [], { env, encoding: 'utf8
 assert.equal(seed.status, 0, seed.stderr);
 let server, browser, log = '';
 const errors = [];
-const surface = page => page.locator('.blocks-surface');
+const surface = page => page.locator('.document-editing .blocks-surface');
 const panel = page => page.getByRole('dialog', { name: 'Comments', exact: true });
+const composerField = (scope, name) => scope.getByRole('textbox', { name, exact: true }).and(scope.locator('[data-comment-focus=input]'));
+const messages = page => panel(page).locator('.comment-message-text');
 const trigger = page => page.locator('.document-panel-triggers').getByRole('button', { name: 'Comments', exact: true });
 const resolvedList = page => panel(page).locator('.comment-resolved');
 const openRows = page => panel(page).locator('.comments-body > .comment-list > [data-comment-on-page="true"]');
@@ -179,6 +181,52 @@ async function expectHighlight(page, expected) {
   }, expected);
 }
 
+const commentValue = field => field.evaluate(element => {
+  const manager = document[Symbol.for('ourdocs.blocks.input.v1')];
+  return manager.entries.get(element.id)?.state.text ?? element.value;
+});
+
+async function fillComment(field, text) {
+  const page = field.page();
+  await field.focus();
+  await page.waitForFunction(id => document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(id)?.element,
+    await field.getAttribute('id'));
+  await page.keyboard.press('ControlOrMeta+a');
+  if (text) await page.keyboard.insertText(text);
+  else await page.keyboard.press('Backspace');
+  await page.waitForFunction(([id, text]) =>
+    document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(id)?.state.text === text,
+  [await field.getAttribute('id'), text]);
+}
+
+const commentSelection = field => field.evaluate(element => {
+  const { anchor, focus } = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id).state;
+  return [anchor, focus];
+});
+
+async function chooseCommentMention(field, query, handle, key = true) {
+  const page = field.page();
+  const popup = page.locator('#' + await field.getAttribute('id') + '-mention-picker');
+  await page.keyboard.insertText('@' + query);
+  const option = popup.getByRole('option').filter({ hasText: '@' + handle });
+  await option.waitFor();
+  if (key) {
+    await popup.and(page.locator('[data-positioned]')).waitFor();
+    const optionId = await option.getAttribute('id');
+    const count = await popup.getByRole('option').count();
+    for (let index = 0; index < count && await field.getAttribute('aria-activedescendant') !== optionId; index++) {
+      await page.keyboard.press('ArrowDown');
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    }
+    assert.equal(await field.getAttribute('aria-activedescendant'), optionId);
+    await page.keyboard.press('Enter');
+  } else {
+    await option.click();
+  }
+  await field.locator('.blocks-mention').filter({ hasText: '@' + handle }).waitFor();
+  await popup.waitFor({ state: 'hidden' });
+}
+
 async function commentFieldAppearance(field) {
   await field.focus();
   return field.evaluate(input => {
@@ -307,14 +355,34 @@ try {
   const newComment = panel(alice).locator('.comment-new-card');
   assert.equal(await newComment.getAttribute('data-comment-active'), 'false');
   await newComment.getByRole('button', { name: 'New comment' }).click();
-  const draft = newComment.getByRole('textbox', { name: 'Comment', exact: true });
+  const draft = composerField(newComment, 'Comment');
   await draft.waitFor();
   assert.equal(await newComment.getAttribute('data-comment-active'), 'true');
   assert.equal(await draft.evaluate(input => input.closest('.comment-new-card') === input.closest('.comments-body').lastElementChild), true);
   const newFieldAppearance = await commentFieldAppearance(draft);
   assert.deepEqual(newFieldAppearance.slice(-2), ['1px', '-1px'], 'The new comment uses one thin inset focus ring');
   assert.equal(await panel(alice).getByText('Use @username to notify someone.').count(), 0);
-  await draft.fill('Can we review this together? @charlie @charlie');
+  await fillComment(draft, 'Can we review this together? ');
+  await chooseCommentMention(draft, 'charlie', 'charlie');
+  const mention = draft.locator('.blocks-mention');
+  const mentionId = await mention.getAttribute('data-mention-id');
+  await alice.keyboard.press('ArrowLeft');
+  const [, right] = await commentSelection(draft);
+  await alice.keyboard.press('ArrowLeft');
+  assert.deepEqual(await commentSelection(draft), [right - '@charlie'.length, right - '@charlie'.length]);
+  await alice.keyboard.press('Shift+ArrowRight');
+  assert.deepEqual(await commentSelection(draft), [right - '@charlie'.length, right]);
+  await alice.keyboard.press('Backspace');
+  await mention.waitFor({ state: 'detached' });
+  assert.equal(await commentValue(draft), 'Can we review this together?  ');
+  await alice.keyboard.press('ControlOrMeta+z');
+  await mention.waitFor();
+  assert.equal(await mention.getAttribute('data-mention-id'), mentionId);
+  await alice.keyboard.press('ControlOrMeta+End');
+  await alice.keyboard.insertText('@charlie');
+  await draft.page().getByRole('option').filter({ hasText: '@charlie' }).waitFor();
+  await alice.keyboard.press('Escape');
+  assert.equal(await mention.count(), 1, 'typed handles stay editable text');
   const lostRequests = [];
   await alice.route('**' + comments, async route => {
     if (route.request().method() !== 'POST') return route.continue();
@@ -325,20 +393,22 @@ try {
   });
   await panel(alice).getByRole('button', { name: 'Post comment' }).click();
   await panel(alice).getByRole('alert').getByText('Couldn’t save your change. Try again.').waitFor();
-  assert.equal(await draft.inputValue(), 'Can we review this together? @charlie @charlie');
+  assert.equal(await commentValue(draft), 'Can we review this together? @charlie @charlie');
   await alice.unroute('**' + comments);
   await newComment.getByRole('button', { name: 'Cancel', exact: true }).click();
   await newComment.getByRole('button', { name: 'Continue draft' }).waitFor();
   assert.equal(await newComment.getAttribute('data-comment-active'), 'false');
   await panel(alice).getByRole('button', { name: /Can we review this together/ }).waitFor();
   await panel(alice).getByRole('button', { name: 'Continue draft' }).click();
-  assert.equal(await draft.inputValue(), 'Can we review this together? @charlie @charlie');
+  assert.equal(await commentValue(draft), 'Can we review this together? @charlie @charlie');
+  assert.equal(await mention.getAttribute('data-mention-id'), mentionId, 'the draft preserves the original atom');
   const posted = alice.waitForResponse(r => new URL(r.url()).pathname === comments && r.request().method() === 'POST');
   await panel(alice).getByRole('button', { name: 'Post comment' }).click();
   const successful = await posted;
   assert.equal(successful.request().postDataJSON().request_id, lostRequests[0].request_id);
   const { id: thread } = await responseJson(successful, 201);
-  await panel(alice).getByText('Can we review this together? @charlie @charlie', { exact: true }).waitFor();
+  await card(alice, thread).locator('.comment-message-text').waitFor();
+  assert.deepEqual(await card(alice, thread).locator('.comment-mention').allTextContents(), ['@charlie', '@charlie']);
   const list = await responseJson(await alice.request.get(comments));
   assert.equal(list.threads.length, 1, 'retry after a lost response creates one thread');
   await expectUnresolvedCount(alice, 1);
@@ -428,12 +498,13 @@ try {
   await charlie.locator('#notification-bell').click();
   await charlie.getByRole('link', { name: /Alice Lin mentioned you in a comment/ }).click();
   await charlie.waitForURL('**#comment-' + thread);
-  const reply = panel(charlie).getByRole('textbox', { name: 'Reply' });
+  const reply = composerField(panel(charlie), 'Reply');
   await reply.waitFor();
-  await reply.fill('Reviewed. Looks good to me.');
-  assert.deepEqual(await commentFieldAppearance(reply), newFieldAppearance, 'New comment and reply inputs share the same appearance');
   const replyActions = card(charlie, thread).locator('.comment-compose-actions');
   assert.deepEqual(await replyActions.getByRole('button').allTextContents(), ['Resolve', 'Cancel', 'Send']);
+  await fillComment(reply, 'Reviewed. Looks good to me.');
+  assert.deepEqual(await commentFieldAppearance(reply), newFieldAppearance, 'New comment and reply inputs share the same appearance');
+  assert.deepEqual(await replyActions.getByRole('button').allTextContents(), ['Reply and resolve', 'Cancel', 'Send']);
   const actionCenters = await replyActions.getByRole('button').evaluateAll(buttons => buttons.map(button => {
     const box = button.getBoundingClientRect();
     return box.top + box.height / 2;
@@ -445,27 +516,31 @@ try {
   await reply.waitFor({ state: 'hidden' });
   await cardHeading(charlie, thread).click();
   await reply.waitFor();
-  assert.equal(await reply.inputValue(), 'Reviewed. Looks good to me.', 'Blur closes the active composer and preserves its draft');
+  assert.equal(await commentValue(reply), 'Reviewed. Looks good to me.', 'Blur closes the active composer and preserves its draft');
   await cardAction(charlie, thread, 'Cancel').click();
   await replyTrigger(charlie, thread).click();
-  assert.equal(await reply.inputValue(), 'Reviewed. Looks good to me.');
+  assert.equal(await commentValue(reply), 'Reviewed. Looks good to me.');
   const listWithoutReply = await responseJson(await charlie.request.get(comments));
   const openCommentList = /\/comments\?resolved=0&before=0$/;
   await charlie.route(openCommentList, route => route.fulfill({ json: listWithoutReply }));
   try {
     await cardAction(charlie, thread, 'Send').click();
     await card(charlie, thread).getByText('Reviewed. Looks good to me.').waitFor();
+    await charlie.waitForFunction(id => {
+      const input = document.querySelector(`[data-comment-thread="${id}"] [data-comment-focus="input"]`);
+      return input && document.activeElement === input && input.dataset.empty === 'true';
+    }, thread);
     const replyMessage = card(charlie, thread).locator('.comment-messages .comment-message').first();
     await charlie.mouse.move(0, 0);
     const idleReply = await replyMessage.evaluate(message => getComputedStyle(message).backgroundColor);
     await replyMessage.locator('.comment-message-text').hover();
     assert.notEqual(await replyMessage.evaluate(message => getComputedStyle(message).backgroundColor), idleReply);
+    await cardAction(charlie, thread, 'Cancel').click();
+    await replyTrigger(charlie, thread).waitFor();
     await replyMessage.locator('[data-comment-author]').focus();
     await profile(charlie).getByText('@charlie', { exact: true }).waitFor();
     await charlie.keyboard.press('Escape');
     await profile(charlie).waitFor({ state: 'hidden' });
-    await cardAction(charlie, thread, 'Cancel').click();
-    await replyTrigger(charlie, thread).waitFor();
     const threadActions = card(charlie, thread).locator('.comment-thread-tools');
     assert.deepEqual(await threadActions.getByRole('button').allTextContents(), ['Resolve', 'Reply']);
     const layout = await card(charlie, thread).evaluate(card => {
@@ -500,14 +575,19 @@ try {
   } finally {
     await charlie.unroute(openCommentList);
   }
-  await panel(alice).getByText('Reviewed. Looks good to me.').waitFor();
+  await messages(alice).filter({ hasText: 'Reviewed. Looks good to me.' }).waitFor();
   await expectUnresolvedCount(alice, 1);
   assert.equal((await responseJson(await alice.request.get(summary))).unresolved_count, 1);
   const aliceInbox = await responseJson(await alice.request.get(commentInbox));
   assert.deepEqual(aliceInbox.items.map(item => [item.thread_id, item.comment_kind]), [[thread, 'reply']]);
   const afterComments = await responseJson(await alice.request.get(api));
   assert.equal(afterComments.content.revision, initial.content.revision);
+  await fillComment(composerField(card(alice, thread), 'Reply'), '   ');
+  const resolvedWithoutReply = alice.waitForResponse(r =>
+    new URL(r.url()).pathname === comments + '/' + thread && r.request().method() === 'PUT');
   await cardAction(alice, thread, 'Resolve').click();
+  assert.equal((await resolvedWithoutReply).status(), 204);
+  assert.equal((await responseJson(await alice.request.get(comments + '/' + thread))).thread.reply_count, 1);
   await cardAction(alice, thread, 'Reopen').waitFor();
   await expectUnresolvedCount(alice, 0);
   await trigger(alice).locator('.comment-unresolved-dot').waitFor({ state: 'detached' });
@@ -551,15 +631,15 @@ try {
   const reopenThread = resolvedThread.locator('button.comment-resolve:enabled');
   await reopenThread.waitFor();
   await reopenThread.press('Enter');
-  await card(alice, thread).getByRole('textbox', { name: 'Reply', exact: true }).waitFor();
-  assert.ok(await card(alice, thread).getByRole('textbox', { name: 'Reply', exact: true })
+  await composerField(card(alice, thread), 'Reply').waitFor();
+  assert.ok(await composerField(card(alice, thread), 'Reply')
     .evaluate(input => document.activeElement === input));
   await expectUnresolvedCount(alice, 1);
   await resolvedList(alice).waitFor({ state: 'detached' });
   await resolvedList(charlie).waitFor({ state: 'detached' });
-  const aliceReply = panel(alice).getByRole('textbox', { name: 'Reply', exact: true });
+  const aliceReply = composerField(panel(alice), 'Reply');
   const unsentReply = 'I will add a second pass.';
-  await aliceReply.fill(unsentReply);
+  await fillComment(aliceReply, unsentReply);
   await panel(alice).getByRole('button', { name: 'Close comments' }).click();
   await panel(alice).waitFor({ state: 'hidden' });
 
@@ -589,31 +669,29 @@ try {
   assert.equal(selectedCommentBounds.actionsVisible, true, 'Cancel and post actions stay in view');
   await saved(alice);
   await expectHighlight(alice, true);
-  const annotationCalls = await draft.evaluate(async (input, text) => {
+  await alice.evaluate(() => {
     const bridge = document[Symbol.for('ourdocs.blocks.input.v1')];
     const annotate = bridge.annotate;
-    let calls = 0;
+    window.commentAnnotationCalls = 0;
     bridge.annotate = (...args) => {
-      calls++;
+      window.commentAnnotationCalls++;
       return annotate(...args);
     };
-    try {
-      input.value = text;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      return calls;
-    } finally {
-      bridge.annotate = annotate;
-    }
-  }, 'Can we document the retention policy?');
+    window.restoreCommentAnnotate = () => { bridge.annotate = annotate; };
+  });
+  await fillComment(draft, 'Can we document the retention policy?');
+  const annotationCalls = await alice.evaluate(() => {
+    window.restoreCommentAnnotate();
+    return window.commentAnnotationCalls;
+  });
   assert.equal(annotationCalls, 0, 'typing in a comment does not update the document annotation');
-  assert.equal(await draft.inputValue(), 'Can we document the retention policy?');
+  assert.equal(await commentValue(draft), 'Can we document the retention policy?');
   await panel(alice).locator('.comment-new-card').getByRole('button', { name: 'Cancel', exact: true }).click();
   assert.equal(await resolvedList(alice).count(), 0);
   await cardHeading(alice, thread).click();
-  assert.equal(await aliceReply.inputValue(), unsentReply, 'a different composer leaves the reply draft intact');
+  assert.equal(await commentValue(aliceReply), unsentReply, 'a different composer leaves the reply draft intact');
   await panel(alice).locator('.comment-new').click();
-  assert.equal(await draft.inputValue(), 'Can we document the retention policy?');
+  assert.equal(await commentValue(draft), 'Can we document the retention policy?');
   await panel(alice).getByText(anchorText, { exact: true }).waitFor();
   const rangePosted = alice.waitForResponse(r => new URL(r.url()).pathname === comments && r.request().method() === 'POST');
   await panel(alice).getByRole('button', { name: 'Post comment' }).click();
@@ -621,7 +699,7 @@ try {
   const detail = await responseJson(await alice.request.get(comments + '/' + anchored));
   assert.equal(detail.thread.quote, anchorText);
   assert.ok(detail.thread.target.anchor && detail.thread.target.focus);
-  assert.equal(await card(alice, anchored).getByRole('textbox', { name: 'Reply' }).inputValue(), '',
+  assert.equal(await commentValue(composerField(card(alice, anchored), 'Reply')), '',
     'a second thread has its own reply draft');
   await expectMarkers(alice, [anchorText]);
   const expectedAnchors = [{
@@ -640,9 +718,9 @@ try {
   await selectTail(alice, secondQuote, '. ' + anchorText);
   await alice.keyboard.press('ControlOrMeta+Alt+m');
   await panel(alice).getByText(secondQuote, { exact: true }).waitFor();
-  await draft.fill('Check this schedule with the team.');
+  await fillComment(draft, 'Check this schedule with the team.');
   await panel(alice).getByRole('button', { name: 'Post comment' }).click();
-  await panel(alice).getByText('Check this schedule with the team.', { exact: true }).waitFor();
+  await messages(alice).filter({ hasText: 'Check this schedule with the team.' }).waitFor();
   await surface(alice).locator('p[data-block-id]').filter({ hasText: anchorText }).scrollIntoViewIfNeeded();
   const second = (await responseJson(await alice.request.get(comments))).threads
     .find(item => item.quote === secondQuote).id;
@@ -686,10 +764,10 @@ try {
   await card(alice, second).getByText('Send the calendar invite.', { exact: true }).waitFor();
   const scheduleHeading = cardHeading(alice, second);
   await cardHeading(alice, anchored).click();
-  await card(alice, anchored).getByRole('textbox', { name: 'Reply' }).waitFor();
+  await composerField(card(alice, anchored), 'Reply').waitFor();
   await scheduleHeading.and(alice.locator('[aria-current="false"][aria-expanded="true"]')).click();
   await scheduleHeading.and(alice.locator('[aria-current="true"][aria-expanded="true"]')).waitFor();
-  await card(alice, second).getByRole('textbox', { name: 'Reply' }).waitFor();
+  await composerField(card(alice, second), 'Reply').waitFor();
   await scheduleHeading.click();
   const secondCount = card(alice, second).getByText('2 replies', { exact: true });
   await secondCount.waitFor();
@@ -699,19 +777,19 @@ try {
   await scheduleHeading.click();
   await scheduleHeading.and(alice.locator('[aria-current="true"][aria-expanded="true"]')).waitFor();
   await secondCount.waitFor({ state: 'hidden' });
-  await card(alice, second).getByRole('textbox', { name: 'Reply' }).waitFor();
+  await composerField(card(alice, second), 'Reply').waitFor();
   await cardHeading(alice, anchored).click();
-  await card(alice, anchored).getByRole('textbox').fill('Keep this draft with the retention discussion.');
+  await fillComment(composerField(card(alice, anchored)), 'Keep this draft with the retention discussion.');
   const nearComments = surface(alice).locator('p[data-block-id]').filter({ hasText: anchorText });
   await expectHighlightedQuote(alice, anchorText);
   await nearComments.evaluate(block => block.scrollIntoView({ block: 'center', behavior: 'instant' }));
   await card(alice, second).and(alice.locator('[data-comment-in-view="true"]')).waitFor();
   await scheduleHeading.click();
-  assert.equal(await card(alice, second).getByRole('textbox').inputValue(), '');
+  assert.equal(await commentValue(composerField(card(alice, second))), '');
   assert.equal(await aliceReply.count(), 1);
-  assert.equal(await card(alice, anchored).getByRole('textbox').count(), 0);
+  assert.equal(await composerField(card(alice, anchored)).count(), 0);
   await cardHeading(alice, anchored).click();
-  assert.equal(await card(alice, anchored).getByRole('textbox').inputValue(), 'Keep this draft with the retention discussion.');
+  assert.equal(await commentValue(composerField(card(alice, anchored))), 'Keep this draft with the retention discussion.');
   await expectHighlightedQuote(alice, anchorText);
   await nearComments.evaluate(block => {
     block.style.marginBlockStart = '120vh';
@@ -720,7 +798,7 @@ try {
   await alice.waitForFunction(id => document.querySelector('[data-comment-thread="' + id + '"]')
     ?.dataset.commentInView === 'false', anchored);
   await card(alice, second).locator('.comment-card-detail').waitFor({ state: 'hidden' });
-  assert.equal(await card(alice, anchored).getByRole('textbox').inputValue(), 'Keep this draft with the retention discussion.');
+  assert.equal(await commentValue(composerField(card(alice, anchored))), 'Keep this draft with the retention discussion.');
   await nearComments.evaluate(block => {
     block.style.removeProperty('margin-block-start');
     block.scrollIntoView({ block: 'center' });
@@ -856,11 +934,11 @@ try {
   await alice.mouse.up();
   assert.equal(await panel(alice).isVisible(), false, 'dragging across a marker selects text');
   await alice.mouse.click(point.x, point.y);
-  await panel(alice).getByText('Can we document the retention policy?', { exact: true }).waitFor();
+  await messages(alice).filter({ hasText: 'Can we document the retention policy?' }).waitFor();
   await expectHighlight(alice, true);
-  const activeReply = card(alice, anchored).getByRole('textbox', { name: 'Reply' });
+  const activeReply = composerField(card(alice, anchored), 'Reply');
   await activeReply.waitFor();
-  assert.equal(await activeReply.inputValue(), 'Keep this draft with the retention discussion.');
+  assert.equal(await commentValue(activeReply), 'Keep this draft with the retention discussion.');
   await activeReply.evaluate(element => element === document.activeElement).then(focused => assert.equal(focused, true));
   assert.equal(await card(alice, anchored).getAttribute('data-comment-active'), 'true');
   assert.equal(await card(alice, second).getAttribute('data-comment-active'), 'false');
@@ -872,7 +950,7 @@ try {
   await cardHeading(alice, anchored).locator('.comment-message-text').click({ delay: 100 });
   await card(alice, anchored).and(alice.locator('[data-comment-active="true"]')).waitFor();
   await activeReply.waitFor();
-  assert.equal(await activeReply.inputValue(), 'Keep this draft with the retention discussion.');
+  assert.equal(await commentValue(activeReply), 'Keep this draft with the retention discussion.');
   assert.ok(await activeReply.evaluate(element => element === document.activeElement));
   const readingPosition = () => surface(alice).evaluate(editor => editor.closest('[data-editor-scrollport]').scrollTop);
   const positionBeforePreview = await readingPosition();
@@ -896,7 +974,7 @@ try {
   await expectMarkers(alice, [anchorText, secondQuote]);
   const secondPoint = await markerPoint(alice, secondQuote);
   await alice.mouse.click(secondPoint.x, secondPoint.y);
-  await card(alice, second).getByRole('textbox', { name: 'Reply' }).waitFor();
+  await composerField(card(alice, second), 'Reply').waitFor();
   assert.equal(await card(alice, second).getAttribute('data-comment-active'), 'true');
   assert.equal(await card(alice, anchored).getAttribute('data-comment-active'), 'false');
   assert.equal(await aliceReply.count(), 1);
@@ -908,8 +986,28 @@ try {
 
   await panel(charlie).getByRole('button', { name: 'Close comments' }).click();
   await expectMarkers(charlie, [anchorText, secondQuote]);
-  await cardAction(alice, anchored, 'Resolve').click();
+  const combinedReply = composerField(card(alice, anchored), 'Reply');
+  await fillComment(combinedReply, 'Retention policy documented. ');
+  await chooseCommentMention(combinedReply, 'charlie', 'charlie');
+  const combinedText = await commentValue(combinedReply);
+  const repliesPath = comments + '/' + anchored + '/replies';
+  const replyAndResolve = cardAction(alice, anchored, 'Reply and resolve');
+  let droppedReply;
+  await alice.route('**' + repliesPath, async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    assert.equal(route.request().postDataJSON().resolve, true);
+    droppedReply = await responseJson(await route.fetch(), 201);
+    await route.fulfill({ status: 503, json: { error: 'server' } });
+  }, { times: 1 });
+  await replyAndResolve.click();
   await cardAction(alice, anchored, 'Reopen').waitFor();
+  await card(alice, anchored).getByText(combinedText.trim(), { exact: true }).waitFor();
+  assert.equal(await panel(alice).getByRole('alert').count(), 0, 'Refresh confirms the saved reply');
+  const combinedDetail = await responseJson(await alice.request.get(comments + '/' + anchored));
+  assert.equal(combinedDetail.thread.resolved, true);
+  assert.deepEqual(combinedDetail.replies.map(({ id, text }) => [id, text]), [[droppedReply.id, combinedText.trim()]]);
+  const combinedInbox = await responseJson(await charlie.request.get(commentInbox));
+  assert.deepEqual(combinedInbox.items.filter(item => item.thread_id === anchored).map(item => item.comment_kind), ['mention']);
   await panel(alice).locator('.comments-header').hover();
   await expectHighlight(alice, false);
   await expectMarkers(alice, [secondQuote]);
@@ -924,6 +1022,8 @@ try {
   await reopen.waitFor();
   await expectHighlight(alice, false);
   await reopen.click();
+  await combinedReply.waitFor();
+  assert.equal(await commentValue(combinedReply), '', 'Reopening starts with an empty reply');
   await expectMarkers(alice, [anchorText, secondQuote]);
   await expectMarkers(charlie, [anchorText, secondQuote]);
   await expectHighlight(alice, true);
@@ -945,6 +1045,38 @@ try {
   await alice.keyboard.press('Escape');
   await trashConfirmation.waitFor({ state: 'hidden' });
   await alice.locator('.comments-dialog:modal').waitFor();
+  if (!await composerField(panel(alice), 'Reply').count()) {
+    const heading = cardHeading(alice, thread);
+    if (await heading.getAttribute('aria-current') === 'true') {
+      await replyTrigger(alice, thread).click();
+    } else {
+      await heading.click();
+    }
+  }
+  const mobileReply = composerField(panel(alice), 'Reply');
+  const savedReply = await commentValue(mobileReply);
+  await fillComment(mobileReply, 'Contact ');
+  await chooseCommentMention(mobileReply, 'charlie', 'charlie', false);
+  await alice.keyboard.press('Enter');
+  if (process.env.OURDOCS_BROWSER === 'webkit' || process.env.OURDOCS_FORCE_FALLBACK === '1') {
+    await mobileReply.evaluate(element => {
+      const input = element.shadowRoot.querySelector('textarea');
+      const start = input.selectionStart;
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, composed: true }));
+      input.setRangeText('zhong', start, input.selectionEnd, 'end');
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, isComposing: true,
+        inputType: 'insertCompositionText', data: 'zhong' }));
+      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, composed: true, data: '中文回复' }));
+    });
+  } else {
+    const cdp = await alice.context().newCDPSession(alice);
+    await cdp.send('Input.imeSetComposition', { text: 'zhong', selectionStart: 5, selectionEnd: 5 });
+    await cdp.send('Input.insertText', { text: '中文回复' });
+    await cdp.detach();
+  }
+  assert.equal(await commentValue(mobileReply), 'Contact @charlie \n中文回复');
+  await mobileReply.locator('.blocks-mention').filter({ hasText: '@charlie' }).waitFor();
+  await fillComment(mobileReply, savedReply);
   await alice.setViewportSize({ width: 1420, height: 920 });
   await alice.locator('.comments-dialog[open]:not(:modal)').waitFor();
 
@@ -958,10 +1090,13 @@ try {
   await panel(bob).getByText('Can we document the retention policy?').waitFor();
   assert.equal(await panel(bob).evaluate(dialog => dialog.matches(':modal')), true);
   await expectUnresolvedCount(bob, 3);
-  assert.equal(await panel(bob).getByRole('textbox').count(), 0);
+  assert.equal(await composerField(panel(bob)).count(), 0);
   assert.equal(await panel(bob).getByRole('button', { name: 'Resolve', exact: true }).count(), 0);
   assert.equal((await bob.request.post(comments, { headers, data: { text: 'no', request_id: 'c'.repeat(32) } })).status(), 403);
   assert.equal((await bob.request.put(comments + '/' + anchored, { headers, data: { resolved: true } })).status(), 403);
+  assert.equal((await bob.request.post(repliesPath, {
+    headers, data: { text: 'no', request_id: 'c'.repeat(32), resolve: true },
+  })).status(), 403);
   assert.equal((await alice.request.get('/api/documents/product-notes/comments/' + anchored)).status(), 404);
   assert.equal((await panel(bob).boundingBox()).width <= 390, true);
   if (process.env.OURDOCS_COMMENTS_CAPTURE === '1') {
@@ -1028,7 +1163,7 @@ try {
   await selectTail(alice, codeQuote);
   await alice.keyboard.press('ControlOrMeta+Alt+m');
   await panel(alice).getByText(codeQuote, { exact: true }).waitFor();
-  await draft.fill('Explain the value at the end of the line.');
+  await fillComment(draft, 'Explain the value at the end of the line.');
   const codePosted = alice.waitForResponse(r => new URL(r.url()).pathname === comments && r.request().method() === 'POST');
   await panel(alice).getByRole('button', { name: 'Post comment' }).click();
   const { id: codeThread } = await responseJson(await codePosted, 201);
@@ -1052,8 +1187,8 @@ try {
   }, { times: 1 });
   const sending = alice.waitForRequest(r => new URL(r.url()).pathname === codeReplyPath);
   try {
-    await card(alice, codeThread).getByRole('textbox', { name: 'Reply' }).waitFor();
-    await aliceReply.fill('This is the identifier from the specification.');
+    await composerField(card(alice, codeThread), 'Reply').waitFor();
+    await fillComment(aliceReply, 'This is the identifier from the specification.');
     await cardAction(alice, codeThread, 'Send').click();
     await sending;
     await alice.locator('#notification-bell').click();
@@ -1062,14 +1197,14 @@ try {
   } finally {
     heldReply.resolve();
   }
-  await panel(alice).getByText('Reviewed. Looks good to me.').waitFor();
-  await card(alice, thread).getByRole('textbox', { name: 'Reply' }).waitFor();
-  assert.equal(await aliceReply.inputValue(), unsentReply, 'publishing the new comment leaves a reply draft in another thread');
+  await messages(alice).filter({ hasText: 'Reviewed. Looks good to me.' }).waitFor();
+  await composerField(card(alice, thread), 'Reply').waitFor();
+  assert.equal(await commentValue(aliceReply), unsentReply, 'publishing the new comment leaves a reply draft in another thread');
   const sentReply = alice.waitForResponse(r => new URL(r.url()).pathname === comments + '/' + thread + '/replies');
   await cardAction(alice, thread, 'Send').click();
   await responseJson(await sentReply, 201);
-  await panel(alice).getByText(unsentReply, { exact: true }).waitFor();
-  assert.equal(await aliceReply.inputValue(), '');
+  await messages(alice).filter({ hasText: unsentReply }).waitFor();
+  assert.equal(await commentValue(aliceReply), '');
 
   const openPage = await responseJson(await alice.request.get(comments));
   for (let index = openPage.threads.length; index < 25; index++) {

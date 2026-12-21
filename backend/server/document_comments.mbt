@@ -28,6 +28,17 @@ fn comment_post(
       raise @store.AccountError::Invalid("commentAnchor")
     _ => None
   }
+  match body {
+    Some({ "resolve": True, .. }) if thread is Some(thread) => {
+      let (id, resolved) = db.reply_and_resolve_document_comment(
+        user, document, thread, request_id, text,
+      )
+      return { "id": Json(id), "resolved": Json(resolved) }
+    }
+    Some({ "resolve": False, .. }) => ()
+    Some({ "resolve": _, .. }) => raise @store.AccountError::Invalid("comment")
+    _ => ()
+  }
   {
     "id": Json(
       db.post_document_comment(
@@ -76,7 +87,7 @@ fn document_comment_routes(
   })
   ctx.get("/api/documents/:id/comments/:thread", (req, res) => {
     guard share_user(db, req, res) is Some(user) else { return }
-    let before = req.query().get("before")
+    let query = req.query()
     account_reply(res, () => {
       (
         @json.to_json(
@@ -84,7 +95,8 @@ fn document_comment_routes(
             user,
             req.params["id"].to_owned(),
             req.params["thread"].to_owned(),
-            comment_cursor(before),
+            comment_cursor(query.get("before")),
+            reply_request=query.get("reply_request"),
           ),
         ),
         200,

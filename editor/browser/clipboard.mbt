@@ -1385,6 +1385,7 @@ fn clipboard_request(
   session : @collab.Session,
   raw : String,
   clipboard_image~ : (String) -> ClipboardImageRequest? = _ => None,
+  text_limit~ : Int32? = None,
 ) -> String {
   let empty = empty_clipboard_reply
   let request : ClipboardRequest = @json.from_json(@json.parse(raw)) catch {
@@ -1411,6 +1412,30 @@ fn clipboard_request(
     return empty.to_json().stringify()
   }
   let before = view.snapshot
+  if text_limit is Some(limit) {
+    let start = before.document.offset_of(before.selection.anchor)
+    let end = before.document.offset_of(before.selection.focus)
+    let room = limit -
+      before.document.plain_text().length() +
+      (end - start).abs()
+    let text = request.text
+      .replace_all(old="\r\n", new="\n")
+      .replace_all(old="\r", new="\n")
+    let boundary = room.min(text.length()).max(0)
+    let boundary = if boundary > 0 &&
+      boundary < text.length() &&
+      text.unsafe_get(boundary) >= 0xdc00 &&
+      text.unsafe_get(boundary) <= 0xdfff {
+      boundary - 1
+    } else {
+      boundary
+    }
+    if boundary == 0 {
+      return empty.to_json().stringify()
+    }
+    session.dispatch(PastePlainText(text[:boundary].to_owned()))
+    return { ..empty, accepted: true, }.to_json().stringify()
+  }
   let fragment = decode_clipboard_fragment(
     request.internal,
     request.html,

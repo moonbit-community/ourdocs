@@ -84,6 +84,7 @@ pub fn Store::mention_candidates(
   user : User,
   id : String,
   query : String,
+  include_invited~ : Bool = true,
 ) -> Array[MentionCandidate] raise {
   guard self.document_access(user, id) is Some({ can_edit: true, .. }) else {
     raise AccountError::Missing
@@ -93,8 +94,13 @@ pub fn Store::mention_candidates(
   }
   self.db
   .query(
-    "WITH target AS (SELECT id, space_id FROM documents WHERE id = ?), audience(id) AS (SELECT m.user_id FROM target d JOIN space_members m ON m.space_id = d.space_id UNION SELECT g.user_id FROM target d JOIN document_share_grants g ON g.document_id = d.id UNION SELECT p.user_id FROM target d JOIN space_invitations i ON i.space_id = d.space_id JOIN account_emails p ON p.email = i.email WHERE " +
-    active_mention_invitation +
+    "WITH target AS (SELECT id, space_id FROM documents WHERE id = ?), audience(id) AS (SELECT m.user_id FROM target d JOIN space_members m ON m.space_id = d.space_id UNION SELECT g.user_id FROM target d JOIN document_share_grants g ON g.document_id = d.id" +
+    (if include_invited {
+      " UNION SELECT p.user_id FROM target d JOIN space_invitations i ON i.space_id = d.space_id JOIN account_emails p ON p.email = i.email WHERE " +
+      active_mention_invitation
+    } else {
+      ""
+    }) +
     ") SELECT u.id, u.display_name, u.username FROM audience a JOIN users u ON u.id = a.id WHERE (instr(lower(u.display_name), lower(?)) > 0 OR instr(lower(u.username), lower(?)) > 0) ORDER BY (instr(lower(u.display_name), lower(?)) = 1) DESC, u.display_name COLLATE NOCASE, u.id LIMIT 8",
     [Text(id), Text(query), Text(query), Text(query)],
   )

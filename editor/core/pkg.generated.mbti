@@ -47,6 +47,8 @@ pub fn table_cell_id(String, String, String) -> String
 
 pub fn todo_kind(Bool, Int32, TodoDue?) -> TextKind
 
+pub fn username_mention_spans(String) -> Array[(Int32, Int32)]
+
 // Errors
 
 // Types and methods
@@ -521,7 +523,7 @@ pub fn State::empty_inline_code_points(Self) -> Array[Point]
 pub fn State::empty_inline_code_side(Self) -> EmptyInlineCodeSide?
 pub fn State::end_input_sequence(Self) -> Self
 pub fn State::equal(Self, Self) -> Bool
-pub fn State::input_steps(Self, Command) -> Array[Self]
+pub fn State::input_steps(Self, Command, markdown? : Bool) -> Array[Self]
 pub fn State::is_composing(Self) -> Bool
 pub fn State::is_read_only(Self) -> Bool
 pub fn State::new(Document, read_only? : Bool, prefix? : String) -> Result[Self, String]

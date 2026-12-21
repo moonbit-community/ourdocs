@@ -198,6 +198,7 @@ pub fn Session::dispatch(
   self : Session,
   command : @core.Command,
   typed_at? : Double,
+  markdown~ : Bool = true,
 ) -> Unit {
   if self.disposed {
     return
@@ -232,7 +233,7 @@ pub fn Session::dispatch(
     }
     _ => {
       let mut next = self.state
-      for index, step in self.state.input_steps(command) {
+      for index, step in self.state.input_steps(command, markdown~) {
         let operations = step.operations()
         let planned = step.snapshot()
         let empty_code = match operations {

@@ -4,7 +4,7 @@ The development site is `https://ourdocs-dev.mooncakes.io`. `.github/workflows/d
 
 ## Execution and logs
 
-MoonHub's **Pipelines → Settings → Run push workflows** setting must be enabled. Only eligible owner/admin pushes trigger execution under MoonHub's existing policy. The workflow uses the existing Runner provider with labels `self-hosted,linux,moonhub-build` and a fixed MoonBit version. Its steps show checkout, toolchain setup, checks/formatting, workspace/native editor tests, SSM client tests, and the SSM deployment in the pipeline UI.
+MoonHub's **Pipelines → Settings → Run push workflows** setting must be enabled. Only eligible owner/admin pushes trigger execution under MoonHub's existing policy. The workflow selects the `ubuntu-latest` runner and uses a fixed MoonBit version. Its steps show checkout, toolchain setup, checks/formatting, workspace/native editor tests, SSM client tests, and the SSM deployment in the pipeline UI.
 
 The final step receives the immutable `${{ github.sha }}` and a repository secret scoped to main and `.github/workflows/deploy.yml`. `scripts/deploy-pipeline.mjs` signs AWS SSM requests with Node's standard library, submits **Ourdocs-Deploy version 1** on instance `i-0deb710f732cea73c` in `us-west-2`, reports the command ID/progress, prints the deployment log tail and requires an exact revision health marker before succeeding. It does not resubmit an ambiguous SendCommand request. Rerun a failed run after inspecting its existing SSM command.
 
