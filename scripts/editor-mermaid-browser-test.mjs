@@ -211,6 +211,20 @@ try {
   await source(bob).waitFor();
   assert.equal(await source(bob).textContent(), chinese);
   assert.equal(await surface(bob).getAttribute('aria-readonly'), 'true');
+  await choose(bob, 'Preview', 'preview');
+  await waitForDiagram(bob, '订单提交', 'Order sequence');
+  const savedRatio = await preview(bob).evaluate(panel => panel.style.getPropertyValue('--mermaid-saved-ratio'));
+  assert.ok(savedRatio);
+  await source(alice).click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText('flowchart TD\nA[Top] --> B --> C --> D --> E --> F[Bottom]');
+  await waitForDiagram(bob, 'Bottom');
+  assert.equal(await preview(bob).evaluate(panel => panel.style.getPropertyValue('--mermaid-saved-ratio')), savedRatio);
+  const readerRatio = await preview(bob).locator('img').evaluate(image => getComputedStyle(image).getPropertyValue('--mermaid-ratio').trim());
+  assert.notEqual(readerRatio, savedRatio.trim(), 'the reader uses fresh geometry when the saved size belongs to older source');
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.insertText(chinese);
+  await source(alice).getByText(/订单提交/).waitFor();
 
   await choose(alice, 'Preview', 'preview');
   await waitForDiagram(alice, '订单提交', 'Order sequence');

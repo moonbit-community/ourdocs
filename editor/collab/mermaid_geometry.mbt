@@ -22,21 +22,20 @@ fn Store::mermaid_sizes(self : Store) -> Map[String, (Int32, Int32)] {
 ///|
 /// Share the most recently measured geometry separately from the editable text
 /// and undo history. Keep the previous size available while new source renders.
+/// Return whether the existing saved size already matches the rendered source.
 pub fn Session::record_mermaid_geometry(
   self : Session,
   block : String,
   source : String,
   width : Int32,
   height : Int32,
-) -> Unit {
+) -> Bool {
   guard !self.disposed &&
-    !self.state.is_read_only() &&
-    !self.state.is_composing() &&
     mermaid_size(width.to_int64(), height.to_int64()) is Some(_) &&
     self.state.snapshot().document.block(block) is Some(Text(_, kind, runs)) &&
     kind.code_language() == Some("mermaid") &&
     runs.map(run => run.text).join("") == source else {
-    return
+    return false
   }
   let digest = @crypto.bytes_to_hex_string(@crypto.sha256(@utf8.encode(source)))
   // Different browser fonts can yield different measurements for one revision.
@@ -45,7 +44,10 @@ pub fn Session::record_mermaid_geometry(
     is Some(Value(Array([String(previous), Integer(width), Integer(height)]))) &&
     previous == digest &&
     mermaid_size(width, height) is Some(_) {
-    return
+    return true
+  }
+  if self.state.is_read_only() || self.state.is_composing() {
+    return false
   }
   try! self.store.doc.transact(
     _ => {
@@ -61,4 +63,5 @@ pub fn Session::record_mermaid_geometry(
     origin=b"mermaid-geometry",
   )
   self.publish()
+  false
 }

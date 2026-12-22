@@ -148,7 +148,7 @@ extern "js" fn focus_mermaid_layout(owner : String, block : String) -> Unit =
 // results, and the editor decodes each generated SVG as a static image.
 extern "js" fn bind_mermaid_previews(
   root : MermaidRoot,
-  size_ready : (String, String, Int32, Int32) -> Unit,
+  size_ready : (String, String, Int32, Int32) -> Bool,
 ) -> () -> Unit =
   #|(root, sizeReady) => {
   #|  const runtimeKey = Symbol.for('ourdocs.mermaid.renderer');
@@ -371,12 +371,13 @@ extern "js" fn bind_mermaid_previews(
   #|        return;
   #|      }
   #|      if (!current()) { URL.revokeObjectURL(url); return; }
+  #|      const saved = measured && sizeReady(sourceElement.dataset.blockId, source, width, height);
+  #|      image.toggleAttribute('data-mermaid-use-saved-size', saved);
   #|      clear(block);
   #|      block.url = url;
   #|      destination.replaceChildren(image);
   #|      panel.dataset.mermaidStatus = 'ready';
   #|      block.viewport.paint();
-  #|      if (measured) sizeReady(sourceElement.dataset.blockId, source, width, height);
   #|    }, 240);
   #|  }
   #|  const visibility = new IntersectionObserver(entries => {

@@ -940,14 +940,19 @@ input.blocks-code-filename:focus-visible { box-shadow: inset 0 -1px var(--ui-fie
 }
 .blocks-mermaid-image > img,
 .blocks-mermaid-image::before {
-  --mermaid-width: var(--mermaid-saved-width, var(--mermaid-measured-width, auto));
-  --mermaid-ratio: var(--mermaid-saved-ratio, var(--mermaid-measured-ratio, auto));
+  --mermaid-width: var(--mermaid-measured-width, auto);
+  --mermaid-ratio: var(--mermaid-measured-ratio, auto);
   inline-size: var(--mermaid-width);
   inline-size: min(100%, var(--mermaid-width), calc(var(--mermaid-image-max-height) * (var(--mermaid-ratio))));
   max-inline-size: 100%;
   max-block-size: var(--mermaid-image-max-height);
   block-size: auto;
   aspect-ratio: var(--mermaid-ratio);
+}
+.blocks-mermaid-image > img[data-mermaid-use-saved-size],
+.blocks-mermaid-image::before {
+  --mermaid-width: var(--mermaid-saved-width, var(--mermaid-measured-width, auto));
+  --mermaid-ratio: var(--mermaid-saved-ratio, var(--mermaid-measured-ratio, auto));
 }
 .blocks-mermaid-image img {
   display: block;
