@@ -1,5 +1,7 @@
 import {
   "moonbitlang/core/json",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/x/crypto",
   "ourdocs/blocks/core",
   "moonbit-community/yrs",
 }

@@ -12,8 +12,9 @@ extern "js" fn register(
   begin_text_move : (Int32, Int32) -> ((String, Int32, String) -> Unit)?,
   input_context : InputContext,
   syntax : SyntaxBridge,
+  mermaid : (MermaidRoot) -> () -> Unit,
 ) -> Bridge =
-  #|(id, initial, callback, clipboard, copyClipboard, clipboardFragment, clipboardFiles, pasteImages, beginTextMove, inputContext, syntax) => {
+  #|(id, initial, callback, clipboard, copyClipboard, clipboardFragment, clipboardFiles, pasteImages, beginTextMove, inputContext, syntax, mermaid) => {
   #|  const key = Symbol.for('ourdocs.blocks.input.v1');
   #|  if (!document[key]) {
   #|    const selectionName = 'ourdocs-blocks-selection';
@@ -66,7 +67,7 @@ extern "js" fn register(
   #|      scroller.scrollTop += delta;
   #|      return scroller.scrollTop !== before;
   #|    };
-  #|    const codeChrome = '.blocks-code-controls, [data-code-resize]';
+  #|    const codeChrome = '.blocks-code-controls, [data-code-resize], .blocks-mermaid-layout, [data-mermaid-preview]';
   #|    const codeScroll = source => source?.parentElement?.dataset.codeScroll === 'true' ? source.parentElement : null;
   #|    const codeViewport = body => {
   #|      const bounds = body.getBoundingClientRect();
@@ -78,6 +79,8 @@ extern "js" fn register(
   #|    const isReadOnly = entry => entry.state.readOnly || entry.element?.getAttribute('aria-readonly') === 'true';
   #|    const clearBlockSelection = entry => entry.element?.querySelectorAll('[data-block-selected]').forEach(el=>el.removeAttribute('data-block-selected'));
   #|    const leafElement = (entry, id) => id && entry.element.querySelector(`[data-block-id="${CSS.escape(id)}"]`);
+  #|    const previewFrame = leaf => leaf?.closest('[data-mermaid-layout="preview"]');
+  #|    const concealedLeaf = leaf => foldedContent(leaf) || previewFrame(leaf);
   #|    const emptyInlineCodeOffset = (entry, element) => {
   #|      const id = element.closest('[data-block-id]')?.dataset.blockId;
   #|      const leaf = entry.state.leaves.find(leaf => leaf.id === id);
@@ -280,6 +283,12 @@ extern "js" fn register(
   #|      const position = location(entry, offset);
   #|      const element = position?.node.nodeType === Node.TEXT_NODE ? position.node.parentElement : position?.node;
   #|      const block = element?.closest('[data-block-id]') || entry.element;
+  #|      const preview = previewFrame(block);
+  #|      if (preview) {
+  #|        const box = preview.getBoundingClientRect();
+  #|        const leaf = entry.state.leaves.find(leaf => leaf.id === block.dataset.blockId);
+  #|        return new DOMRect(offset === leaf.start ? box.left : box.right, box.top, 1, box.height);
+  #|      }
   #|      const atom=entry.state.leaves.find(leaf=>leaf.is_atom&&offset>=leaf.start&&offset<=leaf.start+1);
   #|      if(atom){const el=leafElement(entry,atom.id),rect=(el||entry.element).getBoundingClientRect();return new DOMRect(offset>atom.start?rect.right:rect.left,rect.top,1,rect.height);}
   #|      const blockCaret = () => {
@@ -337,7 +346,7 @@ extern "js" fn register(
   #|      const offset = manager.composing ? Math.max(anchor, focus) : focus;
   #|      const leaf = entry.state.leaves.find(leaf => offset <= leaf.start + leaf.text.length);
   #|      const block = leafElement(entry, leaf?.id);
-  #|      if (!block || foldedContent(block)) return;
+  #|      if (!block || concealedLeaf(block)) return;
   #|      const inset = 8;
   #|      const nearest = (start, end, min, max) => {
   #|        if (start < min) return start - min - inset;
@@ -391,7 +400,7 @@ extern "js" fn register(
   #|    };
   #|    const paintCodeNumbers = (leaf, source) => {
   #|      const gutter=source.parentElement.querySelector(':scope > .blocks-code-gutter');
-  #|      if(!gutter||source.textContent!==leaf.text)return;
+  #|      if(!gutter||previewFrame(source)||source.textContent!==leaf.text)return;
   #|      const style=getComputedStyle(source);
   #|      const lineHeight=parseFloat(style.lineHeight),padding=parseFloat(style.paddingBlockStart);
   #|      const wrapped=source.dataset.wordWrap==='true';
@@ -435,7 +444,7 @@ extern "js" fn register(
   #|      if (!matchesRender(entry)) return;
   #|      const { anchor, focus } = entry.state;
   #|      const focused = entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length);
-  #|      if (foldedContent(leafElement(entry, focused?.id))) return;
+  #|      if (concealedLeaf(leafElement(entry, focused?.id))) return;
   #|      const emptySide = entry.state.emptyInlineCodeSide;
   #|      const empty = emptySide && emptyInlineCodeElement(entry, focus);
   #|      const edge = anchor === focus ? inlineCodeBoundary(entry, focus) : null;
@@ -854,7 +863,7 @@ extern "js" fn register(
   #|        const tableBounds=new Map();
   #|        for(const [index,leaf] of entry.state.leaves.entries()){
   #|          const el=rendered[index],last=leaf.start+leaf.text.length;
-  #|          if (wholeCodeBlock(leaf, start, end)) {
+  #|          if (wholeCodeBlock(leaf, start, end) || previewFrame(el) && start <= leaf.start && end >= last) {
   #|            wholeCodes.add(leaf.id);
   #|            const code = el.closest('.blocks-code-container');
   #|            if (showBlocks && code) selectedBlocks.add(code);
@@ -878,7 +887,7 @@ extern "js" fn register(
   #|      if (caret) {
   #|        const atom=entry.state.leaves.some(leaf=>leaf.is_atom&&focus>=leaf.start&&focus<=leaf.start+1);
   #|        const visible = !atom && !entry.state.selectedCode && entry.state.emptyInlineCodeSide !== 'selected' && anchor === focus && document.activeElement === entry.element && !isReadOnly(entry) &&
-  #|          !foldedContent(leafElement(entry, entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length)?.id));
+  #|          !concealedLeaf(leafElement(entry, entry.state.leaves.find(leaf => focus <= leaf.start + leaf.text.length)?.id));
   #|        caret.toggleAttribute('data-inactive', !document.hasFocus() || document.hidden);
   #|        caret.hidden = !visible;
   #|        if (visible) {
@@ -1014,7 +1023,7 @@ extern "js" fn register(
   #|        return Math.min(leaf.start + content.textContent.length, leaf.start + leaf.text.length);
   #|      }
   #|      if (targetBlock) return null;
-  #|      const blocks = leaves(entry).filter(element => !foldedContent(element));
+  #|      const blocks = leaves(entry).filter(element => !concealedLeaf(element));
   #|      let closest = blocks[0];
   #|      let distance = Infinity;
   #|      for (const candidate of blocks) {
@@ -1219,7 +1228,7 @@ extern "js" fn register(
   #|        rows = visualRows(entry, leaf);
   #|        next = direction < 0 ? rows.length - 1 : 0;
   #|      }
-  #|      if (leaf.is_atom || !leaf.text.length) return {offset:leaf.start, affinity:null};
+  #|      if (leaf.is_atom || previewFrame(leafElement(entry, leaf.id)) || !leaf.text.length) return {offset:leaf.start, affinity:null};
   #|      // Hit an actual adjacent visual row, never the margin between blocks.
   #|      const row = rows[next];
   #|      const hitX = Math.max(row.left, Math.min(x, row.right)), hitY = (row.top + row.bottom) / 2;
@@ -1367,6 +1376,8 @@ extern "js" fn register(
   #|      const codeLeaf = entry.state.leaves.find(leaf => leaf.language && focus >= leaf.start && focus <= leaf.start + leaf.text.length);
   #|      const focusedLeaf=entry.state.leaves.find(leaf=>focus>=leaf.start&&focus<=leaf.start+leaf.text.length);
   #|      const focusedElement=leafElement(entry,focusedLeaf?.id);
+  #|      const focusedPreview = previewFrame(focusedElement);
+  #|      const selectedPreview = focusedPreview && start === focusedLeaf.start && end === focusedLeaf.start + focusedLeaf.text.length;
   #|      const cell=focusedElement?.closest('[data-table-cell]');
   #|      if (modifier && !event.altKey && !event.shiftKey && event.key === 'Enter' &&
   #|          (focusedLeaf?.list || focusedElement?.closest('[data-list-content],[data-quote-id],[data-table-cell]')?.hasAttribute('data-list-content'))) {
@@ -1375,7 +1386,7 @@ extern "js" fn register(
   #|        return;
   #|      }
   #|      if(cell&&modifier&&!event.altKey&&!event.shiftKey&&event.key==='Enter'){const leaf=leafElement(entry,entry.state.leaves.find(leaf=>focus<=leaf.start+leaf.text.length)?.id);if(leaf?.parentElement?.classList.contains('blocks-table-cell-content')){event.preventDefault();if(!readOnly)send(entry,'table-submit');return;}}
-  #|      if(codeLeaf && !cell && !readOnly && !modifier && !event.altKey && event.key === "Tab"){ event.preventDefault(); send(entry,event.shiftKey?"outdent-code":"indent-code"); return; }
+  #|      if(codeLeaf && !focusedPreview && !cell && !readOnly && !modifier && !event.altKey && event.key === "Tab"){ event.preventDefault(); send(entry,event.shiftKey?"outdent-code":"indent-code"); return; }
   #|      if(codeLeaf && !readOnly && modifier && event.key === "Enter"){ event.preventDefault(); send(entry,"exit-code"); return; }
   #|      if (event.key === 'Tab' && !modifier && !event.altKey && !readOnly) {
   #|        const selected = start === end
@@ -1386,7 +1397,7 @@ extern "js" fn register(
   #|        }
   #|      }
   #|      if(cell&&!modifier&&!event.altKey&&event.key==='Tab'){event.preventDefault();if(!readOnly)send(entry,event.shiftKey?'table-previous':'table-next');return;}
-  #|      if (event.key === 'Enter') { event.preventDefault(); if (!readOnly) send(entry, event.shiftKey ? 'soft-enter' : 'enter'); return; }
+  #|      if (event.key === 'Enter') { event.preventDefault(); if (!readOnly) send(entry, focusedPreview && (selectedPreview || anchor === focus) ? 'exit-code' : event.shiftKey ? 'soft-enter' : 'enter'); return; }
   #|      if (event.key === 'Backspace' || event.key === 'Delete') {
   #|        event.preventDefault();
   #|        if (!readOnly) {
@@ -1394,6 +1405,10 @@ extern "js" fn register(
   #|          if (deleteEmptyInlineCode(entry, backwards, event.repeat)) return;
   #|          if(backwards&&entry.state.selectedCode&&event.repeat)return;
   #|          if (backwards && !modifier && !event.altKey && !event.shiftKey && crossInlineCodeBoundary(entry, true)) return;
+  #|          if (selectedPreview) {
+  #|            if (!event.repeat) send(entry, backwards ? 'backspace-mermaid' : 'delete-forward-mermaid', { text: focusedLeaf.id });
+  #|            return;
+  #|          }
   #|          if(backwards&&anchor===0&&focus===0&&!codeLeaf&&!cell&&!modifier&&!event.altKey&&!event.shiftKey&&!event.repeat){send(entry,'backspace-start');return;}
   #|          const leaf = entry.state.leaves.find(leaf => focus === leaf.start);
   #|          if(start===end){
@@ -1408,6 +1423,14 @@ extern "js" fn register(
   #|                send(entry,'reveal-heading',{text:hidden.dataset.foldedContent});
   #|                return;
   #|              }
+  #|              if (previewFrame(leafElement(entry, neighbor?.id))) {
+  #|                send(entry, backwards ? 'backspace-mermaid' : 'delete-forward-mermaid', { text: neighbor.id });
+  #|                return;
+  #|              }
+  #|            }
+  #|            if (focusedPreview) {
+  #|              select(entry, current.start, current.start + current.text.length);
+  #|              return;
   #|            }
   #|            if(backwards&&current.is_atom&&focus===current.start+current.text.length){send(entry,'backspace');return;}
   #|            if(backwards&&focus===current.start&&entry.state.leaves[index-1]?.is_atom){send(entry,'backspace');return;}
@@ -1424,12 +1447,12 @@ extern "js" fn register(
   #|      }
   #|      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
   #|        event.preventDefault();
-  #|        const selectedAtom=entry.state.leaves.findIndex(leaf=>leaf.is_atom&&start===leaf.start&&end===leaf.start+1);
+  #|        const selectedAtom=entry.state.leaves.findIndex(leaf=>(leaf.is_atom||leaf===focusedLeaf&&selectedPreview)&&start===leaf.start&&end===leaf.start+leaf.text.length);
   #|        if(selectedAtom>=0&&!event.shiftKey&&event.key.startsWith('Arrow')){
   #|          const direction=['ArrowLeft','ArrowUp'].includes(event.key)?-1:1,next=visibleLeaf(entry,selectedAtom+direction,direction);
   #|          if (next) {
   #|            const at = direction < 0 ? next.start + next.text.length : next.start;
-  #|            if (next.is_atom) navigate(entry, next.start, next.start + 1);
+  #|            if (next.is_atom || previewFrame(leafElement(entry, next.id))) navigate(entry, next.start, next.start + next.text.length);
   #|            else navigate(entry, at, at);
   #|          }
   #|          return;
@@ -1501,13 +1524,22 @@ extern "js" fn register(
   #|          }
   #|        }
   #|        const nextIndex=entry.state.leaves.findIndex(leaf=>next<=leaf.start+leaf.text.length);
-  #|        if(foldedContent(leafElement(entry,entry.state.leaves[nextIndex]?.id))){
-  #|          const direction=next<focus?-1:1;
-  #|          const leaf=visibleLeaf(entry,nextIndex,direction);
-  #|          const edge=leaf||visibleLeaf(entry,nextIndex,-direction);
-  #|          if(edge){
-  #|            const useEnd=leaf?direction<0:direction>0;
-  #|            next=edge.start+(useEnd?edge.text.length:0);
+  #|        const nextLeaf = entry.state.leaves[nextIndex];
+  #|        const nextElement = leafElement(entry, nextLeaf?.id);
+  #|        if (foldedContent(nextElement) || previewFrame(nextElement)) {
+  #|          const direction=next<focus||next===focus&&['ArrowLeft','ArrowUp','Home'].includes(event.key)?-1:1;
+  #|          const preview = previewFrame(nextElement);
+  #|          if (preview && !foldedContent(nextElement)) {
+  #|            const last = nextLeaf.start + nextLeaf.text.length;
+  #|            if (!event.shiftKey) { navigate(entry, nextLeaf.start, last); return; }
+  #|            next = direction > 0 ? last : nextLeaf.start;
+  #|          } else {
+  #|            const leaf = visibleLeaf(entry, nextIndex, direction);
+  #|            const edge = leaf || visibleLeaf(entry, nextIndex, -direction);
+  #|            if (edge) {
+  #|              const useEnd = leaf ? direction < 0 : direction > 0;
+  #|              next = edge.start + (useEnd ? edge.text.length : 0);
+  #|            }
   #|          }
   #|          affinity=null;
   #|          insideCode=null;
@@ -1530,8 +1562,11 @@ extern "js" fn register(
   #|        const entry = manager.composing ? manager.owner : manager.active;
   #|        if (!entry || entry.inputLocks.size || entry.state.readOnly || entry.compositionReplacement !== undefined) return;
   #|        if (isReadOnly(entry)) { updateContext(entry); return; }
+  #|        const cursor = entry.state.leaves.find(leaf => entry.state.focus <= leaf.start + leaf.text.length);
+  #|        const reveal = entry.state.anchor === entry.state.focus && previewFrame(leafElement(entry, cursor?.id));
   #|        clearHighlights();
   #|        send(entry, 'text', { start: event.updateRangeStart, end: event.updateRangeEnd, text: event.text, anchor: event.selectionStart, focus: event.selectionEnd });
+  #|        if (reveal) send(entry, 'reveal-mermaid', { text: cursor.id });
   #|      });
   #|      context.addEventListener('command', event => { if (manager.active && !manager.active.inputLocks.size && !isReadOnly(manager.active)) send(manager.active, event.command); });
   #|      context.addEventListener('compositionstart', () => {
@@ -1569,7 +1604,7 @@ extern "js" fn register(
   #|        schedule(entry);
   #|      });
   #|    }
-  #|    manager.register = (id, initial, callback, clipboard, pasteImages, beginTextMove, syntax) => {
+  #|    manager.register = (id, initial, callback, clipboard, pasteImages, beginTextMove, syntax, bindPreviews) => {
   #|      const entry = { id, syntax, pasteImages, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [], inputLocks:new Set(), inputRestore:null };
   #|      manager.entries.set(id, entry);
   #|      syntax.sync(entry.state.leaves);
@@ -1579,6 +1614,7 @@ extern "js" fn register(
   #|        const element = document.getElementById(id);
   #|        if (!element) { entry.attach = requestAnimationFrame(attach); return; }
   #|        entry.element = element;
+  #|        const disposePreviews = bindPreviews(element);
   #|        renderInlineMath(element);
   #|        entry.peerLayer = document.createElement('div');
   #|        entry.peerLayer.className = 'blocks-peer-layer';
@@ -1711,6 +1747,16 @@ extern "js" fn register(
   #|        };
   #|        element.addEventListener('pointerdown', suppressCompositionControl, { ...options, capture: true });
   #|        element.addEventListener('click', suppressCompositionControl, { ...options, capture: true });
+  #|        element.addEventListener('click', event => {
+  #|          const panel = event.target.closest('[data-mermaid-preview]');
+  #|          if (!panel || event.target.closest('button') || manager.composing || entry.inputLocks.size) return;
+  #|          const source = panel.closest('[data-mermaid-layout="preview"]')?.querySelector('.blocks-code-block');
+  #|          const leaf = source && entry.state.leaves.find(leaf => leaf.id === source.dataset.blockId);
+  #|          if (!leaf) return;
+  #|          element.focus({ preventScroll: true });
+  #|          activate(entry);
+  #|          select(entry, leaf.start, leaf.start + leaf.text.length);
+  #|        }, options);
   #|        element.addEventListener('click', event => {
   #|          const link=event.target.closest?.('a[data-block-link]');
   #|          if(!link)return;
@@ -2012,7 +2058,7 @@ extern "js" fn register(
   #|        }, options);
   #|        const toolbar = element.closest('[data-editor-panel]')?.querySelector('[data-editor-toolbar]');
   #|        toolbar?.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); }, options);
-  #|        entry.cleanup = () => { cancelTextDrag(); stopHandle(); endSelection(); abort.abort(); resize.disconnect(); mutation.disconnect(); };
+  #|        entry.cleanup = () => { cancelTextDrag(); stopHandle(); endSelection(); abort.abort(); resize.disconnect(); mutation.disconnect(); disposePreviews(); };
   #|        resizeViewport();
   #|      };
   #|      entry.attach = requestAnimationFrame(attach);
@@ -2178,7 +2224,7 @@ extern "js" fn register(
   #|    };
   #|    document[key] = manager;
   #|  }
-  #|  return document[key].register(id, initial, callback, clipboard, pasteImages, beginTextMove, syntax);
+  #|  return document[key].register(id, initial, callback, clipboard, pasteImages, beginTextMove, syntax, mermaid);
   #|}
 
 ///|

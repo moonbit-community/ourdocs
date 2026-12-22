@@ -229,6 +229,8 @@ fn mounted_document_editor(
       }
       let editor = @browser.create(
         session,
+        mermaid_labels=@editor_ui.mermaid_labels(language),
+        mermaid_picker=@editor_ui.mermaid_layout_picker,
         images=image_sources,
         clipboard_image=attachment => {
           Some(@browser.ClipboardImageRequest::{

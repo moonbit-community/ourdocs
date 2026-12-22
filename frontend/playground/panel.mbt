@@ -7,6 +7,8 @@ fn editor_panel(
 ) -> @rabbita.Val[@html.Html] {
   let editor = @browser.create(
     session,
+    mermaid_labels=@editor_ui.mermaid_labels(language),
+    mermaid_picker=@editor_ui.mermaid_layout_picker,
     code_language=language.map(language => {
       @i18n.text(language, "editor.codeLanguage")
     }),

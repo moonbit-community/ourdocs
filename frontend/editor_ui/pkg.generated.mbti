@@ -17,6 +17,10 @@ pub fn code_display_options(@rabbita.Val[String]) -> @rabbita.Val[@browser.CodeS
 
 pub fn code_language_picker(@rabbita.Val[String]) -> @rabbita.Val[@browser.CodeLanguageRenderer]
 
+pub fn mermaid_labels(@rabbita.Val[String]) -> @rabbita.Val[@browser.MermaidLabels]
+
+pub fn mermaid_layout_picker(@browser.MermaidLayoutPicker) -> @html.Html
+
 pub fn todo_due_badge(@rabbita.Val[String]) -> @rabbita.Val[@browser.TodoDueRenderer]
 
 pub fn view(@browser.Editor, @rabbita.Val[String], comment? : @cmd.Emit[Unit]?, mention? : @cmd.Emit[InlineTarget]?) -> @rabbita.Val[@html.Html]

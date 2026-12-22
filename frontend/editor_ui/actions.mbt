@@ -4,6 +4,7 @@ fn execute_action(
   state : Chrome,
   action : String,
   mention~ : @rabbita.Emit[InlineTarget]? = None,
+  language~ : String = "en",
 ) -> (Chrome, @rabbita.Cmd) {
   let snapshot = (editor.read)()
   let close : Chrome = {
@@ -627,6 +628,16 @@ fn execute_action(
   if action == "delete" {
     return (close, editor.commands([DeleteBlock(block)]))
   }
+  if action == "mermaid" && state.surface is Slash(id, query, start, end) {
+    guard snapshot.selection.focus.block == id &&
+      slash_state(snapshot) == Slash(id, query, start, end) else {
+      return (close, editor.focus)
+    }
+    let commands : Array[@core.Command] = [Replace(start, end, "")]
+    commands.append(type_commands(snapshot, block, action))
+    commands.push(Insert(@i18n.text(language, "editor.mermaidExample")))
+    return (close, editor.commands(commands))
+  }
   if [
       "paragraph", "heading1", "heading2", "heading3", "heading4", "quote", "bulleted-list",
       "numbered-list", "todo-list", "code-block", "divider",
@@ -671,6 +682,7 @@ fn insertion_kind(choice : String) -> @core.TextKind? {
     "numbered-list" => Some(NumberedList)
     "todo-list" => Some(Todo(false, 0))
     "code-block" => Some(CodeBlock("moonbit"))
+    "mermaid" => Some(CodeBlock("mermaid"))
     "divider" => Some(Divider)
     _ => None
   }

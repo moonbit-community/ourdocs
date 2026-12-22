@@ -1116,8 +1116,18 @@ fn State::apply_literal(self : State, command : Command) -> State {
       replace_text(self, start, end, text, split_heading=text == "\n")
     }
     ModifiedEnter => modified_enter(self)
-    Backspace | DeleteForward => {
-      match (self.empty_inline_code_side, command) {
+    Backspace | DeleteForward | DeleteWithMermaidPreview(_, _) => {
+      let (deletion, preview) = match command {
+        DeleteWithMermaidPreview(id, backwards) if self.current.document.block(
+            id,
+          )
+          is Some(Text(_, kind, _)) &&
+          kind.code_language() == Some("mermaid") =>
+          (if backwards { Backspace } else { DeleteForward }, Some(id))
+        DeleteWithMermaidPreview(_, _) => return self
+        _ => (command, None)
+      }
+      match (self.empty_inline_code_side, deletion) {
         (Some(Inside), _) => return self.select_empty_inline_code(Selected)
         (Some(Selected), _) => return self.remove_empty_inline_code()
         (Some(After), Backspace) | (Some(Before), DeleteForward) =>
@@ -1129,9 +1139,23 @@ fn State::apply_literal(self : State, command : Command) -> State {
       }
       let (start, end) = selected_bounds(self.current)
       if start != end {
+        let { document, .. } = self.current
+        let left = document.point_at(start)
+        let right = document.point_at(end)
+        if preview == Some(left.block) &&
+          left.block == right.block &&
+          left.offset == 0 &&
+          document
+          .leaves()
+          .iter()
+          .any(leaf => {
+            leaf.id == right.block && right.offset == leaf.text.length()
+          }) {
+          return delete_block(self, left.block)
+        }
         return replace_text(self, start, end, "", preserve_empty_code=true)
       }
-      if command == Backspace &&
+      if deletion == Backspace &&
         inline_code_boundary_marks(
           self.current.document,
           self.current.selection.focus,
@@ -1140,10 +1164,12 @@ fn State::apply_literal(self : State, command : Command) -> State {
         self.current.marks.contains(Code) == after.contains(Code) {
         return { ..self, current: { ..self.current, marks: before, }, }
       }
-      if command == Backspace && backspace_boundary(self) is Some(next) {
+      if deletion == Backspace &&
+        backspace_boundary(self, preview?) is Some(next) {
         return next
       }
-      if command == DeleteForward && forward_delete_boundary(self) is Some(next) {
+      if deletion == DeleteForward &&
+        forward_delete_boundary(self, preview?) is Some(next) {
         return next
       }
       let text = self.current.document.plain_text()
@@ -1154,13 +1180,16 @@ fn State::apply_literal(self : State, command : Command) -> State {
         })
         .length()
       let leaf = leaves[index]
-      if command == DeleteForward &&
+      if deletion == DeleteForward &&
         self.current.selection.focus.offset == leaf.text.length() &&
         index + 1 < leaves.length() &&
-        leaves[index + 1].kind.is_atomic() {
+        (
+          leaves[index + 1].kind.is_atomic() ||
+          preview == Some(leaves[index + 1].id)
+        ) {
         return delete_block(self, leaves[index + 1].id)
       }
-      if command == Backspace {
+      if deletion == Backspace {
         if start == 0 {
           return self
         }

@@ -22,6 +22,10 @@ test('shell publishing binds immutable HTML/assets and is deterministic', async 
   assert.match(html, new RegExp('/shell/' + manifest.build + '/app.js'));
   assert.match(html, new RegExp('/shell/' + manifest.build + '/katex/katex.min.css'));
   assert.ok(manifest.files['/katex/katex.min.js']);
+  const mermaid = '/mermaid/render.js';
+  assert.equal(Object.hasOwn(manifest.files, mermaid), false);
+  assert.equal(manifest.lazyMermaid[mermaid], createHash('sha256')
+    .update(await readFile(join(dir, 'shell', manifest.build, mermaid))).digest('hex'));
   assert.ok(Object.keys(manifest.files).some(path => path.startsWith('/katex/fonts/')));
   assert.match(html, new RegExp('ourdocs-build" content="' + manifest.build));
   for (const [path, digest] of Object.entries(manifest.files)) {

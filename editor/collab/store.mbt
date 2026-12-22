@@ -65,6 +65,7 @@ pub struct Store {
   priv mut prior_entries : Array[Entry]?
   priv mut indexes_text : Bool
   tables : @yrs.ArrayRef
+  mermaid_geometry : @yrs.MapRef
   mut undo : @yrs.UndoManager[Anchors?]
 }
 
@@ -852,6 +853,7 @@ fn Store::new(
   }
   let order = doc.get_or_insert_array("ourdocs.block-order.v1")
   let tables = doc.get_or_insert_array("ourdocs.tables.v1")
+  let mermaid_geometry = doc.get_or_insert_map("ourdocs.mermaid-geometry.v1")
   let undo = history(text, order, tables)
   let store = {
     doc,
@@ -862,6 +864,7 @@ fn Store::new(
     prior_entries: None,
     indexes_text: false,
     tables,
+    mermaid_geometry,
     undo,
   }
   if initial is Some(document) {

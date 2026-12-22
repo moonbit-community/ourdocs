@@ -27,8 +27,9 @@ extern "js" fn attach_floating(
   #|   for(const rail of controls){
   #|     const block=[...owner.querySelectorAll('[data-block-id],[data-quote-id],[data-table-id]')].find(element=>(element.dataset.blockId||element.dataset.quoteId||element.dataset.tableId)===rail.dataset.blockRail);
   #|     if(!block||block.closest('[data-folded-content]')){rail.style.visibility='hidden';continue;}
+  #|     const diagram=block.closest('[data-mermaid-layout="preview"]');
   #|     const header=block.closest('.blocks-code-frame')?.querySelector(':scope > .blocks-code-controls');
-  #|     const target=header||block;
+  #|     const target=diagram||header||block;
   #|     visible.add(target);
   #|     const shared=document[Symbol.for('ourdocs.rail-owner.v1')];
   #|     if(shared?.id!==id){rail.style.visibility='hidden';continue;}
@@ -63,7 +64,7 @@ extern "js" fn attach_floating(
   #|     const leadingGap=compact==='grip'?Math.min(gap,Math.max(0,edge-width)):gap;
   #|     const left=trailing?rect.right+Math.min(gap,Math.max(0,trailingRoom-width)):edge-width-leadingGap;
   #|     const offset=rect.left-left;
-  #|     const y=fold?(fold.height-rail.offsetHeight)/2:target===block?0:(rect.height-rail.offsetHeight)/2;
+  #|     const y=fold?(fold.height-rail.offsetHeight)/2:diagram||target===block?0:(rect.height-rail.offsetHeight)/2;
   #|     if (pane) {
   #|       const bounds = overlayViewport(pane);
   #|       const top = rect.top + y;

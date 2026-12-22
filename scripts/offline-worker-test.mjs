@@ -54,7 +54,7 @@ function fixture({ maxUndrained = Infinity } = {}) {
     };
   }};
   let previous = null, clients = [];
-  function publish(name, lazySyntax = {}) {
+  function publish(name, lazySyntax = {}, lazyMermaid = {}) {
     const id = build(name), base = '/shell/' + id, files = {};
     const resources = new Map([...server].filter(([path]) => !path.startsWith('/shell/') && path !== '/shell.json'));
     resources.set('/index.html', '<html><head><meta name="ourdocs-build" content="' + id + '" /></head><body>' + name + '</body></html>');
@@ -67,9 +67,11 @@ function fixture({ maxUndrained = Infinity } = {}) {
     resources.set('/syntax/v1/manifest.json', JSON.stringify(syntax));
     for (const [path, text] of resources) { files[path] = build(text); server.set(base + path, text); }
     const manifest = { version: 3, build: id, files };
-    for (const [path, text] of Object.entries(lazySyntax)) {
-      (manifest.lazySyntax ??= {})[path] = build(text);
-      server.set(base + path, text);
+    for (const [group, assets] of Object.entries({ lazySyntax, lazyMermaid })) {
+      for (const [path, text] of Object.entries(assets)) {
+        (manifest[group] ??= {})[path] = build(text);
+        server.set(base + path, text);
+      }
     }
     server.set(base + '/shell.json', JSON.stringify(manifest));
     server.set('/shell.json', JSON.stringify(manifest));
@@ -330,4 +332,19 @@ test('workers never retry a failed automatic installation of the same build', as
   assert.equal((await active.fetch(base + '/app.js')).type, 'error');
   app.publish('new-version');
   assert.match(await (await active.fetch('/documents/one')).text(), /new-version/);
+});
+
+test('the Mermaid runtime is verified on demand and remains available offline', async () => {
+  const app = fixture(), path = '/mermaid/render.js';
+  const manifest = app.publish('with diagrams', {}, { [path]: 'renderer' });
+  const url = '/shell/' + manifest.build + path;
+  const worker = app.worker(manifest.build, true);
+  await worker.install();
+  assert.equal(app.requests.includes(url), false);
+  app.server.set(url, 'wrong renderer');
+  assert.equal((await worker.fetch(url)).type, 'error');
+  app.server.set(url, 'renderer');
+  assert.equal(await (await worker.fetch(url)).text(), 'renderer');
+  app.setOffline(true);
+  assert.equal(await (await worker.fetch(url)).text(), 'renderer');
 });

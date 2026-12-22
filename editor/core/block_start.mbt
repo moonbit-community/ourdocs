@@ -2,7 +2,7 @@
 /// A single block-boundary policy serves all input paths and atomic block kinds.
 /// For headings and code blocks, remove a preceding empty sibling first.
 /// Empty paragraphs after an atom are removed before selecting that atom.
-fn backspace_boundary(state : State) -> State? {
+fn backspace_boundary(state : State, preview? : String) -> State? {
   let snapshot = state.current
   guard snapshot.selection.anchor == snapshot.selection.focus else {
     return None
@@ -15,6 +15,9 @@ fn backspace_boundary(state : State) -> State? {
   }
   let leaf = leaves[index]
   let offset = snapshot.selection.focus.offset
+  fn whole_block(item : Leaf) -> Bool {
+    item.kind.is_atomic() || preview == Some(item.id)
+  }
   if offset == 0 {
     let paths = document.quote_paths()
     let path = paths[leaf.id]
@@ -29,7 +32,7 @@ fn backspace_boundary(state : State) -> State? {
         },
       )
     }
-    if (leaf.kind is Heading(_) || leaf.kind.is_code()) &&
+    if (leaf.kind is Heading(_) || (leaf.kind.is_code() && !whole_block(leaf))) &&
       leaves.get(index - 1) is Some(previous) &&
       previous.kind == Paragraph &&
       previous.text.is_empty() &&
@@ -40,7 +43,7 @@ fn backspace_boundary(state : State) -> State? {
         current: { ..snapshot, document: next.current.document, },
       })
     }
-    if leaf.kind.is_code() {
+    if leaf.kind.is_code() && !whole_block(leaf) {
       return Some(
         if leaf.text.is_empty() {
           { ..state, selected_empty_code: Some(leaf.id), }
@@ -133,16 +136,14 @@ fn backspace_boundary(state : State) -> State? {
       } else {
         state
       }
-      return Some(navigate_block_boundary(next, previous.id, true))
+      return Some(navigate_block_boundary(next, previous.id, true, preview?))
     }
-    if leaf.kind == Paragraph &&
-      leaf.text.is_empty() &&
-      !previous.kind.is_atomic() {
+    if leaf.kind == Paragraph && leaf.text.is_empty() && !whole_block(previous) {
       return Some(
         navigate_block_boundary(delete_block(state, leaf.id), previous.id, true),
       )
     }
-    if previous.kind.is_atomic() {
+    if whole_block(previous) {
       let next = if leaf.kind == Paragraph && leaf.text.is_empty() {
         delete_block(state, leaf.id)
       } else {
@@ -158,7 +159,7 @@ fn backspace_boundary(state : State) -> State? {
       })
     }
   }
-  if leaf.kind.is_atomic() && offset == leaf.text.length() {
+  if whole_block(leaf) && offset == leaf.text.length() {
     return Some({
       ..state,
       current: select(snapshot, leaf.start, leaf.start + leaf.text.length()),
@@ -168,7 +169,7 @@ fn backspace_boundary(state : State) -> State? {
 }
 
 ///|
-fn forward_delete_boundary(state : State) -> State? {
+fn forward_delete_boundary(state : State, preview? : String) -> State? {
   let snapshot = state.current
   if snapshot.selection.anchor != snapshot.selection.focus {
     return None
@@ -196,7 +197,7 @@ fn forward_delete_boundary(state : State) -> State? {
   let next = leaves.iter().find_first(leaf => leaf.start > active.start)
   if next is Some(next) &&
     !snapshot.document.same_editing_scope(active.id, next.id) {
-    return Some(navigate_block_boundary(state, next.id, false))
+    return Some(navigate_block_boundary(state, next.id, false, preview?))
   }
   None
 }
@@ -208,13 +209,14 @@ fn navigate_block_boundary(
   state : State,
   id : String,
   backwards : Bool,
+  preview? : String,
 ) -> State {
   let doc = state.current.document
   guard doc.leaves().iter().find_first(leaf => leaf.id == id) is Some(leaf) else {
     return state
   }
-  let (anchor, focus) = if leaf.kind.is_atomic() {
-    (leaf.start, leaf.start + 1)
+  let (anchor, focus) = if leaf.kind.is_atomic() || preview == Some(id) {
+    (leaf.start, leaf.start + leaf.text.length())
   } else {
     let at = leaf.start + (if backwards { leaf.text.length() } else { 0 })
     (at, at)
