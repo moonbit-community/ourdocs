@@ -1214,6 +1214,9 @@ fn State::apply_literal(self : State, command : Command) -> State {
       if kind is Image(attrs) {
         return insert_image(self, attrs)
       }
+      if kind is Attachment(attrs) {
+        return if attrs.valid() { insert_atomic(self, kind) } else { self }
+      }
       if kind is MathBlock(source) {
         return insert_math_block(self, source)
       }

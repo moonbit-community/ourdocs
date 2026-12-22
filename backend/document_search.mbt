@@ -124,7 +124,17 @@ fn Store::insert_search_blocks(
 
 ///|
 fn document_search_blocks(document : @core.Document) -> Array[(String, String)] {
-  document.leaves().map(leaf => (leaf.id, leaf.text))
+  document
+  .leaves()
+  .map(leaf => {
+    (
+      leaf.id,
+      match leaf.kind {
+        Attachment(attrs) => attrs.filename
+        _ => leaf.text
+      },
+    )
+  })
 }
 
 ///|

@@ -7,15 +7,15 @@ pub(all) struct ExportedDocument {
 ///|
 priv struct MarkdownExport {
   warnings : Array[Warning]
-  image : (String) -> (String?, String)
+  asset : (String) -> (String?, String)
 }
 
 ///|
 pub fn export_markdown(
   document : @core.Document,
-  image : (String) -> (String?, String),
+  asset : (String) -> (String?, String),
 ) -> ExportedDocument {
-  let exporter : MarkdownExport = { warnings: [], image, }
+  let exporter : MarkdownExport = { warnings: [], asset, }
   let markdown = exporter.blocks(document.blocks)
   {
     markdown: if markdown.is_empty() {
@@ -81,6 +81,8 @@ fn MarkdownExport::blocks(
       Table(id, data) => self.table(id, data)
       Text(_, Divider, _) => "---"
       Text(_, Image(image), _) => self.image_markdown(image, in_table=false)
+      Text(_, Attachment(file), _) =>
+        self.attachment_markdown(file, in_table=false)
       Text(_, MathBlock(source), _) => "$$\n" + source + "\n$$"
       Text(_, kind, runs) if kind.is_code() => {
         if !kind.code_filename().is_empty() ||
@@ -130,12 +132,28 @@ fn MarkdownExport::image_markdown(
   image : @core.ImageAttributes,
   in_table~ : Bool,
 ) -> String {
-  let (path, filename) = (self.image)(image.attachment_id)
+  let (path, filename) = (self.asset)(image.attachment_id)
   match path {
     Some(path) => "![" + escape_text(image.alt, in_table) + "](" + path + ")"
     None => {
       warn(self.warnings, "missing_image", detail=filename)
       escape_text(image_label(image.alt, filename), in_table)
+    }
+  }
+}
+
+///|
+fn MarkdownExport::attachment_markdown(
+  self : MarkdownExport,
+  file : @core.AttachmentAttributes,
+  in_table~ : Bool,
+) -> String {
+  let name = escape_text(file.filename, in_table)
+  match (self.asset)(file.attachment_id).0 {
+    Some(path) => "[" + name + "](" + path + ")"
+    None => {
+      warn(self.warnings, "missing_attachment", detail=file.filename)
+      name
     }
   }
 }
@@ -201,6 +219,8 @@ fn MarkdownExport::cell(
   .map(block => {
     match block {
       Text(_, Image(image), _) => self.image_markdown(image, in_table=true)
+      Text(_, Attachment(file), _) =>
+        self.attachment_markdown(file, in_table=true)
       Text(_, kind, runs) => {
         if kind != Paragraph {
           warn(self.warnings, "table_structure")

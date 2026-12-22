@@ -85,6 +85,7 @@ fn icon(name : String) -> @html.Html {
     "zoom-in" => "M4 11h14 M11 4v14"
     "zoom-out" => "M4 12h16"
     "fit" => "M8 3H3v5 M16 3h5v5 M21 16v5h-5 M8 21H3v-5 M8 8h8v8H8z"
+    "fit-width" => "M3 5v14 M21 5v14 M7 12h10 M10 9l-3 3 3 3 M14 9l3 3-3 3"
     "back" => "m12 5-7 7 7 7 M5 12h15"
     "lock" => "M7 11V7a5 5 0 0 1 10 0v4 M5 11h14v10H5z M12 15v2"
     "logout" => "M9 5H4v14h5 M13 8l4 4-4 4 M8 12h13"

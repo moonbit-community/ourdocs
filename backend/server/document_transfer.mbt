@@ -354,13 +354,18 @@ fn export_asset_name(
   content_type : String,
 ) -> String {
   let extension = match content_type {
+    "application/octet-stream" => ""
     "image/jpeg" => ".jpg"
     "image/webp" => ".webp"
     _ => ".png"
   }
   let name = @transfer.sanitize_name(name, 120)
   let name = if name.is_empty() {
-    "image" + extension
+    if extension.is_empty() {
+      "attachment"
+    } else {
+      "image" + extension
+    }
   } else if name.to_lower().has_suffix(extension) ||
     (extension == ".jpg" && name.to_lower().has_suffix(".jpeg")) {
     name
@@ -392,16 +397,19 @@ fn AttachmentService::export_plan(
   let assets = []
   let now = @attachment_storage.now_seconds()
   for leaf in body.leaves() {
-    guard leaf.kind is Image(image) && !files.contains(image.attachment_id) else {
+    let attachment = match leaf.kind {
+      Image(image) => image.attachment_id
+      Attachment(file) => file.attachment_id
+      _ => continue
+    }
+    if files.contains(attachment) {
       continue
     }
-    let name = self.db.attachment(user, id, image.attachment_id, now).filename catch {
+    let name = self.db.attachment(user, id, attachment, now).filename catch {
         @store.AttachmentMissing => ""
         error => raise error
       }
-    let object = Some(
-      self.db.attachment_content(user, id, image.attachment_id, now),
-    ) catch {
+    let object = Some(self.db.attachment_content(user, id, attachment, now)) catch {
       @store.AttachmentMissing | @store.AttachmentInactive => None
       error => raise error
     }
@@ -416,10 +424,10 @@ fn AttachmentService::export_plan(
         .map(part => @transfer.encode_component(part.to_owned()))
         .collect()
         .join("/")
-      files[image.attachment_id] = (Some(link), name)
+      files[attachment] = (Some(link), name)
       assets.push((path, object))
     } else {
-      files[image.attachment_id] = (None, name)
+      files[attachment] = (None, name)
     }
   }
   let exported = @transfer.export_markdown(body, id => {

@@ -84,6 +84,9 @@ pub fn Store::begin_image_upload(
 ) -> AttachmentAttempt raise {
   let original = self.attachment_upload(user, document_id, id, now)
   guard original.status == "ready" else { raise AttachmentInactive }
+  guard original.content_type.has_prefix("image/") else {
+    raise AttachmentInvalid
+  }
   guard self.attachment_image(user, document_id, id, now) is None else {
     raise AttachmentConflict
   }

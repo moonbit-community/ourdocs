@@ -42,6 +42,38 @@ fn Images::paste_clipboard_images(
         PasteFragment(content),
       ])
     }
+    BlockBoundary(destination) => {
+      let document = view.snapshot.document
+      let (block, after) = match destination {
+        Before(id) | ReplaceEmpty(id) => (id, false)
+        After(id) => (id, true)
+        AfterHeadingSection(id) => {
+          guard document.heading_section(id).last() is Some(last) else {
+            return @rabbita.none
+          }
+          (last.id(), true)
+        }
+      }
+      guard document.block(block) is Some(reference) else {
+        return @rabbita.none
+      }
+      let commands : Array[@core.Command] = []
+      if destination is ReplaceEmpty(_) && reference.is_empty_paragraph() {
+        let point = document.offset_of({ block, offset: 0, })
+        commands.push(Select(point, point))
+      } else {
+        commands.push(
+          InsertBlock({
+            reference: block,
+            kind: Paragraph,
+            after,
+            quoted: false,
+          }),
+        )
+      }
+      commands.push(PasteFragment(content))
+      self.session.dispatch_group(commands)
+    }
     TableCells(table, rows, columns) =>
       self.session.dispatch(PasteTableCells(table, rows, columns, content))
   }

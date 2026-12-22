@@ -22,6 +22,7 @@ fn insert_block(state : State, insertion : BlockInsertion) -> State {
     !valid_code_filename(kind.code_filename()) ||
     !kind.code_height().valid() ||
     (kind is Image(attrs) && !attrs.valid()) ||
+    (kind is Attachment(attrs) && !attrs.valid()) ||
     (
       kind is MathBlock(source) &&
       (source.length() > 4096 || source.contains("\u0000"))

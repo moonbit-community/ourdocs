@@ -25,7 +25,9 @@ pub fn copy_clipboard_event(ClipboardEvent, String) -> Bool
 
 pub fn copy_text(String, (Bool) -> Unit) -> Unit
 
-pub fn create(@collab.Session, label~ : @rabbita.Val[String], unsupported~ : @rabbita.Val[String], on_change? : @cmd.Emit[@core.Document], code_language? : @rabbita.Val[String], code_language_picker? : (CodeLanguagePicker) -> @html.Html, code_language_renderer? : @rabbita.Val[CodeLanguageRenderer], code_display_options? : @rabbita.Val[CodeSettingsRenderer], copy_code? : @rabbita.Val[String], copy_feedback? : @rabbita.Val[CodeCopyLabels], code_copy_button? : (CodeCopyButton) -> @html.Html, plain_text? : @rabbita.Val[String], word_wrap? : @rabbita.Val[String], code_view_labels? : @rabbita.Val[CodeViewLabels], mermaid_labels? : @rabbita.Val[MermaidLabels], mermaid_picker? : (MermaidLayoutPicker) -> @html.Html, continue_writing? : @rabbita.Val[String], paragraph_placeholder? : @rabbita.Val[String], heading_fold_labels? : @rabbita.Val[HeadingFoldLabels], selection_handle_labels? : @rabbita.Val[(String, String)], table_labels? : @rabbita.Val[TableLabels], table_block_actions? : @rabbita.Val[String], table_fill_column_label? : @rabbita.Val[String], todo_label? : @rabbita.Val[String], todo_due_badge? : @rabbita.Val[TodoDueRenderer], images? : @rabbita.Val[Map[String, ImageDisplay]], image_labels? : @rabbita.Val[ImageLabels], choose_image? : (ImagePlacement) -> @cmd.Cmd, paste_images? : (ImagePlacement, Array[ImageFile]) -> @cmd.Cmd, paste_rich_images? : (ClipboardDestination, @core.Fragment, Array[(String, ClipboardImageSource)]) -> @cmd.Cmd, image_action? : (String, String) -> @cmd.Cmd, clipboard_image? : (String) -> ClipboardImageRequest?, backspace_at_start? : () -> @cmd.Cmd) -> Editor
+pub fn create(@collab.Session, label~ : @rabbita.Val[String], unsupported~ : @rabbita.Val[String], on_change? : @cmd.Emit[@core.Document], code_language? : @rabbita.Val[String], code_language_picker? : (CodeLanguagePicker) -> @html.Html, code_language_renderer? : @rabbita.Val[CodeLanguageRenderer], code_display_options? : @rabbita.Val[CodeSettingsRenderer], copy_code? : @rabbita.Val[String], copy_feedback? : @rabbita.Val[CodeCopyLabels], code_copy_button? : (CodeCopyButton) -> @html.Html, plain_text? : @rabbita.Val[String], word_wrap? : @rabbita.Val[String], code_view_labels? : @rabbita.Val[CodeViewLabels], mermaid_labels? : @rabbita.Val[MermaidLabels], mermaid_picker? : (MermaidLayoutPicker) -> @html.Html, continue_writing? : @rabbita.Val[String], paragraph_placeholder? : @rabbita.Val[String], heading_fold_labels? : @rabbita.Val[HeadingFoldLabels], selection_handle_labels? : @rabbita.Val[(String, String)], table_labels? : @rabbita.Val[TableLabels], table_block_actions? : @rabbita.Val[String], table_fill_column_label? : @rabbita.Val[String], todo_label? : @rabbita.Val[String], todo_due_badge? : @rabbita.Val[TodoDueRenderer], images? : @rabbita.Val[Map[String, ImageDisplay]], image_labels? : @rabbita.Val[ImageLabels], choose_image? : (ImagePlacement) -> @cmd.Cmd, paste_images? : (ImagePlacement, Array[ImageFile]) -> @cmd.Cmd, drop_files? : (@core.BlockDestination, Array[ImageFile]) -> @cmd.Cmd, render_attachment? : @rabbita.Val[AttachmentRenderer], paste_rich_images? : (ClipboardDestination, @core.Fragment, Array[(String, ClipboardImageSource)]) -> @cmd.Cmd, image_action? : (String, String) -> @cmd.Cmd, clipboard_image? : (String) -> ClipboardImageRequest?, backspace_at_start? : () -> @cmd.Cmd) -> Editor
+
+pub fn create_drop_indicator() -> DropIndicator
 
 pub fn decode_clipboard_fragment(String, String, plain? : Bool) -> @core.Fragment?
 
@@ -59,6 +61,12 @@ pub fn write_clipboard_fragment(@core.Fragment, @cmd.Emit[Bool], clipboard_image
 // Errors
 
 // Types and methods
+pub(all) struct AttachmentRenderer {
+  identity : String
+  render : (String, @core.AttachmentAttributes) -> @html.Html
+}
+pub impl Eq for AttachmentRenderer
+
 pub(all) struct ClipboardContent {
   fragment : @core.Fragment
   images : Array[(String, ClipboardImageSource)]?
@@ -67,6 +75,7 @@ pub(all) struct ClipboardContent {
 pub(all) enum ClipboardDestination {
   TextSelection(Bytes, Bytes)
   TableCells(String, Array[String], Array[String])
+  BlockBoundary(@core.BlockDestination)
 }
 
 #external
@@ -149,6 +158,9 @@ pub(all) struct CodeViewLabels {
 }
 pub fn CodeViewLabels::equal(Self, Self) -> Bool
 pub fn CodeViewLabels::not_equal(Self, Self) -> Bool
+
+#external
+pub type DropIndicator
 
 pub(all) struct Editor {
   id : String

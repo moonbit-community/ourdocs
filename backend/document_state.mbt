@@ -126,7 +126,7 @@ pub fn Store::save_document_state(
     return TooLarge
   }
   let bytes = @base64.decode(state) catch { _ => return Invalid }
-  if (schema_version < 1 || schema_version > 15) || revision < 1 {
+  if (schema_version < 1 || schema_version > 16) || revision < 1 {
     return Invalid
   }
   self.commit_document_update(user, id, bytes, Some(revision), schema_version)
@@ -139,7 +139,7 @@ pub fn Store::apply_document_update(
   user : User,
   id : String,
   update : Bytes,
-  supported_schema~ : Int32 = 15,
+  supported_schema~ : Int32 = 16,
 ) -> SaveResult raise {
   self.commit_document_update(user, id, update, None, supported_schema)
 }
@@ -216,15 +216,29 @@ fn Store::commit_document_update(
     return Invalid
   }
   for leaf in document.leaves() {
+    if leaf.kind is Attachment(attrs) {
+      let rows = self.db.query(
+        "SELECT 1 FROM document_attachments WHERE id = ? AND document_id = ? AND status = 'ready' AND content_type = 'application/octet-stream' AND filename = ? AND size = ?",
+        [
+          Text(attrs.attachment_id),
+          Text(id),
+          Text(attrs.filename),
+          Int(attrs.size),
+        ],
+      )
+      if rows.is_empty() {
+        return Invalid
+      }
+    }
     if leaf.kind is Image(attrs) {
       let rows = self.db.query(
-        "SELECT document_id FROM document_attachments WHERE id = ?",
+        "SELECT document_id, content_type FROM document_attachments WHERE id = ?",
         [@moondb.Text(attrs.attachment_id)],
       )
       // Clipboard placeholders can arrive before the writer reserves them.
       // Once an attachment exists, its stored document is authoritative.
       let belongs = match rows.get(0) {
-        Some(row) => row.text(0) == id
+        Some(row) => row.text(0) == id && row.text(1).has_prefix("image/")
         None => @core.is_clipboard_attachment_id(id, attrs.attachment_id)
       }
       if !belongs {
@@ -334,6 +348,10 @@ fn Store::activate_document_schema(
   if schema_version >= 15 &&
     self.db.query("PRAGMA user_version", [])[0].int(0) < 16 {
     self.db.exec_script(math_block_schema_migration)
+  }
+  if schema_version >= 16 &&
+    self.db.query("PRAGMA user_version", [])[0].int(0) < 17 {
+    self.db.exec_script(attachment_block_migration)
   } else if schema_version == 12 &&
     self.db.query("PRAGMA user_version", [])[0].int(0) < 13 {
     self.db.exec_script(todo_due_migration)

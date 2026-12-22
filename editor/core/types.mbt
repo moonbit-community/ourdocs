@@ -15,6 +15,7 @@ pub(all) enum TextKind {
   Divider
   Image(ImageAttributes)
   MathBlock(String)
+  Attachment(AttachmentAttributes)
 }
 
 ///|
@@ -549,7 +550,10 @@ pub fn ImageDimensions::valid(self : ImageDimensions) -> Bool {
 
 ///|
 pub fn TextKind::is_atomic(self : TextKind) -> Bool {
-  self is Divider || self is Image(_) || self is MathBlock(_)
+  self is Divider ||
+  self is Image(_) ||
+  self is MathBlock(_) ||
+  self is Attachment(_)
 }
 
 ///|

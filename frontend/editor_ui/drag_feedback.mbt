@@ -16,7 +16,12 @@ extern "js" fn create_drag_feedback(
   #| const sources=selected.filter(Boolean),preview=document.createElement('div');preview.className='editor-drag-preview';preview.setAttribute('aria-hidden','true');preview.dataset.dragPreview=axis;
   #| const clean=node=>{
   #|   const copy=node.cloneNode(true);
-  #|   for(const control of copy.querySelectorAll('button,[data-resize-column],.blocks-code-controls'))control.remove();
+  #|   for(const control of copy.querySelectorAll('button,[data-resize-column],.blocks-code-controls')){
+  #|     if(control.matches('.attachment-open')){
+  #|       const details=document.createElement('div');details.className='attachment-info';
+  #|       details.append(...control.querySelectorAll(':scope > .attachment-badge, :scope > .attachment-details'));control.replaceWith(details);
+  #|     }else control.remove();
+  #|   }
   #|   for(const element of [copy,...copy.querySelectorAll('*')]){
   #|     element.removeAttribute('id');element.removeAttribute('contenteditable');element.removeAttribute('tabindex');
   #|     for(const name of element.getAttributeNames())if(name.startsWith('data-')||name.startsWith('aria-'))element.removeAttribute(name);

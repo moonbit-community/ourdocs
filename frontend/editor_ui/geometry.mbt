@@ -40,6 +40,7 @@ fn load_chrome(
   )
   let drag = attach_drag(
     id,
+    @browser.create_drop_indicator(),
     create_drag_feedback,
     (source, target, after, placement, section) => {
       would_move(block_drop_command(source, target, after, placement, section))

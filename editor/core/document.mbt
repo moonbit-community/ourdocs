@@ -127,6 +127,9 @@ pub fn Document::validate(self : Document) -> String? {
           if kind is Image(attrs) && !attrs.valid() {
             return Some("Invalid image attributes.")
           }
+          if kind is Attachment(attrs) && !attrs.valid() {
+            return Some("Invalid attachment attributes.")
+          }
           if kind is MathBlock(source) &&
             (source.length() > 4096 || source.contains("\u0000")) {
             return Some("Invalid display math source.")

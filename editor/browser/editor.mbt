@@ -156,6 +156,7 @@ priv suberror InputBinding {
     String,
     @rabbita.Emit[Msg],
     (String, Array[ImageFile]) -> @rabbita.Cmd?,
+    ((@core.BlockDestination, Array[ImageFile]) -> @rabbita.Cmd)?,
     (String) -> ClipboardImageRequest?,
     (() -> @rabbita.Cmd)?,
     Int32?,
@@ -175,6 +176,7 @@ fn load_binding(
       initial,
       emit,
       paste_images,
+      drop_files,
       clipboard_image,
       backspace_at_start,
       text_limit,
@@ -275,6 +277,17 @@ fn load_binding(
         None => false
       }
     },
+    drop_files.map(drop => {
+      (block, after, placement, files) => {
+        let destination : @core.BlockDestination = match placement {
+          "replace-empty" => ReplaceEmpty(block)
+          "after-heading-section" => AfterHeadingSection(block)
+          _ if after => After(block)
+          _ => Before(block)
+        }
+        scheduler.add(drop(destination, files.iter().to_array()))
+      }
+    }),
     (start, end) => {
       if text_limit is Some(_) {
         None
@@ -293,6 +306,7 @@ fn load_binding(
     } else {
       _ => () => ()
     },
+    create_drop_indicator,
   )
   session.index_text()
   session.observe(id, () => scheduler.add(tagger(Refresh)))
@@ -305,7 +319,7 @@ fn load_binding(
       }
     },
     update_tagger: payload => {
-      if payload is InputBinding(_, _, _, updated, _, _, _, _, _) {
+      if payload is InputBinding(_, _, _, updated, _, _, _, _, _, _) {
         tagger = updated
       }
     },
@@ -483,6 +497,8 @@ pub fn create(
   paste_images~ : (ImagePlacement, Array[ImageFile]) -> @rabbita.Cmd = (_, _) => {
     @rabbita.none
   },
+  drop_files? : (@core.BlockDestination, Array[ImageFile]) -> @rabbita.Cmd,
+  render_attachment? : @rabbita.Val[AttachmentRenderer],
   paste_rich_images? : (
     ClipboardDestination,
     @core.Fragment,
@@ -670,6 +686,7 @@ pub fn create(
             wire(state),
             emit,
             receive_images,
+            drop_files,
             clipboard_image,
             backspace_at_start,
             None,
@@ -839,8 +856,17 @@ pub fn create(
     unsupported,
     labels,
     images,
-    image_labels,
-    (state, text_labels, unsupported, labels, images, image_labels) => {
+    image_labels.map2(
+      render_attachment.unwrap_or(
+        @rabbita.Val::constant({
+          identity: "",
+          render: default_attachment_renderer,
+        }),
+      ),
+      (labels, renderer) => (labels, renderer),
+    ),
+    (state, text_labels, unsupported, labels, images, attachment_rendering) => {
+      let (image_labels, render_attachment) = attachment_rendering
       let (label, (selection_start, selection_end)) = text_labels
       let (state, copies, folds, picker, mermaid) = state
       let ((labels, todo_label), todo_due_badge) = labels
@@ -920,6 +946,7 @@ pub fn create(
                 images,
                 image_labels,
                 image_action,
+                render_attachment,
                 (block, label) => {
                   if code_copy_button is Some(render) {
                     (
@@ -1306,6 +1333,7 @@ fn render_blocks(
   images : Map[String, ImageDisplay],
   image_labels : ImageLabels,
   image_action : (String, String) -> @rabbita.Cmd,
+  render_attachment : AttachmentRenderer,
   code_copy : (String, String) -> (@html.Html, @html.Html),
   code_options : (String, CodeViewLabels, (CodeDisplayOptions) -> @html.Html),
   mermaid_options : (MermaidLayout, (MermaidLayoutPicker) -> @html.Html),
@@ -1334,6 +1362,16 @@ fn render_blocks(
   ) -> @html.Html {
     if kind is Image(image) {
       return render_image(id, image, images, image_labels, image_action, attrs)
+    }
+    if kind is Attachment(attachment) {
+      return @html.div(
+        attrs=attrs
+          .class("blocks-attachment")
+          .data_set("block-id", id)
+          .data_set("block-atomic", "attachment")
+          .contenteditable("false"),
+        (render_attachment.render)(id, attachment),
+      )
     }
     if kind is MathBlock(source) {
       return @html.div(
@@ -1699,9 +1737,9 @@ fn render_blocks(
         @core.list_content_owner(key) == Some(id) {
         let rendered = render_blocks(
           owner, nested, emit, labels, code_language_picker, read_only, images, image_labels,
-          image_action, code_copy, code_options, mermaid_options, composing, table_chrome,
-          todo_label, todo_due_badge, folds, paragraph_placeholder, placeholder_block,
-          empty_inline_codes, selection_path,
+          image_action, render_attachment, code_copy, code_options, mermaid_options,
+          composing, table_chrome, todo_label, todo_due_badge, folds, paragraph_placeholder,
+          placeholder_block, empty_inline_codes, selection_path,
         )
         children.push(
           @html.div(
@@ -1869,6 +1907,7 @@ fn render_blocks(
               images,
               image_labels,
               image_action,
+              render_attachment,
               code_copy,
               code_options,
               mermaid_options,
@@ -2002,9 +2041,9 @@ fn render_blocks(
       Quote(id, children) => {
         let content = render_blocks(
           owner, children, emit, labels, code_language_picker, read_only, images,
-          image_labels, image_action, code_copy, code_options, mermaid_options, composing,
-          table_chrome, todo_label, todo_due_badge, folds, paragraph_placeholder,
-          placeholder_block, empty_inline_codes, selection_path,
+          image_labels, image_action, render_attachment, code_copy, code_options,
+          mermaid_options, composing, table_chrome, todo_label, todo_due_badge, folds,
+          paragraph_placeholder, placeholder_block, empty_inline_codes, selection_path,
         )
         // Decoration owns a real hit region without adding a document block.
         content["chrome:hover"] = @html.span(

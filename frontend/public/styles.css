@@ -1764,3 +1764,106 @@ html[data-list-dragging="documents"] [data-sort-scope="documents"] > [data-dragg
   .space-search-results { flex: 1; }
   .space-search-results :is(a, summary) { min-block-size: 44px; }
 }
+
+.blocks-attachment { inline-size: min(100%, 32rem); }
+.attachment-card {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--paper);
+  color: var(--text);
+  font: 14px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+.attachment-info {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 8px 0 0 8px;
+}
+.attachment-open, .attachment-action {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.attachment-open { text-align: start; }
+.attachment-open > .icon { color: var(--muted); flex: none; }
+.attachment-open:hover, .attachment-action:hover { background: var(--hover-surface); }
+.attachment-open:focus-visible, .attachment-action:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.attachment-action {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding: 8px;
+  border-radius: 7px;
+  color: var(--muted);
+}
+.attachment-card > .attachment-action { margin: 5px; }
+.attachment-badge {
+  --file-ink: var(--muted);
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-inline-size: 42px;
+  block-size: 40px;
+  padding: 3px 5px;
+  flex: none;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--file-ink) 10%, var(--paper));
+  color: var(--file-ink);
+  font: 700 9px/1.15 ui-monospace, monospace;
+}
+.attachment-badge > .icon { width: 17px; height: 17px; }
+.attachment-badge[data-attachment-kind="document"] { --file-ink: light-dark(#235aa7, #a5c7ff); }
+.attachment-badge[data-attachment-kind="spreadsheet"] { --file-ink: light-dark(#18704b, #83d2a7); }
+.attachment-badge[data-attachment-kind="presentation"] { --file-ink: light-dark(#a64527, #ffad90); }
+.attachment-badge[data-attachment-kind="pdf"] { --file-ink: light-dark(#a62635, #ffadb3); }
+.attachment-details { min-width: 0; flex: 1; display: grid; gap: 2px; }
+.attachment-filename { margin: 0; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attachment-size { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.attachment-viewer {
+  width: min(62rem, calc(100vw - 32px));
+  height: min(53rem, calc(100dvh - 32px));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--paper);
+  overflow: hidden;
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+.attachment-viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.attachment-viewer::backdrop { background: rgb(15 19 26 / 75%); }
+.attachment-viewer-header { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.attachment-viewer-header > .attachment-details { margin-inline: 4px auto; }
+.attachment-office { min-width: 0; min-height: 0; position: relative; }
+.attachment-office-stage { position: absolute; inset: 0; }
+.attachment-office-stage[data-office-ready="false"] { visibility: hidden; }
+.attachment-office-frame { display: block; width: 100%; height: 100%; border: 0; }
+.attachment-office > .attachment-viewer-status { position: absolute; inset: 0; padding: 16px; }
+.attachment-viewer-status { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--muted); text-align: center; }
+.attachment-pdf { min-height: 0; display: flex; flex-direction: column; }
+.attachment-pdf-toolbar { display: flex; flex: none; align-items: center; justify-content: center; gap: 2px; padding: 2px; border-bottom: 1px solid var(--border); }
+.attachment-pdf-toolbar button:disabled { cursor: default; }
+.attachment-pdf-page { min-inline-size: 5.5rem; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+.attachment-pdf-stage { min-height: 0; flex: auto; position: relative; background: var(--page, var(--subtle)); }
+.attachment-pdf-scroller { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; }
+.attachment-pdf-scroller[data-pdf-ready="false"] { visibility: hidden; }
+.attachment-pdf-scroller .pdfViewer { padding-block: 8px; --page-bg-color: #fff; }
+.attachment-pdf-stage > .attachment-viewer-status { position: absolute; inset: 0; padding: 16px; }
+@media (max-width: 600px) {
+  .attachment-viewer { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
+  .attachment-viewer-header { padding-inline: 8px; }
+}

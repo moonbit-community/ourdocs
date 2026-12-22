@@ -570,3 +570,56 @@ test('image decoder handles JPEG and lossy/lossless WebP, strips metadata and re
   assert.equal((await f.request(metadataPath(attachment.id)+'/image',{cookie:alice,method:'POST'})).status,422);
   assert.equal(sql(f,'SELECT COUNT(*) FROM attachment_images')[0][0],4);
 });
+
+test('Office previews are private, bounded, type checked, and keep the original downloadable', async t => {
+  const f = await fixture(t);
+  const alice = await f.login();
+  const reader = await f.login('charlie');
+  const { wordFixture, excelFixture, powerpointFixture } = await import('./office-attachment-fixtures.mjs');
+  for (const [filename, bytes] of [
+    ['brief.docx', wordFixture()],
+    ['flow.docx', wordFixture({ flow: true })],
+    ['budget.xlsx', excelFixture()],
+    ['talk.pptx', powerpointFixture()],
+  ]) {
+    const file = await f.reserve(alice, bytes, { filename, content_type: 'application/octet-stream' });
+    const preview = metadataPath(file.id) + '/office-preview';
+    assert.equal((await f.request(preview, { cookie: reader })).status, 409);
+    await upload(f, alice, file, bytes);
+    assert.equal((await f.request(preview)).status, 401);
+    assert.equal((await f.request(`/api/documents/another/attachments/${file.id}/office-preview`, { cookie: reader })).status, 404);
+    const response = await f.request(preview, { cookie: reader });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(response.headers.get('content-type'), 'application/octet-stream');
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+    const download = await f.request(contentPath(file.id), { cookie: reader });
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()), bytes);
+  }
+  const disguised = await f.reserve(alice, sample, { filename: 'image.bin', content_type: 'application/octet-stream' });
+  assert.equal((await f.request(contentPath(disguised.id), { cookie: alice, method: 'PUT', body: sample })).status, 422);
+  const invalid = await f.reserve(alice, excelFixture(), { filename: 'mismatched.docx', content_type: 'application/octet-stream' });
+  await upload(f, alice, invalid, excelFixture());
+  assert.equal((await f.request(metadataPath(invalid.id) + '/office-preview', { cookie: reader })).status, 422);
+});
+
+
+if (process.env.OURDOCS_LEGACY_OFFICE_FIXTURES) {
+  test('legacy Word, Excel, and PowerPoint preview through the isolated converter', async t => {
+    const f = await fixture(t);
+    const alice = await f.login();
+    const directory = process.env.OURDOCS_LEGACY_OFFICE_FIXTURES;
+    for (const ext of ['doc', 'xls', 'ppt']) {
+      const filename = `legacy.${ext}`;
+      const bytes = await readFile(join(directory, filename));
+      const attachment = await f.reserve(alice, bytes, { filename, content_type: 'application/octet-stream' });
+      await upload(f, alice, attachment, bytes);
+      const response = await f.request(metadataPath(attachment.id) + '/office-preview', { cookie: alice });
+      assert.equal(response.status, 200, await response.clone().text());
+      assert.equal(response.headers.get('content-type'), 'application/octet-stream');
+      assert.equal(Buffer.from(await response.arrayBuffer()).subarray(0, 4).toString('hex'), '504b0304');
+      const original = await f.request(contentPath(attachment.id), { cookie: alice });
+      assert.deepEqual(Buffer.from(await original.arrayBuffer()), bytes);
+    }
+  });
+}

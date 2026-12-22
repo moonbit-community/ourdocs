@@ -1,0 +1,12 @@
+import {
+  "moonbit-community/office-viewer/viewer" @office,
+  "moonbit-community/rabbita",
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/html",
+  "ourdocs/frontend/i18n",
+  "ourdocs/frontend/product_locales",
+}
+
+pkgtype(kind: "executable")
+
+supported_targets = "js"

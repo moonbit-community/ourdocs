@@ -180,7 +180,8 @@ pub fn Store::reserve_attachment(
     (
       content_type == "image/png" ||
       content_type == "image/jpeg" ||
-      content_type == "image/webp"
+      content_type == "image/webp" ||
+      (content_type == "application/octet-stream" && !clipboard)
     ) else {
     raise AttachmentInvalid
   }

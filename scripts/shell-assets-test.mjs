@@ -8,6 +8,8 @@ import { runInNewContext } from 'node:vm';
 import { gunzipSync } from 'node:zlib';
 import { shellAssets } from './shell-assets.mjs';
 
+const publishFixture = directory => shellAssets(directory, { includeOffice: false });
+
 test('shell publishing binds immutable HTML/assets and is deterministic', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'ourdocs-shell-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -18,7 +20,7 @@ test('shell publishing binds immutable HTML/assets and is deterministic', async 
     ['app.js', 'app'], ['styles.css', 'style'], ['editor.css', 'editor'], ['favicon.svg', 'icon'],
     ['syntax/v1/manifest.json', JSON.stringify({'/syntax/v1/moonbit.wasm':sha})], ['syntax/v1/moonbit.wasm', grammar],
   ]) await writeFile(join(dir, path), value);
-  const manifest = await shellAssets(dir), html = await readFile(join(dir, 'index.html'), 'utf8');
+  const manifest = await publishFixture(dir), html = await readFile(join(dir, 'index.html'), 'utf8');
   assert.match(html, new RegExp('/shell/' + manifest.build + '/app.js'));
   assert.match(html, new RegExp('/shell/' + manifest.build + '/katex/katex.min.css'));
   assert.ok(manifest.files['/katex/katex.min.js']);
@@ -26,18 +28,23 @@ test('shell publishing binds immutable HTML/assets and is deterministic', async 
   assert.equal(Object.hasOwn(manifest.files, mermaid), false);
   assert.equal(manifest.lazyMermaid[mermaid], createHash('sha256')
     .update(await readFile(join(dir, 'shell', manifest.build, mermaid))).digest('hex'));
+  for (const name of ['pdf.mjs', 'pdf.worker.mjs', 'pdf_viewer.mjs', 'pdf_viewer.css', 'wasm/openjpeg.wasm']) {
+    const path = '/pdf/' + name;
+    assert.equal(Object.hasOwn(manifest.files, path), false);
+    assert.ok((await readFile(join(dir, 'shell', manifest.build, path))).length > 0);
+  }
   assert.ok(Object.keys(manifest.files).some(path => path.startsWith('/katex/fonts/')));
   assert.match(html, new RegExp('ourdocs-build" content="' + manifest.build));
   for (const [path, digest] of Object.entries(manifest.files)) {
     const bytes = await readFile(join(dir, 'shell', manifest.build, path));
     assert.equal(createHash('sha256').update(bytes).digest('hex'), digest);
   }
-  assert.deepEqual(await shellAssets(dir), manifest);
+  assert.deepEqual(await publishFixture(dir), manifest);
   await writeFile(join(dir, 'app.js'), '#| invalid interop');
-  await assert.rejects(shellAssets(dir), SyntaxError);
+  await assert.rejects(publishFixture(dir), SyntaxError);
   assert.equal(await readFile(join(dir, 'index.html'), 'utf8'), html);
   await writeFile(join(dir, 'app.js'), 'const appVersion = 2;');
-  const next = await shellAssets(dir);
+  const next = await publishFixture(dir);
   assert.notEqual(next.build, manifest.build);
   assert.equal(await readFile(join(dir, 'shell', manifest.build, 'app.js'), 'utf8'), 'app');
 
@@ -52,7 +59,7 @@ test('shell publishing binds immutable HTML/assets and is deterministic', async 
   }
   const syntaxIndex = join(dir, 'syntax/languages/manifest.json');
   await writeFile(syntaxIndex, JSON.stringify(optional));
-  const withOptional = await shellAssets(dir);
+  const withOptional = await publishFixture(dir);
   assert.notEqual(withOptional.build, next.build);
   assert.deepEqual(Object.keys(withOptional.files), Object.keys(next.files));
   assert.deepEqual(withOptional.lazySyntax, optional);
@@ -62,12 +69,12 @@ test('shell publishing binds immutable HTML/assets and is deterministic', async 
   assert.ok(Object.keys(withOptional.lazySyntax).every(path => !Object.hasOwn(withOptional.files, path)));
   const path = '/syntax/languages/ocaml.wasm';
   assert.deepEqual(await readFile(join(dir, 'shell', withOptional.build, path)), grammar);
-  assert.deepEqual(await shellAssets(dir), withOptional);
+  assert.deepEqual(await publishFixture(dir), withOptional);
   await writeFile(join(dir, path), 'changed');
-  await assert.rejects(shellAssets(dir), /Syntax digest mismatch/);
+  await assert.rejects(publishFixture(dir), /Syntax digest mismatch/);
   optional[path] = createHash('sha256').update('changed').digest('hex');
   await writeFile(syntaxIndex, JSON.stringify(optional));
-  assert.notEqual((await shellAssets(dir)).build, withOptional.build);
+  assert.notEqual((await publishFixture(dir)).build, withOptional.build);
 });
 
 test('compressed app bundles decode to the bytes recorded in the manifest', async t => {
@@ -81,7 +88,7 @@ test('compressed app bundles decode to the bytes recorded in the manifest', asyn
     ['editor.css', 'editor'], ['favicon.svg', 'icon'], ['syntax/v1/worker.js', 'worker'],
     ['syntax/v1/manifest.json', JSON.stringify({ '/syntax/v1/worker.js': sha('worker') })],
   ]) await writeFile(join(dir, path), bytes);
-  const manifest = await shellAssets(dir);
+  const manifest = await publishFixture(dir);
   const compressed = await readFile(join(dir, 'shell', manifest.build, 'app.js.gz'));
   assert.ok(compressed.length < app.length);
   assert.deepEqual(gunzipSync(compressed), app);

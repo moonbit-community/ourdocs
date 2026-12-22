@@ -5,6 +5,10 @@ import {
   "ourdocs/backend/attachment_storage",
   "ourdocs/backend/transfer",
   "moonbitlang/async/fs",
+  "moonbitlang/async/process",
+  "moonbitlang/office-lib" @office,
+  "moonbitlang/docx2html/xml" @docx_xml,
+  "moonbitlang/core/archive/zip",
   "ourdocs/blocks/core",
   "ourdocs/blocks/sync",
   "ourdocs/blocks/collab",
@@ -40,6 +44,7 @@ supported_targets = "native"
 
 options(
   "allow-experimental-packages": [
+    "moonbitlang/core/archive/zip",
     "moonbitlang/core/async/io",
     "moonbitlang/core/async/websocket",
   ],

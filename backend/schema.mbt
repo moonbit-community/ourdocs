@@ -51,7 +51,7 @@ let schema : String =
   #|CREATE TABLE IF NOT EXISTS document_states (
   #|  document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
   #|  state BLOB NOT NULL,
-  #|  schema_version INTEGER NOT NULL CHECK (schema_version BETWEEN 1 AND 15),
+  #|  schema_version INTEGER NOT NULL CHECK (schema_version BETWEEN 1 AND 16),
   #|  revision INTEGER NOT NULL CHECK (revision > 0),
   #|  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
   #|);
@@ -312,3 +312,17 @@ let math_block_schema_migration : String =
   #|INSERT INTO document_states SELECT * FROM document_states_v15;
   #|DROP TABLE document_states_v15;
   #|PRAGMA user_version = 16;
+
+///|
+let attachment_block_migration : String =
+  #|ALTER TABLE document_states RENAME TO document_states_v16;
+  #|CREATE TABLE document_states (
+  #|  document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+  #|  state BLOB NOT NULL,
+  #|  schema_version INTEGER NOT NULL CHECK (schema_version BETWEEN 1 AND 16),
+  #|  revision INTEGER NOT NULL CHECK (revision > 0),
+  #|  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+  #|);
+  #|INSERT INTO document_states SELECT * FROM document_states_v16;
+  #|DROP TABLE document_states_v16;
+  #|PRAGMA user_version = 17;

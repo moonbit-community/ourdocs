@@ -18,6 +18,8 @@ fn glyph(name : String) -> @html.Html {
     "table-header-column" =>
       "M3 4h18v16H3z M5 4v16 M7 4v16 M9 4v16 M9 9h12 M9 15h12 M15 4v16"
     "image" => "M3 3h18v18H3z M3 17l5-5 4 4 3-3 6 6 M8 8h.01"
+    "attachment" =>
+      "M8 13l6-6a2.5 2.5 0 0 1 3.5 3.5l-8 8a4 4 0 0 1-5.7-5.7l8-8a5.5 5.5 0 0 1 7.8 7.8l-8 8"
     "align-left" => "M4 5h16 M4 10h10 M4 15h16 M4 20h10"
     "align-center" => "M4 5h16 M7 10h10 M4 15h16 M7 20h10"
     "align-right" => "M4 5h16 M10 10h10 M4 15h16 M10 20h10"

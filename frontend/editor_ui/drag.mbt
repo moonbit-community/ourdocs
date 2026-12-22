@@ -24,11 +24,12 @@ fn block_drop_command(
 /// reports stable leaf IDs to the MoonBit command controller.
 extern "js" fn attach_drag(
   id : String,
+  indicator : @browser.DropIndicator,
   feedback : (String, String, String) -> DragFeedback,
   would_move : (String, String, Bool, String, Bool) -> Bool,
   callback : (String) -> Unit,
 ) -> DragBridge =
-  #|(id,feedback,wouldMove,callback)=>{
+  #|(id,indicator,feedback,wouldMove,callback)=>{
   #| const abort=new AbortController(),options={signal:abort.signal};
   #| let drag=null,frame=0,previewSource=null;
   #| const surface=()=>document.getElementById(id);
@@ -37,31 +38,18 @@ extern "js" fn attach_drag(
   #| const handleOwner=handle=>handle?.dataset.editorOwner||handle?.closest('[data-editor-chrome]')?.dataset.editorChrome;
   #| const handleSource=handle=>handle.dataset.blockDrag||handle.closest('[data-block-rail]')?.dataset.blockRail;
   #| const emit=(kind,block='',target='',after=false,placement='',section=false)=>callback(JSON.stringify({kind,block,target,after,placement,section}));
-  #| const clearDestination=()=>{
-  #|   drag?.placeholder?.remove();
-  #|   if(drag?.plan?.placement==='replace-empty')drag.plan.element.removeAttribute('data-drop-placement');
-  #| };
   #| const clearSource=()=>{
   #|   drag?.markedSource?.removeAttribute('data-drag-source');
   #|   drag?.markedSource?.style.removeProperty('--editor-drop-outline-start');
   #| };
-  #| const clean=()=>{cancelAnimationFrame(frame);frame=0;drag?.observer?.disconnect();clearDestination();clearSource();drag?.feedback?.dispose();drag=null;};
+  #| const clean=()=>{cancelAnimationFrame(frame);frame=0;drag?.observer?.disconnect();indicator.clear();clearSource();drag?.feedback?.dispose();drag=null;};
   #| const nodeId=el=>el.dataset.blockId||el.dataset.quoteId||el.dataset.tableId;
   #| const find=block=>[...(surface()?.querySelectorAll('[data-block-id],[data-quote-id],[data-table-id]')||[])].find(el=>nodeId(el)===block);
   #| const item=block=>block?.parentElement?.matches('li')?block.parentElement:block;
   #| const blockBox=block=>{const row=item(block);return row.closest('.blocks-code-container')||row;};
   #| const targetRect=block=>(block.closest('[data-code-height-limited="true"]')||block).getBoundingClientRect();
-  #| const listBounds=row=>{
-  #|   let list=row.parentElement;
-  #|   while(list.parentElement.matches('li'))list=list.parentElement.parentElement;
-  #|   return list.getBoundingClientRect();
-  #| };
-  #| const listInset=row=>{
-  #|   const flow=listBounds(row),bounds=row.getBoundingClientRect();
-  #|   return getComputedStyle(row).direction==='rtl'?bounds.right-flow.right:flow.left-bounds.left;
-  #| };
   #| const setOutlineInset=box=>{
-  #|   if(box.matches('li'))box.style.setProperty('--editor-drop-outline-start',`${listInset(box)}px`);
+  #|   if(box.matches('li'))box.style.setProperty('--editor-drop-outline-start',`${indicator.listInset(box)}px`);
   #| };
   #| const clearPreview=()=>{
   #|   if(!previewSource)return;
@@ -105,28 +93,13 @@ extern "js" fn attach_drag(
   #|     if(handleOwner(target.closest?.(handleSelector))===id)refreshPreview();
   #|   },options);
   #| }
-  #| const anchored=plan=>plan?.anchor.isConnected&&plan.element.parentElement===plan.parent&&plan.anchor.parentElement===plan.anchorParent;
-  #| const displayed=()=>{
-  #|   const {plan,placeholder}=drag;
-  #|   if(!anchored(plan)||hidden(plan.element))return false;
-  #|   if(plan.placement==='replace-empty'){
-  #|     return plan.element.hasAttribute('data-empty-paragraph')&&plan.element.dataset.dropPlacement===plan.placement;
-  #|   }
-  #|   if(plan.after&&folded(plan.element)!==(plan.placement==='after-heading-section'))return false;
-  #|   return placeholder?.parentElement===plan.anchorParent&&
-  #|     (plan.after?plan.anchor.nextElementSibling:plan.anchor.previousElementSibling)===placeholder;
-  #| };
-  #| const placePlaceholder=()=>{
-  #|   const {plan,placeholder}=drag;
-  #|   if(plan.after)plan.anchor.after(placeholder);else plan.anchor.before(placeholder);
-  #| };
   #| const resolveTarget=(root,source,sourceBox)=>{
   #|   const {x,y}=drag,owner=root.getBoundingClientRect();
   #|   const hit=document.elementFromPoint(x,y),hitSurface=hit?.closest('.blocks-surface');
   #|   if(hitSurface&&hitSurface!==root||x<owner.left-72||x>owner.right+32)return null;
   #|   const bounds=sourceBox.getBoundingClientRect();
   #|   if(y>=bounds.top&&y<=bounds.bottom){
-  #|     const horizontal=sourceBox.matches('li')?listBounds(sourceBox):bounds;
+  #|     const horizontal=sourceBox.matches('li')?indicator.listBounds(sourceBox):bounds;
   #|     if(x>=horizontal.left&&x<=horizontal.right)return {target:drag.source};
   #|   }
   #|   // The empty row itself replaces; the surrounding gaps still insert.
@@ -154,28 +127,10 @@ extern "js" fn attach_drag(
   #|     if((!target||outside||x<=r.left+12)&&distance<best&&(!target||outside||distance<=24)){target=container;boundary=bottom<top;best=distance;}
   #|   }
   #|   if(!target)return null;
-  #|   const r=targetRect(target),row=item(target),after=boundary??(y>(r.top+r.bottom)/2);
-  #|   const anchor=blockBox(target),inset=row!==target?listInset(row):0;
+  #|   const r=targetRect(target),after=boundary??(y>(r.top+r.bottom)/2);
+  #|   const anchor=blockBox(target);
   #|   const placement=after&&folded(target)?'after-heading-section':'';
-  #|   return {target:nodeId(target),element:target,parent:target.parentElement,anchor,anchorParent:anchor.parentElement,after,inset,list:sourceRow!==source,placement,scope:target.hasAttribute('data-block-container')?'container':'block'};
-  #| };
-  #| const showDestination=plan=>{
-  #|   if(plan.placement==='replace-empty'){
-  #|     plan.element.dataset.dropPlacement=plan.placement;
-  #|     return;
-  #|   }
-  #|   const tag=plan.anchor.parentElement.matches('ol,ul')?'li':'div';
-  #|   let placeholder=drag.placeholder;
-  #|   if(placeholder?.localName!==tag){
-  #|     placeholder=document.createElement(tag);drag.placeholder=placeholder;
-  #|     placeholder.className='editor-drop-indicator';
-  #|     placeholder.setAttribute('aria-hidden','true');placeholder.contentEditable='false';
-  #|   }
-  #|   placeholder.style.marginInlineStart=`${plan.inset}px`;
-  #|   placeholder.toggleAttribute('data-list-item',plan.list);
-  #|   const {dataset}=placeholder;
-  #|   dataset.dropTarget=plan.target;dataset.dropAfter=String(plan.after);dataset.dropScope=plan.scope;dataset.dropPlacement=plan.placement;
-  #|   placePlaceholder();
+  #|   return {target:nodeId(target),element:target,parent:target.parentElement,anchor,anchorParent:anchor.parentElement,after,list:sourceRow!==source,placement,scope:target.hasAttribute('data-block-container')?'container':'block'};
   #| };
   #| const paint=()=>{
   #|   frame=0;if(!drag?.active)return;
@@ -183,10 +138,10 @@ extern "js" fn attach_drag(
   #|   const {x,y}=drag;
   #|   const scrolled = document[Symbol.for('ourdocs.blocks.input.v1')]?.scrollAtEdge(id, y, 48, 12);
   #|   drag.feedback.move(x,y);
-  #|   const shown=displayed();
+  #|   const shown=indicator.displayed();
   #|   if(drag.dirty||scrolled||drag.plan&&!shown){
   #|     // Resolve new targets in the document layout before inserting temporary space.
-  #|     clearDestination();
+  #|     indicator.clear();
   #|     const box=blockBox(source),destination=resolveTarget(surface(),source,box),previous=drag.destination;
   #|     if(destination){
   #|       const same=previous&&previous.target===destination.target&&previous.after===destination.after&&previous.placement===destination.placement;
@@ -195,7 +150,7 @@ extern "js" fn attach_drag(
   #|     drag.destination=destination;
   #|     drag.plan=destination?.moves?destination:null;
   #|     markSource(box,drag.plan?'true':destination?'origin':null);
-  #|     if(drag.plan)showDestination(drag.plan);
+  #|     if(drag.plan)indicator.show(drag.plan);
   #|     drag.dirty=false;
   #|   }
   #|   frame=requestAnimationFrame(paint);
@@ -223,8 +178,7 @@ extern "js" fn attach_drag(
   #|       if(records.some(record=>record.type==='attributes'||[...record.addedNodes,...record.removedNodes].some(node=>node.nodeType===1&&!node.classList.contains('editor-drop-indicator')))){
   #|         drag.destination=null;drag.dirty=true;
   #|       }
-  #|       if(!drag?.plan||displayed())return;
-  #|       if(drag.plan.placement!=='replace-empty'&&anchored(drag.plan))placePlaceholder();else drag.dirty=true;
+  #|       if(drag?.plan&&!indicator.displayed()&&!indicator.restore())drag.dirty=true;
   #|     });
   #|     drag.observer.observe(surface(),{childList:true,subtree:true,attributeFilter:['data-list-depth','data-empty-paragraph','data-folded-content','data-heading-section']});
   #|     emit('dragstart',drag.source);frame=requestAnimationFrame(paint);
@@ -236,7 +190,7 @@ extern "js" fn attach_drag(
   #|   if(!drag.active){clean();return;}
   #|   event.preventDefault();event.stopImmediatePropagation();
   #|   const {source,plan,section}=drag,block=draggableSource(source);
-  #|   const allowed=block&&folded(block)===section&&displayed()&&find(plan.target)===plan.element&&moves(plan);clean();
+  #|   const allowed=block&&folded(block)===section&&indicator.displayed()&&find(plan.target)===plan.element&&moves(plan);clean();
   #|   // Suppress the synthetic click after a completed drag, but preserve the
   #|   // handle's ordinary click-to-menu behavior below the drag threshold.
   #|   const blockClick=event=>{event.preventDefault();event.stopImmediatePropagation();};document.addEventListener('click',blockClick,{capture:true,once:true,signal:abort.signal});setTimeout(()=>document.removeEventListener('click',blockClick,true),0);

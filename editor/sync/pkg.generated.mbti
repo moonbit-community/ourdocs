@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub let attachment_capabilities : String
+
 pub let block_math_capabilities : String
 
 pub let capabilities : String

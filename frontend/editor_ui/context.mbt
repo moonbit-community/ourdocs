@@ -44,6 +44,7 @@ fn block_table_owner(snapshot : @core.Snapshot, block : String) -> String? {
 fn block_type(_snapshot : @core.Snapshot, leaf : @core.Leaf) -> String {
   match leaf.kind.list_base() {
     Image(_) => "image"
+    Attachment(_) => "attachment"
     Divider => "divider"
     MathBlock(_) => "math-block"
     kind if kind.is_code() => "code-block"
@@ -70,6 +71,7 @@ fn block_type_label(type_ : String) -> String {
     "todo-list" => "editor.todoList"
     "code-block" => "editor.codeBlock"
     "image" => "editor.image"
+    "attachment" => "editor.attachment"
     "divider" => "editor.divider"
     "math-block" => "editor.mathBlock"
     "quote" => "editor.quote"

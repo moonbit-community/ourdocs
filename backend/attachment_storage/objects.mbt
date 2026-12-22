@@ -54,7 +54,11 @@ pub async fn receive(
   }
   guard size == expected_size &&
     @crypto.bytes_to_hex_string(digest.finalize()) == sha256 &&
-    image_content_type(prefix.to_bytes()) == Some(content_type) else {
+    (if content_type == "application/octet-stream" {
+      image_content_type(prefix.to_bytes()) is None
+    } else {
+      image_content_type(prefix.to_bytes()) == Some(content_type)
+    }) else {
     raise UploadInvalid
   }
 }

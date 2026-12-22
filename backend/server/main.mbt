@@ -626,7 +626,26 @@ async fn main {
     ctx.get("/shared", serve_share)
     ctx.get("/shared/*path", serve_share)
     ctx.get("/", serve_assets)
-    ctx.get("/*path", compressed_shell_assets(root, serve_assets))
+    let serve_compressed = compressed_shell_assets(root, serve_assets)
+    ctx.get("/*path", (req, res) => {
+      if req.path.has_prefix("/shell/") && req.path.contains("/office/") {
+        serve_compressed(
+          req,
+          @moonback.Responder((status, headers) => {
+            let headers = headers.to_mut()
+            headers.set("Access-Control-Allow-Origin", "*")
+            if req.path.has_suffix("/office/index.html") {
+              headers.set(
+                "Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; font-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts",
+              )
+            }
+            res.respond(status~, headers~)
+          }),
+        )
+      } else {
+        serve_compressed(req, res)
+      }
+    })
   })
   defer app.close()
   let server = @moonback.listen(host="127.0.0.1", port=port.to_uint16())

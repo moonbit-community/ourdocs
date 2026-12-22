@@ -3,6 +3,7 @@ struct AttachmentService {
   db : @store.Store
   config : @attachment_storage.Config
   uploads : @async.Semaphore
+  office_previews : @async.Semaphore
   transfers : @async.Semaphore
 }
 
@@ -24,6 +25,7 @@ async fn AttachmentService::new(
     db,
     config,
     uploads: @async.Semaphore(4),
+    office_previews: @async.Semaphore(2),
     transfers: @async.Semaphore(2),
   }
   config.clean_staging(@attachment_storage.now_seconds())
@@ -394,6 +396,27 @@ fn AttachmentService::routes(
       )
       res.send_json(attachment.to_json(), headers=private_headers())
     } catch {
+      error => attachment_error(res, error)
+    }
+  })
+  ctx.get("/api/documents/:id/attachments/:attachment/office-preview", (
+    req,
+    res,
+  ) => {
+    guard attachment_user(self.db, req, res) is Some(user) else { return }
+    self.preview_office(req, res, user) catch {
+      OfficeConverterUnavailable =>
+        res.send_json(
+          { "message": "Legacy Office preview is unavailable." },
+          status=501,
+          headers=private_headers(),
+        )
+      OfficePreviewInvalid =>
+        res.send_json(
+          { "message": "This Office file could not be previewed." },
+          status=422,
+          headers=private_headers(),
+        )
       error => attachment_error(res, error)
     }
   })
