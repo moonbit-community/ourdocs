@@ -33,6 +33,19 @@ const selection = panel => surface(panel).evaluate(editor => {
   const { anchor, focus } = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(editor.id).state;
   return { anchor, focus };
 });
+const softKey = (panel, inputType) => surface(panel).evaluate((editor, inputType) => {
+  const target = editor.shadowRoot?.activeElement || editor;
+  const event = new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true, composed: true });
+  return !target.dispatchEvent(event);
+}, inputType);
+const nativeDeleteSelection = panel => surface(panel).evaluate(editor => {
+  if (!editor.editContext) return false;
+  const { selectionStart: from, selectionEnd: to } = editor.editContext;
+  editor.editContext.dispatchEvent(Object.assign(new Event('textupdate'), {
+    updateRangeStart: from, updateRangeEnd: to, text: '', selectionStart: from, selectionEnd: from,
+  }));
+  return true;
+});
 
 async function choose(panel, name, layout, { focus = layout !== 'preview' } = {}) {
   await picker(panel).click();
@@ -63,7 +76,8 @@ try {
   assert.equal(assetRequests.length, 0, 'a document without Mermaid does not load its runtime');
 
   await page.keyboard.type('/mermaid');
-  await alice.getByRole('option', { name: /Mermaid diagram/ }).click();
+  await alice.getByRole('option', { name: /Mermaid diagram/ }).waitFor();
+  await page.keyboard.press('Enter');
   await source(alice).waitFor();
   assert.equal(await diagram(alice).getAttribute('data-mermaid-layout'), 'source');
   assert.equal(await source(alice).textContent(), 'flowchart LR\n  A[Start] --> B[Finish]');
@@ -223,9 +237,33 @@ try {
   assert.equal(await source(alice).getAttribute('data-block-id'), blockId, 'undo restores the original diagram');
   await image.click();
   await selectedDiagram.waitFor();
-  await page.keyboard.press('Backspace');
+  if (!await nativeDeleteSelection(alice)) await page.keyboard.press('Backspace');
   await diagram(alice).waitFor({ state: 'detached' });
   assert.equal(await prose.textContent(), 'After the diagram', 'Backspace deletes a preview selected by clicking');
+
+  await page.keyboard.press('ControlOrMeta+z');
+  await waitForDiagram(alice, '订单提交', 'Order sequence');
+  await choose(alice, 'Source', 'source');
+  await source(alice).click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Backspace');
+  await page.waitForFunction(editor => editor.querySelector('[data-code-language="mermaid"]')?.textContent === '', await surface(alice).elementHandle());
+  assert.equal(await source(alice).textContent(), '', 'editing can leave an empty Mermaid block');
+  await choose(alice, 'Preview', 'preview');
+  await preview(alice).click();
+  await selectedDiagram.waitFor();
+  assert.equal(await softKey(alice, 'insertParagraph'), true);
+  assert.equal(await source(alice).textContent(), '', 'soft Enter exits the block without editing hidden source');
+  assert.equal(await softKey(alice, 'deleteContentBackward'), true);
+  await selectedDiagram.waitFor();
+  assert.equal(await source(alice).textContent(), '', 'soft Backspace from the follower selects an empty preview');
+  await page.keyboard.press('ArrowRight');
+  await selectedDiagram.waitFor({ state: 'detached' });
+  await preview(alice).click();
+  await selectedDiagram.waitFor();
+  assert.equal(await softKey(alice, 'deleteContentBackward'), true);
+  await diagram(alice).waitFor({ state: 'detached' });
+  assert.equal(await prose.textContent(), 'After the diagram');
   assert.deepEqual(errors, []);
   console.log(`Mermaid editor acceptance passed (${engine.name()}).`);
 } finally {

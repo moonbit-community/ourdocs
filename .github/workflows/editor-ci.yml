@@ -113,6 +113,16 @@ jobs:
           OURDOCS_FORCE_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/document-sharing-browser-test.mjs
           sh scripts/run-browser-ci.sh node scripts/document-mentions-browser-test.mjs
           OURDOCS_FORCE_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/document-mentions-browser-test.mjs
+      - name: Test document transfer and Mermaid persistence
+        timeout-minutes: 3
+        run: |
+          export OURDOCS_FFMPEG="$PWD/.preview/editor-ci-deps/root/usr/bin/ffmpeg"
+          export OURDOCS_FFPROBE="$PWD/.preview/editor-ci-deps/root/usr/bin/ffprobe"
+          export OURDOCS_IMAGE_LIBRARY_PATH="$(cat .preview/editor-ci-deps/library-path)"
+          browser_arch="$(uname -m)-linux-gnu"
+          export LD_LIBRARY_PATH="$OURDOCS_IMAGE_LIBRARY_PATH:$PWD/.preview/editor-ci-deps/root/lib/$browser_arch${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export FONTCONFIG_FILE="$PWD/.preview/editor-ci-deps/fonts.conf"
+          sh scripts/run-browser-ci.sh node scripts/document-transfer-browser-test.mjs
       - name: Test document comments, outline, and search
         timeout-minutes: 5
         run: |

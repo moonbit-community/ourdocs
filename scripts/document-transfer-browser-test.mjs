@@ -320,7 +320,8 @@ try {
     const otherDocument = await openExport(page, imported.id);
     await otherDocument.getByRole('button', { name: 'Download', exact: true }).waitFor();
     await page.keyboard.press('Escape');
-    await otherDocument.waitFor({ state: 'hidden' });
+    // Wait for the close event to clear the previous export draft before opening another.
+    await page.locator('#document-export-heading').waitFor({ state: 'detached' });
     const pendingDialog = await openExport(page, plainDocument.id);
     await pendingDialog.getByText('This page has edits waiting to sync.', { exact: false }).waitFor();
     assert.equal((await download(page, pendingDialog, 'Plain.md', 'Download synced version')).toString(), plain.toString());

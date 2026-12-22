@@ -553,10 +553,13 @@ pub fn create(
           }
           modes = modes.copy()
           modes[block] = mode
-          if mode == "preview" &&
-            selection.anchor.block == block &&
-            selection.focus.block == block &&
-            selection.anchor != selection.focus {
+          if view.selected_empty_code == Some(block) ||
+            (
+              mode == "preview" &&
+              selection.anchor.block == block &&
+              selection.focus.block == block &&
+              selection.anchor != selection.focus
+            ) {
             let caret = document.offset_of(selection.focus)
             session.dispatch(Select(caret, caret))
           }

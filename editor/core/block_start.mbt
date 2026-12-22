@@ -149,14 +149,7 @@ fn backspace_boundary(state : State, preview? : String) -> State? {
       } else {
         state
       }
-      return Some({
-        ..next,
-        current: select(
-          next.current,
-          previous.start,
-          previous.start + previous.text.length(),
-        ),
-      })
+      return Some(navigate_block_boundary(next, previous.id, true, preview?))
     }
   }
   if whole_block(leaf) && offset == leaf.text.length() {
@@ -221,7 +214,15 @@ fn navigate_block_boundary(
     let at = leaf.start + (if backwards { leaf.text.length() } else { 0 })
     (at, at)
   }
-  { ..state, current: select(state.current, anchor, focus), }
+  {
+    ..state,
+    current: select(state.current, anchor, focus),
+    selected_empty_code: if preview == Some(id) && leaf.text.is_empty() {
+      Some(id)
+    } else {
+      state.selected_empty_code
+    },
+  }
 }
 
 ///|

@@ -345,8 +345,11 @@ extern "js" fn register(
   #|      const { anchor, focus } = entry.state;
   #|      const offset = manager.composing ? Math.max(anchor, focus) : focus;
   #|      const leaf = entry.state.leaves.find(leaf => offset <= leaf.start + leaf.text.length);
-  #|      const block = leafElement(entry, leaf?.id);
-  #|      if (!block || concealedLeaf(block)) return;
+  #|      const source = leafElement(entry, leaf?.id);
+  #|      if (!source || foldedContent(source)) return;
+  #|      const preview = previewFrame(source);
+  #|      if (preview && !isSelectedPreview(entry, leaf)) return;
+  #|      const block = preview || source;
   #|      const inset = 8;
   #|      const nearest = (start, end, min, max) => {
   #|        if (start < min) return start - min - inset;
@@ -1325,6 +1328,46 @@ extern "js" fn register(
   #|      if (!repeat) send(entry, backwards ? 'backspace' : 'delete-forward');
   #|      return true;
   #|    };
+  #|    const isPreview = (entry, leaf) => !!previewFrame(leafElement(entry, leaf?.id));
+  #|    const isSelectedPreview = (entry, leaf) => {
+  #|      if (!isPreview(entry, leaf)) return false;
+  #|      const { anchor, focus, selectedCode } = entry.state;
+  #|      return leaf.text.length === 0 ? selectedCode === leaf.id :
+  #|        Math.min(anchor, focus) === leaf.start && Math.max(anchor, focus) === leaf.start + leaf.text.length;
+  #|    };
+  #|    const selectPreview = (entry, leaf) => {
+  #|      select(entry, leaf.start, leaf.start + leaf.text.length);
+  #|      if (!leaf.text.length) send(entry, 'select-empty-code');
+  #|      requestCaretReveal(entry);
+  #|    };
+  #|    const deleteAtPreview = (entry, backwards, repeat = false) => {
+  #|      const { anchor, focus, leaves } = entry.state;
+  #|      const index = leaves.findIndex(leaf => focus <= leaf.start + leaf.text.length);
+  #|      const current = leaves[index];
+  #|      if (!current) return false;
+  #|      const remove = leaf => send(entry, backwards ? 'backspace-mermaid' : 'delete-forward-mermaid', { text: leaf.id });
+  #|      if (isSelectedPreview(entry, current)) {
+  #|        if (!repeat) remove(current);
+  #|        return true;
+  #|      }
+  #|      if (anchor !== focus) return false;
+  #|      if (isPreview(entry, current)) {
+  #|        selectPreview(entry, current);
+  #|        return true;
+  #|      }
+  #|      const edge = backwards ? current.start : current.start + current.text.length;
+  #|      const neighbor = leaves[index + (backwards ? -1 : 1)];
+  #|      const element = leafElement(entry, neighbor?.id);
+  #|      if (focus !== edge || !previewFrame(element) || foldedContent(element)) return false;
+  #|      remove(neighbor);
+  #|      return true;
+  #|    };
+  #|    const enterCommand = (entry, soft = false) => {
+  #|      const { anchor, focus, leaves } = entry.state;
+  #|      const leaf = leaves.find(leaf => focus <= leaf.start + leaf.text.length);
+  #|      if (isPreview(entry, leaf) && (anchor === focus || isSelectedPreview(entry, leaf))) return 'exit-code';
+  #|      return soft ? 'soft-enter' : 'enter';
+  #|    };
   #|    const selectCodeContents = entry => {
   #|      const { anchor, focus, leaves, selectedCode } = entry.state;
   #|      const start = Math.min(anchor, focus), end = Math.max(anchor, focus);
@@ -1377,7 +1420,6 @@ extern "js" fn register(
   #|      const focusedLeaf=entry.state.leaves.find(leaf=>focus>=leaf.start&&focus<=leaf.start+leaf.text.length);
   #|      const focusedElement=leafElement(entry,focusedLeaf?.id);
   #|      const focusedPreview = previewFrame(focusedElement);
-  #|      const selectedPreview = focusedPreview && start === focusedLeaf.start && end === focusedLeaf.start + focusedLeaf.text.length;
   #|      const cell=focusedElement?.closest('[data-table-cell]');
   #|      if (modifier && !event.altKey && !event.shiftKey && event.key === 'Enter' &&
   #|          (focusedLeaf?.list || focusedElement?.closest('[data-list-content],[data-quote-id],[data-table-cell]')?.hasAttribute('data-list-content'))) {
@@ -1397,7 +1439,7 @@ extern "js" fn register(
   #|        }
   #|      }
   #|      if(cell&&!modifier&&!event.altKey&&event.key==='Tab'){event.preventDefault();if(!readOnly)send(entry,event.shiftKey?'table-previous':'table-next');return;}
-  #|      if (event.key === 'Enter') { event.preventDefault(); if (!readOnly) send(entry, focusedPreview && (selectedPreview || anchor === focus) ? 'exit-code' : event.shiftKey ? 'soft-enter' : 'enter'); return; }
+  #|      if (event.key === 'Enter') { event.preventDefault(); if (!readOnly) send(entry, enterCommand(entry, event.shiftKey)); return; }
   #|      if (event.key === 'Backspace' || event.key === 'Delete') {
   #|        event.preventDefault();
   #|        if (!readOnly) {
@@ -1405,10 +1447,7 @@ extern "js" fn register(
   #|          if (deleteEmptyInlineCode(entry, backwards, event.repeat)) return;
   #|          if(backwards&&entry.state.selectedCode&&event.repeat)return;
   #|          if (backwards && !modifier && !event.altKey && !event.shiftKey && crossInlineCodeBoundary(entry, true)) return;
-  #|          if (selectedPreview) {
-  #|            if (!event.repeat) send(entry, backwards ? 'backspace-mermaid' : 'delete-forward-mermaid', { text: focusedLeaf.id });
-  #|            return;
-  #|          }
+  #|          if (deleteAtPreview(entry, backwards, event.repeat)) return;
   #|          if(backwards&&anchor===0&&focus===0&&!codeLeaf&&!cell&&!modifier&&!event.altKey&&!event.shiftKey&&!event.repeat){send(entry,'backspace-start');return;}
   #|          const leaf = entry.state.leaves.find(leaf => focus === leaf.start);
   #|          if(start===end){
@@ -1423,14 +1462,6 @@ extern "js" fn register(
   #|                send(entry,'reveal-heading',{text:hidden.dataset.foldedContent});
   #|                return;
   #|              }
-  #|              if (previewFrame(leafElement(entry, neighbor?.id))) {
-  #|                send(entry, backwards ? 'backspace-mermaid' : 'delete-forward-mermaid', { text: neighbor.id });
-  #|                return;
-  #|              }
-  #|            }
-  #|            if (focusedPreview) {
-  #|              select(entry, current.start, current.start + current.text.length);
-  #|              return;
   #|            }
   #|            if(backwards&&current.is_atom&&focus===current.start+current.text.length){send(entry,'backspace');return;}
   #|            if(backwards&&focus===current.start&&entry.state.leaves[index-1]?.is_atom){send(entry,'backspace');return;}
@@ -1447,12 +1478,13 @@ extern "js" fn register(
   #|      }
   #|      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
   #|        event.preventDefault();
-  #|        const selectedAtom=entry.state.leaves.findIndex(leaf=>(leaf.is_atom||leaf===focusedLeaf&&selectedPreview)&&start===leaf.start&&end===leaf.start+leaf.text.length);
+  #|        const selectedAtom=entry.state.leaves.findIndex(leaf=>leaf===focusedLeaf&&isSelectedPreview(entry, leaf)||leaf.is_atom&&start===leaf.start&&end===leaf.start+1);
   #|        if(selectedAtom>=0&&!event.shiftKey&&event.key.startsWith('Arrow')){
   #|          const direction=['ArrowLeft','ArrowUp'].includes(event.key)?-1:1,next=visibleLeaf(entry,selectedAtom+direction,direction);
   #|          if (next) {
   #|            const at = direction < 0 ? next.start + next.text.length : next.start;
-  #|            if (next.is_atom || previewFrame(leafElement(entry, next.id))) navigate(entry, next.start, next.start + next.text.length);
+  #|            if (isPreview(entry, next)) selectPreview(entry, next);
+  #|            else if (next.is_atom) navigate(entry, next.start, next.start + 1);
   #|            else navigate(entry, at, at);
   #|          }
   #|          return;
@@ -1531,7 +1563,7 @@ extern "js" fn register(
   #|          const preview = previewFrame(nextElement);
   #|          if (preview && !foldedContent(nextElement)) {
   #|            const last = nextLeaf.start + nextLeaf.text.length;
-  #|            if (!event.shiftKey) { navigate(entry, nextLeaf.start, last); return; }
+  #|            if (!event.shiftKey) { selectPreview(entry, nextLeaf); return; }
   #|            next = direction > 0 ? last : nextLeaf.start;
   #|          } else {
   #|            const leaf = visibleLeaf(entry, nextIndex, direction);
@@ -1562,8 +1594,24 @@ extern "js" fn register(
   #|        const entry = manager.composing ? manager.owner : manager.active;
   #|        if (!entry || entry.inputLocks.size || entry.state.readOnly || entry.compositionReplacement !== undefined) return;
   #|        if (isReadOnly(entry)) { updateContext(entry); return; }
-  #|        const cursor = entry.state.leaves.find(leaf => entry.state.focus <= leaf.start + leaf.text.length);
-  #|        const reveal = entry.state.anchor === entry.state.focus && previewFrame(leafElement(entry, cursor?.id));
+  #|        const { anchor, focus, leaves } = entry.state;
+  #|        const cursor = leaves.find(leaf => focus <= leaf.start + leaf.text.length);
+  #|        const reveal = anchor === focus && isPreview(entry, cursor);
+  #|        // Native EditContext can deliver software keyboard edits directly.
+  #|        if (!manager.composing) {
+  #|          const { updateRangeStart: from, updateRangeEnd: to, text } = event;
+  #|          const matchesSelection = from === Math.min(anchor, focus) && to === Math.max(anchor, focus);
+  #|          if (text === '\n' && matchesSelection && enterCommand(entry) === 'exit-code') {
+  #|            send(entry, 'exit-code');
+  #|            updateContext(entry);
+  #|            return;
+  #|          }
+  #|          if (!text && to > from && (matchesSelection || anchor === focus && (to === focus || from === focus)) &&
+  #|              deleteAtPreview(entry, to === focus)) {
+  #|            updateContext(entry);
+  #|            return;
+  #|          }
+  #|        }
   #|        clearHighlights();
   #|        send(entry, 'text', { start: event.updateRangeStart, end: event.updateRangeEnd, text: event.text, anchor: event.selectionStart, focus: event.selectionEnd });
   #|        if (reveal) send(entry, 'reveal-mermaid', { text: cursor.id });
@@ -1659,7 +1707,7 @@ extern "js" fn register(
   #|            const offset = offsets[start ? 0 : 1];
   #|            const leaf = leaves.find(leaf => offset <= leaf.start + leaf.text.length);
   #|            const block = leafElement(entry, leaf?.id);
-  #|            if (!block || foldedContent(block) || leaf.is_atom) { handle.hidden = true; continue; }
+  #|            if (!block || concealedLeaf(block) || leaf.is_atom) { handle.hidden = true; continue; }
   #|            const rect = caretRect(entry, offset, { offset, after: start }, null);
   #|            if (rect.left < left || rect.left > right || rect.top < top || rect.bottom + 10 > bottom ||
   #|                !codeCaretVisible(block, rect)) { handle.hidden = true; continue; }
@@ -1719,18 +1767,19 @@ extern "js" fn register(
   #|        // Handle input gestures from keyboards that do not send keydown.
   #|        element.addEventListener('beforeinput', event => {
   #|          if(entry.inputLocks.size){event.preventDefault();return;}
-  #|          if (event.target === element && event.cancelable && !event.defaultPrevented &&
+  #|          if (event.target !== element) return;
+  #|          if (event.cancelable && !event.defaultPrevented &&
   #|              !isReadOnly(entry) && !manager.composing && !event.isComposing &&
   #|              ['deleteContentBackward', 'deleteContentForward'].includes(event.inputType)) {
   #|            const backwards = event.inputType === 'deleteContentBackward';
-  #|            if (deleteEmptyInlineCode(entry, backwards) || backwards && crossInlineCodeBoundary(entry, true)) {
+  #|            if (deleteEmptyInlineCode(entry, backwards) || backwards && crossInlineCodeBoundary(entry, true) || deleteAtPreview(entry, backwards)) {
   #|              event.preventDefault();
   #|              return;
   #|            }
   #|          }
   #|          if (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') {
   #|            event.preventDefault();
-  #|            if (!isReadOnly(entry) && !manager.composing && !event.isComposing) send(entry, 'enter');
+  #|            if (!isReadOnly(entry) && !manager.composing && !event.isComposing) send(entry, enterCommand(entry));
   #|          }
   #|        }, options);
   #|        // Pointer activation waits until release; keyboard activation does not use drag state.
@@ -1755,7 +1804,7 @@ extern "js" fn register(
   #|          if (!leaf) return;
   #|          element.focus({ preventScroll: true });
   #|          activate(entry);
-  #|          select(entry, leaf.start, leaf.start + leaf.text.length);
+  #|          selectPreview(entry, leaf);
   #|        }, options);
   #|        element.addEventListener('click', event => {
   #|          const link=event.target.closest?.('a[data-block-link]');
