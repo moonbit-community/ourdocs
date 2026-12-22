@@ -152,6 +152,9 @@ fn block_choices(
       "code-block", "editor.codeBlock", "editor.codeBlockHint", "code-block", "code snippet source 代码 代码块",
     ),
     (
+      "mermaid", "editor.mermaidBlock", "editor.mermaidBlockHint", "mermaid", "mermaid diagram flowchart sequence 图表 流程图 时序图",
+    ),
+    (
       "image", "editor.image", "editor.imageHint", "image", "image picture photo 图片 图像",
     ),
     (
@@ -268,6 +271,7 @@ fn type_commands(
           "numbered-list" => NumberedList
           "todo-list" => Todo(false, 0)
           "code-block" => CodeBlock("moonbit")
+          "mermaid" => CodeBlock("mermaid")
           _ => Paragraph
         },
       ),

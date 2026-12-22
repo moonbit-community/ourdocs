@@ -52,6 +52,7 @@ const source = [
   'Inline $\\dfrac{x}{y}$ formula.', '',
   '- Parent', '  - [x] Child', '',
   '| Name | Value |', '| --- | ---: |', '| Widget | 42 |', '',
+  '```mermaid', 'flowchart TD', '  A[Start] --> B[Review] --> C[Publish] --> D[Finish]', '```', '',
   '![Diagram](assets/sketch%20one.png)', '',
   '![External](https://example.test/remote.png)', '',
   '![Reference](assets/missing.png)',
@@ -182,6 +183,65 @@ try {
   await editor.getByRole('heading', { name: 'Migration heading' }).waitFor();
   assert.equal(await editor.locator('.blocks-inline-math-fallback').textContent(), '\\dfrac{x}{y}');
   await editor.getByRole('table').getByText('Widget').waitFor();
+  const mermaid = editor.locator('[data-mermaid-layout]');
+  const mermaidPicker = mermaid.getByRole('combobox', { name: 'Mermaid layout' });
+  const mermaidImage = mermaid.getByRole('img', { name: 'Mermaid diagram' });
+  const mermaidSource = mermaid.locator('pre');
+  const mermaidPreview = mermaid.locator('[data-mermaid-preview]');
+  assert.ok(await mermaidImage.evaluate(async image => {
+    await image.decode();
+    return image.naturalWidth > 0 && (await (await fetch(image.src)).text()).includes('Finish');
+  }));
+  await mermaid.locator('[data-mermaid-size]').waitFor();
+  await page.locator('.document-save-status[data-save-status="saved"]').waitFor({ state: 'attached' });
+  await mermaidPicker.click();
+  await mermaid.getByRole('option', { name: 'Side by side', exact: true }).click();
+  await mermaidSource.waitFor();
+  assert.equal(await mermaid.getAttribute('data-mermaid-layout'), 'split');
+  await mermaidPicker.click();
+  await mermaid.getByRole('option', { name: 'Source', exact: true }).click();
+  await mermaidImage.waitFor({ state: 'detached' });
+  assert.equal(await mermaid.getAttribute('data-mermaid-layout'), 'source');
+  const block = await mermaidSource.getAttribute('data-block-id');
+  const legacyKey = await page.evaluate(({ documentId, block }) => {
+    const prefix = 'ourdocs.mermaid-layouts.';
+    if (Object.keys(localStorage).some(key => key.startsWith(prefix))) {
+      throw new Error('Mermaid layout must stay in memory');
+    }
+    const key = prefix + JSON.stringify([localStorage.getItem('ourdocs.active-preferences'), documentId]);
+    localStorage.setItem(key, JSON.stringify({ [block]: 'source' }));
+    return key;
+  }, { documentId: imported.id, block });
+  let releaseRender;
+  const renderDelay = new Promise(resolve => { releaseRender = resolve; });
+  const runtimePath = '**/mermaid/render.js';
+  const delayRender = async route => { await renderDelay; await route.continue(); };
+  await page.route(runtimePath, delayRender);
+  let placeholder;
+  try {
+    await page.reload();
+    await mermaid.locator('[data-mermaid-size][data-mermaid-status="loading"]').waitFor();
+    placeholder = await mermaidPreview.boundingBox();
+    assert.ok(placeholder.height > 150, 'the pending preview reserves its saved geometry');
+  } finally {
+    releaseRender();
+  }
+  await mermaidImage.waitFor();
+  await page.unroute(runtimePath, delayRender);
+  const rendered = await mermaidPreview.boundingBox();
+  assert.ok(Math.abs(rendered.height - placeholder.height) < 2,
+    `the preview height stays stable when rendered (${placeholder.height}px → ${rendered.height}px)`);
+  assert.equal(await mermaid.getAttribute('data-mermaid-layout'), 'preview', 'reloading ignores a legacy stored layout');
+  await mermaidSource.waitFor({ state: 'hidden' });
+  await page.evaluate(key => localStorage.removeItem(key), legacyKey);
+  await mermaidPicker.click();
+  await mermaid.getByRole('option', { name: 'Side by side', exact: true }).click();
+  await mermaidSource.waitFor();
+  await page.locator('.breadcrumbs').getByRole('link', { name: 'Product & Design', exact: true }).click();
+  await page.waitForURL('**/spaces/product');
+  await page.locator(`.sidebar-document-row > a[href="/documents/${imported.id}"]`).click();
+  await mermaidImage.waitFor();
+  assert.equal(await mermaid.getAttribute('data-mermaid-layout'), 'preview', 'reopening within the app starts in preview');
   await editor.getByRole('link', { name: 'External', exact: true }).waitFor();
   const diagram = editor.getByRole('img', { name: 'Diagram', exact: true });
   await diagram.waitFor();
@@ -197,6 +257,7 @@ try {
   const markdown = extractZip(zipPath, 'Migration.md').toString();
   assert.match(markdown, /!\[Diagram\]\(assets\/1\/sketch%20one\.png\)/);
   assert.match(markdown, /Inline \$\\dfrac\{x\}\{y\}\$(?:&#32;| )formula\./);
+  assert.match(markdown, /```mermaid\nflowchart TD\n  A\[Start\] --> B\[Review\] --> C\[Publish\] --> D\[Finish\]\n```/);
   assert.doesNotMatch(markdown, /att-[a-f0-9]{32}|\/api\/documents/);
 
   const folder = await json(await page.request.post('/api/spaces/product/folders', {
@@ -214,6 +275,8 @@ try {
   assert.equal(reimported.folder_id, folder.id);
   await page.reload();
   await editor.getByRole('heading', { name: 'Migration heading' }).waitFor();
+  await mermaidImage.waitFor();
+  assert.equal(await mermaid.getAttribute('data-mermaid-layout'), 'preview');
   await page.waitForFunction(() => document.querySelector('img[alt="Diagram"]')?.naturalWidth === 24);
   assert.equal(await editor.getByRole('table').getByText('42', { exact: true }).count(), 1);
   const nestedExport = await openExport(page, reimported.id);
@@ -257,7 +320,8 @@ try {
     const otherDocument = await openExport(page, imported.id);
     await otherDocument.getByRole('button', { name: 'Download', exact: true }).waitFor();
     await page.keyboard.press('Escape');
-    await otherDocument.waitFor({ state: 'hidden' });
+    // Wait for the close event to clear the previous export draft before opening another.
+    await page.locator('#document-export-heading').waitFor({ state: 'detached' });
     const pendingDialog = await openExport(page, plainDocument.id);
     await pendingDialog.getByText('This page has edits waiting to sync.', { exact: false }).waitFor();
     assert.equal((await download(page, pendingDialog, 'Plain.md', 'Download synced version')).toString(), plain.toString());
@@ -295,7 +359,21 @@ try {
   await json(await viewer.request.post('/api/document-shares/claim', {
     headers: requestHeaders, data: { token: share.token },
   }));
-  await viewer.goto('/documents/' + imported.id);
+  let releaseViewerRender;
+  const viewerRender = new Promise(resolve => { releaseViewerRender = resolve; });
+  await viewer.route(runtimePath, async route => { await viewerRender; await route.continue(); });
+  const viewerMermaid = viewer.locator('[data-mermaid-preview][data-mermaid-size]');
+  let viewerPlaceholder;
+  try {
+    await viewer.goto('/documents/' + imported.id);
+    await viewerMermaid.and(viewer.locator('[data-mermaid-status="loading"]')).waitFor();
+    viewerPlaceholder = await viewerMermaid.boundingBox();
+  } finally {
+    releaseViewerRender();
+  }
+  await viewer.getByRole('img', { name: 'Mermaid diagram' }).waitFor();
+  assert.ok(Math.abs((await viewerMermaid.boundingBox()).height - viewerPlaceholder.height) < 2,
+    'a reader on a separate device reserves the synchronized geometry at their viewport width');
   const formula = viewer.locator('.blocks-inline-math');
   await formula.locator('math').waitFor({ state: 'attached' });
   assert.ok(await formula.evaluate(async element => {

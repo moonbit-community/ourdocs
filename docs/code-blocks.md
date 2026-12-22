@@ -20,6 +20,14 @@ Limit maximum height lets code scroll once the block reaches an 800:480 width-to
 
 Internal clipboard fragments preserve code kinds, languages, filenames and embedded LF independently of block separators. HTML exports `<pre><code class="language-…">`. HTML paste and Markdown fences recognize supported language names and aliases such as `c++`, `makefile` and `lisp`, and preserve literal source. Imported code with an unknown language becomes plain text. Rich content pasted into existing code is inserted as source text.
 
+## Mermaid diagrams
+
+Use `/mermaid` to insert an editable example, choose Mermaid in the code language picker, or import a `mermaid` fenced block. The floating layout control offers Source, Side by side and Preview. The split view stacks the two panes in narrow blocks. A reader can switch between the diagram and its source. Layout choices last while the document is open. Reopening or refreshing the document shows existing diagrams in Preview. Collaborators share the source.
+
+The preview controls show zoom relative to the fitted view. Use the buttons or scroll over the diagram to zoom. Drag anywhere on the diagram canvas to pan, even when the diagram fits or is outside the canvas. Reset view restores 100% and recenters the diagram. In Preview layout, clicking the diagram selects the whole block. Backspace at the start of the following paragraph selects the diagram, and a second Backspace deletes it. When the following paragraph is empty, the first press also removes that paragraph.
+
+The application loads its pinned Mermaid renderer when a preview approaches the viewport. An isolated browser frame generates SVG and the editor displays it as an image. The last measured dimensions sync with the document so a loading preview can reserve the same space on another device. An editor saves the dimensions after a successful render. A syntax error leaves the original source available for editing. Once the renderer is loaded and verified by the app shell, it can be reused offline. Markdown export preserves the Mermaid fence and its source.
+
 ## Incremental worker
 
 `editor/highlight_worker` is a MoonBit JavaScript executable that uses Pierre's `LiveTokenizer`. MoonBit owns revisions, sequential edit validation, UTF-16 positions and token colors. The browser sends at most one request per block at a time and queues subsequent committed changes. It applies returned ranges only to matching source revisions. Scoped CSS Custom Highlights color the original source text nodes.

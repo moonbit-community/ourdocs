@@ -70,6 +70,7 @@
     "test:editor:ime-geometry": "node scripts/editor-ime-geometry-browser-test.mjs",
     "test:editor:composition-layout": "node scripts/editor-composition-layout-browser-test.mjs",
     "test:editor:code-wrap": "node scripts/editor-code-wrap-browser-test.mjs",
+    "test:editor:mermaid": "node scripts/editor-mermaid-browser-test.mjs",
     "test:editor:code-copy": "node scripts/editor-code-copy-browser-test.mjs",
     "test:editor:code-block": "node scripts/editor-code-block-browser-test.mjs",
     "test:editor:trailing": "node scripts/editor-trailing-browser-test.mjs",
@@ -107,6 +108,7 @@
     "esbuild": "0.28.2",
     "katex": "0.19.1",
     "material-icon-theme": "5.40.0",
+    "mermaid": "12.4.1",
     "playwright": "1.65.2"
   },
   "engines": {

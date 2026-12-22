@@ -6,6 +6,7 @@ const legacyFiles = ['/index.html', '/app.js', '/styles.css', '/editor.css', '/f
 const syntaxPath = /^\/syntax\/v1\/[a-z-]+\.(?:js|mjs|wasm|scm)$/;
 const katexPath = /^\/katex\/(?:katex\.min\.(?:js|css)|fonts\/KaTeX_[A-Za-z0-9-]+\.woff2)$/;
 const lazySyntaxPath = /^\/syntax\/languages\/[a-z-]+\.(?:wasm|scm)$/;
+const lazyMermaidPath = /^\/mermaid\/render\.js$/;
 const validBuild = value => /^[a-f0-9]{64}$/.test(value || '');
 const validPath = path => legacyFiles.includes(path) || syntaxPath.test(path) || katexPath.test(path);
 const cacheName = id => 'ourdocs-shell-v3-' + id;
@@ -26,12 +27,12 @@ function validate(manifest, expected) {
   const entries = Object.entries(manifest.files);
   if (entries.length > 64 || legacyFiles.some(path => !manifest.files[path]) ||
       entries.some(([path, digest]) => !validPath(path) || !validBuild(digest))) throw new Error('Invalid application manifest');
-  if (manifest.lazySyntax !== undefined) {
-    const lazy = manifest.lazySyntax;
-    if (!lazy || typeof lazy !== 'object' || Array.isArray(lazy)) throw new Error('Invalid optional syntax manifest');
+  for (const [lazy, pathPattern, limit] of [[manifest.lazySyntax, lazySyntaxPath, 64], [manifest.lazyMermaid, lazyMermaidPath, 1]]) {
+    if (lazy === undefined) continue;
+    if (!lazy || typeof lazy !== 'object' || Array.isArray(lazy)) throw new Error('Invalid optional asset manifest');
     const entries = Object.entries(lazy);
-    if (entries.length > 64 || entries.some(([path, digest]) => !lazySyntaxPath.test(path) || !validBuild(digest))) {
-      throw new Error('Invalid optional syntax manifest');
+    if (entries.length > limit || entries.some(([path, digest]) => !pathPattern.test(path) || !validBuild(digest))) {
+      throw new Error('Invalid optional asset manifest');
     }
   }
   return manifest;
@@ -191,13 +192,13 @@ async function legacyResource(event, path) {
   if (event.resultingClientId) await metadata.put('/__ourdocs_client/' + event.resultingClientId, new Response(name));
   return await (await caches.open(name)).match(path) || Response.error();
 }
-async function lazySyntaxResource(id, path) {
+async function lazyResource(id, path, group) {
   try {
     const url = prefix(id) + path;
     const markerPath = prefix(id) + '/.complete';
     const cache = await caches.open(cacheName(id));
     const marker = await cache.match(markerPath) || await (await exact(id)).match(markerPath);
-    const digest = validate(await marker.json(), id).lazySyntax?.[path];
+    const digest = validate(await marker.json(), id)[group]?.[path];
     if (!digest) return Response.error();
     const cached = await cache.match(url);
     if (cached && await hash(cached) === digest) return cached;
@@ -216,7 +217,11 @@ self.addEventListener('fetch', event => {
   const versioned = /^\/shell\/([a-f0-9]{64})(\/.+)$/.exec(url.pathname);
   if (versioned) {
     if (lazySyntaxPath.test(versioned[2])) {
-      event.respondWith(lazySyntaxResource(versioned[1], versioned[2]));
+      event.respondWith(lazyResource(versioned[1], versioned[2], 'lazySyntax'));
+      return;
+    }
+    if (lazyMermaidPath.test(versioned[2])) {
+      event.respondWith(lazyResource(versioned[1], versioned[2], 'lazyMermaid'));
       return;
     }
     if (!validPath(versioned[2])) return;

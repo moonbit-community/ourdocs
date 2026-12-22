@@ -54,6 +54,7 @@ pub fn mention_field(
           _ => None,
           None,
           Some(limit),
+          false,
         ),
         @sub.SubLoader(load_binding),
       )

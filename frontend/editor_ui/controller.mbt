@@ -546,7 +546,7 @@ fn update_chrome(
         menu_pointer: event is Hover(_, _),
       }
       match result.effect {
-        Run(action) => execute_action(editor, next, action, mention~)
+        Run(action) => execute_action(editor, next, action, mention~, language~)
         Close(restore) =>
           if state.surface is SelectionMenu(_) {
             (
@@ -589,7 +589,7 @@ fn update_chrome(
       ({ ..state, date_value: value, invalid: false, }, @rabbita.none)
     TimeValue(value) =>
       ({ ..state, time_value: value, invalid: false, }, @rabbita.none)
-    Action(action) => execute_action(editor, state, action)
+    Action(action) => execute_action(editor, state, action, language~)
     Event(raw) => {
       let event : ChromeEvent = @json.from_json(@json.parse(raw)) catch {
         _ => return (state, @rabbita.none)

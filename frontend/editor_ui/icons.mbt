@@ -34,6 +34,9 @@ fn glyph(name : String) -> @html.Html {
     "more" => "M5 12h.01 M12 12h.01 M19 12h.01"
     "divider" => "M3 12h18"
     "code-block" => "m8 7-5 5 5 5 M16 7l5 5-5 5 M14 4l-4 16"
+    "mermaid" => "M9 3h6v5H9z M3 16h6v5H3z M15 16h6v5h-6z M12 8v4M6 16v-4h12v4"
+    "mermaid-split" =>
+      "M3 5h18v14H3z M12 5v14 M6 9h3 M6 12h3 M6 15h3 M15 9h3v6h-3z"
     "math" => "M19 5H8l7 7-7 7h11"
     "bulleted-list" => "M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01"
     "numbered-list" =>

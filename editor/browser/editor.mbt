@@ -81,6 +81,7 @@ priv enum Msg {
   Refresh
   CodeLanguage(String, String)
   CodeFilename(String, String)
+  MermaidMode(String, String, Bool)
   SetHeadingFold(String, Bool)
   RevealHeading(String)
 }
@@ -158,6 +159,7 @@ priv suberror InputBinding {
     (String) -> ClipboardImageRequest?,
     (() -> @rabbita.Cmd)?,
     Int32?,
+    Bool,
   )
 }
 
@@ -176,6 +178,7 @@ fn load_binding(
       clipboard_image,
       backspace_at_start,
       text_limit,
+      mermaid,
     ) else {
     return None
   }
@@ -188,6 +191,10 @@ fn load_binding(
         let event : InputEvent = @json.from_json(@json.parse(raw))
         if event.kind == "reveal-heading" {
           scheduler.add(tagger(RevealHeading(event.text)))
+          return
+        }
+        if event.kind == "reveal-mermaid" {
+          scheduler.add(tagger(MermaidMode(event.text, "source", true)))
           return
         }
         let before_backspace = if event.kind == "backspace-start" &&
@@ -277,6 +284,15 @@ fn load_binding(
     },
     input_context(),
     syntax_bridge(id),
+    if mermaid {
+      root => {
+        bind_mermaid_previews(root, (block, source, width, height) => {
+          session.record_mermaid_geometry(block, source, width, height)
+        })
+      }
+    } else {
+      _ => () => ()
+    },
   )
   session.index_text()
   session.observe(id, () => scheduler.add(tagger(Refresh)))
@@ -289,7 +305,7 @@ fn load_binding(
       }
     },
     update_tagger: payload => {
-      if payload is InputBinding(_, _, _, updated, _, _, _, _) {
+      if payload is InputBinding(_, _, _, updated, _, _, _, _, _) {
         tagger = updated
       }
     },
@@ -405,6 +421,10 @@ fn apply_input(
     }
     "backspace" | "backspace-start" => session.dispatch(Backspace)
     "delete-forward" => session.dispatch(DeleteForward)
+    "backspace-mermaid" | "delete-forward-mermaid" =>
+      session.dispatch(
+        DeleteWithMermaidPreview(event.text, event.kind == "backspace-mermaid"),
+      )
     "indent-list" => session.dispatch(IndentList)
     "outdent-list" => session.dispatch(OutdentList)
     "indent-code" => session.dispatch(IndentCode(false))
@@ -446,6 +466,8 @@ pub fn create(
   plain_text? : @rabbita.Val[String],
   word_wrap? : @rabbita.Val[String],
   code_view_labels? : @rabbita.Val[CodeViewLabels],
+  mermaid_labels? : @rabbita.Val[MermaidLabels],
+  mermaid_picker~ : (MermaidLayoutPicker) -> @html.Html = native_mermaid_picker,
   continue_writing? : @rabbita.Val[String],
   paragraph_placeholder? : @rabbita.Val[String],
   heading_fold_labels? : @rabbita.Val[HeadingFoldLabels],
@@ -497,10 +519,12 @@ pub fn create(
     }
   }
   let (editor_state, emit) = @rabbita.create_state_with_init(
-    init=_ => ((initial, Set([])), @rabbita.none),
+    init=_ => ((initial, Set([]), Map([])), @rabbita.none),
     update=(model, msg, _) => {
-      let (previous, folded) = model
+      let (previous, folded, modes) = model
       let mut folded = folded
+      let mut modes = modes
+      let mut restore = @rabbita.none
       match msg {
         Dispatch(command) => {
           if command is SetReadOnly(_) {
@@ -518,6 +542,51 @@ pub fn create(
         }
         CodeFilename(block, filename) =>
           session.dispatch(RenameCodeBlock(block, filename.trim().to_owned()))
+        MermaidMode(block, mode, focus_source) => {
+          let view = session.view()
+          let { document, selection, .. } = view.snapshot
+          guard !view.composing &&
+            ["source", "split", "preview"].contains(mode) &&
+            document.block(block) is Some(Text(_, kind, _)) &&
+            kind.code_language() == Some("mermaid") else {
+            return (model, @rabbita.none)
+          }
+          modes = modes.copy()
+          modes[block] = mode
+          if view.selected_empty_code == Some(block) ||
+            (
+              mode == "preview" &&
+              selection.anchor.block == block &&
+              selection.focus.block == block &&
+              selection.anchor != selection.focus
+            ) {
+            let caret = document.offset_of(selection.focus)
+            session.dispatch(Select(caret, caret))
+          }
+          if focus_source && mode != "preview" && !previous.read_only {
+            let snapshot = session.view().snapshot
+            if snapshot.selection.focus.block != block &&
+              snapshot.document
+              .leaves()
+              .iter()
+              .find_first(leaf => leaf.id == block)
+              is Some(leaf) {
+              session.dispatch(Select(leaf.start, leaf.start))
+            }
+            restore = @cmd.custom_cmd(
+              _ => {
+                focus_bridge(id)
+                reveal_caret(id)
+              },
+              kind=@cmd.after_render,
+            )
+          } else if focus_source && previous.read_only {
+            restore = @cmd.custom_cmd(
+              _ => focus_mermaid_layout(id, block),
+              kind=@cmd.after_render,
+            )
+          }
+        }
         CodeLanguage(block, language) =>
           if @core.is_code_language(language) &&
             !previous.composing &&
@@ -535,12 +604,30 @@ pub fn create(
                   doc.offset_of(selection.focus),
                 ),
               ])
+              if language == "mermaid" &&
+                leaf.kind.code_language() != Some("mermaid") {
+                modes = modes.copy()
+                modes[block] = "source"
+              }
             }
           }
       }
       let updated = session.view()
       let document_changed = previous.snapshot.document !=
         updated.snapshot.document
+      if document_changed &&
+        msg is (Dispatch(_) | Group(_)) &&
+        !updated.composing &&
+        session.is_focused() {
+        let block = updated.snapshot.selection.focus.block
+        if updated.snapshot.document.block(block) is Some(Text(_, kind, _)) &&
+          kind.code_language() == Some("mermaid") &&
+          !(previous.snapshot.document.block(block) is Some(Text(_, kind, _)) &&
+          kind.code_language() == Some("mermaid")) {
+          modes = modes.copy()
+          modes[block] = "source"
+        }
+      }
       if !folded.is_empty() &&
         (
           document_changed ||
@@ -563,12 +650,16 @@ pub fn create(
         _ => false
       }
       (
-        (updated, folded),
-        @rabbita.batch([synchronize(id, session, reveal~), notification]),
+        (updated, folded, modes),
+        @rabbita.batch([
+          synchronize(id, session, reveal~),
+          notification,
+          restore,
+        ]),
       )
     },
     subscriptions=(model, emit) => {
-      let (state, _) = model
+      let (state, _, _) = model
       @sub.batch([
         @sub.custom_sub(
           "blocks:\{id}",
@@ -582,6 +673,7 @@ pub fn create(
             clipboard_image,
             backspace_at_start,
             None,
+            true,
           ),
           @sub.SubLoader(load_binding),
         ),
@@ -699,19 +791,42 @@ pub fn create(
       render: code_language_picker,
     }),
   )
-  let render_state = editor_state.map4(copies, fold_labels, language_picker, (
-    model,
+  let mermaid_labels = mermaid_labels.unwrap_or(
+    label.map(_ => {
+      layout: "Mermaid layout",
+      source: "Source",
+      split: "Side by side",
+      preview: "Preview",
+      loading: "Rendering diagram…",
+      invalid: "Check the Mermaid syntax to preview this diagram.",
+      unavailable: "Diagram preview is unavailable.",
+      edit: "Edit source",
+      image: "Mermaid diagram",
+      view_controls: "Diagram view controls",
+      zoom_in: "Zoom in",
+      zoom_out: "Zoom out",
+      reset_view: "Reset view",
+    }),
+  )
+  let render_state = editor_state.map5(
     copies,
     fold_labels,
-    picker,
-  ) => {
-    (
-      model.0,
-      copies,
-      HeadingFolds::{ collapsed: model.1, labels: fold_labels, },
-      picker,
-    )
-  })
+    language_picker,
+    mermaid_labels,
+    (model, copies, fold_labels, picker, mermaid_labels) => {
+      (
+        model.0,
+        copies,
+        HeadingFolds::{ collapsed: model.1, labels: fold_labels, },
+        picker,
+        MermaidLayout::{
+          modes: model.2,
+          sizes: model.0.mermaid_sizes,
+          labels: mermaid_labels,
+        },
+      )
+    },
+  )
   let view = render_state.view6(
     label.map2(
       selection_handle_labels.unwrap_or(
@@ -727,7 +842,7 @@ pub fn create(
     image_labels,
     (state, text_labels, unsupported, labels, images, image_labels) => {
       let (label, (selection_start, selection_end)) = text_labels
-      let (state, copies, folds, picker) = state
+      let (state, copies, folds, picker, mermaid) = state
       let ((labels, todo_label), todo_due_badge) = labels
       let (
         (
@@ -833,6 +948,7 @@ pub fn create(
                   }
                 },
                 (wrap_label, code_view_labels, code_display_options.render),
+                (mermaid, mermaid_picker),
                 state.composing,
                 table_chrome,
                 todo_label,
@@ -1192,6 +1308,7 @@ fn render_blocks(
   image_action : (String, String) -> @rabbita.Cmd,
   code_copy : (String, String) -> (@html.Html, @html.Html),
   code_options : (String, CodeViewLabels, (CodeDisplayOptions) -> @html.Html),
+  mermaid_options : (MermaidLayout, (MermaidLayoutPicker) -> @html.Html),
   composing : Bool,
   table_chrome : TableChromeLabels,
   todo_label : String,
@@ -1338,6 +1455,16 @@ fn render_blocks(
     }
     let content = @html.node(tag, attrs, children)
     if kind.code_language() is Some(language) {
+      let (mermaid, layout_picker) = mermaid_options
+      let mode = if language == "mermaid" {
+        match mermaid.modes.get(id) {
+          Some("source") => "source"
+          Some("split") if !read_only => "split"
+          _ => "preview"
+        }
+      } else {
+        ""
+      }
       let (copy, copy_result) = code_copy(id, labels.1)
       let (wrap_label, code_view_labels, display_options) = code_options
       let filename = kind.code_filename()
@@ -1446,8 +1573,60 @@ fn render_blocks(
       ]
       @html.div(
         class="blocks-code-container",
-        attrs=outer.data_set("code-height-limited", limited.to_string()),
-        @html.div(class="blocks-code-frame", attrs=frame, chrome),
+        attrs={
+          let attrs = outer.data_set("code-height-limited", limited.to_string())
+          if mode == "" {
+            attrs
+          } else {
+            attrs.data_set("mermaid-layout", mode)
+          }
+        },
+        [
+          @html.div(class="blocks-code-frame", attrs=frame, chrome),
+          if mode == "" {
+            @html.nothing
+          } else {
+            let labels = mermaid.labels
+            @html.div(
+              class="blocks-mermaid-layout",
+              attrs=@html.Attrs::build().contenteditable("false"),
+              layout_picker({
+                id: "\{owner}-mermaid-layout-\{id}",
+                label: labels.layout,
+                value: mode,
+                options: if read_only {
+                  [("source", labels.source), ("preview", labels.preview)]
+                } else {
+                  [
+                    ("source", labels.source),
+                    ("split", labels.split),
+                    ("preview", labels.preview),
+                  ]
+                },
+                disabled: composing,
+                change: value => {
+                  if value == "preview" && mode == "preview" {
+                    @rabbita.none
+                  } else {
+                    emit(
+                      MermaidMode(id, value, value != "preview" && !read_only),
+                    )
+                  }
+                },
+              }),
+            )
+          },
+          if mode == "" || mode == "source" {
+            @html.nothing
+          } else {
+            mermaid_preview_panel(
+              mermaid.labels,
+              mermaid.sizes.get(id),
+              emit(MermaidMode(id, "source", true)),
+              read_only,
+            )
+          },
+        ],
       )
     } else {
       content
@@ -1520,9 +1699,9 @@ fn render_blocks(
         @core.list_content_owner(key) == Some(id) {
         let rendered = render_blocks(
           owner, nested, emit, labels, code_language_picker, read_only, images, image_labels,
-          image_action, code_copy, code_options, composing, table_chrome, todo_label,
-          todo_due_badge, folds, paragraph_placeholder, placeholder_block, empty_inline_codes,
-          selection_path,
+          image_action, code_copy, code_options, mermaid_options, composing, table_chrome,
+          todo_label, todo_due_badge, folds, paragraph_placeholder, placeholder_block,
+          empty_inline_codes, selection_path,
         )
         children.push(
           @html.div(
@@ -1692,6 +1871,7 @@ fn render_blocks(
               image_action,
               code_copy,
               code_options,
+              mermaid_options,
               composing,
               table_chrome,
               todo_label,
@@ -1822,9 +2002,9 @@ fn render_blocks(
       Quote(id, children) => {
         let content = render_blocks(
           owner, children, emit, labels, code_language_picker, read_only, images,
-          image_labels, image_action, code_copy, code_options, composing, table_chrome,
-          todo_label, todo_due_badge, folds, paragraph_placeholder, placeholder_block,
-          empty_inline_codes, selection_path,
+          image_labels, image_action, code_copy, code_options, mermaid_options, composing,
+          table_chrome, todo_label, todo_due_badge, folds, paragraph_placeholder,
+          placeholder_block, empty_inline_codes, selection_path,
         )
         // Decoration owns a real hit region without adding a document block.
         content["chrome:hover"] = @html.span(

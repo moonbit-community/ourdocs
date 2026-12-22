@@ -86,6 +86,7 @@ pub fn Session::observe_updates(Self, String, (Bytes) -> Unit) -> Unit
 pub fn Session::paste_choice_valid(Self, Int32) -> Bool
 pub fn Session::prepare_paste_choice(Self, (Int32, Int32), plain? : String, markdown? : @core.Fragment) -> Int32
 pub fn Session::receive(Self, Bytes) -> Result[Unit, String]
+pub fn Session::record_mermaid_geometry(Self, String, String, Int32, Int32) -> Bool
 pub fn Session::required_schema(Self) -> Int32
 pub fn Session::resolve_selection(Self, Bytes, Bytes) -> @core.Selection?
 pub fn Session::resolve_text_range(Self, Bytes, Bytes) -> TextRange?
@@ -106,6 +107,7 @@ pub struct Store {
   order : @yrs.ArrayRef
   mut order_replay : OrderReplay?
   tables : @yrs.ArrayRef
+  mermaid_geometry : @yrs.MapRef
   mut undo : @yrs.UndoManager[Anchors?]
   // private fields
 }
@@ -120,6 +122,7 @@ pub(all) struct TextRange {
 #derive(Eq)
 pub(all) struct View {
   snapshot : @core.Snapshot
+  mermaid_sizes : Map[String, (Int32, Int32)]
   read_only : Bool
   composing : Bool
   can_undo : Bool

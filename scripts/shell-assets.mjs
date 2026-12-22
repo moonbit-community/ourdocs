@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { Script } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 import { katexAssets, writeKatexLicense } from './katex-assets.mjs';
+import { mermaidAssets, writeMermaidNotices } from './mermaid-assets.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const syntaxPath = /^\/syntax\/v1\/[a-z-]+\.(js|mjs|wasm|scm)$/;
@@ -29,13 +30,15 @@ export async function shellAssets(destination) {
     '/syntax/v1/manifest.json', ...syntax.map(([path]) => path),
   ];
   const math = await katexAssets();
+  const mermaid = await mermaidAssets();
   const required = [...appFiles, ...math.map(([path]) => path)];
   if (required.length > 64) throw new Error('Application shell exceeds the verified asset limit');
-  const paths = [...required, ...optional.map(([path]) => path)];
+  const paths = [...required, ...optional.map(([path]) => path), ...mermaid.map(([path]) => path)];
   const resources = new Map([
     ...await Promise.all([...appFiles, ...optional.map(([path]) => path)].map(async path =>
       [path, await readFile(join(destination, path))])),
     ...math,
+    ...mermaid,
   ]);
   for (const [path, digest] of [...syntax, ...optional]) {
     if (hash(resources.get(path)) !== digest) throw new Error('Syntax digest mismatch for ' + path);
@@ -61,7 +64,8 @@ export async function shellAssets(destination) {
   }
   const files = Object.fromEntries(required.map(path => [path, hash(resources.get(path))]));
   await writeKatexLicense(join(destination, prefix));
-  const manifest = { version: 3, build, files };
+  await writeMermaidNotices(join(destination, prefix));
+  const manifest = { version: 3, build, files, lazyMermaid: Object.fromEntries(mermaid.map(([path, bytes]) => [path, hash(bytes)])) };
   if (optional.length) manifest.lazySyntax = Object.fromEntries(optional);
   await writeFile(join(destination, prefix, 'shell.json'), JSON.stringify(manifest));
   await writeFile(join(destination, 'index.html'), html);

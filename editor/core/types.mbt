@@ -198,6 +198,7 @@ pub(all) enum Command {
   PastePlainText(String)
   Backspace
   DeleteForward
+  DeleteWithMermaidPreview(String, Bool)
   SetKind(TextKind)
   RenameCodeBlock(String, String)
   ToggleCodeHeightLimit(String)

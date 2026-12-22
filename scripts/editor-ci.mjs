@@ -33,6 +33,7 @@ const inputSuites = [
   'editor-formatting-browser-test.mjs',
   'editor-code-block-browser-test.mjs',
   'editor-code-wrap-browser-test.mjs',
+  'editor-mermaid-browser-test.mjs',
   'editor-composition-layout-browser-test.mjs',
   'editor-ime-geometry-browser-test.mjs',
   'editor-ime-activation-browser-test.mjs',

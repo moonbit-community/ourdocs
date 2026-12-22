@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { syntaxAssets } from './syntax-assets.mjs';
 import { katexAssets, katexFont, writeKatexLicense } from './katex-assets.mjs';
+import { mermaidAssets, writeMermaidNotices } from './mermaid-assets.mjs';
 import { Script } from 'node:vm';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -25,6 +26,8 @@ await writeEditorCss(root, assets);
 await mkdir(join(assets, 'katex/fonts'), { recursive: true });
 await Promise.all((await katexAssets()).map(([path, bytes]) => writeFile(join(assets, path), bytes)));
 await writeKatexLicense(assets);
+await writeMermaidNotices(assets);
+await Promise.all((await mermaidAssets()).map(([path, bytes]) => writeFile(join(assets, path), bytes)));
 await copyFile(join(root, '_build/js/release/build/ourdocs/frontend/playground/playground.js'), join(assets, 'playground.js'));
 const types = {
   'playground.html': 'text/html; charset=utf-8',
@@ -35,6 +38,9 @@ const types = {
   'katex/katex.min.js': 'text/javascript',
   'katex/katex.min.css': 'text/css',
   'katex/LICENSE': 'text/plain',
+  'mermaid/render.js': 'text/javascript',
+  'mermaid/LICENSE': 'text/plain',
+  'mermaid/THIRD_PARTY_NOTICES': 'text/plain',
   'syntax/v1/worker.js': 'text/javascript',
   'syntax/v1/pierre.mjs': 'text/javascript',
   'syntax/v1/manifest.json': 'application/json',

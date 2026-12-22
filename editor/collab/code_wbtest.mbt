@@ -399,3 +399,54 @@ test "concurrent code edits language and move converge without losing Unicode" {
   assert_false(a.view().snapshot.document.plain_text().contains("// local"))
   assert_true(a.view().snapshot.document.plain_text().contains("😀"))
 }
+
+///|
+test "Mermaid geometry survives sync without entering text history" {
+  let source = "flowchart TD\nA --> B"
+  let initial : @core.Document = {
+    blocks: [
+      Text("diagram", CodeBlock("mermaid"), [{ text: source, marks: [], }]),
+    ],
+  }
+  let writer = Session::new(client_id=1947UL, initial~).unwrap()
+  defer writer.destroy()
+  let reader = Session::join(
+    client_id=1948UL,
+    writer.export_update(),
+    read_only=true,
+  ).unwrap()
+  defer reader.destroy()
+  let before = writer.state_vector()
+  assert_false(
+    writer.record_mermaid_geometry("diagram", "old source", 320, 200),
+  )
+  assert_false(writer.record_mermaid_geometry("diagram", source, 0, 200))
+  assert_eq(writer.state_vector(), before)
+  assert_false(writer.record_mermaid_geometry("diagram", source, 320, 200))
+  assert_false(writer.view().can_undo)
+  assert_eq(writer.view().snapshot.document, initial)
+  reader.receive(writer.diff(before).unwrap()).unwrap()
+  assert_eq(reader.view().mermaid_sizes.get("diagram"), Some((320, 200)))
+  let saved = writer.state_vector()
+  assert_true(reader.record_mermaid_geometry("diagram", source, 640, 400))
+  assert_true(writer.record_mermaid_geometry("diagram", source, 640, 400))
+  assert_eq(writer.state_vector(), saved)
+  assert_eq(reader.state_vector(), saved)
+  writer.dispatch(Select(source.length(), source.length()))
+  writer.dispatch(Insert("\nB --> C"))
+  assert_eq(writer.view().mermaid_sizes.get("diagram"), Some((320, 200)))
+  reader.receive(writer.diff(saved).unwrap()).unwrap()
+  let before_render = reader.state_vector()
+  assert_false(
+    reader.record_mermaid_geometry("diagram", source + "\nB --> C", 320, 400),
+  )
+  assert_eq(reader.state_vector(), before_render)
+  assert_false(
+    writer.record_mermaid_geometry("diagram", source + "\nB --> C", 320, 400),
+  )
+  let reopened = Session::join(client_id=1949UL, writer.export_update()).unwrap()
+  defer reopened.destroy()
+  assert_eq(reopened.view().mermaid_sizes.get("diagram"), Some((320, 400)))
+  writer.dispatch(Undo)
+  assert_eq(writer.view().snapshot.document, initial)
+}

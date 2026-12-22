@@ -3,6 +3,7 @@
 #derive(Eq)
 pub(all) struct View {
   snapshot : @core.Snapshot
+  mermaid_sizes : Map[String, (Int32, Int32)]
   read_only : Bool
   composing : Bool
   can_undo : Bool
@@ -105,6 +106,7 @@ fn make_session(store : Store, client_id : UInt64, read_only : Bool) -> Session 
 pub fn Session::view(self : Session) -> View {
   {
     snapshot: self.state.snapshot(),
+    mermaid_sizes: self.store.mermaid_sizes(),
     peers: self.remote_cursors(),
     read_only: self.state.is_read_only(),
     composing: self.state.is_composing(),

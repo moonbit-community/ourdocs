@@ -292,7 +292,9 @@ try {
   await frames();
   check(await page.evaluate(() => scrollY) === scrollBeforeLanguage, 'the code language menu holds background scrolling');
   await page.evaluate(() => { document.body.style.removeProperty('padding-bottom'); });
-  check(await search.evaluate(field => {
+  check(await search.evaluate(async field => {
+    // Reduced-motion mode still allows the shared text field's border transition.
+    await Promise.all(field.getAnimations().map(animation => animation.finished));
     const style = getComputedStyle(field);
     const rgb = getComputedStyle(document.documentElement).getPropertyValue('--ui-field-focus-edge').trim()
       .slice(1).match(/../g).map(channel => parseInt(channel, 16)).join(', ');
