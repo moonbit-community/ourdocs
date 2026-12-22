@@ -369,7 +369,22 @@ async fn Images::upload_attachment(
   ) catch {
     _ => None
   }
-  if uploaded is Some({ status: 200, .. }) {
+  let ready = if uploaded is Some({ status: 200, .. }) {
+    true
+  } else if image_transfer_stopped(transfer) {
+    false
+  } else {
+    // The upload may have committed before its response was lost.
+    let response : Response = @json.from_json(
+      @json.parse(
+        fetch_response(self.path(id, ""), "GET", "", self.owner).wait(),
+      ),
+    )
+    response.status == 200 &&
+    response.data is { "id": String(confirmed), "status": String("ready"), .. } &&
+    confirmed == id
+  }
+  if ready {
     Some({ attachment_id: id, filename: info.name, size: info.size, })
   } else {
     fetch_response(self.path(id, ""), "DELETE", "null", self.owner).wait()

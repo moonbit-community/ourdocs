@@ -67,6 +67,7 @@ function pdfFixture() {
 }
 
 const slideTitles = [previewText, ...Array.from({ length: 7 }, (_, index) => `Slide ${index + 2}`)];
+const recoveredFile = Buffer.from('Upload completed before the response was lost');
 const files = [
   ['Brief.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', wordFixture()],
   ['Flow.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', wordFixture({ flow: true })],
@@ -75,6 +76,7 @@ const files = [
   ['Talk.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', powerpointFixture(slideTitles)],
   ['Reference.PDF', 'application/pdf', pdfFixture()],
   ['Broken.pdf', 'application/pdf', Buffer.from('This file is not a PDF')],
+  ['Recovered.txt', 'text/plain', recoveredFile],
   ['Notes.txt', 'text/plain', Buffer.from('Attachment contents')],
 ];
 let browser;
@@ -187,9 +189,21 @@ try {
   }
   browser = await (process.env.OURDOCS_BROWSER === 'webkit' ? webkit : chromium).launch({ headless: true });
   const writer = await open('alice', { width: 1280, height: 900 });
+  const loseUploadResponse = async route => {
+    const request = route.request();
+    if (request.method() !== 'PUT' || !request.postDataBuffer()?.equals(recoveredFile)) {
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    assert.equal(response.status(), 200, await response.text());
+    await route.abort();
+  };
+  await writer.route('**/attachments/*/content', loseUploadResponse);
   await drop(writer, files, true);
   await surface(writer).locator('.attachment-card').last().waitFor();
   await surface(writer).locator('.blocks-image[data-image-status="ready"]').waitFor();
+  await writer.unroute('**/attachments/*/content', loseUploadResponse);
   assert.deepEqual(await surface(writer).locator('[data-block-atomic="attachment"], [data-block-atomic="image"]').evaluateAll(blocks =>
     blocks.map(block => block.querySelector('.attachment-filename')?.textContent ?? block.querySelector('img')?.alt)), files.map(file => file[0]));
   await writer.locator('[data-save-status="saved"]').waitFor({ state: 'attached' });
