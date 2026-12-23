@@ -89,25 +89,41 @@ try {
   assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
   await page.evaluate(() => {
     window.__simulatedViewportHeight = 500;
-    window.visualViewport.dispatchEvent(new Event('resize'));
+    window.dispatchEvent(new Event('resize'));
   });
-  await page.waitForFunction(() => {
-    const toolbar = document.querySelector('[data-editor-panel="editor.left"] [data-mobile-keyboard-toolbar]');
-    const chrome = toolbar?.closest('[data-editor-chrome]');
-    return toolbar && getComputedStyle(toolbar).display === 'flex' &&
-      chrome?.style.getPropertyValue('--editor-viewport-inset') === '344px';
-  });
-
+  await page.waitForFunction(() => document.querySelector('[data-editor-panel="editor.left"] [data-editor-chrome]')
+    ?.style.getPropertyValue('--editor-viewport-inset') === '344px');
   assert.equal(await toggle.evaluate(element => getComputedStyle(element).display), 'grid');
   const toolbarBox = await toolbar.boundingBox();
   assert.ok(
-    toolbarBox && Math.abs(toolbarBox.y + toolbarBox.height - 500) < 1,
+    toolbarBox && Math.abs(toolbarBox.y + toolbarBox.height - 500) < 1 && toolbarBox.width <= 322,
     JSON.stringify({
       toolbarBox,
+      fixedGeometry: await toolbar.evaluate(element => ({
+        inset: element.closest('[data-editor-chrome]').style.getPropertyValue('--editor-viewport-inset'),
+        clientHeight: document.documentElement.clientHeight,
+        innerHeight,
+        viewportHeight: visualViewport.height,
+        viewportOffsetTop: visualViewport.offsetTop,
+        bottom: getComputedStyle(element).bottom,
+        position: getComputedStyle(element).position,
+      })),
       viewportHeight: await page.evaluate(() => window.visualViewport.height),
       inset: await editor.locator('[data-editor-chrome]').getAttribute('style'),
     }),
   );
+  await page.evaluate(() => {
+    window.__simulatedViewportHeight = 300;
+    window.dispatchEvent(new Event('resize'));
+  });
+  await page.waitForTimeout(80);
+  const resizedToolbar = await toolbar.boundingBox();
+  assert.ok(resizedToolbar && Math.abs(resizedToolbar.y + resizedToolbar.height - 300) < 1);
+  assert.equal(await editor.locator('[data-editor-chrome]').getAttribute('data-mobile-keyboard-open'), 'true');
+  await page.evaluate(() => {
+    window.__simulatedViewportHeight = 500;
+    window.dispatchEvent(new Event('resize'));
+  });
   await page.evaluate(() => {
     window.__simulatedViewportOffsetTop = 24;
     window.visualViewport.dispatchEvent(new Event('scroll'));
@@ -115,6 +131,7 @@ try {
   await page.waitForTimeout(80);
   const toolbarAfterViewportPan = await toolbar.boundingBox();
   assert.ok(toolbarAfterViewportPan && Math.abs(toolbarAfterViewportPan.y + toolbarAfterViewportPan.height - 524) < 1);
+  assert.equal(await editor.locator('[data-mobile-keyboard-toggle]').count(), 1);
   const caretTapTarget = await surface.evaluate(element => {
     const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
     const current = entry.state.leaves.find(leaf => entry.state.focus <= leaf.start + leaf.text.length);

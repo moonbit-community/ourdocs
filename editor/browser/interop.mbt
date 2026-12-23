@@ -365,7 +365,7 @@ extern "js" fn register(
   #|      const viewRight = viewLeft + (viewport?.width ?? document.documentElement.clientWidth);
   #|      const visualBottom = viewTop + (viewport?.height ?? document.documentElement.clientHeight);
   #|      const keyboardBounds=navigator.virtualKeyboard?.boundingRect;
-  #|      const keyboardBottom=keyboardBounds?.height?keyboardBounds.top:innerHeight;
+  #|      const keyboardBottom=keyboardBounds?.height?keyboardBounds.top:document.documentElement.clientHeight;
   #|      const chrome=document.querySelector(`[data-editor-chrome="${entry.id}"]`);
   #|      const mobileToolbar=chrome?.querySelector('[data-mobile-keyboard-toolbar]:popover-open');
   #|      const mobileInset=parseFloat(chrome?.style.getPropertyValue('--editor-viewport-inset'))||0;
@@ -2326,7 +2326,7 @@ extern "js" fn register(
   #|    manager.toggleKeyboard = id => {
   #|      const entry=manager.entries.get(id);if(!entry?.element||entry.inputLocks.size||isReadOnly(entry))return;
   #|      const open=!entry.keyboardEnabled;entry.keyboardEnabled=open;
-  #|      entry.keyboardViewportBaseline=open?innerHeight:0;
+  #|      entry.keyboardViewportBaseline=open?document.documentElement.clientHeight:0;
   #|      if(!open)entry.keyboardVisible=false;
   #|      const mode=open?'text':'none',contextInput=manager.context?.input;
   #|      entry.element.inputMode=mode;if(contextInput)contextInput.inputMode=mode;

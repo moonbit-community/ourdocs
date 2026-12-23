@@ -125,16 +125,35 @@ extern "js" fn attach_floating(
   #|     if(root.dataset.mobileKeyboardOpen==='true'&&!keyboardToolbar.matches(':popover-open'))keyboardToolbar.showPopover();
   #|     else if(root.dataset.mobileKeyboardOpen!=='true'&&keyboardToolbar.matches(':popover-open'))keyboardToolbar.hidePopover();
   #|   }
+  #|   const entry=document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id);
+  #|   const keyboardOpen=!!entry?.keyboardEnabled;
   #|   if (root && mobileKeyboard.matches) {
-  #|     const entry=document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id);
-  #|     const visualInset=viewport?Math.max(0,innerHeight-viewport.offsetTop-viewport.height):0;
+  #|     const layoutHeight=document.documentElement.clientHeight;
+  #|     const visualTop=viewport?.offsetTop??0;
+  #|     const visualBottom=viewport?Math.min(layoutHeight,visualTop+viewport.height):layoutHeight;
   #|     const keyboardBounds=virtualKeyboard?.boundingRect;
-  #|     const keyboardInset=keyboardBounds?.height?Math.max(0,innerHeight-keyboardBounds.top):0;
-  #|     const dynamicViewportInset=entry?.keyboardEnabled&&entry.keyboardViewportBaseline?Math.max(0,entry.keyboardViewportBaseline-innerHeight):0;
-  #|     const viewportInset=Math.max(visualInset,keyboardInset,dynamicViewportInset);
-  #|     set(root, '--editor-viewport-inset', `${viewportInset}px`);
-  #|     root.toggleAttribute('data-editor-keyboard-inset', viewportInset > 0);
-  #|     document[Symbol.for('ourdocs.blocks.input.v1')]?.keyboardViewport?.(id, viewportInset > 80);
+  #|     const keyboardBottom=keyboardBounds?.height?Math.min(layoutHeight,keyboardBounds.top):layoutHeight;
+  #|     const bottom=Math.min(visualBottom,keyboardBottom);
+  #|     const effectiveInset=Math.max(0,layoutHeight-bottom);
+  #|     set(root, '--editor-viewport-inset', `${effectiveInset}px`);
+  #|     root.toggleAttribute('data-editor-keyboard-inset', effectiveInset > 0);
+  #|     document[Symbol.for('ourdocs.blocks.input.v1')]?.keyboardViewport?.(id, effectiveInset > 80);
+  #|     if(keyboardToolbar?.matches(':popover-open')){
+  #|       const toolbarHeight=keyboardToolbar.getBoundingClientRect().height;
+  #|       const toolbarTop=bottom-toolbarHeight;
+  #|       set(keyboardToolbar,'left','0px');set(keyboardToolbar,'right','68px');
+  #|       set(keyboardToolbar,'top',`${toolbarTop}px`);set(keyboardToolbar,'bottom','auto');
+  #|       if(keyboardControls?.matches(':popover-open')){
+  #|         const toggle=keyboardControls.querySelector('[data-mobile-keyboard-toggle]');
+  #|         const toggleHeight=toggle?.getBoundingClientRect().height||48;
+  #|         set(keyboardControls,'top',`${Math.max(visualTop,toolbarTop-toggleHeight-8)}px`);
+  #|         set(keyboardControls,'bottom','auto');
+  #|       }
+  #|     }
+  #|     if(keyboardOpen&&entry&&!entry.keyboardVisible&&effectiveInset>80&&
+  #|         (document.activeElement===owner||document[Symbol.for('ourdocs.blocks.context.v1')]?.ownsFocus?.(owner))) {
+  #|       document[Symbol.for('ourdocs.blocks.input.v1')]?.keyboardViewport?.(id,true);
+  #|     }
   #|   }
   #|   if(!owner||!state||state.readOnly||state.composing||!panel){anchor?.remove();anchor=null;return;}
   #|   const results = panel.querySelector('[data-emoji-results]');
