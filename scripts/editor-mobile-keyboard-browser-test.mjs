@@ -76,6 +76,7 @@ try {
       ?.dataset.mobileKeyboardOpen === 'true');
   const toolbar = editor.locator('[data-mobile-keyboard-toolbar]');
   assert.equal(await toolbar.evaluate(element => getComputedStyle(element).display), 'flex');
+  assert.equal(await toolbar.evaluate(element => element.matches(':popover-open')), true);
   await page.waitForTimeout(1300);
   assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
   await page.evaluate(() => {
@@ -99,6 +100,16 @@ try {
       inset: await editor.locator('[data-editor-chrome]').getAttribute('style'),
     }),
   );
+  const toolbarBeforeAncestorMove = await toolbar.boundingBox();
+  await editor.locator('.editor-composition').evaluate(element => {
+    element.style.transform = 'translateY(-96px)';
+  });
+  const toolbarAfterAncestorMove = await toolbar.boundingBox();
+  assert.ok(toolbarBeforeAncestorMove && toolbarAfterAncestorMove &&
+    Math.abs(toolbarBeforeAncestorMove.y - toolbarAfterAncestorMove.y) < 1);
+  await editor.locator('.editor-composition').evaluate(element => {
+    element.style.removeProperty('transform');
+  });
   await page.waitForFunction(() => {
     const surface = document.querySelector('[data-editor-panel="editor.left"] .blocks-surface');
     const caret = surface?.parentElement.querySelector('[data-blocks-caret]');
@@ -186,13 +197,14 @@ try {
     focused: true,
   });
   assert.deepEqual(errors, []);
-  console.log('Mobile keyboard controls passed (10 assertions; Chromium).');
+  console.log('Mobile keyboard controls passed (12 assertions; Chromium).');
 } finally {
   await context.close();
   await browser.close();
-  if (preview) {
+  if (preview && preview.exitCode === null && preview.signalCode === null) {
+    const stopped = once(preview, 'exit');
     preview.kill('SIGTERM');
     const timeout = setTimeout(() => preview.kill('SIGKILL'), 5000);
-    try { await once(preview, 'exit'); } finally { clearTimeout(timeout); }
+    try { await stopped; } finally { clearTimeout(timeout); }
   }
 }
