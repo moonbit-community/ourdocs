@@ -31,9 +31,14 @@ await context.addInitScript(() => {
   Object.defineProperty(window, 'EditContext', { value: undefined, configurable: true });
   const viewport = window.visualViewport;
   const originalHeight = viewport.height;
+  const originalOffsetTop = viewport.offsetTop;
   Object.defineProperty(viewport, 'height', {
     configurable: true,
     get: () => window.__simulatedViewportHeight ?? originalHeight,
+  });
+  Object.defineProperty(viewport, 'offsetTop', {
+    configurable: true,
+    get: () => window.__simulatedViewportOffsetTop ?? originalOffsetTop,
   });
 });
 
@@ -103,6 +108,13 @@ try {
       inset: await editor.locator('[data-editor-chrome]').getAttribute('style'),
     }),
   );
+  await page.evaluate(() => {
+    window.__simulatedViewportOffsetTop = 24;
+    window.visualViewport.dispatchEvent(new Event('scroll'));
+  });
+  await page.waitForTimeout(80);
+  const toolbarAfterViewportPan = await toolbar.boundingBox();
+  assert.ok(toolbarAfterViewportPan && Math.abs(toolbarAfterViewportPan.y + toolbarAfterViewportPan.height - 524) < 1);
   const caretTapTarget = await surface.evaluate(element => {
     const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
     const current = entry.state.leaves.find(leaf => entry.state.focus <= leaf.start + leaf.text.length);
@@ -160,23 +172,22 @@ try {
     return caret && toolbar && !caret.hidden &&
       caret.getBoundingClientRect().bottom <= toolbar.getBoundingClientRect().top;
   });
-  await editor.evaluate(element => {
+  const scrollport = editor.locator('.editor-composition');
+  await scrollport.evaluate(element => {
     element.setAttribute('data-editor-scrollport', '');
-    element.style.height = '300px';
+    element.style.height = '240px';
     element.style.overflow = 'auto';
     element.scrollTop = 0;
   });
-  await page.waitForTimeout(100);
-  await editor.evaluate(element => { element.style.height = '200px'; });
-  await page.waitForFunction(() => {
-    const panel = document.querySelector('[data-editor-panel="editor.left"]');
-    const caret = panel?.querySelector('.blocks-surface')?.parentElement.querySelector('[data-blocks-caret]');
-    const pane = panel?.closest('[data-editor-scrollport]');
-    const bounds = pane?.getBoundingClientRect();
-    const caretBounds = caret?.getBoundingClientRect();
-    return !!pane && pane.scrollTop > 0 && !!caretBounds &&
-      caretBounds.top >= bounds.top && caretBounds.bottom <= bounds.bottom;
-  });
+  for (let index = 0; index < 4; index++) {
+    await scrollport.evaluate(element => { element.scrollTop += 40; });
+    await page.waitForTimeout(50);
+  }
+  const scrollBeforeSettle = await scrollport.evaluate(element => element.scrollTop);
+  await page.waitForTimeout(500);
+  const scrollAfterSettle = await scrollport.evaluate(element => element.scrollTop);
+  assert.ok(scrollAfterSettle >= scrollBeforeSettle - 1,
+    `caret reveal pulled the editor back from ${scrollBeforeSettle} to ${scrollAfterSettle}`);
   assert.deepEqual(
     await toolbar.locator('button').evaluateAll(buttons =>
       buttons.map(button => button.getAttribute('aria-label'))),

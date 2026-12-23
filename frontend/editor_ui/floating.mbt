@@ -126,13 +126,15 @@ extern "js" fn attach_floating(
   #|     else if(root.dataset.mobileKeyboardOpen!=='true'&&keyboardToolbar.matches(':popover-open'))keyboardToolbar.hidePopover();
   #|   }
   #|   if (root && mobileKeyboard.matches) {
-  #|     const visualInset = viewport ? Math.max(0, innerHeight - viewport.offsetTop - viewport.height) : 0;
   #|     const entry=document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id);
+  #|     const visualInset=viewport?Math.max(0,innerHeight-viewport.offsetTop-viewport.height):0;
+  #|     const keyboardBounds=virtualKeyboard?.boundingRect;
+  #|     const keyboardInset=keyboardBounds?.height?Math.max(0,innerHeight-keyboardBounds.top):0;
   #|     const dynamicViewportInset=entry?.keyboardEnabled&&entry.keyboardViewportBaseline?Math.max(0,entry.keyboardViewportBaseline-innerHeight):0;
-  #|     const bottom = Math.max(visualInset, dynamicViewportInset, virtualKeyboard?.boundingRect?.height || 0);
-  #|     set(root, '--editor-viewport-inset', `${bottom}px`);
-  #|     root.toggleAttribute('data-editor-keyboard-inset', bottom > 0);
-  #|     document[Symbol.for('ourdocs.blocks.input.v1')]?.keyboardViewport?.(id, bottom > 80);
+  #|     const viewportInset=Math.max(visualInset,keyboardInset,dynamicViewportInset);
+  #|     set(root, '--editor-viewport-inset', `${viewportInset}px`);
+  #|     root.toggleAttribute('data-editor-keyboard-inset', viewportInset > 0);
+  #|     document[Symbol.for('ourdocs.blocks.input.v1')]?.keyboardViewport?.(id, viewportInset > 80);
   #|   }
   #|   if(!owner||!state||state.readOnly||state.composing||!panel){anchor?.remove();anchor=null;return;}
   #|   const results = panel.querySelector('[data-emoji-results]');

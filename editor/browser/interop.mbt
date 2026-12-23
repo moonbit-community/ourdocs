@@ -364,7 +364,8 @@ extern "js" fn register(
   #|      const viewLeft = viewport?.offsetLeft ?? 0, viewTop = viewport?.offsetTop ?? 0;
   #|      const viewRight = viewLeft + (viewport?.width ?? document.documentElement.clientWidth);
   #|      const visualBottom = viewTop + (viewport?.height ?? document.documentElement.clientHeight);
-  #|      const keyboardBottom = innerHeight - (navigator.virtualKeyboard?.boundingRect?.height ?? 0);
+  #|      const keyboardBounds=navigator.virtualKeyboard?.boundingRect;
+  #|      const keyboardBottom=keyboardBounds?.height?keyboardBounds.top:innerHeight;
   #|      const chrome=document.querySelector(`[data-editor-chrome="${entry.id}"]`);
   #|      const mobileToolbar=chrome?.querySelector('[data-mobile-keyboard-toolbar]:popover-open');
   #|      const mobileInset=parseFloat(chrome?.style.getPropertyValue('--editor-viewport-inset'))||0;
@@ -2178,7 +2179,6 @@ extern "js" fn register(
   #|          if (event.pointerId === drag?.id || event.pointerId === mousePointer) endSelection();
   #|        }, options);
   #|        const resize = new ResizeObserver(() => {
-  #|          if(entry.keyboardEnabled&&(document.activeElement===element||manager.context?.ownsFocus?.(element)))requestCaretReveal(entry);
   #|          schedule(entry);
   #|        });
   #|        resize.observe(element);
@@ -2212,7 +2212,6 @@ extern "js" fn register(
   #|          if (covered) {
   #|            host.style.setProperty('--blocks-viewport-inset', covered + 'px');
   #|          } else host.style.removeProperty('--blocks-viewport-inset');
-  #|          if(entry.keyboardEnabled&&(document.activeElement===element||manager.context?.ownsFocus?.(element)))requestCaretReveal(entry);
   #|          schedule(entry);
   #|        };
   #|        window.visualViewport?.addEventListener('resize', resizeViewport, options);
@@ -2341,7 +2340,7 @@ extern "js" fn register(
   #|    manager.keyboardViewport = (id, visible) => {
   #|      const entry=manager.entries.get(id);if(!entry?.element)return;
   #|      const wasVisible=!!entry.keyboardVisible;entry.keyboardVisible=visible;
-  #|      if(visible&&(document.activeElement===entry.element||manager.context?.ownsFocus?.(entry.element)))requestCaretReveal(entry);
+  #|      if(visible&&!wasVisible&&(document.activeElement===entry.element||manager.context?.ownsFocus?.(entry.element)))requestCaretReveal(entry);
   #|      if(visible||!wasVisible||!entry.keyboardEnabled)return;
   #|      entry.keyboardEnabled=false;entry.element.inputMode='none';if(manager.context?.input)manager.context.input.inputMode='none';
   #|      const root=document.querySelector(`[data-editor-chrome="${id}"]`);if(root)root.dataset.mobileKeyboardOpen='false';
