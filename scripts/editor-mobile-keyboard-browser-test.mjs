@@ -48,6 +48,9 @@ try {
   const toggle = editor.locator('[data-mobile-keyboard-toggle]');
   await surface.waitFor();
   await surface.click({ force: true });
+  await page.waitForFunction(() =>
+    document.querySelector('[data-editor-panel="editor.left"] .editor-mobile-keyboard-controls')
+      ?.matches(':popover-open'));
 
   const closed = await surface.evaluate(element => {
     const context = document[Symbol.for('ourdocs.blocks.context.v1')];
@@ -101,12 +104,16 @@ try {
     }),
   );
   const toolbarBeforeAncestorMove = await toolbar.boundingBox();
+  const toggleBeforeAncestorMove = await toggle.boundingBox();
   await editor.locator('.editor-composition').evaluate(element => {
     element.style.transform = 'translateY(-96px)';
   });
   const toolbarAfterAncestorMove = await toolbar.boundingBox();
+  const toggleAfterAncestorMove = await toggle.boundingBox();
   assert.ok(toolbarBeforeAncestorMove && toolbarAfterAncestorMove &&
     Math.abs(toolbarBeforeAncestorMove.y - toolbarAfterAncestorMove.y) < 1);
+  assert.ok(toggleBeforeAncestorMove && toggleAfterAncestorMove &&
+    Math.abs(toggleBeforeAncestorMove.y - toggleAfterAncestorMove.y) < 1);
   await editor.locator('.editor-composition').evaluate(element => {
     element.style.removeProperty('transform');
   });

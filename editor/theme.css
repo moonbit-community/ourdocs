@@ -1430,12 +1430,13 @@ html.editor-resizing-table [data-hover-affordance]:not([data-hover-pinned=true])
 
 
 @media (max-width: 820px) and (pointer: coarse) {
-    [data-editor-chrome][data-mobile-editor-focused="true"] .editor-mobile-keyboard-controls { display:block; position:fixed; z-index:102; inset-inline-end:12px; inset-block-end:calc(16px + env(safe-area-inset-bottom)); }
+    .editor-mobile-keyboard-controls { display:none; position:fixed; z-index:102; inset:auto 12px calc(16px + env(safe-area-inset-bottom)) auto; inline-size:max-content; margin:0; padding:0; border:0; overflow:visible; color:inherit; background:transparent; }
+    .editor-mobile-keyboard-controls:popover-open { display:block; }
+    .editor-mobile-keyboard-controls[data-mobile-keyboard-open="true"] { inset-block-end:calc(var(--editor-viewport-inset, 0px) + 68px + env(safe-area-inset-bottom)); }
     .editor-mobile-keyboard-toggle { display:grid; place-items:center; inline-size:48px; block-size:48px; padding:0; border:1px solid var(--editor-chrome-border); border-radius:50%; color:var(--blocks-accent); background:var(--ui-overlay-background); box-shadow:var(--ui-overlay-shadow); touch-action:manipulation; }
     .editor-mobile-keyboard-toggle .editor-glyph { inline-size:22px; block-size:22px; }
     .editor-mobile-keyboard-toolbar { display:none; position:fixed; z-index:101; inset:auto 0 var(--editor-viewport-inset, 0px); margin:0; border:0; inline-size:auto; max-inline-size:none; align-items:center; justify-content:center; gap:2px; min-block-size:52px; padding:4px max(6px,env(safe-area-inset-left)) max(4px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-right)); border-block-start:1px solid var(--editor-chrome-border); color:var(--blocks-ink); background:var(--ui-overlay-background); box-shadow:0 -4px 16px #17203312; }
     .editor-mobile-keyboard-toolbar:popover-open { display:flex; }
-    [data-editor-chrome][data-mobile-keyboard-open="true"] .editor-mobile-keyboard-toolbar { display:flex; }
     [data-editor-chrome][data-mobile-keyboard-open="true"] .editor-formatting-stack[data-positioning="docked"] { display:none; }
     .editor-mobile-keyboard-toolbar .editor-tool { min-inline-size:var(--ui-touch-target); min-block-size:var(--ui-touch-target); padding-inline:8px; }
     .editor-mobile-keyboard-toolbar .editor-tool-divider { flex:none; }

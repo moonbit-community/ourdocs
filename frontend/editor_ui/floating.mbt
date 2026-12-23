@@ -113,6 +113,12 @@ extern "js" fn attach_floating(
   #|   placeRail(owner,root,state,scrolling);
   #|   refreshDragSourcePreview();
   #|   const panel=root?.querySelector('[data-floating-panel]');
+  #|   const keyboardControls=root?.querySelector('.editor-mobile-keyboard-controls');
+  #|   if(keyboardControls&&mobileKeyboard.matches&&typeof keyboardControls.showPopover==='function'){
+  #|     if(!keyboardControls.hasAttribute('popover'))keyboardControls.setAttribute('popover','manual');
+  #|     if(root.dataset.mobileEditorFocused==='true'&&!keyboardControls.matches(':popover-open'))keyboardControls.showPopover();
+  #|     else if(root.dataset.mobileEditorFocused!=='true'&&keyboardControls.matches(':popover-open'))keyboardControls.hidePopover();
+  #|   }
   #|   const keyboardToolbar=root?.querySelector('[data-mobile-keyboard-toolbar]');
   #|   if(keyboardToolbar&&mobileKeyboard.matches&&typeof keyboardToolbar.showPopover==='function'){
   #|     if(!keyboardToolbar.hasAttribute('popover'))keyboardToolbar.setAttribute('popover','manual');
