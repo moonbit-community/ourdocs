@@ -421,12 +421,7 @@ fn update_chrome(
           } else {
             state.focused
           },
-          keyboard_open: if event.kind == "blur" &&
-            !chrome_owns_focus(editor.id) {
-            false
-          } else {
-            state.keyboard_open
-          },
+          keyboard_open: state.keyboard_open,
           surface: next,
           emoji_category: if next is EmojiInput(_, _, _, _) &&
             !(state.surface is EmojiInput(_, _, _, _)) {

@@ -1661,7 +1661,7 @@ extern "js" fn register(
   #|      });
   #|    }
   #|    manager.register = (id, initial, callback, clipboard, pasteImages, dropFiles, beginTextMove, syntax, bindPreviews, makeDropIndicator) => {
-  #|      const entry = { id, syntax, pasteImages, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [], inputLocks:new Set(), inputRestore:null, keyboardEnabled:matchMedia('(max-width: 820px) and (pointer: coarse)').matches, keyboardVisible:false };
+  #|      const entry = { id, syntax, pasteImages, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [], inputLocks:new Set(), inputRestore:null, keyboardEnabled:matchMedia('(max-width: 820px) and (pointer: coarse)').matches, keyboardVisible:false, keyboardViewportBaseline:0, surfaceTapAt:0, focusRecoveryTimer:0 };
   #|      manager.entries.set(id, entry);
   #|      syntax.sync(entry.state.leaves);
   #|      if (!available()) return entry;
@@ -1834,6 +1834,11 @@ extern "js" fn register(
   #|        const updateFocus = () => {
   #|            if(entry.disposed||entry.inputLocks.size)return;
   #|            if (document.activeElement === element || handles.includes(document.activeElement) || manager.context.ownsFocus?.(element)) return;
+  #|            const tapRecovery=entry.surfaceTapAt+500-performance.now();
+  #|            if(entry.keyboardEnabled&&tapRecovery>0){
+  #|              if(!entry.focusRecoveryTimer)entry.focusRecoveryTimer=setTimeout(()=>{entry.focusRecoveryTimer=0;updateFocus();},tapRecovery);
+  #|              return;
+  #|            }
   #|            cancelTap();
   #|            stopHandle();
   #|            endSelection();
@@ -1846,8 +1851,6 @@ extern "js" fn register(
   #|            // The toolbar and its forms still own this editor's selection.
   #|            // Preserve visible ranges while swatches receive keyboard focus.
   #|            if(chromeOwnsFocus(entry)){schedule(entry);return;}
-  #|            const mobileKeyboard=matchMedia('(max-width: 820px) and (pointer: coarse)').matches;
-  #|            if(mobileKeyboard){entry.keyboardEnabled=false;element.inputMode='none';if(manager.context?.input)manager.context.input.inputMode='none';}
   #|            clearBlockSelection(entry);
   #|            touchSelection = false;
   #|            entry.paintTouchHandles(false);
@@ -2076,6 +2079,7 @@ extern "js" fn register(
   #|            // A swipe can start on text. Leave focus and selection alone until a tap ends.
   #|            mousePointer = null;
   #|            if (event.isPrimary && !entry.inputLocks.size) {
+  #|              if(entry.keyboardEnabled){entry.surfaceTapAt=performance.now();event.preventDefault();}
   #|              touchTap = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp };
   #|            }
   #|            return;
@@ -2143,11 +2147,16 @@ extern "js" fn register(
   #|              event.timeStamp - lastTap.time <= 300 && tapDistance(event, lastTap) <= 24;
   #|            lastTap = text && !doubleTap ? { ...tap, time: event.timeStamp, block: target.dataset.blockId } : null;
   #|            touchSelection = !!doubleTap;
+  #|            entry.surfaceTapAt=performance.now();
   #|            element.dispatchEvent(new CustomEvent('ourdocs-touch-tap', {
   #|              bubbles: true,
   #|              detail: event.target.closest('[data-table-cell]'),
   #|            }));
   #|            beginSelection(event, event.pointerId, doubleTap ? 2 : 1, false);
+  #|            if(entry.keyboardEnabled)setTimeout(()=>{
+  #|              if(entry.disposed||!entry.keyboardEnabled||!element.isConnected)return;
+  #|              manager.focus(id);manager.context?.focus?.();requestCaretReveal(entry);
+  #|            },40);
   #|            schedule(entry);
   #|          }
   #|          if (event.pointerId !== drag?.id && event.pointerId !== mousePointer) return;
@@ -2320,6 +2329,7 @@ extern "js" fn register(
   #|    manager.toggleKeyboard = id => {
   #|      const entry=manager.entries.get(id);if(!entry?.element||entry.inputLocks.size||isReadOnly(entry))return;
   #|      const open=!entry.keyboardEnabled;entry.keyboardEnabled=open;
+  #|      entry.keyboardViewportBaseline=open?innerHeight:0;
   #|      if(!open)entry.keyboardVisible=false;
   #|      const mode=open?'text':'none',contextInput=manager.context?.input;
   #|      entry.element.inputMode=mode;if(contextInput)contextInput.inputMode=mode;

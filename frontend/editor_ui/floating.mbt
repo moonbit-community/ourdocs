@@ -127,7 +127,9 @@ extern "js" fn attach_floating(
   #|   }
   #|   if (root && mobileKeyboard.matches) {
   #|     const visualInset = viewport ? Math.max(0, innerHeight - viewport.offsetTop - viewport.height) : 0;
-  #|     const bottom = Math.max(visualInset, virtualKeyboard?.boundingRect?.height || 0);
+  #|     const entry=document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id);
+  #|     const dynamicViewportInset=entry?.keyboardEnabled&&entry.keyboardViewportBaseline?Math.max(0,entry.keyboardViewportBaseline-innerHeight):0;
+  #|     const bottom = Math.max(visualInset, dynamicViewportInset, virtualKeyboard?.boundingRect?.height || 0);
   #|     set(root, '--editor-viewport-inset', `${bottom}px`);
   #|     root.toggleAttribute('data-editor-keyboard-inset', bottom > 0);
   #|     document[Symbol.for('ourdocs.blocks.input.v1')]?.keyboardViewport?.(id, bottom > 80);

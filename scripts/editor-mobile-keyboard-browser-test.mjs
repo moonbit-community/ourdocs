@@ -103,6 +103,42 @@ try {
       inset: await editor.locator('[data-editor-chrome]').getAttribute('style'),
     }),
   );
+  const caretTapTarget = await surface.evaluate(element => {
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
+    const current = entry.state.leaves.find(leaf => entry.state.focus <= leaf.start + leaf.text.length);
+    const toolbarTop = document.querySelector('[data-mobile-keyboard-toolbar]').getBoundingClientRect().top;
+    const candidate = [...element.querySelectorAll('[data-block-id]')]
+      .filter(block => block.dataset.blockId !== current.id)
+      .map(block => ({ block, rect: block.getBoundingClientRect() }))
+      .filter(({ rect }) => rect.top >= 0 && rect.bottom < toolbarTop)
+      .at(-1);
+    if (!candidate) return null;
+    return {
+      id: candidate.block.dataset.blockId,
+      x: candidate.rect.left + Math.min(36, candidate.rect.width / 2),
+      y: candidate.rect.top + candidate.rect.height / 2,
+    };
+  });
+  assert.ok(caretTapTarget, 'another block is visible above the keyboard toolbar');
+  const previousCaretBlock = await surface.evaluate(element => {
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
+    return entry.state.leaves.find(leaf => entry.state.focus <= leaf.start + leaf.text.length).id;
+  });
+  await page.touchscreen.tap(
+    caretTapTarget.x,
+    caretTapTarget.y,
+  );
+  await page.waitForTimeout(650);
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  assert.notEqual(await surface.evaluate(element => {
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
+    return entry.state.leaves.find(leaf => entry.state.focus <= leaf.start + leaf.text.length).id;
+  }), previousCaretBlock);
+  assert.equal(await surface.evaluate(element =>
+    document.activeElement === element &&
+    element.shadowRoot.activeElement?.tagName === 'TEXTAREA'), true);
+  assert.equal(await toolbar.evaluate(element => element.matches(':popover-open')), true);
+  assert.equal(await toggle.evaluate(element => element.closest('.editor-mobile-keyboard-controls').matches(':popover-open')), true);
   const toolbarBeforeAncestorMove = await toolbar.boundingBox();
   const toggleBeforeAncestorMove = await toggle.boundingBox();
   await editor.locator('.editor-composition').evaluate(element => {
