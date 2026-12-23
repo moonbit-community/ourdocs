@@ -2166,8 +2166,13 @@ extern "js" fn register(
   #|          if (event.pointerId === touchTap?.id) cancelTap();
   #|          if (event.pointerId === drag?.id || event.pointerId === mousePointer) endSelection();
   #|        }, options);
-  #|        const resize = new ResizeObserver(() => schedule(entry));
+  #|        const resize = new ResizeObserver(() => {
+  #|          if(entry.keyboardEnabled&&(document.activeElement===element||manager.context?.ownsFocus?.(element)))requestCaretReveal(entry);
+  #|          schedule(entry);
+  #|        });
   #|        resize.observe(element);
+  #|        const editorScrollport=element.closest('[data-editor-scrollport]');
+  #|        if(editorScrollport)resize.observe(editorScrollport);
   #|        const mutation = new MutationObserver(records => {
   #|          renderInlineMath(element);
   #|          if(records.every(record=>{
@@ -2195,8 +2200,8 @@ extern "js" fn register(
   #|            ? Math.max(0, Math.min(innerHeight, pane.getBoundingClientRect().bottom) - viewport.offsetTop - viewport.height) : 0;
   #|          if (covered) {
   #|            host.style.setProperty('--blocks-viewport-inset', covered + 'px');
-  #|            if (document.activeElement === element || manager.context?.ownsFocus?.(element)) requestCaretReveal(entry);
   #|          } else host.style.removeProperty('--blocks-viewport-inset');
+  #|          if(entry.keyboardEnabled&&(document.activeElement===element||manager.context?.ownsFocus?.(element)))requestCaretReveal(entry);
   #|          schedule(entry);
   #|        };
   #|        window.visualViewport?.addEventListener('resize', resizeViewport, options);

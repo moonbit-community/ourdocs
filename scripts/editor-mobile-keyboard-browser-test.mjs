@@ -104,6 +104,23 @@ try {
     const caret = surface?.parentElement.querySelector('[data-blocks-caret]');
     return caret && !caret.hidden && caret.getBoundingClientRect().bottom <= 500;
   });
+  await editor.evaluate(element => {
+    element.setAttribute('data-editor-scrollport', '');
+    element.style.height = '300px';
+    element.style.overflow = 'auto';
+    element.scrollTop = 0;
+  });
+  await page.waitForTimeout(100);
+  await editor.evaluate(element => { element.style.height = '200px'; });
+  await page.waitForFunction(() => {
+    const panel = document.querySelector('[data-editor-panel="editor.left"]');
+    const caret = panel?.querySelector('.blocks-surface')?.parentElement.querySelector('[data-blocks-caret]');
+    const pane = panel?.closest('[data-editor-scrollport]');
+    const bounds = pane?.getBoundingClientRect();
+    const caretBounds = caret?.getBoundingClientRect();
+    return !!pane && pane.scrollTop > 0 && !!caretBounds &&
+      caretBounds.top >= bounds.top && caretBounds.bottom <= bounds.bottom;
+  });
   assert.deepEqual(
     await toolbar.locator('button').evaluateAll(buttons =>
       buttons.map(button => button.getAttribute('aria-label'))),
