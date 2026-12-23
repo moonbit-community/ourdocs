@@ -967,12 +967,12 @@ extern "js" fn register(
   #|      if (manager.context.detach) manager.context.detach(entry.element);
   #|      else entry.element.editContext = null;
   #|    };
-  #|    const activate = entry => {
+  #|    const activate = (entry, focus = true) => {
   #|      if(entry.inputLocks.size)return;
   #|      if (manager.active === entry) {
   #|        if(!entry.state.readOnly&&manager.attached!==entry){manager.attached=entry;attachContext(entry);}
   #|        updateContext(entry);
-  #|        if (!entry.state.readOnly) manager.context.focus?.();
+  #|        if (focus && !entry.state.readOnly) manager.context.focus?.();
   #|        schedule(entry);
   #|        return;
   #|      }
@@ -1661,7 +1661,7 @@ extern "js" fn register(
   #|      });
   #|    }
   #|    manager.register = (id, initial, callback, clipboard, pasteImages, dropFiles, beginTextMove, syntax, bindPreviews, makeDropIndicator) => {
-  #|      const entry = { id, syntax, pasteImages, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [], inputLocks:new Set(), inputRestore:null, keyboardEnabled:matchMedia('(max-width: 820px) and (pointer: coarse)').matches, keyboardVisible:false, keyboardViewportBaseline:0, surfaceTapAt:0, focusRecoveryTimer:0 };
+  #|      const entry = { id, syntax, pasteImages, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [], inputLocks:new Set(), inputRestore:null, keyboardEnabled:matchMedia('(max-width: 820px) and (pointer: coarse)').matches, keyboardVisible:false, keyboardViewportBaseline:0 };
   #|      manager.entries.set(id, entry);
   #|      syntax.sync(entry.state.leaves);
   #|      if (!available()) return entry;
@@ -1834,11 +1834,6 @@ extern "js" fn register(
   #|        const updateFocus = () => {
   #|            if(entry.disposed||entry.inputLocks.size)return;
   #|            if (document.activeElement === element || handles.includes(document.activeElement) || manager.context.ownsFocus?.(element)) return;
-  #|            const tapRecovery=entry.surfaceTapAt+500-performance.now();
-  #|            if(entry.keyboardEnabled&&tapRecovery>0){
-  #|              if(!entry.focusRecoveryTimer)entry.focusRecoveryTimer=setTimeout(()=>{entry.focusRecoveryTimer=0;updateFocus();},tapRecovery);
-  #|              return;
-  #|            }
   #|            cancelTap();
   #|            stopHandle();
   #|            endSelection();
@@ -1913,7 +1908,8 @@ extern "js" fn register(
   #|          const source = panel.closest('[data-mermaid-layout="preview"]')?.querySelector('.blocks-code-block');
   #|          const leaf = source && entry.state.leaves.find(leaf => leaf.id === source.dataset.blockId);
   #|          if (!leaf) return;
-  #|          element.focus({ preventScroll: true });
+  #|          const inputAlreadyFocused=manager.context?.ownsFocus?manager.context.ownsFocus(element):document.activeElement===element;
+  #|          if(!inputAlreadyFocused)element.focus({ preventScroll: true });
   #|          activate(entry);
   #|          selectPreview(entry, leaf);
   #|        }, options);
@@ -1958,7 +1954,7 @@ extern "js" fn register(
   #|          return !!last && y > last.getBoundingClientRect().bottom && matchesRender(entry);
   #|        };
   #|        const trailingAllowed = event => !entry.state.readOnly && !entry.state.composing && !manager.composing && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && !document.documentElement.classList.contains('editor-is-dragging');
-  #|        let drag = null, mousePointer = null;
+  #|        let drag = null, mousePointer = null, touchMouseFocus = null;
   #|        entry.isSelectingWithMouse = () => drag?.mouse === true;
   #|        const endSelection = () => {
   #|          const finished = drag;
@@ -1976,8 +1972,9 @@ extern "js" fn register(
   #|            ? annotationAt(entry, event.target, event.clientX, event.clientY)
   #|            : null;
   #|          const trailing = clicks === 1 && trailingAllowed(event) && trailingHit(event.clientX, event.clientY);
-  #|          element.focus({ preventScroll: true });
-  #|          activate(entry);
+  #|          const inputAlreadyFocused=manager.context?.ownsFocus?manager.context.ownsFocus(element):document.activeElement===element;
+  #|          if(!inputAlreadyFocused)element.focus({ preventScroll: true });
+  #|          activate(entry, !inputAlreadyFocused);
   #|          const offset = clickedAtom?.start??offsetAt(entry, event.clientX, event.clientY);
   #|          let anchor = event.shiftKey ? entry.codeSelectionAnchor ?? entry.state.anchor : offset;
   #|          let focus = offset;
@@ -2079,7 +2076,7 @@ extern "js" fn register(
   #|            // A swipe can start on text. Leave focus and selection alone until a tap ends.
   #|            mousePointer = null;
   #|            if (event.isPrimary && !entry.inputLocks.size) {
-  #|              if(entry.keyboardEnabled){entry.surfaceTapAt=performance.now();event.preventDefault();}
+  #|              touchMouseFocus=entry.keyboardEnabled?performance.now()+700:0;
   #|              touchTap = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp };
   #|            }
   #|            return;
@@ -2096,13 +2093,18 @@ extern "js" fn register(
   #|        element.addEventListener('mousedown', event => {
   #|          if(event.target.closest?.('.blocks-image button,.blocks-attachment button,.blocks-todo-control,.blocks-todo-due,[data-heading-toggle],[data-table-block-handle]'))return;
   #|          if(event.target.closest?.(codeChrome))return;
+  #|          if(touchMouseFocus&&performance.now()<touchMouseFocus&&entry.keyboardEnabled){event.preventDefault();touchMouseFocus=0;return;}
+  #|          touchMouseFocus=0;
   #|          if (event.button !== 0 || mousePointer === null) return;
   #|          event.preventDefault();
   #|          beginSelection(event, mousePointer, event.detail);
   #|          mousePointer = null;
   #|        }, options);
   #|        element.addEventListener('pointermove', event => {
-  #|          if (event.pointerId === touchTap?.id && tapDistance(event, touchTap) > 9) cancelTap();
+  #|          if (event.pointerId === touchTap?.id && tapDistance(event, touchTap) > 9) {
+  #|            cancelTap();
+  #|            touchMouseFocus=0;
+  #|          }
   #|          element.toggleAttribute('data-trailing-hover', !event.buttons && trailingAllowed(event) && trailingHit(event.clientX,event.clientY));
   #|          element.toggleAttribute('data-annotation-hover', !event.buttons && !!annotationAt(entry, event.target, event.clientX, event.clientY));
   #|          if (!drag || event.pointerId !== drag.id) return;
@@ -2147,16 +2149,12 @@ extern "js" fn register(
   #|              event.timeStamp - lastTap.time <= 300 && tapDistance(event, lastTap) <= 24;
   #|            lastTap = text && !doubleTap ? { ...tap, time: event.timeStamp, block: target.dataset.blockId } : null;
   #|            touchSelection = !!doubleTap;
-  #|            entry.surfaceTapAt=performance.now();
   #|            element.dispatchEvent(new CustomEvent('ourdocs-touch-tap', {
   #|              bubbles: true,
   #|              detail: event.target.closest('[data-table-cell]'),
   #|            }));
   #|            beginSelection(event, event.pointerId, doubleTap ? 2 : 1, false);
-  #|            if(entry.keyboardEnabled)setTimeout(()=>{
-  #|              if(entry.disposed||!entry.keyboardEnabled||!element.isConnected)return;
-  #|              manager.focus(id);manager.context?.focus?.();requestCaretReveal(entry);
-  #|            },40);
+  #|            if(entry.keyboardEnabled)requestCaretReveal(entry);
   #|            schedule(entry);
   #|          }
   #|          if (event.pointerId !== drag?.id && event.pointerId !== mousePointer) return;
@@ -2218,7 +2216,7 @@ extern "js" fn register(
   #|          schedule(entry);
   #|        };
   #|        window.visualViewport?.addEventListener('resize', resizeViewport, options);
-  #|        window.visualViewport?.addEventListener('scroll', resizeViewport, options);
+  #|        window.visualViewport?.addEventListener('scroll', () => schedule(entry), options);
   #|        window.addEventListener('resize', () => { entry.syntax.schedule(); schedule(entry); }, options);
   #|        window.addEventListener('blur', () => { cancelTap(); stopHandle(); endSelection(); send(entry, 'blur'); schedule(entry); }, options);
   #|        window.addEventListener('focus', () => { if (document.activeElement === element) send(entry, 'focus'); schedule(entry); }, options);
