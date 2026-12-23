@@ -54,7 +54,11 @@ fn mobile_keyboard_controls(
         attrs=@html.Attrs::build()
           .role("toolbar")
           .aria_label(@i18n.text(language, "editor.mobileToolbar"))
-          .data_set("mobile-keyboard-toolbar", id),
+          .data_set("mobile-keyboard-toolbar", id)
+          .on_pointerdown(event => {
+            event.prevent_default()
+            @rabbita.none
+          }),
         [
           mobile_keyboard_tool(
             language,

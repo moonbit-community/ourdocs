@@ -365,7 +365,11 @@ extern "js" fn register(
   #|      const viewRight = viewLeft + (viewport?.width ?? document.documentElement.clientWidth);
   #|      const visualBottom = viewTop + (viewport?.height ?? document.documentElement.clientHeight);
   #|      const keyboardBottom = innerHeight - (navigator.virtualKeyboard?.boundingRect?.height ?? 0);
-  #|      const viewBottom = Math.min(visualBottom, keyboardBottom);
+  #|      const chrome=document.querySelector(`[data-editor-chrome="${entry.id}"]`);
+  #|      const mobileToolbar=chrome?.querySelector('[data-mobile-keyboard-toolbar]:popover-open');
+  #|      const mobileInset=parseFloat(chrome?.style.getPropertyValue('--editor-viewport-inset'))||0;
+  #|      const toolbarBottom=innerHeight-mobileInset-(mobileToolbar?.getBoundingClientRect().height||0);
+  #|      const viewBottom = Math.min(visualBottom, keyboardBottom, toolbarBottom);
   #|      // Inner scrollports move the caret before the outer ones measure it.
   #|      // Unbounded code blocks scroll horizontally on the source itself.
   #|      let caret = caretRect(entry, offset);

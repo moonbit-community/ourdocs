@@ -120,7 +120,9 @@ try {
   await page.waitForFunction(() => {
     const surface = document.querySelector('[data-editor-panel="editor.left"] .blocks-surface');
     const caret = surface?.parentElement.querySelector('[data-blocks-caret]');
-    return caret && !caret.hidden && caret.getBoundingClientRect().bottom <= 500;
+    const toolbar = document.querySelector('[data-editor-panel="editor.left"] [data-mobile-keyboard-toolbar]');
+    return caret && toolbar && !caret.hidden &&
+      caret.getBoundingClientRect().bottom <= toolbar.getBoundingClientRect().top;
   });
   await editor.evaluate(element => {
     element.setAttribute('data-editor-scrollport', '');
@@ -152,6 +154,8 @@ try {
     mode: element.inputMode,
   }));
   assert.deepEqual(afterFormat, { focused: true, mode: 'text' });
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  assert.equal(await toolbar.evaluate(element => element.matches(':popover-open')), true);
 
   await surface.focus();
   await page.keyboard.press('ControlOrMeta+End');
