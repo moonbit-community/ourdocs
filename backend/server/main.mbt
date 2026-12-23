@@ -99,6 +99,7 @@ async fn main {
   guard port > 0 && port <= 65535 else {
     fail("OURDOCS_PORT must be between 1 and 65535")
   }
+  let host = @env.get_env_var("OURDOCS_HOST").unwrap_or("127.0.0.1")
   let rooms = Rooms::new()
   let origin = @env.get_env_var("OURDOCS_ORIGIN").unwrap_or(
     "http://127.0.0.1:\{port}",
@@ -648,8 +649,8 @@ async fn main {
     })
   })
   defer app.close()
-  let server = @moonback.listen(host="127.0.0.1", port=port.to_uint16())
-  println("Ourdocs: http://127.0.0.1:\{port}")
+  let server = @moonback.listen(host~, port=port.to_uint16())
+  println("Ourdocs: \{origin}")
   @async.with_task_group() <| group => {
     if !(mail is Disabled) {
       group.spawn_bg(no_wait=true, () => account_mail_worker(db, mail, origin))
