@@ -72,6 +72,7 @@ fn icon(name : String) -> @html.Html {
     "moon" => "M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13z"
     "monitor" => "M3 4h18v13H3z M8 21h8 M12 17v4"
     "more" => "M5 12h.01 M12 12h.01 M19 12h.01"
+    "menu" => "M4 6h16 M4 12h16 M4 18h16"
     "trash" => "M3 6h18 M8 6V3h8v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7"
     "settings" =>
       "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1z"
