@@ -6,13 +6,15 @@ import { Script } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 import { katexAssets, writeKatexLicense } from './katex-assets.mjs';
 import { mermaidAssets, writeMermaidNotices } from './mermaid-assets.mjs';
+import { pdfAssets } from './pdf-assets.mjs';
+import { officeAssets } from './office-assets.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const syntaxPath = /^\/syntax\/v1\/[a-z-]+\.(js|mjs|wasm|scm)$/;
 const lazySyntaxPath = /^\/syntax\/languages\/[a-z-]+\.(wasm|scm)$/;
 
 // Development/build tooling only: publish an immutable, verified public shell.
-export async function shellAssets(destination) {
+export async function shellAssets(destination, { includeOffice = true } = {}) {
   const syntax = Object.entries(JSON.parse(await readFile(join(destination, 'syntax/v1/manifest.json'), 'utf8')));
   // Existing service workers accept at most 32 required syntax files.
   if (!syntax.length || syntax.length > 32 || syntax.some(([path]) => !syntaxPath.test(path))) {
@@ -31,14 +33,18 @@ export async function shellAssets(destination) {
   ];
   const math = await katexAssets();
   const mermaid = await mermaidAssets();
+  const pdf = await pdfAssets();
+  const office = includeOffice ? await officeAssets() : [];
   const required = [...appFiles, ...math.map(([path]) => path)];
   if (required.length > 64) throw new Error('Application shell exceeds the verified asset limit');
-  const paths = [...required, ...optional.map(([path]) => path), ...mermaid.map(([path]) => path)];
+  const paths = [...required, ...optional.map(([path]) => path), ...mermaid.map(([path]) => path), ...pdf.map(([path]) => path), ...office.map(([path]) => path)];
   const resources = new Map([
     ...await Promise.all([...appFiles, ...optional.map(([path]) => path)].map(async path =>
       [path, await readFile(join(destination, path))])),
     ...math,
     ...mermaid,
+    ...pdf,
+    ...office,
   ]);
   for (const [path, digest] of [...syntax, ...optional]) {
     if (hash(resources.get(path)) !== digest) throw new Error('Syntax digest mismatch for ' + path);

@@ -87,6 +87,7 @@ fn kind_value(kind : @core.TextKind) -> @yrs.Any {
       Image(_) => 8L
       Todo(_, _) | ScheduledTodo(_, _, _) => 9L
       MathBlock(_) => 11L
+      Attachment(_) => 12L
     },
   )
 }
@@ -168,6 +169,14 @@ fn math_block_attribute(kind : @core.TextKind) -> @yrs.Any {
 }
 
 ///|
+fn attachment_marker_attribute(kind : @core.TextKind) -> @yrs.Any {
+  match kind {
+    Attachment(attrs) => String(@json.to_json(attrs).stringify())
+    _ => Null
+  }
+}
+
+///|
 fn image_marker_attributes(kind : @core.TextKind) -> Array[(String, @yrs.Any)] {
   if kind is Image(attrs) {
     // Each display option has its own CRDT attribute so concurrent edits merge.
@@ -186,7 +195,9 @@ fn image_marker_attributes(kind : @core.TextKind) -> Array[(String, @yrs.Any)] {
 /// Minimum reader capability for the shared state, including ordered fragments.
 pub fn Session::required_schema(self : Session) -> Int32 {
   let items = entries(self.store)
-  if items.any(item => item.kind is @core.MathBlock(_)) {
+  if items.any(item => item.kind is Attachment(_)) {
+    16
+  } else if items.any(item => item.kind is @core.MathBlock(_)) {
     15
   } else if items.any(item => {
       item.runs.any(run => run.marks.any(mark => mark is Math(_)))
@@ -234,6 +245,7 @@ fn marker_attributes(
   [
     ("block-kind", kind_value(kind)),
     ("math-block-source", math_block_attribute(kind)),
+    ("attachment", attachment_marker_attribute(kind)),
     ..image_marker_attributes(kind),
     (
       "code-language",
@@ -296,6 +308,7 @@ fn inline_attributes(marks : Array[@core.Mark]) -> Array[(String, @yrs.Any)] {
     ("mention", Null),
     ("block-kind", Null),
     ("image", Null),
+    ("attachment", Null),
     ("math-block-source", Null),
     ("image-align-left", Null),
     ("image-hi-dpi", Null),
@@ -395,6 +408,8 @@ fn entries(store : Store) -> Array[Entry] {
           let mut image_align_left = false
           let mut image_hi_dpi = false
           let mut is_image = false
+          let mut is_attachment = false
+          let mut attachment : @core.AttachmentAttributes? = None
           let mut math_block_source = ""
           let mut checked = false
           let mut due : @core.TodoDue? = None
@@ -415,6 +430,11 @@ fn entries(store : Store) -> Array[Entry] {
               ("block-kind", Integer(9L)) => kind = Todo(false, 0)
               ("block-kind", Integer(10L)) => kind = Heading(4)
               ("block-kind", Integer(11L)) => kind = @core.MathBlock("")
+              ("block-kind", Integer(12L)) => is_attachment = true
+              ("attachment", String(value)) if value.length() <= 2048 =>
+                attachment = Some(@json.from_json(@json.parse(value))) catch {
+                  _ => None
+                }
               ("math-block-source", String(value)) => math_block_source = value
               ("todo-checked", Bool(value)) => checked = value
               ("todo-due", String(value)) if value.length() <= 256 =>
@@ -472,6 +492,14 @@ fn entries(store : Store) -> Array[Entry] {
                   None
                 },
               })
+            } else if is_attachment {
+              Attachment(
+                attachment.unwrap_or({
+                  attachment_id: "",
+                  filename: "",
+                  size: 0,
+                }),
+              )
             } else if kind.is_code() {
               @core.code_kind(language, filename, height~, display~)
             } else if kind.is_todo() {
@@ -1065,6 +1093,7 @@ fn apply_operation(
         let attributes = [
           ("block-kind", kind_value(kind)),
           ("math-block-source", math_block_attribute(kind)),
+          ("attachment", attachment_marker_attribute(kind)),
           (
             "todo-checked",
             if kind.is_todo() {

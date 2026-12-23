@@ -7,6 +7,7 @@ let en_messages : Map[String, String] = {
   "editor.todoListHint": "Track tasks with checkboxes",
   "editor.todoCheckbox": "Task",
   "editor.image": "Image",
+  "editor.attachment": "Attachment",
   "editor.imageHint": "Upload a PNG, JPEG or WebP image",
   "editor.divider": "Divider",
   "editor.dividerHint": "Separate sections with a horizontal line",

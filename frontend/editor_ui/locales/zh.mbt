@@ -7,6 +7,7 @@ let zh_messages : Map[String, String] = {
   "editor.todoListHint": "用复选框记录和完成任务",
   "editor.todoCheckbox": "待办任务",
   "editor.image": "图片",
+  "editor.attachment": "附件",
   "editor.imageHint": "上传 PNG、JPEG 或 WebP 图片",
   "editor.divider": "分割线",
   "editor.dividerHint": "用水平线分隔内容",

@@ -71,7 +71,7 @@ jobs:
           export OURDOCS_FFPROBE="$PWD/.preview/editor-ci-deps/root/usr/bin/ffprobe"
           export OURDOCS_IMAGE_LIBRARY_PATH="$(cat .preview/editor-ci-deps/library-path)"
           node --test scripts/attachment-api-test.mjs
-      - name: Test image blocks and collaborative uploads
+      - name: Test image and attachment blocks
         timeout-minutes: 5
         run: |
           export OURDOCS_FFMPEG="$PWD/.preview/editor-ci-deps/root/usr/bin/ffmpeg"
@@ -84,6 +84,7 @@ jobs:
           OURDOCS_FORCE_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/image-block-browser-test.mjs
           sh scripts/run-browser-ci.sh node scripts/image-paste-browser-test.mjs
           OURDOCS_FORCE_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/image-paste-browser-test.mjs
+          sh scripts/run-browser-ci.sh node scripts/attachment-block-browser-test.mjs
           sh scripts/run-browser-ci.sh node scripts/image-viewer-browser-test.mjs
           OURDOCS_FORCE_FALLBACK=1 sh scripts/run-browser-ci.sh node scripts/image-viewer-browser-test.mjs
       - name: Test workspace folders

@@ -1,6 +1,6 @@
 # Document attachment service
 
-Attachments are private document resources with immutable file contents. The editor will persist an `attachment_id`; it must never persist local paths, object keys, signed URLs, binary contents or upload progress. The [image block integration](images.md) adds separate validated PNG representations, trusted dimensions, inline delivery and a browser access controller. Originals retain this download contract.
+Attachments are private document resources with immutable file contents. The editor persists an `attachment_id` with the file name and size. It keeps local paths, object keys, signed URLs, binary contents and upload progress outside the document. The [image block integration](images.md) adds separate validated PNG representations, trusted dimensions, inline delivery and a browser access controller. Originals retain this download contract.
 
 ## API contract
 
@@ -14,6 +14,7 @@ Missing attachments return 404 by default. A document member requesting metadata
 | PUT | `/api/documents/:id/attachments/:attachment/content` | Stream binary content; 200 with ready metadata |
 | GET | `/api/documents/:id/attachments/:attachment` | Read status and metadata |
 | GET | `/api/documents/:id/attachments/:attachment/content` | Authorized streaming download, independent of the configured delivery mode |
+| GET | `/api/documents/:id/attachments/:attachment/office-preview` | Read validated OOXML for the Office viewer with the same document permission as the original |
 | DELETE | `/api/documents/:id/attachments/:attachment` | Cancel an incomplete upload; idempotent, completed attachments return 409 |
 | POST | `/api/documents/:id/attachment-access` | Authorize up to 64 IDs and issue per-attachment access results |
 
@@ -51,7 +52,7 @@ Default limits are 10 MiB per file, 32 pending reservations per user, 1 GiB of p
 
 An exact retry of a cancelled or expired clipboard reservation can reopen the same ID under the current quota and with a fresh deadline. Each upload still requires a fresh lease.
 
-The service checks actual streamed size, SHA-256 and PNG/JPEG/WebP magic bytes with bounded memory, regardless of Content-Length. These checks do not establish that an image decodes successfully. This release serves downloads as `application/octet-stream`, `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`, with a restrictive CSP on proxied responses. SVG and arbitrary file types are rejected. The separate image representation API supplies decoder validation, pixel limits and trustworthy dimensions before inline delivery; see [Image blocks](images.md).
+The service checks streamed size and SHA-256 with bounded memory, regardless of Content-Length. Reserve ordinary files as `application/octet-stream` and supported images with their PNG, JPEG or WebP MIME type. Image magic bytes must match the reservation. Original file downloads use `application/octet-stream`, `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`, with a restrictive CSP on proxied responses. The separate image representation API supplies decoder validation, pixel limits and trustworthy dimensions before inline delivery. See [Image blocks](images.md).
 
 ## Access URLs and renewal
 
@@ -119,13 +120,13 @@ For CloudFront backed by FS, set the distribution origin path to `/api/attachmen
 
 ## Persistence, cleanup and recovery
 
-Tables are additive to existing document schemas, so opening a database does not raise its document `user_version`. Document editing and collaboration state are unchanged. Metadata, quota reservation, lease ownership and completion use moondb. No network/file streaming occurs inside a database transaction. Completion rechecks current session, membership, reservation deadline and attempt lease after I/O. Every attempt receives a fresh object key; cancelled, expired or superseded attempts cannot make attachments ready.
+Opening a database does not activate the attachment block schema. The first accepted attachment block raises the document schema to 16 and the SQLite `user_version` to 17. The PostgreSQL migrator widens the allowed document schema before the release starts. After activation, use a recovery binary that supports those versions. Metadata, quota reservation, lease ownership and completion use moondb. No network/file streaming occurs inside a database transaction. Completion rechecks current session, membership, reservation deadline and attempt lease after I/O. Every attempt receives a fresh object key; cancelled, expired or superseded attempts cannot make attachments ready.
 
 Uncommitted object keys are recorded before storage I/O and remain tracked across crashes or document deletion. A maintenance task collects expired attempts after a one-hour grace period, in batches of 100 per store, and removes stale staging files. Each store receives an equal share of a 30-second deletion budget, with at most five seconds per deletion. Unavailable stores retain retryable records while other stores continue, even if the failed store has a full batch of older attempts. Cleanup never deletes committed objects. Ready-object retention is deliberately indefinite until editor references and undo/history retention are modeled; deleting a block or document must not trigger immediate object deletion. Set lifecycle rules for incomplete S3 multipart uploads if your storage provider creates any internally; do not expire the completed `objects/` prefix independently of metadata.
 
 Backups must retain the SQLite snapshot and every referenced immutable object, plus configuration identifying each store. The updated deployment controller copies FS objects referenced by its consistent SQLite backup into `<backup>.attachments/<store-id>/<object-key>` and writes `manifest.json`. S3 entries are listed in that manifest; retain their bytes with object-store backup/versioning and appropriate retention. Credentials and CDN keys remain separately managed secrets and are not copied into the backup. A missing, truncated or corrupt FS object fails backup before activation. Install the updated controller through the existing operator procedure before relying on these backups; an application deployment does not replace host controller scripts.
 
-Restore the database and matching FS objects into their original configured store roots, preserve store identifiers, and verify object sizes and SHA-256 values against the manifest. Preserve S3 objects independently of release retention. Application rollback uses the live additive schema and needs the same registered stores. Losing the attachment volume while retaining only SQLite is not a complete recovery.
+Restore the database and matching FS objects into their original configured store roots, preserve store identifiers, and verify object sizes and SHA-256 values against the manifest. Preserve S3 objects independently of release retention. Application rollback needs the same registered stores and a binary compatible with the live database. Losing the attachment volume while retaining only SQLite is not a complete recovery.
 
 ## Verification
 
@@ -139,3 +140,40 @@ OURDOCS_TEST_MINIO=1 node --test scripts/attachment-api-test.mjs
 ```
 
 The API suite requires Node.js 22.13 or newer (including `node:sqlite`) and OpenSSL; it does not need Python. The deployment-controller backup tests additionally require Python 3. The default API suite uses temporary databases and loopback servers under `.preview/attachment-api-*`. It independently verifies S3 request/query signatures and CloudFront RSA signatures, and covers downloads, exact retries, mismatched content, concurrent upload, interrupted streams, cancellation races, session/membership revocation during upload, database failure, restart and default-store switching. The optional MinIO test starts a disposable loopback-only container from the pinned existing image; it requires Docker and never accesses a configured application bucket. Unit tests cover quotas, metadata authorization, lease takeover, expiry, rollback, immutable local storage, unsafe configuration, path validation and rotating temporary credentials.
+
+## Attachment blocks and Office previews
+
+Drop files onto a visible block boundary in an editable document. Ourdocs uploads
+non-image files as private attachments and inserts their cards in drop order.
+Images use the existing image pipeline and its supported formats. Unsupported
+images do not become generic attachments. A document can only reference ready
+file attachments owned by that document. Viewers with document access can download
+the original file. Markdown ZIP exports include file attachments as linked assets.
+
+Word, Excel, and PowerPoint files open in a read-only Office Viewer surface
+inside the attachment dialog. The API validates the package with
+`moonbitlang/office-lib` and serves it to the browser for rendering with
+`moonbit-community/office-viewer`. Word uses bundled fonts matched to the
+pagination engine. Excel supports switching worksheets and scrolling the full
+used range, including styles, merged cells, and frozen panes. PowerPoint renders
+static slide layouts and provides thumbnail navigation. Rendering limitations
+reported by the library appear in the viewer. Office viewable files are capped
+at 10 MiB. The original download remains available.
+
+PDF attachments open in the same viewer with scrollable pages, page navigation,
+zoom, and fit to width. The viewer loads PDF.js and its fonts and codecs from the
+application release. It reads the original through the authenticated download
+endpoint, with a 32 MiB preview limit. Annotations and forms are disabled in
+the viewer. Password-protected PDFs can be downloaded and opened in a separate
+reader.
+
+On Linux, legacy `.doc`, `.xls`, and `.ppt` previews require Bubblewrap and the
+LibreOffice Writer, Calc, and Impress packages. The release includes the
+`office-convert` launcher, which starts LibreOffice with a private profile, a
+private job directory, and no network or access to other application files.
+The service account must be able to create a Bubblewrap user namespace. To use a
+different installation, set `OURDOCS_OFFICE_CONVERTER` to the absolute path of
+an isolated converter that accepts a job directory, source extension, and target
+extension. It reads `input.<source>` and writes `input.<target>` in that directory.
+Exit status 69 signals an unavailable converter. Modern formats and original
+file downloads work without this dependency.

@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub fn attachment_extension(String) -> String
+
 pub fn clipboard_attachment_id(String, String, String) -> String
 
 pub let clipboard_limit : Int32
@@ -39,6 +41,8 @@ pub fn mention_spans(Array[Run]) -> Array[(Int32, Int32, Mention)]
 
 pub fn normalize_code_language(String) -> String?
 
+pub fn office_attachment_kind(String) -> String?
+
 pub fn project_mentions(Array[Run]) -> Array[Run]
 
 pub fn safe_link(String) -> Bool
@@ -52,6 +56,14 @@ pub fn username_mention_spans(String) -> Array[(Int32, Int32)]
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct AttachmentAttributes {
+  attachment_id : String
+  filename : String
+  size : Int32
+}
+pub fn AttachmentAttributes::valid(Self) -> Bool
+
 #derive(Eq, @debug.Debug)
 pub(all) enum BackgroundColor {
   LightGray
@@ -683,6 +695,7 @@ pub(all) enum TextKind {
   Divider
   Image(ImageAttributes)
   MathBlock(String)
+  Attachment(AttachmentAttributes)
 }
 pub fn TextKind::code_display(Self) -> CodeDisplay
 pub fn TextKind::code_filename(Self) -> String

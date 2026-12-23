@@ -688,12 +688,14 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 .editor-drag-preview .editor-drag-grid { margin: 0; }
 .editor-drop-indicator,
 :root:not(.editor-is-dragging) .blocks-surface [data-drag-source-preview],
-.editor-is-dragging .blocks-surface :is([data-drag-source="origin"], [data-drop-placement="replace-empty"]) {
+.editor-is-dragging .blocks-surface [data-drag-source="origin"],
+.blocks-surface [data-drop-placement="replace-empty"] {
   position: relative;
 }
 .editor-drop-indicator::after,
 :root:not(.editor-is-dragging) .blocks-surface [data-drag-source-preview]::after,
-.editor-is-dragging .blocks-surface :is([data-drag-source="origin"], [data-drop-placement="replace-empty"])::after {
+.editor-is-dragging .blocks-surface [data-drag-source="origin"]::after,
+.blocks-surface [data-drop-placement="replace-empty"]::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -703,7 +705,7 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
   pointer-events: none;
 }
 .editor-drop-indicator::after,
-.editor-is-dragging .blocks-surface [data-drop-placement="replace-empty"]::after {
+.blocks-surface [data-drop-placement="replace-empty"]::after {
   background: color-mix(in srgb, var(--blocks-accent) 5%, transparent);
 }
 .editor-drop-indicator {
@@ -716,7 +718,8 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 @media (forced-colors: active) {
   .editor-drop-indicator::after,
   :root:not(.editor-is-dragging) .blocks-surface [data-drag-source-preview]::after,
-  .editor-is-dragging .blocks-surface :is([data-drag-source="origin"], [data-drop-placement="replace-empty"])::after { border-color: Highlight; }
+  .editor-is-dragging .blocks-surface [data-drag-source="origin"]::after,
+  .blocks-surface [data-drop-placement="replace-empty"]::after { border-color: Highlight; }
 }
 
 /* Reserve the fitted image area and give its controls room independently. */
@@ -1451,4 +1454,10 @@ html.editor-resizing-table [data-hover-affordance]:not([data-hover-pinned=true])
 
 @media (max-width: 600px) {
   .editor-emoji-picker[data-editor-sheet] .editor-emoji-results { max-block-size: clamp(52px, calc(var(--ui-sheet-max-height) - 100px), 280px); }
+}
+
+.blocks-attachment[data-block-selected] {
+  outline: 2px solid var(--blocks-accent);
+  outline-offset: 3px;
+  border-radius: 9px;
 }

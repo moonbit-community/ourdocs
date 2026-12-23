@@ -109,6 +109,7 @@
     "katex": "0.19.1",
     "material-icon-theme": "5.40.0",
     "mermaid": "12.4.1",
+    "pdfjs-dist": "6.4.299",
     "playwright": "1.65.2"
   },
   "engines": {

@@ -51,6 +51,7 @@ pub fn mention_field(
           wire(state),
           emit,
           (_, _) => None,
+          None,
           _ => None,
           None,
           Some(limit),

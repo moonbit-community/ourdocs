@@ -1,0 +1,23 @@
+#!/bin/sh
+# Run LibreOffice with access to its own private job directory and system files.
+set -eu
+[ "$#" -eq 3 ] || exit 64
+case "$2:$3" in
+  doc:docx|xls:xlsx|ppt:pptx) ;;
+  *) exit 64 ;;
+esac
+[ -x /usr/bin/bwrap ] && [ -x /usr/bin/soffice ] || exit 69
+work=$1
+[ -d "$work" ] || exit 64
+# Apply limits to LibreOffice and its children as well as to the launcher.
+ulimit -f 32768
+ulimit -t 15
+ulimit -v 1572864
+exec /usr/bin/bwrap --unshare-all --die-with-parent --new-session --clearenv \
+  --ro-bind /usr /usr --symlink usr/bin /bin --ro-bind-try /lib /lib --ro-bind-try /lib64 /lib64 \
+  --ro-bind-try /etc/libreoffice /etc/libreoffice --ro-bind-try /etc/fonts /etc/fonts --ro-bind-try /etc/ld.so.cache /etc/ld.so.cache \
+  --dev /dev --proc /proc --tmpfs /tmp --bind "$work" /job --chdir /job \
+  --setenv HOME /job --setenv TMPDIR /tmp --setenv PATH /usr/bin:/bin \
+  --setenv LANG C.UTF-8 --setenv SAL_DISABLE_JAVA 1 \
+  /usr/bin/soffice -env:UserInstallation=file:///job/profile --headless --nologo \
+  --norestore --convert-to "$3" --outdir /job "/job/input.$2"

@@ -22,8 +22,14 @@ pub let math_capabilities : String = capabilities + ";inline-math-v1"
 pub let block_math_capabilities : String = math_capabilities + ";math-block-v1"
 
 ///|
+pub let attachment_capabilities : String = block_math_capabilities +
+  ";attachment-v1"
+
+///|
 pub fn schema_capability(value : String) -> Int32 {
-  if value == block_math_capabilities {
+  if value == attachment_capabilities {
+    16
+  } else if value == block_math_capabilities {
     15
   } else if value == math_capabilities {
     14

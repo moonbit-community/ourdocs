@@ -1,0 +1,16 @@
+.attachment-office-workspace {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+.attachment-office-workspace > .surface-wrap.word-mode { padding: 16px; }
+.attachment-office-workspace .excel-view-toolbar { display: none; }
+.attachment-office-workspace > .pptx-mode {
+  grid-template-columns: clamp(84px, 20vw, 168px) minmax(0, 1fr);
+}
+.attachment-office-workspace .pptx-mode > .office-viewer-surface { padding: 16px; }
+.attachment-office-workspace #office-slides {
+  padding: 8px;
+  border-inline-end: 1px solid var(--border);
+  background: var(--toolbar);
+}

@@ -849,6 +849,11 @@ pub fn Fragment::html(
             cursor += 1
             continue
           }
+          if kind is Attachment(attrs) {
+            out.push("<p>" + clipboard_escape(attrs.filename) + "</p>")
+            cursor += 1
+            continue
+          }
           if kind == Divider {
             out.push("<hr>")
             cursor += 1
@@ -913,6 +918,11 @@ pub fn Fragment::plain_text(self : Fragment) -> String {
           let depth = kind.list_depth()
           if kind is Image(attrs) {
             lines.push(indent + attrs.alt)
+            counts.clear()
+            continue
+          }
+          if kind is Attachment(attrs) {
+            lines.push(indent + attrs.filename)
             counts.clear()
             continue
           }

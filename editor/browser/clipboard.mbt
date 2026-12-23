@@ -1174,6 +1174,7 @@ pub(all) enum ClipboardImageSource {
 pub(all) enum ClipboardDestination {
   TextSelection(Bytes, Bytes)
   TableCells(String, Array[String], Array[String])
+  BlockBoundary(@core.BlockDestination)
 }
 
 ///|
@@ -1305,9 +1306,12 @@ pub fn safe_clipboard_fragment(
   document : @core.Document,
 ) -> @core.Fragment {
   let allowed : Set[String] = Set([])
+  let attachments : Map[String, @core.AttachmentAttributes] = Map([])
   for leaf in document.leaves() {
     if leaf.kind is Image(attrs) {
       allowed.insert(attrs.attachment_id)
+    } else if leaf.kind is Attachment(attrs) {
+      attachments[attrs.attachment_id] = attrs
     }
   }
   fn safe_images(blocks : Array[@core.Block]) -> Array[@core.Block] {
@@ -1317,6 +1321,8 @@ pub fn safe_clipboard_fragment(
         Table(id, data) => Table(id, data.map_cells(id, safe_images))
         Text(id, Image(attrs), _) if !allowed.contains(attrs.attachment_id) =>
           @core.Block::paragraph(id, attrs.alt)
+        Text(id, Attachment(attrs), _) if attachments.get(attrs.attachment_id) !=
+          Some(attrs) => @core.Block::paragraph(id, attrs.filename)
         _ => block
       }
     })

@@ -69,7 +69,7 @@ fn mounted_document_editor(
   let initial = try {
     if data.content.schema_version < 1 ||
       data.content.schema_version >
-      @sync.schema_capability(@sync.block_math_capabilities) {
+      @sync.schema_capability(@sync.attachment_capabilities) {
       fail("Incompatible document schema")
     }
     @base64.decode(data.content.state)
@@ -182,6 +182,9 @@ fn mounted_document_editor(
     data.image_dimensions.unwrap_or(Map([])),
   )
 
+  let (attachment_emit, render_attachment, attachment_chrome) = attachment_component(
+    images, image_emit, language,
+  )
   let active_editor : Ref[@browser.Editor?] = { val: None, }
   let (metadata, set_metadata) = @rabbita.create_variable(data.document)
   let (title, title_state, open_title_at_end) = document_title_component(
@@ -232,6 +235,10 @@ fn mounted_document_editor(
         mermaid_labels=@editor_ui.mermaid_labels(language),
         mermaid_picker=@editor_ui.mermaid_layout_picker,
         images=image_sources,
+        render_attachment~,
+        drop_files=(destination, files) => {
+          attachment_emit(DropFiles(destination, files))
+        },
         clipboard_image=attachment => {
           Some(@browser.ClipboardImageRequest::{
             path: images.path(attachment, "/image"),
@@ -390,13 +397,18 @@ fn mounted_document_editor(
       )
       let block_jump = search_block_jump(editor, fragment)
       let setup = initial_focus.map2(block_jump, (_, _) => ())
-      let body = component.view5(setup, image_notice, picker, jump, (
-        view,
-        _,
-        notice,
+      let body = component.view6(
+        setup,
+        image_notice,
+        attachment_chrome,
         picker,
         jump,
-      ) => div(class="document-editing", [notice, jump, view, picker]))
+        (view, _, notice, attachments, picker, jump) => {
+          div(class="document-editing", [
+            notice, attachments, jump, view, picker,
+          ])
+        },
+      )
       let summary = saved.map3(editor.state, title_state, (saved, view, title) => {
         document_save_status(saved, view.composing, title)
       })

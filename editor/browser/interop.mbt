@@ -9,12 +9,14 @@ extern "js" fn register(
   clipboard_fragment : (ClipboardEvent) -> String,
   clipboard_files : (ClipboardEvent) -> FixedArray[ImageFile],
   paste_images : (String, FixedArray[ImageFile]) -> Bool,
+  drop_files : ((String, Bool, String, FixedArray[ImageFile]) -> Unit)?,
   begin_text_move : (Int32, Int32) -> ((String, Int32, String) -> Unit)?,
   input_context : InputContext,
   syntax : SyntaxBridge,
   mermaid : (MermaidRoot) -> () -> Unit,
+  make_drop_indicator : () -> DropIndicator,
 ) -> Bridge =
-  #|(id, initial, callback, clipboard, copyClipboard, clipboardFragment, clipboardFiles, pasteImages, beginTextMove, inputContext, syntax, mermaid) => {
+  #|(id, initial, callback, clipboard, copyClipboard, clipboardFragment, clipboardFiles, pasteImages, dropFiles, beginTextMove, inputContext, syntax, mermaid, makeDropIndicator) => {
   #|  const key = Symbol.for('ourdocs.blocks.input.v1');
   #|  if (!document[key]) {
   #|    const selectionName = 'ourdocs-blocks-selection';
@@ -1652,7 +1654,7 @@ extern "js" fn register(
   #|        schedule(entry);
   #|      });
   #|    }
-  #|    manager.register = (id, initial, callback, clipboard, pasteImages, beginTextMove, syntax, bindPreviews) => {
+  #|    manager.register = (id, initial, callback, clipboard, pasteImages, dropFiles, beginTextMove, syntax, bindPreviews, makeDropIndicator) => {
   #|      const entry = { id, syntax, pasteImages, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [], inputLocks:new Set(), inputRestore:null };
   #|      manager.entries.set(id, entry);
   #|      syntax.sync(entry.state.leaves);
@@ -1680,6 +1682,100 @@ extern "js" fn register(
   #|          element.addEventListener('selectstart', event => {
   #|            if (event.composedPath().some(node => node.hasAttribute?.('data-block-id'))) event.preventDefault();
   #|          }, options);
+  #|        }
+  #|        if (typeof dropFiles === 'function') {
+  #|          const fileDrag = event => Array.from(event.dataTransfer?.types || []).includes('Files');
+  #|          const indicator = makeDropIndicator();
+  #|          let plan = null, point = null, refresh = 0;
+  #|          const mutations = new MutationObserver(() => {
+  #|            if (!plan || indicator.displayed()) return;
+  #|            // A keyed render can move the document blocks past the slot.
+  #|            if (!indicator.restore() || !indicator.displayed()) {
+  #|              indicator.clear();
+  #|              refreshAtPoint();
+  #|            }
+  #|          });
+  #|          const clear = () => {
+  #|            cancelAnimationFrame(refresh);
+  #|            refresh = 0;
+  #|            point = plan = null;
+  #|            mutations.disconnect();
+  #|            indicator.clear();
+  #|          };
+  #|          entry.clearFileDrop = clear;
+  #|          const canDrop = () => !isReadOnly(entry) && !entry.state.composing && !manager.composing && !entry.inputLocks.size && matchesRender(entry);
+  #|          const targetAt = (x, y) => {
+  #|            let nearest = null, bestVertical = Infinity, bestHorizontal = Infinity;
+  #|            for (const block of leaves(entry)) {
+  #|              if (foldedContent(block)) continue;
+  #|              const parent = block.parentElement;
+  #|              const row = parent.matches('li') ? parent : null;
+  #|              const anchor = row || block.closest('.blocks-code-container') || block;
+  #|              const rect = (row ? block : anchor).getBoundingClientRect();
+  #|              const clip = block.closest('.blocks-table-scroller')?.getBoundingClientRect();
+  #|              if (!rect.height || clip && (x < clip.left || x > clip.right || rect.right <= clip.left || rect.left >= clip.right)) continue;
+  #|              const horizontal = Math.max(rect.left - x, 0, x - rect.right);
+  #|              const vertical = Math.max(rect.top - y, 0, y - rect.bottom);
+  #|              if (vertical > bestVertical || vertical === bestVertical && horizontal >= bestHorizontal) continue;
+  #|              bestVertical = vertical;
+  #|              bestHorizontal = horizontal;
+  #|              const after = y >= (rect.top + rect.bottom) / 2;
+  #|              const placement = !vertical && !horizontal && block.hasAttribute('data-empty-paragraph') ? 'replace-empty' :
+  #|                after && block.dataset.headingSection === 'collapsed' ? 'after-heading-section' : '';
+  #|              nearest = { target: block.dataset.blockId, element: block, parent, anchor, anchorParent: anchor.parentElement, after, placement, scope: 'block' };
+  #|            }
+  #|            return nearest;
+  #|          };
+  #|          const dropAt = ({clientX: x, clientY: y}, geometryChanged = false) => {
+  #|            if (!canDrop() || !element.contains(document.elementFromPoint(x, y))) { clear(); return null; }
+  #|            // The slot shifts later blocks. Resolve new positions with that
+  #|            // space removed, and keep the displayed target inside the slot.
+  #|            if (!geometryChanged && indicator.containsPoint(x, y)) return plan;
+  #|            indicator.clear();
+  #|            return plan = targetAt(x, y);
+  #|          };
+  #|          const showAt = (position, geometryChanged) => {
+  #|            const target = dropAt(position, geometryChanged);
+  #|            if (target && !indicator.displayed()) indicator.show(target);
+  #|            return target;
+  #|          };
+  #|          const refreshAtPoint = () => {
+  #|            if (!point || refresh) return;
+  #|            refresh = requestAnimationFrame(() => {
+  #|              refresh = 0;
+  #|              if (point) showAt(point, true);
+  #|            });
+  #|          };
+  #|          window.addEventListener('scroll', refreshAtPoint, {...options, capture:true, passive:true});
+  #|          window.addEventListener('resize', refreshAtPoint, options);
+  #|          document.addEventListener('dragover', event => {
+  #|            if (point && !element.contains(event.target)) clear();
+  #|          }, {...options, capture:true});
+  #|          element.addEventListener('dragover', event => {
+  #|            if (!fileDrag(event)) return;
+  #|            event.preventDefault();
+  #|            if (!point) mutations.observe(element, {childList:true, subtree:true});
+  #|            point = { clientX: event.clientX, clientY: event.clientY };
+  #|            const scrolled = canDrop() && scrollAtEdge(entry, event.clientY, 36, 12);
+  #|            const target = showAt(point, scrolled);
+  #|            event.dataTransfer.dropEffect = target ? 'copy' : 'none';
+  #|          }, options);
+  #|          element.addEventListener('dragleave', event => {
+  #|            if (!element.contains(event.relatedTarget) &&
+  #|                (event.relatedTarget || event.target === element ||
+  #|                 !element.contains(document.elementFromPoint(event.clientX, event.clientY)))) clear();
+  #|          }, options);
+  #|          element.addEventListener('drop', event => {
+  #|            if (!fileDrag(event)) return;
+  #|            event.preventDefault();
+  #|            const target = dropAt(event, !!refresh), files = Array.from(event.dataTransfer.files);
+  #|            clear();
+  #|            if (target && files.length) dropFiles(target.target, target.after, target.placement, files);
+  #|          }, options);
+  #|          window.addEventListener('blur', clear, options);
+  #|          document.addEventListener('dragend', clear, options);
+  #|          document.addEventListener('drop', clear, options);
+  #|          abort.signal.addEventListener('abort', clear, { once: true });
   #|        }
   #|        const handles = [...element.parentElement.querySelectorAll(':scope > [data-selection-handle]')];
   #|        let touchSelection = false, touchTap = null, lastTap = null, handleDrag = null;
@@ -1961,7 +2057,7 @@ extern "js" fn register(
   #|        }, { ...options, capture: true });
   #|        element.addEventListener('pointerdown', event => {
   #|          consumedLinkPress=false;
-  #|          if(event.target.closest?.('.blocks-image button,.blocks-todo-control,.blocks-todo-due,[data-heading-toggle],[data-table-block-handle]'))return;
+  #|          if(event.target.closest?.('.blocks-image button,.blocks-attachment button,.blocks-todo-control,.blocks-todo-due,[data-heading-toggle],[data-table-block-handle]'))return;
   #|          if(event.target.closest?.(codeChrome))return;
   #|          if (event.button !== 0) return;
   #|          if (event.pointerType === 'touch') {
@@ -1982,7 +2078,7 @@ extern "js" fn register(
   #|          beginSelection(event, event.pointerId, 1);
   #|        }, options);
   #|        element.addEventListener('mousedown', event => {
-  #|          if(event.target.closest?.('.blocks-image button,.blocks-todo-control,.blocks-todo-due,[data-heading-toggle],[data-table-block-handle]'))return;
+  #|          if(event.target.closest?.('.blocks-image button,.blocks-attachment button,.blocks-todo-control,.blocks-todo-due,[data-heading-toggle],[data-table-block-handle]'))return;
   #|          if(event.target.closest?.(codeChrome))return;
   #|          if (event.button !== 0 || mousePointer === null) return;
   #|          event.preventDefault();
@@ -2131,6 +2227,7 @@ extern "js" fn register(
   #|      }
   #|      if (manager.active === entry && (entry.state.text !== next.text || selectionChanged && (next.anchor === next.focus || manager.composing))) clearHighlights();
   #|      entry.state = next;
+  #|      if (next.readOnly || next.composing) entry.clearFileDrop?.();
   #|      if(entry.inputLocks.size&&entry.element)entry.element.contentEditable='false';
   #|      entry.syntax.sync(next.leaves);
   #|      entry.suspendPeers = next.composing;
@@ -2216,6 +2313,7 @@ extern "js" fn register(
   #|      const token=Symbol('editor-input');
   #|      if(!entry.inputLocks.size){
   #|        finishComposition(entry);
+  #|        entry.clearFileDrop?.();
   #|        entry.inputRestore={focused:document.activeElement===entry.element||!!manager.context.ownsFocus?.(entry.element),editable:entry.element.getAttribute('contenteditable')};
   #|      }
   #|      entry.inputLocks.add(token);entry.element.dataset.inputSuspended='';entry.element.contentEditable='false';
@@ -2273,7 +2371,7 @@ extern "js" fn register(
   #|    };
   #|    document[key] = manager;
   #|  }
-  #|  return document[key].register(id, initial, callback, clipboard, pasteImages, beginTextMove, syntax, mermaid);
+  #|  return document[key].register(id, initial, callback, clipboard, pasteImages, dropFiles, beginTextMove, syntax, mermaid, makeDropIndicator);
   #|}
 
 ///|
