@@ -243,6 +243,21 @@ extern "js" fn attach_chrome(
   #|  };
   #|  document.addEventListener('keydown',keys,{...options,capture:true});
   #|  document.addEventListener('click',event=>{
+  #|    const trigger=event.target.closest?.('[data-mobile-keyboard-toggle]');
+  #|    if(trigger?.dataset.mobileKeyboardToggle!==id)return;
+  #|    event.preventDefault();event.stopImmediatePropagation();
+  #|    const entry=document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id);
+  #|    if(!entry)return;
+  #|    document[Symbol.for('ourdocs.blocks.input.v1')].toggleKeyboard(id);
+  #|    emit('keyboard',{after:!!entry.keyboardEnabled});
+  #|  },{...options,capture:true});
+  #|  document.addEventListener('mousedown',event=>{
+  #|    if(event.target.closest?.('[data-mobile-keyboard-toolbar], [data-mobile-keyboard-toggle]'))event.preventDefault();
+  #|  },options);
+  #|  document.addEventListener('ourdocs-mobile-keyboard',event=>{
+  #|    if(event.target?.dataset?.editorChrome===id)emit('keyboard',{after:!!event.detail});
+  #|  },options);
+  #|  document.addEventListener('click',event=>{
   #|    const formula=event.target.closest?.('[data-inline-math]')||pendingMath;
   #|    pendingMath=null;
   #|    if(formula&&surface()?.contains(formula)&&surface().getAttribute('aria-readonly')!=='true'){
@@ -291,7 +306,8 @@ extern "js" fn attach_chrome(
   #|    }
   #|    if (chrome?.contains(event.target)||event.target.closest?.('[data-table-block-handle]')?.dataset.editorOwner===id) {
   #|      // Keep mouse focus in the editor without canceling WebKit's touch click.
-  #|      if (event.pointerType==='mouse' && event.target.closest('button') && !event.target.closest('[data-link-dialog]')) event.preventDefault();
+  #|      if (event.target.closest('[data-mobile-keyboard-toolbar], [data-mobile-keyboard-toggle]')) event.preventDefault();
+  #|      else if (event.pointerType==='mouse' && event.target.closest('button') && !event.target.closest('[data-link-dialog]')) event.preventDefault();
   #|      return;
   #|    }
   #|    if (surface()?.contains(event.target)){claimRail();emit('surfaceclick');}
@@ -395,7 +411,7 @@ priv struct ChromeEvent {
 
 ///|
 extern "js" fn editor_focused(id : String) -> Bool =
-  #|(id) => {const element=document.getElementById(id);return document.activeElement===element;}
+  #|(id) => {const element=document.getElementById(id),manager=document[Symbol.for('ourdocs.blocks.input.v1')],entry=manager?.entries.get(id);return document.activeElement===element||!!entry&&!!manager?.context?.ownsFocus?.(element);}
 
 ///|
 extern "js" fn is_selecting_with_mouse(id : String) -> Bool =

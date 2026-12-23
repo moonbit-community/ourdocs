@@ -169,6 +169,7 @@ fn test_chrome(
     surface,
     hovered,
     focused,
+    keyboard_open: false,
     rail: "",
     rail_retiring: 0,
     clipboard_busy: false,

@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const url = process.env.OURDOCS_EDITOR_URL || 'http://127.0.0.1:4501';
+let preview;
+if (!process.env.OURDOCS_EDITOR_URL) {
+  preview = spawn('node', ['scripts/editor-preview.mjs'], { stdio: 'ignore' });
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    if (preview.exitCode !== null) throw new Error('Editor preview exited before becoming ready.');
+    try {
+      if ((await fetch(url, { signal: AbortSignal.timeout(500) })).ok) break;
+    } catch {}
+    await delay(100);
+  }
+  if (!(await fetch(url, { signal: AbortSignal.timeout(500) }).catch(() => null))?.ok) {
+    preview.kill('SIGTERM');
+    throw new Error('Editor preview startup timed out.');
+  }
+}
+const browser = await chromium.launch({ headless: true });
+const context = await browser.newContext({
+  viewport: { width: 390, height: 844 },
+  hasTouch: true,
+  isMobile: true,
+});
+await context.addInitScript(() => {
+  Object.defineProperty(window, 'EditContext', { value: undefined, configurable: true });
+  const viewport = window.visualViewport;
+  const originalHeight = viewport.height;
+  Object.defineProperty(viewport, 'height', {
+    configurable: true,
+    get: () => window.__simulatedViewportHeight ?? originalHeight,
+  });
+});
+
+const page = await context.newPage();
+const errors = [];
+page.on('pageerror', error => errors.push(error.message));
+
+try {
+  await page.goto(url);
+  const editor = page.locator('[data-editor-panel="editor.left"]');
+  const surface = editor.locator('.blocks-surface');
+  const toggle = editor.locator('[data-mobile-keyboard-toggle]');
+  await surface.waitFor();
+  await surface.click({ force: true });
+
+  const closed = await surface.evaluate(element => {
+    const context = document[Symbol.for('ourdocs.blocks.context.v1')];
+    return {
+      mode: element.inputMode,
+      contextMode: context.input.inputMode,
+      focused: document.activeElement === element &&
+        element.shadowRoot.activeElement?.tagName === 'TEXTAREA',
+    };
+  });
+  assert.deepEqual(closed, {
+    mode: 'none',
+    contextMode: 'none',
+    focused: true,
+  });
+
+  await toggle.click({ force: true });
+  await page.evaluate(() => {
+    window.__simulatedViewportHeight = 500;
+    window.visualViewport.dispatchEvent(new Event('resize'));
+  });
+  const toolbar = editor.locator('[data-mobile-keyboard-toolbar]');
+  await page.waitForFunction(() => {
+    const toolbar = document.querySelector('[data-editor-panel="editor.left"] [data-mobile-keyboard-toolbar]');
+    return toolbar && getComputedStyle(toolbar).display === 'flex';
+  });
+
+  assert.equal(await toggle.evaluate(element => getComputedStyle(element).display), 'grid');
+  const toolbarBox = await toolbar.boundingBox();
+  assert.ok(toolbarBox && Math.abs(toolbarBox.y + toolbarBox.height - 500) < 1);
+  assert.deepEqual(
+    await toolbar.locator('button').evaluateAll(buttons =>
+      buttons.map(button => button.getAttribute('aria-label'))),
+    ['Undo', 'Redo', 'Bold', 'Italic'],
+  );
+
+  await toolbar.getByRole('button', { name: 'Bold', exact: true }).click({ force: true });
+  const afterFormat = await surface.evaluate(element => ({
+    focused: document.activeElement === element &&
+      element.shadowRoot.activeElement?.tagName === 'TEXTAREA',
+    mode: element.inputMode,
+  }));
+  assert.deepEqual(afterFormat, { focused: true, mode: 'text' });
+
+  await surface.focus();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('/bullet');
+  await page.getByRole('option').first().waitFor();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('[data-editor-panel="editor.left"] .blocks-surface [data-list-depth]'));
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelectorAll('[data-editor-panel="editor.left"] .blocks-surface [data-list-depth]').length >= 2);
+  const list = await surface.evaluate(element =>
+    [...element.querySelectorAll('[data-block-id][data-list-depth]')].at(-1).dataset.blockId);
+  await surface.evaluate((element, block) => {
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
+    const leaf = entry.state.leaves.find(item => item.id === block);
+    entry.callback(JSON.stringify({ kind: 'select', start: 0, end: 0, text: '', anchor: leaf.start, focus: leaf.start }));
+    element.focus({ preventScroll: true });
+  }, list);
+  await page.waitForTimeout(80);
+  assert.equal(await toolbar.getByRole('button', { name: 'Indent list item', exact: true }).count(), 1);
+  assert.equal(await toolbar.getByRole('button', { name: 'Outdent list item', exact: true }).count(), 1);
+  assert.equal(await toggle.evaluate(element => getComputedStyle(element).display), 'grid');
+  await toolbar.getByRole('button', { name: 'Indent list item', exact: true }).click({ force: true });
+  await page.waitForFunction(block =>
+    document.querySelector(`[data-editor-panel="editor.left"] [data-block-id="${CSS.escape(block)}"]`)
+      ?.getAttribute('data-list-depth') === '1', list);
+  await toolbar.getByRole('button', { name: 'Outdent list item', exact: true }).click({ force: true });
+  await page.waitForFunction(block =>
+    document.querySelector(`[data-editor-panel="editor.left"] [data-block-id="${CSS.escape(block)}"]`)
+      ?.getAttribute('data-list-depth') === '0', list);
+
+  await toggle.click({ force: true });
+  await page.evaluate(() => {
+    window.__simulatedViewportHeight = 844;
+    window.visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await page.waitForFunction(() =>
+    document.querySelector('[data-editor-panel="editor.left"] [data-mobile-keyboard-toggle]')
+      ?.getAttribute('aria-pressed') === 'false');
+  const afterClose = await surface.evaluate(element => ({
+    mode: element.inputMode,
+    contextMode: document[Symbol.for('ourdocs.blocks.context.v1')].input.inputMode,
+    focused: document.activeElement === element &&
+      element.shadowRoot.activeElement?.tagName === 'TEXTAREA',
+  }));
+  assert.deepEqual(afterClose, {
+    mode: 'none',
+    contextMode: 'none',
+    focused: true,
+  });
+  assert.deepEqual(errors, []);
+  console.log('Mobile keyboard controls passed (10 assertions; Chromium).');
+} finally {
+  await context.close();
+  await browser.close();
+  if (preview) {
+    preview.kill('SIGTERM');
+    const timeout = setTimeout(() => preview.kill('SIGKILL'), 5000);
+    try { await once(preview, 'exit'); } finally { clearTimeout(timeout); }
+  }
+}

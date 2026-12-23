@@ -16,6 +16,26 @@ fn execute_action(
   if is_composing(editor.id) {
     return (close, @rabbita.none)
   }
+  if action == "mobile-indent-list" || action == "mobile-outdent-list" {
+    guard snapshot.selection.anchor == snapshot.selection.focus else {
+      return (state, @rabbita.none)
+    }
+    let block = snapshot.selection.focus.block
+    guard snapshot.document.block(block) is Some(Text(_, kind, _)) &&
+      kind.is_list() else {
+      return (state, @rabbita.none)
+    }
+    return (
+      state,
+      editor.commands([
+        if action == "mobile-indent-list" {
+          IndentList
+        } else {
+          OutdentList
+        },
+      ]),
+    )
+  }
   if action.has_prefix("inline-") {
     guard state.surface is Slash(_, _, start, end) &&
       slash_state(snapshot) == state.surface &&

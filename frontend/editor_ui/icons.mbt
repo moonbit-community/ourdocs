@@ -67,6 +67,12 @@ fn glyph(name : String) -> @html.Html {
     "copy" => "M9 9h11v11H9z M5 15H3V3h12v2"
     "delete" => "M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7"
     "close" => "m6 6 12 12 M18 6 6 18"
+    "keyboard" =>
+      "M3 6h18v12H3z M6 10h.01 M10 10h.01 M14 10h.01 M18 10h.01 M7 14h.01 M11 14h.01 M15 14h2"
+    "undo" => "M9 14 4 9l5-5 M4 9h10a6 6 0 0 1 0 12h-2"
+    "redo" => "m15 14 5-5-5-5 M20 9H10a6 6 0 0 0 0 12h2"
+    "indent" => "M4 5h16 M4 19h16 M4 12h5 M9 9l3 3-3 3 M16 9v6"
+    "outdent" => "M4 5h16 M4 19h16 M4 12h5 M12 9l-3 3 3 3 M16 9v6"
     "comment" =>
       "M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Z M8 9h8 M8 13h5"
     _ => "m8 10 4 4 4-4"

@@ -13,7 +13,9 @@ extern "js" fn attach_floating(
   #| const abort=new AbortController(),options={signal:abort.signal};
   #| const native=CSS.supports('anchor-name','--editor-anchor')&&CSS.supports('anchor-scope','--editor-color-toolbar')&&CSS.supports('position-anchor','--editor-anchor')&&CSS.supports('position-area','bottom span-left')&&CSS.supports('top','anchor(bottom)')&&CSS.supports('position-try-fallbacks','flip-block');
   #| const compact = matchMedia('(max-width: 600px)');
+  #| const mobileKeyboard = matchMedia('(max-width: 820px) and (pointer: coarse)');
   #| const viewport = window.visualViewport;
+  #| const virtualKeyboard = navigator.virtualKeyboard;
   #| const name=`--${id}-floating`;
   #| let anchor=null,frame=0,disposed=false,rails=new Map(),railCounter=0;
   #| const set=(element,key,value)=>{if(element.style.getPropertyValue(key)!==value)element.style.setProperty(key,value);};
@@ -111,10 +113,12 @@ extern "js" fn attach_floating(
   #|   placeRail(owner,root,state,scrolling);
   #|   refreshDragSourcePreview();
   #|   const panel=root?.querySelector('[data-floating-panel]');
-  #|   if (root && compact.matches) {
-  #|     const bottom = viewport ? Math.max(0, innerHeight - viewport.offsetTop - viewport.height) : 0;
+  #|   if (root && mobileKeyboard.matches) {
+  #|     const visualInset = viewport ? Math.max(0, innerHeight - viewport.offsetTop - viewport.height) : 0;
+  #|     const bottom = Math.max(visualInset, virtualKeyboard?.boundingRect?.height || 0);
   #|     set(root, '--editor-viewport-inset', `${bottom}px`);
   #|     root.toggleAttribute('data-editor-keyboard-inset', bottom > 0);
+  #|     document[Symbol.for('ourdocs.blocks.input.v1')]?.keyboardViewport?.(id, bottom > 80);
   #|   }
   #|   if(!owner||!state||state.readOnly||state.composing||!panel){anchor?.remove();anchor=null;return;}
   #|   const results = panel.querySelector('[data-emoji-results]');
@@ -281,8 +285,10 @@ extern "js" fn attach_floating(
   #| }, {...options,capture:true,passive:true});
   #| window.addEventListener('resize',schedule,options);
   #| compact.addEventListener('change', schedule, options);
+  #| mobileKeyboard.addEventListener('change', schedule, options);
   #| viewport?.addEventListener('resize', schedule, options);
   #| viewport?.addEventListener('scroll', schedule, options);
+  #| virtualKeyboard?.addEventListener('geometrychange', schedule, options);
   #| const resize=new ResizeObserver(schedule);
   #| let observed=null,observedPanel=null,observedColors=null;
   #| const refresh=()=>{const element=document.getElementById(id),root=document.querySelector(`[data-editor-chrome="${id}"]`),panel=root?.querySelector('[data-floating-panel]'),colors=root?.querySelector('[data-color-dialog]');if(element!==observed||panel!==observedPanel||colors!==observedColors){resize.disconnect();observed=element;observedPanel=panel;observedColors=colors;if(element)resize.observe(element);if(panel)resize.observe(panel);if(colors&&(!native||followsScrollport(element)))resize.observe(colors);}place();};

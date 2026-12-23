@@ -33,6 +33,7 @@ priv struct Chrome {
   clipboard_busy : Bool
   clipboard_error : Bool
   focused : Bool
+  keyboard_open : Bool
   rail : String
   rail_retiring : Int32
   menu : @menu.State

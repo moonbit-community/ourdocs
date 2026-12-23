@@ -1655,7 +1655,7 @@ extern "js" fn register(
   #|      });
   #|    }
   #|    manager.register = (id, initial, callback, clipboard, pasteImages, dropFiles, beginTextMove, syntax, bindPreviews, makeDropIndicator) => {
-  #|      const entry = { id, syntax, pasteImages, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [], inputLocks:new Set(), inputRestore:null };
+  #|      const entry = { id, syntax, pasteImages, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [], inputLocks:new Set(), inputRestore:null, keyboardEnabled:matchMedia('(max-width: 820px) and (pointer: coarse)').matches, keyboardVisible:false, keyboardRequestedAt:0 };
   #|      manager.entries.set(id, entry);
   #|      syntax.sync(entry.state.leaves);
   #|      if (!available()) return entry;
@@ -1664,6 +1664,10 @@ extern "js" fn register(
   #|        const element = document.getElementById(id);
   #|        if (!element) { entry.attach = requestAnimationFrame(attach); return; }
   #|        entry.element = element;
+  #|        const mobileKeyboard=matchMedia('(max-width: 820px) and (pointer: coarse)').matches;
+  #|        entry.keyboardEnabled=!mobileKeyboard;
+  #|        element.inputMode=mobileKeyboard?'none':'text';
+  #|        if(inputContext.input)inputContext.input.inputMode=mobileKeyboard?'none':'text';
   #|        const disposePreviews = bindPreviews(element);
   #|        renderInlineMath(element);
   #|        entry.peerLayer = document.createElement('div');
@@ -1836,6 +1840,8 @@ extern "js" fn register(
   #|            // The toolbar and its forms still own this editor's selection.
   #|            // Preserve visible ranges while swatches receive keyboard focus.
   #|            if(chromeOwnsFocus(entry)){schedule(entry);return;}
+  #|            const mobileKeyboard=matchMedia('(max-width: 820px) and (pointer: coarse)').matches;
+  #|            if(mobileKeyboard){entry.keyboardEnabled=false;element.inputMode='none';if(manager.context?.input)manager.context.input.inputMode='none';}
   #|            clearBlockSelection(entry);
   #|            touchSelection = false;
   #|            entry.paintTouchHandles(false);
@@ -2300,6 +2306,28 @@ extern "js" fn register(
   #|    manager.finish = id => { const entry = manager.entries.get(id); if (entry) finishComposition(entry); };
   #|    manager.scrollAtEdge = (id, y, inset, step) => scrollAtEdge(manager.entries.get(id), y, inset, step);
   #|    manager.focus = id => { const entry = manager.entries.get(id); if (!entry?.element || entry.inputLocks.size) return; entry.element.focus({ preventScroll: true }); activate(entry); };
+  #|    manager.toggleKeyboard = id => {
+  #|      const entry=manager.entries.get(id);if(!entry?.element||entry.inputLocks.size||isReadOnly(entry))return;
+  #|      const open=!entry.keyboardEnabled;entry.keyboardEnabled=open;
+  #|      entry.keyboardRequestedAt=open?performance.now():0;
+  #|      if(!open)entry.keyboardVisible=false;
+  #|      const mode=open?'text':'none',contextInput=manager.context?.input;
+  #|      entry.element.inputMode=mode;if(contextInput)contextInput.inputMode=mode;
+  #|      const root=document.querySelector(`[data-editor-chrome="${id}"]`);if(root)root.dataset.mobileKeyboardOpen=String(open);
+  #|      contextInput?.input?.blur();entry.element.blur();manager.focus(id);
+  #|      if(open)globalThis.navigator?.virtualKeyboard?.show?.();else globalThis.navigator?.virtualKeyboard?.hide?.();
+  #|      document[Symbol.for('ourdocs.chrome.position.v1')]?.get(id)?.place();
+  #|    };
+  #|    manager.keyboardViewport = (id, visible) => {
+  #|      const entry=manager.entries.get(id);if(!entry?.element)return;
+  #|      const wasVisible=!!entry.keyboardVisible;entry.keyboardVisible=visible;
+  #|      if(visible||!entry.keyboardEnabled)return;
+  #|      if(!wasVisible&&performance.now()-entry.keyboardRequestedAt<1200)return;
+  #|      entry.keyboardEnabled=false;entry.element.inputMode='none';if(manager.context?.input)manager.context.input.inputMode='none';
+  #|      entry.keyboardRequestedAt=0;
+  #|      const root=document.querySelector(`[data-editor-chrome="${id}"]`);if(root)root.dataset.mobileKeyboardOpen='false';
+  #|      root?.dispatchEvent(new CustomEvent('ourdocs-mobile-keyboard',{detail:false}));
+  #|    };
   #|    manager.revealCaret = id => requestCaretReveal(manager.entries.get(id));
   #|    manager.selectCodeContents = id => {
   #|      const entry = manager.entries.get(id);

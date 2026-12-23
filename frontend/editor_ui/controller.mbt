@@ -20,6 +20,7 @@ pub fn chrome(
           rail_retiring: 0,
           clipboard_busy: false,
           clipboard_error: false,
+          keyboard_open: false,
           menu: @menu.State::new(),
           menu_pointer: false,
           address: "",
@@ -116,109 +117,128 @@ pub fn chrome(
   })
   state.view4(context, editor.state, menu_tips, (state, context, view, tips) => {
     let (language, folded) = context
-    @html.div(attrs=@html.Attrs::build().data_set("editor-chrome", editor.id), [
-      block_rail(
-        editor.id,
-        state,
-        view.snapshot,
-        language,
-        view.read_only || view.composing,
-        emit,
-      ),
-      if view.read_only || view.composing {
-        @html.nothing
-      } else {
-        match state.surface {
-          Selection | SelectionMenu(_) =>
-            selection_toolbar(
-              editor.id,
-              language,
-              view,
-              state.last_color,
-              emit,
-              comment~,
-              more_open=state.surface is SelectionMenu(_),
-              clipboard_busy=state.clipboard_busy,
-              clipboard_error=state.clipboard_error,
-            )
-          ColorEditor(_, _) =>
-            selection_toolbar(
-              editor.id,
-              language,
-              view,
-              state.last_color,
-              emit,
-              comment~,
-              colors_open=true,
-              clipboard_busy=state.clipboard_busy,
-              clipboard_error=state.clipboard_error,
-            )
-          _ => @html.nothing
-        }
-      },
-      if view.read_only || view.composing {
-        @html.nothing
-      } else {
-        match state.surface {
-          Slash(_, _, _, _) | BlockMenu(_) | SelectionMenu(_) =>
-            command_menu(
-              editor.id,
-              state,
-              language,
-              view.snapshot,
-              emit,
-              editor.images_enabled,
-              mention is Some(_),
-              folded,
-              tips,
-            )
-          InlineEditor(_, Emoji) =>
-            emoji_picker(
-              state.inline_text,
-              state.emoji_category,
-              language,
-              emit,
-            )
-          EmojiInput(_, query, start, _) =>
-            emoji_picker(
-              query,
-              state.emoji_category,
-              language,
-              emit,
-              inline_at=Some(start),
-            )
-          InlineEditor(_, Date | Time as form) =>
-            datetime_popover(
-              editor.id,
-              state,
-              form is Date,
-              language,
-              emit,
-              snapshot=view.snapshot,
-            )
-          TodoDueEditor(_, _) =>
-            datetime_popover(
-              editor.id,
-              state,
-              true,
-              language,
-              emit,
-              snapshot=view.snapshot,
-            )
-          LinkEditor(_, _, _) | InlineEditor(_, _) | MathBlockEditor(_) =>
-            link_popover(state, language, emit)
-          LinkPreview(block, offset, address) =>
-            link_preview(block, offset, address, language, emit)
-          PasteOptions(options) =>
-            paste_options(
-              options,
-              language,
-              emit.map(kind => PasteChoice(kind)),
-            )
-          _ => @html.nothing
-        }
-      },
-    ])
+    @html.div(
+      attrs=@html.Attrs::build()
+        .data_set("editor-chrome", editor.id)
+        .data_set("mobile-editor-focused", state.focused.to_string())
+        .data_set("mobile-keyboard-open", state.keyboard_open.to_string()),
+      [
+        block_rail(
+          editor.id,
+          state,
+          view.snapshot,
+          language,
+          view.read_only || view.composing,
+          emit,
+        ),
+        if view.read_only || view.composing {
+          @html.nothing
+        } else {
+          match state.surface {
+            Selection | SelectionMenu(_) =>
+              selection_toolbar(
+                editor.id,
+                language,
+                view,
+                state.last_color,
+                emit,
+                comment~,
+                more_open=state.surface is SelectionMenu(_),
+                clipboard_busy=state.clipboard_busy,
+                clipboard_error=state.clipboard_error,
+              )
+            ColorEditor(_, _) =>
+              selection_toolbar(
+                editor.id,
+                language,
+                view,
+                state.last_color,
+                emit,
+                comment~,
+                colors_open=true,
+                clipboard_busy=state.clipboard_busy,
+                clipboard_error=state.clipboard_error,
+              )
+            _ => @html.nothing
+          }
+        },
+        if !view.read_only && !view.composing {
+          mobile_keyboard_controls(
+            editor.id,
+            language,
+            view,
+            emit,
+            state.focused,
+            state.keyboard_open,
+            mobile_list_block(view.snapshot),
+          )
+        } else {
+          @html.nothing
+        },
+        if view.read_only || view.composing {
+          @html.nothing
+        } else {
+          match state.surface {
+            Slash(_, _, _, _) | BlockMenu(_) | SelectionMenu(_) =>
+              command_menu(
+                editor.id,
+                state,
+                language,
+                view.snapshot,
+                emit,
+                editor.images_enabled,
+                mention is Some(_),
+                folded,
+                tips,
+              )
+            InlineEditor(_, Emoji) =>
+              emoji_picker(
+                state.inline_text,
+                state.emoji_category,
+                language,
+                emit,
+              )
+            EmojiInput(_, query, start, _) =>
+              emoji_picker(
+                query,
+                state.emoji_category,
+                language,
+                emit,
+                inline_at=Some(start),
+              )
+            InlineEditor(_, Date | Time as form) =>
+              datetime_popover(
+                editor.id,
+                state,
+                form is Date,
+                language,
+                emit,
+                snapshot=view.snapshot,
+              )
+            TodoDueEditor(_, _) =>
+              datetime_popover(
+                editor.id,
+                state,
+                true,
+                language,
+                emit,
+                snapshot=view.snapshot,
+              )
+            LinkEditor(_, _, _) | InlineEditor(_, _) | MathBlockEditor(_) =>
+              link_popover(state, language, emit)
+            LinkPreview(block, offset, address) =>
+              link_preview(block, offset, address, language, emit)
+            PasteOptions(options) =>
+              paste_options(
+                options,
+                language,
+                emit.map(kind => PasteChoice(kind)),
+              )
+            _ => @html.nothing
+          }
+        },
+      ],
+    )
   })
 }
 
@@ -394,6 +414,19 @@ fn update_chrome(
       (
         {
           ..state,
+          focused: if event.kind == "focus" {
+            true
+          } else if event.kind == "blur" && !chrome_owns_focus(editor.id) {
+            false
+          } else {
+            state.focused
+          },
+          keyboard_open: if event.kind == "blur" &&
+            !chrome_owns_focus(editor.id) {
+            false
+          } else {
+            state.keyboard_open
+          },
           surface: next,
           emoji_category: if next is EmojiInput(_, _, _, _) &&
             !(state.surface is EmojiInput(_, _, _, _)) {
@@ -674,9 +707,14 @@ fn update_chrome(
             position,
           )
         "rail-focus" => ({ ..state, focused: true, }, position)
+        "keyboard" =>
+          ({ ..state, focused: true, keyboard_open: event.after, }, position)
         "hover" => ({ ..state, hovered: event.block, }, position)
         "surfaceclick" =>
-          ({ ..state, surface: Closed, dismissed: "", }, position)
+          (
+            { ..state, focused: true, surface: Closed, dismissed: "", },
+            position,
+          )
         "changed" => ({ ..state, dismissed: "", }, @rabbita.none)
         "link-preview" => {
           guard !is_composing(editor.id) &&
@@ -732,10 +770,22 @@ fn update_chrome(
             } else {
               cancel
             }
-            ({ ..state, surface: Closed, }, command)
+            (
+              {
+                ..state,
+                focused: event.kind == "escape" && editor_focused(editor.id),
+                surface: Closed,
+              },
+              command,
+            )
           } else {
             (
-              { ..state, surface: Closed, dismissed: selection_key(snapshot), },
+              {
+                ..state,
+                focused: event.kind == "escape" && editor_focused(editor.id),
+                surface: Closed,
+                dismissed: selection_key(snapshot),
+              },
               if event.kind == "escape" && is_empty_code_selected(editor.id) {
                 let at = snapshot.document.offset_of(snapshot.selection.focus)
                 editor.command(Select(at, at))
