@@ -137,11 +137,19 @@ extern "js" fn attach_floating(
   #|     const effectiveInset=Math.max(0,layoutHeight-bottom);
   #|     set(root, '--editor-viewport-inset', `${effectiveInset}px`);
   #|     root.toggleAttribute('data-editor-keyboard-inset', effectiveInset > 0);
-  #|     document[Symbol.for('ourdocs.blocks.input.v1')]?.keyboardViewport?.(id, effectiveInset > 80);
+  #|     const viewportShrink=entry?.keyboardEnabled&&entry.keyboardViewportBaseline
+  #|       ?entry.keyboardViewportBaseline-(viewport?.height??layoutHeight):0;
+  #|     if(entry?.keyboardEnabled&&viewportShrink>112)entry.keyboardViewportObserved=true;
+  #|     const viewportDelta=entry?.keyboardEnabled&&entry.keyboardViewportBaseline
+  #|       ?entry.keyboardViewportBaseline-(viewport?.height??layoutHeight):0;
+  #|     const keyboardVisible=entry?.keyboardViewportObserved
+  #|       ?viewportDelta>64
+  #|       :keyboardBounds?.height?keyboardBounds.height>96:viewportDelta>112;
+  #|     document[Symbol.for('ourdocs.blocks.input.v1')]?.keyboardViewport?.(id, keyboardVisible);
   #|     if(keyboardToolbar?.matches(':popover-open')){
   #|       const toolbarHeight=keyboardToolbar.getBoundingClientRect().height;
   #|       const toolbarTop=bottom-toolbarHeight;
-  #|       set(keyboardToolbar,'left','0px');set(keyboardToolbar,'right','68px');
+  #|       set(keyboardToolbar,'left','0px');set(keyboardToolbar,'right','0px');
   #|       set(keyboardToolbar,'top',`${toolbarTop}px`);set(keyboardToolbar,'bottom','auto');
   #|       if(keyboardControls?.matches(':popover-open')){
   #|         const toggle=keyboardControls.querySelector('[data-mobile-keyboard-toggle]');
@@ -325,9 +333,13 @@ extern "js" fn attach_floating(
   #| viewport?.addEventListener('scroll', schedule, options);
   #| virtualKeyboard?.addEventListener('geometrychange', schedule, options);
   #| const resize=new ResizeObserver(schedule);
+  #| const keyboardPoll=setInterval(()=>{
+  #|   const entry=document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id);
+  #|   if(mobileKeyboard.matches&&entry?.keyboardEnabled&&(entry.keyboardVisible||entry.keyboardViewportObserved))schedule();
+  #| },250);
   #| let observed=null,observedPanel=null,observedColors=null;
   #| const refresh=()=>{const element=document.getElementById(id),root=document.querySelector(`[data-editor-chrome="${id}"]`),panel=root?.querySelector('[data-floating-panel]'),colors=root?.querySelector('[data-color-dialog]');if(element!==observed||panel!==observedPanel||colors!==observedColors){resize.disconnect();observed=element;observedPanel=panel;observedColors=colors;if(element)resize.observe(element);if(panel)resize.observe(panel);if(colors&&(!native||followsScrollport(element)))resize.observe(colors);}place();};
-  #| const api={place:refresh,dispose:()=>{disposed=true;const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}abort.abort();resize.disconnect();cancelAnimationFrame(frame);anchor?.remove();clearRail();placements.delete(id);}};
+  #| const api={place:refresh,dispose:()=>{disposed=true;clearInterval(keyboardPoll);const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}abort.abort();resize.disconnect();cancelAnimationFrame(frame);anchor?.remove();clearRail();placements.delete(id);}};
   #| placements.set(id,api);schedule();return api;
   #|}
 

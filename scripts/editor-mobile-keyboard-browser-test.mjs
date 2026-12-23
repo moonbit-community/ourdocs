@@ -32,6 +32,7 @@ await context.addInitScript(() => {
   const viewport = window.visualViewport;
   const originalHeight = viewport.height;
   const originalOffsetTop = viewport.offsetTop;
+  window.__originalVisualViewportHeight = originalHeight;
   Object.defineProperty(viewport, 'height', {
     configurable: true,
     get: () => window.__simulatedViewportHeight ?? originalHeight,
@@ -85,8 +86,44 @@ try {
   const toolbar = editor.locator('[data-mobile-keyboard-toolbar]');
   assert.equal(await toolbar.evaluate(element => getComputedStyle(element).display), 'flex');
   assert.equal(await toolbar.evaluate(element => element.matches(':popover-open')), true);
+  await page.evaluate(() => {
+    window.__simulatedViewportHeight = 500;
+    window.visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await page.waitForFunction(() => {
+    const element = document.querySelector('[data-editor-panel="editor.left"] .blocks-surface');
+    return document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id).keyboardVisible;
+  });
   await page.waitForTimeout(1300);
   assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  await page.evaluate(() => {
+    window.__simulatedViewportHeight = 774;
+    window.visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await page.waitForTimeout(300);
+  assert.equal(await surface.evaluate(element =>
+    document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id).keyboardVisible), true);
+  await page.evaluate(() => {
+    window.__simulatedViewportHeight = window.__originalVisualViewportHeight;
+  });
+  await page.waitForFunction(() =>
+    document.querySelector('[data-editor-panel="editor.left"] [data-editor-chrome]')
+      ?.dataset.mobileKeyboardOpen === 'false');
+  assert.deepEqual(await surface.evaluate(element => {
+    const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
+    return { enabled: entry.keyboardEnabled, visible: entry.keyboardVisible };
+  }), { enabled: false, visible: false });
+  await toggle.click({ force: true });
+  await page.waitForFunction(() =>
+    document.querySelector('[data-editor-panel="editor.left"] [data-editor-chrome]')
+      ?.dataset.mobileKeyboardOpen === 'true');
+  await page.evaluate(() => {
+    const element = document.querySelector('[data-editor-panel="editor.left"] .blocks-surface');
+    window.__simulatedViewportHeight = 500;
+    window.dispatchEvent(new Event('resize'));
+  });
+  await page.waitForFunction(() => document.querySelector('[data-editor-panel="editor.left"] [data-editor-chrome]')
+    ?.style.getPropertyValue('--editor-viewport-inset') === '344px');
   await page.evaluate(() => {
     window.__simulatedViewportHeight = 500;
     window.dispatchEvent(new Event('resize'));
@@ -96,7 +133,7 @@ try {
   assert.equal(await toggle.evaluate(element => getComputedStyle(element).display), 'grid');
   const toolbarBox = await toolbar.boundingBox();
   assert.ok(
-    toolbarBox && Math.abs(toolbarBox.y + toolbarBox.height - 500) < 1 && toolbarBox.width <= 322,
+    toolbarBox && Math.abs(toolbarBox.y + toolbarBox.height - 500) < 1 && toolbarBox.width >= 380,
     JSON.stringify({
       toolbarBox,
       fixedGeometry: await toolbar.evaluate(element => ({

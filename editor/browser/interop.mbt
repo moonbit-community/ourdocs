@@ -1662,7 +1662,7 @@ extern "js" fn register(
   #|      });
   #|    }
   #|    manager.register = (id, initial, callback, clipboard, pasteImages, dropFiles, beginTextMove, syntax, bindPreviews, makeDropIndicator) => {
-  #|      const entry = { id, syntax, pasteImages, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [], inputLocks:new Set(), inputRestore:null, keyboardEnabled:matchMedia('(max-width: 820px) and (pointer: coarse)').matches, keyboardVisible:false, keyboardViewportBaseline:0 };
+  #|      const entry = { id, syntax, pasteImages, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [], inputLocks:new Set(), inputRestore:null, keyboardEnabled:matchMedia('(max-width: 820px) and (pointer: coarse)').matches, keyboardVisible:false, keyboardViewportBaseline:0, keyboardViewportObserved:false };
   #|      manager.entries.set(id, entry);
   #|      syntax.sync(entry.state.leaves);
   #|      if (!available()) return entry;
@@ -2326,7 +2326,8 @@ extern "js" fn register(
   #|    manager.toggleKeyboard = id => {
   #|      const entry=manager.entries.get(id);if(!entry?.element||entry.inputLocks.size||isReadOnly(entry))return;
   #|      const open=!entry.keyboardEnabled;entry.keyboardEnabled=open;
-  #|      entry.keyboardViewportBaseline=open?document.documentElement.clientHeight:0;
+  #|      entry.keyboardViewportBaseline=open?(window.visualViewport?.height??document.documentElement.clientHeight):0;
+  #|      entry.keyboardViewportObserved=false;
   #|      if(!open)entry.keyboardVisible=false;
   #|      const mode=open?'text':'none',contextInput=manager.context?.input;
   #|      entry.element.inputMode=mode;if(contextInput)contextInput.inputMode=mode;
