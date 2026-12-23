@@ -64,20 +64,46 @@ try {
     focused: true,
   });
 
+  for (let index = 0; index < 16; index++) {
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(`Mobile caret line ${index}`);
+  }
+  await page.keyboard.press('ControlOrMeta+End');
   await toggle.click({ force: true });
+  await page.waitForFunction(() =>
+    document.querySelector('[data-editor-panel="editor.left"] [data-editor-chrome]')
+      ?.dataset.mobileKeyboardOpen === 'true');
+  const toolbar = editor.locator('[data-mobile-keyboard-toolbar]');
+  assert.equal(await toolbar.evaluate(element => getComputedStyle(element).display), 'flex');
+  await page.waitForTimeout(1300);
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
   await page.evaluate(() => {
     window.__simulatedViewportHeight = 500;
     window.visualViewport.dispatchEvent(new Event('resize'));
   });
-  const toolbar = editor.locator('[data-mobile-keyboard-toolbar]');
   await page.waitForFunction(() => {
     const toolbar = document.querySelector('[data-editor-panel="editor.left"] [data-mobile-keyboard-toolbar]');
-    return toolbar && getComputedStyle(toolbar).display === 'flex';
+    const chrome = toolbar?.closest('[data-editor-chrome]');
+    return toolbar && getComputedStyle(toolbar).display === 'flex' &&
+      chrome?.style.getPropertyValue('--editor-viewport-inset') === '344px';
   });
 
   assert.equal(await toggle.evaluate(element => getComputedStyle(element).display), 'grid');
   const toolbarBox = await toolbar.boundingBox();
-  assert.ok(toolbarBox && Math.abs(toolbarBox.y + toolbarBox.height - 500) < 1);
+  assert.ok(
+    toolbarBox && Math.abs(toolbarBox.y + toolbarBox.height - 500) < 1,
+    JSON.stringify({
+      toolbarBox,
+      viewportHeight: await page.evaluate(() => window.visualViewport.height),
+      inset: await editor.locator('[data-editor-chrome]').getAttribute('style'),
+    }),
+  );
+  await page.waitForFunction(() => {
+    const surface = document.querySelector('[data-editor-panel="editor.left"] .blocks-surface');
+    const caret = surface?.parentElement.querySelector('[data-blocks-caret]');
+    return caret && !caret.hidden && caret.getBoundingClientRect().bottom <= 500;
+  });
   assert.deepEqual(
     await toolbar.locator('button').evaluateAll(buttons =>
       buttons.map(button => button.getAttribute('aria-label'))),

@@ -363,7 +363,9 @@ extern "js" fn register(
   #|      const viewport = window.visualViewport;
   #|      const viewLeft = viewport?.offsetLeft ?? 0, viewTop = viewport?.offsetTop ?? 0;
   #|      const viewRight = viewLeft + (viewport?.width ?? document.documentElement.clientWidth);
-  #|      const viewBottom = viewTop + (viewport?.height ?? document.documentElement.clientHeight);
+  #|      const visualBottom = viewTop + (viewport?.height ?? document.documentElement.clientHeight);
+  #|      const keyboardBottom = innerHeight - (navigator.virtualKeyboard?.boundingRect?.height ?? 0);
+  #|      const viewBottom = Math.min(visualBottom, keyboardBottom);
   #|      // Inner scrollports move the caret before the outer ones measure it.
   #|      // Unbounded code blocks scroll horizontally on the source itself.
   #|      let caret = caretRect(entry, offset);
@@ -1655,7 +1657,7 @@ extern "js" fn register(
   #|      });
   #|    }
   #|    manager.register = (id, initial, callback, clipboard, pasteImages, dropFiles, beginTextMove, syntax, bindPreviews, makeDropIndicator) => {
-  #|      const entry = { id, syntax, pasteImages, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [], inputLocks:new Set(), inputRestore:null, keyboardEnabled:matchMedia('(max-width: 820px) and (pointer: coarse)').matches, keyboardVisible:false, keyboardRequestedAt:0 };
+  #|      const entry = { id, syntax, pasteImages, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [], inputLocks:new Set(), inputRestore:null, keyboardEnabled:matchMedia('(max-width: 820px) and (pointer: coarse)').matches, keyboardVisible:false };
   #|      manager.entries.set(id, entry);
   #|      syntax.sync(entry.state.leaves);
   #|      if (!available()) return entry;
@@ -2193,12 +2195,12 @@ extern "js" fn register(
   #|            ? Math.max(0, Math.min(innerHeight, pane.getBoundingClientRect().bottom) - viewport.offsetTop - viewport.height) : 0;
   #|          if (covered) {
   #|            host.style.setProperty('--blocks-viewport-inset', covered + 'px');
-  #|            if (document.activeElement === element) requestCaretReveal(entry);
+  #|            if (document.activeElement === element || manager.context?.ownsFocus?.(element)) requestCaretReveal(entry);
   #|          } else host.style.removeProperty('--blocks-viewport-inset');
   #|          schedule(entry);
   #|        };
   #|        window.visualViewport?.addEventListener('resize', resizeViewport, options);
-  #|        window.visualViewport?.addEventListener('scroll', () => schedule(entry), options);
+  #|        window.visualViewport?.addEventListener('scroll', resizeViewport, options);
   #|        window.addEventListener('resize', () => { entry.syntax.schedule(); schedule(entry); }, options);
   #|        window.addEventListener('blur', () => { cancelTap(); stopHandle(); endSelection(); send(entry, 'blur'); schedule(entry); }, options);
   #|        window.addEventListener('focus', () => { if (document.activeElement === element) send(entry, 'focus'); schedule(entry); }, options);
@@ -2309,22 +2311,22 @@ extern "js" fn register(
   #|    manager.toggleKeyboard = id => {
   #|      const entry=manager.entries.get(id);if(!entry?.element||entry.inputLocks.size||isReadOnly(entry))return;
   #|      const open=!entry.keyboardEnabled;entry.keyboardEnabled=open;
-  #|      entry.keyboardRequestedAt=open?performance.now():0;
   #|      if(!open)entry.keyboardVisible=false;
   #|      const mode=open?'text':'none',contextInput=manager.context?.input;
   #|      entry.element.inputMode=mode;if(contextInput)contextInput.inputMode=mode;
   #|      const root=document.querySelector(`[data-editor-chrome="${id}"]`);if(root)root.dataset.mobileKeyboardOpen=String(open);
   #|      contextInput?.input?.blur();entry.element.blur();manager.focus(id);
+  #|      if(open&&contextInput?.input)contextInput.input.focus({preventScroll:true});
+  #|      if(open)requestCaretReveal(entry);
   #|      if(open)globalThis.navigator?.virtualKeyboard?.show?.();else globalThis.navigator?.virtualKeyboard?.hide?.();
   #|      document[Symbol.for('ourdocs.chrome.position.v1')]?.get(id)?.place();
   #|    };
   #|    manager.keyboardViewport = (id, visible) => {
   #|      const entry=manager.entries.get(id);if(!entry?.element)return;
   #|      const wasVisible=!!entry.keyboardVisible;entry.keyboardVisible=visible;
-  #|      if(visible||!entry.keyboardEnabled)return;
-  #|      if(!wasVisible&&performance.now()-entry.keyboardRequestedAt<1200)return;
+  #|      if(visible&&(document.activeElement===entry.element||manager.context?.ownsFocus?.(entry.element)))requestCaretReveal(entry);
+  #|      if(visible||!wasVisible||!entry.keyboardEnabled)return;
   #|      entry.keyboardEnabled=false;entry.element.inputMode='none';if(manager.context?.input)manager.context.input.inputMode='none';
-  #|      entry.keyboardRequestedAt=0;
   #|      const root=document.querySelector(`[data-editor-chrome="${id}"]`);if(root)root.dataset.mobileKeyboardOpen='false';
   #|      root?.dispatchEvent(new CustomEvent('ourdocs-mobile-keyboard',{detail:false}));
   #|    };

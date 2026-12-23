@@ -1434,8 +1434,8 @@ html.editor-resizing-table [data-hover-affordance]:not([data-hover-pinned=true])
     .editor-mobile-keyboard-toggle { display:grid; place-items:center; inline-size:48px; block-size:48px; padding:0; border:1px solid var(--editor-chrome-border); border-radius:50%; color:var(--blocks-accent); background:var(--ui-overlay-background); box-shadow:var(--ui-overlay-shadow); touch-action:manipulation; }
     .editor-mobile-keyboard-toggle .editor-glyph { inline-size:22px; block-size:22px; }
     .editor-mobile-keyboard-toolbar { display:none; position:fixed; z-index:101; inset-inline:0; inset-block-end:var(--editor-viewport-inset, 0px); align-items:center; justify-content:center; gap:2px; min-block-size:52px; padding:4px max(6px,env(safe-area-inset-left)) max(4px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-right)); border-block-start:1px solid var(--editor-chrome-border); color:var(--blocks-ink); background:var(--ui-overlay-background); box-shadow:0 -4px 16px #17203312; }
-    [data-editor-chrome][data-mobile-keyboard-open="true"][data-editor-keyboard-inset] .editor-mobile-keyboard-toolbar { display:flex; }
-    [data-editor-chrome][data-mobile-keyboard-open="true"][data-editor-keyboard-inset] .editor-formatting-stack[data-positioning="docked"] { display:none; }
+    [data-editor-chrome][data-mobile-keyboard-open="true"] .editor-mobile-keyboard-toolbar { display:flex; }
+    [data-editor-chrome][data-mobile-keyboard-open="true"] .editor-formatting-stack[data-positioning="docked"] { display:none; }
     .editor-mobile-keyboard-toolbar .editor-tool { min-inline-size:var(--ui-touch-target); min-block-size:var(--ui-touch-target); padding-inline:8px; }
     .editor-mobile-keyboard-toolbar .editor-tool-divider { flex:none; }
     .editor-mobile-keyboard-toolbar strong { font-weight:750; }
