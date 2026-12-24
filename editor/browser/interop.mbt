@@ -2211,6 +2211,9 @@ extern "js" fn register(
   #|            ? Math.max(0, Math.min(innerHeight, pane.getBoundingClientRect().bottom) - viewport.offsetTop - viewport.height) : 0;
   #|          if (covered) {
   #|            host.style.setProperty('--blocks-viewport-inset', covered + 'px');
+  #|            if (document.activeElement === element || manager.context?.ownsFocus?.(element)) {
+  #|              requestAnimationFrame(() => requestCaretReveal(entry));
+  #|            }
   #|          } else host.style.removeProperty('--blocks-viewport-inset');
   #|          schedule(entry);
   #|        };
