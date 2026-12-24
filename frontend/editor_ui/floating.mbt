@@ -13,7 +13,9 @@ extern "js" fn attach_floating(
   #| const abort=new AbortController(),options={signal:abort.signal};
   #| const native=CSS.supports('anchor-name','--editor-anchor')&&CSS.supports('anchor-scope','--editor-color-toolbar')&&CSS.supports('position-anchor','--editor-anchor')&&CSS.supports('position-area','bottom span-left')&&CSS.supports('top','anchor(bottom)')&&CSS.supports('position-try-fallbacks','flip-block');
   #| const compact = matchMedia('(max-width: 600px)');
+  #| const mobileKeyboard = matchMedia('(max-width: 820px) and (pointer: coarse)');
   #| const viewport = window.visualViewport;
+  #| const virtualKeyboard = navigator.virtualKeyboard;
   #| const name=`--${id}-floating`;
   #| let anchor=null,frame=0,disposed=false,rails=new Map(),railCounter=0;
   #| const set=(element,key,value)=>{if(element.style.getPropertyValue(key)!==value)element.style.setProperty(key,value);};
@@ -111,10 +113,60 @@ extern "js" fn attach_floating(
   #|   placeRail(owner,root,state,scrolling);
   #|   refreshDragSourcePreview();
   #|   const panel=root?.querySelector('[data-floating-panel]');
-  #|   if (root && compact.matches) {
-  #|     const bottom = viewport ? Math.max(0, innerHeight - viewport.offsetTop - viewport.height) : 0;
-  #|     set(root, '--editor-viewport-inset', `${bottom}px`);
-  #|     root.toggleAttribute('data-editor-keyboard-inset', bottom > 0);
+  #|   const keyboardControls=root?.querySelector('.editor-mobile-keyboard-controls');
+  #|   if(keyboardControls&&mobileKeyboard.matches&&typeof keyboardControls.showPopover==='function'){
+  #|     if(!keyboardControls.hasAttribute('popover'))keyboardControls.setAttribute('popover','manual');
+  #|     if(root.dataset.mobileEditorFocused==='true'&&!keyboardControls.matches(':popover-open'))keyboardControls.showPopover();
+  #|     else if(root.dataset.mobileEditorFocused!=='true'&&keyboardControls.matches(':popover-open'))keyboardControls.hidePopover();
+  #|   }
+  #|   const keyboardToolbar=root?.querySelector('[data-mobile-keyboard-toolbar]');
+  #|   if(keyboardToolbar&&mobileKeyboard.matches&&typeof keyboardToolbar.showPopover==='function'){
+  #|     if(!keyboardToolbar.hasAttribute('popover'))keyboardToolbar.setAttribute('popover','manual');
+  #|     if(root.dataset.mobileKeyboardOpen==='true'&&!keyboardToolbar.matches(':popover-open'))keyboardToolbar.showPopover();
+  #|     else if(root.dataset.mobileKeyboardOpen!=='true'&&keyboardToolbar.matches(':popover-open'))keyboardToolbar.hidePopover();
+  #|   }
+  #|   const entry=document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id);
+  #|   const keyboardOpen=!!entry?.keyboardEnabled;
+  #|   if (root && mobileKeyboard.matches) {
+  #|     const layoutHeight=document.documentElement.clientHeight;
+  #|     const visualTop=viewport?.offsetTop??0;
+  #|     const visualBottom=viewport?Math.min(layoutHeight,visualTop+viewport.height):layoutHeight;
+  #|     const keyboardBounds=virtualKeyboard?.boundingRect;
+  #|     const keyboardBottom=keyboardBounds?.height?Math.min(layoutHeight,keyboardBounds.top):layoutHeight;
+  #|     const bottom=Math.min(visualBottom,keyboardBottom);
+  #|     const effectiveInset=Math.max(0,layoutHeight-bottom);
+  #|     set(root, '--editor-viewport-inset', `${effectiveInset}px`);
+  #|     root.toggleAttribute('data-editor-keyboard-inset', effectiveInset > 0);
+  #|     const viewportShrink=entry?.keyboardEnabled&&entry.keyboardViewportBaseline
+  #|       ?entry.keyboardViewportBaseline-(viewport?.height??layoutHeight):0;
+  #|     if(entry?.keyboardEnabled&&viewportShrink>112)entry.keyboardViewportObserved=true;
+  #|     const viewportDelta=entry?.keyboardEnabled&&entry.keyboardViewportBaseline
+  #|       ?entry.keyboardViewportBaseline-(viewport?.height??layoutHeight):0;
+  #|     const keyboardVisible=entry?.keyboardViewportObserved
+  #|       ?viewportDelta>64
+  #|       :keyboardBounds?.height?keyboardBounds.height>96:viewportDelta>112;
+  #|     document[Symbol.for('ourdocs.blocks.input.v1')]?.keyboardViewport?.(id, keyboardVisible);
+  #|     if(keyboardControls)keyboardControls.dataset.mobileKeyboardOpen=root.dataset.mobileKeyboardOpen||'false';
+  #|     if(keyboardToolbar?.matches(':popover-open')){
+  #|       const toolbarHeight=keyboardToolbar.getBoundingClientRect().height;
+  #|       const toolbarTop=bottom-toolbarHeight;
+  #|       set(keyboardToolbar,'left','0px');set(keyboardToolbar,'right','0px');
+  #|       set(keyboardToolbar,'top',`${toolbarTop}px`);set(keyboardToolbar,'bottom','auto');
+  #|       if(keyboardControls?.matches(':popover-open')){
+  #|         const toggle=keyboardControls.querySelector('[data-mobile-keyboard-toggle]');
+  #|         const toggleHeight=toggle?.getBoundingClientRect().height||48;
+  #|         set(keyboardControls,'top',`${Math.max(visualTop,toolbarTop-toggleHeight-8)}px`);
+  #|         set(keyboardControls,'bottom','auto');
+  #|       }
+  #|     }
+  #|     if(keyboardControls?.matches(':popover-open')&&root.dataset.mobileKeyboardOpen!=='true'){
+  #|       keyboardControls.style.removeProperty('top');
+  #|       keyboardControls.style.removeProperty('bottom');
+  #|     }
+  #|     if(keyboardOpen&&entry&&!entry.keyboardVisible&&effectiveInset>80&&
+  #|         (document.activeElement===owner||document[Symbol.for('ourdocs.blocks.context.v1')]?.ownsFocus?.(owner))) {
+  #|       document[Symbol.for('ourdocs.blocks.input.v1')]?.keyboardViewport?.(id,true);
+  #|     }
   #|   }
   #|   if(!owner||!state||state.readOnly||state.composing||!panel){anchor?.remove();anchor=null;return;}
   #|   const results = panel.querySelector('[data-emoji-results]');
@@ -281,12 +333,18 @@ extern "js" fn attach_floating(
   #| }, {...options,capture:true,passive:true});
   #| window.addEventListener('resize',schedule,options);
   #| compact.addEventListener('change', schedule, options);
+  #| mobileKeyboard.addEventListener('change', schedule, options);
   #| viewport?.addEventListener('resize', schedule, options);
   #| viewport?.addEventListener('scroll', schedule, options);
+  #| virtualKeyboard?.addEventListener('geometrychange', schedule, options);
   #| const resize=new ResizeObserver(schedule);
+  #| const keyboardPoll=setInterval(()=>{
+  #|   const entry=document[Symbol.for('ourdocs.blocks.input.v1')]?.entries.get(id);
+  #|   if(mobileKeyboard.matches&&entry?.keyboardEnabled&&(entry.keyboardVisible||entry.keyboardViewportObserved))schedule();
+  #| },250);
   #| let observed=null,observedPanel=null,observedColors=null;
   #| const refresh=()=>{const element=document.getElementById(id),root=document.querySelector(`[data-editor-chrome="${id}"]`),panel=root?.querySelector('[data-floating-panel]'),colors=root?.querySelector('[data-color-dialog]');if(element!==observed||panel!==observedPanel||colors!==observedColors){resize.disconnect();observed=element;observedPanel=panel;observedColors=colors;if(element)resize.observe(element);if(panel)resize.observe(panel);if(colors&&(!native||followsScrollport(element)))resize.observe(colors);}place();};
-  #| const api={place:refresh,dispose:()=>{disposed=true;const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}abort.abort();resize.disconnect();cancelAnimationFrame(frame);anchor?.remove();clearRail();placements.delete(id);}};
+  #| const api={place:refresh,dispose:()=>{disposed=true;clearInterval(keyboardPoll);const shared=document[Symbol.for('ourdocs.rail-owner.v1')];if(shared?.id===id){shared.visible=false;shared.rect=null;}abort.abort();resize.disconnect();cancelAnimationFrame(frame);anchor?.remove();clearRail();placements.delete(id);}};
   #| placements.set(id,api);schedule();return api;
   #|}
 

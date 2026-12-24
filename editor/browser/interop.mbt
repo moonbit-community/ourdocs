@@ -363,7 +363,14 @@ extern "js" fn register(
   #|      const viewport = window.visualViewport;
   #|      const viewLeft = viewport?.offsetLeft ?? 0, viewTop = viewport?.offsetTop ?? 0;
   #|      const viewRight = viewLeft + (viewport?.width ?? document.documentElement.clientWidth);
-  #|      const viewBottom = viewTop + (viewport?.height ?? document.documentElement.clientHeight);
+  #|      const visualBottom = viewTop + (viewport?.height ?? document.documentElement.clientHeight);
+  #|      const keyboardBounds=navigator.virtualKeyboard?.boundingRect;
+  #|      const keyboardBottom=keyboardBounds?.height?keyboardBounds.top:document.documentElement.clientHeight;
+  #|      const chrome=document.querySelector(`[data-editor-chrome="${entry.id}"]`);
+  #|      const mobileToolbar=chrome?.querySelector('[data-mobile-keyboard-toolbar]:popover-open');
+  #|      const mobileInset=parseFloat(chrome?.style.getPropertyValue('--editor-viewport-inset'))||0;
+  #|      const toolbarBottom=innerHeight-mobileInset-(mobileToolbar?.getBoundingClientRect().height||0);
+  #|      const viewBottom = Math.min(visualBottom, keyboardBottom, toolbarBottom);
   #|      // Inner scrollports move the caret before the outer ones measure it.
   #|      // Unbounded code blocks scroll horizontally on the source itself.
   #|      let caret = caretRect(entry, offset);
@@ -961,12 +968,12 @@ extern "js" fn register(
   #|      if (manager.context.detach) manager.context.detach(entry.element);
   #|      else entry.element.editContext = null;
   #|    };
-  #|    const activate = entry => {
+  #|    const activate = (entry, focus = true) => {
   #|      if(entry.inputLocks.size)return;
   #|      if (manager.active === entry) {
   #|        if(!entry.state.readOnly&&manager.attached!==entry){manager.attached=entry;attachContext(entry);}
   #|        updateContext(entry);
-  #|        if (!entry.state.readOnly) manager.context.focus?.();
+  #|        if (focus && !entry.state.readOnly) manager.context.focus?.();
   #|        schedule(entry);
   #|        return;
   #|      }
@@ -1655,7 +1662,7 @@ extern "js" fn register(
   #|      });
   #|    }
   #|    manager.register = (id, initial, callback, clipboard, pasteImages, dropFiles, beginTextMove, syntax, bindPreviews, makeDropIndicator) => {
-  #|      const entry = { id, syntax, pasteImages, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [], inputLocks:new Set(), inputRestore:null };
+  #|      const entry = { id, syntax, pasteImages, state: JSON.parse(initial), callback, clipboard, plainPaste: false, element: null, disposed: false, frame: 0, attach: 0, preferredX: null, caretAffinity: null, formats: [], inputLocks:new Set(), inputRestore:null, keyboardEnabled:matchMedia('(max-width: 820px) and (pointer: coarse)').matches, keyboardVisible:false, keyboardViewportBaseline:0, keyboardViewportObserved:false };
   #|      manager.entries.set(id, entry);
   #|      syntax.sync(entry.state.leaves);
   #|      if (!available()) return entry;
@@ -1664,6 +1671,10 @@ extern "js" fn register(
   #|        const element = document.getElementById(id);
   #|        if (!element) { entry.attach = requestAnimationFrame(attach); return; }
   #|        entry.element = element;
+  #|        const mobileKeyboard=matchMedia('(max-width: 820px) and (pointer: coarse)').matches;
+  #|        entry.keyboardEnabled=!mobileKeyboard;
+  #|        element.inputMode=mobileKeyboard?'none':'text';
+  #|        if(inputContext.input)inputContext.input.inputMode=mobileKeyboard?'none':'text';
   #|        const disposePreviews = bindPreviews(element);
   #|        renderInlineMath(element);
   #|        entry.peerLayer = document.createElement('div');
@@ -1898,7 +1909,8 @@ extern "js" fn register(
   #|          const source = panel.closest('[data-mermaid-layout="preview"]')?.querySelector('.blocks-code-block');
   #|          const leaf = source && entry.state.leaves.find(leaf => leaf.id === source.dataset.blockId);
   #|          if (!leaf) return;
-  #|          element.focus({ preventScroll: true });
+  #|          const inputAlreadyFocused=manager.context?.ownsFocus?manager.context.ownsFocus(element):document.activeElement===element;
+  #|          if(!inputAlreadyFocused)element.focus({ preventScroll: true });
   #|          activate(entry);
   #|          selectPreview(entry, leaf);
   #|        }, options);
@@ -1943,7 +1955,7 @@ extern "js" fn register(
   #|          return !!last && y > last.getBoundingClientRect().bottom && matchesRender(entry);
   #|        };
   #|        const trailingAllowed = event => !entry.state.readOnly && !entry.state.composing && !manager.composing && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && !document.documentElement.classList.contains('editor-is-dragging');
-  #|        let drag = null, mousePointer = null;
+  #|        let drag = null, mousePointer = null, touchMouseFocus = null;
   #|        entry.isSelectingWithMouse = () => drag?.mouse === true;
   #|        const endSelection = () => {
   #|          const finished = drag;
@@ -1961,8 +1973,9 @@ extern "js" fn register(
   #|            ? annotationAt(entry, event.target, event.clientX, event.clientY)
   #|            : null;
   #|          const trailing = clicks === 1 && trailingAllowed(event) && trailingHit(event.clientX, event.clientY);
-  #|          element.focus({ preventScroll: true });
-  #|          activate(entry);
+  #|          const inputAlreadyFocused=manager.context?.ownsFocus?manager.context.ownsFocus(element):document.activeElement===element;
+  #|          if(!inputAlreadyFocused)element.focus({ preventScroll: true });
+  #|          activate(entry, !inputAlreadyFocused);
   #|          const offset = clickedAtom?.start??offsetAt(entry, event.clientX, event.clientY);
   #|          let anchor = event.shiftKey ? entry.codeSelectionAnchor ?? entry.state.anchor : offset;
   #|          let focus = offset;
@@ -2064,6 +2077,7 @@ extern "js" fn register(
   #|            // A swipe can start on text. Leave focus and selection alone until a tap ends.
   #|            mousePointer = null;
   #|            if (event.isPrimary && !entry.inputLocks.size) {
+  #|              touchMouseFocus=entry.keyboardEnabled?performance.now()+700:0;
   #|              touchTap = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp };
   #|            }
   #|            return;
@@ -2080,13 +2094,18 @@ extern "js" fn register(
   #|        element.addEventListener('mousedown', event => {
   #|          if(event.target.closest?.('.blocks-image button,.blocks-attachment button,.blocks-todo-control,.blocks-todo-due,[data-heading-toggle],[data-table-block-handle]'))return;
   #|          if(event.target.closest?.(codeChrome))return;
+  #|          if(touchMouseFocus&&performance.now()<touchMouseFocus&&entry.keyboardEnabled){event.preventDefault();touchMouseFocus=0;return;}
+  #|          touchMouseFocus=0;
   #|          if (event.button !== 0 || mousePointer === null) return;
   #|          event.preventDefault();
   #|          beginSelection(event, mousePointer, event.detail);
   #|          mousePointer = null;
   #|        }, options);
   #|        element.addEventListener('pointermove', event => {
-  #|          if (event.pointerId === touchTap?.id && tapDistance(event, touchTap) > 9) cancelTap();
+  #|          if (event.pointerId === touchTap?.id && tapDistance(event, touchTap) > 9) {
+  #|            cancelTap();
+  #|            touchMouseFocus=0;
+  #|          }
   #|          element.toggleAttribute('data-trailing-hover', !event.buttons && trailingAllowed(event) && trailingHit(event.clientX,event.clientY));
   #|          element.toggleAttribute('data-annotation-hover', !event.buttons && !!annotationAt(entry, event.target, event.clientX, event.clientY));
   #|          if (!drag || event.pointerId !== drag.id) return;
@@ -2136,6 +2155,7 @@ extern "js" fn register(
   #|              detail: event.target.closest('[data-table-cell]'),
   #|            }));
   #|            beginSelection(event, event.pointerId, doubleTap ? 2 : 1, false);
+  #|            if(entry.keyboardEnabled)requestCaretReveal(entry);
   #|            schedule(entry);
   #|          }
   #|          if (event.pointerId !== drag?.id && event.pointerId !== mousePointer) return;
@@ -2158,8 +2178,12 @@ extern "js" fn register(
   #|          if (event.pointerId === touchTap?.id) cancelTap();
   #|          if (event.pointerId === drag?.id || event.pointerId === mousePointer) endSelection();
   #|        }, options);
-  #|        const resize = new ResizeObserver(() => schedule(entry));
+  #|        const resize = new ResizeObserver(() => {
+  #|          schedule(entry);
+  #|        });
   #|        resize.observe(element);
+  #|        const editorScrollport=element.closest('[data-editor-scrollport]');
+  #|        if(editorScrollport)resize.observe(editorScrollport);
   #|        const mutation = new MutationObserver(records => {
   #|          renderInlineMath(element);
   #|          if(records.every(record=>{
@@ -2187,7 +2211,9 @@ extern "js" fn register(
   #|            ? Math.max(0, Math.min(innerHeight, pane.getBoundingClientRect().bottom) - viewport.offsetTop - viewport.height) : 0;
   #|          if (covered) {
   #|            host.style.setProperty('--blocks-viewport-inset', covered + 'px');
-  #|            if (document.activeElement === element) requestCaretReveal(entry);
+  #|            if (document.activeElement === element || manager.context?.ownsFocus?.(element)) {
+  #|              requestAnimationFrame(() => requestCaretReveal(entry));
+  #|            }
   #|          } else host.style.removeProperty('--blocks-viewport-inset');
   #|          schedule(entry);
   #|        };
@@ -2300,6 +2326,30 @@ extern "js" fn register(
   #|    manager.finish = id => { const entry = manager.entries.get(id); if (entry) finishComposition(entry); };
   #|    manager.scrollAtEdge = (id, y, inset, step) => scrollAtEdge(manager.entries.get(id), y, inset, step);
   #|    manager.focus = id => { const entry = manager.entries.get(id); if (!entry?.element || entry.inputLocks.size) return; entry.element.focus({ preventScroll: true }); activate(entry); };
+  #|    manager.toggleKeyboard = id => {
+  #|      const entry=manager.entries.get(id);if(!entry?.element||entry.inputLocks.size||isReadOnly(entry))return;
+  #|      const open=!entry.keyboardEnabled;entry.keyboardEnabled=open;
+  #|      entry.keyboardViewportBaseline=open?(window.visualViewport?.height??document.documentElement.clientHeight):0;
+  #|      entry.keyboardViewportObserved=false;
+  #|      if(!open)entry.keyboardVisible=false;
+  #|      const mode=open?'text':'none',contextInput=manager.context?.input;
+  #|      entry.element.inputMode=mode;if(contextInput)contextInput.inputMode=mode;
+  #|      const root=document.querySelector(`[data-editor-chrome="${id}"]`);if(root)root.dataset.mobileKeyboardOpen=String(open);
+  #|      contextInput?.input?.blur();entry.element.blur();manager.focus(id);
+  #|      if(open&&contextInput?.input)contextInput.input.focus({preventScroll:true});
+  #|      if(open)requestCaretReveal(entry);
+  #|      if(open)globalThis.navigator?.virtualKeyboard?.show?.();else globalThis.navigator?.virtualKeyboard?.hide?.();
+  #|      document[Symbol.for('ourdocs.chrome.position.v1')]?.get(id)?.place();
+  #|    };
+  #|    manager.keyboardViewport = (id, visible) => {
+  #|      const entry=manager.entries.get(id);if(!entry?.element)return;
+  #|      const wasVisible=!!entry.keyboardVisible;entry.keyboardVisible=visible;
+  #|      if(visible&&!wasVisible&&(document.activeElement===entry.element||manager.context?.ownsFocus?.(entry.element)))requestCaretReveal(entry);
+  #|      if(visible||!wasVisible||!entry.keyboardEnabled)return;
+  #|      entry.keyboardEnabled=false;entry.element.inputMode='none';if(manager.context?.input)manager.context.input.inputMode='none';
+  #|      const root=document.querySelector(`[data-editor-chrome="${id}"]`);if(root)root.dataset.mobileKeyboardOpen='false';
+  #|      root?.dispatchEvent(new CustomEvent('ourdocs-mobile-keyboard',{detail:false}));
+  #|    };
   #|    manager.revealCaret = id => requestCaretReveal(manager.entries.get(id));
   #|    manager.selectCodeContents = id => {
   #|      const entry = manager.entries.get(id);

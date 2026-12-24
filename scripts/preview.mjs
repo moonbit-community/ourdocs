@@ -24,6 +24,8 @@ if (usesPostgres && args.has('--reset')) {
 const assets = join(preview, 'public');
 const lock = join(preview, 'runner.json');
 const env = { ...process.env, OURDOCS_DB: db, OURDOCS_ASSETS: assets, OURDOCS_PORT: String(port), OURDOCS_PREVIEW: '1' };
+env.OURDOCS_HOST ??= '127.0.0.1';
+env.OURDOCS_ORIGIN ??= `http://127.0.0.1:${port}`;
 for (const [name, tool] of [['OURDOCS_FFMPEG', 'ffmpeg'], ['OURDOCS_FFPROBE', 'ffprobe']]) {
   if (!env[name]) {
     const found = spawnSync('which', [tool], { encoding: 'utf8' });

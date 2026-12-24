@@ -171,6 +171,7 @@ try {
   }
   await run('editor-quote-style-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
   await run('editor-tips-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
+  await run('editor-mobile-keyboard-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
   await run('tooltip-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium' });
   await run('tooltip-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium', OURDOCS_ANCHOR_FALLBACK: '1' });
   await run('tooltip-browser-test.mjs', { OURDOCS_EDITOR_BROWSER: 'chromium', OURDOCS_ANCHOR_FALLBACK: '1', OURDOCS_TOOLTIP_NO_POPOVER: '1' });

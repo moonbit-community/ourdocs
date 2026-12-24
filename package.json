@@ -53,6 +53,7 @@
     "test:editor:slash": "node scripts/editor-slash-browser-test.mjs",
     "test:editor:context": "node scripts/editor-context-browser-test.mjs",
     "test:editor:interactions": "node scripts/editor-interactions-browser-test.mjs",
+    "test:editor:mobile-keyboard": "node scripts/editor-mobile-keyboard-browser-test.mjs",
     "test:editor:navigation": "node scripts/editor-navigation-browser-test.mjs",
     "test:editor:pointer-selection": "node scripts/editor-pointer-selection-browser-test.mjs",
     "test:editor:touch-selection": "node scripts/editor-touch-selection-browser-test.mjs",

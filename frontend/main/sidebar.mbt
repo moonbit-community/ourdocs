@@ -350,7 +350,7 @@ fn sidebar(
               .aria_controls(navigation_id)
               .aria_haspopup("dialog"),
             on_click=@modal.show(navigation_id, opener=navigation_trigger),
-            icon("sidebar-expand"),
+            icon("menu"),
           )
         } else {
           button(
