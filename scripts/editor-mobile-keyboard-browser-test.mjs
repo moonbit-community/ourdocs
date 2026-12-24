@@ -79,11 +79,19 @@ try {
     await page.keyboard.type(`Mobile caret line ${index}`);
   }
   await page.keyboard.press('ControlOrMeta+End');
+  const toggleBeforeKeyboardOpen = await toggle.boundingBox();
+  assert.ok(toggleBeforeKeyboardOpen);
   await toggle.click({ force: true });
+  await page.evaluate(() => {
+    window.__simulatedViewportHeight = 500;
+    window.visualViewport.dispatchEvent(new Event('resize'));
+  });
   await page.waitForFunction(() =>
     document.querySelector('[data-editor-panel="editor.left"] [data-editor-chrome]')
       ?.dataset.mobileKeyboardOpen === 'true');
   const toolbar = editor.locator('[data-mobile-keyboard-toolbar]');
+  await page.waitForFunction(() => document.querySelector('[data-editor-panel="editor.left"] [data-mobile-keyboard-toolbar]')
+    ?.matches(':popover-open'));
   assert.equal(await toolbar.evaluate(element => getComputedStyle(element).display), 'flex');
   assert.equal(await toolbar.evaluate(element => element.matches(':popover-open')), true);
   await page.evaluate(() => {
@@ -96,6 +104,8 @@ try {
   });
   await page.waitForTimeout(1300);
   assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  const keyboardControls = editor.locator('.editor-mobile-keyboard-controls');
+  assert.notEqual(await keyboardControls.evaluate(element => element.style.top), '');
   await page.evaluate(() => {
     window.__simulatedViewportHeight = 774;
     window.visualViewport.dispatchEvent(new Event('resize'));
@@ -113,15 +123,31 @@ try {
     const entry = document[Symbol.for('ourdocs.blocks.input.v1')].entries.get(element.id);
     return { enabled: entry.keyboardEnabled, visible: entry.keyboardVisible };
   }), { enabled: false, visible: false });
-  await toggle.click({ force: true });
+  assert.equal(await keyboardControls.evaluate(element => element.style.top), '');
+  assert.equal(await keyboardControls.evaluate(element => element.style.bottom), '');
+  const toggleAfterKeyboardClose = await toggle.boundingBox();
+  assert.ok(toggleAfterKeyboardClose);
+  assert.ok(Math.abs(toggleAfterKeyboardClose.y - toggleBeforeKeyboardOpen.y) < 2,
+    JSON.stringify({
+      toggleBeforeKeyboardOpen,
+      toggleAfterKeyboardClose,
+      controls: await keyboardControls.evaluate(element => ({
+        dataset: element.dataset.mobileKeyboardOpen,
+        top: element.style.top,
+        bottom: element.style.bottom,
+        computedInsetBlockEnd: getComputedStyle(element).insetBlockEnd,
+      })),
+    }));
+  await page.evaluate(() => {
+    const element = document.querySelector('[data-editor-panel="editor.left"] .blocks-surface');
+    document[Symbol.for('ourdocs.blocks.input.v1')].toggleKeyboard(element.id);
+    window.__simulatedViewportHeight = 500;
+    window.visualViewport.dispatchEvent(new Event('resize'));
+    window.dispatchEvent(new Event('resize'));
+  });
   await page.waitForFunction(() =>
     document.querySelector('[data-editor-panel="editor.left"] [data-editor-chrome]')
       ?.dataset.mobileKeyboardOpen === 'true');
-  await page.evaluate(() => {
-    const element = document.querySelector('[data-editor-panel="editor.left"] .blocks-surface');
-    window.__simulatedViewportHeight = 500;
-    window.dispatchEvent(new Event('resize'));
-  });
   await page.waitForFunction(() => document.querySelector('[data-editor-panel="editor.left"] [data-editor-chrome]')
     ?.style.getPropertyValue('--editor-viewport-inset') === '344px');
   await page.evaluate(() => {

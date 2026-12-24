@@ -146,6 +146,7 @@ extern "js" fn attach_floating(
   #|       ?viewportDelta>64
   #|       :keyboardBounds?.height?keyboardBounds.height>96:viewportDelta>112;
   #|     document[Symbol.for('ourdocs.blocks.input.v1')]?.keyboardViewport?.(id, keyboardVisible);
+  #|     if(keyboardControls)keyboardControls.dataset.mobileKeyboardOpen=root.dataset.mobileKeyboardOpen||'false';
   #|     if(keyboardToolbar?.matches(':popover-open')){
   #|       const toolbarHeight=keyboardToolbar.getBoundingClientRect().height;
   #|       const toolbarTop=bottom-toolbarHeight;
@@ -157,6 +158,10 @@ extern "js" fn attach_floating(
   #|         set(keyboardControls,'top',`${Math.max(visualTop,toolbarTop-toggleHeight-8)}px`);
   #|         set(keyboardControls,'bottom','auto');
   #|       }
+  #|     }
+  #|     if(keyboardControls?.matches(':popover-open')&&root.dataset.mobileKeyboardOpen!=='true'){
+  #|       keyboardControls.style.removeProperty('top');
+  #|       keyboardControls.style.removeProperty('bottom');
   #|     }
   #|     if(keyboardOpen&&entry&&!entry.keyboardVisible&&effectiveInset>80&&
   #|         (document.activeElement===owner||document[Symbol.for('ourdocs.blocks.context.v1')]?.ownsFocus?.(owner))) {
