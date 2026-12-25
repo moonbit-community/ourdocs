@@ -539,7 +539,7 @@ input.blocks-code-filename:hover { background: var(--blocks-code-hover); }
 .editor-link-popover[data-positioning="viewport"] { overflow: auto; overscroll-behavior: contain; }
 .editor-paste-options { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; }
 .editor-paste-options .editor-tool { white-space: nowrap; }
-.editor-selection-toolbar { display: flex; align-items: center; gap: 2px; padding: 5px; background: var(--ui-overlay-background); border-radius: 6px; box-shadow: var(--ui-overlay-shadow); }
+.editor-selection-toolbar, .editor-grid-toolbar { display: flex; align-items: center; gap: 2px; padding: 5px; background: var(--ui-overlay-background); border-radius: 6px; box-shadow: var(--ui-overlay-shadow); }
 [data-editor-ui] { anchor-scope: --editor-color-toolbar, --editor-color-trigger; }
 .editor-formatting-stack { width: max-content; background: transparent; box-shadow: none; border-radius: 0; pointer-events: none; anchor-name: --editor-color-toolbar; }
 .editor-mobile-keyboard-controls { display:none; }
@@ -1185,7 +1185,7 @@ body:not(:has([data-hover-lock])) .blocks-table [data-table-axis]:hover, .blocks
 .blocks-table-insert-guide { position: fixed; z-index: 95; pointer-events: none; background: var(--blocks-accent); }
 .blocks-table-insert-guide[hidden] { display: none; }
 .editor-grid-anchor { position: absolute; pointer-events: none; opacity: 0; }
-.editor-grid-toolbar { display: flex; align-items: center; gap: 2px; padding: 5px; width: max-content; flex-wrap: wrap; outline: none; anchor-name: --editor-color-toolbar; }
+.editor-grid-toolbar { width: max-content; flex-wrap: wrap; outline: none; anchor-name: --editor-color-toolbar; }
 .editor-grid-clipboard-error { position: absolute; width: max-content; max-width: 280px; padding: 5px 8px; z-index: 102; color: var(--blocks-error, #a9262c); background: var(--ui-overlay-background); box-shadow: var(--ui-overlay-shadow); border-radius: 4px; font-size: 12px; }
 .editor-grid-toolbar[data-positioning="anchor"] { position-anchor: var(--grid-anchor); inset: auto; max-width: calc(100% - 16px); left: clamp(8px, anchor(left), calc(100% - var(--grid-toolbar-width) - 8px)); bottom: calc(anchor(top) + 8px); position-try-fallbacks: --editor-grid-below; position-visibility: anchors-visible; }
 @position-try --editor-grid-below { bottom: auto; top: calc(anchor(bottom) + 12px); }

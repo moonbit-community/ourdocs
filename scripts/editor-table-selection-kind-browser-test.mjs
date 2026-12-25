@@ -11,6 +11,13 @@ let assertions=0;const check=(value,message)=>{assert.ok(value,message);assertio
 async function clear(){await page.keyboard.press('Escape');await toolbar.waitFor({state:'hidden'});await frames();}
 async function state(mode,count,rows,columns){
  await page.waitForFunction(({mode,count})=>{const surface=document.querySelector('[data-editor-panel="editor.left"] .blocks-surface');return surface.dataset.gridAxis===mode&&surface.querySelectorAll('[data-cell-selected]').length===count;},{mode,count});
+ const toolbarStyle=await toolbar.evaluate(element=>{
+  const reference=document.createElement('div');reference.className='editor-selection-toolbar';element.parentElement.append(reference);
+  const properties=['alignItems','backgroundColor','borderRadius','boxShadow','gap','padding'];
+  const actual=getComputedStyle(element),expected=getComputedStyle(reference);
+  const matches=properties.every(property=>actual[property]===expected[property]);reference.remove();return matches;
+ });
+ check(toolbarStyle,'table selection toolbar shares the text selection toolbar surface styles');
  const active = await surface.locator('[data-table-axis][aria-pressed=true]').evaluateAll(nodes =>
    nodes.map(el => ({
      axis: el.dataset.tableAxis,
